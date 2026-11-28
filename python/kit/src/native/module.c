@@ -1145,6 +1145,20 @@ finish:
 }
 
 static PyObject *
+resource_list_record(const holder_resource_list *resources)
+{
+    PyObject *records = PyList_New(0);
+    if (records == NULL) return NULL;
+    for (size_t i = 0; i < resources->count; ++i) {
+        if (append_record(records, resource_record(&resources->items[i])) < 0) {
+            Py_DECREF(records);
+            return NULL;
+        }
+    }
+    return records;
+}
+
+static PyObject *
 Context_get_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *project_id;
@@ -1188,15 +1202,7 @@ read_resource_list(ContextObject *self, const char *project_id, const char *card
         return NULL;
     }
     holder_error_destroy(error);
-    PyObject *records = PyList_New(0);
-    if (records != NULL) {
-        for (size_t i = 0; i < resources->count; ++i) {
-            if (append_record(records, resource_record(&resources->items[i])) < 0) {
-                Py_CLEAR(records);
-                break;
-            }
-        }
-    }
+    PyObject *records = resource_list_record(resources);
     holder_arena_free(arena);
     return records;
 }
@@ -1223,6 +1229,49 @@ Context_list_card_resources(ContextObject *self, PyObject *args, PyObject *kwarg
         return NULL;
     }
     return read_resource_list(self, project_id, card_id);
+}
+
+static PyObject *
+change_card_resource(ContextObject *self, PyObject *args, PyObject *kwargs, bool attach)
+{
+    const char *project_id, *card_id, *resource_id;
+    static char *keywords[] = {"project_id", "card_id", "resource_id", NULL};
+    const char *format = attach ? "sss:attach_card_resource" : "sss:detach_card_resource";
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, format, keywords,
+                                    &project_id, &card_id, &resource_id) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_resource_list *resources = NULL;
+    holder_error *error = NULL;
+    const int result = attach
+        ? holder_attach_card_resource(self->context, project_id, card_id, resource_id, arena,
+                                      &resources, &error)
+        : holder_detach_card_resource(self->context, project_id, card_id, resource_id, arena,
+                                      &resources, &error);
+    PyObject *records = NULL;
+    if (result == HOLDER_OK) {
+        holder_error_destroy(error);
+        records = resource_list_record(resources);
+    } else {
+        raise_holder_error(self, result, error);
+    }
+    holder_arena_free(arena);
+    return records;
+}
+
+static PyObject *
+Context_attach_card_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    return change_card_resource(self, args, kwargs, true);
+}
+
+static PyObject *
+Context_detach_card_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    return change_card_resource(self, args, kwargs, false);
 }
 
 static PyObject *
@@ -2658,6 +2707,10 @@ static PyMethodDef Context_methods[] = {
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Read a resource by project and resource ID.")},
     {"list_card_resources", PyCFunction_CAST(Context_list_card_resources),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List a card's attached resources.")},
+    {"attach_card_resource", PyCFunction_CAST(Context_attach_card_resource),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Attach a resource and list current attachments.")},
+    {"detach_card_resource", PyCFunction_CAST(Context_detach_card_resource),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Detach a resource and list remaining attachments.")},
     {"retrieve_asset_file", PyCFunction_CAST(Context_retrieve_asset_file),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Verify and write an asset to a local file.")},
     {"create_card", PyCFunction_CAST(Context_create_card),

@@ -195,6 +195,12 @@ Use `session.list_resources(project_id)` to list a project's resources,
 `session.list_card_resources(project_id, card_id)` to read the resources attached
 to a live card. Both the daemon and embedded sessions return `ResourceRecord`
 dictionaries with metadata, asset details, and storage placements.
+
+Use `session.attach_card_resource(project_id, card_id, resource_id)` and
+`session.detach_card_resource(project_id, card_id, resource_id)` to change a
+card's attachments. Both return the current attachment records. Detaching
+keeps the resource in the project.
+
 Use `session.download_asset(resource_id, asset_id, output)` to copy verified
 attachment bytes to an open binary file. Pass `placement_id` to select a
 specific stored copy. This also works offline for attachments restored from a

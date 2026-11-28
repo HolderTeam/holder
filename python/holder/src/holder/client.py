@@ -39,6 +39,7 @@ from .exceptions import (
 from .exports import ProjectRecords, _export_project_records
 from .generated import AuthenticatedClient
 from .generated.api.default import (
+    delete_projects_project_id_cards_card_id_resources_resource_id,
     delete_projects_project_id_trash_type_id,
     get_link_kinds,
     get_projects,
@@ -54,6 +55,7 @@ from .generated.api.default import (
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
     post_projects,
+    put_projects_project_id_cards_card_id_resources_resource_id,
 )
 from .generated.models import ErrorResponse, NewProject, PrivacyMode
 from .generated.models import TrashItemType as HTTPTrashItemType
@@ -213,6 +215,32 @@ class Holder:
         """List the resources attached to a live card."""
         resources = self._call(
             get_projects_project_id_cards_card_id_resources, project_id, card_id
+        )
+        return [cast("ResourceRecord", resource.to_dict()) for resource in resources]
+
+    def attach_card_resource(
+        self, project_id: str, card_id: str, resource_id: str
+    ) -> list[ResourceRecord]:
+        """Attach a project resource and return the card's current attachments."""
+        resources = self._call(
+            put_projects_project_id_cards_card_id_resources_resource_id,
+            project_id,
+            card_id,
+            resource_id,
+            write=True,
+        )
+        return [cast("ResourceRecord", resource.to_dict()) for resource in resources]
+
+    def detach_card_resource(
+        self, project_id: str, card_id: str, resource_id: str
+    ) -> list[ResourceRecord]:
+        """Detach a resource, keeping it in the project, and return the remaining attachments."""
+        resources = self._call(
+            delete_projects_project_id_cards_card_id_resources_resource_id,
+            project_id,
+            card_id,
+            resource_id,
+            write=True,
         )
         return [cast("ResourceRecord", resource.to_dict()) for resource in resources]
 

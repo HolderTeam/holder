@@ -721,6 +721,20 @@ def test_project_copy_cleans_up_failed_transfer_or_restore(
         assert list(temporary.iterdir()) == []
 
 
+def assert_card_attachment_changes(session, project_id, card_id, resource):
+    resource_id = resource["resource_id"]
+    assert session.list_card_resources(project_id, card_id) == []
+    with pytest.raises(NotFoundError):
+        session.attach_card_resource(project_id, card_id, "missing-resource")
+    assert session.attach_card_resource(project_id, card_id, resource_id) == [resource]
+    assert session.attach_card_resource(project_id, card_id, resource_id) == [resource]
+    assert session.list_card_resources(project_id, card_id) == [resource]
+    assert session.detach_card_resource(project_id, card_id, resource_id) == []
+    assert session.detach_card_resource(project_id, card_id, resource_id) == []
+    assert session.list_card_resources(project_id, card_id) == []
+    assert session.get_resource(project_id, resource_id) == resource
+
+
 def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
     if not find_spec("holder._embedded._native"):
         pytest.skip("Requires a native Holder wheel")
@@ -755,15 +769,17 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
     body = "x" * (750 * 1024)
     with Holder(url=url, token=token) as session:
         cards = session.card_operations
-        for index in range(3):
-            card = cards.create_card(
+        card_ids = [
+            cards.create_card(
                 project_id, {"title": f"Notes {index}", "content": body}
-            )
+            )["card_id"]
+            for index in range(3)
+        ]
         response = raw.post(
             "/imports",
             json={
                 "project_id": project_id,
-                "card_id": card["card_id"],
+                "card_id": card_ids[-1],
                 "location_id": location_id,
                 "source_path": str(source),
             },
@@ -789,7 +805,8 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         assert resource == updated.json()["data"]
         assert resource["metadata"] == metadata
         assert session.list_resources(project_id) == [resource]
-        assert session.list_card_resources(project_id, card["card_id"]) == [resource]
+        assert session.list_card_resources(project_id, card_ids[-1]) == [resource]
+        assert_card_attachment_changes(session, project_id, card_ids[0], resource)
         output = BytesIO()
         assert session.download_asset(
             resource["resource_id"], job["asset_id"], output
@@ -822,7 +839,9 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         unattached = next(
             item for item in records["cards"] if item["card_id"] != link["source_id"]
         )
-        assert workspace.list_card_resources(copy_id, unattached["card_id"]) == []
+        assert_card_attachment_changes(
+            workspace, copy_id, unattached["card_id"], offline_resource
+        )
         assert offline_resource["label"] == resource["label"]
         assert offline_resource["type"] == resource["type"]
         assert offline_resource["metadata"] == metadata

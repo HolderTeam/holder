@@ -492,6 +492,24 @@ class EmbeddedWorkspace:
             self._call("list_card_resources", project_id, card_id),
         )
 
+    def attach_card_resource(
+        self, project_id: str, card_id: str, resource_id: str
+    ) -> list[ResourceRecord]:
+        """Attach a project resource and return the card's current attachments."""
+        return cast(
+            "list[ResourceRecord]",
+            self._call("attach_card_resource", project_id, card_id, resource_id),
+        )
+
+    def detach_card_resource(
+        self, project_id: str, card_id: str, resource_id: str
+    ) -> list[ResourceRecord]:
+        """Detach a resource, keeping it in the project, and return the remaining attachments."""
+        return cast(
+            "list[ResourceRecord]",
+            self._call("detach_card_resource", project_id, card_id, resource_id),
+        )
+
     def download_asset(
         self,
         resource_id: str,
