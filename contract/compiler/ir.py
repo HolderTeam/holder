@@ -167,6 +167,16 @@ class InterfaceView(View):
     error_codes: list[str] = Field(default_factory=list)
 
 
+class McpToolView(View):
+    destructive: bool = False
+    idempotent: bool = False
+    receipt_fields: tuple[str, ...] = ()
+    page_limit: int | None = Field(default=None, ge=1)
+    page_default: int | None = Field(default=None, ge=1)
+    fixed: dict[str, str | bool] = Field(default_factory=dict)
+    local_links_only: bool = False
+
+
 class OperationView(View):
     name: str
     source: str | None = None
@@ -178,6 +188,7 @@ class OperationView(View):
     daemon_only: bool
     context: Literal["required", "none", "opens", "closes"] = "required"
     host: str | None = None
+    mcp: McpToolView | None = None
     error: Literal["reads", "closes"] | None = None
 
     def parameter(self, name: str) -> ParameterView:

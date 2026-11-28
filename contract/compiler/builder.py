@@ -8,7 +8,7 @@ import inspect
 import re
 import types
 import typing
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from fastapi import params
@@ -42,6 +42,7 @@ from .ir import (
     HttpErrorView,
     InterfaceMethodView,
     InterfaceView,
+    McpToolView,
     NamedType,
     OperationView,
     ParameterView,
@@ -290,7 +291,9 @@ class _Builder:
                                                        **({"context": operation.context}
                                                           if operation.context != "required" else {}),
                                                        **({"error": operation.error} if operation.error else {}),
-                                                       **({"host": host.__name__} if valid_host else {})))
+                                                       **({"host": host.__name__} if valid_host else {}),
+                                                       **({"mcp": McpToolView(**asdict(operation.mcp))}
+                                                          if operation.mcp is not None else {})))
             if host is not None and signature.returns.kind != "none":
                 self.problem(f"{function.__name__}: a host registration returns None")
             self.check_context(function.__name__, operation.context, signature)

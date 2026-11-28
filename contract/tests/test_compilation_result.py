@@ -46,6 +46,8 @@ def compile_example(tmp_path, routes):
 
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    assert result.operation("create_card").mcp.receipt_fields == ("card_id",)
+    assert result.operation("add_card_milestone").mcp.receipt_fields == ("card_id", "milestone_id")
     serialized = tmp_path / "result.json"
     serialized.write_text(result.model_dump_json(exclude_unset=True))
     expected = {"core": render_core(result), "daemon": render_daemon(result),

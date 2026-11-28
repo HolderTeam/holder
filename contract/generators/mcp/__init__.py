@@ -32,14 +32,12 @@ class ToolPolicy:
         return self.method != "GET"
 
 
-# The operation IR supplies the contract. These are MCP's exposure choices.
-TOOLS = {
+# Exposure choices for operations that have yet to declare an MCP policy.
+LEGACY_TOOLS = {
     "add_card_link": ToolPolicy("POST", destructive=True, idempotent=True),
-    "add_card_milestone": ToolPolicy("POST", receipt_fields=("card_id", "milestone_id")),
     "add_card_tag": ToolPolicy("PUT", idempotent=True),
     "attach_card_resource": ToolPolicy("PUT", idempotent=True),
     "compare_card_history": ToolPolicy(),
-    "create_card": ToolPolicy("POST", receipt_fields=("card_id",)),
     "create_resource": ToolPolicy("POST", receipt_fields=("resource_id",)),
     "detach_card_resource": ToolPolicy("DELETE", destructive=True, idempotent=True),
     "get_calendar": ToolPolicy(),
@@ -70,6 +68,20 @@ TOOLS = {
     "update_resource": ToolPolicy("PATCH", destructive=True),
 }
 COMPONENT_REF = "#/components/schemas/"
+
+
+def tool_policies(contract: ContractView) -> dict[str, ToolPolicy]:
+    policies = dict(LEGACY_TOOLS)
+    for operation in contract.operations:
+        if operation.mcp is None:
+            continue
+        if operation.name in policies:
+            raise Unsupported(f"{operation.name}: MCP exposure must be declared only once")
+        bindings = [binding for binding in contract.http if binding.operation == operation.name]
+        if len(bindings) != 1:
+            raise Unsupported(f"{operation.name}: an MCP declaration needs one HTTP binding")
+        policies[operation.name] = ToolPolicy(bindings[0].method.upper(), **operation.mcp.model_dump())
+    return policies
 
 
 def standalone_schema(schema: dict[str, Any], components: dict[str, Any]) -> dict[str, Any]:
@@ -128,13 +140,14 @@ def generate_mcp_tools(contract: ContractView) -> str:
     schemas = document(contract)
     components = schemas["components"]["schemas"]
     tools = []
-    for name in sorted(TOOLS):
+    policies = tool_policies(contract)
+    for name in sorted(policies):
         operation = contract.operation(name)
         bindings = [binding for binding in contract.http if binding.operation == name]
         if len(bindings) != 1:
             raise ValueError(f"MCP tool {name} requires one daemon binding")
         binding = bindings[0]
-        policy = TOOLS[name]
+        policy = policies[name]
         if (binding.method.upper() != policy.method or binding.response_mode != "envelope"
                 or (not policy.writes and binding.body) or binding.headers):
             raise ValueError(f"MCP tool {name} needs an envelope with the expected method and body")
@@ -245,7 +258,8 @@ def optional_string_choice(types: CoreTypes, operation: str, slot: Slot) -> list
 
 def generate_mcp_bindings(contract: ContractView) -> str:
     """Bind each allowed tool to its typed core operation and use the daemon JSON codec."""
-    operations = [contract.operation(name) for name in sorted(TOOLS)]
+    policies = tool_policies(contract)
+    operations = [contract.operation(name) for name in sorted(policies)]
     lines = header_lines((op.source for op in operations if op.source),
                          "Live MCP tool bindings.", "cpp")
     lines += [
@@ -265,7 +279,7 @@ def generate_mcp_bindings(contract: ContractView) -> str:
         for slot in slots:
             if slot.type.kind == "literal":
                 slot.enum = camel(operation.name) + camel(slot.name)
-                if slot.name not in TOOLS[operation.name].fixed:
+                if slot.name not in policies[operation.name].fixed:
                     lines.extend(enum_lines(slot))
         slots_by_operation[operation.name] = slots
     lines += [
@@ -273,7 +287,7 @@ def generate_mcp_bindings(contract: ContractView) -> str:
         "namespace holder::api::mcp {",
         "inline std::span<const std::string_view> creation_receipt_fields(std::string_view name) {",
     ]
-    for name, policy in sorted(TOOLS.items()):
+    for name, policy in sorted(policies.items()):
         if policy.receipt_fields:
             fields = ", ".join(json.dumps(field) for field in policy.receipt_fields)
             lines += [
@@ -286,7 +300,7 @@ def generate_mcp_bindings(contract: ContractView) -> str:
         "  return {};",
         "}",
         "inline bool is_write_tool(std::string_view name) {",
-        "  return " + " || ".join(f'name == "{name}"' for name, policy in sorted(TOOLS.items()) if policy.writes) + ";",
+        "  return " + " || ".join(f'name == "{name}"' for name, policy in sorted(policies.items()) if policy.writes) + ";",
         "}",
         "// Authorization must throw on denial. Domain errors propagate to the protocol adapter.",
         "inline nlohmann::json invoke_tool(holder_context& context, std::string_view name,",
@@ -299,7 +313,7 @@ def generate_mcp_bindings(contract: ContractView) -> str:
     ]
     for operation in operations:
         slots = slots_by_operation[operation.name]
-        policy = TOOLS[operation.name]
+        policy = policies[operation.name]
         fixed = policy.fixed
         if (operation.daemon_only or operation.context != "required"
                 or not any(slot.name == "project_id" and slot.type.kind == "string" for slot in slots)):

@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import Body, Path, Query
 
-from authoring import Contract, Field, Int32, Parameter
+from authoring import Contract, Field, Int32, McpTool, Parameter
 
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..pagination.models import Page
@@ -132,6 +132,7 @@ def register(contract: Contract) -> None:
         Card,
         "create",
         name="create_card",
+        mcp=McpTool(receipt_fields=("card_id",)),
         doc="""Create a card.
 
         Fails with NotFound when the project or the parent does not exist.
