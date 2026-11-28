@@ -1687,6 +1687,152 @@ Context_retrieve_asset_file(ContextObject *self, PyObject *args, PyObject *kwarg
 }
 
 static PyObject *
+history_page_record(const char *head_oid, const char *key, PyObject *items,
+                    const char *next_cursor, bool scan_limited)
+{
+    return Py_BuildValue("{s:s,s:O,s:s,s:O}", "head_oid", head_oid, key, items,
+        "next_cursor", next_cursor, "scan_limited", scan_limited ? Py_True : Py_False);
+}
+
+static const struct {
+    const char *name;
+    holder_history_affected_object_kind affected_kind;
+    holder_list_project_history_kind filter;
+} project_history_kinds[] = {
+    {"card", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_CARD, HOLDER_LIST_PROJECT_HISTORY_KIND_CARD},
+    {"resource", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_RESOURCE, HOLDER_LIST_PROJECT_HISTORY_KIND_RESOURCE},
+    {"location", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_LOCATION, HOLDER_LIST_PROJECT_HISTORY_KIND_LOCATION},
+    {"ai_data", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_AI_DATA, HOLDER_LIST_PROJECT_HISTORY_KIND_AI_DATA},
+    {"project_settings", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_PROJECT_SETTINGS,
+                         HOLDER_LIST_PROJECT_HISTORY_KIND_PROJECT_SETTINGS},
+    {"unknown", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_UNKNOWN, HOLDER_LIST_PROJECT_HISTORY_KIND_UNKNOWN},
+};
+
+static const char *
+history_affected_kind_name(holder_history_affected_object_kind kind)
+{
+    for (size_t i = 0; i < sizeof project_history_kinds / sizeof *project_history_kinds; ++i) {
+        if (project_history_kinds[i].affected_kind == kind) return project_history_kinds[i].name;
+    }
+    PyErr_SetString(PyExc_ValueError, "Unknown Holder history object kind");
+    return NULL;
+}
+
+static PyObject *
+history_affected_path_record(const holder_history_affected_path *path)
+{
+    PyObject *record = Py_BuildValue("{s:s}", "path", path->path);
+    if (record != NULL && ((path->title != NULL && put_text(record, "title", path->title) < 0) ||
+                           (path->detail != NULL && put_text(record, "detail", path->detail) < 0))) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+history_affected_object_record(const holder_history_affected_object *object)
+{
+    const char *kind = history_affected_kind_name(object->kind);
+    if (kind == NULL) return NULL;
+    PyObject *items = PyList_New(0);
+    if (items == NULL) return NULL;
+    for (size_t i = 0; i < object->items.count; ++i) {
+        if (append_record(items, history_affected_path_record(&object->items.items[i])) < 0) {
+            Py_DECREF(items);
+            return NULL;
+        }
+    }
+    PyObject *record = Py_BuildValue("{s:s,s:O}", "kind", kind, "items", items);
+    Py_DECREF(items);
+    if (record != NULL && put_string_list(record, "paths", object->paths) < 0) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+project_activity_record(const holder_project_activity *activity)
+{
+    PyObject *objects = PyList_New(0);
+    if (objects == NULL) return NULL;
+    for (size_t i = 0; i < activity->affected_objects.count; ++i) {
+        if (append_record(objects, history_affected_object_record(&activity->affected_objects.items[i])) < 0) {
+            Py_DECREF(objects);
+            return NULL;
+        }
+    }
+    PyObject *record = Py_BuildValue("{s:s,s:{s:s,s:s},s:L,s:L,s:s,s:O,s:O}",
+        "oid", activity->oid, "author", "name", activity->author.name, "email", activity->author.email,
+        "authored_at", (long long)activity->authored_at, "committed_at", (long long)activity->committed_at,
+        "message", activity->message, "affected_objects", objects,
+        "is_merge", activity->is_merge ? Py_True : Py_False);
+    Py_DECREF(objects);
+    if (record != NULL && put_string_list(record, "parent_oids", activity->parent_oids) < 0) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+project_history_page_record(const holder_project_history_page *page)
+{
+    PyObject *activities = PyList_New(0);
+    if (activities == NULL) return NULL;
+    for (size_t i = 0; i < page->activities.count; ++i) {
+        if (append_record(activities, project_activity_record(&page->activities.items[i])) < 0) {
+            Py_DECREF(activities);
+            return NULL;
+        }
+    }
+    PyObject *record = history_page_record(page->head_oid, "activities", activities,
+                                           page->next_cursor, page->scan_limited);
+    Py_DECREF(activities);
+    return record;
+}
+
+static PyObject *
+Context_list_project_history(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *cursor = NULL, *kind = NULL;
+    int requested_limit = 50;
+    static char *keywords[] = {"project_id", "limit", "cursor", "kind", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s|$izz:list_project_history", keywords,
+                                    &project_id, &requested_limit, &cursor, &kind) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_list_project_history_kind selected = HOLDER_LIST_PROJECT_HISTORY_KIND_NONE;
+    if (kind != NULL) {
+        for (size_t i = 0; i < sizeof project_history_kinds / sizeof *project_history_kinds; ++i) {
+            if (strcmp(kind, project_history_kinds[i].name) == 0) {
+                selected = project_history_kinds[i].filter;
+                break;
+            }
+        }
+        if (selected == HOLDER_LIST_PROJECT_HISTORY_KIND_NONE) {
+            PyErr_SetString(PyExc_ValueError, "Unknown Holder history object kind");
+            return NULL;
+        }
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const int32_t limit = requested_limit;
+    const holder_project_history_page *page = NULL;
+    holder_error *error = NULL;
+    const int result = holder_list_project_history(self->context, project_id, &limit, cursor,
+                                                   selected, arena, &page, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = project_history_page_record(page);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 history_save_record(const holder_card_history_save *save)
 {
     PyObject *record = Py_BuildValue("{s:s,s:L,s:L,s:s}",
@@ -1734,9 +1880,8 @@ card_history_page_record(const holder_card_history_page *page)
             return NULL;
         }
     }
-    PyObject *record = Py_BuildValue("{s:s,s:O,s:s,s:O}",
-        "head_oid", page->head_oid, "entries", entries, "next_cursor", page->next_cursor,
-        "scan_limited", page->scan_limited ? Py_True : Py_False);
+    PyObject *record = history_page_record(page->head_oid, "entries", entries,
+                                           page->next_cursor, page->scan_limited);
     Py_DECREF(entries);
     return record;
 }
@@ -3387,6 +3532,8 @@ static PyMethodDef Context_methods[] = {
      "Read the project-to-card path of a live card."},
     {"list_card_history", PyCFunction_CAST(Context_list_card_history), METH_VARARGS | METH_KEYWORDS,
      "List saved card history in pages."},
+    {"list_project_history", PyCFunction_CAST(Context_list_project_history), METH_VARARGS | METH_KEYWORDS,
+     "List saved project activity in pages."},
     {"get_card_history_snapshot", PyCFunction_CAST(Context_get_card_history_snapshot),
      METH_VARARGS | METH_KEYWORDS, "Read a saved card snapshot."},
     {"compare_card_history", PyCFunction_CAST(Context_compare_card_history),

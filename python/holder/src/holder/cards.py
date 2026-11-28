@@ -31,6 +31,7 @@ from ._workspace_contract import (
     CardReferenceResolveData,
     CardReferenceResolveRequest,
     CardUpdate,
+    HistoryObjectKind,
     Link,
     LinkKindLabels,
     LinkTargetType,
@@ -42,6 +43,7 @@ from ._workspace_contract import (
     NewMilestone,
     NewResource,
     Page,
+    ProjectHistoryPage,
     ResourceUpdate,
     SearchCard,
     TagCount,
@@ -542,6 +544,20 @@ class EmbeddedWorkspace:
     def get_project(self, project_id: str) -> ProjectRecord:
         """Fetch a detached project record by its ID."""
         return cast("ProjectRecord", self._call("get_project", project_id))
+
+    def list_project_history(
+        self,
+        project_id: str,
+        *,
+        limit: int = 50,
+        cursor: str | None = None,
+        kind: HistoryObjectKind | None = None,
+    ) -> ProjectHistoryPage:
+        """List saved project activity, newest first, optionally filtered by object kind."""
+        return cast(
+            "ProjectHistoryPage",
+            self._call("list_project_history", project_id, limit=limit, cursor=cursor, kind=kind),
+        )
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""

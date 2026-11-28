@@ -9,13 +9,16 @@ from ._workspace_contract import (
     CardHistoryPage,
     CardHistoryRestoreResult,
     CardHistorySnapshot,
+    HistoryObjectKind,
     LinkKindLabels,
     NewResource,
+    ProjectHistoryPage,
     ResourceUpdate,
     TagCount,
     TrashDeleteResult,
 )
 from ._workspace_contract import Project as ProjectRecord
+from ._workspace_contract import ProjectActivity as ProjectActivityRecord
 from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
@@ -121,6 +124,7 @@ __all__ = [
     "EncryptionCheck",
     "EntityChange",
     "HierarchyRepair",
+    "HistoryObjectKind",
     "Holder",
     "HolderIntelligence",
     "ImportJob",
@@ -138,8 +142,10 @@ __all__ = [
     "NewResource",
     "Project",
     "ProjectActivity",
+    "ProjectActivityRecord",
     "ProjectDataFrames",
     "ProjectGit",
+    "ProjectHistoryPage",
     "ProjectIntelligence",
     "ProjectRecord",
     "ProjectRecords",

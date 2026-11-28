@@ -17,10 +17,12 @@ from ._streams import atomic_binary_output, stream_failure, write_asset_chunks
 from ._workspace_contract import (
     AssetImport,
     Calendar,
+    HistoryObjectKind,
     Link,
     LinkKindLabels,
     Milestone,
     NewResource,
+    ProjectHistoryPage,
     ResourceUpdate,
     TagCount,
     TrashDeleteResult,
@@ -56,6 +58,7 @@ from .generated.api.default import (
     get_projects_project_id,
     get_projects_project_id_calendar,
     get_projects_project_id_cards_card_id_resources,
+    get_projects_project_id_history,
     get_projects_project_id_milestones_days,
     get_projects_project_id_milestones_instants,
     get_projects_project_id_recovery_snapshot,
@@ -85,6 +88,7 @@ from .generated.models import (
     PrivacyMode,
     StorageLocationUpdate,
 )
+from .generated.models import HistoryObjectKind as HTTPHistoryObjectKind
 from .generated.models import NewResource as HTTPNewResource
 from .generated.models import ResourceUpdate as HTTPResourceUpdate
 from .generated.models import TrashItemType as HTTPTrashItemType
@@ -226,6 +230,24 @@ class Holder:
         """Fetch a detached project record by its ID."""
         project = self._call(get_projects_project_id, project_id)
         return cast("ProjectRecord", project.to_dict())
+
+    def list_project_history(
+        self,
+        project_id: str,
+        *,
+        limit: int = 50,
+        cursor: str | None = None,
+        kind: HistoryObjectKind | None = None,
+    ) -> ProjectHistoryPage:
+        """List saved project activity, newest first, optionally filtered by object kind."""
+        result = self._call(
+            get_projects_project_id_history,
+            project_id,
+            limit=limit,
+            cursor=cursor,
+            kind=None if kind is None else HTTPHistoryObjectKind(kind),
+        )
+        return cast("ProjectHistoryPage", result.to_dict())
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""

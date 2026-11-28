@@ -89,6 +89,14 @@ class Context:
     def list_card_history(
         self, project_id: str, card_id: str, *, limit: int = 50, cursor: str | None = None
     ) -> dict[str, Any]: ...
+    def list_project_history(
+        self,
+        project_id: str,
+        *,
+        limit: int = 50,
+        cursor: str | None = None,
+        kind: Literal["card", "resource", "location", "ai_data", "project_settings", "unknown"] | None = None,
+    ) -> dict[str, Any]: ...
     def get_card_history_snapshot(
         self, project_id: str, card_id: str, oid: str
     ) -> dict[str, Any]: ...

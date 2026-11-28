@@ -1101,6 +1101,47 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         assert second_resource["assets"][0]["placements"][0]["location_id"] == second_id
 
 
+def test_shared_project_history(shared_card_session):
+    with shared_card_session as session:
+        project_id = session.create_plain_project(name="Project history")["project_id"]
+        cards = session.card_operations
+        card_id = cards.create_card(project_id, {"title": "Before edit"})["card_id"]
+        session.create_resource(project_id, {"type": "book", "label": "Field guide"})
+        cards.update_card(project_id, card_id, {"title": "After edit"})
+
+        latest = session.list_project_history(project_id, limit=1)
+        (activity,) = latest["activities"]
+        assert activity["oid"] == latest["head_oid"]
+        assert activity["author"]["name"]
+        assert activity["message"] == "Update card After edit"
+        assert not activity["is_merge"]
+        assert not latest["scan_limited"]
+        (affected,) = activity["affected_objects"]
+        assert affected["kind"] == "card"
+        (item,) = affected["items"]
+        assert item == {"path": affected["paths"][0], "title": "After edit"}
+
+        assert latest["next_cursor"] is not None
+        previous = session.list_project_history(project_id, limit=1, cursor=latest["next_cursor"])
+        (resource_activity,) = previous["activities"]
+        assert activity["parent_oids"] == [resource_activity["oid"]]
+        resources = session.list_project_history(project_id, kind="resource")
+        assert resources["activities"] == [resource_activity]
+        assert resource_activity["affected_objects"][0]["items"][0]["title"] == "Field guide"
+
+        card_page = session.list_project_history(project_id, limit=1, kind="card")
+        assert card_page["activities"] == [activity]
+        assert card_page["next_cursor"] is not None
+        older_cards = session.list_project_history(
+            project_id, limit=1, cursor=card_page["next_cursor"], kind="card"
+        )
+        (creation,) = older_cards["activities"]
+        assert creation["affected_objects"][0]["items"][0]["title"] == "Before edit"
+        assert session.list_project_history(project_id, kind="ai_data")["activities"] == []
+        with pytest.raises(NotFoundError):
+            session.list_project_history("missing-project")
+
+
 def test_shared_card_history(shared_card_session):
     with shared_card_session as session:
         project_id = session.create_plain_project(name="Saved history")["project_id"]

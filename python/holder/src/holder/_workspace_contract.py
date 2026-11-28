@@ -24,6 +24,7 @@ LocationId = str
 LocationProvider = Literal["local_directory", "s3_compatible", "google-drive"]
 LocationConfiguration = dict[str, str]
 RevisionRef = str
+HistoryObjectKind = Literal["card", "resource", "location", "ai_data", "project_settings", "unknown"]
 
 T = TypeVar("T")
 
@@ -451,6 +452,44 @@ class CardHistoryRestoreResult(TypedDict):
     title: str
     updated_at: int
     deleted_at: int | None
+
+
+class HistoryAffectedPath(TypedDict):
+    """A changed path with any display details found in its historical version."""
+
+    path: str
+    title: NotRequired[str]
+    detail: NotRequired[str]
+
+
+class HistoryAffectedObject(TypedDict):
+    """Paths changed together in one commit, grouped by Holder object kind."""
+
+    kind: HistoryObjectKind
+    paths: list[str]
+    items: list[HistoryAffectedPath]
+
+
+class ProjectActivity(TypedDict):
+    """One Git commit affecting a project."""
+
+    oid: str
+    parent_oids: list[str]
+    author: HistoryAuthor
+    authored_at: int
+    committed_at: int
+    message: str
+    affected_objects: list[HistoryAffectedObject]
+    is_merge: bool
+
+
+class ProjectHistoryPage(TypedDict):
+    """One bounded page of project activity, newest first."""
+
+    head_oid: str | None
+    activities: list[ProjectActivity]
+    next_cursor: str | None
+    scan_limited: bool
 
 
 class CardOperations(Protocol):
