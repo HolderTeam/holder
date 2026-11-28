@@ -145,6 +145,7 @@ def test_write_tools(port, env, rest, fetch):
     metadata = {
         "io.modelcontextprotocol/protocolVersion": VERSION,
         "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {"name": "spoofed-client", "version": "1"},
     }
     with bridge(port, env) as process:
         send(process, "tools/list", 1, _meta=metadata)
@@ -345,6 +346,39 @@ def test_write_tools(port, env, rest, fetch):
         denied = result(process, "oversized-download")
         assert denied["isError"] is True
         assert denied["content"][0]["text"] == "Attachment exceeds the MCP download size limit."
+        audit_path = Path(env["XDG_DATA_HOME"]) / "holder/server/logs/mcp-audit.jsonl"
+        for _ in range(50):
+            audit_text = audit_path.read_text(encoding="utf-8")
+            if '"phase":"import_completed"' in audit_text:
+                break
+            time.sleep(0.1)
+        entries = [json.loads(line) for line in audit_text.splitlines()]
+        assert entries and all(entry["agent"] == "mcp-smoke-agent" for entry in entries)
+        assert all(entry["project_id"] == PROJECT for entry in entries)
+        assert all(entry["timestamp"] > 0 for entry in entries)
+        assert "spoofed-client" not in audit_text and env["HOLDER_MCP_TOKEN"] not in audit_text
+        assert "Release notes" not in audit_text and upload["content_base64"] not in audit_text
+        create_events = [entry for entry in entries if entry["tool"] == "create_card"]
+        succeeded = next(entry for entry in create_events if entry["phase"] == "succeeded")
+        assert succeeded["ids"] == {"card_id": card["card_id"]}
+        assert any(entry["phase"] == "started" and entry["audit_id"] == succeeded["audit_id"]
+                   for entry in create_events)
+        assert any(entry["phase"] == "error" for entry in create_events)
+        imported = next(entry for entry in entries if entry["phase"] == "import_completed")
+        assert imported["ids"]["job_id"] == job_id
+        assert any(entry["phase"] == "queued" and entry["audit_id"] == imported["audit_id"]
+                   for entry in entries)
+
+        audit_path.rename(audit_path.with_suffix(".saved"))
+        audit_path.mkdir()
+        send(process, "tools/call", "audit-unavailable", _meta=metadata, name="create_card",
+             arguments={"card": {"title": "This write should be blocked"}})
+        blocked = result(process, "audit-unavailable")
+        assert blocked["isError"] is True
+        assert blocked["content"][0]["text"] == "MCP writes require an available audit log."
+        send(process, "tools/call", "after-block", _meta=metadata, name="list_cards", arguments={})
+        cards = result(process, "after-block")["structuredContent"]["data"]["items"]
+        assert "This write should be blocked" not in {item["title"] for item in cards}
         shutdown(process)
 
 
@@ -387,7 +421,8 @@ def test_daemon(root, *, allow_writes):
     env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
                XDG_CACHE_HOME=str(root / "cache"), HOLDER_PROJECTS_ROOT=str(root / "projects"),
                HOLDER_TEST_KEYSTORE_DIR=str(root / "keystore"),
-               HOLDER_MCP_PROJECT=PROJECT, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32))
+               HOLDER_MCP_PROJECT=PROJECT, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32),
+               HOLDER_MCP_AGENT_NAME="mcp-smoke-agent")
     env.pop("HOLDER_MCP_ALLOW_WRITES", None)
     if allow_writes:
         env["HOLDER_MCP_ALLOW_WRITES"] = "1"
@@ -435,6 +470,7 @@ def test_daemon(root, *, allow_writes):
                 test_write_tools(port, env, rest, fetch)
             else:
                 test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test"}))
+                assert not (root / "data/holder/server/logs/mcp-audit.jsonl").exists()
         finally:
             if daemon.poll() is None:
                 daemon.terminate()

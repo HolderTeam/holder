@@ -178,7 +178,8 @@ nlohmann::json invoke_asset_tool(
     std::string_view project,
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
-    holder::git::GitOps* git_ops
+    holder::git::GitOps* git_ops,
+    AssetImportFinished finished
 ) {
   if (!arguments.is_object()) throw std::invalid_argument("Tool arguments must be an object.");
   static const auto catalog = asset_tools();
@@ -263,7 +264,8 @@ nlohmann::json invoke_asset_tool(
       holder::identity::uuid_v4,
       {std::string(project), card_id, location_id, std::string(path_bytes.begin(), path_bytes.end())
       },
-      source
+      source,
+      std::move(finished)
   );
   return {{"data", {{"job_id", job.data.job_id}, {"status", job.data.status}}}};
 }

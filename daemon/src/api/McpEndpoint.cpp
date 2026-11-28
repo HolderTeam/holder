@@ -3,15 +3,22 @@
 #include "McpToolsJson.h"
 #include "api/McpAssets.h"
 #include "api/generated/McpBindings.h"
+#include "api/support/AssetImportJobs.h"
 #include "api/support/HttpResponses.h"
+#include "api/support/Time.h"
 #include "capi/Context.h"
+#include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
 #include "platform/Paths.h"
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 
+#include <spdlog/spdlog.h>
+
 #include <algorithm>
+#include <fstream>
+#include <mutex>
 #include <optional>
 #include <string_view>
 
@@ -98,6 +105,56 @@ json tool_error(std::string_view message) {
   return {{"isError", true}, {"content", text_content(message)}};
 }
 
+// Record the configured credential identity. MCP clientInfo is supplied by the caller.
+struct WriteAudit {
+  std::filesystem::path path;
+  std::string id;
+  std::string agent;
+  std::string project;
+  std::string tool;
+
+  void append(std::string_view phase, const json& ids = json::object()) const {
+    const json entry = {
+        {"audit_id", id},
+        {"timestamp", support::now_epoch_seconds()},
+        {"agent", agent},
+        {"project_id", project},
+        {"tool", tool},
+        {"phase", phase},
+        {"ids", ids}
+    };
+    static std::mutex mutex;
+    const std::lock_guard lock(mutex);
+    std::ofstream output(path, std::ios::app | std::ios::binary);
+    output << entry.dump() << '\n';
+    output.close();
+    if (!output) throw std::runtime_error("Could not append the MCP audit log.");
+  }
+
+  void append_outcome(std::string_view phase, const json& ids = json::object()) const {
+    try {
+      append(phase, ids);
+    } catch (const std::exception&) {
+      spdlog::warn("Could not record the outcome of MCP write {}", id);
+    }
+  }
+};
+
+// Keep identifiers useful for correlation without recording free-text content or file paths.
+void add_audit_ids(json& ids, const json& source) {
+  if (!source.is_object()) return;
+  for (const auto* key : {"card_id", "resource_id", "milestone_id", "asset_id", "job_id"}) {
+    const auto value = source.find(key);
+    if (value == source.end() || !value->is_string()) continue;
+    const auto& id = value->get_ref<const std::string&>();
+    if (!id.empty() && id.size() <= 128 &&
+        id.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") ==
+            std::string::npos) {
+      ids[key] = id;
+    }
+  }
+}
+
 json call_tool(
     const json& params,
     const Access& access,
@@ -108,27 +165,71 @@ json call_tool(
 ) {
   const auto& name = params.at("name").get_ref<const std::string&>();
   const bool write = is_write_tool(name) || asset_tool_requires_write(name);
+  const auto paths = holder::core::Paths::resolve("holder");
+  std::optional<WriteAudit> audit;
+  if (write) {
+    try {
+      audit.emplace(WriteAudit{
+          paths.log_dir() / "mcp-audit.jsonl",
+          holder::identity::uuid_v4(),
+          access.agent_name,
+          access.project_id,
+          name
+      });
+      audit->append("started");
+    } catch (const std::exception&) {
+      return tool_error("MCP writes require an available audit log.");
+    }
+  }
+  const auto failed = [&audit](std::string_view message) {
+    if (audit) audit->append_outcome("error");
+    return tool_error(message);
+  };
   try {
     std::optional<holder::index::FtsIndexer> own_fts;
     holder_context core(db, fts != nullptr ? *fts : own_fts.emplace(db), git_ops);
     core.secret_store = secret_store;
-    const auto paths = holder::core::Paths::resolve("holder");
     core.projects_root = holder::core::default_projects_root();
     core.registry_path = paths.project_registry_path();
     const auto arguments = params.value("arguments", json::object());
-    auto data =
-        is_asset_tool(name)
-            ? invoke_asset_tool(name, arguments, access.project_id, db, secret_store, git_ops)
-            : invoke_tool(
-                  core,
-                  name,
-                  arguments,
-                  access.project_id,
-                  [&access](std::string_view project_id) {
-                    if (project_id != access.project_id) throw ProjectDenied{};
-                  },
-                  access.allow_writes
-              );
+    AssetImportFinished finished;
+    if (audit && asset_tool_requires_write(name)) {
+      finished = [entry = *audit](const support::ImportJob& job) {
+        json ids = json::object();
+        add_audit_ids(
+            ids,
+            {{"job_id", job.job_id}, {"resource_id", job.resource_id}, {"asset_id", job.asset_id}}
+        );
+        entry.append_outcome(job.status == "completed" ? "import_completed" : "import_failed", ids);
+      };
+    }
+    auto data = is_asset_tool(name) ? invoke_asset_tool(
+                                          name,
+                                          arguments,
+                                          access.project_id,
+                                          db,
+                                          secret_store,
+                                          git_ops,
+                                          std::move(finished)
+                                      )
+                                    : invoke_tool(
+                                          core,
+                                          name,
+                                          arguments,
+                                          access.project_id,
+                                          [&access](std::string_view project_id) {
+                                            if (project_id != access.project_id)
+                                              throw ProjectDenied{};
+                                          },
+                                          access.allow_writes
+                                      );
+    if (audit) {
+      json ids = json::object();
+      add_audit_ids(ids, arguments);
+      add_audit_ids(ids, data.at("data"));
+      audit->append_outcome(asset_tool_requires_write(name) ? "queued" : "succeeded", ids);
+      audit.reset();
+    }
     const auto text = data.dump();
     if (text.size() > max_result_bytes)
       return tool_error(
@@ -141,15 +242,15 @@ json call_tool(
         {"isError", false}
     };
   } catch (const ProjectDenied&) {
-    return tool_error("Access to this project was not granted.");
+    return failed("Access to this project was not granted.");
   } catch (const std::invalid_argument& ex) {
-    return tool_error(ex.what());
+    return failed(ex.what());
   } catch (const holder::contract::InvalidArgument&) {
-    return tool_error("Holder rejected the tool arguments.");
+    return failed("Holder rejected the tool arguments.");
   } catch (const holder::contract::NotFound&) {
-    return tool_error("The requested Holder item was not found.");
+    return failed("The requested Holder item was not found.");
   } catch (const std::exception&) {
-    return tool_error("Holder could not return a tool result.");
+    return failed("Holder could not return a tool result.");
   }
 }
 

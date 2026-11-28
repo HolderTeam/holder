@@ -1,5 +1,7 @@
 #pragma once
 
+#include "api/AssetImportWrite.h"
+
 #include <nlohmann/json.hpp>
 #include <string_view>
 
@@ -25,7 +27,8 @@ nlohmann::json invoke_asset_tool(
     std::string_view project,
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
-    holder::git::GitOps* git_ops
+    holder::git::GitOps* git_ops,
+    AssetImportFinished finished
 );
 
 } // namespace holder::api::mcp

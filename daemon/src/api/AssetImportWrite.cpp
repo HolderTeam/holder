@@ -9,6 +9,8 @@
 #include "resource/LocationBindingStore.h"
 #include "resource/LocationRepo.h"
 
+#include <spdlog/spdlog.h>
+
 #include <filesystem>
 #include <mutex>
 #include <thread>
@@ -93,7 +95,8 @@ AssetImportJobResponse post_imports(
     holder::git::GitOps* git_ops,
     const std::function<std::string()>& uuid_v4,
     AssetImportRequest body,
-    std::shared_ptr<const void> mcp_source
+    std::shared_ptr<const void> mcp_source,
+    AssetImportFinished finished
 ) {
   if (secret_store == nullptr) throw SecretStoreUnavailable{};
   if (git_ops == nullptr) throw AssetImportUnavailable{};
@@ -132,6 +135,7 @@ AssetImportJobResponse post_imports(
   std::thread import_thread([job_id,
                              request,
                              mcp_source = std::move(mcp_source),
+                             finished = std::move(finished),
                              location = *location,
                              binding = *binding,
                              db_path = db.path(),
@@ -141,6 +145,13 @@ AssetImportJobResponse post_imports(
                              git_ops,
                              activity_scope = holder::core::activity().begin()] {
     run_import(job_id, request, location, binding, db_path, cache, uuid_v4, git_ops);
+    if (finished) {
+      try {
+        if (const auto job = support::find_import_job(job_id)) finished(*job);
+      } catch (const std::exception&) {
+        spdlog::warn("Could not record the outcome of asset import {}", job_id);
+      }
+    }
     (void)mcp_source; // Keeps the staged upload alive through import.
   });
   {

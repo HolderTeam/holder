@@ -21,6 +21,11 @@ class GitOps;
 
 namespace holder::api {
 
+namespace support {
+struct ImportJob;
+}
+using AssetImportFinished = std::function<void(const support::ImportJob&)>;
+
 struct AssetImportRequest {
   std::string project_id;
   std::string card_id;
@@ -48,7 +53,8 @@ AssetImportJobResponse post_imports(
     holder::git::GitOps* git_ops,
     const std::function<std::string()>& uuid_v4,
     AssetImportRequest request,
-    std::shared_ptr<const void> mcp_source = {}
+    std::shared_ptr<const void> mcp_source = {},
+    AssetImportFinished finished = {}
 );
 
 } // namespace holder::api

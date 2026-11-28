@@ -11,6 +11,7 @@ struct Access {
   std::string project_id;
   std::string server_version;
   bool allow_writes = false;
+  std::string agent_name = "local-agent";
 };
 
 GeneratedResponse handle(
