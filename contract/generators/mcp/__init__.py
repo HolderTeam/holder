@@ -49,6 +49,11 @@ IDEMPOTENT_WRITE_TOOLS = {
     "add_card_link", "add_card_tag", "attach_card_resource", "detach_card_resource", "remove_card_link",
     "remove_card_milestone", "remove_card_tag",
 }
+CREATION_RECEIPTS = {
+    "add_card_milestone": ("card_id", "milestone_id"),
+    "create_card": ("card_id",),
+    "create_resource": ("resource_id",),
+}
 PAGE_LIMITS = {"list_cards": 100, "search_cards": 100, "list_card_history": 50, "list_project_history": 50}
 PAGE_DEFAULTS = {"list_cards": 50, "list_card_history": 20, "list_project_history": 20}
 FIXED_ARGUMENTS = {
@@ -154,6 +159,25 @@ def generate_mcp_tools(contract: ContractView) -> str:
             description += "\n\nLive children are promoted into the card's place."
         if name == "add_card_link":
             description += "\n\nOmit the target project to link within the authorized project."
+        output = {
+            "type": "object",
+            "properties": {"data": envelope["properties"]["data"]},
+            "required": ["data"],
+            "additionalProperties": False,
+        }
+        if name in CREATION_RECEIPTS:
+            properties["idempotency_key"] = {
+                "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$",
+                "description": "Reuse the same key and arguments to retry this creation without duplicating it.",
+            }
+            ids = CREATION_RECEIPTS[name]
+            output["properties"]["receipt"] = {
+                "type": "object", "properties": {key: {"type": "string"} for key in ids},
+                "required": list(ids), "additionalProperties": False,
+                "description": "The original object IDs when the full result is no longer cached.",
+            }
+            del output["required"]
+            output["oneOf"] = [{"required": ["data"]}, {"required": ["receipt"]}]
         tools.append({
             "name": name,
             "description": description,
@@ -166,12 +190,7 @@ def generate_mcp_tools(contract: ContractView) -> str:
                              if key in properties and key != "project_id" and parameter["required"]],
                 "additionalProperties": False,
             }, components),
-            "outputSchema": standalone_schema({
-                "type": "object",
-                "properties": {"data": envelope["properties"]["data"]},
-                "required": ["data"],
-                "additionalProperties": False,
-            }, components),
+            "outputSchema": standalone_schema(output, components),
         })
     return json.dumps({"tools": tools}, ensure_ascii=False, indent=2) + "\n"
 
@@ -228,6 +247,9 @@ def generate_mcp_bindings(contract: ContractView) -> str:
     lines += [
         "} // namespace contract_json",
         "namespace holder::api::mcp {",
+        "inline bool accepts_creation_key(std::string_view name) {",
+        "  return " + " || ".join(f'name == "{name}"' for name in CREATION_RECEIPTS) + ";",
+        "}",
         "inline bool is_write_tool(std::string_view name) {",
         "  return " + " || ".join(f'name == "{name}"' for name in WRITE_TOOLS) + ";",
         "}",

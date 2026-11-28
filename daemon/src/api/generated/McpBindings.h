@@ -111,6 +111,9 @@ template <> struct codec<holder::contract::RemoveCardLinkTargetType> {
 
 } // namespace contract_json
 namespace holder::api::mcp {
+inline bool accepts_creation_key(std::string_view name) {
+  return name == "add_card_milestone" || name == "create_card" || name == "create_resource";
+}
 inline bool is_write_tool(std::string_view name) {
   return name == "add_card_link" || name == "add_card_milestone" || name == "add_card_tag" ||
          name == "attach_card_resource" || name == "create_card" || name == "create_resource" ||

@@ -100,9 +100,17 @@ token also create, edit, move and tag cards, manage milestones, and add or
 remove links within the selected project. The token can also create and edit
 resource metadata, attach or detach resources, and move a card to Trash or
 restore it. Trashing one card promotes its live children, and restoring the
-card keeps those children in their new places. Creating a card or resource,
-or adding a milestone, generates a new ID each time. If the connection
-drops after sending a write, check the project before repeating the call.
+card keeps those children in their new places.
+
+For card, resource and milestone creation, pass an optional
+`idempotency_key` of up to 128 ASCII letters, digits, dots, hyphens or
+underscores. Retry with the same key and arguments after a lost response.
+Keys are scoped to the agent label, project and operation. A successful retry
+returns the cached result or a receipt with the original object IDs after a
+restart or cache eviction. An uncertain operation keeps its reservation.
+Check the project before using a new key when the outcome is uncertain.
+The daemon keeps request digests and receipts in `server/mcp-creations.db`
+under the Holder data directory.
 
 Set `HOLDER_MCP_AGENT_NAME` to label the configured token for auditing. The
 default label is `local-agent`. Use up to 64 ASCII letters, digits, dots,

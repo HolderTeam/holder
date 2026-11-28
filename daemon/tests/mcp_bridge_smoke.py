@@ -379,6 +379,62 @@ def test_write_tools(port, env, rest, fetch):
         send(process, "tools/call", "after-block", _meta=metadata, name="list_cards", arguments={})
         cards = result(process, "after-block")["structuredContent"]["data"]["items"]
         assert "This write should be blocked" not in {item["title"] for item in cards}
+        audit_path.rmdir()
+        audit_path.with_suffix(".saved").rename(audit_path)
+        shutdown(process)
+
+
+def test_creation_retries(port, env):
+    meta = {"io.modelcontextprotocol/protocolVersion": VERSION, "io.modelcontextprotocol/clientCapabilities": {}}
+    card_args = {"card": {"title": "Retry-safe creation"}, "idempotency_key": "card-retry"}
+    uncertain_args = {
+        "card_id": "missing-card", "milestone": {"dates": []}, "idempotency_key": "uncertain-milestone",
+    }
+    with bridge(port, env) as process:
+        for rid in (1, 2):
+            send(process, "tools/call", rid, _meta=meta, name="create_card", arguments=card_args)
+        calls = [receive(process)["result"] for _ in range(2)]
+        card = next(call["structuredContent"]["data"] for call in calls
+                    if not call["isError"] and "data" in call["structuredContent"])
+        for call in calls:
+            if not call["isError"]:
+                shape = call["structuredContent"]
+                assert (shape.get("data") or shape["receipt"])["card_id"] == card["card_id"]
+        send(process, "tools/call", 3, _meta=meta, name="create_card",
+             arguments={**card_args, "project_id": PROJECT})
+        assert result(process, 3)["structuredContent"]["data"] == card
+        send(process, "tools/call", 4, _meta=meta, name="create_card",
+             arguments={**card_args, "card": {"title": "Different payload"}})
+        conflict = result(process, 4)
+        assert conflict["isError"] is True and "different arguments" in conflict["content"][0]["text"]
+        send(process, "tools/call", 5, _meta=meta, name="list_cards", arguments={})
+        items = result(process, 5)["structuredContent"]["data"]["items"]
+        assert [item["card_id"] for item in items if item["title"] == card["title"]] == [card["card_id"]]
+
+        for tool, args, field in (
+            ("add_card_milestone", {"card_id": card["card_id"], "milestone": {"dates": []}}, "milestone_id"),
+            ("create_resource", {"resource": {"type": "book", "label": "Retry-safe resource"}}, "resource_id"),
+        ):
+            args["idempotency_key"] = "same-key-for-different-tools"
+            send(process, "tools/call", 6, _meta=meta, name=tool, arguments=args)
+            original = result(process, 6)["structuredContent"]["data"]
+            send(process, "tools/call", 7, _meta=meta, name=tool, arguments=args)
+            assert result(process, 7)["structuredContent"]["data"][field] == original[field]
+        send(process, "tools/call", 8, _meta=meta, name="add_card_milestone", arguments=uncertain_args)
+        assert result(process, 8)["isError"] is True
+        shutdown(process)
+    return card_args, card["card_id"], uncertain_args
+
+
+def test_creation_after_restart(port, env, args, card_id, uncertain_args):
+    meta = {"io.modelcontextprotocol/protocolVersion": VERSION, "io.modelcontextprotocol/clientCapabilities": {}}
+    with bridge(port, env) as process:
+        send(process, "tools/call", 1, _meta=meta, name="create_card", arguments=args)
+        replay = result(process, 1)
+        assert replay["structuredContent"] == {"receipt": {"card_id": card_id}}
+        send(process, "tools/call", 2, _meta=meta, name="add_card_milestone", arguments=uncertain_args)
+        uncertain = result(process, 2)
+        assert uncertain["isError"] is True and "outcome is uncertain" in uncertain["content"][0]["text"]
         shutdown(process)
 
 
@@ -416,23 +472,16 @@ def test_cancellation(env):
                 shutdown(process)
 
 
-def test_daemon(root, *, allow_writes):
-    root.mkdir()
-    env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
-               XDG_CACHE_HOME=str(root / "cache"), HOLDER_PROJECTS_ROOT=str(root / "projects"),
-               HOLDER_TEST_KEYSTORE_DIR=str(root / "keystore"),
-               HOLDER_MCP_PROJECT=PROJECT, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32),
-               HOLDER_MCP_AGENT_NAME="mcp-smoke-agent")
-    env.pop("HOLDER_MCP_ALLOW_WRITES", None)
-    if allow_writes:
-        env["HOLDER_MCP_ALLOW_WRITES"] = "1"
+@contextlib.contextmanager
+def running_daemon(root, env):
+    info_path = root / "data/holder/server/holder.json"
+    info_path.unlink(missing_ok=True)
     log_path = root / "daemon.stderr.log"
     with log_path.open("wb") as log, subprocess.Popen(
         [str(DAEMON), "--port", "0"], cwd=DAEMON.parent, env=env,
         stdout=subprocess.DEVNULL, stderr=log,
     ) as daemon:
         try:
-            info_path = root / "data/holder/server/holder.json"
             for _ in range(200):
                 if (exit_code := daemon.poll()) is not None:
                     raise AssertionError(
@@ -448,33 +497,48 @@ def test_daemon(root, *, allow_writes):
                     + log_path.read_text(encoding="utf-8", errors="replace")
                 )
             info = json.loads(info_path.read_text(encoding="utf-8"))
-            port = info["port"]
-
-            def rest(path, body=None, *, method=None):
-                payload = None if body is None else json.dumps(body).encode()
-                request = Request(f"http://127.0.0.1:{port}{path}", payload, method=method, headers={
-                    "Authorization": f"Bearer {info['auth_token']}", "Content-Type": "application/json",
-                })
-                with urlopen(request, timeout=5) as response:
-                    return json.load(response)["data"]
-
-            def fetch(path):
-                request = Request(f"http://127.0.0.1:{port}{path}", headers={
-                    "Authorization": f"Bearer {info['auth_token']}",
-                })
-                with urlopen(request, timeout=5) as response:
-                    return response.read()
-
-            rest("/projects", {"name": "MCP test", "project_id": PROJECT, "privacy_mode": "plain"})
-            if allow_writes:
-                test_write_tools(port, env, rest, fetch)
-            else:
-                test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test"}))
-                assert not (root / "data/holder/server/logs/mcp-audit.jsonl").exists()
+            yield info
         finally:
             if daemon.poll() is None:
                 daemon.terminate()
             daemon.wait(timeout=10)
+
+
+def test_daemon(root, *, allow_writes):
+    root.mkdir()
+    env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
+               XDG_CACHE_HOME=str(root / "cache"), HOLDER_PROJECTS_ROOT=str(root / "projects"),
+               HOLDER_TEST_KEYSTORE_DIR=str(root / "keystore"),
+               HOLDER_MCP_PROJECT=PROJECT, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32),
+               HOLDER_MCP_AGENT_NAME="mcp-smoke-agent")
+    env.pop("HOLDER_MCP_ALLOW_WRITES", None)
+    if allow_writes:
+        env["HOLDER_MCP_ALLOW_WRITES"] = "1"
+    with running_daemon(root, env) as info:
+        port = info["port"]
+
+        def rest(path, body=None, *, method=None):
+            payload = None if body is None else json.dumps(body).encode()
+            request = Request(f"http://127.0.0.1:{port}{path}", payload, method=method, headers={
+                "Authorization": f"Bearer {info['auth_token']}", "Content-Type": "application/json",
+            })
+            with urlopen(request, timeout=5) as response:
+                return json.load(response)["data"]
+
+        def fetch(path):
+            request = Request(f"http://127.0.0.1:{port}{path}", headers={
+                "Authorization": f"Bearer {info['auth_token']}",
+            })
+            with urlopen(request, timeout=5) as response:
+                return response.read()
+
+        rest("/projects", {"name": "MCP test", "project_id": PROJECT, "privacy_mode": "plain"})
+        if allow_writes:
+            test_write_tools(port, env, rest, fetch)
+            replay_args = test_creation_retries(port, env)
+        else:
+            test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test"}))
+            assert not (root / "data/holder/server/logs/mcp-audit.jsonl").exists()
     with bridge(port, env) as process:
         send(process, "server/discover", 1, _meta={
             "io.modelcontextprotocol/protocolVersion": VERSION,
@@ -482,6 +546,9 @@ def test_daemon(root, *, allow_writes):
         })
         assert receive(process)["error"]["code"] == -32000
         shutdown(process)
+    if allow_writes:
+        with running_daemon(root, env) as info:
+            test_creation_after_restart(info["port"], env, *replay_args)
     if not allow_writes:
         test_cancellation(env)
 
