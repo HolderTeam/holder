@@ -90,7 +90,7 @@ from .generated.models import ResourceUpdate as HTTPResourceUpdate
 from .generated.models import TrashItemType as HTTPTrashItemType
 from .generated.streams import StreamError
 from .generated.types import UNSET
-from .models.import_job import _source_path, _wait_for_import
+from .models.import_job import _select_asset_location, _source_path, _wait_for_import
 from .models.intelligence_device import HolderIntelligence
 from .models.project import Project, ProjectCollection
 from .recovery_bundle import _download_recovery_bundle
@@ -466,19 +466,27 @@ class Holder:
         card_id: str,
         source: str | PathLike[str],
         *,
-        location_id: str,
+        location_id: str | None = None,
     ) -> AssetImport:
         """Import and attach a file readable by the daemon host.
 
+        By default, uses the bound preferred location or the only bound location.
         Waits up to five minutes. If waiting times out, the import job can continue.
         """
+        path = _source_path(source)
+        if location_id is None:
+            locations = self._call(get_locations, project_id=project_id, return_envelope=True)
+            location_id = _select_asset_location(
+                (location.location_id for location in locations.data if location.bound),
+                preferred_id=locations.preferred_location_id,
+            )
         job = self._call(
             post_imports,
             body=AssetImportRequest(
                 project_id=project_id,
                 card_id=card_id,
                 location_id=location_id,
-                source_path=_source_path(source),
+                source_path=path,
             ),
             write=True,
         )

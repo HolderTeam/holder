@@ -90,7 +90,7 @@ from .generated.models import MilestoneUpdate as HTTPMilestoneUpdate
 from .generated.models import NewCard as HTTPNewCard
 from .generated.models import NewLink as HTTPNewLink
 from .generated.models import NewMilestone as HTTPNewMilestone
-from .models.import_job import _source_path
+from .models.import_job import _select_asset_location, _source_path
 from .recovery_bundle import _extract_recovery_bundle
 
 if TYPE_CHECKING:
@@ -591,12 +591,19 @@ class EmbeddedWorkspace:
         card_id: str,
         source: str | PathLike[str],
         *,
-        location_id: str,
+        location_id: str | None = None,
     ) -> AssetImport:
-        """Import a local file into the storage location and attach it to the card."""
+        """Import and attach a local file, using the only local location by default."""
+        path = _source_path(source)
+        if location_id is None:
+            location_id = _select_asset_location(
+                location["location_id"]
+                for location in self.list_storage_locations(project_id)
+                if location["provider"] == "local_directory"
+            )
         return cast(
             "AssetImport",
-            self._call("import_asset_file", project_id, card_id, location_id, _source_path(source)),
+            self._call("import_asset_file", project_id, card_id, location_id, path),
         )
 
     def download_asset(

@@ -211,19 +211,19 @@ links, including attachments. Pass `include_deleted=True` to include sources
 in Trash. `session.delete_resource(project_id, resource_id)` removes the
 record and its links, returns the deleted record, and keeps stored file copies.
 
-Use `session.import_asset_file(project_id, card_id, source, location_id=location_id)`
-with a storage location already set up in that project. The file must be
-readable by the daemon host for an HTTP session, or by the Python process for
-an embedded session. The method returns the resource and asset IDs and says
-whether it reused existing bytes or added a new attachment. For an offline
-project restored from a recovery bundle, you can use the location ID from a
-restored asset's placement.
+Use `session.import_asset_file(project_id, card_id, source)` with a storage
+location already set up in that project. A daemon session chooses its preferred
+bound location or the only bound location. An embedded session chooses the only
+local-directory location. Pass `location_id` to choose a particular location.
+The file must be readable by the daemon host for an HTTP session, or by the
+Python process for an embedded session. The method returns the resource and
+asset IDs and says whether it reused existing bytes or added a new attachment.
 
 Use `session.list_storage_locations(project_id)` to find existing locations and
 `session.get_storage_location(project_id, location_id)` to check one by ID.
 In a fresh workspace, create one with
 `session.create_local_storage_location(project_id, name="Local files")` and
-pass its `location_id` to the import. Embedded sessions can use the declaration
+import the file. Embedded sessions can use the declaration
 immediately and store files inside the workspace. The `bound` field reports a
 private device binding. For a daemon session, bind the declaration to a path on
 the daemon host with `session.bind_local_storage_location(project_id, location_id, path)`

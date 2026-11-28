@@ -996,6 +996,8 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
             "card_id"
         ]
         assert session.list_storage_locations(project_id) == []
+        with pytest.raises(ValueError, match="Set up a storage location"):
+            session.import_asset_file(project_id, card_id, source)
         location = session.create_local_storage_location(project_id, name="Local files")
         location_id = location["location_id"]
         assert location["project_id"] == project_id
@@ -1015,6 +1017,8 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
             session.delete_storage_location(other_id, location_id)
 
         if isinstance(session, Holder):
+            with pytest.raises(ValueError, match="Set up a storage location"):
+                session.import_asset_file(project_id, card_id, source)
             root_path = tmp_path / "asset-store"
             with pytest.raises(NotFoundError):
                 session.bind_local_storage_location(other_id, location_id, root_path)
@@ -1039,16 +1043,38 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         assert session.delete_storage_location(project_id, unused_id) == unused_id
         assert session.list_storage_locations(project_id) == [renamed]
 
-        imported = session.import_asset_file(project_id, card_id, source, location_id=location_id)
+        imported = session.import_asset_file(project_id, card_id, source)
         with pytest.raises(APIError) as in_use:
             session.delete_storage_location(project_id, location_id)
         assert in_use.value.code == "conflict"
         assert session.get_storage_location(project_id, location_id) == renamed
         (resource,) = session.list_card_resources(project_id, card_id)
         assert resource["resource_id"] == imported["resource_id"]
+        assert resource["assets"][0]["placements"][0]["location_id"] == location_id
         output = BytesIO()
         session.download_asset(imported["resource_id"], imported["asset_id"], output)
         assert output.getvalue() == b"Field notes"
+
+        second_id = session.create_local_storage_location(project_id, name="Second folder")[
+            "location_id"
+        ]
+        if isinstance(session, Holder):
+            session.bind_local_storage_location(project_id, second_id, tmp_path / "second-store")
+        second_source = tmp_path / "second-notes.txt"
+        second_source.write_bytes(b"Notes for the second folder")
+        with pytest.raises(ValueError, match="Supply location_id"):
+            session.import_asset_file(project_id, card_id, second_source)
+        assert session.list_card_resources(project_id, card_id) == [resource]
+
+        if isinstance(session, Holder):
+            session.projects.get(project_id).storage_locations.get(second_id).make_preferred()
+            second_import = session.import_asset_file(project_id, card_id, second_source)
+        else:
+            second_import = session.import_asset_file(
+                project_id, card_id, second_source, location_id=second_id
+            )
+        second_resource = session.get_resource(project_id, second_import["resource_id"])
+        assert second_resource["assets"][0]["placements"][0]["location_id"] == second_id
 
 
 def test_shared_resource_lifecycle(shared_card_session):

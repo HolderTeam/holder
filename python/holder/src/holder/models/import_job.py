@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any, Protocol, Self, TypeVar
 
@@ -51,6 +51,19 @@ def _source_path(source: str | os.PathLike[str]) -> str:
     if not isinstance(path, str) or not path:
         raise ValueError("source must be a nonempty text path")
     return path
+
+
+def _select_asset_location(
+    usable_ids: Iterable[str], *, preferred_id: str | None = None
+) -> str:
+    choices = list(usable_ids)
+    if preferred_id is not None and preferred_id in choices:
+        return preferred_id
+    if len(choices) == 1:
+        return choices[0]
+    if not choices:
+        raise ValueError("Set up a storage location before importing a file")
+    raise ValueError("Multiple storage locations are available. Supply location_id")
 
 
 @dataclass(frozen=True, eq=False)
