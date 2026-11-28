@@ -113,11 +113,14 @@ def to_dataframes(
     return tables
 
 
-def to_networkx(records: ProjectRecords | Iterable[ProjectRecords]) -> nx.MultiDiGraph:
-    """Build a directed multigraph of live cards and explicit card-to-card links.
+def to_networkx(
+    records: ProjectRecords | Iterable[ProjectRecords], *, include_resources: bool = False
+) -> nx.MultiDiGraph:
+    """Build a directed multigraph of live cards, with optional resources.
 
-    A node is keyed by (project_id, card_id). Targets outside the export get a
-    placeholder node with exported=False. Link kind is the multigraph edge key.
+    Cards use (project_id, card_id) keys. Resource nodes use
+    ("resource", project_id, resource_id) keys. Targets outside the export get
+    a placeholder with exported=False. Link kind is the multigraph edge key.
     """
     networkx = _require_extra("networkx", "graph")
     graph = networkx.MultiDiGraph()
@@ -126,14 +129,27 @@ def to_networkx(records: ProjectRecords | Iterable[ProjectRecords]) -> nx.MultiD
         for card in project["cards"]:
             node = (card["project_id"], card["card_id"])
             graph.add_node(node, **card, exported=True)
+        if include_resources:
+            for resource in project.get("resources", []):
+                resource_node = ("resource", resource["project_id"], resource["resource_id"])
+                graph.add_node(resource_node, **deepcopy(resource), exported=True)
         for link in project["links"]:
-            if link["source_type"] != "card" or link["target_type"] != "card":
+            if link["source_type"] != "card":
                 continue
             source = (link["source_project_id"], link["source_id"])
-            target = (link["target_project_id"], link["target_id"])
+            target_project_id, target_id = link["target_project_id"], link["target_id"]
+            target: tuple[str, ...]
+            if link["target_type"] == "card":
+                target = (target_project_id, target_id)
+                identity = {"card_id": target_id}
+            elif include_resources and link["target_type"] == "resource":
+                target = ("resource", target_project_id, target_id)
+                identity = {"resource_id": target_id}
+            else:
+                continue
             if target not in graph:
                 graph.add_node(
-                    target, project_id=target[0], card_id=target[1], exported=False
+                    target, project_id=target_project_id, **identity, exported=False
                 )
             graph.add_edge(source, target, key=link["kind"], **link)
     return graph

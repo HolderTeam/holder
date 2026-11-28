@@ -1959,6 +1959,13 @@ def test_shared_card_operations_analysis_adapters(shared_card_session):
     target = (project_id, second["card_id"])
     assert graph.nodes[source]["title"] == first["title"]
     assert graph[source][target]["tests"] == link
+    by_resource_graph = to_networkx(records, include_resources=True)
+    resource_node = ("resource", project_id, resource["resource_id"])
+    assert resource_node not in graph
+    assert by_resource_graph.nodes[resource_node]["label"] == "Field guide"
+    assert by_resource_graph.nodes[resource_node]["exported"] is True
+    assert by_resource_graph[source][resource_node]["attachment"]["target_id"] == resource["resource_id"]
+    assert ("resource", project_id, unattached["resource_id"]) in by_resource_graph
 
 
 def test_shared_card_operations_export_selected_projects(shared_card_session):

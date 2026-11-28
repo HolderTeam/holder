@@ -357,7 +357,10 @@ and graph nodes. Exports made with `include_resources=True` also produce a
 The directed multigraph contains live cards and their explicit card links.
 Nodes use `(project_id, card_id)` keys. Links to cards outside the export get
 placeholder nodes with `exported=False`. Edges retain the link kind and use it
-as their key.
+as their key. Pass `include_resources=True` to `to_networkx()` to include
+resource nodes and card-to-resource links, including attachments. Resource
+nodes use `("resource", project_id, resource_id)` keys. Export with
+`include_resources=True` to populate those nodes with resource metadata.
 
 Both adapters also take an iterable of project exports. Run this inside an
 open session to build one graph for all of its projects:
