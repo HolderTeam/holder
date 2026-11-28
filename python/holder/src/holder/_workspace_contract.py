@@ -25,6 +25,7 @@ LocationProvider = Literal["local_directory", "s3_compatible", "google-drive"]
 LocationConfiguration = dict[str, str]
 RevisionRef = str
 HistoryObjectKind = Literal["card", "resource", "location", "ai_data", "project_settings", "unknown"]
+ProjectListOrder = Literal["updated_at_desc", "updated_at_asc", "created_at_desc", "created_at_asc", "name_desc", "name_asc"] | None
 
 T = TypeVar("T")
 

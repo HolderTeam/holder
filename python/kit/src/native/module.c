@@ -411,10 +411,47 @@ Context_restore_recovery_snapshot_file(ContextObject *self, PyObject *args, PyOb
 }
 
 static PyObject *
-Context_list_projects(ContextObject *self, PyObject *Py_UNUSED(ignored))
+Context_list_projects(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
-    if (!ensure_context_open(self)) {
+    const char *name = NULL, *order = NULL;
+    PyObject *after = Py_None, *before = Py_None;
+    static char *keywords[] = {"name", "updated_after", "updated_before", "order", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|$zOOz:list_projects", keywords,
+                                    &name, &after, &before, &order) || !ensure_context_open(self)) {
         return NULL;
+    }
+    int64_t updated_after = 0, updated_before = 0;
+    if (after != Py_None) {
+        updated_after = PyLong_AsLongLong(after);
+        if (PyErr_Occurred()) return NULL;
+    }
+    if (before != Py_None) {
+        updated_before = PyLong_AsLongLong(before);
+        if (PyErr_Occurred()) return NULL;
+    }
+    holder_list_projects_order selected_order = HOLDER_LIST_PROJECTS_ORDER_NONE;
+    if (order != NULL) {
+        static const struct {
+            const char *name;
+            holder_list_projects_order value;
+        } orders[] = {
+            {"updated_at_desc", HOLDER_LIST_PROJECTS_ORDER_UPDATED_AT_DESC},
+            {"updated_at_asc", HOLDER_LIST_PROJECTS_ORDER_UPDATED_AT_ASC},
+            {"created_at_desc", HOLDER_LIST_PROJECTS_ORDER_CREATED_AT_DESC},
+            {"created_at_asc", HOLDER_LIST_PROJECTS_ORDER_CREATED_AT_ASC},
+            {"name_desc", HOLDER_LIST_PROJECTS_ORDER_NAME_DESC},
+            {"name_asc", HOLDER_LIST_PROJECTS_ORDER_NAME_ASC},
+        };
+        for (size_t i = 0; i < sizeof orders / sizeof *orders; ++i) {
+            if (strcmp(order, orders[i].name) == 0) {
+                selected_order = orders[i].value;
+                break;
+            }
+        }
+        if (selected_order == HOLDER_LIST_PROJECTS_ORDER_NONE) {
+            PyErr_SetString(PyExc_ValueError, "Unknown Holder project order");
+            return NULL;
+        }
     }
 
     PyObject *records = PyList_New(0);
@@ -427,8 +464,9 @@ Context_list_projects(ContextObject *self, PyObject *Py_UNUSED(ignored))
         }
         holder_error *error = NULL;
         const holder_project_list_item_list *page = NULL;
-        const int result = holder_list_projects(self->context, NULL, NULL, NULL,
-            HOLDER_LIST_PROJECTS_ORDER_NONE, NULL, offset, false, arena, &page, &error);
+        const int result = holder_list_projects(self->context, name,
+            after == Py_None ? NULL : &updated_after, before == Py_None ? NULL : &updated_before,
+            selected_order, NULL, offset, false, arena, &page, &error);
         if (result != HOLDER_OK) {
             raise_holder_error(self, result, error);
             holder_arena_free(arena);
@@ -3491,7 +3529,7 @@ static PyMethodDef Context_methods[] = {
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Restore recovery lines with local asset files.")},
     {"restore_recovery_snapshot_file", PyCFunction_CAST(Context_restore_recovery_snapshot_file),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Restore a recovery snapshot file into a new plain project.")},
-    {"list_projects", (PyCFunction)Context_list_projects, METH_NOARGS,
+    {"list_projects", PyCFunction_CAST(Context_list_projects), METH_VARARGS | METH_KEYWORDS,
      PyDoc_STR("List Holder projects.")},
     {"get_project", PyCFunction_CAST(Context_get_project),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Get one project by exact ID.")},

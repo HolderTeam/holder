@@ -20,7 +20,16 @@ class Context:
         self, path: str, *, name: str, asset_directory: str | None = None,
     ) -> dict[str, Any]: ...
     def import_project(self, project_root: str) -> dict[str, Any]: ...
-    def list_projects(self) -> list[dict[str, Any]]: ...
+    def list_projects(
+        self,
+        *,
+        name: str | None = None,
+        updated_after: int | None = None,
+        updated_before: int | None = None,
+        order: Literal[
+            "updated_at_desc", "updated_at_asc", "created_at_desc", "created_at_asc", "name_desc", "name_asc"
+        ] | None = None,
+    ) -> list[dict[str, Any]]: ...
     def get_project(self, project_id: str) -> dict[str, Any]: ...
     def update_project(
         self,

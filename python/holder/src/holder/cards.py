@@ -44,6 +44,7 @@ from ._workspace_contract import (
     NewResource,
     Page,
     ProjectHistoryPage,
+    ProjectListOrder,
     ProjectUpdate,
     ResourceUpdate,
     SearchCard,
@@ -538,9 +539,22 @@ class EmbeddedWorkspace:
                 del _open_workspaces[self._workspace_key]
             self._workspace_key = None
 
-    def list_projects(self) -> list[ProjectRecord]:
-        """List the projects visible in this session as detached records."""
-        return cast("list[ProjectRecord]", self._call("list_projects"))
+    def list_projects(
+        self,
+        *,
+        name: str | None = None,
+        updated_after: int | None = None,
+        updated_before: int | None = None,
+        order: ProjectListOrder = None,
+    ) -> list[ProjectRecord]:
+        """List detached project records with optional name and update-time filters."""
+        return cast(
+            "list[ProjectRecord]",
+            self._call(
+                "list_projects", name=name, updated_after=updated_after,
+                updated_before=updated_before, order=order,
+            ),
+        )
 
     def get_project(self, project_id: str) -> ProjectRecord:
         """Fetch a detached project record by its ID."""

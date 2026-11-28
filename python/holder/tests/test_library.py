@@ -403,6 +403,17 @@ def test_lazy_projects_pages_cache_queries_indexing_and_close():
         assert [row["project_id"] for row in h.list_projects()] == [
             f"p-{i}" for i in range(205)
         ]
+        start = len(requests)
+        assert len(h.list_projects(
+            name="Thing", updated_after=10, updated_before=20, order="name_asc"
+        )) == 205
+        pages = requests[start:]
+        assert [page.url.params["offset"] for page in pages] == ["0", "100", "200"]
+        for page in pages:
+            assert page.url.params["name"] == "Thing"
+            assert page.url.params["updated_after"] == "10"
+            assert page.url.params["updated_before"] == "20"
+            assert page.url.params["order"] == "name_asc"
         client = h._active().get_httpx_client()
     assert client.is_closed
     with pytest.raises(ClosedError):

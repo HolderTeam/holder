@@ -23,6 +23,7 @@ from ._workspace_contract import (
     Milestone,
     NewResource,
     ProjectHistoryPage,
+    ProjectListOrder,
     ProjectUpdate,
     ResourceUpdate,
     TagCount,
@@ -82,6 +83,7 @@ from .generated.api.default import (
 from .generated.models import (
     AssetImportRequest,
     ErrorResponse,
+    GetProjectsOrderType0,
     LocationBindingRequest,
     LocationBindingRequestValues,
     LocationProvider,
@@ -218,12 +220,23 @@ class Holder:
     def __iter__(self) -> Iterator[Project]:
         return iter(self.projects)
 
-    def list_projects(self) -> list[ProjectRecord]:
-        """List the projects visible in this session as detached records."""
+    def list_projects(
+        self,
+        *,
+        name: str | None = None,
+        updated_after: int | None = None,
+        updated_before: int | None = None,
+        order: ProjectListOrder = None,
+    ) -> list[ProjectRecord]:
+        """List detached project records with optional name and update-time filters."""
         projects: list[ProjectRecord] = []
         page_size = 100
+        selected_order = None if order is None else GetProjectsOrderType0(order)
         for offset in range(0, 2**31, page_size):
-            page = self._call(get_projects, limit=page_size, offset=offset)
+            page = self._call(
+                get_projects, name=name, updated_after=updated_after,
+                updated_before=updated_before, order=selected_order, limit=page_size, offset=offset,
+            )
             projects.extend(cast("ProjectRecord", item.to_dict()) for item in page)
             if len(page) < page_size:
                 return projects

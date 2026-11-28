@@ -1104,6 +1104,21 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         assert second_resource["assets"][0]["placements"][0]["location_id"] == second_id
 
 
+def test_shared_project_filters(shared_card_session):
+    with shared_card_session as session:
+        second = session.create_plain_project(name="Review B")
+        session.create_plain_project(name="Unrelated")
+        first = session.create_plain_project(name="Review A")
+
+        assert session.list_projects(name="Review", order="name_asc") == [first, second]
+        assert session.list_projects(name="Review", order="name_desc") == [second, first]
+        assert session.list_projects(
+            name="Review A", updated_after=first["updated_at"], updated_before=first["updated_at"]
+        ) == [first]
+        assert session.list_projects(name="Review A", updated_after=first["updated_at"] + 1) == []
+        assert session.list_projects(name="Review A", updated_before=first["updated_at"] - 1) == []
+
+
 def test_shared_project_settings(shared_card_session):
     with shared_card_session as session:
         original = session.create_plain_project(name="Project settings")

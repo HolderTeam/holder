@@ -106,6 +106,8 @@ The contract-based Card API provides the same operations for a running Holder
 installation or a private embedded workspace. Both sessions return detached
 records. Use `session.list_projects()` to find a project and
 `session.get_project(id)` to fetch its record.
+For a shorter list, use `session.list_projects(name="Research", order="name_asc")`.
+`updated_after` and `updated_before` are inclusive Unix timestamps in seconds.
 
 Use `session.update_project(project_id, {"name": "Research notes"})` to change
 a project's settings. Omitted fields keep their values. Pass `None` for
