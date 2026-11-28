@@ -229,6 +229,11 @@ private device binding. For a daemon session, bind the declaration to a path on
 the daemon host with `session.bind_local_storage_location(project_id, location_id, path)`
 before importing.
 
+Use `session.rename_storage_location(project_id, location_id, name="Field files")`
+to change the display name or `session.delete_storage_location(project_id, location_id)`
+to remove an unused declaration. Holder rejects deletion while an asset has a
+stored copy at that location.
+
 Use `session.download_asset(resource_id, asset_id, output)` to copy verified
 attachment bytes to an open binary file. Pass `placement_id` to select a
 specific stored copy. This also works offline for attachments restored from a

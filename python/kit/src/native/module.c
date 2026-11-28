@@ -1500,6 +1500,22 @@ storage_location_record(const holder_project_storage_location *location)
 }
 
 static PyObject *
+finish_storage_location_record(ContextObject *self, int result,
+                               const holder_project_storage_location *location,
+                               holder_error *error, holder_arena *arena)
+{
+    PyObject *record = NULL;
+    if (result == HOLDER_OK) {
+        holder_error_destroy(error);
+        record = storage_location_record(location);
+    } else {
+        raise_holder_error(self, result, error);
+    }
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 Context_list_storage_locations(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *project_id;
@@ -1548,15 +1564,7 @@ Context_get_storage_location(ContextObject *self, PyObject *args, PyObject *kwar
     holder_error *error = NULL;
     const int result = holder_get_storage_location(self->context, location_id, arena,
                                                    &location, &error);
-    if (result != HOLDER_OK) {
-        raise_holder_error(self, result, error);
-        holder_arena_free(arena);
-        return NULL;
-    }
-    holder_error_destroy(error);
-    PyObject *record = storage_location_record(location);
-    holder_arena_free(arena);
-    return record;
+    return finish_storage_location_record(self, result, location, error, arena);
 }
 
 static PyObject *
@@ -1576,15 +1584,52 @@ Context_create_local_storage_location(ContextObject *self, PyObject *args, PyObj
     holder_error *error = NULL;
     const int result = holder_create_storage_location(self->context, &request, arena,
                                                       &location, &error);
+    return finish_storage_location_record(self, result, location, error, arena);
+}
+
+static PyObject *
+Context_rename_storage_location(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *location_id;
+    holder_storage_location_update request = {0};
+    static char *keywords[] = {"location_id", "name", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss:rename_storage_location", keywords,
+                                    &location_id, &request.name) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_project_storage_location *location = NULL;
+    holder_error *error = NULL;
+    const int result = holder_update_storage_location(self->context, location_id, &request, arena,
+                                                      &location, &error);
+    return finish_storage_location_record(self, result, location, error, arena);
+}
+
+static PyObject *
+Context_delete_storage_location(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *location_id;
+    static char *keywords[] = {"location_id", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s:delete_storage_location", keywords,
+                                    &location_id) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_location_delete_result *deleted = NULL;
+    holder_error *error = NULL;
+    const int result = holder_delete_storage_location(self->context, location_id, arena,
+                                                      &deleted, &error);
     if (result != HOLDER_OK) {
         raise_holder_error(self, result, error);
         holder_arena_free(arena);
         return NULL;
     }
     holder_error_destroy(error);
-    PyObject *record = storage_location_record(location);
+    PyObject *id = PyUnicode_FromString(deleted->location_id);
     holder_arena_free(arena);
-    return record;
+    return id;
 }
 
 static PyObject *
@@ -3071,6 +3116,10 @@ static PyMethodDef Context_methods[] = {
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Read a storage location.")},
     {"create_local_storage_location", PyCFunction_CAST(Context_create_local_storage_location),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Create a local storage location.")},
+    {"rename_storage_location", PyCFunction_CAST(Context_rename_storage_location),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Rename a storage location.")},
+    {"delete_storage_location", PyCFunction_CAST(Context_delete_storage_location),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Delete an unused storage location.")},
     {"create_card", PyCFunction_CAST(Context_create_card),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Create a card and return its metadata.")},
     {"list_cards", PyCFunction_CAST(Context_list_cards),

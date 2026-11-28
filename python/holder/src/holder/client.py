@@ -44,6 +44,7 @@ from .exceptions import (
 from .exports import ProjectRecords, _export_project_records
 from .generated import AuthenticatedClient
 from .generated.api.default import (
+    delete_locations_location_id,
     delete_projects_project_id_cards_card_id_resources_resource_id,
     delete_projects_project_id_resources_resource_id,
     delete_projects_project_id_trash_type_id,
@@ -64,6 +65,7 @@ from .generated.api.default import (
     get_projects_project_id_tags,
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
+    patch_locations_location_id,
     patch_projects_project_id_resources_resource_id,
     post_imports,
     post_locations,
@@ -81,6 +83,7 @@ from .generated.models import (
     NewProject,
     NewStorageLocation,
     PrivacyMode,
+    StorageLocationUpdate,
 )
 from .generated.models import NewResource as HTTPNewResource
 from .generated.models import ResourceUpdate as HTTPResourceUpdate
@@ -437,6 +440,25 @@ class Holder:
             write=True,
         )
         return self.get_storage_location(project_id, location_id)
+
+    def rename_storage_location(
+        self, project_id: str, location_id: str, *, name: str
+    ) -> StorageLocationRecord:
+        """Change the display name and return the updated declaration."""
+        self.get_storage_location(project_id, location_id)
+        location = self._call(
+            patch_locations_location_id,
+            location_id,
+            body=StorageLocationUpdate(name=name),
+            write=True,
+        )
+        return cast("StorageLocationRecord", location.to_dict())
+
+    def delete_storage_location(self, project_id: str, location_id: str) -> str:
+        """Remove an unused storage declaration and return its ID."""
+        self.get_storage_location(project_id, location_id)
+        result = self._call(delete_locations_location_id, location_id, write=True)
+        return result.location_id
 
     def import_asset_file(
         self,

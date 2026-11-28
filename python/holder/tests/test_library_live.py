@@ -1009,6 +1009,10 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         other_id = session.create_plain_project(name="Other locations")["project_id"]
         with pytest.raises(NotFoundError):
             session.get_storage_location(other_id, location_id)
+        with pytest.raises(NotFoundError):
+            session.rename_storage_location(other_id, location_id, name="Wrong project")
+        with pytest.raises(NotFoundError):
+            session.delete_storage_location(other_id, location_id)
 
         if isinstance(session, Holder):
             root_path = tmp_path / "asset-store"
@@ -1021,7 +1025,25 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
             assert bound == {**location, "bound": True, "binding_preview": "Test folder"}
             assert session.list_storage_locations(project_id) == [bound]
 
+        renamed = session.rename_storage_location(project_id, location_id, name="Field files")
+        assert renamed["name"] == "Field files"
+        assert renamed["location_id"] == location_id
+        assert renamed["configuration"] == location["configuration"]
+        assert renamed["bound"] == isinstance(session, Holder)
+        assert renamed["binding_preview"] == (
+            "Test folder" if isinstance(session, Holder) else None
+        )
+        assert session.get_storage_location(project_id, location_id) == renamed
+
+        unused_id = session.create_local_storage_location(project_id, name="Unused")["location_id"]
+        assert session.delete_storage_location(project_id, unused_id) == unused_id
+        assert session.list_storage_locations(project_id) == [renamed]
+
         imported = session.import_asset_file(project_id, card_id, source, location_id=location_id)
+        with pytest.raises(APIError) as in_use:
+            session.delete_storage_location(project_id, location_id)
+        assert in_use.value.code == "conflict"
+        assert session.get_storage_location(project_id, location_id) == renamed
         (resource,) = session.list_card_resources(project_id, card_id)
         assert resource["resource_id"] == imported["resource_id"]
         output = BytesIO()

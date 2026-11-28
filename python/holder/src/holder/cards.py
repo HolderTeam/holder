@@ -571,6 +571,20 @@ class EmbeddedWorkspace:
             "StorageLocationRecord", self._call("create_local_storage_location", project_id, name)
         )
 
+    def rename_storage_location(
+        self, project_id: str, location_id: str, *, name: str
+    ) -> StorageLocationRecord:
+        """Change the display name and return the updated declaration."""
+        self.get_storage_location(project_id, location_id)
+        return cast(
+            "StorageLocationRecord", self._call("rename_storage_location", location_id, name)
+        )
+
+    def delete_storage_location(self, project_id: str, location_id: str) -> str:
+        """Remove an unused storage declaration and return its ID."""
+        self.get_storage_location(project_id, location_id)
+        return cast("str", self._call("delete_storage_location", location_id))
+
     def import_asset_file(
         self,
         project_id: str,
