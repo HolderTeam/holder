@@ -988,7 +988,9 @@ def shared_card_session(request, tmp_path):
 
 
 def test_shared_local_storage_import(shared_card_session, tmp_path):
-    source = tmp_path / "field-notes.txt"
+    source_directory = tmp_path / "資料"
+    source_directory.mkdir()
+    source = source_directory / "café-観察.txt"
     source.write_bytes(b"Field notes")
     with shared_card_session as session:
         project_id = session.create_plain_project(name="Import from scratch")["project_id"]
@@ -1019,7 +1021,7 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         if isinstance(session, Holder):
             with pytest.raises(ValueError, match="Set up a storage location"):
                 session.import_asset_file(project_id, card_id, source)
-            root_path = tmp_path / "asset-store"
+            root_path = tmp_path / "asset-store-資料"
             with pytest.raises(NotFoundError):
                 session.bind_local_storage_location(other_id, location_id, root_path)
             assert session.get_storage_location(project_id, location_id) == location
@@ -1050,7 +1052,14 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         assert session.get_storage_location(project_id, location_id) == renamed
         (resource,) = session.list_card_resources(project_id, card_id)
         assert resource["resource_id"] == imported["resource_id"]
+        assert resource["label"] == source.name
+        assert resource["assets"][0]["original_filename"] == source.name
+        assert resource["assets"][0]["media_type"] == "text/plain"
+        (backlink,) = session.list_resource_backlinks(project_id, resource["resource_id"])
+        assert backlink["label"] == source.name
         assert resource["assets"][0]["placements"][0]["location_id"] == location_id
+        if isinstance(session, Holder):
+            assert root_path.is_dir()
         output = BytesIO()
         session.download_asset(imported["resource_id"], imported["asset_id"], output)
         assert output.getvalue() == b"Field notes"

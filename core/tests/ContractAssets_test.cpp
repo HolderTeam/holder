@@ -168,12 +168,17 @@ TEST_CASE(
 
 TEST_CASE("An imported file is attached to its card and written back out unchanged", "[assets]") {
   Host host;
-  const auto imported = host.import(host.file("photo.jpg", "jpeg bytes"));
+  const std::u8string filename = u8"caf\u00e9-\u89b3\u5bdf.jpg";
+  const auto source_path = host.dir / std::filesystem::path(filename);
+  std::ofstream(source_path, std::ios::binary) << "jpeg bytes";
+  const auto source = source_path.u8string();
+  const auto imported = host.import(std::string(source.begin(), source.end()));
   REQUIRE_FALSE(imported.duplicate_reused);
   REQUIRE(imported.link_created);
   const auto links = contract::list_card_links(host.context, host.project_id, host.card_id, false);
   REQUIRE(links.size() == 1);
   REQUIRE(links[0].target_id == imported.resource_id);
+  REQUIRE(links[0].label == std::string(filename.begin(), filename.end()));
 
   // The same bytes again reuse the resource, and the card already links to it.
   const auto again = host.import(host.file("copy.jpg", "jpeg bytes"));
@@ -194,7 +199,7 @@ TEST_CASE("An imported file is attached to its card and written back out unchang
       destination
   );
   REQUIRE(file.path == destination);
-  REQUIRE(file.original_filename == "photo.jpg");
+  REQUIRE(file.original_filename == std::string(filename.begin(), filename.end()));
   REQUIRE(file.byte_size == 10);
   REQUIRE(read(destination) == "jpeg bytes");
 }
