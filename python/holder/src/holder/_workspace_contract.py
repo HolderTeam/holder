@@ -423,6 +423,36 @@ class CardHistorySnapshot(TypedDict):
     snapshot: CardHistoryVersion
 
 
+class CardHistoryDiffLine(TypedDict):
+    """One line in a card comparison."""
+
+    origin: str
+    text: str
+    old_line: int | None
+    new_line: int | None
+
+
+class CardHistoryComparison(TypedDict):
+    """A bounded line comparison of two saved card states."""
+
+    before: CardHistoryVersion
+    after: CardHistoryVersion
+    summary: str
+    lines: list[CardHistoryDiffLine]
+    truncated: bool
+
+
+class CardHistoryRestoreResult(TypedDict):
+    """A card restored from a saved state by creating a new commit."""
+
+    card_id: CardId
+    restored_from_oid: str
+    result_oid: str
+    title: str
+    updated_at: int
+    deleted_at: int | None
+
+
 class CardOperations(Protocol):
     """The Card operations shared by daemon and embedded sessions."""
 
@@ -767,6 +797,40 @@ class CardOperations(Protocol):
     ) -> CardHistorySnapshot:
         """
         Read a card snapshot at a selected revision, including an explicit absent state.
+        """
+        ...
+
+    def compare_card_history(
+        self,
+        project_id: ProjectId,
+        card_id: CardId,
+        to_oid: RevisionRef,
+        *,
+        from_oid: RevisionRef | None = None,
+        mode: Literal["since", "change"] = "since",
+    ) -> CardHistoryComparison:
+        """
+        Compare saved card versions or one revision's change.
+
+        In since mode, compares the selected before and after snapshots. In change mode,
+        compares the first parent of to_oid with to_oid. A root commit has a previously
+        nonexistent card as its before state; a merge uses only its first parent.
+        """
+        ...
+
+    def restore_card_history_snapshot(
+        self,
+        project_id: ProjectId,
+        card_id: CardId,
+        oid: RevisionRef,
+    ) -> CardHistoryRestoreResult:
+        """
+        Restore a card to a saved snapshot.
+
+        Restores the complete snapshot as a new commit, preserving the old history.
+        Lifecycle rules still apply: restoring a trashed snapshot promotes live
+        children, and restoring a live snapshot places the card under a reachable
+        parent.
         """
         ...
 

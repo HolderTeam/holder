@@ -92,6 +92,18 @@ class Context:
     def get_card_history_snapshot(
         self, project_id: str, card_id: str, oid: str
     ) -> dict[str, Any]: ...
+    def compare_card_history(
+        self,
+        project_id: str,
+        card_id: str,
+        to_oid: str,
+        *,
+        from_oid: str | None = None,
+        mode: Literal["since", "change"] = "since",
+    ) -> dict[str, Any]: ...
+    def restore_card_history_snapshot(
+        self, project_id: str, card_id: str, oid: str
+    ) -> dict[str, Any]: ...
     def resolve_card(self, project_id: str, card_id: str) -> dict[str, Any]: ...
     def resolve_card_reference(
         self, project_id: str, reference: str, scope: Literal["live", "trashed", "either"],

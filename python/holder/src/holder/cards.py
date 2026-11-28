@@ -19,7 +19,9 @@ from ._workspace_contract import (
     Calendar,
     Card,
     CardBreadcrumb,
+    CardHistoryComparison,
     CardHistoryPage,
+    CardHistoryRestoreResult,
     CardHistorySnapshot,
     CardListItem,
     CardMetadata,
@@ -50,7 +52,7 @@ from ._workspace_contract import Project as ProjectRecord
 from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
-from .exceptions import APIError, ClosedError, HolderError, NotFoundError
+from .exceptions import APIError, ClosedError, HolderError, NotFoundError, ProtocolError
 from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
     delete_projects_project_id_cards_card_id,
@@ -65,6 +67,7 @@ from .generated.api.default import (
     get_projects_project_id_cards_card_id_metadata,
     get_projects_project_id_cards_card_id_milestones,
     get_projects_project_id_history_cards_card_id,
+    get_projects_project_id_history_cards_card_id_compare,
     get_projects_project_id_history_cards_card_id_snapshot,
     get_search_cards,
     patch_projects_project_id_cards_card_id,
@@ -75,6 +78,7 @@ from .generated.api.default import (
     post_projects_project_id_cards_card_id_milestones,
     post_projects_project_id_cards_card_id_move,
     post_projects_project_id_cards_card_id_restore,
+    post_projects_project_id_history_cards_card_id_restore,
     put_projects_project_id_cards_card_id_tags_tag,
 )
 from .generated.models import CardMove as HTTPCardMove
@@ -84,6 +88,7 @@ from .generated.models import (
     DeleteProjectsProjectIdCardsCardIdChildren,
     GetProjectsProjectIdCardsCardIdBacklinksScope,
     GetProjectsProjectIdCardsOrder,
+    GetProjectsProjectIdHistoryCardsCardIdCompareMode,
 )
 from .generated.models import (
     CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
@@ -213,6 +218,39 @@ class _DaemonCards:
             oid=oid,
         )
         return cast("CardHistorySnapshot", result.to_dict())
+
+    def compare_card_history(
+        self,
+        project_id: str,
+        card_id: str,
+        to_oid: str,
+        *,
+        from_oid: str | None = None,
+        mode: Literal["since", "change"] = "since",
+    ) -> CardHistoryComparison:
+        result = self._holder._call(
+            get_projects_project_id_history_cards_card_id_compare,
+            project_id,
+            card_id,
+            to_oid=to_oid,
+            from_oid=from_oid,
+            mode=GetProjectsProjectIdHistoryCardsCardIdCompareMode(mode),
+        )
+        return cast("CardHistoryComparison", result.to_dict())
+
+    def restore_card_history_snapshot(
+        self, project_id: str, card_id: str, oid: str
+    ) -> CardHistoryRestoreResult:
+        result = self._holder._call(
+            post_projects_project_id_history_cards_card_id_restore,
+            project_id,
+            card_id,
+            oid=oid,
+            write=True,
+        )
+        if result.card_id != card_id:
+            raise ProtocolError("Restore returned a different card")
+        return cast("CardHistoryRestoreResult", result.to_dict())
 
     def resolve_card_reference(
         self, request: CardReferenceResolveRequest
@@ -902,6 +940,30 @@ class _EmbeddedCards:
         return cast(
             "CardHistorySnapshot",
             self._workspace._call("get_card_history_snapshot", project_id, card_id, oid),
+        )
+
+    def compare_card_history(
+        self,
+        project_id: str,
+        card_id: str,
+        to_oid: str,
+        *,
+        from_oid: str | None = None,
+        mode: Literal["since", "change"] = "since",
+    ) -> CardHistoryComparison:
+        return cast(
+            "CardHistoryComparison",
+            self._workspace._call(
+                "compare_card_history", project_id, card_id, to_oid, from_oid=from_oid, mode=mode
+            ),
+        )
+
+    def restore_card_history_snapshot(
+        self, project_id: str, card_id: str, oid: str
+    ) -> CardHistoryRestoreResult:
+        return cast(
+            "CardHistoryRestoreResult",
+            self._workspace._call("restore_card_history_snapshot", project_id, card_id, oid),
         )
 
     def resolve_card_reference(

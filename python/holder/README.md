@@ -147,6 +147,12 @@ title and body at a full commit ID or a unique prefix of at least eight hex
 characters. The snapshot's `exists` field tells you whether the card was
 present at that revision.
 
+Use `cards.compare_card_history(project_id, card_id, to_oid, from_oid=from_oid)`
+to compare two saves, or pass `mode="change"` to compare one save with its
+first parent. `cards.restore_card_history_snapshot(project_id, card_id, oid)`
+restores a saved state in a new commit and returns the new commit ID as
+`result_oid`.
+
 Use `cards.search_cards(project_id, '"café notes"')` to search live card
 titles and bodies with an SQLite FTS5 query. Results are ordered by relevance
 and include excerpts from the card body. Use `limit` and `offset` to read

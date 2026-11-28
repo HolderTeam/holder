@@ -85,7 +85,7 @@ put_text(PyObject *record, const char *name, const char *value)
 }
 
 static int
-put_epoch(PyObject *record, const char *name, int64_t value)
+put_int64(PyObject *record, const char *name, int64_t value)
 {
     PyObject *number = PyLong_FromLongLong(value);
     if (number == NULL) return -1;
@@ -95,10 +95,10 @@ put_epoch(PyObject *record, const char *name, int64_t value)
 }
 
 static int
-put_optional_epoch(PyObject *record, const char *name, const int64_t *value)
+put_optional_int64(PyObject *record, const char *name, const int64_t *value)
 {
     if (value == NULL) return put_text(record, name, NULL);
-    return put_epoch(record, name, *value);
+    return put_int64(record, name, *value);
 }
 
 static int
@@ -125,9 +125,9 @@ card_record(const char *card_id, const char *project_id, const char *title,
         put_text(record, "rel_path", rel_path) < 0 ||
         put_text(record, "parent_card_id", parent_card_id) < 0 ||
         put_double(record, "sort_key", sort_key) < 0 ||
-        put_epoch(record, "created_at", created_at) < 0 ||
-        put_epoch(record, "updated_at", updated_at) < 0 ||
-        put_optional_epoch(record, "deleted_at", deleted_at) < 0 ||
+        put_int64(record, "created_at", created_at) < 0 ||
+        put_int64(record, "updated_at", updated_at) < 0 ||
+        put_optional_int64(record, "deleted_at", deleted_at) < 0 ||
         (content != NULL && put_text(record, "content", content) < 0)) {
         Py_DECREF(record);
         return NULL;
@@ -196,7 +196,7 @@ reference_candidate_record(const holder_card_reference_candidate *candidate)
     if (record == NULL) return NULL;
     if (put_text(record, "card_id", candidate->card_id) < 0 ||
         put_text(record, "title", candidate->title) < 0 ||
-        put_optional_epoch(record, "deleted_at", candidate->deleted_at) < 0) {
+        put_optional_int64(record, "deleted_at", candidate->deleted_at) < 0) {
         Py_DECREF(record);
         return NULL;
     }
@@ -219,8 +219,8 @@ project_record(const char *project_id, const char *name, const char *root_path,
         put_text(record, "privacy_mode", privacy_mode == HOLDER_PROJECT_PRIVACY_MODE_PLAIN
                                       ? "plain" : "encrypted_git") < 0 ||
         put_text(record, "project_key_id", project_key_id) < 0 ||
-        put_epoch(record, "created_at", created_at) < 0 ||
-        put_epoch(record, "updated_at", updated_at) < 0) {
+        put_int64(record, "created_at", created_at) < 0 ||
+        put_int64(record, "updated_at", updated_at) < 0) {
         Py_DECREF(record);
         return NULL;
     }
@@ -574,8 +574,8 @@ milestone_record(const char *milestone_id, const char *project_id, const char *c
         put_text(record, "card_id", card_id) < 0 ||
         put_text(record, "kind", kind) < 0 ||
         put_text(record, "description", description) < 0 ||
-        put_epoch(record, "created_at", created_at) < 0 ||
-        put_epoch(record, "updated_at", updated_at) < 0 ||
+        put_int64(record, "created_at", created_at) < 0 ||
+        put_int64(record, "updated_at", updated_at) < 0 ||
         (with_title && put_text(record, "card_title", card_title) < 0)) {
         Py_XDECREF(date_list);
         Py_DECREF(record);
@@ -686,7 +686,7 @@ link_record(const holder_link *link)
         put_text(record, "target_id", link->target_id) < 0 ||
         put_text(record, "kind", link->kind) < 0 ||
         put_text(record, "label", link->label) < 0 ||
-        put_epoch(record, "created_at", link->created_at) < 0) {
+        put_int64(record, "created_at", link->created_at) < 0) {
         Py_XDECREF(record);
         return NULL;
     }
@@ -1771,6 +1771,14 @@ Context_list_card_history(ContextObject *self, PyObject *args, PyObject *kwargs)
 }
 
 static PyObject *
+history_version_record(const holder_card_history_version *version)
+{
+    return Py_BuildValue("{s:O,s:s,s:s,s:s}",
+        "exists", version->exists ? Py_True : Py_False, "oid", version->oid,
+        "title", version->title, "body", version->body);
+}
+
+static PyObject *
 Context_get_card_history_snapshot(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *project_id, *card_id, *oid;
@@ -1791,11 +1799,116 @@ Context_get_card_history_snapshot(ContextObject *self, PyObject *args, PyObject 
         return NULL;
     }
     holder_error_destroy(error);
-    const holder_card_history_version *version = &snapshot->snapshot;
-    PyObject *record = Py_BuildValue("{s:s,s:{s:O,s:s,s:s,s:s}}",
-        "card_id", snapshot->card_id, "snapshot",
-        "exists", version->exists ? Py_True : Py_False, "oid", version->oid,
-        "title", version->title, "body", version->body);
+    PyObject *version = history_version_record(&snapshot->snapshot);
+    PyObject *record = version == NULL ? NULL : Py_BuildValue("{s:s,s:O}",
+        "card_id", snapshot->card_id, "snapshot", version);
+    Py_XDECREF(version);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
+history_diff_line_record(const holder_card_history_diff_line *line)
+{
+    PyObject *record = Py_BuildValue("{s:s,s:s}", "origin", line->origin, "text", line->text);
+    if (record != NULL && (put_optional_int64(record, "old_line", line->old_line) < 0 ||
+                           put_optional_int64(record, "new_line", line->new_line) < 0)) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+history_comparison_record(const holder_card_history_comparison *comparison)
+{
+    PyObject *lines = PyList_New(0);
+    if (lines == NULL) return NULL;
+    PyObject *before = NULL, *after = NULL, *record = NULL;
+    for (size_t i = 0; i < comparison->lines.count; ++i) {
+        if (append_record(lines, history_diff_line_record(&comparison->lines.items[i])) < 0) {
+            goto finish;
+        }
+    }
+    before = history_version_record(&comparison->before);
+    if (before == NULL) goto finish;
+    after = history_version_record(&comparison->after);
+    if (after == NULL) goto finish;
+    record = Py_BuildValue("{s:O,s:O,s:s,s:O,s:O}",
+        "before", before, "after", after, "summary", comparison->summary, "lines", lines,
+        "truncated", comparison->truncated ? Py_True : Py_False);
+
+finish:
+    Py_XDECREF(before);
+    Py_XDECREF(after);
+    Py_DECREF(lines);
+    return record;
+}
+
+static PyObject *
+Context_compare_card_history(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *card_id, *to_oid, *from_oid = NULL;
+    const char *mode = "since";
+    static char *keywords[] = {"project_id", "card_id", "to_oid", "from_oid", "mode", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss|$zs:compare_card_history", keywords,
+                                    &project_id, &card_id, &to_oid, &from_oid, &mode) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_compare_card_history_mode selected;
+    if (strcmp(mode, "since") == 0) {
+        selected = HOLDER_COMPARE_CARD_HISTORY_MODE_SINCE;
+    } else if (strcmp(mode, "change") == 0) {
+        selected = HOLDER_COMPARE_CARD_HISTORY_MODE_CHANGE;
+    } else {
+        PyErr_SetString(PyExc_ValueError, "mode must be 'since' or 'change'");
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_card_history_comparison *comparison = NULL;
+    holder_error *error = NULL;
+    const int result = holder_compare_card_history(self->context, project_id, card_id, to_oid,
+                                                   from_oid, selected, arena, &comparison, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = history_comparison_record(comparison);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
+Context_restore_card_history_snapshot(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *card_id, *oid;
+    static char *keywords[] = {"project_id", "card_id", "oid", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss:restore_card_history_snapshot", keywords,
+                                    &project_id, &card_id, &oid) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_card_history_restore_result *restored = NULL;
+    holder_error *error = NULL;
+    const int result = holder_restore_card_history_snapshot(self->context, project_id, card_id, oid,
+                                                            arena, &restored, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:s,s:s,s:L}",
+        "card_id", restored->card_id, "restored_from_oid", restored->restored_from_oid,
+        "result_oid", restored->result_oid, "title", restored->title,
+        "updated_at", (long long)restored->updated_at);
+    if (record != NULL && put_optional_int64(record, "deleted_at", restored->deleted_at) < 0) {
+        Py_CLEAR(record);
+    }
     holder_arena_free(arena);
     return record;
 }
@@ -1908,8 +2021,8 @@ trash_item_record(const holder_trash_item *item, bool complete_record)
          put_text(record, "thread_id", item->thread_id) < 0 ||
          put_text(record, "title", item->title) < 0 ||
          put_text(record, "role", item->role) < 0 ||
-         put_epoch(record, "deleted_at", item->deleted_at) < 0 ||
-         put_optional_epoch(record, "created_at", item->created_at) < 0 ||
+         put_int64(record, "deleted_at", item->deleted_at) < 0 ||
+         put_optional_int64(record, "created_at", item->created_at) < 0 ||
          put_text(record, "rel_path", item->rel_path) < 0)) {
         Py_DECREF(record);
         return NULL;
@@ -2963,7 +3076,7 @@ Context_list_cards_page(ContextObject *self, PyObject *args, PyObject *kwargs)
             card->rel_path, card->parent_card_id, card->sort_key, card->created_at,
             card->updated_at, card->deleted_at, include_content ? card->content : NULL);
         if (record == NULL ||
-            (card->child_count != NULL && put_epoch(record, "child_count", *card->child_count) < 0) ||
+            (card->child_count != NULL && put_int64(record, "child_count", *card->child_count) < 0) ||
             PyList_Append(cards, record) < 0) {
             Py_XDECREF(record);
             Py_DECREF(cards);
@@ -3276,6 +3389,10 @@ static PyMethodDef Context_methods[] = {
      "List saved card history in pages."},
     {"get_card_history_snapshot", PyCFunction_CAST(Context_get_card_history_snapshot),
      METH_VARARGS | METH_KEYWORDS, "Read a saved card snapshot."},
+    {"compare_card_history", PyCFunction_CAST(Context_compare_card_history),
+     METH_VARARGS | METH_KEYWORDS, "Compare two saved card snapshots or the change in one commit."},
+    {"restore_card_history_snapshot", PyCFunction_CAST(Context_restore_card_history_snapshot),
+     METH_VARARGS | METH_KEYWORDS, "Restore a saved card snapshot as a new commit."},
     {"get_live_card", PyCFunction_CAST(Context_get_live_card), METH_VARARGS,
      "Read a live card with content and tags."},
     {"add_card_tag", PyCFunction_CAST(Context_add_card_tag), METH_VARARGS | METH_KEYWORDS,

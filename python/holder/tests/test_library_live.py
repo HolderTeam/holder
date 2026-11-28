@@ -1101,7 +1101,7 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         assert second_resource["assets"][0]["placements"][0]["location_id"] == second_id
 
 
-def test_shared_card_history_reads(shared_card_session):
+def test_shared_card_history(shared_card_session):
     with shared_card_session as session:
         project_id = session.create_plain_project(name="Saved history")["project_id"]
         cards = session.card_operations
@@ -1146,6 +1146,36 @@ def test_shared_card_history_reads(shared_card_session):
         assert cards.get_card(project_id, card_id)["content"] == "Edited body"
         with pytest.raises(NotFoundError):
             cards.list_card_history("missing-project", card_id)
+
+        comparison = cards.compare_card_history(
+            project_id, card_id, edited["last_oid"], from_oid=created["last_oid"]
+        )
+        assert comparison["before"] == original["snapshot"]
+        assert comparison["after"]["body"] == "Edited body"
+        assert not comparison["truncated"]
+        lines = {line["text"]: line for line in comparison["lines"]}
+        assert lines["Original body"] == {
+            "origin": "-", "text": "Original body", "old_line": 2, "new_line": None,
+        }
+        assert lines["Edited body"] == {
+            "origin": "+", "text": "Edited body", "old_line": None, "new_line": 2,
+        }
+
+        change = cards.compare_card_history(project_id, card_id, created["last_oid"], mode="change")
+        assert change["before"] == absent
+        assert change["after"] == original["snapshot"]
+
+        restored = cards.restore_card_history_snapshot(project_id, card_id, created["last_oid"][:8])
+        assert restored["card_id"] == card_id
+        assert restored["restored_from_oid"] == created["last_oid"]
+        assert restored["result_oid"] not in {created["last_oid"], edited["last_oid"]}
+        assert restored["title"] == "First title"
+        assert restored["deleted_at"] is None
+        assert cards.get_card(project_id, card_id)["content"] == "Original body"
+        assert cards.list_card_history(project_id, card_id)["head_oid"] == restored["result_oid"]
+        assert cards.get_card_history_snapshot(project_id, card_id, edited["last_oid"])[
+            "snapshot"
+        ] == comparison["after"]
 
 
 def test_shared_resource_lifecycle(shared_card_session):
