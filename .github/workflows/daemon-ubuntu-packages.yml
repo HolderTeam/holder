@@ -122,7 +122,8 @@ jobs:
           dpkg-buildpackage -b -us -uc -j2
 
       - name: Build and run daemon unit tests
-        if: steps.available.outputs.found != 'true'
+        # Regular daemon CI runs the suite on PRs. Keep the extra suite for package builds outside PRs.
+        if: github.event_name != 'pull_request' && steps.available.outputs.found != 'true'
         working-directory: ${{ env.EXPORTED_DAEMON }}
         run: |
           # Reuse the package build's objects for the unit tests as well.
@@ -185,7 +186,8 @@ jobs:
         run: cd out/daemon-debs && sha256sum -c packages.sha256
 
       - name: Save tested packages
-        if: steps.cached.outputs.cache-hit != 'true' && env.CORE_PACKAGES == 'source'
+        # The shared cache key identifies packages that passed the full suite.
+        if: github.event_name != 'pull_request' && steps.cached.outputs.cache-hit != 'true' && env.CORE_PACKAGES == 'source'
         uses: actions/cache/save@v6
         with:
           path: out/daemon-debs
