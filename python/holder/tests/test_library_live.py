@@ -775,41 +775,28 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
             )["card_id"]
             for index in range(3)
         ]
-        response = raw.post(
-            "/imports",
-            json={
-                "project_id": project_id,
-                "card_id": card_ids[-1],
-                "location_id": location_id,
-                "source_path": str(source),
-            },
+        imported = session.import_asset_file(
+            project_id, card_ids[-1], source, location_id=location_id
         )
-        assert response.status_code == 202, response.text
-        job_id = response.json()["data"]["job_id"]
-        deadline = time.monotonic() + 5
-        while True:
-            status = raw.get(f"/imports/{job_id}")
-            status.raise_for_status()
-            job = status.json()["data"]
-            if job["status"] == "completed":
-                break
-            assert job["status"] != "failed" and time.monotonic() < deadline, job
-            time.sleep(0.02)
+        assert imported["link_created"]
+        assert not imported["duplicate_reused"]
+        repeated = session.import_asset_file(
+            project_id, card_ids[-1], source, location_id=location_id
+        )
+        assert repeated == {**imported, "link_created": False, "duplicate_reused": True}
         metadata = {"author": ["Ada", "Grace"], "subject": ["Notebook"]}
-        updated = raw.patch(
-            f"/projects/{project_id}/resources/{job['resource_id']}",
-            json={"metadata": metadata},
+        updated = session.update_resource(
+            project_id, imported["resource_id"], {"metadata": metadata}
         )
-        updated.raise_for_status()
-        resource = session.get_resource(project_id, job["resource_id"])
-        assert resource == updated.json()["data"]
+        resource = session.get_resource(project_id, imported["resource_id"])
+        assert resource == updated
         assert resource["metadata"] == metadata
         assert session.list_resources(project_id) == [resource]
         assert session.list_card_resources(project_id, card_ids[-1]) == [resource]
         assert_card_attachment_changes(session, project_id, card_ids[0], resource)
         output = BytesIO()
         assert session.download_asset(
-            resource["resource_id"], job["asset_id"], output
+            resource["resource_id"], imported["asset_id"], output
         ) == len(payload)
         assert output.getvalue() == payload
         session.download_recovery_bundle(project_id, archive_path)
@@ -825,13 +812,16 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         )
         copy_id = copied["project_id"]
         assert copy_id != project_id
-        records = workspace.export_project_records(copy_id, include_content=True)
+        records = workspace.export_project_records(
+            copy_id, include_content=True, include_resources=True
+        )
         assert len(records["cards"]) == 3
         assert all(item["content"] == body for item in records["cards"])
         (link,) = records["links"]
         assert link["target_type"] == "resource"
-        assert link["target_id"] != job["resource_id"]
+        assert link["target_id"] != imported["resource_id"]
         offline_resource = workspace.get_resource(copy_id, link["target_id"])
+        assert records["resources"] == [offline_resource]
         assert workspace.list_resources(copy_id) == [offline_resource]
         assert workspace.list_card_resources(copy_id, link["source_id"]) == [
             offline_resource
@@ -853,7 +843,7 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         assert placement["encoding"] == "plain"
         assert placement["stored_byte_size"] == len(payload)
         with pytest.raises(NotFoundError):
-            workspace.get_resource(copy_id, job["resource_id"])
+            workspace.get_resource(copy_id, imported["resource_id"])
 
         for placement_id in (None, placement["placement_id"]):
             output = BytesIO()
@@ -876,6 +866,15 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
             workspace.download_asset(link["target_id"], asset["asset_id"], output)
         assert error.value.code == "data_corrupted"
         assert output.getvalue() == b"keep this"
+        export = tmp_path / "offline-export"
+        export.mkdir()
+        destination = export / "attachment.txt"
+        destination.write_bytes(b"keep this")
+        with pytest.raises(APIError) as error:
+            workspace.download_asset_to(link["target_id"], asset["asset_id"], destination)
+        assert error.value.code == "data_corrupted"
+        assert destination.read_bytes() == b"keep this"
+        assert list(export.iterdir()) == [destination]
         stored_asset.write_bytes(payload)
 
         corrupt = tmp_path / "corrupt.zip"
@@ -895,6 +894,22 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         assert workspace.delete_resource(copy_id, link["target_id"]) == offline_resource
         assert workspace.list_card_resources(copy_id, link["source_id"]) == []
         assert stored_asset.read_bytes() == payload
+
+        new_source = tmp_path / "more-notes.txt"
+        new_source.write_bytes(b"Created offline")
+        offline_import = workspace.import_asset_file(
+            copy_id, link["source_id"], new_source, location_id=placement["location_id"]
+        )
+        assert offline_import["link_created"]
+        assert not offline_import["duplicate_reused"]
+        assert workspace.import_asset_file(
+            copy_id, link["source_id"], new_source, location_id=placement["location_id"]
+        ) == {**offline_import, "link_created": False, "duplicate_reused": True}
+        output = BytesIO()
+        workspace.download_asset(
+            offline_import["resource_id"], offline_import["asset_id"], output
+        )
+        assert output.getvalue() == b"Created offline"
 
 
 @pytest.mark.parametrize("archive", [False, True], ids=["lines", "archive"])
@@ -982,6 +997,281 @@ def shared_card_session(request, tmp_path):
         )
 
     return session
+
+
+def test_shared_local_storage_import(shared_card_session, tmp_path):
+    source_directory = tmp_path / "資料"
+    source_directory.mkdir()
+    source = source_directory / "café-観察.txt"
+    source.write_bytes(b"Field notes")
+    with shared_card_session as session:
+        project_id = session.create_plain_project(name="Import from scratch")["project_id"]
+        card_id = session.card_operations.create_card(project_id, {"title": "Notes"})[
+            "card_id"
+        ]
+        assert session.list_storage_locations(project_id) == []
+        with pytest.raises(ValueError, match="Set up a storage location"):
+            session.import_asset_file(project_id, card_id, source)
+        location = session.create_local_storage_location(project_id, name="Local files")
+        location_id = location["location_id"]
+        assert location["project_id"] == project_id
+        assert location["name"] == "Local files"
+        assert location["provider"] == "local_directory"
+        assert location["configuration"] == {}
+        assert not location["bound"]
+        assert location["binding_preview"] is None
+        assert session.list_storage_locations(project_id) == [location]
+        assert session.get_storage_location(project_id, location_id) == location
+        other_id = session.create_plain_project(name="Other locations")["project_id"]
+        with pytest.raises(NotFoundError):
+            session.get_storage_location(other_id, location_id)
+        with pytest.raises(NotFoundError):
+            session.rename_storage_location(other_id, location_id, name="Wrong project")
+        with pytest.raises(NotFoundError):
+            session.delete_storage_location(other_id, location_id)
+
+        if isinstance(session, Holder):
+            with pytest.raises(ValueError, match="Set up a storage location"):
+                session.import_asset_file(project_id, card_id, source)
+            root_path = tmp_path / "asset-store-資料"
+            with pytest.raises(NotFoundError):
+                session.bind_local_storage_location(other_id, location_id, root_path)
+            assert session.get_storage_location(project_id, location_id) == location
+            bound = session.bind_local_storage_location(
+                project_id, location_id, root_path, preview="Test folder"
+            )
+            assert bound == {**location, "bound": True, "binding_preview": "Test folder"}
+            assert session.list_storage_locations(project_id) == [bound]
+
+        renamed = session.rename_storage_location(project_id, location_id, name="Field files")
+        assert renamed["name"] == "Field files"
+        assert renamed["location_id"] == location_id
+        assert renamed["configuration"] == location["configuration"]
+        assert renamed["bound"] == isinstance(session, Holder)
+        assert renamed["binding_preview"] == (
+            "Test folder" if isinstance(session, Holder) else None
+        )
+        assert session.get_storage_location(project_id, location_id) == renamed
+
+        unused_id = session.create_local_storage_location(project_id, name="Unused")["location_id"]
+        assert session.delete_storage_location(project_id, unused_id) == unused_id
+        assert session.list_storage_locations(project_id) == [renamed]
+
+        imported = session.import_asset_file(project_id, card_id, source)
+        with pytest.raises(APIError) as in_use:
+            session.delete_storage_location(project_id, location_id)
+        assert in_use.value.code == "conflict"
+        assert session.get_storage_location(project_id, location_id) == renamed
+        (resource,) = session.list_card_resources(project_id, card_id)
+        assert resource["resource_id"] == imported["resource_id"]
+        assert resource["label"] == source.name
+        assert resource["assets"][0]["original_filename"] == source.name
+        assert resource["assets"][0]["media_type"] == "text/plain"
+        (backlink,) = session.list_resource_backlinks(project_id, resource["resource_id"])
+        assert backlink["label"] == source.name
+        assert resource["assets"][0]["placements"][0]["location_id"] == location_id
+        if isinstance(session, Holder):
+            assert root_path.is_dir()
+        output = BytesIO()
+        session.download_asset(imported["resource_id"], imported["asset_id"], output)
+        assert output.getvalue() == b"Field notes"
+        destination = tmp_path / "saved-notes.txt"
+        destination.write_bytes(b"previous")
+        assert session.download_asset_to(
+            imported["resource_id"], imported["asset_id"], destination
+        ) == destination
+        assert destination.read_bytes() == b"Field notes"
+
+        second_id = session.create_local_storage_location(project_id, name="Second folder")[
+            "location_id"
+        ]
+        if isinstance(session, Holder):
+            session.bind_local_storage_location(project_id, second_id, tmp_path / "second-store")
+        second_source = tmp_path / "second-notes.txt"
+        second_source.write_bytes(b"Notes for the second folder")
+        with pytest.raises(ValueError, match="Supply location_id"):
+            session.import_asset_file(project_id, card_id, second_source)
+        assert session.list_card_resources(project_id, card_id) == [resource]
+
+        if isinstance(session, Holder):
+            session.projects.get(project_id).storage_locations.get(second_id).make_preferred()
+            second_import = session.import_asset_file(project_id, card_id, second_source)
+        else:
+            second_import = session.import_asset_file(
+                project_id, card_id, second_source, location_id=second_id
+            )
+        second_resource = session.get_resource(project_id, second_import["resource_id"])
+        assert second_resource["assets"][0]["placements"][0]["location_id"] == second_id
+
+
+def test_shared_project_filters(shared_card_session):
+    with shared_card_session as session:
+        second = session.create_plain_project(name="Review B")
+        session.create_plain_project(name="Unrelated")
+        first = session.create_plain_project(name="Review A")
+
+        assert session.list_projects(name="Review", order="name_asc") == [first, second]
+        assert session.list_projects(name="Review", order="name_desc") == [second, first]
+        assert session.list_projects(
+            name="Review A", updated_after=first["updated_at"], updated_before=first["updated_at"]
+        ) == [first]
+        assert session.list_projects(name="Review A", updated_after=first["updated_at"] + 1) == []
+        assert session.list_projects(name="Review A", updated_before=first["updated_at"] - 1) == []
+
+
+def test_shared_project_settings(shared_card_session):
+    with shared_card_session as session:
+        original = session.create_plain_project(name="Project settings")
+        project_id = original["project_id"]
+        initial_head = session.list_project_history(project_id)["head_oid"]
+        assert initial_head is not None
+        with pytest.raises(NotFoundError):
+            session.update_project("missing-project", {"name": "New name"})
+
+        url = "https://example.invalid/team/research.git"
+        configured = session.update_project(
+            project_id, {"git_remote_url": url, "git_provider": "github"}
+        )
+        assert configured["git_remote_url"] == url
+        assert configured["git_provider"] == "github"
+        assert configured["name"] == original["name"]
+        assert session.list_project_history(project_id)["head_oid"] != initial_head
+
+        renamed = session.update_project(project_id, {"name": "Research notes"})
+        assert renamed["name"] == "Research notes"
+        assert renamed["root_path"] == original["root_path"]
+        assert renamed["git_remote_url"] == url
+        assert renamed["git_provider"] == "github"
+        renamed_head = session.list_project_history(project_id)["head_oid"]
+        assert session.update_project(project_id, {}) == renamed
+        assert session.list_project_history(project_id)["head_oid"] == renamed_head
+
+        detached = session.update_project(project_id, {"git_remote_url": None})
+        assert detached["git_remote_url"] is None
+        assert detached["git_provider"] == "github"
+        cleared = session.update_project(project_id, {"git_provider": None})
+        assert cleared["git_provider"] is None
+        assert cleared["git_remote_url"] is None
+        assert cleared["name"] == "Research notes"
+        assert session.get_project(project_id) == cleared
+
+
+def test_shared_project_history(shared_card_session):
+    with shared_card_session as session:
+        project_id = session.create_plain_project(name="Project history")["project_id"]
+        cards = session.card_operations
+        card_id = cards.create_card(project_id, {"title": "Before edit"})["card_id"]
+        session.create_resource(project_id, {"type": "book", "label": "Field guide"})
+        cards.update_card(project_id, card_id, {"title": "After edit"})
+
+        latest = session.list_project_history(project_id, limit=1)
+        (activity,) = latest["activities"]
+        assert activity["oid"] == latest["head_oid"]
+        assert activity["author"]["name"]
+        assert activity["message"] == "Update card After edit"
+        assert not activity["is_merge"]
+        assert not latest["scan_limited"]
+        (affected,) = activity["affected_objects"]
+        assert affected["kind"] == "card"
+        (item,) = affected["items"]
+        assert item == {"path": affected["paths"][0], "title": "After edit"}
+
+        assert latest["next_cursor"] is not None
+        previous = session.list_project_history(project_id, limit=1, cursor=latest["next_cursor"])
+        (resource_activity,) = previous["activities"]
+        assert activity["parent_oids"] == [resource_activity["oid"]]
+        resources = session.list_project_history(project_id, kind="resource")
+        assert resources["activities"] == [resource_activity]
+        assert resource_activity["affected_objects"][0]["items"][0]["title"] == "Field guide"
+
+        card_page = session.list_project_history(project_id, limit=1, kind="card")
+        assert card_page["activities"] == [activity]
+        assert card_page["next_cursor"] is not None
+        older_cards = session.list_project_history(
+            project_id, limit=1, cursor=card_page["next_cursor"], kind="card"
+        )
+        (creation,) = older_cards["activities"]
+        assert creation["affected_objects"][0]["items"][0]["title"] == "Before edit"
+        assert session.list_project_history(project_id, kind="ai_data")["activities"] == []
+        with pytest.raises(NotFoundError):
+            session.list_project_history("missing-project")
+
+
+def test_shared_card_history(shared_card_session):
+    with shared_card_session as session:
+        project_id = session.create_plain_project(name="Saved history")["project_id"]
+        cards = session.card_operations
+        preceding = cards.create_card(project_id, {"title": "Preceding card"})
+        before_creation = cards.list_card_history(project_id, preceding["card_id"])["head_oid"]
+        assert before_creation is not None
+        card = cards.create_card(project_id, {"title": "First title", "content": "Original body"})
+        card_id = card["card_id"]
+        cards.update_card(project_id, card_id, {"title": "Second title", "content": "Edited body"})
+
+        first = cards.list_card_history(project_id, card_id, limit=1)
+        (edited,) = first["entries"]
+        assert edited["last_oid"] == first["head_oid"]
+        assert edited["saves"][-1]["oid"] == edited["last_oid"]
+        assert edited["saves"][-1]["parent_oids"] == edited["parent_oids"]
+        assert edited["author"]["name"]
+        assert edited["commit_count"] == 1
+        assert not edited["is_merge"]
+        assert not first["scan_limited"]
+        cursor = first["next_cursor"]
+        assert cursor is not None
+
+        second = cards.list_card_history(project_id, card_id, limit=1, cursor=cursor)
+        (created,) = second["entries"]
+        assert created["last_oid"] != edited["last_oid"]
+        assert created["parent_oids"] == [before_creation]
+        assert second["head_oid"] == first["head_oid"]
+        assert second["next_cursor"] is None
+
+        original = cards.get_card_history_snapshot(project_id, card_id, created["last_oid"][:8])
+        assert original == {
+            "card_id": card_id,
+            "snapshot": {
+                "exists": True,
+                "oid": created["last_oid"],
+                "title": "First title",
+                "body": "Original body",
+            },
+        }
+        absent = cards.get_card_history_snapshot(project_id, card_id, before_creation)["snapshot"]
+        assert absent == {"exists": False, "oid": before_creation, "title": "", "body": ""}
+        assert cards.get_card(project_id, card_id)["content"] == "Edited body"
+        with pytest.raises(NotFoundError):
+            cards.list_card_history("missing-project", card_id)
+
+        comparison = cards.compare_card_history(
+            project_id, card_id, edited["last_oid"], from_oid=created["last_oid"]
+        )
+        assert comparison["before"] == original["snapshot"]
+        assert comparison["after"]["body"] == "Edited body"
+        assert not comparison["truncated"]
+        lines = {line["text"]: line for line in comparison["lines"]}
+        assert lines["Original body"] == {
+            "origin": "-", "text": "Original body", "old_line": 2, "new_line": None,
+        }
+        assert lines["Edited body"] == {
+            "origin": "+", "text": "Edited body", "old_line": None, "new_line": 2,
+        }
+
+        change = cards.compare_card_history(project_id, card_id, created["last_oid"], mode="change")
+        assert change["before"] == absent
+        assert change["after"] == original["snapshot"]
+
+        restored = cards.restore_card_history_snapshot(project_id, card_id, created["last_oid"][:8])
+        assert restored["card_id"] == card_id
+        assert restored["restored_from_oid"] == created["last_oid"]
+        assert restored["result_oid"] not in {created["last_oid"], edited["last_oid"]}
+        assert restored["title"] == "First title"
+        assert restored["deleted_at"] is None
+        assert cards.get_card(project_id, card_id)["content"] == "Original body"
+        assert cards.list_card_history(project_id, card_id)["head_oid"] == restored["result_oid"]
+        assert cards.get_card_history_snapshot(project_id, card_id, edited["last_oid"])[
+            "snapshot"
+        ] == comparison["after"]
 
 
 def test_shared_resource_lifecycle(shared_card_session):
@@ -1686,18 +1976,48 @@ def test_shared_card_operations_analysis_adapters(shared_card_session):
             first["card_id"],
             {"target_type": "card", "target_id": second["card_id"], "kind": "tests"},
         )
-        records = active.export_project_records(project_id, include_content=True)
+        resource = active.create_resource(
+            project_id,
+            {"type": "book", "label": "Field guide", "metadata": {"author": ["Grace"]}},
+        )
+        active.attach_card_resource(project_id, first["card_id"], resource["resource_id"])
+        unattached = active.create_resource(project_id, {"type": "book", "label": "Other guide"})
+        assert "resources" not in active.export_project_records(project_id)
+        (records,) = iter_project_records(
+            active, project_ids=[project_id], include_content=True, include_resources=True
+        )
+
+    assert {row["resource_id"] for row in records["resources"]} == {
+        resource["resource_id"], unattached["resource_id"],
+    }
+    assert any(row["target_id"] == resource["resource_id"] for row in records["links"])
 
     tables = to_dataframes(records)
     by_id = tables["cards"].set_index("card_id")
     assert by_id.loc[first["card_id"], "content"] == first["content"]
     assert str(by_id["updated_at"].dt.tz) == "UTC"
     assert tables["tag_memberships"]["tag"].tolist() == ["research"]
+    by_resource = tables["resources"].set_index("resource_id")
+    assert by_resource.at[resource["resource_id"], "label"] == "Field guide"
+    assert str(by_resource["updated_at"].dt.tz) == "UTC"
+    metadata = by_resource.at[resource["resource_id"], "metadata"]
+    assert metadata == {"author": ["Grace"]}
+    metadata["author"].append("Ada")
+    exported = next(row for row in records["resources"] if row["resource_id"] == resource["resource_id"])
+    assert exported["metadata"] == {"author": ["Grace"]}
+    assert by_resource.at[resource["resource_id"], "assets"] == []
     graph = to_networkx(records)
     source = (project_id, first["card_id"])
     target = (project_id, second["card_id"])
     assert graph.nodes[source]["title"] == first["title"]
     assert graph[source][target]["tests"] == link
+    by_resource_graph = to_networkx(records, include_resources=True)
+    resource_node = ("resource", project_id, resource["resource_id"])
+    assert resource_node not in graph
+    assert by_resource_graph.nodes[resource_node]["label"] == "Field guide"
+    assert by_resource_graph.nodes[resource_node]["exported"] is True
+    assert by_resource_graph[source][resource_node]["attachment"]["target_id"] == resource["resource_id"]
+    assert ("resource", project_id, unattached["resource_id"]) in by_resource_graph
 
 
 def test_shared_card_operations_export_selected_projects(shared_card_session):

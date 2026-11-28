@@ -6,9 +6,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
 from importlib import import_module
 from types import ModuleType
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from ._workspace_contract import CardListItem, Link, Milestone, Project
+from ._workspace_contract import CardListItem, Link, Milestone, Project, Resource
 from .exports import ProjectRecords, TagMembership
 
 if TYPE_CHECKING:
@@ -17,13 +17,14 @@ if TYPE_CHECKING:
 
 
 class ProjectDataFrames(TypedDict):
-    """Project records as five pandas tables."""
+    """Project records as pandas tables, with resources when exported."""
 
     projects: pd.DataFrame
     cards: pd.DataFrame
     links: pd.DataFrame
     tag_memberships: pd.DataFrame
     milestones: pd.DataFrame
+    resources: NotRequired[pd.DataFrame]
 
 
 def _require_extra(package: str, extra: str) -> ModuleType:
@@ -53,7 +54,7 @@ def _frame(
             frame[column] = frame[column].astype("float64")
         elif column == "child_count":
             frame[column] = frame[column].astype("Int64")
-        elif column == "dates":
+        elif column in {"dates", "metadata", "assets"}:
             frame[column] = frame[column].astype("object")
         else:
             frame[column] = frame[column].astype("string")
@@ -67,6 +68,8 @@ def to_dataframes(
 
     The cards table includes a content column when the records contain bodies.
     Milestone dates keep their role and original day or instant.
+    When the exports include resources, the resources table retains their
+    nested metadata and asset records.
     """
     pandas = _require_extra("pandas", "pandas")
     projects = [records] if isinstance(records, dict) else list(records)
@@ -82,7 +85,7 @@ def to_dataframes(
         for project in projects
         for row in project["milestones"]
     )
-    return {
+    tables: ProjectDataFrames = {
         "projects": _frame(
             pandas,
             (project["project"] for project in projects),
@@ -101,13 +104,23 @@ def to_dataframes(
         ),
         "milestones": _frame(pandas, milestones, list(Milestone.__annotations__)),
     }
+    if any("resources" in project for project in projects):
+        tables["resources"] = _frame(
+            pandas,
+            (deepcopy(resource) for project in projects for resource in project.get("resources", [])),
+            list(Resource.__annotations__),
+        )
+    return tables
 
 
-def to_networkx(records: ProjectRecords | Iterable[ProjectRecords]) -> nx.MultiDiGraph:
-    """Build a directed multigraph of live cards and explicit card-to-card links.
+def to_networkx(
+    records: ProjectRecords | Iterable[ProjectRecords], *, include_resources: bool = False
+) -> nx.MultiDiGraph:
+    """Build a directed multigraph of live cards, with optional resources.
 
-    A node is keyed by (project_id, card_id). Targets outside the export get a
-    placeholder node with exported=False. Link kind is the multigraph edge key.
+    Cards use (project_id, card_id) keys. Resource nodes use
+    ("resource", project_id, resource_id) keys. Targets outside the export get
+    a placeholder with exported=False. Link kind is the multigraph edge key.
     """
     networkx = _require_extra("networkx", "graph")
     graph = networkx.MultiDiGraph()
@@ -116,14 +129,27 @@ def to_networkx(records: ProjectRecords | Iterable[ProjectRecords]) -> nx.MultiD
         for card in project["cards"]:
             node = (card["project_id"], card["card_id"])
             graph.add_node(node, **card, exported=True)
+        if include_resources:
+            for resource in project.get("resources", []):
+                resource_node = ("resource", resource["project_id"], resource["resource_id"])
+                graph.add_node(resource_node, **deepcopy(resource), exported=True)
         for link in project["links"]:
-            if link["source_type"] != "card" or link["target_type"] != "card":
+            if link["source_type"] != "card":
                 continue
             source = (link["source_project_id"], link["source_id"])
-            target = (link["target_project_id"], link["target_id"])
+            target_project_id, target_id = link["target_project_id"], link["target_id"]
+            target: tuple[str, ...]
+            if link["target_type"] == "card":
+                target = (target_project_id, target_id)
+                identity = {"card_id": target_id}
+            elif include_resources and link["target_type"] == "resource":
+                target = ("resource", target_project_id, target_id)
+                identity = {"resource_id": target_id}
+            else:
+                continue
             if target not in graph:
                 graph.add_node(
-                    target, project_id=target[0], card_id=target[1], exported=False
+                    target, project_id=target_project_id, **identity, exported=False
                 )
             graph.add_edge(source, target, key=link["kind"], **link)
     return graph

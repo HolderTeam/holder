@@ -403,6 +403,17 @@ def test_lazy_projects_pages_cache_queries_indexing_and_close():
         assert [row["project_id"] for row in h.list_projects()] == [
             f"p-{i}" for i in range(205)
         ]
+        start = len(requests)
+        assert len(h.list_projects(
+            name="Thing", updated_after=10, updated_before=20, order="name_asc"
+        )) == 205
+        pages = requests[start:]
+        assert [page.url.params["offset"] for page in pages] == ["0", "100", "200"]
+        for page in pages:
+            assert page.url.params["name"] == "Thing"
+            assert page.url.params["updated_after"] == "10"
+            assert page.url.params["updated_before"] == "20"
+            assert page.url.params["order"] == "name_asc"
         client = h._active().get_httpx_client()
     assert client.is_closed
     with pytest.raises(ClosedError):
@@ -621,6 +632,22 @@ def test_local_discovery_and_read_credential_refresh(monkeypatch):
             "--api-max-exclusive",
             "1.0",
         ]
+
+
+def test_asset_download_refreshes_local_credentials(monkeypatch, tmp_path):
+    cli = mock_cli(monkeypatch)
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return failure(401) if len(requests) == 1 else httpx.Response(200, content=b"asset")
+
+    destination = tmp_path / "file.txt"
+    with Holder(transport=httpx.MockTransport(respond)) as session:
+        assert session.download_asset_to("resource", "asset", destination) == destination
+    assert destination.read_bytes() == b"asset"
+    assert len(requests) == 2
+    assert cli.call_count == 4
 
 
 def test_no_retry_of_write_or_explicit_credentials(monkeypatch):

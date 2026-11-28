@@ -24,6 +24,10 @@
 namespace holder::contract {
 namespace {
 
+std::filesystem::path utf8_path(const std::string& path) {
+  return std::filesystem::path(std::u8string(path.begin(), path.end()));
+}
+
 holder::resource::AssetImportService service(holder_context& context) {
   return {
       context.db,
@@ -62,14 +66,15 @@ AssetImport import_file(holder_context& context, const AssetImportRequest& reque
   if (!location || location->project_id != request.project_id)
     throw NotFound("storage location not found in project: " + request.location_id);
   std::error_code error;
-  if (!std::filesystem::is_regular_file(request.source_path, error))
+  const auto source = utf8_path(request.source_path);
+  if (!std::filesystem::is_regular_file(source, error))
     throw InvalidArgument("the source must be a readable regular file");
 
   holder::resource::AssetImportRequest import;
   import.project_id = request.project_id;
   import.card_id = request.card_id;
   import.location_id = request.location_id;
-  import.source_file = request.source_path;
+  import.source_file = source;
   import.now = now_epoch_seconds();
   const auto provider = holder::capi::storage_provider(context, location->provider);
   const auto result = service(context).import_file(import, *provider);
@@ -104,7 +109,7 @@ AssetFile retrieve(
     throw NotFound("storage location not found in project: " + placement->location_id);
 
   const auto provider = holder::capi::storage_provider(context, location->provider);
-  const auto destination = std::filesystem::u8path(destination_path);
+  const auto destination = utf8_path(destination_path);
   service(context).retrieve(resource_id, asset_id, placement->placement_id, *provider, destination);
   return {destination_path, asset->original_filename, asset->media_type, asset->byte_size};
 }

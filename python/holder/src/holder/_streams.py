@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import BinaryIO
 
 from .exceptions import (
@@ -24,6 +27,23 @@ def write_asset_chunks(chunks: Iterable[bytes], destination: BinaryIO) -> int:
             raise OSError("Incomplete write while downloading asset")
         written += len(chunk)
     return written
+
+
+@contextmanager
+def atomic_binary_output(destination: Path) -> Iterator[BinaryIO]:
+    """Publish a binary file only after its sibling temporary file closes successfully."""
+    temporary = None
+    try:
+        with NamedTemporaryFile(
+            mode="wb", dir=destination.parent, prefix=".holder-asset-", delete=False
+        ) as output:
+            temporary = Path(output.name)
+            yield output
+        temporary.replace(destination)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def stream_failure(error: StreamError, unexpected: str) -> HolderError:

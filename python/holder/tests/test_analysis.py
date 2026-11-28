@@ -119,7 +119,7 @@ def test_networkx_uses_project_scoped_ids_and_keeps_parallel_links(records):
     graph.nodes[source]["title"] = "Edited"
     assert records["cards"][0]["title"] == "shared"
 
-    other = {
+    other: ProjectRecords = {
         **records,
         "project": {**records["project"], "project_id": "two"},
         "cards": [
@@ -132,3 +132,29 @@ def test_networkx_uses_project_scoped_ids_and_keeps_parallel_links(records):
         assert combined.nodes[target]["exported"] is True
         assert combined.nodes[target]["title"] == "External card"
         assert set(combined[source][target]) == {"supports", "ref"}
+
+    resource_target = ("resource", "two", "shared")
+    partial = to_networkx(records, include_resources=True)
+    assert partial.nodes[resource_target] == {
+        "project_id": "two", "resource_id": "shared", "exported": False,
+    }
+    assert partial[source][resource_target]["supports"]["target_type"] == "resource"
+    other["resources"] = [
+        {
+            "project_id": "two",
+            "resource_id": "shared",
+            "type": "book",
+            "label": "External guide",
+            "metadata": {"author": ["Ada"]},
+            "assets": [],
+            "created_at": 1,
+            "updated_at": 2,
+        }
+    ]
+    for selection in ((records, other), (other, records)):
+        combined = to_networkx(iter(selection), include_resources=True)
+        assert combined.nodes[target]["title"] == "External card"
+        assert combined.nodes[resource_target]["exported"] is True
+        assert combined.nodes[resource_target]["label"] == "External guide"
+        combined.nodes[resource_target]["metadata"]["author"].append("Grace")
+        assert other["resources"][0]["metadata"] == {"author": ["Ada"]}

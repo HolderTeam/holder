@@ -29,8 +29,13 @@ holder::core::Fs& resolve_fs(holder::core::Fs* fs) {
   return fs ? *fs : real_fs;
 }
 
+std::string utf8_text(const std::filesystem::path& path) {
+  const auto encoded = path.u8string();
+  return {encoded.begin(), encoded.end()};
+}
+
 std::string lower_extension(const std::filesystem::path& path) {
-  auto extension = path.extension().string();
+  auto extension = utf8_text(path.extension());
   std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char ch) {
     return static_cast<char>(std::tolower(ch));
   });
@@ -124,6 +129,7 @@ AssetImportResult AssetImportService::import_file(
   if (!std::filesystem::is_regular_file(request.source_file)) {
     throw std::invalid_argument("asset source must be a readable regular file");
   }
+  const auto filename = utf8_text(request.source_file.filename());
   holder::project::ProjectRepo projects(db_);
   const auto project = projects.get(request.project_id);
   if (!project.has_value()) throw std::runtime_error("project not found: " + request.project_id);
@@ -171,7 +177,7 @@ AssetImportResult AssetImportService::import_file(
     link.to_card_id = resource_id;
     link.to_type = "resource";
     link.kind = "attachment";
-    link.label = request.source_file.filename().string();
+    link.label = filename;
     link.created_at = request.now;
     links.push_back(std::move(link));
   }
@@ -201,14 +207,14 @@ AssetImportResult AssetImportService::import_file(
       bundle.resource.resource_id = resource_id;
       bundle.resource.project_id = request.project_id;
       bundle.resource.type = resource_type;
-      bundle.resource.label = request.source_file.filename().string();
+      bundle.resource.label = filename;
       bundle.resource.created_at = request.now;
       bundle.resource.updated_at = request.now;
 
       holder::model::Asset asset;
       asset.asset_id = asset_id;
       asset.resource_id = resource_id;
-      asset.original_filename = request.source_file.filename().string();
+      asset.original_filename = filename;
       asset.media_type = media_type;
       asset.byte_size = staged.plaintext.byte_size;
       asset.plaintext_sha256 = staged.plaintext.sha256;
@@ -254,7 +260,7 @@ AssetImportResult AssetImportService::import_file(
       holder::privacy::assert_encryption_index_paths_safe(project->root_path, paths);
     }
     if (!duplicate.has_value() || !link_exists) {
-      git_->commit("Attach " + request.source_file.filename().string());
+      git_->commit("Attach " + filename);
       git_committed = true;
     }
 

@@ -15,9 +15,14 @@ from weakref import WeakValueDictionary
 from ._streams import write_asset_chunks
 from ._workspace_contract import (
     NATIVE_ERRORS,
+    AssetImport,
     Calendar,
     Card,
     CardBreadcrumb,
+    CardHistoryComparison,
+    CardHistoryPage,
+    CardHistoryRestoreResult,
+    CardHistorySnapshot,
     CardListItem,
     CardMetadata,
     CardMove,
@@ -26,6 +31,7 @@ from ._workspace_contract import (
     CardReferenceResolveData,
     CardReferenceResolveRequest,
     CardUpdate,
+    HistoryObjectKind,
     Link,
     LinkKindLabels,
     LinkTargetType,
@@ -37,6 +43,9 @@ from ._workspace_contract import (
     NewMilestone,
     NewResource,
     Page,
+    ProjectHistoryPage,
+    ProjectListOrder,
+    ProjectUpdate,
     ResourceUpdate,
     SearchCard,
     TagCount,
@@ -44,9 +53,10 @@ from ._workspace_contract import (
     TrashItemType,
 )
 from ._workspace_contract import Project as ProjectRecord
+from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
-from .exceptions import APIError, ClosedError, HolderError, NotFoundError
+from .exceptions import APIError, ClosedError, HolderError, NotFoundError, ProtocolError
 from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
     delete_projects_project_id_cards_card_id,
@@ -60,6 +70,9 @@ from .generated.api.default import (
     get_projects_project_id_cards_card_id_links,
     get_projects_project_id_cards_card_id_metadata,
     get_projects_project_id_cards_card_id_milestones,
+    get_projects_project_id_history_cards_card_id,
+    get_projects_project_id_history_cards_card_id_compare,
+    get_projects_project_id_history_cards_card_id_snapshot,
     get_search_cards,
     patch_projects_project_id_cards_card_id,
     patch_projects_project_id_cards_card_id_milestones_milestone_id,
@@ -69,6 +82,7 @@ from .generated.api.default import (
     post_projects_project_id_cards_card_id_milestones,
     post_projects_project_id_cards_card_id_move,
     post_projects_project_id_cards_card_id_restore,
+    post_projects_project_id_history_cards_card_id_restore,
     put_projects_project_id_cards_card_id_tags_tag,
 )
 from .generated.models import CardMove as HTTPCardMove
@@ -78,6 +92,7 @@ from .generated.models import (
     DeleteProjectsProjectIdCardsCardIdChildren,
     GetProjectsProjectIdCardsCardIdBacklinksScope,
     GetProjectsProjectIdCardsOrder,
+    GetProjectsProjectIdHistoryCardsCardIdCompareMode,
 )
 from .generated.models import (
     CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
@@ -88,6 +103,7 @@ from .generated.models import MilestoneUpdate as HTTPMilestoneUpdate
 from .generated.models import NewCard as HTTPNewCard
 from .generated.models import NewLink as HTTPNewLink
 from .generated.models import NewMilestone as HTTPNewMilestone
+from .models.import_job import _select_asset_location, _source_path
 from .recovery_bundle import _extract_recovery_bundle
 
 if TYPE_CHECKING:
@@ -183,6 +199,62 @@ class _DaemonCards:
             get_projects_project_id_cards_card_id_breadcrumbs, project_id, card_id
         )
         return [cast("CardBreadcrumb", result.to_dict()) for result in results]
+
+    def list_card_history(
+        self, project_id: str, card_id: str, *, limit: int = 50, cursor: str | None = None
+    ) -> CardHistoryPage:
+        result = self._holder._call(
+            get_projects_project_id_history_cards_card_id,
+            project_id,
+            card_id,
+            limit=limit,
+            cursor=cursor,
+        )
+        return cast("CardHistoryPage", result.to_dict())
+
+    def get_card_history_snapshot(
+        self, project_id: str, card_id: str, oid: str
+    ) -> CardHistorySnapshot:
+        result = self._holder._call(
+            get_projects_project_id_history_cards_card_id_snapshot,
+            project_id,
+            card_id,
+            oid=oid,
+        )
+        return cast("CardHistorySnapshot", result.to_dict())
+
+    def compare_card_history(
+        self,
+        project_id: str,
+        card_id: str,
+        to_oid: str,
+        *,
+        from_oid: str | None = None,
+        mode: Literal["since", "change"] = "since",
+    ) -> CardHistoryComparison:
+        result = self._holder._call(
+            get_projects_project_id_history_cards_card_id_compare,
+            project_id,
+            card_id,
+            to_oid=to_oid,
+            from_oid=from_oid,
+            mode=GetProjectsProjectIdHistoryCardsCardIdCompareMode(mode),
+        )
+        return cast("CardHistoryComparison", result.to_dict())
+
+    def restore_card_history_snapshot(
+        self, project_id: str, card_id: str, oid: str
+    ) -> CardHistoryRestoreResult:
+        result = self._holder._call(
+            post_projects_project_id_history_cards_card_id_restore,
+            project_id,
+            card_id,
+            oid=oid,
+            write=True,
+        )
+        if result.card_id != card_id:
+            raise ProtocolError("Restore returned a different card")
+        return cast("CardHistoryRestoreResult", result.to_dict())
 
     def resolve_card_reference(
         self, request: CardReferenceResolveRequest
@@ -467,13 +539,44 @@ class EmbeddedWorkspace:
                 del _open_workspaces[self._workspace_key]
             self._workspace_key = None
 
-    def list_projects(self) -> list[ProjectRecord]:
-        """List the projects visible in this session as detached records."""
-        return cast("list[ProjectRecord]", self._call("list_projects"))
+    def list_projects(
+        self,
+        *,
+        name: str | None = None,
+        updated_after: int | None = None,
+        updated_before: int | None = None,
+        order: ProjectListOrder = None,
+    ) -> list[ProjectRecord]:
+        """List detached project records with optional name and update-time filters."""
+        return cast(
+            "list[ProjectRecord]",
+            self._call(
+                "list_projects", name=name, updated_after=updated_after,
+                updated_before=updated_before, order=order,
+            ),
+        )
 
     def get_project(self, project_id: str) -> ProjectRecord:
         """Fetch a detached project record by its ID."""
         return cast("ProjectRecord", self._call("get_project", project_id))
+
+    def update_project(self, project_id: str, update: ProjectUpdate) -> ProjectRecord:
+        """Commit project setting changes and return the updated record."""
+        return cast("ProjectRecord", self._call("update_project", project_id, **update))
+
+    def list_project_history(
+        self,
+        project_id: str,
+        *,
+        limit: int = 50,
+        cursor: str | None = None,
+        kind: HistoryObjectKind | None = None,
+    ) -> ProjectHistoryPage:
+        """List saved project activity, newest first, optionally filtered by object kind."""
+        return cast(
+            "ProjectHistoryPage",
+            self._call("list_project_history", project_id, limit=limit, cursor=cursor, kind=kind),
+        )
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""
@@ -545,6 +648,64 @@ class EmbeddedWorkspace:
             self._call("detach_card_resource", project_id, card_id, resource_id),
         )
 
+    def list_storage_locations(self, project_id: str) -> list[StorageLocationRecord]:
+        """List a project's storage declarations, most recently updated first."""
+        return cast(
+            "list[StorageLocationRecord]", self._call("list_storage_locations", project_id)
+        )
+
+    def get_storage_location(self, project_id: str, location_id: str) -> StorageLocationRecord:
+        """Read a storage declaration and its device binding status."""
+        location = cast(
+            "StorageLocationRecord", self._call("get_storage_location", location_id)
+        )
+        if location["project_id"] != project_id:
+            raise NotFoundError(404, "not_found", "Location not found in this project")
+        return location
+
+    def create_local_storage_location(
+        self, project_id: str, *, name: str
+    ) -> StorageLocationRecord:
+        """Create a location backed by the workspace's local asset store."""
+        return cast(
+            "StorageLocationRecord", self._call("create_local_storage_location", project_id, name)
+        )
+
+    def rename_storage_location(
+        self, project_id: str, location_id: str, *, name: str
+    ) -> StorageLocationRecord:
+        """Change the display name and return the updated declaration."""
+        self.get_storage_location(project_id, location_id)
+        return cast(
+            "StorageLocationRecord", self._call("rename_storage_location", location_id, name)
+        )
+
+    def delete_storage_location(self, project_id: str, location_id: str) -> str:
+        """Remove an unused storage declaration and return its ID."""
+        self.get_storage_location(project_id, location_id)
+        return cast("str", self._call("delete_storage_location", location_id))
+
+    def import_asset_file(
+        self,
+        project_id: str,
+        card_id: str,
+        source: str | PathLike[str],
+        *,
+        location_id: str | None = None,
+    ) -> AssetImport:
+        """Import and attach a local file, using the only local location by default."""
+        path = _source_path(source)
+        if location_id is None:
+            location_id = _select_asset_location(
+                location["location_id"]
+                for location in self.list_storage_locations(project_id)
+                if location["provider"] == "local_directory"
+            )
+        return cast(
+            "AssetImport",
+            self._call("import_asset_file", project_id, card_id, location_id, path),
+        )
+
     def download_asset(
         self,
         resource_id: str,
@@ -561,16 +722,31 @@ class EmbeddedWorkspace:
         """
         with TemporaryDirectory(prefix="holder-asset-") as directory:
             path = Path(directory) / "verified-asset"
-            self._call(
-                "retrieve_asset_file",
-                resource_id,
-                asset_id,
-                placement_id or None,
-                str(path),
-            )
+            self._retrieve_asset_file(resource_id, asset_id, path, placement_id)
             with path.open("rb") as source:
                 chunks = iter(lambda: source.read(64 * 1024), b"")
                 return write_asset_chunks(chunks, destination)
+
+    def download_asset_to(
+        self,
+        resource_id: str,
+        asset_id: str,
+        path: str | PathLike[str],
+        *,
+        placement_id: str | None = None,
+    ) -> Path:
+        """Save a verified asset to a path, replacing it only on success."""
+        destination = Path(path)
+        with TemporaryDirectory(prefix=".holder-asset-", dir=destination.parent) as directory:
+            staged = Path(directory).absolute() / "verified-asset"
+            self._retrieve_asset_file(resource_id, asset_id, staged, placement_id)
+            staged.replace(destination)
+        return destination
+
+    def _retrieve_asset_file(
+        self, resource_id: str, asset_id: str, path: Path, placement_id: str | None
+    ) -> None:
+        self._call("retrieve_asset_file", resource_id, asset_id, placement_id or None, str(path))
 
     def create_plain_project(self, *, name: str) -> ProjectRecord:
         """Create a project whose files are stored without encryption."""
@@ -676,15 +852,15 @@ class EmbeddedWorkspace:
         )
 
     def export_project_records(
-        self, project_id: str, *, include_content: bool = False
+        self, project_id: str, *, include_content: bool = False, include_resources: bool = False
     ) -> ProjectRecords:
         """Collect detached records for a project's live cards.
 
         Each read uses current data. Edits during export can affect the result.
-        Card bodies are optional.
+        Card bodies and resource records are optional.
         """
         return _export_project_records(
-            self, project_id, include_content=include_content
+            self, project_id, include_content=include_content, include_resources=include_resources
         )
 
     def _native_operation(self, method: str) -> Callable[..., object]:
@@ -783,6 +959,46 @@ class _EmbeddedCards:
         return cast(
             "list[CardBreadcrumb]",
             self._workspace._call("get_card_breadcrumbs", project_id, card_id),
+        )
+
+    def list_card_history(
+        self, project_id: str, card_id: str, *, limit: int = 50, cursor: str | None = None
+    ) -> CardHistoryPage:
+        return cast(
+            "CardHistoryPage",
+            self._workspace._call("list_card_history", project_id, card_id, limit=limit, cursor=cursor),
+        )
+
+    def get_card_history_snapshot(
+        self, project_id: str, card_id: str, oid: str
+    ) -> CardHistorySnapshot:
+        return cast(
+            "CardHistorySnapshot",
+            self._workspace._call("get_card_history_snapshot", project_id, card_id, oid),
+        )
+
+    def compare_card_history(
+        self,
+        project_id: str,
+        card_id: str,
+        to_oid: str,
+        *,
+        from_oid: str | None = None,
+        mode: Literal["since", "change"] = "since",
+    ) -> CardHistoryComparison:
+        return cast(
+            "CardHistoryComparison",
+            self._workspace._call(
+                "compare_card_history", project_id, card_id, to_oid, from_oid=from_oid, mode=mode
+            ),
+        )
+
+    def restore_card_history_snapshot(
+        self, project_id: str, card_id: str, oid: str
+    ) -> CardHistoryRestoreResult:
+        return cast(
+            "CardHistoryRestoreResult",
+            self._workspace._call("restore_card_history_snapshot", project_id, card_id, oid),
         )
 
     def resolve_card_reference(

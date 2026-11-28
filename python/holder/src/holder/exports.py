@@ -1,10 +1,11 @@
 """Detached project records for analysis and export."""
 
 from collections.abc import Iterable, Iterator
-from typing import Literal, Protocol, TypedDict
+from typing import Literal, NotRequired, Protocol, TypedDict
 
 from ._workspace_contract import CardListItem, CardOperations, Link, Milestone, TagCount
 from ._workspace_contract import Project as ProjectRecord
+from ._workspace_contract import Resource as ResourceRecord
 from .exceptions import ProtocolError
 
 _CardOrder = Literal["card_id_asc", "updated_desc", "sort_key_asc"]
@@ -26,6 +27,7 @@ class ProjectRecords(TypedDict):
     links: list[Link]
     tag_memberships: list[TagMembership]
     milestones: list[Milestone]
+    resources: NotRequired[list[ResourceRecord]]
 
 
 class _ExportSession(Protocol):
@@ -33,13 +35,14 @@ class _ExportSession(Protocol):
 
     def get_project(self, project_id: str) -> ProjectRecord: ...
     def list_project_tags(self, project_id: str) -> list[TagCount]: ...
+    def list_resources(self, project_id: str) -> list[ResourceRecord]: ...
 
 
 class _ProjectExportSession(Protocol):
     def list_projects(self) -> list[ProjectRecord]: ...
 
     def export_project_records(
-        self, project_id: str, *, include_content: bool = False
+        self, project_id: str, *, include_content: bool = False, include_resources: bool = False
     ) -> ProjectRecords: ...
 
 
@@ -48,11 +51,13 @@ def iter_project_records(
     *,
     project_ids: Iterable[str] | None = None,
     include_content: bool = False,
+    include_resources: bool = False,
 ) -> Iterator[ProjectRecords]:
     """Yield one detached export per selected project from an open session.
 
     Omit project_ids to export every project in the session. Explicit project
     IDs are used once, in the order supplied. Each project's records reflect current data.
+    Set include_resources to include resource metadata and asset records.
     """
     if isinstance(project_ids, str):
         raise TypeError("Pass project_ids as a collection of project IDs")
@@ -63,9 +68,12 @@ def iter_project_records(
         if project_id in seen:
             continue
         seen.add(project_id)
-        yield session.export_project_records(
-            project_id, include_content=include_content
-        )
+        if include_resources:
+            yield session.export_project_records(
+                project_id, include_content=include_content, include_resources=True
+            )
+        else:
+            yield session.export_project_records(project_id, include_content=include_content)
 
 
 def iter_card_records(
@@ -166,7 +174,7 @@ def _iter_card_records(
 
 
 def _export_project_records(
-    session: _ExportSession, project_id: str, *, include_content: bool
+    session: _ExportSession, project_id: str, *, include_content: bool, include_resources: bool
 ) -> ProjectRecords:
     project = session.get_project(project_id)
     cards = session.card_operations
@@ -191,10 +199,13 @@ def _export_project_records(
                 if card["card_id"] in card_ids
             )
 
-    return {
+    records: ProjectRecords = {
         "project": project,
         "cards": card_records,
         "links": links,
         "tag_memberships": memberships,
         "milestones": milestones,
     }
+    if include_resources:
+        records["resources"] = session.list_resources(project_id)
+    return records
