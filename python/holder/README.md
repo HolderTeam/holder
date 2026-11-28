@@ -206,6 +206,11 @@ Use `session.attach_card_resource(project_id, card_id, resource_id)` and
 card's attachments. Both return the current attachment records. Detaching
 keeps the resource in the project.
 
+`session.list_resource_backlinks(project_id, resource_id)` returns incoming
+links, including attachments. Pass `include_deleted=True` to include sources
+in Trash. `session.delete_resource(project_id, resource_id)` removes the
+record and its links, returns the deleted record, and keeps stored file copies.
+
 Use `session.download_asset(resource_id, asset_id, output)` to copy verified
 attachment bytes to an open binary file. Pass `placement_id` to select a
 specific stored copy. This also works offline for attachments restored from a

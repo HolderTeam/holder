@@ -892,6 +892,9 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         assert list((private / "resource-store").iterdir()) == [
             private / "resource-store" / copy_id
         ]
+        assert workspace.delete_resource(copy_id, link["target_id"]) == offline_resource
+        assert workspace.list_card_resources(copy_id, link["source_id"]) == []
+        assert stored_asset.read_bytes() == payload
 
 
 @pytest.mark.parametrize("archive", [False, True], ids=["lines", "archive"])
@@ -981,7 +984,7 @@ def shared_card_session(request, tmp_path):
     return session
 
 
-def test_shared_resource_writes(shared_card_session):
+def test_shared_resource_lifecycle(shared_card_session):
     with shared_card_session as session:
         project_id = session.create_plain_project(name="Resource writes")["project_id"]
         other_id = session.create_plain_project(name="Other resources")["project_id"]
@@ -1050,6 +1053,33 @@ def test_shared_resource_writes(shared_card_session):
         )
         assert generated["resource_id"] != "field-guide"
         assert generated["metadata"] == {}
+
+        cards = session.card_operations
+        reference_card_id = cards.create_card(project_id, {"title": "Reference"})["card_id"]
+        reference = cards.add_card_link(
+            project_id, reference_card_id, {"target_type": "resource", "target_id": "field-guide"}
+        )
+        backlinks = session.list_resource_backlinks(project_id, "field-guide")
+        assert {link["kind"] for link in backlinks} == {"attachment", "ref"}
+        assert reference in backlinks
+        cards.trash_card(project_id, reference_card_id)
+        (attachment,) = session.list_resource_backlinks(project_id, "field-guide")
+        assert attachment["source_id"] == card_id
+        assert attachment["kind"] == "attachment"
+        assert reference in session.list_resource_backlinks(
+            project_id, "field-guide", include_deleted=True
+        )
+        with pytest.raises(NotFoundError):
+            session.list_resource_backlinks(other_id, "field-guide")
+        with pytest.raises(NotFoundError):
+            session.delete_resource(other_id, "field-guide")
+
+        assert session.delete_resource(project_id, "field-guide") == updated
+        assert session.list_resources(project_id) == [generated]
+        assert session.list_card_resources(project_id, card_id) == []
+        assert cards.list_card_links(project_id, card_id) == []
+        with pytest.raises(NotFoundError):
+            session.get_resource(project_id, "field-guide")
 
 
 def test_shared_card_operations(shared_card_session):

@@ -16,6 +16,7 @@ import httpx
 from ._streams import stream_failure, write_asset_chunks
 from ._workspace_contract import (
     Calendar,
+    Link,
     LinkKindLabels,
     Milestone,
     NewResource,
@@ -42,6 +43,7 @@ from .exports import ProjectRecords, _export_project_records
 from .generated import AuthenticatedClient
 from .generated.api.default import (
     delete_projects_project_id_cards_card_id_resources_resource_id,
+    delete_projects_project_id_resources_resource_id,
     delete_projects_project_id_trash_type_id,
     get_link_kinds,
     get_projects,
@@ -53,6 +55,7 @@ from .generated.api.default import (
     get_projects_project_id_recovery_snapshot,
     get_projects_project_id_resources,
     get_projects_project_id_resources_resource_id,
+    get_projects_project_id_resources_resource_id_backlinks,
     get_projects_project_id_tags,
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
@@ -237,6 +240,28 @@ class Holder:
             write=True,
         )
         return cast("ResourceRecord", result.to_dict())
+
+    def delete_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
+        """Delete a resource and its links, retaining stored copies of its files."""
+        result = self._call(
+            delete_projects_project_id_resources_resource_id,
+            project_id,
+            resource_id,
+            write=True,
+        )
+        return cast("ResourceRecord", result.to_dict())
+
+    def list_resource_backlinks(
+        self, project_id: str, resource_id: str, *, include_deleted: bool = False
+    ) -> list[Link]:
+        """List links and attachments to a resource, newest first."""
+        links = self._call(
+            get_projects_project_id_resources_resource_id_backlinks,
+            project_id,
+            resource_id,
+            include_deleted=include_deleted,
+        )
+        return [cast("Link", link.to_dict()) for link in links]
 
     def list_card_resources(
         self, project_id: str, card_id: str

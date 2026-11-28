@@ -498,6 +498,26 @@ class EmbeddedWorkspace:
             self._call("update_resource", project_id, resource_id, **update),
         )
 
+    def delete_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
+        """Delete a resource and its links, retaining stored copies of its files."""
+        return cast(
+            "ResourceRecord", self._call("delete_resource", project_id, resource_id)
+        )
+
+    def list_resource_backlinks(
+        self, project_id: str, resource_id: str, *, include_deleted: bool = False
+    ) -> list[Link]:
+        """List links and attachments to a resource, newest first."""
+        return cast(
+            "list[Link]",
+            self._call(
+                "list_resource_backlinks",
+                project_id,
+                resource_id,
+                include_deleted=include_deleted,
+            ),
+        )
+
     def list_card_resources(
         self, project_id: str, card_id: str
     ) -> list[ResourceRecord]:

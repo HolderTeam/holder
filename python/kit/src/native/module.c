@@ -1241,12 +1241,13 @@ fail:
 }
 
 static PyObject *
-Context_get_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+get_or_delete_resource(ContextObject *self, PyObject *args, PyObject *kwargs, bool remove)
 {
     const char *project_id;
     const char *resource_id;
     static char *keywords[] = {"project_id", "resource_id", NULL};
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss:get_resource", keywords,
+    const char *format = remove ? "ss:delete_resource" : "ss:get_resource";
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, format, keywords,
                                     &project_id, &resource_id) || !ensure_context_open(self)) {
         return NULL;
     }
@@ -1254,9 +1255,50 @@ Context_get_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
     if (arena == NULL) return PyErr_NoMemory();
     const holder_resource *resource = NULL;
     holder_error *error = NULL;
-    const int result = holder_get_resource(self->context, project_id, resource_id, arena,
-                                           &resource, &error);
+    const int result = remove
+        ? holder_delete_resource(self->context, project_id, resource_id, arena, &resource, &error)
+        : holder_get_resource(self->context, project_id, resource_id, arena, &resource, &error);
     return finish_resource_record(self, result, resource, error, arena);
+}
+
+static PyObject *
+Context_get_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    return get_or_delete_resource(self, args, kwargs, false);
+}
+
+static PyObject *
+Context_delete_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    return get_or_delete_resource(self, args, kwargs, true);
+}
+
+static PyObject *
+Context_list_resource_backlinks(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *resource_id;
+    int include_deleted = 0;
+    static char *keywords[] = {"project_id", "resource_id", "include_deleted", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss|$p:list_resource_backlinks", keywords,
+                                    &project_id, &resource_id, &include_deleted) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_link_list *links = NULL;
+    holder_error *error = NULL;
+    const int result = holder_list_resource_backlinks(self->context, project_id, resource_id,
+                                                      include_deleted != 0, arena, &links, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *records = link_list_record(links);
+    holder_arena_free(arena);
+    return records;
 }
 
 static PyObject *
@@ -2856,6 +2898,10 @@ static PyMethodDef Context_methods[] = {
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Create a project resource.")},
     {"update_resource", PyCFunction_CAST(Context_update_resource),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Update a project resource.")},
+    {"delete_resource", PyCFunction_CAST(Context_delete_resource),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Delete a resource and its links.")},
+    {"list_resource_backlinks", PyCFunction_CAST(Context_list_resource_backlinks),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List links to a resource.")},
     {"list_card_resources", PyCFunction_CAST(Context_list_card_resources),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List a card's attached resources.")},
     {"attach_card_resource", PyCFunction_CAST(Context_attach_card_resource),
