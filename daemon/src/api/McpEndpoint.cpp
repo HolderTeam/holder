@@ -1,6 +1,7 @@
 #include "api/McpEndpoint.h"
 
 #include "McpToolsJson.h"
+#include "api/McpAssets.h"
 #include "api/generated/McpBindings.h"
 #include "api/support/HttpResponses.h"
 #include "capi/Context.h"
@@ -80,8 +81,13 @@ bool name_matches(std::string_view field, std::string_view name) {
 }
 
 const json& tools() {
-  static const auto definitions = json::parse(holder::generated::mcp_tools_json());
-  return definitions.at("tools");
+  static const auto catalog = [] {
+    auto combined = json::parse(holder::generated::mcp_tools_json()).at("tools");
+    for (auto& tool : asset_tools())
+      combined.push_back(std::move(tool));
+    return combined;
+  }();
+  return catalog;
 }
 
 json text_content(std::string_view text) {
@@ -101,6 +107,7 @@ json call_tool(
     holder::git::GitOps* git_ops
 ) {
   const auto& name = params.at("name").get_ref<const std::string&>();
+  const bool write = is_write_tool(name) || asset_tool_requires_write(name);
   try {
     std::optional<holder::index::FtsIndexer> own_fts;
     holder_context core(db, fts != nullptr ? *fts : own_fts.emplace(db), git_ops);
@@ -108,21 +115,25 @@ json call_tool(
     const auto paths = holder::core::Paths::resolve("holder");
     core.projects_root = holder::core::default_projects_root();
     core.registry_path = paths.project_registry_path();
-    auto data = invoke_tool(
-        core,
-        name,
-        params.value("arguments", json::object()),
-        access.project_id,
-        [&access](std::string_view project_id) {
-          if (project_id != access.project_id) throw ProjectDenied{};
-        },
-        access.allow_writes
-    );
+    const auto arguments = params.value("arguments", json::object());
+    auto data =
+        is_asset_tool(name)
+            ? invoke_asset_tool(name, arguments, access.project_id, db, secret_store, git_ops)
+            : invoke_tool(
+                  core,
+                  name,
+                  arguments,
+                  access.project_id,
+                  [&access](std::string_view project_id) {
+                    if (project_id != access.project_id) throw ProjectDenied{};
+                  },
+                  access.allow_writes
+              );
     const auto text = data.dump();
     if (text.size() > max_result_bytes)
       return tool_error(
-          is_write_tool(name) ? "Write succeeded, but the result exceeds the response size limit."
-                              : "Tool result exceeds the response size limit."
+          write ? "Write succeeded, but the result exceeds the response size limit."
+                : "Tool result exceeds the response size limit."
       );
     return {
         {"structuredContent", std::move(data)},
@@ -254,7 +265,8 @@ GeneratedResponse handle(
   } else if (method == "tools/list") {
     auto visible = json::array();
     for (const auto& tool : tools()) {
-      if (access.allow_writes || !is_write_tool(tool.at("name").get_ref<const std::string&>())) {
+      const auto& name = tool.at("name").get_ref<const std::string&>();
+      if (access.allow_writes || (!is_write_tool(name) && !asset_tool_requires_write(name))) {
         visible.push_back(tool);
       }
     }
@@ -271,7 +283,9 @@ GeneratedResponse handle(
     });
     if (found == catalog.end())
       return error(http::status::bad_request, id, -32602, "Unknown MCP tool.");
-    if (!access.allow_writes && is_write_tool(name.get_ref<const std::string&>())) {
+    const auto& tool_name = name.get_ref<const std::string&>();
+    if (!access.allow_writes &&
+        (is_write_tool(tool_name) || asset_tool_requires_write(tool_name))) {
       return error(http::status::bad_request, id, -32602, "Unknown MCP tool.");
     }
     result = call_tool(params, access, db, fts, secret_store, git_ops);

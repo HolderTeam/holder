@@ -14,6 +14,7 @@ struct ImportJob {
   bool duplicate_reused = false;
   bool link_created = false;
   std::string error;
+  std::string mcp_project;
 };
 
 void put_import_job(const ImportJob& job);

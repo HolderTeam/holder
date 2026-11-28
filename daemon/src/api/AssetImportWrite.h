@@ -5,6 +5,7 @@
 #include "api/support/StorageErrors.h"
 
 #include <functional>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -46,7 +47,8 @@ AssetImportJobResponse post_imports(
     holder::privacy::SecretStore* secret_store,
     holder::git::GitOps* git_ops,
     const std::function<std::string()>& uuid_v4,
-    AssetImportRequest request
+    AssetImportRequest request,
+    std::shared_ptr<const void> mcp_source = {}
 );
 
 } // namespace holder::api

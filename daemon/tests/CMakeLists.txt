@@ -169,6 +169,7 @@ add_executable(holder_daemon_tests
   ../src/llm/RunnerModelRef.cpp
   ../src/llm/RunnerRegistry.cpp
   ../src/api/HttpServer.cpp
+  ../src/api/McpAssets.cpp
   ../src/api/McpEndpoint.cpp
   ../src/api/GeneratedRoutes.cpp
   ../src/api/Health.cpp

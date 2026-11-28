@@ -92,7 +92,8 @@ AssetImportJobResponse post_imports(
     holder::privacy::SecretStore* secret_store,
     holder::git::GitOps* git_ops,
     const std::function<std::string()>& uuid_v4,
-    AssetImportRequest body
+    AssetImportRequest body,
+    std::shared_ptr<const void> mcp_source
 ) {
   if (secret_store == nullptr) throw SecretStoreUnavailable{};
   if (git_ops == nullptr) throw AssetImportUnavailable{};
@@ -123,12 +124,14 @@ AssetImportJobResponse post_imports(
       .asset_id = {},
       .duplicate_reused = false,
       .link_created = false,
-      .error = {}
+      .error = {},
+      .mcp_project = mcp_source ? request.project_id : std::string{}
   };
   support::put_import_job(queued);
   // The import outlives the request that queued it; it is work until it finishes.
   std::thread import_thread([job_id,
                              request,
+                             mcp_source = std::move(mcp_source),
                              location = *location,
                              binding = *binding,
                              db_path = db.path(),
@@ -138,6 +141,7 @@ AssetImportJobResponse post_imports(
                              git_ops,
                              activity_scope = holder::core::activity().begin()] {
     run_import(job_id, request, location, binding, db_path, cache, uuid_v4, git_ops);
+    (void)mcp_source; // Keeps the staged upload alive through import.
   });
   {
     std::lock_guard<std::mutex> lock(import_threads_mutex);

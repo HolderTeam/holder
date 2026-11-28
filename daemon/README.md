@@ -104,6 +104,12 @@ card keeps those children in their new places. Creating a card or resource,
 or adding a milestone, generates a new ID each time. If the connection
 drops after sending a write, check the project before repeating the call.
 
+`import_attachment` accepts up to 32 KiB of standard base64 file content,
+a card ID, a configured storage location ID, and a portable ASCII filename.
+It requires write access and returns a job ID. Poll `get_attachment_import`
+for the outcome. `download_attachment` returns up to 128 KiB of verified file
+bytes as standard base64, with the filename, media type and byte count.
+
 For clients configured with a command, launch the installed `holder-mcp`
 executable with arguments `--port 11499` (use the running daemon's actual port)
 and set `HOLDER_MCP_TOKEN` in that command's environment. Supply
