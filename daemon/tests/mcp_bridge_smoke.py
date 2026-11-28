@@ -68,9 +68,11 @@ def test_available_daemon(port, env, card):
         assert result(process, "discover")["supportedVersions"] == [VERSION]
         send(process, "tools/list", 2, _meta=metadata)
         assert {tool["name"] for tool in result(process, 2)["tools"]} == {
-            "get_calendar", "get_card", "get_card_breadcrumbs", "get_resource", "list_card_backlinks",
+            "compare_card_history", "get_calendar", "get_card", "get_card_breadcrumbs",
+            "get_card_history_snapshot", "get_resource", "list_card_backlinks", "list_card_history",
             "list_card_links", "list_card_milestones", "list_card_resources", "list_cards",
-            "list_project_tags", "list_resource_backlinks", "list_resources", "list_trash", "search_cards",
+            "list_project_history", "list_project_tags", "list_resource_backlinks", "list_resources", "list_trash",
+            "search_cards",
         }
         send(process, "tools/call", 3, _meta=metadata, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
@@ -83,6 +85,33 @@ def test_available_daemon(port, env, card):
              arguments={"card": {"title": "Must stay read-only"}})
         denied = receive(process)
         assert denied["id"] == "write-disabled" and denied["error"]["code"] == -32602
+        card_args = {"card_id": card["card_id"]}
+        send(process, "tools/call", "project-history", _meta=metadata, name="list_project_history",
+             arguments={"kind": "card", "limit": 1})
+        history = result(process, "project-history")["structuredContent"]["data"]
+        assert len(history["activities"]) == 1
+        send(process, "tools/call", "card-history", _meta=metadata, name="list_card_history",
+             arguments=card_args)
+        history = result(process, "card-history")["structuredContent"]["data"]
+        oid = history["entries"][0]["last_oid"]
+        send(process, "tools/call", "snapshot", _meta=metadata, name="get_card_history_snapshot",
+             arguments={**card_args, "oid": oid})
+        saved = result(process, "snapshot")["structuredContent"]["data"]
+        assert saved["card_id"] == card["card_id"] and saved["snapshot"]["oid"] == oid
+        assert saved["snapshot"]["exists"] is True and saved["snapshot"]["title"] == card["title"]
+        send(process, "tools/call", "compare", _meta=metadata, name="compare_card_history",
+             arguments={**card_args, "to_oid": oid, "mode": "change"})
+        comparison = result(process, "compare")["structuredContent"]["data"]
+        assert comparison["after"] == saved["snapshot"]
+        assert comparison["before"]["exists"] is False
+        send(process, "tools/call", "history-limit", _meta=metadata, name="list_card_history",
+             arguments={**card_args, "limit": 51})
+        assert result(process, "history-limit")["isError"] is True
+        send(process, "tools/call", "history-outside-grant", _meta=metadata, name="list_project_history",
+             arguments={"project_id": "other"})
+        denied = result(process, "history-outside-grant")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
         shutdown(process)
 
     with bridge(port, env) as process:
@@ -92,7 +121,7 @@ def test_available_daemon(port, env, card):
         send(process, "notifications/initialized")
         send(process, "tools/list", 2)
         discovered = result(process, 2)
-        assert len(discovered["tools"]) == 14 and "resultType" not in discovered
+        assert len(discovered["tools"]) == 18 and "resultType" not in discovered
         send(process, "tools/call", 3, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
         assert result(process, 3)["structuredContent"]["data"] == card

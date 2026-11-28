@@ -85,6 +85,11 @@ resource metadata, `list_resources` lists project resources, and
 for attachments on a card. `list_trash` lists trashed cards. Omit `project_id`
 to use the project granted to the token. The REST API uses a separate credential.
 
+Use `list_project_history` or `list_card_history` to browse saved revisions
+with a cursor. History pages default to 20 entries and accept up to 50.
+`get_card_history_snapshot` and `compare_card_history` inspect a saved version
+or compare changes within the granted project.
+
 `list_cards` returns metadata and defaults to 50 cards. Keep the filters and
 order unchanged when passing the next cursor. Listing and search accept up
 to 100 results per call. Each tool call has a 256 KiB structured result limit.
