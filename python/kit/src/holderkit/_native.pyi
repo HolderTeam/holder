@@ -24,6 +24,27 @@ class Context:
     def get_project(self, project_id: str) -> dict[str, Any]: ...
     def list_resources(self, project_id: str) -> list[dict[str, Any]]: ...
     def get_resource(self, project_id: str, resource_id: str) -> dict[str, Any]: ...
+    def create_resource(
+        self,
+        project_id: str,
+        type: str,
+        label: str,
+        *,
+        resource_id: str = ...,
+        metadata: dict[str, list[str]] = ...,
+        created_at: int = ...,
+        updated_at: int = ...,
+    ) -> dict[str, Any]: ...
+    def update_resource(
+        self,
+        project_id: str,
+        resource_id: str,
+        *,
+        type: str = ...,
+        label: str = ...,
+        metadata: dict[str, list[str]] = ...,
+        updated_at: int = ...,
+    ) -> dict[str, Any]: ...
     def list_card_resources(self, project_id: str, card_id: str) -> list[dict[str, Any]]: ...
     def attach_card_resource(
         self, project_id: str, card_id: str, resource_id: str

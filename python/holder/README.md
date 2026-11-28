@@ -196,6 +196,11 @@ Use `session.list_resources(project_id)` to list a project's resources,
 to a live card. Both the daemon and embedded sessions return `ResourceRecord`
 dictionaries with metadata, asset details, and storage placements.
 
+Use `session.create_resource(project_id, {"type": "book", "label": "Field guide"})`
+to create a resource. `session.update_resource(project_id, resource_id, changes)`
+keeps fields and metadata names you omit. Set a metadata name to an empty list
+to remove it.
+
 Use `session.attach_card_resource(project_id, card_id, resource_id)` and
 `session.detach_card_resource(project_id, card_id, resource_id)` to change a
 card's attachments. Both return the current attachment records. Detaching

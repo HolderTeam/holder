@@ -35,7 +35,9 @@ from ._workspace_contract import (
     NewCard,
     NewLink,
     NewMilestone,
+    NewResource,
     Page,
+    ResourceUpdate,
     SearchCard,
     TagCount,
     TrashDeleteResult,
@@ -481,6 +483,19 @@ class EmbeddedWorkspace:
         """Fetch a resource and its asset metadata, scoped to its project."""
         return cast(
             "ResourceRecord", self._call("get_resource", project_id, resource_id)
+        )
+
+    def create_resource(self, project_id: str, resource: NewResource) -> ResourceRecord:
+        """Create a resource and return its record."""
+        return cast("ResourceRecord", self._call("create_resource", project_id, **resource))
+
+    def update_resource(
+        self, project_id: str, resource_id: str, update: ResourceUpdate
+    ) -> ResourceRecord:
+        """Update a resource, retaining fields and metadata names left out."""
+        return cast(
+            "ResourceRecord",
+            self._call("update_resource", project_id, resource_id, **update),
         )
 
     def list_card_resources(

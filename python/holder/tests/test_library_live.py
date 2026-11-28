@@ -981,6 +981,77 @@ def shared_card_session(request, tmp_path):
     return session
 
 
+def test_shared_resource_writes(shared_card_session):
+    with shared_card_session as session:
+        project_id = session.create_plain_project(name="Resource writes")["project_id"]
+        other_id = session.create_plain_project(name="Other resources")["project_id"]
+        card_id = session.card_operations.create_card(project_id, {"title": "Notes"})[
+            "card_id"
+        ]
+        resource = session.create_resource(
+            project_id,
+            {
+                "resource_id": "field-guide",
+                "type": "book",
+                "label": "Field guide",
+                "metadata": {
+                    "author": ["Anaïs", "Grace"],
+                    "subject": ["Plants"],
+                    "edition": ["First"],
+                    "unused": [],
+                },
+                "created_at": 0,
+                "updated_at": 100,
+            },
+        )
+        assert resource["resource_id"] == "field-guide"
+        assert resource["created_at"] == 0
+        assert resource["updated_at"] == 100
+        assert resource["metadata"] == {
+            "author": ["Anaïs", "Grace"],
+            "subject": ["Plants"],
+            "edition": ["First"],
+        }
+        assert resource["assets"] == []
+        assert session.attach_card_resource(project_id, card_id, "field-guide") == [
+            resource
+        ]
+
+        with pytest.raises(APIError) as conflict:
+            session.create_resource(
+                other_id,
+                {"resource_id": "field-guide", "type": "book", "label": "Duplicate"},
+            )
+        assert conflict.value.code == "conflict"
+        with pytest.raises(NotFoundError):
+            session.update_resource(other_id, "field-guide", {"label": "Wrong project"})
+
+        updated = session.update_resource(
+            project_id,
+            "field-guide",
+            {
+                "label": "Field guide, revised",
+                "metadata": {"author": ["Grace", "Anaïs"], "edition": []},
+                "updated_at": 200,
+            },
+        )
+        assert updated == {
+            **resource,
+            "label": "Field guide, revised",
+            "metadata": {"author": ["Grace", "Anaïs"], "subject": ["Plants"]},
+            "updated_at": 200,
+        }
+        assert session.update_resource(project_id, "field-guide", {}) == updated
+        assert session.get_resource(project_id, "field-guide") == updated
+        assert session.list_card_resources(project_id, card_id) == [updated]
+
+        generated = session.create_resource(
+            project_id, {"type": "website", "label": "Field notes"}
+        )
+        assert generated["resource_id"] != "field-guide"
+        assert generated["metadata"] == {}
+
+
 def test_shared_card_operations(shared_card_session):
     with shared_card_session as active:
         created_project = active.create_plain_project(name="Shared Card API")
