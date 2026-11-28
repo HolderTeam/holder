@@ -317,6 +317,26 @@ class Resource(TypedDict):
     updated_at: int
 
 
+class NewResource(TypedDict):
+    """A resource to make."""
+
+    resource_id: NotRequired[ResourceId]
+    type: ResourceType
+    label: str
+    metadata: NotRequired[ResourceMetadata]
+    created_at: NotRequired[int]
+    updated_at: NotRequired[int]
+
+
+class ResourceUpdate(TypedDict):
+    """A change to a resource. Each field left out keeps its value."""
+
+    type: NotRequired[ResourceType]
+    label: NotRequired[str]
+    metadata: NotRequired[ResourceMetadata]
+    updated_at: NotRequired[int]
+
+
 class CardOperations(Protocol):
     """The Card operations shared by daemon and embedded sessions."""
 

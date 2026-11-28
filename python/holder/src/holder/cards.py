@@ -35,7 +35,9 @@ from ._workspace_contract import (
     NewCard,
     NewLink,
     NewMilestone,
+    NewResource,
     Page,
+    ResourceUpdate,
     SearchCard,
     TagCount,
     TrashDeleteResult,
@@ -483,6 +485,39 @@ class EmbeddedWorkspace:
             "ResourceRecord", self._call("get_resource", project_id, resource_id)
         )
 
+    def create_resource(self, project_id: str, resource: NewResource) -> ResourceRecord:
+        """Create a resource and return its record."""
+        return cast("ResourceRecord", self._call("create_resource", project_id, **resource))
+
+    def update_resource(
+        self, project_id: str, resource_id: str, update: ResourceUpdate
+    ) -> ResourceRecord:
+        """Update a resource, retaining fields and metadata names left out."""
+        return cast(
+            "ResourceRecord",
+            self._call("update_resource", project_id, resource_id, **update),
+        )
+
+    def delete_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
+        """Delete a resource and its links, retaining stored copies of its files."""
+        return cast(
+            "ResourceRecord", self._call("delete_resource", project_id, resource_id)
+        )
+
+    def list_resource_backlinks(
+        self, project_id: str, resource_id: str, *, include_deleted: bool = False
+    ) -> list[Link]:
+        """List links and attachments to a resource, newest first."""
+        return cast(
+            "list[Link]",
+            self._call(
+                "list_resource_backlinks",
+                project_id,
+                resource_id,
+                include_deleted=include_deleted,
+            ),
+        )
+
     def list_card_resources(
         self, project_id: str, card_id: str
     ) -> list[ResourceRecord]:
@@ -490,6 +525,24 @@ class EmbeddedWorkspace:
         return cast(
             "list[ResourceRecord]",
             self._call("list_card_resources", project_id, card_id),
+        )
+
+    def attach_card_resource(
+        self, project_id: str, card_id: str, resource_id: str
+    ) -> list[ResourceRecord]:
+        """Attach a project resource and return the card's current attachments."""
+        return cast(
+            "list[ResourceRecord]",
+            self._call("attach_card_resource", project_id, card_id, resource_id),
+        )
+
+    def detach_card_resource(
+        self, project_id: str, card_id: str, resource_id: str
+    ) -> list[ResourceRecord]:
+        """Detach a resource, keeping it in the project, and return the remaining attachments."""
+        return cast(
+            "list[ResourceRecord]",
+            self._call("detach_card_resource", project_id, card_id, resource_id),
         )
 
     def download_asset(

@@ -1145,21 +1145,23 @@ finish:
 }
 
 static PyObject *
-Context_get_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+resource_list_record(const holder_resource_list *resources)
 {
-    const char *project_id;
-    const char *resource_id;
-    static char *keywords[] = {"project_id", "resource_id", NULL};
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss:get_resource", keywords,
-                                    &project_id, &resource_id) || !ensure_context_open(self)) {
-        return NULL;
+    PyObject *records = PyList_New(0);
+    if (records == NULL) return NULL;
+    for (size_t i = 0; i < resources->count; ++i) {
+        if (append_record(records, resource_record(&resources->items[i])) < 0) {
+            Py_DECREF(records);
+            return NULL;
+        }
     }
-    holder_arena *arena = holder_arena_new();
-    if (arena == NULL) return PyErr_NoMemory();
-    const holder_resource *resource = NULL;
-    holder_error *error = NULL;
-    const int result = holder_get_resource(self->context, project_id, resource_id, arena,
-                                           &resource, &error);
+    return records;
+}
+
+static PyObject *
+finish_resource_record(ContextObject *self, int result, const holder_resource *resource,
+                       holder_error *error, holder_arena *arena)
+{
     PyObject *record = NULL;
     if (result == HOLDER_OK) {
         holder_error_destroy(error);
@@ -1169,6 +1171,207 @@ Context_get_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
     }
     holder_arena_free(arena);
     return record;
+}
+
+static void
+free_resource_metadata(holder_resource_metadata metadata)
+{
+    for (size_t i = 0; i < metadata.count; ++i) {
+        PyMem_Free((void *)metadata.items[i].values.items);
+    }
+    PyMem_Free((void *)metadata.items);
+}
+
+static const char *
+resource_metadata_text(PyObject *value)
+{
+    Py_ssize_t length;
+    const char *text = PyUnicode_AsUTF8AndSize(value, &length);
+    if (text != NULL && memchr(text, '\0', (size_t)length) != NULL) {
+        PyErr_SetString(PyExc_ValueError, "resource metadata cannot contain NUL characters");
+        return NULL;
+    }
+    return text;
+}
+
+/* Borrow the strings from the request dict and lists for the duration of the native call. */
+static bool
+resource_metadata_from_python(PyObject *dict, holder_resource_metadata *out)
+{
+    if (dict == NULL) return true;
+    const size_t count = (size_t)PyDict_Size(dict);
+    if (count == 0) return true;
+    holder_resource_metadata_entry *items = PyMem_Calloc(count, sizeof *items);
+    if (items == NULL) {
+        PyErr_NoMemory();
+        return false;
+    }
+    const holder_resource_metadata data = {items, count};
+    Py_ssize_t position = 0;
+    size_t index = 0;
+    PyObject *key, *value;
+    while (PyDict_Next(dict, &position, &key, &value)) {
+        holder_resource_metadata_entry *entry = &items[index++];
+        entry->key = resource_metadata_text(key);
+        if (entry->key == NULL) goto fail;
+        if (!PyList_Check(value)) {
+            PyErr_SetString(PyExc_TypeError, "resource metadata values must be lists of strings");
+            goto fail;
+        }
+        const Py_ssize_t length = PyList_GET_SIZE(value);
+        if (length == 0) continue;
+        const char **strings = PyMem_Calloc((size_t)length, sizeof *strings);
+        if (strings == NULL) {
+            PyErr_NoMemory();
+            goto fail;
+        }
+        entry->values.items = strings;
+        entry->values.count = (size_t)length;
+        for (Py_ssize_t i = 0; i < length; ++i) {
+            strings[i] = resource_metadata_text(PyList_GET_ITEM(value, i));
+            if (strings[i] == NULL) goto fail;
+        }
+    }
+    *out = data;
+    return true;
+
+fail:
+    free_resource_metadata(data);
+    return false;
+}
+
+static PyObject *
+get_or_delete_resource(ContextObject *self, PyObject *args, PyObject *kwargs, bool remove)
+{
+    const char *project_id;
+    const char *resource_id;
+    static char *keywords[] = {"project_id", "resource_id", NULL};
+    const char *format = remove ? "ss:delete_resource" : "ss:get_resource";
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, format, keywords,
+                                    &project_id, &resource_id) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_resource *resource = NULL;
+    holder_error *error = NULL;
+    const int result = remove
+        ? holder_delete_resource(self->context, project_id, resource_id, arena, &resource, &error)
+        : holder_get_resource(self->context, project_id, resource_id, arena, &resource, &error);
+    return finish_resource_record(self, result, resource, error, arena);
+}
+
+static PyObject *
+Context_get_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    return get_or_delete_resource(self, args, kwargs, false);
+}
+
+static PyObject *
+Context_delete_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    return get_or_delete_resource(self, args, kwargs, true);
+}
+
+static PyObject *
+Context_list_resource_backlinks(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *resource_id;
+    int include_deleted = 0;
+    static char *keywords[] = {"project_id", "resource_id", "include_deleted", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss|$p:list_resource_backlinks", keywords,
+                                    &project_id, &resource_id, &include_deleted) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_link_list *links = NULL;
+    holder_error *error = NULL;
+    const int result = holder_list_resource_backlinks(self->context, project_id, resource_id,
+                                                      include_deleted != 0, arena, &links, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *records = link_list_record(links);
+    holder_arena_free(arena);
+    return records;
+}
+
+static PyObject *
+Context_create_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id;
+    holder_new_resource request = {0};
+    PyObject *metadata = NULL;
+    long long create_time = 0, update_time = 0;
+    static char *keywords[] = {
+        "project_id", "type", "label", "resource_id", "metadata", "created_at", "updated_at", NULL
+    };
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss|$sO!LL:create_resource", keywords,
+            &project_id, &request.type, &request.label, &request.resource_id,
+            &PyDict_Type, &metadata, &create_time, &update_time) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    const int64_t created_at = create_time, updated_at = update_time;
+    if (kwargs != NULL && PyDict_GetItemString(kwargs, "created_at") != NULL) {
+        request.created_at = &created_at;
+    }
+    if (kwargs != NULL && PyDict_GetItemString(kwargs, "updated_at") != NULL) {
+        request.updated_at = &updated_at;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    holder_resource_metadata data = {0};
+    if (!resource_metadata_from_python(metadata, &data)) {
+        holder_arena_free(arena);
+        return NULL;
+    }
+    if (metadata != NULL) request.metadata = &data;
+    const holder_resource *resource = NULL;
+    holder_error *error = NULL;
+    const int result = holder_create_resource(self->context, project_id, &request, arena,
+                                               &resource, &error);
+    free_resource_metadata(data);
+    return finish_resource_record(self, result, resource, error, arena);
+}
+
+static PyObject *
+Context_update_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *resource_id;
+    holder_resource_update request = {0};
+    PyObject *metadata = NULL;
+    long long update_time = 0;
+    static char *keywords[] = {
+        "project_id", "resource_id", "type", "label", "metadata", "updated_at", NULL
+    };
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss|$ssO!L:update_resource", keywords,
+            &project_id, &resource_id, &request.type, &request.label, &PyDict_Type, &metadata,
+            &update_time) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    const int64_t updated_at = update_time;
+    if (kwargs != NULL && PyDict_GetItemString(kwargs, "updated_at") != NULL) {
+        request.updated_at = &updated_at;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    holder_resource_metadata data = {0};
+    if (!resource_metadata_from_python(metadata, &data)) {
+        holder_arena_free(arena);
+        return NULL;
+    }
+    if (metadata != NULL) request.metadata = &data;
+    const holder_resource *resource = NULL;
+    holder_error *error = NULL;
+    const int result = holder_update_resource(self->context, project_id, resource_id, &request,
+                                               arena, &resource, &error);
+    free_resource_metadata(data);
+    return finish_resource_record(self, result, resource, error, arena);
 }
 
 static PyObject *
@@ -1188,15 +1391,7 @@ read_resource_list(ContextObject *self, const char *project_id, const char *card
         return NULL;
     }
     holder_error_destroy(error);
-    PyObject *records = PyList_New(0);
-    if (records != NULL) {
-        for (size_t i = 0; i < resources->count; ++i) {
-            if (append_record(records, resource_record(&resources->items[i])) < 0) {
-                Py_CLEAR(records);
-                break;
-            }
-        }
-    }
+    PyObject *records = resource_list_record(resources);
     holder_arena_free(arena);
     return records;
 }
@@ -1223,6 +1418,49 @@ Context_list_card_resources(ContextObject *self, PyObject *args, PyObject *kwarg
         return NULL;
     }
     return read_resource_list(self, project_id, card_id);
+}
+
+static PyObject *
+change_card_resource(ContextObject *self, PyObject *args, PyObject *kwargs, bool attach)
+{
+    const char *project_id, *card_id, *resource_id;
+    static char *keywords[] = {"project_id", "card_id", "resource_id", NULL};
+    const char *format = attach ? "sss:attach_card_resource" : "sss:detach_card_resource";
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, format, keywords,
+                                    &project_id, &card_id, &resource_id) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_resource_list *resources = NULL;
+    holder_error *error = NULL;
+    const int result = attach
+        ? holder_attach_card_resource(self->context, project_id, card_id, resource_id, arena,
+                                      &resources, &error)
+        : holder_detach_card_resource(self->context, project_id, card_id, resource_id, arena,
+                                      &resources, &error);
+    PyObject *records = NULL;
+    if (result == HOLDER_OK) {
+        holder_error_destroy(error);
+        records = resource_list_record(resources);
+    } else {
+        raise_holder_error(self, result, error);
+    }
+    holder_arena_free(arena);
+    return records;
+}
+
+static PyObject *
+Context_attach_card_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    return change_card_resource(self, args, kwargs, true);
+}
+
+static PyObject *
+Context_detach_card_resource(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    return change_card_resource(self, args, kwargs, false);
 }
 
 static PyObject *
@@ -2656,8 +2894,20 @@ static PyMethodDef Context_methods[] = {
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List a project's resources.")},
     {"get_resource", PyCFunction_CAST(Context_get_resource),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Read a resource by project and resource ID.")},
+    {"create_resource", PyCFunction_CAST(Context_create_resource),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Create a project resource.")},
+    {"update_resource", PyCFunction_CAST(Context_update_resource),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Update a project resource.")},
+    {"delete_resource", PyCFunction_CAST(Context_delete_resource),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Delete a resource and its links.")},
+    {"list_resource_backlinks", PyCFunction_CAST(Context_list_resource_backlinks),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List links to a resource.")},
     {"list_card_resources", PyCFunction_CAST(Context_list_card_resources),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List a card's attached resources.")},
+    {"attach_card_resource", PyCFunction_CAST(Context_attach_card_resource),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Attach a resource and list current attachments.")},
+    {"detach_card_resource", PyCFunction_CAST(Context_detach_card_resource),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Detach a resource and list remaining attachments.")},
     {"retrieve_asset_file", PyCFunction_CAST(Context_retrieve_asset_file),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Verify and write an asset to a local file.")},
     {"create_card", PyCFunction_CAST(Context_create_card),

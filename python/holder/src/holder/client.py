@@ -16,8 +16,11 @@ import httpx
 from ._streams import stream_failure, write_asset_chunks
 from ._workspace_contract import (
     Calendar,
+    Link,
     LinkKindLabels,
     Milestone,
+    NewResource,
+    ResourceUpdate,
     TagCount,
     TrashDeleteResult,
     TrashItemType,
@@ -39,6 +42,8 @@ from .exceptions import (
 from .exports import ProjectRecords, _export_project_records
 from .generated import AuthenticatedClient
 from .generated.api.default import (
+    delete_projects_project_id_cards_card_id_resources_resource_id,
+    delete_projects_project_id_resources_resource_id,
     delete_projects_project_id_trash_type_id,
     get_link_kinds,
     get_projects,
@@ -50,12 +55,18 @@ from .generated.api.default import (
     get_projects_project_id_recovery_snapshot,
     get_projects_project_id_resources,
     get_projects_project_id_resources_resource_id,
+    get_projects_project_id_resources_resource_id_backlinks,
     get_projects_project_id_tags,
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
+    patch_projects_project_id_resources_resource_id,
     post_projects,
+    post_projects_project_id_resources,
+    put_projects_project_id_cards_card_id_resources_resource_id,
 )
 from .generated.models import ErrorResponse, NewProject, PrivacyMode
+from .generated.models import NewResource as HTTPNewResource
+from .generated.models import ResourceUpdate as HTTPResourceUpdate
 from .generated.models import TrashItemType as HTTPTrashItemType
 from .generated.streams import StreamError
 from .generated.types import UNSET
@@ -207,12 +218,83 @@ class Holder:
         )
         return cast("ResourceRecord", resource.to_dict())
 
+    def create_resource(self, project_id: str, resource: NewResource) -> ResourceRecord:
+        """Create a resource and return its record."""
+        result = self._call(
+            post_projects_project_id_resources,
+            project_id,
+            body=HTTPNewResource.from_dict(resource),
+            write=True,
+        )
+        return cast("ResourceRecord", result.to_dict())
+
+    def update_resource(
+        self, project_id: str, resource_id: str, update: ResourceUpdate
+    ) -> ResourceRecord:
+        """Update a resource, retaining fields and metadata names left out."""
+        result = self._call(
+            patch_projects_project_id_resources_resource_id,
+            project_id,
+            resource_id,
+            body=HTTPResourceUpdate.from_dict(update),
+            write=True,
+        )
+        return cast("ResourceRecord", result.to_dict())
+
+    def delete_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
+        """Delete a resource and its links, retaining stored copies of its files."""
+        result = self._call(
+            delete_projects_project_id_resources_resource_id,
+            project_id,
+            resource_id,
+            write=True,
+        )
+        return cast("ResourceRecord", result.to_dict())
+
+    def list_resource_backlinks(
+        self, project_id: str, resource_id: str, *, include_deleted: bool = False
+    ) -> list[Link]:
+        """List links and attachments to a resource, newest first."""
+        links = self._call(
+            get_projects_project_id_resources_resource_id_backlinks,
+            project_id,
+            resource_id,
+            include_deleted=include_deleted,
+        )
+        return [cast("Link", link.to_dict()) for link in links]
+
     def list_card_resources(
         self, project_id: str, card_id: str
     ) -> list[ResourceRecord]:
         """List the resources attached to a live card."""
         resources = self._call(
             get_projects_project_id_cards_card_id_resources, project_id, card_id
+        )
+        return [cast("ResourceRecord", resource.to_dict()) for resource in resources]
+
+    def attach_card_resource(
+        self, project_id: str, card_id: str, resource_id: str
+    ) -> list[ResourceRecord]:
+        """Attach a project resource and return the card's current attachments."""
+        resources = self._call(
+            put_projects_project_id_cards_card_id_resources_resource_id,
+            project_id,
+            card_id,
+            resource_id,
+            write=True,
+        )
+        return [cast("ResourceRecord", resource.to_dict()) for resource in resources]
+
+    def detach_card_resource(
+        self, project_id: str, card_id: str, resource_id: str
+    ) -> list[ResourceRecord]:
+        """Detach a resource, keeping it in the project, and return the remaining attachments."""
+        resources = self._call(
+            delete_projects_project_id_cards_card_id_resources_resource_id,
+            project_id,
+            card_id,
+            resource_id,
+            write=True,
         )
         return [cast("ResourceRecord", resource.to_dict()) for resource in resources]
 

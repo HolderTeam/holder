@@ -721,6 +721,20 @@ def test_project_copy_cleans_up_failed_transfer_or_restore(
         assert list(temporary.iterdir()) == []
 
 
+def assert_card_attachment_changes(session, project_id, card_id, resource):
+    resource_id = resource["resource_id"]
+    assert session.list_card_resources(project_id, card_id) == []
+    with pytest.raises(NotFoundError):
+        session.attach_card_resource(project_id, card_id, "missing-resource")
+    assert session.attach_card_resource(project_id, card_id, resource_id) == [resource]
+    assert session.attach_card_resource(project_id, card_id, resource_id) == [resource]
+    assert session.list_card_resources(project_id, card_id) == [resource]
+    assert session.detach_card_resource(project_id, card_id, resource_id) == []
+    assert session.detach_card_resource(project_id, card_id, resource_id) == []
+    assert session.list_card_resources(project_id, card_id) == []
+    assert session.get_resource(project_id, resource_id) == resource
+
+
 def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
     if not find_spec("holder._embedded._native"):
         pytest.skip("Requires a native Holder wheel")
@@ -755,15 +769,17 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
     body = "x" * (750 * 1024)
     with Holder(url=url, token=token) as session:
         cards = session.card_operations
-        for index in range(3):
-            card = cards.create_card(
+        card_ids = [
+            cards.create_card(
                 project_id, {"title": f"Notes {index}", "content": body}
-            )
+            )["card_id"]
+            for index in range(3)
+        ]
         response = raw.post(
             "/imports",
             json={
                 "project_id": project_id,
-                "card_id": card["card_id"],
+                "card_id": card_ids[-1],
                 "location_id": location_id,
                 "source_path": str(source),
             },
@@ -789,7 +805,8 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         assert resource == updated.json()["data"]
         assert resource["metadata"] == metadata
         assert session.list_resources(project_id) == [resource]
-        assert session.list_card_resources(project_id, card["card_id"]) == [resource]
+        assert session.list_card_resources(project_id, card_ids[-1]) == [resource]
+        assert_card_attachment_changes(session, project_id, card_ids[0], resource)
         output = BytesIO()
         assert session.download_asset(
             resource["resource_id"], job["asset_id"], output
@@ -822,7 +839,9 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         unattached = next(
             item for item in records["cards"] if item["card_id"] != link["source_id"]
         )
-        assert workspace.list_card_resources(copy_id, unattached["card_id"]) == []
+        assert_card_attachment_changes(
+            workspace, copy_id, unattached["card_id"], offline_resource
+        )
         assert offline_resource["label"] == resource["label"]
         assert offline_resource["type"] == resource["type"]
         assert offline_resource["metadata"] == metadata
@@ -873,6 +892,9 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         assert list((private / "resource-store").iterdir()) == [
             private / "resource-store" / copy_id
         ]
+        assert workspace.delete_resource(copy_id, link["target_id"]) == offline_resource
+        assert workspace.list_card_resources(copy_id, link["source_id"]) == []
+        assert stored_asset.read_bytes() == payload
 
 
 @pytest.mark.parametrize("archive", [False, True], ids=["lines", "archive"])
@@ -960,6 +982,104 @@ def shared_card_session(request, tmp_path):
         )
 
     return session
+
+
+def test_shared_resource_lifecycle(shared_card_session):
+    with shared_card_session as session:
+        project_id = session.create_plain_project(name="Resource writes")["project_id"]
+        other_id = session.create_plain_project(name="Other resources")["project_id"]
+        card_id = session.card_operations.create_card(project_id, {"title": "Notes"})[
+            "card_id"
+        ]
+        resource = session.create_resource(
+            project_id,
+            {
+                "resource_id": "field-guide",
+                "type": "book",
+                "label": "Field guide",
+                "metadata": {
+                    "author": ["Anaïs", "Grace"],
+                    "subject": ["Plants"],
+                    "edition": ["First"],
+                    "unused": [],
+                },
+                "created_at": 0,
+                "updated_at": 100,
+            },
+        )
+        assert resource["resource_id"] == "field-guide"
+        assert resource["created_at"] == 0
+        assert resource["updated_at"] == 100
+        assert resource["metadata"] == {
+            "author": ["Anaïs", "Grace"],
+            "subject": ["Plants"],
+            "edition": ["First"],
+        }
+        assert resource["assets"] == []
+        assert session.attach_card_resource(project_id, card_id, "field-guide") == [
+            resource
+        ]
+
+        with pytest.raises(APIError) as conflict:
+            session.create_resource(
+                other_id,
+                {"resource_id": "field-guide", "type": "book", "label": "Duplicate"},
+            )
+        assert conflict.value.code == "conflict"
+        with pytest.raises(NotFoundError):
+            session.update_resource(other_id, "field-guide", {"label": "Wrong project"})
+
+        updated = session.update_resource(
+            project_id,
+            "field-guide",
+            {
+                "label": "Field guide, revised",
+                "metadata": {"author": ["Grace", "Anaïs"], "edition": []},
+                "updated_at": 200,
+            },
+        )
+        assert updated == {
+            **resource,
+            "label": "Field guide, revised",
+            "metadata": {"author": ["Grace", "Anaïs"], "subject": ["Plants"]},
+            "updated_at": 200,
+        }
+        assert session.update_resource(project_id, "field-guide", {}) == updated
+        assert session.get_resource(project_id, "field-guide") == updated
+        assert session.list_card_resources(project_id, card_id) == [updated]
+
+        generated = session.create_resource(
+            project_id, {"type": "website", "label": "Field notes"}
+        )
+        assert generated["resource_id"] != "field-guide"
+        assert generated["metadata"] == {}
+
+        cards = session.card_operations
+        reference_card_id = cards.create_card(project_id, {"title": "Reference"})["card_id"]
+        reference = cards.add_card_link(
+            project_id, reference_card_id, {"target_type": "resource", "target_id": "field-guide"}
+        )
+        backlinks = session.list_resource_backlinks(project_id, "field-guide")
+        assert {link["kind"] for link in backlinks} == {"attachment", "ref"}
+        assert reference in backlinks
+        cards.trash_card(project_id, reference_card_id)
+        (attachment,) = session.list_resource_backlinks(project_id, "field-guide")
+        assert attachment["source_id"] == card_id
+        assert attachment["kind"] == "attachment"
+        assert reference in session.list_resource_backlinks(
+            project_id, "field-guide", include_deleted=True
+        )
+        with pytest.raises(NotFoundError):
+            session.list_resource_backlinks(other_id, "field-guide")
+        with pytest.raises(NotFoundError):
+            session.delete_resource(other_id, "field-guide")
+
+        assert session.delete_resource(project_id, "field-guide") == updated
+        assert session.list_resources(project_id) == [generated]
+        assert session.list_card_resources(project_id, card_id) == []
+        assert cards.list_card_links(project_id, card_id) == []
+        with pytest.raises(NotFoundError):
+            session.get_resource(project_id, "field-guide")
 
 
 def test_shared_card_operations(shared_card_session):
