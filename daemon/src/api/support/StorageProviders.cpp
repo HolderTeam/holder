@@ -4,6 +4,8 @@
 #include "storage/S3CompatibleProvider.h"
 #include "storage/google/GoogleDriveProvider.h"
 
+#include <filesystem>
+
 namespace holder::api::support {
 namespace {
 
@@ -25,7 +27,9 @@ std::unique_ptr<holder::resource::StorageProvider> storage_provider(
     if (root == binding.values.end() || root->second.empty()) {
       throw invalid_configuration("local directory binding requires root_path");
     }
-    return std::make_unique<holder::resource::LocalDirectoryProvider>(root->second);
+    return std::make_unique<holder::resource::LocalDirectoryProvider>(
+        std::filesystem::path(std::u8string(root->second.begin(), root->second.end()))
+    );
   }
   if (location.provider == "s3_compatible") {
     auto required_config = [&](const std::string& name) -> std::string {

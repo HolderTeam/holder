@@ -85,7 +85,7 @@ put_text(PyObject *record, const char *name, const char *value)
 }
 
 static int
-put_epoch(PyObject *record, const char *name, int64_t value)
+put_int64(PyObject *record, const char *name, int64_t value)
 {
     PyObject *number = PyLong_FromLongLong(value);
     if (number == NULL) return -1;
@@ -95,10 +95,10 @@ put_epoch(PyObject *record, const char *name, int64_t value)
 }
 
 static int
-put_optional_epoch(PyObject *record, const char *name, const int64_t *value)
+put_optional_int64(PyObject *record, const char *name, const int64_t *value)
 {
     if (value == NULL) return put_text(record, name, NULL);
-    return put_epoch(record, name, *value);
+    return put_int64(record, name, *value);
 }
 
 static int
@@ -125,9 +125,9 @@ card_record(const char *card_id, const char *project_id, const char *title,
         put_text(record, "rel_path", rel_path) < 0 ||
         put_text(record, "parent_card_id", parent_card_id) < 0 ||
         put_double(record, "sort_key", sort_key) < 0 ||
-        put_epoch(record, "created_at", created_at) < 0 ||
-        put_epoch(record, "updated_at", updated_at) < 0 ||
-        put_optional_epoch(record, "deleted_at", deleted_at) < 0 ||
+        put_int64(record, "created_at", created_at) < 0 ||
+        put_int64(record, "updated_at", updated_at) < 0 ||
+        put_optional_int64(record, "deleted_at", deleted_at) < 0 ||
         (content != NULL && put_text(record, "content", content) < 0)) {
         Py_DECREF(record);
         return NULL;
@@ -196,7 +196,7 @@ reference_candidate_record(const holder_card_reference_candidate *candidate)
     if (record == NULL) return NULL;
     if (put_text(record, "card_id", candidate->card_id) < 0 ||
         put_text(record, "title", candidate->title) < 0 ||
-        put_optional_epoch(record, "deleted_at", candidate->deleted_at) < 0) {
+        put_optional_int64(record, "deleted_at", candidate->deleted_at) < 0) {
         Py_DECREF(record);
         return NULL;
     }
@@ -219,8 +219,8 @@ project_record(const char *project_id, const char *name, const char *root_path,
         put_text(record, "privacy_mode", privacy_mode == HOLDER_PROJECT_PRIVACY_MODE_PLAIN
                                       ? "plain" : "encrypted_git") < 0 ||
         put_text(record, "project_key_id", project_key_id) < 0 ||
-        put_epoch(record, "created_at", created_at) < 0 ||
-        put_epoch(record, "updated_at", updated_at) < 0) {
+        put_int64(record, "created_at", created_at) < 0 ||
+        put_int64(record, "updated_at", updated_at) < 0) {
         Py_DECREF(record);
         return NULL;
     }
@@ -411,10 +411,47 @@ Context_restore_recovery_snapshot_file(ContextObject *self, PyObject *args, PyOb
 }
 
 static PyObject *
-Context_list_projects(ContextObject *self, PyObject *Py_UNUSED(ignored))
+Context_list_projects(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
-    if (!ensure_context_open(self)) {
+    const char *name = NULL, *order = NULL;
+    PyObject *after = Py_None, *before = Py_None;
+    static char *keywords[] = {"name", "updated_after", "updated_before", "order", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|$zOOz:list_projects", keywords,
+                                    &name, &after, &before, &order) || !ensure_context_open(self)) {
         return NULL;
+    }
+    int64_t updated_after = 0, updated_before = 0;
+    if (after != Py_None) {
+        updated_after = PyLong_AsLongLong(after);
+        if (PyErr_Occurred()) return NULL;
+    }
+    if (before != Py_None) {
+        updated_before = PyLong_AsLongLong(before);
+        if (PyErr_Occurred()) return NULL;
+    }
+    holder_list_projects_order selected_order = HOLDER_LIST_PROJECTS_ORDER_NONE;
+    if (order != NULL) {
+        static const struct {
+            const char *name;
+            holder_list_projects_order value;
+        } orders[] = {
+            {"updated_at_desc", HOLDER_LIST_PROJECTS_ORDER_UPDATED_AT_DESC},
+            {"updated_at_asc", HOLDER_LIST_PROJECTS_ORDER_UPDATED_AT_ASC},
+            {"created_at_desc", HOLDER_LIST_PROJECTS_ORDER_CREATED_AT_DESC},
+            {"created_at_asc", HOLDER_LIST_PROJECTS_ORDER_CREATED_AT_ASC},
+            {"name_desc", HOLDER_LIST_PROJECTS_ORDER_NAME_DESC},
+            {"name_asc", HOLDER_LIST_PROJECTS_ORDER_NAME_ASC},
+        };
+        for (size_t i = 0; i < sizeof orders / sizeof *orders; ++i) {
+            if (strcmp(order, orders[i].name) == 0) {
+                selected_order = orders[i].value;
+                break;
+            }
+        }
+        if (selected_order == HOLDER_LIST_PROJECTS_ORDER_NONE) {
+            PyErr_SetString(PyExc_ValueError, "Unknown Holder project order");
+            return NULL;
+        }
     }
 
     PyObject *records = PyList_New(0);
@@ -427,8 +464,9 @@ Context_list_projects(ContextObject *self, PyObject *Py_UNUSED(ignored))
         }
         holder_error *error = NULL;
         const holder_project_list_item_list *page = NULL;
-        const int result = holder_list_projects(self->context, NULL, NULL, NULL,
-            HOLDER_LIST_PROJECTS_ORDER_NONE, NULL, offset, false, arena, &page, &error);
+        const int result = holder_list_projects(self->context, name,
+            after == Py_None ? NULL : &updated_after, before == Py_None ? NULL : &updated_before,
+            selected_order, NULL, offset, false, arena, &page, &error);
         if (result != HOLDER_OK) {
             raise_holder_error(self, result, error);
             holder_arena_free(arena);
@@ -574,8 +612,8 @@ milestone_record(const char *milestone_id, const char *project_id, const char *c
         put_text(record, "card_id", card_id) < 0 ||
         put_text(record, "kind", kind) < 0 ||
         put_text(record, "description", description) < 0 ||
-        put_epoch(record, "created_at", created_at) < 0 ||
-        put_epoch(record, "updated_at", updated_at) < 0 ||
+        put_int64(record, "created_at", created_at) < 0 ||
+        put_int64(record, "updated_at", updated_at) < 0 ||
         (with_title && put_text(record, "card_title", card_title) < 0)) {
         Py_XDECREF(date_list);
         Py_DECREF(record);
@@ -686,7 +724,7 @@ link_record(const holder_link *link)
         put_text(record, "target_id", link->target_id) < 0 ||
         put_text(record, "kind", link->kind) < 0 ||
         put_text(record, "label", link->label) < 0 ||
-        put_epoch(record, "created_at", link->created_at) < 0) {
+        put_int64(record, "created_at", link->created_at) < 0) {
         Py_XDECREF(record);
         return NULL;
     }
@@ -1040,6 +1078,23 @@ Context_get_card_breadcrumbs(ContextObject *self, PyObject *args, PyObject *kwar
 }
 
 static PyObject *
+finish_project_record(ContextObject *self, int result, const holder_project *project,
+                      holder_error *error, holder_arena *arena)
+{
+    PyObject *record = NULL;
+    if (result == HOLDER_OK) {
+        holder_error_destroy(error);
+        record = project_record(project->project_id, project->name, project->root_path,
+            project->git_remote_url, project->git_provider, project->privacy_mode,
+            project->project_key_id, project->created_at, project->updated_at);
+    } else {
+        raise_holder_error(self, result, error);
+    }
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 Context_get_project(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *project_id = NULL;
@@ -1053,17 +1108,35 @@ Context_get_project(ContextObject *self, PyObject *args, PyObject *kwargs)
     const holder_project *project = NULL;
     holder_error *error = NULL;
     const int result = holder_get_project(self->context, project_id, arena, &project, &error);
-    if (result != HOLDER_OK) {
-        raise_holder_error(self, result, error);
-        holder_arena_free(arena);
+    return finish_project_record(self, result, project, error, arena);
+}
+
+static PyObject *
+Context_update_project(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *remote_url = NULL, *provider = NULL;
+    holder_project_update request = {0};
+    static char *keywords[] = {"project_id", "name", "git_remote_url", "git_provider", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s|$szz:update_project", keywords,
+                                    &project_id, &request.name, &remote_url, &provider) ||
+        !ensure_context_open(self)) {
         return NULL;
     }
-    holder_error_destroy(error);
-    PyObject *record = project_record(project->project_id, project->name, project->root_path,
-        project->git_remote_url, project->git_provider, project->privacy_mode,
-        project->project_key_id, project->created_at, project->updated_at);
-    holder_arena_free(arena);
-    return record;
+    if (kwargs != NULL && PyDict_GetItemString(kwargs, "git_remote_url") != NULL) {
+        request.git_remote_url.change = remote_url == NULL ? HOLDER_CLEAR : HOLDER_SET;
+        request.git_remote_url.value = remote_url;
+    }
+    if (kwargs != NULL && PyDict_GetItemString(kwargs, "git_provider") != NULL) {
+        request.git_provider.change = provider == NULL ? HOLDER_CLEAR : HOLDER_SET;
+        request.git_provider.value = provider;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_project *project = NULL;
+    holder_error *error = NULL;
+    const int result = holder_update_project(self->context, project_id, &request, arena,
+                                             &project, &error);
+    return finish_project_record(self, result, project, error, arena);
 }
 
 static PyObject *
@@ -1464,6 +1537,204 @@ Context_detach_card_resource(ContextObject *self, PyObject *args, PyObject *kwar
 }
 
 static PyObject *
+storage_location_record(const holder_project_storage_location *location)
+{
+    const char *provider;
+    switch (location->provider) {
+    case HOLDER_PROJECT_STORAGE_LOCATION_PROVIDER_LOCAL_DIRECTORY:
+        provider = "local_directory";
+        break;
+    case HOLDER_PROJECT_STORAGE_LOCATION_PROVIDER_S3_COMPATIBLE:
+        provider = "s3_compatible";
+        break;
+    case HOLDER_PROJECT_STORAGE_LOCATION_PROVIDER_GOOGLE_DRIVE:
+        provider = "google-drive";
+        break;
+    default:
+        PyErr_SetString(PyExc_ValueError, "Unknown Holder storage location provider");
+        return NULL;
+    }
+    PyObject *configuration = PyDict_New();
+    if (configuration == NULL) return NULL;
+    for (size_t i = 0; i < location->configuration.count; ++i) {
+        const holder_location_configuration_entry *entry = &location->configuration.items[i];
+        if (put_text(configuration, entry->key, entry->values) < 0) {
+            Py_DECREF(configuration);
+            return NULL;
+        }
+    }
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:s,s:s,s:O,s:O,s:s,s:L,s:L}",
+        "location_id", location->location_id, "project_id", location->project_id,
+        "name", location->name, "provider", provider, "configuration", configuration,
+        "bound", location->bound ? Py_True : Py_False, "binding_preview", location->binding_preview,
+        "created_at", (long long)location->created_at, "updated_at", (long long)location->updated_at);
+    Py_DECREF(configuration);
+    return record;
+}
+
+static PyObject *
+finish_storage_location_record(ContextObject *self, int result,
+                               const holder_project_storage_location *location,
+                               holder_error *error, holder_arena *arena)
+{
+    PyObject *record = NULL;
+    if (result == HOLDER_OK) {
+        holder_error_destroy(error);
+        record = storage_location_record(location);
+    } else {
+        raise_holder_error(self, result, error);
+    }
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
+Context_list_storage_locations(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id;
+    static char *keywords[] = {"project_id", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s:list_storage_locations", keywords,
+                                    &project_id) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_storage_location_list *locations = NULL;
+    holder_error *error = NULL;
+    const int result = holder_list_storage_locations(self->context, project_id, arena,
+                                                     &locations, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *records = PyList_New(0);
+    if (records != NULL) {
+        for (size_t i = 0; i < locations->data.count; ++i) {
+            if (append_record(records, storage_location_record(&locations->data.items[i])) < 0) {
+                Py_CLEAR(records);
+                break;
+            }
+        }
+    }
+    holder_arena_free(arena);
+    return records;
+}
+
+static PyObject *
+Context_get_storage_location(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *location_id;
+    static char *keywords[] = {"location_id", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s:get_storage_location", keywords,
+                                    &location_id) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_project_storage_location *location = NULL;
+    holder_error *error = NULL;
+    const int result = holder_get_storage_location(self->context, location_id, arena,
+                                                   &location, &error);
+    return finish_storage_location_record(self, result, location, error, arena);
+}
+
+static PyObject *
+Context_create_local_storage_location(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    holder_new_storage_location request = {0};
+    request.provider = HOLDER_NEW_STORAGE_LOCATION_PROVIDER_LOCAL_DIRECTORY;
+    static char *keywords[] = {"project_id", "name", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss:create_local_storage_location", keywords,
+                                    &request.project_id, &request.name) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_project_storage_location *location = NULL;
+    holder_error *error = NULL;
+    const int result = holder_create_storage_location(self->context, &request, arena,
+                                                      &location, &error);
+    return finish_storage_location_record(self, result, location, error, arena);
+}
+
+static PyObject *
+Context_rename_storage_location(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *location_id;
+    holder_storage_location_update request = {0};
+    static char *keywords[] = {"location_id", "name", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss:rename_storage_location", keywords,
+                                    &location_id, &request.name) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_project_storage_location *location = NULL;
+    holder_error *error = NULL;
+    const int result = holder_update_storage_location(self->context, location_id, &request, arena,
+                                                      &location, &error);
+    return finish_storage_location_record(self, result, location, error, arena);
+}
+
+static PyObject *
+Context_delete_storage_location(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *location_id;
+    static char *keywords[] = {"location_id", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s:delete_storage_location", keywords,
+                                    &location_id) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_location_delete_result *deleted = NULL;
+    holder_error *error = NULL;
+    const int result = holder_delete_storage_location(self->context, location_id, arena,
+                                                      &deleted, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *id = PyUnicode_FromString(deleted->location_id);
+    holder_arena_free(arena);
+    return id;
+}
+
+static PyObject *
+Context_import_asset_file(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    holder_asset_import_request request = {0};
+    static char *keywords[] = {"project_id", "card_id", "location_id", "source_path", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ssss:import_asset_file", keywords,
+                                    &request.project_id, &request.card_id, &request.location_id,
+                                    &request.source_path) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_asset_import *asset = NULL;
+    holder_error *error = NULL;
+    const int result = holder_import_asset_file(self->context, &request, arena, &asset, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:O,s:O}",
+        "resource_id", asset->resource_id, "asset_id", asset->asset_id,
+        "duplicate_reused", asset->duplicate_reused ? Py_True : Py_False,
+        "link_created", asset->link_created ? Py_True : Py_False);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 Context_retrieve_asset_file(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *resource_id, *asset_id, *placement_id, *destination_path;
@@ -1486,6 +1757,378 @@ Context_retrieve_asset_file(ContextObject *self, PyObject *args, PyObject *kwarg
     }
     holder_error_destroy(error);
     Py_RETURN_NONE;
+}
+
+static PyObject *
+history_page_record(const char *head_oid, const char *key, PyObject *items,
+                    const char *next_cursor, bool scan_limited)
+{
+    return Py_BuildValue("{s:s,s:O,s:s,s:O}", "head_oid", head_oid, key, items,
+        "next_cursor", next_cursor, "scan_limited", scan_limited ? Py_True : Py_False);
+}
+
+static const struct {
+    const char *name;
+    holder_history_affected_object_kind affected_kind;
+    holder_list_project_history_kind filter;
+} project_history_kinds[] = {
+    {"card", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_CARD, HOLDER_LIST_PROJECT_HISTORY_KIND_CARD},
+    {"resource", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_RESOURCE, HOLDER_LIST_PROJECT_HISTORY_KIND_RESOURCE},
+    {"location", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_LOCATION, HOLDER_LIST_PROJECT_HISTORY_KIND_LOCATION},
+    {"ai_data", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_AI_DATA, HOLDER_LIST_PROJECT_HISTORY_KIND_AI_DATA},
+    {"project_settings", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_PROJECT_SETTINGS,
+                         HOLDER_LIST_PROJECT_HISTORY_KIND_PROJECT_SETTINGS},
+    {"unknown", HOLDER_HISTORY_AFFECTED_OBJECT_KIND_UNKNOWN, HOLDER_LIST_PROJECT_HISTORY_KIND_UNKNOWN},
+};
+
+static const char *
+history_affected_kind_name(holder_history_affected_object_kind kind)
+{
+    for (size_t i = 0; i < sizeof project_history_kinds / sizeof *project_history_kinds; ++i) {
+        if (project_history_kinds[i].affected_kind == kind) return project_history_kinds[i].name;
+    }
+    PyErr_SetString(PyExc_ValueError, "Unknown Holder history object kind");
+    return NULL;
+}
+
+static PyObject *
+history_affected_path_record(const holder_history_affected_path *path)
+{
+    PyObject *record = Py_BuildValue("{s:s}", "path", path->path);
+    if (record != NULL && ((path->title != NULL && put_text(record, "title", path->title) < 0) ||
+                           (path->detail != NULL && put_text(record, "detail", path->detail) < 0))) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+history_affected_object_record(const holder_history_affected_object *object)
+{
+    const char *kind = history_affected_kind_name(object->kind);
+    if (kind == NULL) return NULL;
+    PyObject *items = PyList_New(0);
+    if (items == NULL) return NULL;
+    for (size_t i = 0; i < object->items.count; ++i) {
+        if (append_record(items, history_affected_path_record(&object->items.items[i])) < 0) {
+            Py_DECREF(items);
+            return NULL;
+        }
+    }
+    PyObject *record = Py_BuildValue("{s:s,s:O}", "kind", kind, "items", items);
+    Py_DECREF(items);
+    if (record != NULL && put_string_list(record, "paths", object->paths) < 0) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+project_activity_record(const holder_project_activity *activity)
+{
+    PyObject *objects = PyList_New(0);
+    if (objects == NULL) return NULL;
+    for (size_t i = 0; i < activity->affected_objects.count; ++i) {
+        if (append_record(objects, history_affected_object_record(&activity->affected_objects.items[i])) < 0) {
+            Py_DECREF(objects);
+            return NULL;
+        }
+    }
+    PyObject *record = Py_BuildValue("{s:s,s:{s:s,s:s},s:L,s:L,s:s,s:O,s:O}",
+        "oid", activity->oid, "author", "name", activity->author.name, "email", activity->author.email,
+        "authored_at", (long long)activity->authored_at, "committed_at", (long long)activity->committed_at,
+        "message", activity->message, "affected_objects", objects,
+        "is_merge", activity->is_merge ? Py_True : Py_False);
+    Py_DECREF(objects);
+    if (record != NULL && put_string_list(record, "parent_oids", activity->parent_oids) < 0) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+project_history_page_record(const holder_project_history_page *page)
+{
+    PyObject *activities = PyList_New(0);
+    if (activities == NULL) return NULL;
+    for (size_t i = 0; i < page->activities.count; ++i) {
+        if (append_record(activities, project_activity_record(&page->activities.items[i])) < 0) {
+            Py_DECREF(activities);
+            return NULL;
+        }
+    }
+    PyObject *record = history_page_record(page->head_oid, "activities", activities,
+                                           page->next_cursor, page->scan_limited);
+    Py_DECREF(activities);
+    return record;
+}
+
+static PyObject *
+Context_list_project_history(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *cursor = NULL, *kind = NULL;
+    int requested_limit = 50;
+    static char *keywords[] = {"project_id", "limit", "cursor", "kind", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s|$izz:list_project_history", keywords,
+                                    &project_id, &requested_limit, &cursor, &kind) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_list_project_history_kind selected = HOLDER_LIST_PROJECT_HISTORY_KIND_NONE;
+    if (kind != NULL) {
+        for (size_t i = 0; i < sizeof project_history_kinds / sizeof *project_history_kinds; ++i) {
+            if (strcmp(kind, project_history_kinds[i].name) == 0) {
+                selected = project_history_kinds[i].filter;
+                break;
+            }
+        }
+        if (selected == HOLDER_LIST_PROJECT_HISTORY_KIND_NONE) {
+            PyErr_SetString(PyExc_ValueError, "Unknown Holder history object kind");
+            return NULL;
+        }
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const int32_t limit = requested_limit;
+    const holder_project_history_page *page = NULL;
+    holder_error *error = NULL;
+    const int result = holder_list_project_history(self->context, project_id, &limit, cursor,
+                                                   selected, arena, &page, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = project_history_page_record(page);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
+history_save_record(const holder_card_history_save *save)
+{
+    PyObject *record = Py_BuildValue("{s:s,s:L,s:L,s:s}",
+        "oid", save->oid, "authored_at", (long long)save->authored_at,
+        "committed_at", (long long)save->committed_at, "message", save->message);
+    if (record != NULL && put_string_list(record, "parent_oids", save->parent_oids) < 0) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+history_entry_record(const holder_card_history_entry *entry)
+{
+    PyObject *saves = PyList_New(0);
+    if (saves == NULL) return NULL;
+    for (size_t i = 0; i < entry->saves.count; ++i) {
+        if (append_record(saves, history_save_record(&entry->saves.items[i])) < 0) {
+            Py_DECREF(saves);
+            return NULL;
+        }
+    }
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:{s:s,s:s},s:L,s:L,s:s,s:s,s:i,s:O,s:O}",
+        "first_oid", entry->first_oid, "last_oid", entry->last_oid,
+        "author", "name", entry->author.name, "email", entry->author.email,
+        "started_at", (long long)entry->started_at, "ended_at", (long long)entry->ended_at,
+        "kind", entry->kind, "summary", entry->summary, "commit_count", (int)entry->commit_count,
+        "is_merge", entry->is_merge ? Py_True : Py_False, "saves", saves);
+    Py_DECREF(saves);
+    if (record != NULL && (put_string_list(record, "parent_oids", entry->parent_oids) < 0 ||
+                           put_string_list(record, "visible_parent_oids", entry->visible_parent_oids) < 0)) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+card_history_page_record(const holder_card_history_page *page)
+{
+    PyObject *entries = PyList_New(0);
+    if (entries == NULL) return NULL;
+    for (size_t i = 0; i < page->entries.count; ++i) {
+        if (append_record(entries, history_entry_record(&page->entries.items[i])) < 0) {
+            Py_DECREF(entries);
+            return NULL;
+        }
+    }
+    PyObject *record = history_page_record(page->head_oid, "entries", entries,
+                                           page->next_cursor, page->scan_limited);
+    Py_DECREF(entries);
+    return record;
+}
+
+static PyObject *
+Context_list_card_history(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *card_id, *cursor = NULL;
+    int requested_limit = 50;
+    static char *keywords[] = {"project_id", "card_id", "limit", "cursor", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss|$iz:list_card_history", keywords,
+                                    &project_id, &card_id, &requested_limit, &cursor) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const int32_t limit = requested_limit;
+    const holder_card_history_page *page = NULL;
+    holder_error *error = NULL;
+    const int result = holder_list_card_history(self->context, project_id, card_id, &limit, cursor,
+                                                arena, &page, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = card_history_page_record(page);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
+history_version_record(const holder_card_history_version *version)
+{
+    return Py_BuildValue("{s:O,s:s,s:s,s:s}",
+        "exists", version->exists ? Py_True : Py_False, "oid", version->oid,
+        "title", version->title, "body", version->body);
+}
+
+static PyObject *
+Context_get_card_history_snapshot(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *card_id, *oid;
+    static char *keywords[] = {"project_id", "card_id", "oid", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss:get_card_history_snapshot", keywords,
+                                    &project_id, &card_id, &oid) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_card_history_snapshot *snapshot = NULL;
+    holder_error *error = NULL;
+    const int result = holder_get_card_history_snapshot(self->context, project_id, card_id, oid,
+                                                        arena, &snapshot, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *version = history_version_record(&snapshot->snapshot);
+    PyObject *record = version == NULL ? NULL : Py_BuildValue("{s:s,s:O}",
+        "card_id", snapshot->card_id, "snapshot", version);
+    Py_XDECREF(version);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
+history_diff_line_record(const holder_card_history_diff_line *line)
+{
+    PyObject *record = Py_BuildValue("{s:s,s:s}", "origin", line->origin, "text", line->text);
+    if (record != NULL && (put_optional_int64(record, "old_line", line->old_line) < 0 ||
+                           put_optional_int64(record, "new_line", line->new_line) < 0)) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+history_comparison_record(const holder_card_history_comparison *comparison)
+{
+    PyObject *lines = PyList_New(0);
+    if (lines == NULL) return NULL;
+    PyObject *before = NULL, *after = NULL, *record = NULL;
+    for (size_t i = 0; i < comparison->lines.count; ++i) {
+        if (append_record(lines, history_diff_line_record(&comparison->lines.items[i])) < 0) {
+            goto finish;
+        }
+    }
+    before = history_version_record(&comparison->before);
+    if (before == NULL) goto finish;
+    after = history_version_record(&comparison->after);
+    if (after == NULL) goto finish;
+    record = Py_BuildValue("{s:O,s:O,s:s,s:O,s:O}",
+        "before", before, "after", after, "summary", comparison->summary, "lines", lines,
+        "truncated", comparison->truncated ? Py_True : Py_False);
+
+finish:
+    Py_XDECREF(before);
+    Py_XDECREF(after);
+    Py_DECREF(lines);
+    return record;
+}
+
+static PyObject *
+Context_compare_card_history(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *card_id, *to_oid, *from_oid = NULL;
+    const char *mode = "since";
+    static char *keywords[] = {"project_id", "card_id", "to_oid", "from_oid", "mode", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss|$zs:compare_card_history", keywords,
+                                    &project_id, &card_id, &to_oid, &from_oid, &mode) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_compare_card_history_mode selected;
+    if (strcmp(mode, "since") == 0) {
+        selected = HOLDER_COMPARE_CARD_HISTORY_MODE_SINCE;
+    } else if (strcmp(mode, "change") == 0) {
+        selected = HOLDER_COMPARE_CARD_HISTORY_MODE_CHANGE;
+    } else {
+        PyErr_SetString(PyExc_ValueError, "mode must be 'since' or 'change'");
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_card_history_comparison *comparison = NULL;
+    holder_error *error = NULL;
+    const int result = holder_compare_card_history(self->context, project_id, card_id, to_oid,
+                                                   from_oid, selected, arena, &comparison, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = history_comparison_record(comparison);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
+Context_restore_card_history_snapshot(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *card_id, *oid;
+    static char *keywords[] = {"project_id", "card_id", "oid", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss:restore_card_history_snapshot", keywords,
+                                    &project_id, &card_id, &oid) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_card_history_restore_result *restored = NULL;
+    holder_error *error = NULL;
+    const int result = holder_restore_card_history_snapshot(self->context, project_id, card_id, oid,
+                                                            arena, &restored, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:s,s:s,s:L}",
+        "card_id", restored->card_id, "restored_from_oid", restored->restored_from_oid,
+        "result_oid", restored->result_oid, "title", restored->title,
+        "updated_at", (long long)restored->updated_at);
+    if (record != NULL && put_optional_int64(record, "deleted_at", restored->deleted_at) < 0) {
+        Py_CLEAR(record);
+    }
+    holder_arena_free(arena);
+    return record;
 }
 
 static PyObject *
@@ -1596,8 +2239,8 @@ trash_item_record(const holder_trash_item *item, bool complete_record)
          put_text(record, "thread_id", item->thread_id) < 0 ||
          put_text(record, "title", item->title) < 0 ||
          put_text(record, "role", item->role) < 0 ||
-         put_epoch(record, "deleted_at", item->deleted_at) < 0 ||
-         put_optional_epoch(record, "created_at", item->created_at) < 0 ||
+         put_int64(record, "deleted_at", item->deleted_at) < 0 ||
+         put_optional_int64(record, "created_at", item->created_at) < 0 ||
          put_text(record, "rel_path", item->rel_path) < 0)) {
         Py_DECREF(record);
         return NULL;
@@ -2651,7 +3294,7 @@ Context_list_cards_page(ContextObject *self, PyObject *args, PyObject *kwargs)
             card->rel_path, card->parent_card_id, card->sort_key, card->created_at,
             card->updated_at, card->deleted_at, include_content ? card->content : NULL);
         if (record == NULL ||
-            (card->child_count != NULL && put_epoch(record, "child_count", *card->child_count) < 0) ||
+            (card->child_count != NULL && put_int64(record, "child_count", *card->child_count) < 0) ||
             PyList_Append(cards, record) < 0) {
             Py_XDECREF(record);
             Py_DECREF(cards);
@@ -2886,10 +3529,12 @@ static PyMethodDef Context_methods[] = {
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Restore recovery lines with local asset files.")},
     {"restore_recovery_snapshot_file", PyCFunction_CAST(Context_restore_recovery_snapshot_file),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Restore a recovery snapshot file into a new plain project.")},
-    {"list_projects", (PyCFunction)Context_list_projects, METH_NOARGS,
+    {"list_projects", PyCFunction_CAST(Context_list_projects), METH_VARARGS | METH_KEYWORDS,
      PyDoc_STR("List Holder projects.")},
     {"get_project", PyCFunction_CAST(Context_get_project),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Get one project by exact ID.")},
+    {"update_project", PyCFunction_CAST(Context_update_project),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Update a project's saved settings.")},
     {"list_resources", PyCFunction_CAST(Context_list_resources),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List a project's resources.")},
     {"get_resource", PyCFunction_CAST(Context_get_resource),
@@ -2910,6 +3555,18 @@ static PyMethodDef Context_methods[] = {
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Detach a resource and list remaining attachments.")},
     {"retrieve_asset_file", PyCFunction_CAST(Context_retrieve_asset_file),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Verify and write an asset to a local file.")},
+    {"import_asset_file", PyCFunction_CAST(Context_import_asset_file),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Import a local file and attach it to a card.")},
+    {"list_storage_locations", PyCFunction_CAST(Context_list_storage_locations),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List a project's storage locations.")},
+    {"get_storage_location", PyCFunction_CAST(Context_get_storage_location),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Read a storage location.")},
+    {"create_local_storage_location", PyCFunction_CAST(Context_create_local_storage_location),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Create a local storage location.")},
+    {"rename_storage_location", PyCFunction_CAST(Context_rename_storage_location),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Rename a storage location.")},
+    {"delete_storage_location", PyCFunction_CAST(Context_delete_storage_location),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Delete an unused storage location.")},
     {"create_card", PyCFunction_CAST(Context_create_card),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Create a card and return its metadata.")},
     {"list_cards", PyCFunction_CAST(Context_list_cards),
@@ -2948,6 +3605,16 @@ static PyMethodDef Context_methods[] = {
      "Read live card metadata without loading the card body."},
     {"get_card_breadcrumbs", PyCFunction_CAST(Context_get_card_breadcrumbs), METH_VARARGS | METH_KEYWORDS,
      "Read the project-to-card path of a live card."},
+    {"list_card_history", PyCFunction_CAST(Context_list_card_history), METH_VARARGS | METH_KEYWORDS,
+     "List saved card history in pages."},
+    {"list_project_history", PyCFunction_CAST(Context_list_project_history), METH_VARARGS | METH_KEYWORDS,
+     "List saved project activity in pages."},
+    {"get_card_history_snapshot", PyCFunction_CAST(Context_get_card_history_snapshot),
+     METH_VARARGS | METH_KEYWORDS, "Read a saved card snapshot."},
+    {"compare_card_history", PyCFunction_CAST(Context_compare_card_history),
+     METH_VARARGS | METH_KEYWORDS, "Compare two saved card snapshots or the change in one commit."},
+    {"restore_card_history_snapshot", PyCFunction_CAST(Context_restore_card_history_snapshot),
+     METH_VARARGS | METH_KEYWORDS, "Restore a saved card snapshot as a new commit."},
     {"get_live_card", PyCFunction_CAST(Context_get_live_card), METH_VARARGS,
      "Read a live card with content and tags."},
     {"add_card_tag", PyCFunction_CAST(Context_add_card_tag), METH_VARARGS | METH_KEYWORDS,

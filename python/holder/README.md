@@ -106,6 +106,12 @@ The contract-based Card API provides the same operations for a running Holder
 installation or a private embedded workspace. Both sessions return detached
 records. Use `session.list_projects()` to find a project and
 `session.get_project(id)` to fetch its record.
+For a shorter list, use `session.list_projects(name="Research", order="name_asc")`.
+`updated_after` and `updated_before` are inclusive Unix timestamps in seconds.
+
+Use `session.update_project(project_id, {"name": "Research notes"})` to change
+a project's settings. Omitted fields keep their values. Pass `None` for
+`git_remote_url` or `git_provider` to clear that setting.
 
 To start with an empty private workspace:
 
@@ -138,6 +144,26 @@ Use `cards.get_card_metadata(project_id, card_id)` for the card's title,
 parent, and other metadata without reading its body.
 `cards.get_card_breadcrumbs(project_id, card_id)` returns the path from the
 project through the card's live ancestors to the card itself.
+
+Use `cards.list_card_history(project_id, card_id)` to browse saved changes.
+Pass `next_cursor` as `cursor` to fetch the next page. Each entry includes its
+exact saves and their commit IDs. Use
+`cards.get_card_history_snapshot(project_id, card_id, oid)` to read the saved
+title and body at a full commit ID or a unique prefix of at least eight hex
+characters. The snapshot's `exists` field tells you whether the card was
+present at that revision.
+
+Use `cards.compare_card_history(project_id, card_id, to_oid, from_oid=from_oid)`
+to compare two saves, or pass `mode="change"` to compare one save with its
+first parent. `cards.restore_card_history_snapshot(project_id, card_id, oid)`
+restores a saved state in a new commit and returns the new commit ID as
+`result_oid`.
+
+Use `session.list_project_history(project_id)` for commits across the project.
+Each activity groups changed paths by object kind and includes historical
+titles or details when available. Pass `kind="resource"`, for example, to
+find commits that affected resources. Keep the same filter when fetching the
+next page with `cursor`.
 
 Use `cards.search_cards(project_id, '"café notes"')` to search live card
 titles and bodies with an SQLite FTS5 query. Results are ordered by relevance
@@ -211,10 +237,35 @@ links, including attachments. Pass `include_deleted=True` to include sources
 in Trash. `session.delete_resource(project_id, resource_id)` removes the
 record and its links, returns the deleted record, and keeps stored file copies.
 
+Use `session.import_asset_file(project_id, card_id, source)` with a storage
+location already set up in that project. A daemon session chooses its preferred
+bound location or the only bound location. An embedded session chooses the only
+local-directory location. Pass `location_id` to choose a particular location.
+The file must be readable by the daemon host for an HTTP session, or by the
+Python process for an embedded session. The method returns the resource and
+asset IDs and says whether it reused existing bytes or added a new attachment.
+
+Use `session.list_storage_locations(project_id)` to find existing locations and
+`session.get_storage_location(project_id, location_id)` to check one by ID.
+In a fresh workspace, create one with
+`session.create_local_storage_location(project_id, name="Local files")` and
+import the file. Embedded sessions can use the declaration
+immediately and store files inside the workspace. The `bound` field reports a
+private device binding. For a daemon session, bind the declaration to a path on
+the daemon host with `session.bind_local_storage_location(project_id, location_id, path)`
+before importing.
+
+Use `session.rename_storage_location(project_id, location_id, name="Field files")`
+to change the display name or `session.delete_storage_location(project_id, location_id)`
+to remove an unused declaration. Holder rejects deletion while an asset has a
+stored copy at that location.
+
 Use `session.download_asset(resource_id, asset_id, output)` to copy verified
-attachment bytes to an open binary file. Pass `placement_id` to select a
-specific stored copy. This also works offline for attachments restored from a
-recovery bundle.
+attachment bytes to an open binary file. To save directly to a path, use
+`session.download_asset_to(resource_id, asset_id, path)`. It replaces the file
+only after a successful download and returns its `Path`. Both methods accept
+`placement_id` to select a specific stored copy and work offline with local
+attachments, including those restored from a recovery bundle.
 
 Use `cards.list_card_milestones(project_id, card_id)` to read a card's
 milestones. To add one, pass an ordered list of dates to
@@ -277,6 +328,10 @@ lists that you can serialize or use after closing the session. Each read uses
 current data, so edits during export can affect the results. Use the Card
 iterator below if you only need cards and want to process them a page at a time.
 
+Pass `include_resources=True` to include the project's resource records,
+including metadata and attachment details, so resource links can be joined
+to their targets by ID. Attachment bytes stay in storage.
+
 Use `iter_project_records(session)` to export every project visible in a
 session, one project at a time. Pass `project_ids=[first_id, second_id]` to
 select particular projects in that order.
@@ -302,12 +357,16 @@ print(graph.number_of_nodes(), graph.number_of_edges())
 The pandas adapter returns tables named `projects`, `cards`, `links`,
 `tag_memberships`, and `milestones`. Timestamps are UTC. Request
 `include_content=True` on the export if you need bodies in the cards table
-and graph nodes.
+and graph nodes. Exports made with `include_resources=True` also produce a
+`resources` table, with nested metadata and asset records in their own columns.
 
 The directed multigraph contains live cards and their explicit card links.
 Nodes use `(project_id, card_id)` keys. Links to cards outside the export get
 placeholder nodes with `exported=False`. Edges retain the link kind and use it
-as their key.
+as their key. Pass `include_resources=True` to `to_networkx()` to include
+resource nodes and card-to-resource links, including attachments. Resource
+nodes use `("resource", project_id, resource_id)` keys. Export with
+`include_resources=True` to populate those nodes with resource metadata.
 
 Both adapters also take an iterable of project exports. Run this inside an
 open session to build one graph for all of its projects:

@@ -8,7 +8,12 @@ import pytest
 from test_library import card_payload, failure, holder_for, ok, project_payload
 
 from holder import Asset, ImportJob, Resource, StorageLocation
-from holder.exceptions import APIError, AuthenticationError, ProtocolError
+from holder.exceptions import (
+    APIError,
+    AuthenticationError,
+    ConnectionError,
+    ProtocolError,
+)
 
 
 def resource_data(project_id="p-0", *, assets=None):
@@ -312,17 +317,19 @@ def test_import_wait_reports_failure_and_times_out():
     def respond(request):
         if request.url.path == "/projects/p-0":
             return ok(project_payload())
-        return ok(
-            {
-                "job_id": "j-1",
-                "status": "failed",
-                "resource_id": None,
-                "asset_id": None,
-                "duplicate_reused": False,
-                "link_created": False,
-                "error": "Storage unavailable",
-            }
-        )
+        pending = request.method == "POST"
+        job = {
+            "job_id": "j-1",
+            "status": "queued" if pending else "failed",
+            "resource_id": None,
+            "asset_id": None,
+            "duplicate_reused": False,
+            "link_created": False,
+            "error": None if pending else "Storage unavailable",
+        }
+        if pending:
+            return httpx.Response(202, json={"ok": True, "data": job})
+        return ok(job)
 
     with holder_for(respond) as holder:
         project = holder.projects.get("p-0")
@@ -333,6 +340,10 @@ def test_import_wait_reports_failure_and_times_out():
         pending = ImportJob("j-2", "queued", None, None, False, False, None, project)
         with pytest.raises(TimeoutError):
             pending.wait(timeout=0)
+        with pytest.raises(APIError) as error:
+            holder.import_asset_file("p-0", "card-1", "/daemon/report.pdf", location_id="loc-1")
+        assert error.value.code == "asset_import_failed"
+        assert "Storage unavailable" in str(error.value)
 
 
 def test_location_update_and_delete_use_scoped_object():
@@ -364,7 +375,8 @@ def test_location_update_and_delete_use_scoped_object():
     assert [r.method for r in writes] == ["PATCH", "DELETE"]
 
 
-def test_download_error_leaves_existing_file_untouched(tmp_path):
+@pytest.mark.parametrize("use_asset", [False, True], ids=["session", "asset"])
+def test_download_error_leaves_existing_file_untouched(tmp_path, use_asset):
     class BrokenStream(httpx.SyncByteStream):
         def __iter__(self):
             yield b"new"
@@ -379,12 +391,12 @@ def test_download_error_leaves_existing_file_untouched(tmp_path):
 
     destination = tmp_path / "report.pdf"
     destination.write_bytes(b"old")
-    with holder_for(respond) as holder:
-        asset = holder.projects.get("p-0").resources.get("res-1").assets[0]
-        from holder.exceptions import ConnectionError
-
-        with pytest.raises(ConnectionError):
+    with holder_for(respond) as holder, pytest.raises(ConnectionError):
+        if use_asset:
+            asset = holder.projects.get("p-0").resources.get("res-1").assets[0]
             asset.download_to(destination)
+        else:
+            holder.download_asset_to("res-1", "asset-1", destination)
     assert destination.read_bytes() == b"old"
     assert list(tmp_path.iterdir()) == [destination]
 

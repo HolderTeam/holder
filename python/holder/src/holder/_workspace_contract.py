@@ -20,6 +20,12 @@ MilestoneText = str
 ResourceId = str
 ResourceType = str
 ResourceMetadata = dict[str, list[str]]
+LocationId = str
+LocationProvider = Literal["local_directory", "s3_compatible", "google-drive"]
+LocationConfiguration = dict[str, str]
+RevisionRef = str
+HistoryObjectKind = Literal["card", "resource", "location", "ai_data", "project_settings", "unknown"]
+ProjectListOrder = Literal["updated_at_desc", "updated_at_asc", "created_at_desc", "created_at_asc", "name_desc", "name_asc"] | None
 
 T = TypeVar("T")
 
@@ -118,6 +124,14 @@ class Project(TypedDict):
     project_key_id: str | None
     created_at: int
     updated_at: int
+
+
+class ProjectUpdate(TypedDict):
+    """A change to a project's settings. Each field left out keeps its value."""
+
+    name: NotRequired[ProjectName]
+    git_remote_url: NotRequired[GitRemoteUrl | None]
+    git_provider: NotRequired[str | None]
 
 
 class TrashItem(TypedDict):
@@ -335,6 +349,156 @@ class ResourceUpdate(TypedDict):
     label: NotRequired[str]
     metadata: NotRequired[ResourceMetadata]
     updated_at: NotRequired[int]
+
+
+class AssetImport(TypedDict):
+    """What importing a local file made or reused."""
+
+    resource_id: ResourceId
+    asset_id: str
+    duplicate_reused: bool
+    link_created: bool
+
+
+class ProjectStorageLocation(TypedDict):
+    """A portable declaration with this device's binding status."""
+
+    location_id: LocationId
+    project_id: ProjectId
+    name: str
+    provider: LocationProvider
+    configuration: LocationConfiguration
+    bound: bool
+    binding_preview: str | None
+    created_at: int
+    updated_at: int
+
+
+class HistoryAuthor(TypedDict):
+    """The author recorded on a Git commit."""
+
+    name: str
+    email: str
+
+
+class CardHistorySave(TypedDict):
+    """One exact commit saved for a card."""
+
+    oid: str
+    parent_oids: list[str]
+    authored_at: int
+    committed_at: int
+    message: str
+
+
+class CardHistoryEntry(TypedDict):
+    """One displayed card change, possibly grouping adjacent autosaves."""
+
+    first_oid: str
+    last_oid: str
+    parent_oids: list[str]
+    visible_parent_oids: list[str]
+    author: HistoryAuthor
+    started_at: int
+    ended_at: int
+    kind: str
+    summary: str
+    commit_count: int
+    is_merge: bool
+    saves: list[CardHistorySave]
+
+
+class CardHistoryPage(TypedDict):
+    """One bounded page of saved card changes, newest first."""
+
+    head_oid: str | None
+    entries: list[CardHistoryEntry]
+    next_cursor: str | None
+    scan_limited: bool
+
+
+class CardHistoryVersion(TypedDict):
+    """A card's saved state at one commit, including an explicit absent state."""
+
+    exists: bool
+    oid: str
+    title: str
+    body: str
+
+
+class CardHistorySnapshot(TypedDict):
+    """A card's state at a selected revision."""
+
+    card_id: CardId
+    snapshot: CardHistoryVersion
+
+
+class CardHistoryDiffLine(TypedDict):
+    """One line in a card comparison."""
+
+    origin: str
+    text: str
+    old_line: int | None
+    new_line: int | None
+
+
+class CardHistoryComparison(TypedDict):
+    """A bounded line comparison of two saved card states."""
+
+    before: CardHistoryVersion
+    after: CardHistoryVersion
+    summary: str
+    lines: list[CardHistoryDiffLine]
+    truncated: bool
+
+
+class CardHistoryRestoreResult(TypedDict):
+    """A card restored from a saved state by creating a new commit."""
+
+    card_id: CardId
+    restored_from_oid: str
+    result_oid: str
+    title: str
+    updated_at: int
+    deleted_at: int | None
+
+
+class HistoryAffectedPath(TypedDict):
+    """A changed path with any display details found in its historical version."""
+
+    path: str
+    title: NotRequired[str]
+    detail: NotRequired[str]
+
+
+class HistoryAffectedObject(TypedDict):
+    """Paths changed together in one commit, grouped by Holder object kind."""
+
+    kind: HistoryObjectKind
+    paths: list[str]
+    items: list[HistoryAffectedPath]
+
+
+class ProjectActivity(TypedDict):
+    """One Git commit affecting a project."""
+
+    oid: str
+    parent_oids: list[str]
+    author: HistoryAuthor
+    authored_at: int
+    committed_at: int
+    message: str
+    affected_objects: list[HistoryAffectedObject]
+    is_merge: bool
+
+
+class ProjectHistoryPage(TypedDict):
+    """One bounded page of project activity, newest first."""
+
+    head_oid: str | None
+    activities: list[ProjectActivity]
+    next_cursor: str | None
+    scan_limited: bool
 
 
 class CardOperations(Protocol):
@@ -657,6 +821,67 @@ class CardOperations(Protocol):
         """
         ...
 
+    def list_card_history(
+        self,
+        project_id: ProjectId,
+        card_id: CardId,
+        *,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> CardHistoryPage:
+        """
+        List saved history for a card.
+
+        Returns commits reachable from the captured project HEAD that changed the card.
+        Adjacent autosaves may be grouped into one displayed entry.
+        """
+        ...
+
+    def get_card_history_snapshot(
+        self,
+        project_id: ProjectId,
+        card_id: CardId,
+        oid: RevisionRef,
+    ) -> CardHistorySnapshot:
+        """
+        Read a card snapshot at a selected revision, including an explicit absent state.
+        """
+        ...
+
+    def compare_card_history(
+        self,
+        project_id: ProjectId,
+        card_id: CardId,
+        to_oid: RevisionRef,
+        *,
+        from_oid: RevisionRef | None = None,
+        mode: Literal["since", "change"] = "since",
+    ) -> CardHistoryComparison:
+        """
+        Compare saved card versions or one revision's change.
+
+        In since mode, compares the selected before and after snapshots. In change mode,
+        compares the first parent of to_oid with to_oid. A root commit has a previously
+        nonexistent card as its before state; a merge uses only its first parent.
+        """
+        ...
+
+    def restore_card_history_snapshot(
+        self,
+        project_id: ProjectId,
+        card_id: CardId,
+        oid: RevisionRef,
+    ) -> CardHistoryRestoreResult:
+        """
+        Restore a card to a saved snapshot.
+
+        Restores the complete snapshot as a new commit, preserving the old history.
+        Lifecycle rules still apply: restoring a trashed snapshot promotes live
+        children, and restoring a live snapshot places the card under a reachable
+        parent.
+        """
+        ...
+
 
 NATIVE_ERRORS = {
     4040: (404, "not_found"),
@@ -666,5 +891,9 @@ NATIVE_ERRORS = {
     5002: (500, "data_corrupted"),
     4220: (422, "invalid_move"),
     4092: (409, "hierarchy_invalid"),
+    5031: (503, "history_unavailable"),
+    4093: (409, "history_key_unavailable"),
+    4094: (409, "revision_ambiguous"),
+    4130: (413, "history_response_too_large"),
     4095: (409, "not_trashed"),
 }

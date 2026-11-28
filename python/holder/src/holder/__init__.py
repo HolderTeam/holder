@@ -2,15 +2,26 @@
 
 from ._publication import DiscardPreview, PushPreview, PushResult
 from ._workspace_contract import (
+    AssetImport,
     Calendar,
     CalendarMilestone,
+    CardHistoryComparison,
+    CardHistoryPage,
+    CardHistoryRestoreResult,
+    CardHistorySnapshot,
+    HistoryObjectKind,
     LinkKindLabels,
     NewResource,
+    ProjectHistoryPage,
+    ProjectListOrder,
+    ProjectUpdate,
     ResourceUpdate,
     TagCount,
     TrashDeleteResult,
 )
 from ._workspace_contract import Project as ProjectRecord
+from ._workspace_contract import ProjectActivity as ProjectActivityRecord
+from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
 from .analysis import ProjectDataFrames, to_dataframes, to_networkx
@@ -87,6 +98,7 @@ __all__ = [
     "ActivityItem",
     "AffectedObject",
     "Asset",
+    "AssetImport",
     "AssetPlacement",
     "Calendar",
     "CalendarMilestone",
@@ -95,6 +107,10 @@ __all__ = [
     "CardBreadcrumb",
     "CardChange",
     "CardComparison",
+    "CardHistoryComparison",
+    "CardHistoryPage",
+    "CardHistoryRestoreResult",
+    "CardHistorySnapshot",
     "CardLink",
     "CardReferenceCandidate",
     "CardReferenceResult",
@@ -110,6 +126,7 @@ __all__ = [
     "EncryptionCheck",
     "EntityChange",
     "HierarchyRepair",
+    "HistoryObjectKind",
     "Holder",
     "HolderIntelligence",
     "ImportJob",
@@ -127,11 +144,15 @@ __all__ = [
     "NewResource",
     "Project",
     "ProjectActivity",
+    "ProjectActivityRecord",
     "ProjectDataFrames",
     "ProjectGit",
+    "ProjectHistoryPage",
     "ProjectIntelligence",
+    "ProjectListOrder",
     "ProjectRecord",
     "ProjectRecords",
+    "ProjectUpdate",
     "Provider",
     "PullChanges",
     "PullEventStream",
@@ -151,6 +172,7 @@ __all__ = [
     "RunStream",
     "Runner",
     "StorageLocation",
+    "StorageLocationRecord",
     "SyncResult",
     "Tag",
     "TagCount",

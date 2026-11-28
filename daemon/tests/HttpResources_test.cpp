@@ -11,6 +11,11 @@ using holder::test::open_db_with_schema;
 
 namespace {
 
+std::string path_text(const std::filesystem::path& path) {
+  const auto encoded = path.u8string();
+  return {encoded.begin(), encoded.end()};
+}
+
 struct RunningServer {
   holder::index::FtsIndexer fts;
   holder::card::CardStore cards;
@@ -53,9 +58,9 @@ TEST_CASE(
   card.updated_at = 10;
   setup_cards.create(card, "Drop the source here.\n");
 
-  const auto source = dir / "homework.pdf";
+  const auto source = dir / std::filesystem::path(u8"caf\u00e9-\u89b3\u5bdf.pdf");
   std::ofstream(source, std::ios::binary) << "%PDF-1.7\nHolder test\n";
-  const auto object_root = dir / "objects";
+  const auto object_root = dir / std::filesystem::path(u8"objects-\u8cc7\u6599");
   const std::string token = "testtoken";
   RunningServer running(db, token);
 
@@ -80,7 +85,7 @@ TEST_CASE(
       token,
       boost::beast::http::verb::put,
       "/locations/" + location_id + "/binding",
-      {{"values", {{"root_path", object_root.string()}}}, {"preview", object_root.string()}},
+      {{"values", {{"root_path", path_text(object_root)}}}, {"preview", "Local directory"}},
       boost::beast::http::status::ok
   );
   REQUIRE(bound["data"]["bound"] == true);
@@ -96,7 +101,7 @@ TEST_CASE(
         {{"project_id", "proj-1"},
          {"card_id", "card-1234"},
          {"location_id", location_id},
-         {"source_path", source.string()}},
+         {"source_path", path_text(source)}},
         boost::beast::http::status::accepted
     );
     const auto job_id = started["data"]["job_id"].get<std::string>();
@@ -168,6 +173,8 @@ TEST_CASE(
       boost::beast::http::status::ok
   );
   REQUIRE(resources["data"].size() == 1);
+  REQUIRE(resources["data"][0]["label"] == path_text(source.filename()));
+  REQUIRE(resources["data"][0]["assets"][0]["original_filename"] == path_text(source.filename()));
   REQUIRE(resources["data"][0]["assets"][0]["media_type"] == "application/pdf");
   // The import's card and the two attached here link to the resource.
   const auto backlinks = http_json_request(

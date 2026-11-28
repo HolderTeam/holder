@@ -6,26 +6,32 @@ import json
 import subprocess
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
-from os import PathLike
+from os import PathLike, fspath
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, BinaryIO, Self, cast
 
 import httpx
 
-from ._streams import stream_failure, write_asset_chunks
+from ._streams import atomic_binary_output, stream_failure, write_asset_chunks
 from ._workspace_contract import (
+    AssetImport,
     Calendar,
+    HistoryObjectKind,
     Link,
     LinkKindLabels,
     Milestone,
     NewResource,
+    ProjectHistoryPage,
+    ProjectListOrder,
+    ProjectUpdate,
     ResourceUpdate,
     TagCount,
     TrashDeleteResult,
     TrashItemType,
 )
 from ._workspace_contract import Project as ProjectRecord
+from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
 from .cards import CardOperations, EmbeddedWorkspace, _DaemonCards, open_workspace
@@ -42,14 +48,19 @@ from .exceptions import (
 from .exports import ProjectRecords, _export_project_records
 from .generated import AuthenticatedClient
 from .generated.api.default import (
+    delete_locations_location_id,
     delete_projects_project_id_cards_card_id_resources_resource_id,
     delete_projects_project_id_resources_resource_id,
     delete_projects_project_id_trash_type_id,
+    get_imports_job_id,
     get_link_kinds,
+    get_locations,
+    get_locations_location_id,
     get_projects,
     get_projects_project_id,
     get_projects_project_id_calendar,
     get_projects_project_id_cards_card_id_resources,
+    get_projects_project_id_history,
     get_projects_project_id_milestones_days,
     get_projects_project_id_milestones_instants,
     get_projects_project_id_recovery_snapshot,
@@ -59,17 +70,36 @@ from .generated.api.default import (
     get_projects_project_id_tags,
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
+    patch_locations_location_id,
+    patch_projects_project_id,
     patch_projects_project_id_resources_resource_id,
+    post_imports,
+    post_locations,
     post_projects,
     post_projects_project_id_resources,
+    put_locations_location_id_binding,
     put_projects_project_id_cards_card_id_resources_resource_id,
 )
-from .generated.models import ErrorResponse, NewProject, PrivacyMode
+from .generated.models import (
+    AssetImportRequest,
+    ErrorResponse,
+    GetProjectsOrderType0,
+    LocationBindingRequest,
+    LocationBindingRequestValues,
+    LocationProvider,
+    NewProject,
+    NewStorageLocation,
+    PrivacyMode,
+    StorageLocationUpdate,
+)
+from .generated.models import HistoryObjectKind as HTTPHistoryObjectKind
 from .generated.models import NewResource as HTTPNewResource
+from .generated.models import ProjectUpdate as HTTPProjectUpdate
 from .generated.models import ResourceUpdate as HTTPResourceUpdate
 from .generated.models import TrashItemType as HTTPTrashItemType
 from .generated.streams import StreamError
 from .generated.types import UNSET
+from .models.import_job import _select_asset_location, _source_path, _wait_for_import
 from .models.intelligence_device import HolderIntelligence
 from .models.project import Project, ProjectCollection
 from .recovery_bundle import _download_recovery_bundle
@@ -190,12 +220,23 @@ class Holder:
     def __iter__(self) -> Iterator[Project]:
         return iter(self.projects)
 
-    def list_projects(self) -> list[ProjectRecord]:
-        """List the projects visible in this session as detached records."""
+    def list_projects(
+        self,
+        *,
+        name: str | None = None,
+        updated_after: int | None = None,
+        updated_before: int | None = None,
+        order: ProjectListOrder = None,
+    ) -> list[ProjectRecord]:
+        """List detached project records with optional name and update-time filters."""
         projects: list[ProjectRecord] = []
         page_size = 100
+        selected_order = None if order is None else GetProjectsOrderType0(order)
         for offset in range(0, 2**31, page_size):
-            page = self._call(get_projects, limit=page_size, offset=offset)
+            page = self._call(
+                get_projects, name=name, updated_after=updated_after,
+                updated_before=updated_before, order=selected_order, limit=page_size, offset=offset,
+            )
             projects.extend(cast("ProjectRecord", item.to_dict()) for item in page)
             if len(page) < page_size:
                 return projects
@@ -205,6 +246,31 @@ class Holder:
         """Fetch a detached project record by its ID."""
         project = self._call(get_projects_project_id, project_id)
         return cast("ProjectRecord", project.to_dict())
+
+    def update_project(self, project_id: str, update: ProjectUpdate) -> ProjectRecord:
+        """Commit project setting changes and return the updated record."""
+        project = self._call(
+            patch_projects_project_id, project_id, body=HTTPProjectUpdate(**update), write=True
+        )
+        return cast("ProjectRecord", project.to_dict())
+
+    def list_project_history(
+        self,
+        project_id: str,
+        *,
+        limit: int = 50,
+        cursor: str | None = None,
+        kind: HistoryObjectKind | None = None,
+    ) -> ProjectHistoryPage:
+        """List saved project activity, newest first, optionally filtered by object kind."""
+        result = self._call(
+            get_projects_project_id_history,
+            project_id,
+            limit=limit,
+            cursor=cursor,
+            kind=None if kind is None else HTTPHistoryObjectKind(kind),
+        )
+        return cast("ProjectHistoryPage", result.to_dict())
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""
@@ -369,6 +435,119 @@ class Holder:
             except (ValueError, KeyError, TypeError):
                 raise ProtocolError("Invalid daemon download response") from None
 
+    def list_storage_locations(self, project_id: str) -> list[StorageLocationRecord]:
+        """List a project's storage declarations, most recently updated first."""
+        locations = self._call(get_locations, project_id=project_id)
+        return [cast("StorageLocationRecord", location.to_dict()) for location in locations]
+
+    def get_storage_location(self, project_id: str, location_id: str) -> StorageLocationRecord:
+        """Read a storage declaration and its device binding status."""
+        location = self._call(get_locations_location_id, location_id)
+        if location.project_id != project_id:
+            raise NotFoundError(404, "not_found", "Location not found in this project")
+        return cast("StorageLocationRecord", location.to_dict())
+
+    def create_local_storage_location(
+        self, project_id: str, *, name: str
+    ) -> StorageLocationRecord:
+        """Declare a local-directory location. Bind it to a path on the daemon host before importing."""
+        location = self._call(
+            post_locations,
+            body=NewStorageLocation(
+                project_id=project_id, name=name, provider=LocationProvider.LOCAL_DIRECTORY
+            ),
+            write=True,
+        )
+        return cast("StorageLocationRecord", location.to_dict())
+
+    def bind_local_storage_location(
+        self,
+        project_id: str,
+        location_id: str,
+        root_path: str | PathLike[str],
+        *,
+        preview: str | None = None,
+    ) -> StorageLocationRecord:
+        """Bind a local-directory declaration to a path on the daemon host."""
+        path = fspath(root_path)
+        if not isinstance(path, str) or not path:
+            raise ValueError("root_path must be a nonempty text path")
+        location = self.get_storage_location(project_id, location_id)
+        if location["provider"] != "local_directory":
+            raise ValueError("The storage location must use local_directory")
+        self._call(
+            put_locations_location_id_binding,
+            location_id,
+            body=LocationBindingRequest(
+                values=LocationBindingRequestValues.from_dict({"root_path": path}),
+                preview=UNSET if preview is None else preview,
+            ),
+            write=True,
+        )
+        return self.get_storage_location(project_id, location_id)
+
+    def rename_storage_location(
+        self, project_id: str, location_id: str, *, name: str
+    ) -> StorageLocationRecord:
+        """Change the display name and return the updated declaration."""
+        self.get_storage_location(project_id, location_id)
+        location = self._call(
+            patch_locations_location_id,
+            location_id,
+            body=StorageLocationUpdate(name=name),
+            write=True,
+        )
+        return cast("StorageLocationRecord", location.to_dict())
+
+    def delete_storage_location(self, project_id: str, location_id: str) -> str:
+        """Remove an unused storage declaration and return its ID."""
+        self.get_storage_location(project_id, location_id)
+        result = self._call(delete_locations_location_id, location_id, write=True)
+        return result.location_id
+
+    def import_asset_file(
+        self,
+        project_id: str,
+        card_id: str,
+        source: str | PathLike[str],
+        *,
+        location_id: str | None = None,
+    ) -> AssetImport:
+        """Import and attach a file readable by the daemon host.
+
+        By default, uses the bound preferred location or the only bound location.
+        Waits up to five minutes. If waiting times out, the import job can continue.
+        """
+        path = _source_path(source)
+        if location_id is None:
+            locations = self._call(get_locations, project_id=project_id, return_envelope=True)
+            location_id = _select_asset_location(
+                (location.location_id for location in locations.data if location.bound),
+                preferred_id=locations.preferred_location_id,
+            )
+        job = self._call(
+            post_imports,
+            body=AssetImportRequest(
+                project_id=project_id,
+                card_id=card_id,
+                location_id=location_id,
+                source_path=path,
+            ),
+            write=True,
+        )
+        job_id = job.job_id
+        result = _wait_for_import(job, lambda: self._call(get_imports_job_id, job_id), job_id)
+        if result.status == "failed":
+            raise APIError(500, "asset_import_failed", result.error or "Asset import failed")
+        if not result.resource_id or not result.asset_id:
+            raise ProtocolError("Completed asset import did not return resource and asset IDs")
+        return {
+            "resource_id": result.resource_id,
+            "asset_id": result.asset_id,
+            "duplicate_reused": result.duplicate_reused,
+            "link_created": result.link_created,
+        }
+
     def download_asset(
         self,
         resource_id: str,
@@ -384,17 +563,36 @@ class Holder:
         already written to the destination.
         """
         client = self._active()
-        try:
-            with get_resources_resource_id_assets_asset_id_content.stream(
-                resource_id, asset_id, client=client, placement_id=placement_id
-            ) as stream:
-                if stream.response.status_code != 200:
-                    raise ProtocolError("Invalid asset download response")
-                return write_asset_chunks(stream.iter_bytes(), destination)
-        except StreamError as error:
-            raise stream_failure(error, "Invalid asset download response") from None
-        except httpx.TransportError:
-            raise ConnectionError("Could not download the asset from the Holder daemon") from None
+        retry_auth = self._local
+        while True:
+            try:
+                with get_resources_resource_id_assets_asset_id_content.stream(
+                    resource_id, asset_id, client=client, placement_id=placement_id
+                ) as stream:
+                    if stream.response.status_code != 200:
+                        raise ProtocolError("Invalid asset download response")
+                    return write_asset_chunks(stream.iter_bytes(), destination)
+            except StreamError as error:
+                if error.status_code != 401 or not retry_auth:
+                    raise stream_failure(error, "Invalid asset download response") from None
+                retry_auth = False
+                self._refresh_http_client(client)
+            except httpx.TransportError:
+                raise ConnectionError("Could not download the asset from the Holder daemon") from None
+
+    def download_asset_to(
+        self,
+        resource_id: str,
+        asset_id: str,
+        path: str | PathLike[str],
+        *,
+        placement_id: str | None = None,
+    ) -> Path:
+        """Save a verified asset to a path, replacing it only on success."""
+        destination = Path(path)
+        with atomic_binary_output(destination) as output:
+            self.download_asset(resource_id, asset_id, output, placement_id=placement_id)
+        return destination
 
     def download_recovery_bundle(
         self, project_id: str, destination: str | PathLike[str]
@@ -495,15 +693,15 @@ class Holder:
         return cast("Calendar", result.to_dict())
 
     def export_project_records(
-        self, project_id: str, *, include_content: bool = False
+        self, project_id: str, *, include_content: bool = False, include_resources: bool = False
     ) -> ProjectRecords:
         """Collect detached records for a project's live cards.
 
         Each read uses current data. Edits during export can affect the result.
-        Card bodies are optional.
+        Card bodies and resource records are optional.
         """
         return _export_project_records(
-            self, project_id, include_content=include_content
+            self, project_id, include_content=include_content, include_resources=include_resources
         )
 
     def _refresh_http_client(self, client: AuthenticatedClient) -> None:

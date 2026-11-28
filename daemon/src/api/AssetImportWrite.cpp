@@ -100,7 +100,9 @@ AssetImportJobResponse post_imports(
   request.project_id = std::move(body.project_id);
   request.card_id = std::move(body.card_id);
   request.location_id = std::move(body.location_id);
-  request.source_file = std::move(body.source_path);
+  request.source_file = std::filesystem::path(
+      std::u8string(body.source_path.begin(), body.source_path.end())
+  );
   request.now = support::now_epoch_seconds();
   if (!std::filesystem::is_regular_file(request.source_file))
     throw std::invalid_argument("asset source must be a readable regular file");
