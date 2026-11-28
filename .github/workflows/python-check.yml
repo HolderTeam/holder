@@ -154,15 +154,12 @@ jobs:
           python -m venv "$work/test"
           wheels=("$work/dist/"*manylinux_2_39_x86_64.whl)
           "$work/test/bin/python" -m pip install pytest "${wheels[0]}[pandas,graph]"
-          "$work/test/bin/python" -m pytest -v python/holder/tests/test_library_live.py \
-            -k '(shared_card_operations and embedded) or embedded_recovery_snapshot_restore'
-          "$work/test/bin/python" -m pytest -v python/holder/tests/test_workspaces.py
           multiarch="$(gcc -print-multiarch)"
           LD_LIBRARY_PATH="${STAGE}/usr/lib/${multiarch}:${STAGE}/usr/lib" \
           HOLDER_TEST_DAEMON="${STAGE}/usr/bin/holderd" \
           HOLDER_TEST_DAEMON_CWD="${STAGE}/usr/share/holder-daemon" \
-            "$work/test/bin/python" -m pytest -v python/holder/tests/test_library_live.py \
-              -k 'embedded_profile_ownership or recovery_snapshot_round_trip or copy_large_live_project or large_recovery_bundle'
+            "$work/test/bin/python" -I -m pytest -v \
+              python/holder/tests/test_library_live.py python/holder/tests/test_workspaces.py
   result:
     name: Python check result
     # The required check. It runs even when jobs fail or are skipped, and passes only when the

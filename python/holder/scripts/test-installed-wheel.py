@@ -66,16 +66,36 @@ def main() -> None:
             assert any(path.suffix == ".dylib" for path in files)
             assert any("third-party" in path.parts for path in files)
         with TemporaryDirectory(prefix="holder-installed-wheel-") as temporary:
-            private = Path(temporary) / "private"
+            directory = Path(temporary)
+            private = directory / "private"
+            source = directory / "notes-資料.txt"
+            payload = b"Attachment from the installed wheel\n"
+            source.write_bytes(payload)
             with open_workspace(private) as workspace:
                 project = workspace.create_plain_project(name="Installed wheel")
                 project_id = project["project_id"]
                 card = workspace.card_operations.create_card(
                     project_id, {"title": "Release check", "content": "Saved body"}
                 )
+                card_id = card["card_id"]
+                location = workspace.create_local_storage_location(project_id, name="Local files")
+                imported = workspace.import_asset_file(project_id, card_id, source)
+                assert imported["link_created"] and not imported["duplicate_reused"]
+                current_card = workspace.card_operations.get_card(project_id, card_id)
             with open_workspace(private) as reopened:
                 assert reopened.get_project(project_id) == project
-                assert reopened.card_operations.get_card(project_id, card["card_id"]) == card
+                assert reopened.card_operations.get_card(project_id, card_id) == current_card
+                assert reopened.list_storage_locations(project_id) == [location]
+                (resource,) = reopened.list_card_resources(project_id, card_id)
+                assert resource["resource_id"] == imported["resource_id"]
+                (asset,) = resource["assets"]
+                assert asset["original_filename"] == source.name
+                assert asset["asset_id"] == imported["asset_id"]
+                destination = directory / "download.txt"
+                assert reopened.download_asset_to(
+                    resource["resource_id"], asset["asset_id"], destination
+                ) == destination
+                assert destination.read_bytes() == payload
     print(f"Installed holder-python {args.version} passed (embedded={args.embedded})")
 
 
