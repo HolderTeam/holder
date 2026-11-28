@@ -80,8 +80,7 @@ Creation::Creation(
     std::string_view key,
     const json& arguments
 )
-    : key_(digest(json::array({agent, project, tool, key}))),
-      tool_(tool) {
+    : key_(digest(json::array({agent, project, tool, key}))) {
   const auto request = digest(arguments);
   db_.open(ledger);
   db_.exec("PRAGMA synchronous = FULL");
@@ -114,14 +113,16 @@ Creation::Creation(
   previous_ = found == cache.end() ? json{{"receipt", json::parse(*receipt)}} : found->result;
 }
 
-void Creation::complete(const json& result, std::size_t result_size_limit) {
+void Creation::complete(
+    const json& result,
+    std::span<const std::string_view> receipt_fields,
+    std::size_t result_size_limit
+) {
   const auto& data = result.at("data");
   json receipt = json::object();
-  if (tool_ == "create_resource") {
-    receipt["resource_id"] = data.at("resource_id");
-  } else {
-    receipt["card_id"] = data.at("card_id");
-    if (tool_ == "add_card_milestone") receipt["milestone_id"] = data.at("milestone_id");
+  for (const auto field : receipt_fields) {
+    const std::string key(field);
+    receipt[key] = data.at(key);
   }
   Statement update(db_.handle(), "UPDATE creations SET receipt = ? WHERE key = ?");
   update.bind(1, receipt.dump());

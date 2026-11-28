@@ -5,6 +5,7 @@
 #pragma once
 #include "api/generated/ContractJson.h"
 #include <functional>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -111,8 +112,20 @@ template <> struct codec<holder::contract::RemoveCardLinkTargetType> {
 
 } // namespace contract_json
 namespace holder::api::mcp {
-inline bool accepts_creation_key(std::string_view name) {
-  return name == "add_card_milestone" || name == "create_card" || name == "create_resource";
+inline std::span<const std::string_view> creation_receipt_fields(std::string_view name) {
+  if (name == "add_card_milestone") {
+    static constexpr std::string_view fields[] = {"card_id", "milestone_id"};
+    return fields;
+  }
+  if (name == "create_card") {
+    static constexpr std::string_view fields[] = {"card_id"};
+    return fields;
+  }
+  if (name == "create_resource") {
+    static constexpr std::string_view fields[] = {"resource_id"};
+    return fields;
+  }
+  return {};
 }
 inline bool is_write_tool(std::string_view name) {
   return name == "add_card_link" || name == "add_card_milestone" || name == "add_card_tag" ||

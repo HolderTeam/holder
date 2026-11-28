@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from compiler.ir import ContractView
@@ -16,55 +16,59 @@ from ..daemon.openapi import document
 
 PATH = "daemon/src/api/generated/McpTools.json"
 BINDINGS_PATH = "daemon/src/api/generated/McpBindings.h"
-# Select reads whose arguments and results stay inside the authorized project.
-TOOLS = (
-    "compare_card_history", "get_calendar", "get_card", "get_card_breadcrumbs", "get_card_history_snapshot",
-    "get_resource", "list_card_backlinks", "list_card_history",
-    "list_card_links", "list_card_milestones", "list_card_resources", "list_cards", "list_project_history", "list_project_tags",
-    "list_resource_backlinks", "list_resources", "list_trash", "search_cards",
-)
-WRITE_TOOLS = {
-    "add_card_link": "POST",
-    "add_card_milestone": "POST",
-    "add_card_tag": "PUT",
-    "attach_card_resource": "PUT",
-    "create_card": "POST",
-    "create_resource": "POST",
-    "detach_card_resource": "DELETE",
-    "move_card": "POST",
-    "remove_card_link": "DELETE",
-    "remove_card_milestone": "DELETE",
-    "remove_card_tag": "DELETE",
-    "restore_card": "POST",
-    "trash_card": "DELETE",
-    "update_card": "PATCH",
-    "update_card_milestone": "PATCH",
-    "update_resource": "PATCH",
+@dataclass(frozen=True)
+class ToolPolicy:
+    method: str = "GET"
+    destructive: bool = False
+    idempotent: bool = False
+    receipt_fields: tuple[str, ...] = ()
+    page_limit: int | None = None
+    page_default: int | None = None
+    fixed: dict[str, str | bool] = field(default_factory=dict)
+    local_links_only: bool = False
+
+    @property
+    def writes(self) -> bool:
+        return self.method != "GET"
+
+
+# The operation IR supplies the contract. These are MCP's exposure choices.
+TOOLS = {
+    "add_card_link": ToolPolicy("POST", destructive=True, idempotent=True),
+    "add_card_milestone": ToolPolicy("POST", receipt_fields=("card_id", "milestone_id")),
+    "add_card_tag": ToolPolicy("PUT", idempotent=True),
+    "attach_card_resource": ToolPolicy("PUT", idempotent=True),
+    "compare_card_history": ToolPolicy(),
+    "create_card": ToolPolicy("POST", receipt_fields=("card_id",)),
+    "create_resource": ToolPolicy("POST", receipt_fields=("resource_id",)),
+    "detach_card_resource": ToolPolicy("DELETE", destructive=True, idempotent=True),
+    "get_calendar": ToolPolicy(),
+    "get_card": ToolPolicy(),
+    "get_card_breadcrumbs": ToolPolicy(),
+    "get_card_history_snapshot": ToolPolicy(),
+    "get_resource": ToolPolicy(),
+    "list_card_backlinks": ToolPolicy(fixed={"include_deleted": False, "scope": "local"}, local_links_only=True),
+    "list_card_history": ToolPolicy(page_limit=50, page_default=20),
+    "list_card_links": ToolPolicy(fixed={"include_deleted": False}, local_links_only=True),
+    "list_card_milestones": ToolPolicy(),
+    "list_card_resources": ToolPolicy(),
+    "list_cards": ToolPolicy(page_limit=100, page_default=50, fixed={"include_content": False}),
+    "list_project_history": ToolPolicy(page_limit=50, page_default=20),
+    "list_project_tags": ToolPolicy(),
+    "list_resource_backlinks": ToolPolicy(fixed={"include_deleted": False}, local_links_only=True),
+    "list_resources": ToolPolicy(),
+    "list_trash": ToolPolicy(fixed={"type": "card"}),
+    "move_card": ToolPolicy("POST"),
+    "remove_card_link": ToolPolicy("DELETE", destructive=True, idempotent=True, local_links_only=True),
+    "remove_card_milestone": ToolPolicy("DELETE", destructive=True, idempotent=True),
+    "remove_card_tag": ToolPolicy("DELETE", destructive=True, idempotent=True),
+    "restore_card": ToolPolicy("POST"),
+    "search_cards": ToolPolicy(page_limit=100),
+    "trash_card": ToolPolicy("DELETE", destructive=True, fixed={"children": "promote"}),
+    "update_card": ToolPolicy("PATCH", destructive=True),
+    "update_card_milestone": ToolPolicy("PATCH", destructive=True),
+    "update_resource": ToolPolicy("PATCH", destructive=True),
 }
-DESTRUCTIVE_HINT_TOOLS = {
-    "add_card_link", "remove_card_link", "remove_card_milestone", "remove_card_tag", "trash_card", "update_card",
-    "update_card_milestone", "update_resource", "detach_card_resource",
-}
-IDEMPOTENT_WRITE_TOOLS = {
-    "add_card_link", "add_card_tag", "attach_card_resource", "detach_card_resource", "remove_card_link",
-    "remove_card_milestone", "remove_card_tag",
-}
-CREATION_RECEIPTS = {
-    "add_card_milestone": ("card_id", "milestone_id"),
-    "create_card": ("card_id",),
-    "create_resource": ("resource_id",),
-}
-PAGE_LIMITS = {"list_cards": 100, "search_cards": 100, "list_card_history": 50, "list_project_history": 50}
-PAGE_DEFAULTS = {"list_cards": 50, "list_card_history": 20, "list_project_history": 20}
-FIXED_ARGUMENTS = {
-    "list_cards": {"include_content": False},
-    "list_card_links": {"include_deleted": False},
-    "list_card_backlinks": {"include_deleted": False, "scope": "local"},
-    "list_resource_backlinks": {"include_deleted": False},
-    "list_trash": {"type": "card"},
-    "trash_card": {"children": "promote"},
-}
-LOCAL_LINK_LIST_TOOLS = {"list_card_links", "list_card_backlinks", "list_resource_backlinks", "remove_card_link"}
 COMPONENT_REF = "#/components/schemas/"
 
 
@@ -100,24 +104,42 @@ def standalone_schema(schema: dict[str, Any], components: dict[str, Any]) -> dic
     return result
 
 
+def validate_receipt_fields(contract: ContractView, name: str, fields: tuple[str, ...]) -> None:
+    result, nullable = contract.resolve_type(contract.operation(name).returns)
+    if result.kind != "named" or nullable:
+        raise Unsupported(f"{name}: an MCP receipt requires a record result")
+    record = contract.record(result.name)
+    available = {item.name: item for item in record.fields}
+    while record.base:
+        record = contract.record(record.base)
+        for item in record.fields:
+            available.setdefault(item.name, item)
+    for key in fields:
+        item = available.get(key)
+        if item is not None:
+            ref, nullable = contract.resolve_type(item.type)
+            if ref.kind == "string" and not nullable and not item.omittable:
+                continue
+        raise Unsupported(f"{name}: MCP receipt field {key} must be a required string in the result")
+
+
 def generate_mcp_tools(contract: ContractView) -> str:
     """Use the compiler's schema projection for the selected operations' JSON types."""
     schemas = document(contract)
     components = schemas["components"]["schemas"]
     tools = []
-    for name in sorted((*TOOLS, *WRITE_TOOLS)):
+    for name in sorted(TOOLS):
         operation = contract.operation(name)
         bindings = [binding for binding in contract.http if binding.operation == name]
         if len(bindings) != 1:
             raise ValueError(f"MCP tool {name} requires one daemon binding")
         binding = bindings[0]
-        write = name in WRITE_TOOLS
-        expected_method = WRITE_TOOLS.get(name, "GET")
-        if (binding.method.upper() != expected_method or binding.response_mode != "envelope"
-                or (not write and binding.body) or binding.headers):
+        policy = TOOLS[name]
+        if (binding.method.upper() != policy.method or binding.response_mode != "envelope"
+                or (not policy.writes and binding.body) or binding.headers):
             raise ValueError(f"MCP tool {name} needs an envelope with the expected method and body")
 
-        route = schemas["paths"][binding.path][expected_method.lower()]
+        route = schemas["paths"][binding.path][policy.method.lower()]
         parameters = {parameter["name"]: parameter for parameter in route.get("parameters", [])}
         if binding.body:
             body = route["requestBody"]["content"]["application/json"]["schema"]
@@ -135,21 +157,21 @@ def generate_mcp_tools(contract: ContractView) -> str:
         response = route["responses"][str(binding.status)]["content"]["application/json"]["schema"]
         envelope = components[response["$ref"].removeprefix(COMPONENT_REF)]
         description = "\n\n".join(dict.fromkeys(filter(None, (operation.summary, operation.description))))
-        fixed = FIXED_ARGUMENTS.get(name, {})
+        fixed = policy.fixed
         properties = {
             key: dict(parameter["schema"]) for key, parameter in parameters.items()
             if key not in fixed
         }
         properties["project_id"]["description"] = "Omit to use the project granted to this MCP token."
-        if name in PAGE_LIMITS:
+        if policy.page_limit is not None:
             limit = properties["limit"]
-            maximum = PAGE_LIMITS[name]
+            maximum = policy.page_limit
             limit["maximum"] = min(maximum, limit.get("maximum", maximum))
-        if name in PAGE_DEFAULTS:
-            properties["limit"]["default"] = PAGE_DEFAULTS[name]
+        if policy.page_default is not None:
+            properties["limit"]["default"] = policy.page_default
         if "include_content" in fixed:
             description += "\n\nThis tool lists metadata. Use get_card to read one card body."
-        if name in LOCAL_LINK_LIST_TOOLS:
+        if policy.local_links_only:
             description += "\n\nBoth ends must belong to the authorized project. Entries in Trash are excluded."
         if name == "list_trash":
             description = "List trashed cards in the authorized project."
@@ -165,12 +187,13 @@ def generate_mcp_tools(contract: ContractView) -> str:
             "required": ["data"],
             "additionalProperties": False,
         }
-        if name in CREATION_RECEIPTS:
+        if policy.receipt_fields:
             properties["idempotency_key"] = {
                 "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$",
                 "description": "Reuse the same key and arguments to retry this creation without duplicating it.",
             }
-            ids = CREATION_RECEIPTS[name]
+            ids = policy.receipt_fields
+            validate_receipt_fields(contract, name, ids)
             output["properties"]["receipt"] = {
                 "type": "object", "properties": {key: {"type": "string"} for key in ids},
                 "required": list(ids), "additionalProperties": False,
@@ -181,8 +204,8 @@ def generate_mcp_tools(contract: ContractView) -> str:
         tools.append({
             "name": name,
             "description": description,
-            "annotations": {"readOnlyHint": not write, "destructiveHint": name in DESTRUCTIVE_HINT_TOOLS,
-                            "idempotentHint": not write or name in IDEMPOTENT_WRITE_TOOLS, "openWorldHint": False},
+            "annotations": {"readOnlyHint": not policy.writes, "destructiveHint": policy.destructive,
+                            "idempotentHint": not policy.writes or policy.idempotent, "openWorldHint": False},
             "inputSchema": standalone_schema({
                 "type": "object",
                 "properties": properties,
@@ -222,13 +245,14 @@ def optional_string_choice(types: CoreTypes, operation: str, slot: Slot) -> list
 
 def generate_mcp_bindings(contract: ContractView) -> str:
     """Bind each allowed tool to its typed core operation and use the daemon JSON codec."""
-    operations = [contract.operation(name) for name in sorted((*TOOLS, *WRITE_TOOLS))]
+    operations = [contract.operation(name) for name in sorted(TOOLS)]
     lines = header_lines((op.source for op in operations if op.source),
                          "Live MCP tool bindings.", "cpp")
     lines += [
         "#pragma once",
         '#include "api/generated/ContractJson.h"',
         "#include <functional>",
+        "#include <span>",
         "#include <vector>",
         "#include <string_view>",
         "#include <utility>",
@@ -241,17 +265,28 @@ def generate_mcp_bindings(contract: ContractView) -> str:
         for slot in slots:
             if slot.type.kind == "literal":
                 slot.enum = camel(operation.name) + camel(slot.name)
-                if slot.name not in FIXED_ARGUMENTS.get(operation.name, {}):
+                if slot.name not in TOOLS[operation.name].fixed:
                     lines.extend(enum_lines(slot))
         slots_by_operation[operation.name] = slots
     lines += [
         "} // namespace contract_json",
         "namespace holder::api::mcp {",
-        "inline bool accepts_creation_key(std::string_view name) {",
-        "  return " + " || ".join(f'name == "{name}"' for name in CREATION_RECEIPTS) + ";",
+        "inline std::span<const std::string_view> creation_receipt_fields(std::string_view name) {",
+    ]
+    for name, policy in sorted(TOOLS.items()):
+        if policy.receipt_fields:
+            fields = ", ".join(json.dumps(field) for field in policy.receipt_fields)
+            lines += [
+                f'  if (name == "{name}") {{',
+                f"    static constexpr std::string_view fields[] = {{{fields}}};",
+                "    return fields;",
+                "  }",
+            ]
+    lines += [
+        "  return {};",
         "}",
         "inline bool is_write_tool(std::string_view name) {",
-        "  return " + " || ".join(f'name == "{name}"' for name in WRITE_TOOLS) + ";",
+        "  return " + " || ".join(f'name == "{name}"' for name, policy in sorted(TOOLS.items()) if policy.writes) + ";",
         "}",
         "// Authorization must throw on denial. Domain errors propagate to the protocol adapter.",
         "inline nlohmann::json invoke_tool(holder_context& context, std::string_view name,",
@@ -264,12 +299,13 @@ def generate_mcp_bindings(contract: ContractView) -> str:
     ]
     for operation in operations:
         slots = slots_by_operation[operation.name]
-        fixed = FIXED_ARGUMENTS.get(operation.name, {})
+        policy = TOOLS[operation.name]
+        fixed = policy.fixed
         if (operation.daemon_only or operation.context != "required"
                 or not any(slot.name == "project_id" and slot.type.kind == "string" for slot in slots)):
             raise Unsupported(f"{operation.name}: MCP requires a project-scoped Core operation")
         lines.append(f'  if (name == "{operation.name}") {{')
-        if operation.name in WRITE_TOOLS:
+        if policy.writes:
             lines.append('    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");')
         unknown = " && ".join(f'it.key() != "{slot.name}"' for slot in slots if slot.name not in fixed)
         lines.extend([
@@ -297,10 +333,10 @@ def generate_mcp_bindings(contract: ContractView) -> str:
                     args.append(json.dumps(value))
                 continue
             arg = slot.name
-            keep_project = arg == "project_id" and operation.name in LOCAL_LINK_LIST_TOOLS
+            keep_project = arg == "project_id" and policy.local_links_only
             args.append(f"std::move({arg})" if slot.type.kind == "string" and not keep_project else arg)
-            if arg == "limit" and operation.name in PAGE_LIMITS:
-                cap = PAGE_LIMITS[operation.name]
+            if arg == "limit" and policy.page_limit is not None:
+                cap = policy.page_limit
                 maximum = cap if slot.type.le is None else min(cap, slot.type.le)
                 slot = replace(slot, type=slot.type.model_copy(update={"le": maximum}))
             if slot.nullable:
@@ -317,7 +353,7 @@ def generate_mcp_bindings(contract: ContractView) -> str:
             if arg == "project_id":
                 source = 'arguments.value("project_id", json(default_project))'
             elif slot.has_default:
-                default = PAGE_DEFAULTS.get(operation.name, slot.default) if arg == "limit" else slot.default
+                default = policy.page_default if arg == "limit" and policy.page_default is not None else slot.default
                 if type(default) not in {int, str, bool}:
                     raise Unsupported(f"{operation.name}.{arg}: unsupported MCP default")
                 source = f'arguments.value("{arg}", json({json.dumps(default)}))'
@@ -342,7 +378,7 @@ def generate_mcp_bindings(contract: ContractView) -> str:
             ])
         args = ", ".join(args)
         call = f"holder::contract::{operation.name}(context, {args})"
-        if operation.name in LOCAL_LINK_LIST_TOOLS:
+        if policy.local_links_only:
             lines += [
                 f"    auto links = {call};",
                 "    std::erase_if(links, [&project_id](const auto& link) {",
