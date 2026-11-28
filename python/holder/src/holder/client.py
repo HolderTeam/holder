@@ -23,6 +23,7 @@ from ._workspace_contract import (
     Milestone,
     NewResource,
     ProjectHistoryPage,
+    ProjectUpdate,
     ResourceUpdate,
     TagCount,
     TrashDeleteResult,
@@ -69,6 +70,7 @@ from .generated.api.default import (
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
     patch_locations_location_id,
+    patch_projects_project_id,
     patch_projects_project_id_resources_resource_id,
     post_imports,
     post_locations,
@@ -90,6 +92,7 @@ from .generated.models import (
 )
 from .generated.models import HistoryObjectKind as HTTPHistoryObjectKind
 from .generated.models import NewResource as HTTPNewResource
+from .generated.models import ProjectUpdate as HTTPProjectUpdate
 from .generated.models import ResourceUpdate as HTTPResourceUpdate
 from .generated.models import TrashItemType as HTTPTrashItemType
 from .generated.streams import StreamError
@@ -229,6 +232,13 @@ class Holder:
     def get_project(self, project_id: str) -> ProjectRecord:
         """Fetch a detached project record by its ID."""
         project = self._call(get_projects_project_id, project_id)
+        return cast("ProjectRecord", project.to_dict())
+
+    def update_project(self, project_id: str, update: ProjectUpdate) -> ProjectRecord:
+        """Commit project setting changes and return the updated record."""
+        project = self._call(
+            patch_projects_project_id, project_id, body=HTTPProjectUpdate(**update), write=True
+        )
         return cast("ProjectRecord", project.to_dict())
 
     def list_project_history(

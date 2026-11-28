@@ -1104,6 +1104,43 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         assert second_resource["assets"][0]["placements"][0]["location_id"] == second_id
 
 
+def test_shared_project_settings(shared_card_session):
+    with shared_card_session as session:
+        original = session.create_plain_project(name="Project settings")
+        project_id = original["project_id"]
+        initial_head = session.list_project_history(project_id)["head_oid"]
+        assert initial_head is not None
+        with pytest.raises(NotFoundError):
+            session.update_project("missing-project", {"name": "New name"})
+
+        url = "https://example.invalid/team/research.git"
+        configured = session.update_project(
+            project_id, {"git_remote_url": url, "git_provider": "github"}
+        )
+        assert configured["git_remote_url"] == url
+        assert configured["git_provider"] == "github"
+        assert configured["name"] == original["name"]
+        assert session.list_project_history(project_id)["head_oid"] != initial_head
+
+        renamed = session.update_project(project_id, {"name": "Research notes"})
+        assert renamed["name"] == "Research notes"
+        assert renamed["root_path"] == original["root_path"]
+        assert renamed["git_remote_url"] == url
+        assert renamed["git_provider"] == "github"
+        renamed_head = session.list_project_history(project_id)["head_oid"]
+        assert session.update_project(project_id, {}) == renamed
+        assert session.list_project_history(project_id)["head_oid"] == renamed_head
+
+        detached = session.update_project(project_id, {"git_remote_url": None})
+        assert detached["git_remote_url"] is None
+        assert detached["git_provider"] == "github"
+        cleared = session.update_project(project_id, {"git_provider": None})
+        assert cleared["git_provider"] is None
+        assert cleared["git_remote_url"] is None
+        assert cleared["name"] == "Research notes"
+        assert session.get_project(project_id) == cleared
+
+
 def test_shared_project_history(shared_card_session):
     with shared_card_session as session:
         project_id = session.create_plain_project(name="Project history")["project_id"]

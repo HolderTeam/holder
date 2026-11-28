@@ -125,6 +125,14 @@ class Project(TypedDict):
     updated_at: int
 
 
+class ProjectUpdate(TypedDict):
+    """A change to a project's settings. Each field left out keeps its value."""
+
+    name: NotRequired[ProjectName]
+    git_remote_url: NotRequired[GitRemoteUrl | None]
+    git_provider: NotRequired[str | None]
+
+
 class TrashItem(TypedDict):
     """A trashed card or AI message."""
 

@@ -107,6 +107,10 @@ installation or a private embedded workspace. Both sessions return detached
 records. Use `session.list_projects()` to find a project and
 `session.get_project(id)` to fetch its record.
 
+Use `session.update_project(project_id, {"name": "Research notes"})` to change
+a project's settings. Omitted fields keep their values. Pass `None` for
+`git_remote_url` or `git_provider` to clear that setting.
+
 To start with an empty private workspace:
 
 ```python

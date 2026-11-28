@@ -44,6 +44,7 @@ from ._workspace_contract import (
     NewResource,
     Page,
     ProjectHistoryPage,
+    ProjectUpdate,
     ResourceUpdate,
     SearchCard,
     TagCount,
@@ -544,6 +545,10 @@ class EmbeddedWorkspace:
     def get_project(self, project_id: str) -> ProjectRecord:
         """Fetch a detached project record by its ID."""
         return cast("ProjectRecord", self._call("get_project", project_id))
+
+    def update_project(self, project_id: str, update: ProjectUpdate) -> ProjectRecord:
+        """Commit project setting changes and return the updated record."""
+        return cast("ProjectRecord", self._call("update_project", project_id, **update))
 
     def list_project_history(
         self,

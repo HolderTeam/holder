@@ -1040,6 +1040,23 @@ Context_get_card_breadcrumbs(ContextObject *self, PyObject *args, PyObject *kwar
 }
 
 static PyObject *
+finish_project_record(ContextObject *self, int result, const holder_project *project,
+                      holder_error *error, holder_arena *arena)
+{
+    PyObject *record = NULL;
+    if (result == HOLDER_OK) {
+        holder_error_destroy(error);
+        record = project_record(project->project_id, project->name, project->root_path,
+            project->git_remote_url, project->git_provider, project->privacy_mode,
+            project->project_key_id, project->created_at, project->updated_at);
+    } else {
+        raise_holder_error(self, result, error);
+    }
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 Context_get_project(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *project_id = NULL;
@@ -1053,17 +1070,35 @@ Context_get_project(ContextObject *self, PyObject *args, PyObject *kwargs)
     const holder_project *project = NULL;
     holder_error *error = NULL;
     const int result = holder_get_project(self->context, project_id, arena, &project, &error);
-    if (result != HOLDER_OK) {
-        raise_holder_error(self, result, error);
-        holder_arena_free(arena);
+    return finish_project_record(self, result, project, error, arena);
+}
+
+static PyObject *
+Context_update_project(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *remote_url = NULL, *provider = NULL;
+    holder_project_update request = {0};
+    static char *keywords[] = {"project_id", "name", "git_remote_url", "git_provider", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s|$szz:update_project", keywords,
+                                    &project_id, &request.name, &remote_url, &provider) ||
+        !ensure_context_open(self)) {
         return NULL;
     }
-    holder_error_destroy(error);
-    PyObject *record = project_record(project->project_id, project->name, project->root_path,
-        project->git_remote_url, project->git_provider, project->privacy_mode,
-        project->project_key_id, project->created_at, project->updated_at);
-    holder_arena_free(arena);
-    return record;
+    if (kwargs != NULL && PyDict_GetItemString(kwargs, "git_remote_url") != NULL) {
+        request.git_remote_url.change = remote_url == NULL ? HOLDER_CLEAR : HOLDER_SET;
+        request.git_remote_url.value = remote_url;
+    }
+    if (kwargs != NULL && PyDict_GetItemString(kwargs, "git_provider") != NULL) {
+        request.git_provider.change = provider == NULL ? HOLDER_CLEAR : HOLDER_SET;
+        request.git_provider.value = provider;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_project *project = NULL;
+    holder_error *error = NULL;
+    const int result = holder_update_project(self->context, project_id, &request, arena,
+                                             &project, &error);
+    return finish_project_record(self, result, project, error, arena);
 }
 
 static PyObject *
@@ -3460,6 +3495,8 @@ static PyMethodDef Context_methods[] = {
      PyDoc_STR("List Holder projects.")},
     {"get_project", PyCFunction_CAST(Context_get_project),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Get one project by exact ID.")},
+    {"update_project", PyCFunction_CAST(Context_update_project),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Update a project's saved settings.")},
     {"list_resources", PyCFunction_CAST(Context_list_resources),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List a project's resources.")},
     {"get_resource", PyCFunction_CAST(Context_get_resource),
