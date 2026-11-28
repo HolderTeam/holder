@@ -3,20 +3,12 @@
 from __future__ import annotations
 
 import os
-import tempfile
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
 
-import httpx
-
-from .._streams import stream_failure
 from ..collections import Collection
-from ..exceptions import (
-    AuthenticationError,
-    ConnectionError,
-    ProtocolError,
-)
+from ..exceptions import ProtocolError
 from ..generated.api.default import (
     delete_projects_project_id_cards_card_id_resources_resource_id,
     delete_projects_project_id_resources_resource_id,
@@ -24,13 +16,11 @@ from ..generated.api.default import (
     get_projects_project_id_resources,
     get_projects_project_id_resources_resource_id,
     get_projects_project_id_resources_resource_id_backlinks,
-    get_resources_resource_id_assets_asset_id_content,
     patch_projects_project_id_resources_resource_id,
     post_projects_project_id_resources,
     put_projects_project_id_cards_card_id_resources_resource_id,
 )
 from ..generated.models import NewResource, ResourceMetadata, ResourceUpdate
-from ..generated.streams import StreamError
 from ..generated.types import UNSET, Unset
 from .link import CardLink
 
@@ -80,52 +70,13 @@ class Asset:
         self, path: str | os.PathLike[str], *, placement: AssetPlacement | None = None
     ) -> Path:
         """Stream verified content to a file, replacing it only on success."""
-        destination = Path(path)
         if placement is not None and placement not in self.placements:
             raise ValueError("placement must belong to this asset")
-        holder = self._project._holder
-        temporary: str | None = None
-        try:
-            for attempt in range(2):
-                download = get_resources_resource_id_assets_asset_id_content.stream(
-                    self.resource_id,
-                    self.id,
-                    client=holder._active(),
-                    placement_id=placement.id if placement is not None else UNSET,
-                )
-                try:
-                    with (
-                        download,
-                        tempfile.NamedTemporaryFile(
-                            mode="wb",
-                            dir=destination.parent,
-                            prefix=f".{destination.name}.",
-                            delete=False,
-                        ) as output,
-                    ):
-                        temporary = output.name
-                        download.write_to(output)
-                except StreamError as error:
-                    if error.status_code == 401 and holder._local and attempt == 0:
-                        holder._discover()
-                        # Preserve the pool and custom transport while updating a restarted daemon.
-                        client = holder._active().get_httpx_client()
-                        client.base_url = holder._url
-                        client.headers["Authorization"] = f"Bearer {holder._token}"
-                        continue
-                    raise stream_failure(error, "Asset download failed") from None
-                os.replace(temporary, destination)
-                temporary = None
-                return destination
-        except httpx.TransportError:
-            raise ConnectionError(
-                "Could not download asset from the Holder daemon"
-            ) from None
-        finally:
-            if temporary is not None:
-                os.unlink(temporary)
-        raise AuthenticationError(
-            401, "unauthorized", "Daemon rejected refreshed credentials"
+        return self._project._holder.download_asset_to(
+            self.resource_id,
+            self.id,
+            path,
+            placement_id=placement.id if placement is not None else None,
         )
 
 

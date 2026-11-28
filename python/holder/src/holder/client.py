@@ -13,7 +13,7 @@ from typing import Any, BinaryIO, Self, cast
 
 import httpx
 
-from ._streams import stream_failure, write_asset_chunks
+from ._streams import atomic_binary_output, stream_failure, write_asset_chunks
 from ._workspace_contract import (
     AssetImport,
     Calendar,
@@ -518,17 +518,36 @@ class Holder:
         already written to the destination.
         """
         client = self._active()
-        try:
-            with get_resources_resource_id_assets_asset_id_content.stream(
-                resource_id, asset_id, client=client, placement_id=placement_id
-            ) as stream:
-                if stream.response.status_code != 200:
-                    raise ProtocolError("Invalid asset download response")
-                return write_asset_chunks(stream.iter_bytes(), destination)
-        except StreamError as error:
-            raise stream_failure(error, "Invalid asset download response") from None
-        except httpx.TransportError:
-            raise ConnectionError("Could not download the asset from the Holder daemon") from None
+        retry_auth = self._local
+        while True:
+            try:
+                with get_resources_resource_id_assets_asset_id_content.stream(
+                    resource_id, asset_id, client=client, placement_id=placement_id
+                ) as stream:
+                    if stream.response.status_code != 200:
+                        raise ProtocolError("Invalid asset download response")
+                    return write_asset_chunks(stream.iter_bytes(), destination)
+            except StreamError as error:
+                if error.status_code != 401 or not retry_auth:
+                    raise stream_failure(error, "Invalid asset download response") from None
+                retry_auth = False
+                self._refresh_http_client(client)
+            except httpx.TransportError:
+                raise ConnectionError("Could not download the asset from the Holder daemon") from None
+
+    def download_asset_to(
+        self,
+        resource_id: str,
+        asset_id: str,
+        path: str | PathLike[str],
+        *,
+        placement_id: str | None = None,
+    ) -> Path:
+        """Save a verified asset to a path, replacing it only on success."""
+        destination = Path(path)
+        with atomic_binary_output(destination) as output:
+            self.download_asset(resource_id, asset_id, output, placement_id=placement_id)
+        return destination
 
     def download_recovery_bundle(
         self, project_id: str, destination: str | PathLike[str]

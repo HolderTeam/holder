@@ -8,7 +8,12 @@ import pytest
 from test_library import card_payload, failure, holder_for, ok, project_payload
 
 from holder import Asset, ImportJob, Resource, StorageLocation
-from holder.exceptions import APIError, AuthenticationError, ProtocolError
+from holder.exceptions import (
+    APIError,
+    AuthenticationError,
+    ConnectionError,
+    ProtocolError,
+)
 
 
 def resource_data(project_id="p-0", *, assets=None):
@@ -370,7 +375,8 @@ def test_location_update_and_delete_use_scoped_object():
     assert [r.method for r in writes] == ["PATCH", "DELETE"]
 
 
-def test_download_error_leaves_existing_file_untouched(tmp_path):
+@pytest.mark.parametrize("use_asset", [False, True], ids=["session", "asset"])
+def test_download_error_leaves_existing_file_untouched(tmp_path, use_asset):
     class BrokenStream(httpx.SyncByteStream):
         def __iter__(self):
             yield b"new"
@@ -385,12 +391,12 @@ def test_download_error_leaves_existing_file_untouched(tmp_path):
 
     destination = tmp_path / "report.pdf"
     destination.write_bytes(b"old")
-    with holder_for(respond) as holder:
-        asset = holder.projects.get("p-0").resources.get("res-1").assets[0]
-        from holder.exceptions import ConnectionError
-
-        with pytest.raises(ConnectionError):
+    with holder_for(respond) as holder, pytest.raises(ConnectionError):
+        if use_asset:
+            asset = holder.projects.get("p-0").resources.get("res-1").assets[0]
             asset.download_to(destination)
+        else:
+            holder.download_asset_to("res-1", "asset-1", destination)
     assert destination.read_bytes() == b"old"
     assert list(tmp_path.iterdir()) == [destination]
 

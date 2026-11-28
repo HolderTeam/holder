@@ -235,9 +235,11 @@ to remove an unused declaration. Holder rejects deletion while an asset has a
 stored copy at that location.
 
 Use `session.download_asset(resource_id, asset_id, output)` to copy verified
-attachment bytes to an open binary file. Pass `placement_id` to select a
-specific stored copy. This also works offline for attachments restored from a
-recovery bundle.
+attachment bytes to an open binary file. To save directly to a path, use
+`session.download_asset_to(resource_id, asset_id, path)`. It replaces the file
+only after a successful download and returns its `Path`. Both methods accept
+`placement_id` to select a specific stored copy and work offline with local
+attachments, including those restored from a recovery bundle.
 
 Use `cards.list_card_milestones(project_id, card_id)` to read a card's
 milestones. To add one, pass an ordered list of dates to

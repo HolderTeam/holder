@@ -622,16 +622,31 @@ class EmbeddedWorkspace:
         """
         with TemporaryDirectory(prefix="holder-asset-") as directory:
             path = Path(directory) / "verified-asset"
-            self._call(
-                "retrieve_asset_file",
-                resource_id,
-                asset_id,
-                placement_id or None,
-                str(path),
-            )
+            self._retrieve_asset_file(resource_id, asset_id, path, placement_id)
             with path.open("rb") as source:
                 chunks = iter(lambda: source.read(64 * 1024), b"")
                 return write_asset_chunks(chunks, destination)
+
+    def download_asset_to(
+        self,
+        resource_id: str,
+        asset_id: str,
+        path: str | PathLike[str],
+        *,
+        placement_id: str | None = None,
+    ) -> Path:
+        """Save a verified asset to a path, replacing it only on success."""
+        destination = Path(path)
+        with TemporaryDirectory(prefix=".holder-asset-", dir=destination.parent) as directory:
+            staged = Path(directory).absolute() / "verified-asset"
+            self._retrieve_asset_file(resource_id, asset_id, staged, placement_id)
+            staged.replace(destination)
+        return destination
+
+    def _retrieve_asset_file(
+        self, resource_id: str, asset_id: str, path: Path, placement_id: str | None
+    ) -> None:
+        self._call("retrieve_asset_file", resource_id, asset_id, placement_id or None, str(path))
 
     def create_plain_project(self, *, name: str) -> ProjectRecord:
         """Create a project whose files are stored without encryption."""

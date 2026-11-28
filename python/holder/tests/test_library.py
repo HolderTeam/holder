@@ -623,6 +623,22 @@ def test_local_discovery_and_read_credential_refresh(monkeypatch):
         ]
 
 
+def test_asset_download_refreshes_local_credentials(monkeypatch, tmp_path):
+    cli = mock_cli(monkeypatch)
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return failure(401) if len(requests) == 1 else httpx.Response(200, content=b"asset")
+
+    destination = tmp_path / "file.txt"
+    with Holder(transport=httpx.MockTransport(respond)) as session:
+        assert session.download_asset_to("resource", "asset", destination) == destination
+    assert destination.read_bytes() == b"asset"
+    assert len(requests) == 2
+    assert cli.call_count == 4
+
+
 def test_no_retry_of_write_or_explicit_credentials(monkeypatch):
     cli = mock_cli(monkeypatch)
     writes = []

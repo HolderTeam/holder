@@ -863,6 +863,15 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
             workspace.download_asset(link["target_id"], asset["asset_id"], output)
         assert error.value.code == "data_corrupted"
         assert output.getvalue() == b"keep this"
+        export = tmp_path / "offline-export"
+        export.mkdir()
+        destination = export / "attachment.txt"
+        destination.write_bytes(b"keep this")
+        with pytest.raises(APIError) as error:
+            workspace.download_asset_to(link["target_id"], asset["asset_id"], destination)
+        assert error.value.code == "data_corrupted"
+        assert destination.read_bytes() == b"keep this"
+        assert list(export.iterdir()) == [destination]
         stored_asset.write_bytes(payload)
 
         corrupt = tmp_path / "corrupt.zip"
@@ -1063,6 +1072,12 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         output = BytesIO()
         session.download_asset(imported["resource_id"], imported["asset_id"], output)
         assert output.getvalue() == b"Field notes"
+        destination = tmp_path / "saved-notes.txt"
+        destination.write_bytes(b"previous")
+        assert session.download_asset_to(
+            imported["resource_id"], imported["asset_id"], destination
+        ) == destination
+        assert destination.read_bytes() == b"Field notes"
 
         second_id = session.create_local_storage_location(project_id, name="Second folder")[
             "location_id"
