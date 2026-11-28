@@ -1534,6 +1534,32 @@ Context_list_storage_locations(ContextObject *self, PyObject *args, PyObject *kw
 }
 
 static PyObject *
+Context_get_storage_location(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *location_id;
+    static char *keywords[] = {"location_id", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s:get_storage_location", keywords,
+                                    &location_id) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_project_storage_location *location = NULL;
+    holder_error *error = NULL;
+    const int result = holder_get_storage_location(self->context, location_id, arena,
+                                                   &location, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = storage_location_record(location);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 Context_create_local_storage_location(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     holder_new_storage_location request = {0};
@@ -3041,6 +3067,8 @@ static PyMethodDef Context_methods[] = {
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Import a local file and attach it to a card.")},
     {"list_storage_locations", PyCFunction_CAST(Context_list_storage_locations),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List a project's storage locations.")},
+    {"get_storage_location", PyCFunction_CAST(Context_get_storage_location),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Read a storage location.")},
     {"create_local_storage_location", PyCFunction_CAST(Context_create_local_storage_location),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Create a local storage location.")},
     {"create_card", PyCFunction_CAST(Context_create_card),

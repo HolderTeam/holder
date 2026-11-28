@@ -554,6 +554,15 @@ class EmbeddedWorkspace:
             "list[StorageLocationRecord]", self._call("list_storage_locations", project_id)
         )
 
+    def get_storage_location(self, project_id: str, location_id: str) -> StorageLocationRecord:
+        """Read a storage declaration and its device binding status."""
+        location = cast(
+            "StorageLocationRecord", self._call("get_storage_location", location_id)
+        )
+        if location["project_id"] != project_id:
+            raise NotFoundError(404, "not_found", "Location not found in this project")
+        return location
+
     def create_local_storage_location(
         self, project_id: str, *, name: str
     ) -> StorageLocationRecord:

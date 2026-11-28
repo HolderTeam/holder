@@ -1005,14 +1005,21 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         assert not location["bound"]
         assert location["binding_preview"] is None
         assert session.list_storage_locations(project_id) == [location]
+        assert session.get_storage_location(project_id, location_id) == location
+        other_id = session.create_plain_project(name="Other locations")["project_id"]
+        with pytest.raises(NotFoundError):
+            session.get_storage_location(other_id, location_id)
 
         if isinstance(session, Holder):
-            session.projects.get(project_id).storage_locations.get(location_id).bind(
-                {"root_path": str(tmp_path / "asset-store")}, preview="Test folder"
+            root_path = tmp_path / "asset-store"
+            with pytest.raises(NotFoundError):
+                session.bind_local_storage_location(other_id, location_id, root_path)
+            assert session.get_storage_location(project_id, location_id) == location
+            bound = session.bind_local_storage_location(
+                project_id, location_id, root_path, preview="Test folder"
             )
-            assert session.list_storage_locations(project_id) == [
-                {**location, "bound": True, "binding_preview": "Test folder"}
-            ]
+            assert bound == {**location, "bound": True, "binding_preview": "Test folder"}
+            assert session.list_storage_locations(project_id) == [bound]
 
         imported = session.import_asset_file(project_id, card_id, source, location_id=location_id)
         (resource,) = session.list_card_resources(project_id, card_id)

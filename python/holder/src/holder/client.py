@@ -6,7 +6,7 @@ import json
 import subprocess
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
-from os import PathLike
+from os import PathLike, fspath
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, BinaryIO, Self, cast
@@ -50,6 +50,7 @@ from .generated.api.default import (
     get_imports_job_id,
     get_link_kinds,
     get_locations,
+    get_locations_location_id,
     get_projects,
     get_projects_project_id,
     get_projects_project_id_calendar,
@@ -68,11 +69,14 @@ from .generated.api.default import (
     post_locations,
     post_projects,
     post_projects_project_id_resources,
+    put_locations_location_id_binding,
     put_projects_project_id_cards_card_id_resources_resource_id,
 )
 from .generated.models import (
     AssetImportRequest,
     ErrorResponse,
+    LocationBindingRequest,
+    LocationBindingRequestValues,
     LocationProvider,
     NewProject,
     NewStorageLocation,
@@ -388,6 +392,13 @@ class Holder:
         locations = self._call(get_locations, project_id=project_id)
         return [cast("StorageLocationRecord", location.to_dict()) for location in locations]
 
+    def get_storage_location(self, project_id: str, location_id: str) -> StorageLocationRecord:
+        """Read a storage declaration and its device binding status."""
+        location = self._call(get_locations_location_id, location_id)
+        if location.project_id != project_id:
+            raise NotFoundError(404, "not_found", "Location not found in this project")
+        return cast("StorageLocationRecord", location.to_dict())
+
     def create_local_storage_location(
         self, project_id: str, *, name: str
     ) -> StorageLocationRecord:
@@ -400,6 +411,32 @@ class Holder:
             write=True,
         )
         return cast("StorageLocationRecord", location.to_dict())
+
+    def bind_local_storage_location(
+        self,
+        project_id: str,
+        location_id: str,
+        root_path: str | PathLike[str],
+        *,
+        preview: str | None = None,
+    ) -> StorageLocationRecord:
+        """Bind a local-directory declaration to a path on the daemon host."""
+        path = fspath(root_path)
+        if not isinstance(path, str) or not path:
+            raise ValueError("root_path must be a nonempty text path")
+        location = self.get_storage_location(project_id, location_id)
+        if location["provider"] != "local_directory":
+            raise ValueError("The storage location must use local_directory")
+        self._call(
+            put_locations_location_id_binding,
+            location_id,
+            body=LocationBindingRequest(
+                values=LocationBindingRequestValues.from_dict({"root_path": path}),
+                preview=UNSET if preview is None else preview,
+            ),
+            write=True,
+        )
+        return self.get_storage_location(project_id, location_id)
 
     def import_asset_file(
         self,
