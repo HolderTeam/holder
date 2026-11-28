@@ -1464,6 +1464,104 @@ Context_detach_card_resource(ContextObject *self, PyObject *args, PyObject *kwar
 }
 
 static PyObject *
+storage_location_record(const holder_project_storage_location *location)
+{
+    const char *provider;
+    switch (location->provider) {
+    case HOLDER_PROJECT_STORAGE_LOCATION_PROVIDER_LOCAL_DIRECTORY:
+        provider = "local_directory";
+        break;
+    case HOLDER_PROJECT_STORAGE_LOCATION_PROVIDER_S3_COMPATIBLE:
+        provider = "s3_compatible";
+        break;
+    case HOLDER_PROJECT_STORAGE_LOCATION_PROVIDER_GOOGLE_DRIVE:
+        provider = "google-drive";
+        break;
+    default:
+        PyErr_SetString(PyExc_ValueError, "Unknown Holder storage location provider");
+        return NULL;
+    }
+    PyObject *configuration = PyDict_New();
+    if (configuration == NULL) return NULL;
+    for (size_t i = 0; i < location->configuration.count; ++i) {
+        const holder_location_configuration_entry *entry = &location->configuration.items[i];
+        if (put_text(configuration, entry->key, entry->values) < 0) {
+            Py_DECREF(configuration);
+            return NULL;
+        }
+    }
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:s,s:s,s:O,s:O,s:s,s:L,s:L}",
+        "location_id", location->location_id, "project_id", location->project_id,
+        "name", location->name, "provider", provider, "configuration", configuration,
+        "bound", location->bound ? Py_True : Py_False, "binding_preview", location->binding_preview,
+        "created_at", (long long)location->created_at, "updated_at", (long long)location->updated_at);
+    Py_DECREF(configuration);
+    return record;
+}
+
+static PyObject *
+Context_list_storage_locations(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id;
+    static char *keywords[] = {"project_id", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s:list_storage_locations", keywords,
+                                    &project_id) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_storage_location_list *locations = NULL;
+    holder_error *error = NULL;
+    const int result = holder_list_storage_locations(self->context, project_id, arena,
+                                                     &locations, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *records = PyList_New(0);
+    if (records != NULL) {
+        for (size_t i = 0; i < locations->data.count; ++i) {
+            if (append_record(records, storage_location_record(&locations->data.items[i])) < 0) {
+                Py_CLEAR(records);
+                break;
+            }
+        }
+    }
+    holder_arena_free(arena);
+    return records;
+}
+
+static PyObject *
+Context_create_local_storage_location(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    holder_new_storage_location request = {0};
+    request.provider = HOLDER_NEW_STORAGE_LOCATION_PROVIDER_LOCAL_DIRECTORY;
+    static char *keywords[] = {"project_id", "name", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss:create_local_storage_location", keywords,
+                                    &request.project_id, &request.name) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_project_storage_location *location = NULL;
+    holder_error *error = NULL;
+    const int result = holder_create_storage_location(self->context, &request, arena,
+                                                      &location, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = storage_location_record(location);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 Context_import_asset_file(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     holder_asset_import_request request = {0};
@@ -2941,6 +3039,10 @@ static PyMethodDef Context_methods[] = {
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Verify and write an asset to a local file.")},
     {"import_asset_file", PyCFunction_CAST(Context_import_asset_file),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Import a local file and attach it to a card.")},
+    {"list_storage_locations", PyCFunction_CAST(Context_list_storage_locations),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("List a project's storage locations.")},
+    {"create_local_storage_location", PyCFunction_CAST(Context_create_local_storage_location),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Create a local storage location.")},
     {"create_card", PyCFunction_CAST(Context_create_card),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Create a card and return its metadata.")},
     {"list_cards", PyCFunction_CAST(Context_list_cards),

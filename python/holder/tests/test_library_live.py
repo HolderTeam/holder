@@ -987,6 +987,41 @@ def shared_card_session(request, tmp_path):
     return session
 
 
+def test_shared_local_storage_import(shared_card_session, tmp_path):
+    source = tmp_path / "field-notes.txt"
+    source.write_bytes(b"Field notes")
+    with shared_card_session as session:
+        project_id = session.create_plain_project(name="Import from scratch")["project_id"]
+        card_id = session.card_operations.create_card(project_id, {"title": "Notes"})[
+            "card_id"
+        ]
+        assert session.list_storage_locations(project_id) == []
+        location = session.create_local_storage_location(project_id, name="Local files")
+        location_id = location["location_id"]
+        assert location["project_id"] == project_id
+        assert location["name"] == "Local files"
+        assert location["provider"] == "local_directory"
+        assert location["configuration"] == {}
+        assert not location["bound"]
+        assert location["binding_preview"] is None
+        assert session.list_storage_locations(project_id) == [location]
+
+        if isinstance(session, Holder):
+            session.projects.get(project_id).storage_locations.get(location_id).bind(
+                {"root_path": str(tmp_path / "asset-store")}, preview="Test folder"
+            )
+            assert session.list_storage_locations(project_id) == [
+                {**location, "bound": True, "binding_preview": "Test folder"}
+            ]
+
+        imported = session.import_asset_file(project_id, card_id, source, location_id=location_id)
+        (resource,) = session.list_card_resources(project_id, card_id)
+        assert resource["resource_id"] == imported["resource_id"]
+        output = BytesIO()
+        session.download_asset(imported["resource_id"], imported["asset_id"], output)
+        assert output.getvalue() == b"Field notes"
+
+
 def test_shared_resource_lifecycle(shared_card_session):
     with shared_card_session as session:
         project_id = session.create_plain_project(name="Resource writes")["project_id"]

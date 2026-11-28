@@ -12,6 +12,7 @@ from ._workspace_contract import (
     TrashDeleteResult,
 )
 from ._workspace_contract import Project as ProjectRecord
+from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
 from .analysis import ProjectDataFrames, to_dataframes, to_networkx
@@ -153,6 +154,7 @@ __all__ = [
     "RunStream",
     "Runner",
     "StorageLocation",
+    "StorageLocationRecord",
     "SyncResult",
     "Tag",
     "TagCount",

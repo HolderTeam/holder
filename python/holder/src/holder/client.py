@@ -27,6 +27,7 @@ from ._workspace_contract import (
     TrashItemType,
 )
 from ._workspace_contract import Project as ProjectRecord
+from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
 from .cards import CardOperations, EmbeddedWorkspace, _DaemonCards, open_workspace
@@ -48,6 +49,7 @@ from .generated.api.default import (
     delete_projects_project_id_trash_type_id,
     get_imports_job_id,
     get_link_kinds,
+    get_locations,
     get_projects,
     get_projects_project_id,
     get_projects_project_id_calendar,
@@ -63,11 +65,19 @@ from .generated.api.default import (
     get_trash,
     patch_projects_project_id_resources_resource_id,
     post_imports,
+    post_locations,
     post_projects,
     post_projects_project_id_resources,
     put_projects_project_id_cards_card_id_resources_resource_id,
 )
-from .generated.models import AssetImportRequest, ErrorResponse, NewProject, PrivacyMode
+from .generated.models import (
+    AssetImportRequest,
+    ErrorResponse,
+    LocationProvider,
+    NewProject,
+    NewStorageLocation,
+    PrivacyMode,
+)
 from .generated.models import NewResource as HTTPNewResource
 from .generated.models import ResourceUpdate as HTTPResourceUpdate
 from .generated.models import TrashItemType as HTTPTrashItemType
@@ -372,6 +382,24 @@ class Holder:
                 ) from None
             except (ValueError, KeyError, TypeError):
                 raise ProtocolError("Invalid daemon download response") from None
+
+    def list_storage_locations(self, project_id: str) -> list[StorageLocationRecord]:
+        """List a project's storage declarations, most recently updated first."""
+        locations = self._call(get_locations, project_id=project_id)
+        return [cast("StorageLocationRecord", location.to_dict()) for location in locations]
+
+    def create_local_storage_location(
+        self, project_id: str, *, name: str
+    ) -> StorageLocationRecord:
+        """Declare a local-directory location. Bind it to a path on the daemon host before importing."""
+        location = self._call(
+            post_locations,
+            body=NewStorageLocation(
+                project_id=project_id, name=name, provider=LocationProvider.LOCAL_DIRECTORY
+            ),
+            write=True,
+        )
+        return cast("StorageLocationRecord", location.to_dict())
 
     def import_asset_file(
         self,

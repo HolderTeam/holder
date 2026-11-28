@@ -45,6 +45,7 @@ from ._workspace_contract import (
     TrashItemType,
 )
 from ._workspace_contract import Project as ProjectRecord
+from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
 from .exceptions import APIError, ClosedError, HolderError, NotFoundError
@@ -545,6 +546,20 @@ class EmbeddedWorkspace:
         return cast(
             "list[ResourceRecord]",
             self._call("detach_card_resource", project_id, card_id, resource_id),
+        )
+
+    def list_storage_locations(self, project_id: str) -> list[StorageLocationRecord]:
+        """List a project's storage declarations, most recently updated first."""
+        return cast(
+            "list[StorageLocationRecord]", self._call("list_storage_locations", project_id)
+        )
+
+    def create_local_storage_location(
+        self, project_id: str, *, name: str
+    ) -> StorageLocationRecord:
+        """Create a location backed by the workspace's local asset store."""
+        return cast(
+            "StorageLocationRecord", self._call("create_local_storage_location", project_id, name)
         )
 
     def import_asset_file(

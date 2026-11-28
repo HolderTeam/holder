@@ -219,6 +219,16 @@ whether it reused existing bytes or added a new attachment. For an offline
 project restored from a recovery bundle, you can use the location ID from a
 restored asset's placement.
 
+Use `session.list_storage_locations(project_id)` to find existing locations.
+In a fresh workspace, create one with
+`session.create_local_storage_location(project_id, name="Local files")` and
+pass its `location_id` to the import. Embedded sessions can use the declaration
+immediately and store files inside the workspace. The `bound` field reports a
+private device binding. For a daemon session, bind the declaration to a path on
+the daemon host with
+`session.projects.get(project_id).storage_locations.get(location_id).bind(...)`
+before importing.
+
 Use `session.download_asset(resource_id, asset_id, output)` to copy verified
 attachment bytes to an open binary file. Pass `placement_id` to select a
 specific stored copy. This also works offline for attachments restored from a

@@ -20,6 +20,9 @@ MilestoneText = str
 ResourceId = str
 ResourceType = str
 ResourceMetadata = dict[str, list[str]]
+LocationId = str
+LocationProvider = Literal["local_directory", "s3_compatible", "google-drive"]
+LocationConfiguration = dict[str, str]
 
 T = TypeVar("T")
 
@@ -344,6 +347,20 @@ class AssetImport(TypedDict):
     asset_id: str
     duplicate_reused: bool
     link_created: bool
+
+
+class ProjectStorageLocation(TypedDict):
+    """A portable declaration with this device's binding status."""
+
+    location_id: LocationId
+    project_id: ProjectId
+    name: str
+    provider: LocationProvider
+    configuration: LocationConfiguration
+    bound: bool
+    binding_preview: str | None
+    created_at: int
+    updated_at: int
 
 
 class CardOperations(Protocol):
