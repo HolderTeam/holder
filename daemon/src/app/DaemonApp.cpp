@@ -255,11 +255,20 @@ int run_daemon(int argc, char* argv[]) {
       spdlog::error("HOLDER_MCP_ALLOW_WRITES must be 0 or 1.");
       return 2;
     }
+    const auto* configured_agent = std::getenv("HOLDER_MCP_AGENT_NAME");
+    const std::string_view agent = configured_agent ? configured_agent : "local-agent";
+    if (agent.empty() || agent.size() > 64 ||
+        agent.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"
+        ) != std::string_view::npos) {
+      spdlog::error("HOLDER_MCP_AGENT_NAME must be a 1 to 64 character agent label.");
+      return 2;
+    }
     mcp_access = holder::api::mcp::Access{
         std::string(token),
         mcp_project,
         CARD_SERVER_VERSION,
-        writes == "1"
+        writes == "1",
+        std::string(agent)
     };
   }
 

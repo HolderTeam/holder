@@ -104,6 +104,23 @@ card keeps those children in their new places. Creating a card or resource,
 or adding a milestone, generates a new ID each time. If the connection
 drops after sending a write, check the project before repeating the call.
 
+Set `HOLDER_MCP_AGENT_NAME` to label the configured token for auditing. The
+default label is `local-agent`. Use up to 64 ASCII letters, digits, dots,
+hyphens or underscores. Clients sharing the token share its label.
+The daemon appends write attempts and outcomes to
+`server/logs/mcp-audit.jsonl` under the Holder data directory. Events share a
+daemon-generated audit ID and include successful object IDs and the eventual
+outcome of queued attachment imports. The log records the configured label
+and omits bearer tokens, card text and attachment bytes. If the daemon cannot
+record a write attempt, it rejects the write. Attribution is available locally
+in the daemon audit log.
+
+`import_attachment` accepts up to 32 KiB of standard base64 file content,
+a card ID, a configured storage location ID, and a portable ASCII filename.
+It requires write access and returns a job ID. Poll `get_attachment_import`
+for the outcome. `download_attachment` returns up to 128 KiB of verified file
+bytes as standard base64, with the filename, media type and byte count.
+
 For clients configured with a command, launch the installed `holder-mcp`
 executable with arguments `--port 11499` (use the running daemon's actual port)
 and set `HOLDER_MCP_TOKEN` in that command's environment. Supply

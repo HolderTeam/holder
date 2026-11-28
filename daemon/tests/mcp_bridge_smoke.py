@@ -1,5 +1,6 @@
 """Exercise the stdio bridge as a subprocess against a real daemon."""
 
+import base64
 import contextlib
 import json
 import os
@@ -68,7 +69,7 @@ def test_available_daemon(port, env, card):
         assert result(process, "discover")["supportedVersions"] == [VERSION]
         send(process, "tools/list", 2, _meta=metadata)
         assert {tool["name"] for tool in result(process, 2)["tools"]} == {
-            "compare_card_history", "get_calendar", "get_card", "get_card_breadcrumbs",
+            "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
             "get_card_history_snapshot", "get_resource", "list_card_backlinks", "list_card_history",
             "list_card_links", "list_card_milestones", "list_card_resources", "list_cards",
             "list_project_history", "list_project_tags", "list_resource_backlinks", "list_resources", "list_trash",
@@ -121,7 +122,7 @@ def test_available_daemon(port, env, card):
         send(process, "notifications/initialized")
         send(process, "tools/list", 2)
         discovered = result(process, 2)
-        assert len(discovered["tools"]) == 18 and "resultType" not in discovered
+        assert len(discovered["tools"]) == 20 and "resultType" not in discovered
         send(process, "tools/call", 3, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
         assert result(process, 3)["structuredContent"]["data"] == card
@@ -140,10 +141,11 @@ def test_available_daemon(port, env, card):
         shutdown(process)
 
 
-def test_write_tools(port, env, rest):
+def test_write_tools(port, env, rest, fetch):
     metadata = {
         "io.modelcontextprotocol/protocolVersion": VERSION,
         "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {"name": "spoofed-client", "version": "1"},
     }
     with bridge(port, env) as process:
         send(process, "tools/list", 1, _meta=metadata)
@@ -285,6 +287,98 @@ def test_write_tools(port, env, rest):
         denied = result(process, 25)
         assert denied["isError"] is True
         assert denied["content"][0]["text"] == "Holder assigns the resource ID for this MCP tool"
+        location = rest("/locations", {"project_id": PROJECT, "name": "MCP attachments", "provider": "local_directory"})
+        location_id = location["location_id"]
+        objects = Path(env["XDG_DATA_HOME"]).parent / "objects"
+        rest(f"/locations/{location_id}/binding", {"values": {"root_path": str(objects)}}, method="PUT")
+        upload = {"card_id": card["card_id"], "location_id": location_id, "filename": "example.txt",
+                  "content_base64": base64.b64encode(b"Hello\x00MCP\n").decode("ascii")}
+        send(process, "tools/call", "unsafe-filename", _meta=metadata, name="import_attachment",
+             arguments={**upload, "filename": "../outside.txt"})
+        assert result(process, "unsafe-filename")["isError"] is True
+        send(process, "tools/call", "invalid-base64", _meta=metadata, name="import_attachment",
+             arguments={**upload, "content_base64": "a==="})
+        assert result(process, "invalid-base64")["isError"] is True
+        send(process, "tools/call", "upload", _meta=metadata, name="import_attachment", arguments=upload)
+        queued = result(process, "upload")
+        assert queued["isError"] is False, queued
+        job_id = queued["structuredContent"]["data"]["job_id"]
+        for attempt in range(50):
+            send(process, "tools/call", f"poll-{attempt}", _meta=metadata, name="get_attachment_import",
+                 arguments={"job_id": job_id})
+            job = result(process, f"poll-{attempt}")["structuredContent"]["data"]
+            if job["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
+        assert job["status"] == "completed", job
+
+        download = {"resource_id": job["resource_id"], "asset_id": job["asset_id"]}
+        send(process, "tools/call", "download", _meta=metadata, name="download_attachment", arguments=download)
+        downloaded = result(process, "download")["structuredContent"]["data"]
+        assert downloaded["filename"] == "example.txt"
+        assert downloaded["byte_size"] == len(b"Hello\x00MCP\n")
+        assert downloaded["content_base64"] == upload["content_base64"]
+        content_route = f"/resources/{job['resource_id']}/assets/{job['asset_id']}/content"
+        assert fetch(content_route) == b"Hello\x00MCP\n"
+        assert [item["resource_id"] for item in rest(f"{path}/resources")] == [job["resource_id"]]
+        send(process, "tools/call", "wrong-project", _meta=metadata, name="download_attachment",
+             arguments={**download, "resource_id": foreign_resource["resource_id"]})
+        assert result(process, "wrong-project")["isError"] is True
+        send(process, "tools/call", "oversized-upload", _meta=metadata, name="import_attachment",
+             arguments={**upload, "content_base64": base64.b64encode(b"x" * (32 * 1024 + 1)).decode("ascii")})
+        assert result(process, "oversized-upload")["isError"] is True
+
+        local_file = objects.parent / "large.txt"
+        local_file.write_bytes(b"x" * (128 * 1024 + 1))
+        rest_job = rest("/imports", {"project_id": PROJECT, "card_id": card["card_id"],
+                                     "location_id": location_id, "source_path": str(local_file)})
+        send(process, "tools/call", "rest-job", _meta=metadata, name="get_attachment_import",
+             arguments={"job_id": rest_job["job_id"]})
+        assert result(process, "rest-job")["isError"] is True
+        for _ in range(50):
+            rest_job = rest(f"/imports/{rest_job['job_id']}")
+            if rest_job["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
+        assert rest_job["status"] == "completed", rest_job
+        send(process, "tools/call", "oversized-download", _meta=metadata, name="download_attachment",
+             arguments={"resource_id": rest_job["resource_id"], "asset_id": rest_job["asset_id"]})
+        denied = result(process, "oversized-download")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Attachment exceeds the MCP download size limit."
+        audit_path = Path(env["XDG_DATA_HOME"]) / "holder/server/logs/mcp-audit.jsonl"
+        for _ in range(50):
+            audit_text = audit_path.read_text(encoding="utf-8")
+            if '"phase":"import_completed"' in audit_text:
+                break
+            time.sleep(0.1)
+        entries = [json.loads(line) for line in audit_text.splitlines()]
+        assert entries and all(entry["agent"] == "mcp-smoke-agent" for entry in entries)
+        assert all(entry["project_id"] == PROJECT for entry in entries)
+        assert all(entry["timestamp"] > 0 for entry in entries)
+        assert "spoofed-client" not in audit_text and env["HOLDER_MCP_TOKEN"] not in audit_text
+        assert "Release notes" not in audit_text and upload["content_base64"] not in audit_text
+        create_events = [entry for entry in entries if entry["tool"] == "create_card"]
+        succeeded = next(entry for entry in create_events if entry["phase"] == "succeeded")
+        assert succeeded["ids"] == {"card_id": card["card_id"]}
+        assert any(entry["phase"] == "started" and entry["audit_id"] == succeeded["audit_id"]
+                   for entry in create_events)
+        assert any(entry["phase"] == "error" for entry in create_events)
+        imported = next(entry for entry in entries if entry["phase"] == "import_completed")
+        assert imported["ids"]["job_id"] == job_id
+        assert any(entry["phase"] == "queued" and entry["audit_id"] == imported["audit_id"]
+                   for entry in entries)
+
+        audit_path.rename(audit_path.with_suffix(".saved"))
+        audit_path.mkdir()
+        send(process, "tools/call", "audit-unavailable", _meta=metadata, name="create_card",
+             arguments={"card": {"title": "This write should be blocked"}})
+        blocked = result(process, "audit-unavailable")
+        assert blocked["isError"] is True
+        assert blocked["content"][0]["text"] == "MCP writes require an available audit log."
+        send(process, "tools/call", "after-block", _meta=metadata, name="list_cards", arguments={})
+        cards = result(process, "after-block")["structuredContent"]["data"]["items"]
+        assert "This write should be blocked" not in {item["title"] for item in cards}
         shutdown(process)
 
 
@@ -327,7 +421,8 @@ def test_daemon(root, *, allow_writes):
     env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
                XDG_CACHE_HOME=str(root / "cache"), HOLDER_PROJECTS_ROOT=str(root / "projects"),
                HOLDER_TEST_KEYSTORE_DIR=str(root / "keystore"),
-               HOLDER_MCP_PROJECT=PROJECT, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32))
+               HOLDER_MCP_PROJECT=PROJECT, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32),
+               HOLDER_MCP_AGENT_NAME="mcp-smoke-agent")
     env.pop("HOLDER_MCP_ALLOW_WRITES", None)
     if allow_writes:
         env["HOLDER_MCP_ALLOW_WRITES"] = "1"
@@ -355,19 +450,27 @@ def test_daemon(root, *, allow_writes):
             info = json.loads(info_path.read_text(encoding="utf-8"))
             port = info["port"]
 
-            def rest(path, body=None):
+            def rest(path, body=None, *, method=None):
                 payload = None if body is None else json.dumps(body).encode()
-                request = Request(f"http://127.0.0.1:{port}{path}", payload, headers={
+                request = Request(f"http://127.0.0.1:{port}{path}", payload, method=method, headers={
                     "Authorization": f"Bearer {info['auth_token']}", "Content-Type": "application/json",
                 })
                 with urlopen(request, timeout=5) as response:
                     return json.load(response)["data"]
 
+            def fetch(path):
+                request = Request(f"http://127.0.0.1:{port}{path}", headers={
+                    "Authorization": f"Bearer {info['auth_token']}",
+                })
+                with urlopen(request, timeout=5) as response:
+                    return response.read()
+
             rest("/projects", {"name": "MCP test", "project_id": PROJECT, "privacy_mode": "plain"})
             if allow_writes:
-                test_write_tools(port, env, rest)
+                test_write_tools(port, env, rest, fetch)
             else:
                 test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test"}))
+                assert not (root / "data/holder/server/logs/mcp-audit.jsonl").exists()
         finally:
             if daemon.poll() is None:
                 daemon.terminate()

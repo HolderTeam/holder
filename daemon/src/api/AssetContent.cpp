@@ -78,25 +78,35 @@ void stream_file_response(
 
 } // namespace
 
-std::pair<int, support::StreamServer> get_resources_resource_id_assets_asset_id_content(
+RecoveredAsset::~RecoveredAsset() {
+  std::error_code ignored;
+  if (!path.empty()) std::filesystem::remove(path, ignored);
+}
+
+std::shared_ptr<const RecoveredAsset> recover_asset_content(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
     holder::git::GitOps* git_ops,
     const std::function<std::string()>& uuid_v4,
     const std::string& resource_id,
-    std::string asset_id,
-    const std::optional<std::string>& placement_id
+    const std::string& asset_id,
+    const std::optional<std::string>& placement_id,
+    std::string_view project_id,
+    std::optional<long long> max_bytes
 ) {
   if (secret_store == nullptr || git_ops == nullptr) {
     throw std::runtime_error("asset retrieval services unavailable");
   }
   const auto bundle = holder::resource::ResourceRepo(db).get_bundle(resource_id);
-  if (!bundle.has_value()) throw AssetContentNotFound("resource not found");
+  if (!bundle || (!project_id.empty() && bundle->resource.project_id != project_id))
+    throw AssetContentNotFound("resource not found");
   const auto asset =
       std::find_if(bundle->assets.begin(), bundle->assets.end(), [&](const auto& item) {
         return item.asset_id == asset_id;
       });
   if (asset == bundle->assets.end()) throw AssetContentNotFound("asset not found in resource");
+  if (max_bytes && (asset->byte_size < 0 || asset->byte_size > *max_bytes))
+    throw std::invalid_argument("Attachment exceeds the MCP download size limit.");
   const auto requested_placement = placement_id.value_or("");
   const auto placement =
       std::find_if(asset->placements.begin(), asset->placements.end(), [&](const auto& item) {
@@ -118,35 +128,51 @@ std::pair<int, support::StreamServer> get_resources_resource_id_assets_asset_id_
   const auto cache = holder::core::Paths::resolve("holder").cache_dir / "asset-cache";
   std::filesystem::create_directories(cache);
   cleanup_asset_cache(cache);
-  const auto recovered = cache / (uuid_v4() + ".recovered");
+  auto recovered = std::make_shared<RecoveredAsset>();
+  recovered->path = cache / (uuid_v4() + ".recovered");
+  recovered->asset = *asset;
   try {
     holder::resource::AssetImportService(db, cache, uuid_v4, nullptr, git_ops)
-        .retrieve(resource_id, asset_id, placement->placement_id, *provider, recovered);
+        .retrieve(resource_id, asset_id, placement->placement_id, *provider, recovered->path);
   } catch (const holder::resource::StorageError& error) {
-    std::filesystem::remove(recovered);
     support::throw_storage_failure(error);
-  } catch (...) {
-    std::filesystem::remove(recovered);
-    throw;
   }
+  return recovered;
+}
+
+std::pair<int, support::StreamServer> get_resources_resource_id_assets_asset_id_content(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::function<std::string()>& uuid_v4,
+    const std::string& resource_id,
+    std::string asset_id,
+    const std::optional<std::string>& placement_id
+) {
+  auto recovered = recover_asset_content(
+      db,
+      secret_store,
+      git_ops,
+      uuid_v4,
+      resource_id,
+      asset_id,
+      placement_id
+  );
   // Once the headers are written there is no other response to send: a failure closes it.
   return {
       200, // LCOV_EXCL_LINE: GCC attributes only unexecuted exception cleanup here; successful
            // stream responses are tested.
-      support::StreamServer(
-          [recovered,
-           asset =
-               *asset](boost::asio::ip::tcp::socket& socket, http::response<http::string_body>&) {
-            try {
-              stream_file_response(socket, recovered, asset);
-            } catch (const std::exception&) {
-              boost::system::error_code ignored;
-              (void)socket.shutdown(boost::asio::ip::tcp::socket::shutdown_both, ignored);
-            }
-            std::filesystem::remove(recovered);
-            return true;
-          }
-      )
+      support::StreamServer([recovered = std::move(recovered
+                             )](boost::asio::ip::tcp::socket& socket,
+                                http::response<http::string_body>&) {
+        try {
+          stream_file_response(socket, recovered->path, recovered->asset);
+        } catch (const std::exception&) {
+          boost::system::error_code ignored;
+          (void)socket.shutdown(boost::asio::ip::tcp::socket::shutdown_both, ignored);
+        }
+        return true;
+      })
   };
 }
 
