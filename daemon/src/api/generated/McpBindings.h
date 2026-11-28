@@ -1,5 +1,5 @@
-// Generated from contract/interface (cards, links, milestones, resources, search, trash) by
-// compiler. Do not edit; change the contract, then run make -C contract update.
+// Generated from contract/interface (cards, history, links, milestones, resources, search, trash)
+// by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // Live MCP tool bindings.
 #pragma once
@@ -9,6 +9,25 @@
 #include <utility>
 #include <vector>
 namespace contract_json {
+template <> struct codec<holder::contract::CompareCardHistoryMode> {
+  static json encode(holder::contract::CompareCardHistoryMode value) {
+    switch (value) {
+    case holder::contract::CompareCardHistoryMode::Since:
+      return "since";
+    case holder::contract::CompareCardHistoryMode::Change:
+      return "change";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::CompareCardHistoryMode decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "since") return holder::contract::CompareCardHistoryMode::Since;
+    if (text == "change") return holder::contract::CompareCardHistoryMode::Change;
+    throw std::invalid_argument("must be one of since, change");
+  }
+};
+
 template <> struct codec<holder::contract::ListCardsOrder> {
   static json encode(holder::contract::ListCardsOrder value) {
     switch (value) {
@@ -28,6 +47,40 @@ template <> struct codec<holder::contract::ListCardsOrder> {
     if (text == "updated_desc") return holder::contract::ListCardsOrder::UpdatedDesc;
     if (text == "sort_key_asc") return holder::contract::ListCardsOrder::SortKeyAsc;
     throw std::invalid_argument("must be one of card_id_asc, updated_desc, sort_key_asc");
+  }
+};
+
+template <> struct codec<holder::contract::ListProjectHistoryKind> {
+  static json encode(holder::contract::ListProjectHistoryKind value) {
+    switch (value) {
+    case holder::contract::ListProjectHistoryKind::Card:
+      return "card";
+    case holder::contract::ListProjectHistoryKind::Resource:
+      return "resource";
+    case holder::contract::ListProjectHistoryKind::Location:
+      return "location";
+    case holder::contract::ListProjectHistoryKind::AiData:
+      return "ai_data";
+    case holder::contract::ListProjectHistoryKind::ProjectSettings:
+      return "project_settings";
+    case holder::contract::ListProjectHistoryKind::Unknown:
+      return "unknown";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ListProjectHistoryKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "card") return holder::contract::ListProjectHistoryKind::Card;
+    if (text == "resource") return holder::contract::ListProjectHistoryKind::Resource;
+    if (text == "location") return holder::contract::ListProjectHistoryKind::Location;
+    if (text == "ai_data") return holder::contract::ListProjectHistoryKind::AiData;
+    if (text == "project_settings")
+      return holder::contract::ListProjectHistoryKind::ProjectSettings;
+    if (text == "unknown") return holder::contract::ListProjectHistoryKind::Unknown;
+    throw std::invalid_argument(
+        "must be one of card, resource, location, ai_data, project_settings, unknown"
+    );
   }
 };
 
@@ -229,6 +282,52 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (name == "compare_card_history") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "card_id" && it.key() != "to_oid" &&
+          it.key() != "from_oid" && it.key() != "mode")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("card_id")) throw std::invalid_argument("card_id is required");
+    auto card_id = check_text(
+        decode_field<std::string>(arguments.at("card_id"), "card_id"),
+        "card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("to_oid")) throw std::invalid_argument("to_oid is required");
+    auto to_oid =
+        check_text(decode_field<std::string>(arguments.at("to_oid"), "to_oid"), "to_oid", 8, 40);
+    std::optional<std::string> from_oid;
+    if (const auto value = arguments.find("from_oid");
+        value != arguments.end() && !value->is_null())
+      from_oid = check_text(decode_field<std::string>(*value, "from_oid"), "from_oid", 8, 40);
+    auto mode = decode_field<holder::contract::CompareCardHistoryMode>(
+        arguments.value("mode", json("since")),
+        "mode"
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::compare_card_history(
+             context,
+             std::move(project_id),
+             std::move(card_id),
+             std::move(to_oid),
+             std::move(from_oid),
+             mode
+         ))}
+    };
+  }
   if (name == "create_card") {
     if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
@@ -424,6 +523,40 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (name == "get_card_history_snapshot") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "card_id" && it.key() != "oid")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("card_id")) throw std::invalid_argument("card_id is required");
+    auto card_id = check_text(
+        decode_field<std::string>(arguments.at("card_id"), "card_id"),
+        "card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("oid")) throw std::invalid_argument("oid is required");
+    auto oid = check_text(decode_field<std::string>(arguments.at("oid"), "oid"), "oid", 8, 40);
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::get_card_history_snapshot(
+             context,
+             std::move(project_id),
+             std::move(card_id),
+             std::move(oid)
+         ))}
+    };
+  }
   if (name == "get_resource") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "resource_id")
@@ -486,6 +619,54 @@ inline nlohmann::json invoke_tool(
       return link.source_project_id != project_id || link.target_project_id != project_id;
     });
     return json{{"data", encode(links)}};
+  }
+  if (name == "list_card_history") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "card_id" && it.key() != "limit" &&
+          it.key() != "cursor")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("card_id")) throw std::invalid_argument("card_id is required");
+    auto card_id = check_text(
+        decode_field<std::string>(arguments.at("card_id"), "card_id"),
+        "card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(20)), "limit"),
+        "limit",
+        1,
+        50
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(
+          decode_field<std::string>(*value, "cursor"),
+          "cursor",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_card_history(
+             context,
+             std::move(project_id),
+             std::move(card_id),
+             limit,
+             std::move(cursor)
+         ))}
+    };
   }
   if (name == "list_card_links") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
@@ -645,6 +826,50 @@ inline nlohmann::json invoke_tool(
              std::move(cursor),
              false,
              include_child_count
+         ))}
+    };
+  }
+  if (name == "list_project_history") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "limit" && it.key() != "cursor" &&
+          it.key() != "kind")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(20)), "limit"),
+        "limit",
+        1,
+        50
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(
+          decode_field<std::string>(*value, "cursor"),
+          "cursor",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    std::optional<holder::contract::ListProjectHistoryKind> kind;
+    if (const auto value = arguments.find("kind"); value != arguments.end() && !value->is_null())
+      kind = decode_field<holder::contract::ListProjectHistoryKind>(*value, "kind");
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_project_history(
+             context,
+             std::move(project_id),
+             limit,
+             std::move(cursor),
+             kind
          ))}
     };
   }

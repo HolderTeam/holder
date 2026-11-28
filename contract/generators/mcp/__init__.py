@@ -18,8 +18,9 @@ PATH = "daemon/src/api/generated/McpTools.json"
 BINDINGS_PATH = "daemon/src/api/generated/McpBindings.h"
 # Select reads whose arguments and results stay inside the authorized project.
 TOOLS = (
-    "get_calendar", "get_card", "get_card_breadcrumbs", "get_resource", "list_card_backlinks",
-    "list_card_links", "list_card_milestones", "list_card_resources", "list_cards", "list_project_tags",
+    "compare_card_history", "get_calendar", "get_card", "get_card_breadcrumbs", "get_card_history_snapshot",
+    "get_resource", "list_card_backlinks", "list_card_history",
+    "list_card_links", "list_card_milestones", "list_card_resources", "list_cards", "list_project_history", "list_project_tags",
     "list_resource_backlinks", "list_resources", "list_trash", "search_cards",
 )
 WRITE_TOOLS = {
@@ -48,8 +49,8 @@ IDEMPOTENT_WRITE_TOOLS = {
     "add_card_link", "add_card_tag", "attach_card_resource", "detach_card_resource", "remove_card_link",
     "remove_card_milestone", "remove_card_tag",
 }
-PAGE_LIMITS = {"list_cards": 100, "search_cards": 100}
-PAGE_DEFAULTS = {"list_cards": 50}
+PAGE_LIMITS = {"list_cards": 100, "search_cards": 100, "list_card_history": 50, "list_project_history": 50}
+PAGE_DEFAULTS = {"list_cards": 50, "list_card_history": 20, "list_project_history": 20}
 FIXED_ARGUMENTS = {
     "list_cards": {"include_content": False},
     "list_card_links": {"include_deleted": False},
