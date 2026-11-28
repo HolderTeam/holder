@@ -337,6 +337,15 @@ class ResourceUpdate(TypedDict):
     updated_at: NotRequired[int]
 
 
+class AssetImport(TypedDict):
+    """What importing a local file made or reused."""
+
+    resource_id: ResourceId
+    asset_id: str
+    duplicate_reused: bool
+    link_created: bool
+
+
 class CardOperations(Protocol):
     """The Card operations shared by daemon and embedded sessions."""
 

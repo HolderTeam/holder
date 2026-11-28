@@ -211,6 +211,14 @@ links, including attachments. Pass `include_deleted=True` to include sources
 in Trash. `session.delete_resource(project_id, resource_id)` removes the
 record and its links, returns the deleted record, and keeps stored file copies.
 
+Use `session.import_asset_file(project_id, card_id, source, location_id=location_id)`
+with a storage location already set up in that project. The file must be
+readable by the daemon host for an HTTP session, or by the Python process for
+an embedded session. The method returns the resource and asset IDs and says
+whether it reused existing bytes or added a new attachment. For an offline
+project restored from a recovery bundle, you can use the location ID from a
+restored asset's placement.
+
 Use `session.download_asset(resource_id, asset_id, output)` to copy verified
 attachment bytes to an open binary file. Pass `placement_id` to select a
 specific stored copy. This also works offline for attachments restored from a

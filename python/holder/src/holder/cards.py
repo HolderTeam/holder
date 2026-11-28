@@ -15,6 +15,7 @@ from weakref import WeakValueDictionary
 from ._streams import write_asset_chunks
 from ._workspace_contract import (
     NATIVE_ERRORS,
+    AssetImport,
     Calendar,
     Card,
     CardBreadcrumb,
@@ -88,6 +89,7 @@ from .generated.models import MilestoneUpdate as HTTPMilestoneUpdate
 from .generated.models import NewCard as HTTPNewCard
 from .generated.models import NewLink as HTTPNewLink
 from .generated.models import NewMilestone as HTTPNewMilestone
+from .models.import_job import _source_path
 from .recovery_bundle import _extract_recovery_bundle
 
 if TYPE_CHECKING:
@@ -543,6 +545,20 @@ class EmbeddedWorkspace:
         return cast(
             "list[ResourceRecord]",
             self._call("detach_card_resource", project_id, card_id, resource_id),
+        )
+
+    def import_asset_file(
+        self,
+        project_id: str,
+        card_id: str,
+        source: str | PathLike[str],
+        *,
+        location_id: str,
+    ) -> AssetImport:
+        """Import a local file into the storage location and attach it to the card."""
+        return cast(
+            "AssetImport",
+            self._call("import_asset_file", project_id, card_id, location_id, _source_path(source)),
         )
 
     def download_asset(

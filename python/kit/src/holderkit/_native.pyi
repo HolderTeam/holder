@@ -59,6 +59,9 @@ class Context:
     def retrieve_asset_file(
         self, resource_id: str, asset_id: str, placement_id: str | None, destination_path: str
     ) -> None: ...
+    def import_asset_file(
+        self, project_id: str, card_id: str, location_id: str, source_path: str
+    ) -> dict[str, Any]: ...
     def create_card(
         self,
         project_id: str,

@@ -15,6 +15,7 @@ import httpx
 
 from ._streams import stream_failure, write_asset_chunks
 from ._workspace_contract import (
+    AssetImport,
     Calendar,
     Link,
     LinkKindLabels,
@@ -45,6 +46,7 @@ from .generated.api.default import (
     delete_projects_project_id_cards_card_id_resources_resource_id,
     delete_projects_project_id_resources_resource_id,
     delete_projects_project_id_trash_type_id,
+    get_imports_job_id,
     get_link_kinds,
     get_projects,
     get_projects_project_id,
@@ -60,16 +62,18 @@ from .generated.api.default import (
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
     patch_projects_project_id_resources_resource_id,
+    post_imports,
     post_projects,
     post_projects_project_id_resources,
     put_projects_project_id_cards_card_id_resources_resource_id,
 )
-from .generated.models import ErrorResponse, NewProject, PrivacyMode
+from .generated.models import AssetImportRequest, ErrorResponse, NewProject, PrivacyMode
 from .generated.models import NewResource as HTTPNewResource
 from .generated.models import ResourceUpdate as HTTPResourceUpdate
 from .generated.models import TrashItemType as HTTPTrashItemType
 from .generated.streams import StreamError
 from .generated.types import UNSET
+from .models.import_job import _source_path, _wait_for_import
 from .models.intelligence_device import HolderIntelligence
 from .models.project import Project, ProjectCollection
 from .recovery_bundle import _download_recovery_bundle
@@ -368,6 +372,41 @@ class Holder:
                 ) from None
             except (ValueError, KeyError, TypeError):
                 raise ProtocolError("Invalid daemon download response") from None
+
+    def import_asset_file(
+        self,
+        project_id: str,
+        card_id: str,
+        source: str | PathLike[str],
+        *,
+        location_id: str,
+    ) -> AssetImport:
+        """Import and attach a file readable by the daemon host.
+
+        Waits up to five minutes. If waiting times out, the import job can continue.
+        """
+        job = self._call(
+            post_imports,
+            body=AssetImportRequest(
+                project_id=project_id,
+                card_id=card_id,
+                location_id=location_id,
+                source_path=_source_path(source),
+            ),
+            write=True,
+        )
+        job_id = job.job_id
+        result = _wait_for_import(job, lambda: self._call(get_imports_job_id, job_id), job_id)
+        if result.status == "failed":
+            raise APIError(500, "asset_import_failed", result.error or "Asset import failed")
+        if not result.resource_id or not result.asset_id:
+            raise ProtocolError("Completed asset import did not return resource and asset IDs")
+        return {
+            "resource_id": result.resource_id,
+            "asset_id": result.asset_id,
+            "duplicate_reused": result.duplicate_reused,
+            "link_created": result.link_created,
+        }
 
     def download_asset(
         self,

@@ -1464,6 +1464,35 @@ Context_detach_card_resource(ContextObject *self, PyObject *args, PyObject *kwar
 }
 
 static PyObject *
+Context_import_asset_file(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    holder_asset_import_request request = {0};
+    static char *keywords[] = {"project_id", "card_id", "location_id", "source_path", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ssss:import_asset_file", keywords,
+                                    &request.project_id, &request.card_id, &request.location_id,
+                                    &request.source_path) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_asset_import *asset = NULL;
+    holder_error *error = NULL;
+    const int result = holder_import_asset_file(self->context, &request, arena, &asset, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:O,s:O}",
+        "resource_id", asset->resource_id, "asset_id", asset->asset_id,
+        "duplicate_reused", asset->duplicate_reused ? Py_True : Py_False,
+        "link_created", asset->link_created ? Py_True : Py_False);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 Context_retrieve_asset_file(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *resource_id, *asset_id, *placement_id, *destination_path;
@@ -2910,6 +2939,8 @@ static PyMethodDef Context_methods[] = {
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Detach a resource and list remaining attachments.")},
     {"retrieve_asset_file", PyCFunction_CAST(Context_retrieve_asset_file),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Verify and write an asset to a local file.")},
+    {"import_asset_file", PyCFunction_CAST(Context_import_asset_file),
+     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Import a local file and attach it to a card.")},
     {"create_card", PyCFunction_CAST(Context_create_card),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Create a card and return its metadata.")},
     {"list_cards", PyCFunction_CAST(Context_list_cards),

@@ -2,6 +2,7 @@
 
 from ._publication import DiscardPreview, PushPreview, PushResult
 from ._workspace_contract import (
+    AssetImport,
     Calendar,
     CalendarMilestone,
     LinkKindLabels,
@@ -87,6 +88,7 @@ __all__ = [
     "ActivityItem",
     "AffectedObject",
     "Asset",
+    "AssetImport",
     "AssetPlacement",
     "Calendar",
     "CalendarMilestone",

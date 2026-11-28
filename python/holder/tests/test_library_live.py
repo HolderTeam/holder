@@ -775,41 +775,28 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
             )["card_id"]
             for index in range(3)
         ]
-        response = raw.post(
-            "/imports",
-            json={
-                "project_id": project_id,
-                "card_id": card_ids[-1],
-                "location_id": location_id,
-                "source_path": str(source),
-            },
+        imported = session.import_asset_file(
+            project_id, card_ids[-1], source, location_id=location_id
         )
-        assert response.status_code == 202, response.text
-        job_id = response.json()["data"]["job_id"]
-        deadline = time.monotonic() + 5
-        while True:
-            status = raw.get(f"/imports/{job_id}")
-            status.raise_for_status()
-            job = status.json()["data"]
-            if job["status"] == "completed":
-                break
-            assert job["status"] != "failed" and time.monotonic() < deadline, job
-            time.sleep(0.02)
+        assert imported["link_created"]
+        assert not imported["duplicate_reused"]
+        repeated = session.import_asset_file(
+            project_id, card_ids[-1], source, location_id=location_id
+        )
+        assert repeated == {**imported, "link_created": False, "duplicate_reused": True}
         metadata = {"author": ["Ada", "Grace"], "subject": ["Notebook"]}
-        updated = raw.patch(
-            f"/projects/{project_id}/resources/{job['resource_id']}",
-            json={"metadata": metadata},
+        updated = session.update_resource(
+            project_id, imported["resource_id"], {"metadata": metadata}
         )
-        updated.raise_for_status()
-        resource = session.get_resource(project_id, job["resource_id"])
-        assert resource == updated.json()["data"]
+        resource = session.get_resource(project_id, imported["resource_id"])
+        assert resource == updated
         assert resource["metadata"] == metadata
         assert session.list_resources(project_id) == [resource]
         assert session.list_card_resources(project_id, card_ids[-1]) == [resource]
         assert_card_attachment_changes(session, project_id, card_ids[0], resource)
         output = BytesIO()
         assert session.download_asset(
-            resource["resource_id"], job["asset_id"], output
+            resource["resource_id"], imported["asset_id"], output
         ) == len(payload)
         assert output.getvalue() == payload
         session.download_recovery_bundle(project_id, archive_path)
@@ -830,7 +817,7 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         assert all(item["content"] == body for item in records["cards"])
         (link,) = records["links"]
         assert link["target_type"] == "resource"
-        assert link["target_id"] != job["resource_id"]
+        assert link["target_id"] != imported["resource_id"]
         offline_resource = workspace.get_resource(copy_id, link["target_id"])
         assert workspace.list_resources(copy_id) == [offline_resource]
         assert workspace.list_card_resources(copy_id, link["source_id"]) == [
@@ -853,7 +840,7 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         assert placement["encoding"] == "plain"
         assert placement["stored_byte_size"] == len(payload)
         with pytest.raises(NotFoundError):
-            workspace.get_resource(copy_id, job["resource_id"])
+            workspace.get_resource(copy_id, imported["resource_id"])
 
         for placement_id in (None, placement["placement_id"]):
             output = BytesIO()
@@ -895,6 +882,22 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         assert workspace.delete_resource(copy_id, link["target_id"]) == offline_resource
         assert workspace.list_card_resources(copy_id, link["source_id"]) == []
         assert stored_asset.read_bytes() == payload
+
+        new_source = tmp_path / "more-notes.txt"
+        new_source.write_bytes(b"Created offline")
+        offline_import = workspace.import_asset_file(
+            copy_id, link["source_id"], new_source, location_id=placement["location_id"]
+        )
+        assert offline_import["link_created"]
+        assert not offline_import["duplicate_reused"]
+        assert workspace.import_asset_file(
+            copy_id, link["source_id"], new_source, location_id=placement["location_id"]
+        ) == {**offline_import, "link_created": False, "duplicate_reused": True}
+        output = BytesIO()
+        workspace.download_asset(
+            offline_import["resource_id"], offline_import["asset_id"], output
+        )
+        assert output.getvalue() == b"Created offline"
 
 
 @pytest.mark.parametrize("archive", [False, True], ids=["lines", "archive"])
