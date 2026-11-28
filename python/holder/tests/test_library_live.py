@@ -812,13 +812,16 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         )
         copy_id = copied["project_id"]
         assert copy_id != project_id
-        records = workspace.export_project_records(copy_id, include_content=True)
+        records = workspace.export_project_records(
+            copy_id, include_content=True, include_resources=True
+        )
         assert len(records["cards"]) == 3
         assert all(item["content"] == body for item in records["cards"])
         (link,) = records["links"]
         assert link["target_type"] == "resource"
         assert link["target_id"] != imported["resource_id"]
         offline_resource = workspace.get_resource(copy_id, link["target_id"])
+        assert records["resources"] == [offline_resource]
         assert workspace.list_resources(copy_id) == [offline_resource]
         assert workspace.list_card_resources(copy_id, link["source_id"]) == [
             offline_resource
@@ -1921,13 +1924,36 @@ def test_shared_card_operations_analysis_adapters(shared_card_session):
             first["card_id"],
             {"target_type": "card", "target_id": second["card_id"], "kind": "tests"},
         )
-        records = active.export_project_records(project_id, include_content=True)
+        resource = active.create_resource(
+            project_id,
+            {"type": "book", "label": "Field guide", "metadata": {"author": ["Grace"]}},
+        )
+        active.attach_card_resource(project_id, first["card_id"], resource["resource_id"])
+        unattached = active.create_resource(project_id, {"type": "book", "label": "Other guide"})
+        assert "resources" not in active.export_project_records(project_id)
+        (records,) = iter_project_records(
+            active, project_ids=[project_id], include_content=True, include_resources=True
+        )
+
+    assert {row["resource_id"] for row in records["resources"]} == {
+        resource["resource_id"], unattached["resource_id"],
+    }
+    assert any(row["target_id"] == resource["resource_id"] for row in records["links"])
 
     tables = to_dataframes(records)
     by_id = tables["cards"].set_index("card_id")
     assert by_id.loc[first["card_id"], "content"] == first["content"]
     assert str(by_id["updated_at"].dt.tz) == "UTC"
     assert tables["tag_memberships"]["tag"].tolist() == ["research"]
+    by_resource = tables["resources"].set_index("resource_id")
+    assert by_resource.at[resource["resource_id"], "label"] == "Field guide"
+    assert str(by_resource["updated_at"].dt.tz) == "UTC"
+    metadata = by_resource.at[resource["resource_id"], "metadata"]
+    assert metadata == {"author": ["Grace"]}
+    metadata["author"].append("Ada")
+    exported = next(row for row in records["resources"] if row["resource_id"] == resource["resource_id"])
+    assert exported["metadata"] == {"author": ["Grace"]}
+    assert by_resource.at[resource["resource_id"], "assets"] == []
     graph = to_networkx(records)
     source = (project_id, first["card_id"])
     target = (project_id, second["card_id"])

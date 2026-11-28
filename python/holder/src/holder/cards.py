@@ -833,15 +833,15 @@ class EmbeddedWorkspace:
         )
 
     def export_project_records(
-        self, project_id: str, *, include_content: bool = False
+        self, project_id: str, *, include_content: bool = False, include_resources: bool = False
     ) -> ProjectRecords:
         """Collect detached records for a project's live cards.
 
         Each read uses current data. Edits during export can affect the result.
-        Card bodies are optional.
+        Card bodies and resource records are optional.
         """
         return _export_project_records(
-            self, project_id, include_content=include_content
+            self, project_id, include_content=include_content, include_resources=include_resources
         )
 
     def _native_operation(self, method: str) -> Callable[..., object]:
