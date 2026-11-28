@@ -2,6 +2,7 @@
 
 #include "McpToolsJson.h"
 #include "api/McpAssets.h"
+#include "api/McpCreation.h"
 #include "api/generated/McpBindings.h"
 #include "api/support/AssetImportJobs.h"
 #include "api/support/HttpResponses.h"
@@ -105,6 +106,20 @@ json tool_error(std::string_view message) {
   return {{"isError", true}, {"content", text_content(message)}};
 }
 
+json tool_result(json data, bool write) {
+  const auto text = data.dump();
+  if (text.size() > max_result_bytes)
+    return tool_error(
+        write ? "Write succeeded, but the result exceeds the response size limit."
+              : "Tool result exceeds the response size limit."
+    );
+  return {
+      {"structuredContent", std::move(data)},
+      {"content", text_content(text)},
+      {"isError", false}
+  };
+}
+
 // Record the configured credential identity. MCP clientInfo is supplied by the caller.
 struct WriteAudit {
   std::filesystem::path path;
@@ -191,7 +206,35 @@ json call_tool(
     core.secret_store = secret_store;
     core.projects_root = holder::core::default_projects_root();
     core.registry_path = paths.project_registry_path();
-    const auto arguments = params.value("arguments", json::object());
+    auto arguments = params.value("arguments", json::object());
+    std::optional<Creation> creation;
+    if (accepts_creation_key(name) && arguments.is_object() &&
+        arguments.contains("idempotency_key")) {
+      const auto key = arguments.at("idempotency_key");
+      if (!key.is_string()) throw std::invalid_argument("Invalid idempotency key.");
+      const auto& value = key.get_ref<const std::string&>();
+      if (value.empty() || value.size() > 128 ||
+          value.find_first_not_of(
+              "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"
+          ) != std::string::npos)
+        throw std::invalid_argument("Invalid idempotency key.");
+      arguments.erase("idempotency_key");
+      if (arguments.value("project_id", json(access.project_id)) != access.project_id)
+        throw ProjectDenied{};
+      arguments["project_id"] = access.project_id;
+      creation.emplace(
+          paths.server_dir() / "mcp-creations.db",
+          access.agent_name,
+          access.project_id,
+          name,
+          value,
+          arguments
+      );
+      if (const auto& previous = creation->previous()) {
+        audit->append_outcome("replayed");
+        return tool_result(*previous, true);
+      }
+    }
     AssetImportFinished finished;
     if (audit && asset_tool_requires_write(name)) {
       finished = [entry = *audit](const support::ImportJob& job) {
@@ -230,17 +273,14 @@ json call_tool(
       audit->append_outcome(asset_tool_requires_write(name) ? "queued" : "succeeded", ids);
       audit.reset();
     }
-    const auto text = data.dump();
-    if (text.size() > max_result_bytes)
-      return tool_error(
-          write ? "Write succeeded, but the result exceeds the response size limit."
-                : "Tool result exceeds the response size limit."
-      );
-    return {
-        {"structuredContent", std::move(data)},
-        {"content", text_content(text)},
-        {"isError", false}
-    };
+    if (creation) {
+      try {
+        creation->complete(data, max_result_bytes);
+      } catch (const std::exception&) {
+        spdlog::warn("Could not save an MCP creation receipt. Its reservation remains in effect.");
+      }
+    }
+    return tool_result(std::move(data), write);
   } catch (const ProjectDenied&) {
     return failed("Access to this project was not granted.");
   } catch (const std::invalid_argument& ex) {

@@ -383,6 +383,7 @@ add_executable(holderd
   src/llm/RunnerRegistry.cpp
   src/api/HttpServer.cpp
   src/api/McpAssets.cpp
+  src/api/McpCreation.cpp
   src/api/McpEndpoint.cpp
   src/api/GeneratedRoutes.cpp
   src/api/Health.cpp

@@ -236,6 +236,13 @@
           },
           "milestone": {
             "$ref": "#/$defs/NewMilestone"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "description": "Reuse the same key and arguments to retry this creation without duplicating it."
           }
         },
         "required": [
@@ -341,12 +348,38 @@
         "properties": {
           "data": {
             "$ref": "#/$defs/Milestone"
+          },
+          "receipt": {
+            "type": "object",
+            "properties": {
+              "card_id": {
+                "type": "string"
+              },
+              "milestone_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "card_id",
+              "milestone_id"
+            ],
+            "additionalProperties": false,
+            "description": "The original object IDs when the full result is no longer cached."
           }
         },
-        "required": [
-          "data"
-        ],
         "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "data"
+            ]
+          },
+          {
+            "required": [
+              "receipt"
+            ]
+          }
+        ],
         "$defs": {
           "Milestone": {
             "properties": {
@@ -1197,6 +1230,13 @@
           },
           "card": {
             "$ref": "#/$defs/NewCard"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "description": "Reuse the same key and arguments to retry this creation without duplicating it."
           }
         },
         "required": [
@@ -1275,12 +1315,34 @@
         "properties": {
           "data": {
             "$ref": "#/$defs/Card"
+          },
+          "receipt": {
+            "type": "object",
+            "properties": {
+              "card_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "card_id"
+            ],
+            "additionalProperties": false,
+            "description": "The original object IDs when the full result is no longer cached."
           }
         },
-        "required": [
-          "data"
-        ],
         "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "data"
+            ]
+          },
+          {
+            "required": [
+              "receipt"
+            ]
+          }
+        ],
         "$defs": {
           "Card": {
             "properties": {
@@ -1502,6 +1564,13 @@
             ],
             "title": "NewResource",
             "description": "A resource to make."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "description": "Reuse the same key and arguments to retry this creation without duplicating it."
           }
         },
         "required": [
@@ -1533,12 +1602,34 @@
         "properties": {
           "data": {
             "$ref": "#/$defs/Resource"
+          },
+          "receipt": {
+            "type": "object",
+            "properties": {
+              "resource_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "resource_id"
+            ],
+            "additionalProperties": false,
+            "description": "The original object IDs when the full result is no longer cached."
           }
         },
-        "required": [
-          "data"
-        ],
         "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "data"
+            ]
+          },
+          {
+            "required": [
+              "receipt"
+            ]
+          }
+        ],
         "$defs": {
           "Resource": {
             "properties": {

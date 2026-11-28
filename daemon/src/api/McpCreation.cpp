@@ -1,0 +1,138 @@
+#include "api/McpCreation.h"
+
+#include <openssl/sha.h>
+
+#include <algorithm>
+#include <array>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <utility>
+
+namespace holder::api::mcp {
+namespace {
+
+using nlohmann::json;
+
+std::string digest(const json& value) {
+  const auto text = value.dump();
+  std::array<unsigned char, SHA256_DIGEST_LENGTH> bytes{};
+  if (SHA256(reinterpret_cast<const unsigned char*>(text.data()), text.size(), bytes.data()) ==
+      nullptr) {
+    throw std::runtime_error("Could not hash the MCP creation request.");
+  }
+  std::string hex;
+  hex.reserve(bytes.size() * 2);
+  constexpr auto digits = "0123456789abcdef";
+  for (const auto byte : bytes) {
+    hex += digits[byte >> 4];
+    hex += digits[byte & 15];
+  }
+  return hex;
+}
+
+class Statement {
+ public:
+  Statement(sqlite3* db, const char* sql) {
+    sqlite3_stmt* stmt = nullptr;
+    check(sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr), SQLITE_OK);
+    stmt_.reset(stmt);
+  }
+
+  void bind(int index, const std::string& value) {
+    check(sqlite3_bind_text(stmt_.get(), index, value.c_str(), -1, SQLITE_TRANSIENT), SQLITE_OK);
+  }
+
+  void step(int expected) { check(sqlite3_step(stmt_.get()), expected); }
+
+  std::optional<std::string> text(int index) const {
+    const auto* value = sqlite3_column_text(stmt_.get(), index);
+    if (!value) return std::nullopt;
+    return std::string(reinterpret_cast<const char*>(value));
+  }
+
+ private:
+  static void check(int code, int expected) {
+    if (code != expected) throw std::runtime_error("MCP creation ledger is unavailable.");
+  }
+
+  std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt_{nullptr, sqlite3_finalize};
+};
+
+struct CachedResult {
+  std::filesystem::path ledger;
+  std::string key;
+  json result;
+};
+
+std::mutex cache_mutex;
+std::deque<CachedResult> cache;
+constexpr std::size_t cache_limit = 32;
+
+} // namespace
+
+Creation::Creation(
+    const std::filesystem::path& ledger,
+    std::string_view agent,
+    std::string_view project,
+    std::string_view tool,
+    std::string_view key,
+    const json& arguments
+)
+    : key_(digest(json::array({agent, project, tool, key}))),
+      tool_(tool) {
+  const auto request = digest(arguments);
+  db_.open(ledger);
+  db_.exec("PRAGMA synchronous = FULL");
+  db_.exec(
+      "CREATE TABLE IF NOT EXISTS creations (key TEXT PRIMARY KEY, request TEXT NOT NULL, receipt TEXT)"
+  );
+  {
+    Statement insert(db_.handle(), "INSERT OR IGNORE INTO creations (key, request) VALUES (?, ?)");
+    insert.bind(1, key_);
+    insert.bind(2, request);
+    insert.step(SQLITE_DONE);
+    if (sqlite3_changes(db_.handle()) == 1) return;
+  }
+
+  Statement lookup(db_.handle(), "SELECT request, receipt FROM creations WHERE key = ?");
+  lookup.bind(1, key_);
+  lookup.step(SQLITE_ROW);
+  if (lookup.text(0) != request)
+    throw std::invalid_argument("The idempotency key was already used with different arguments.");
+  const auto receipt = lookup.text(1);
+  if (!receipt)
+    throw std::invalid_argument(
+        "Creation is in progress or its outcome is uncertain. Check the project before using a new key."
+    );
+
+  const std::lock_guard lock(cache_mutex);
+  const auto found = std::find_if(cache.begin(), cache.end(), [&](const auto& item) {
+    return item.ledger == ledger && item.key == key_;
+  });
+  previous_ = found == cache.end() ? json{{"receipt", json::parse(*receipt)}} : found->result;
+}
+
+void Creation::complete(const json& result, std::size_t result_size_limit) {
+  const auto& data = result.at("data");
+  json receipt = json::object();
+  if (tool_ == "create_resource") {
+    receipt["resource_id"] = data.at("resource_id");
+  } else {
+    receipt["card_id"] = data.at("card_id");
+    if (tool_ == "add_card_milestone") receipt["milestone_id"] = data.at("milestone_id");
+  }
+  Statement update(db_.handle(), "UPDATE creations SET receipt = ? WHERE key = ?");
+  update.bind(1, receipt.dump());
+  update.bind(2, key_);
+  update.step(SQLITE_DONE);
+
+  if (result.dump().size() <= result_size_limit) {
+    const std::lock_guard lock(cache_mutex);
+    if (cache.size() == cache_limit) cache.pop_front();
+    cache.push_back({db_.path(), key_, result});
+  }
+}
+
+} // namespace holder::api::mcp
