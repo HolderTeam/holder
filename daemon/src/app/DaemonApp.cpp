@@ -251,8 +251,8 @@ int run_daemon(int argc, char* argv[]) {
     }
     const auto* mcp_writes = std::getenv("HOLDER_MCP_ALLOW_WRITES");
     const std::string_view writes = mcp_writes ? mcp_writes : "";
-    if (mcp_writes && writes != "0" && writes != "1") {
-      spdlog::error("HOLDER_MCP_ALLOW_WRITES must be 0 or 1.");
+    if (mcp_writes && writes != "0" && writes != "1" && writes != "full") {
+      spdlog::error("HOLDER_MCP_ALLOW_WRITES must be 0, 1, or full.");
       return 2;
     }
     const auto* configured_agent = std::getenv("HOLDER_MCP_AGENT_NAME");
@@ -267,8 +267,9 @@ int run_daemon(int argc, char* argv[]) {
         std::string(token),
         mcp_project,
         CARD_SERVER_VERSION,
-        writes == "1",
-        std::string(agent)
+        writes == "1" || writes == "full",
+        std::string(agent),
+        writes == "full"
     };
   }
 

@@ -167,6 +167,12 @@ class InterfaceView(View):
     error_codes: list[str] = Field(default_factory=list)
 
 
+class ProjectAuthorityView(View):
+    access: Literal["read", "write", "full"]
+    project_argument: str = Field(default="project_id", min_length=1)
+    full_arguments: tuple[str, ...] = ()
+
+
 class McpToolView(View):
     destructive: bool = False
     idempotent: bool = False
@@ -189,6 +195,7 @@ class OperationView(View):
     context: Literal["required", "none", "opens", "closes"] = "required"
     host: str | None = None
     mcp: McpToolView | None = None
+    authority: ProjectAuthorityView | None = None
     error: Literal["reads", "closes"] | None = None
 
     def parameter(self, name: str) -> ParameterView:

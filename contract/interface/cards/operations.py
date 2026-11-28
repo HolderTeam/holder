@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import Body, Path, Query
 
-from authoring import Contract, Field, Int32, McpTool, Parameter
+from authoring import Contract, Field, Int32, McpTool, Parameter, ProjectAuthority
 
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..pagination.models import Page
@@ -160,6 +160,8 @@ def register(contract: Contract) -> None:
         Card,
         "delete",
         name="trash_card",
+        authority=ProjectAuthority("write", full_arguments=("children",)),
+        mcp=McpTool(destructive=True),
         doc="""Move a card to the trash.
 
         The card and every card that changes with it are written as one change in the project's history. A card already
@@ -182,6 +184,7 @@ def register(contract: Contract) -> None:
     )
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/restore",
+                    authority=ProjectAuthority("write"),
                     errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
     def restore_card(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> Card:
         """Restore a card from the trash.

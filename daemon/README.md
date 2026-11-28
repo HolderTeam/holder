@@ -102,6 +102,11 @@ resource metadata, attach or detach resources, and move a card to Trash or
 restore it. Trashing one card promotes its live children, and restoring the
 card keeps those children in their new places.
 
+Set `HOLDER_MCP_ALLOW_WRITES=full` to additionally allow subtree trashing and
+permanent removal of individual trashed cards in the granted project.
+Restoring a parent trashed with its subtree restores that card alone. Full
+access in this release adds these card Trash operations.
+
 For card, resource and milestone creation, pass an optional
 `idempotency_key` of up to 128 ASCII letters, digits, dots, hyphens or
 underscores. Retry with the same key and arguments after a lost response.
