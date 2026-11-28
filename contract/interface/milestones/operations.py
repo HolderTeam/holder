@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import Body, Path, Query
 
-from authoring import Contract, Field, Timestamp
+from authoring import Contract, Field, McpTool, Timestamp
 
 from ..cards.models import CardId
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
@@ -22,6 +22,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/milestones", status=201,
+                    mcp=McpTool(receipt_fields=("card_id", "milestone_id")),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def add_card_milestone(
         project_id: Annotated[ProjectId, Path()],

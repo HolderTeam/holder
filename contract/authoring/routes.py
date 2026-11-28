@@ -78,6 +78,19 @@ class OctetStream(StreamingResponse):
     media_type = "application/octet-stream"
 
 
+@dataclass(frozen=True)
+class McpTool:
+    """Opt a daemon operation into MCP discovery and describe its exposure."""
+
+    destructive: bool = False
+    idempotent: bool = False
+    receipt_fields: tuple[str, ...] = ()
+    page_limit: int | None = None
+    page_default: int | None = None
+    fixed: dict[str, str | bool] = field(default_factory=dict)
+    local_links_only: bool = False
+
+
 @dataclass
 class Operation:
     """What the contract says about an operation beyond its signature."""
@@ -92,6 +105,7 @@ class Operation:
     sse_events: dict[str, type] | None = None
     raw_schema: dict[str, Any] | None = None
     raw_media_type: str | None = None
+    mcp: McpTool | None = None
     # How the operation uses a context: "required" for the ordinary case, "none" for one that runs
     # without one (such as an offline rebuild), "opens" for one that makes a context and "closes" for
     # the one that releases it.
@@ -135,7 +149,8 @@ class Contract:
               raw_media_type: str | None = None,
               raw_schema: dict[str, Any] | None = None,
               operation_id: str | None = None,
-              sse_events: dict[str, type] | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+              sse_events: dict[str, type] | None = None,
+              mcp: McpTool | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         """Declare an operation the daemon serves at method and path, answering status on success."""
 
         def register(function: Callable[..., Any]) -> Callable[..., Any]:
@@ -174,7 +189,7 @@ class Contract:
                                       operation_id=operation_id or function.__name__, **options)
             self.operations.append(Operation(function, list(errors), core=core, created_when=created_when,
                                              public=public, operation_id=operation_id, sse_events=sse_events,
-                                             raw_schema=raw_schema, raw_media_type=raw_media_type))
+                                             raw_schema=raw_schema, raw_media_type=raw_media_type, mcp=mcp))
             return function
 
         return register
