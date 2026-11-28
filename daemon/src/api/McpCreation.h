@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -25,12 +26,15 @@ class Creation {
   );
 
   const std::optional<nlohmann::json>& previous() const { return previous_; }
-  void complete(const nlohmann::json& result, std::size_t result_size_limit);
+  void complete(
+      const nlohmann::json& result,
+      std::span<const std::string_view> receipt_fields,
+      std::size_t result_size_limit
+  );
 
  private:
   holder::platform::Db db_;
   std::string key_;
-  std::string tool_;
   std::optional<nlohmann::json> previous_;
 };
 

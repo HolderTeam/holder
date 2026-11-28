@@ -208,8 +208,8 @@ json call_tool(
     core.registry_path = paths.project_registry_path();
     auto arguments = params.value("arguments", json::object());
     std::optional<Creation> creation;
-    if (accepts_creation_key(name) && arguments.is_object() &&
-        arguments.contains("idempotency_key")) {
+    const auto receipt_fields = creation_receipt_fields(name);
+    if (!receipt_fields.empty() && arguments.is_object() && arguments.contains("idempotency_key")) {
       const auto key = arguments.at("idempotency_key");
       if (!key.is_string()) throw std::invalid_argument("Invalid idempotency key.");
       const auto& value = key.get_ref<const std::string&>();
@@ -275,7 +275,7 @@ json call_tool(
     }
     if (creation) {
       try {
-        creation->complete(data, max_result_bytes);
+        creation->complete(data, receipt_fields, max_result_bytes);
       } catch (const std::exception&) {
         spdlog::warn("Could not save an MCP creation receipt. Its reservation remains in effect.");
       }
