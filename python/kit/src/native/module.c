@@ -1687,6 +1687,120 @@ Context_retrieve_asset_file(ContextObject *self, PyObject *args, PyObject *kwarg
 }
 
 static PyObject *
+history_save_record(const holder_card_history_save *save)
+{
+    PyObject *record = Py_BuildValue("{s:s,s:L,s:L,s:s}",
+        "oid", save->oid, "authored_at", (long long)save->authored_at,
+        "committed_at", (long long)save->committed_at, "message", save->message);
+    if (record != NULL && put_string_list(record, "parent_oids", save->parent_oids) < 0) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+history_entry_record(const holder_card_history_entry *entry)
+{
+    PyObject *saves = PyList_New(0);
+    if (saves == NULL) return NULL;
+    for (size_t i = 0; i < entry->saves.count; ++i) {
+        if (append_record(saves, history_save_record(&entry->saves.items[i])) < 0) {
+            Py_DECREF(saves);
+            return NULL;
+        }
+    }
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:{s:s,s:s},s:L,s:L,s:s,s:s,s:i,s:O,s:O}",
+        "first_oid", entry->first_oid, "last_oid", entry->last_oid,
+        "author", "name", entry->author.name, "email", entry->author.email,
+        "started_at", (long long)entry->started_at, "ended_at", (long long)entry->ended_at,
+        "kind", entry->kind, "summary", entry->summary, "commit_count", (int)entry->commit_count,
+        "is_merge", entry->is_merge ? Py_True : Py_False, "saves", saves);
+    Py_DECREF(saves);
+    if (record != NULL && (put_string_list(record, "parent_oids", entry->parent_oids) < 0 ||
+                           put_string_list(record, "visible_parent_oids", entry->visible_parent_oids) < 0)) {
+        Py_CLEAR(record);
+    }
+    return record;
+}
+
+static PyObject *
+card_history_page_record(const holder_card_history_page *page)
+{
+    PyObject *entries = PyList_New(0);
+    if (entries == NULL) return NULL;
+    for (size_t i = 0; i < page->entries.count; ++i) {
+        if (append_record(entries, history_entry_record(&page->entries.items[i])) < 0) {
+            Py_DECREF(entries);
+            return NULL;
+        }
+    }
+    PyObject *record = Py_BuildValue("{s:s,s:O,s:s,s:O}",
+        "head_oid", page->head_oid, "entries", entries, "next_cursor", page->next_cursor,
+        "scan_limited", page->scan_limited ? Py_True : Py_False);
+    Py_DECREF(entries);
+    return record;
+}
+
+static PyObject *
+Context_list_card_history(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *card_id, *cursor = NULL;
+    int requested_limit = 50;
+    static char *keywords[] = {"project_id", "card_id", "limit", "cursor", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss|$iz:list_card_history", keywords,
+                                    &project_id, &card_id, &requested_limit, &cursor) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const int32_t limit = requested_limit;
+    const holder_card_history_page *page = NULL;
+    holder_error *error = NULL;
+    const int result = holder_list_card_history(self->context, project_id, card_id, &limit, cursor,
+                                                arena, &page, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    PyObject *record = card_history_page_record(page);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
+Context_get_card_history_snapshot(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *card_id, *oid;
+    static char *keywords[] = {"project_id", "card_id", "oid", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss:get_card_history_snapshot", keywords,
+                                    &project_id, &card_id, &oid) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_card_history_snapshot *snapshot = NULL;
+    holder_error *error = NULL;
+    const int result = holder_get_card_history_snapshot(self->context, project_id, card_id, oid,
+                                                        arena, &snapshot, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+    const holder_card_history_version *version = &snapshot->snapshot;
+    PyObject *record = Py_BuildValue("{s:s,s:{s:O,s:s,s:s,s:s}}",
+        "card_id", snapshot->card_id, "snapshot",
+        "exists", version->exists ? Py_True : Py_False, "oid", version->oid,
+        "title", version->title, "body", version->body);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 move_card(ContextObject *self, const char *project_id, const char *card_id,
           const holder_card_move *move, bool complete_record)
 {
@@ -3158,6 +3272,10 @@ static PyMethodDef Context_methods[] = {
      "Read live card metadata without loading the card body."},
     {"get_card_breadcrumbs", PyCFunction_CAST(Context_get_card_breadcrumbs), METH_VARARGS | METH_KEYWORDS,
      "Read the project-to-card path of a live card."},
+    {"list_card_history", PyCFunction_CAST(Context_list_card_history), METH_VARARGS | METH_KEYWORDS,
+     "List saved card history in pages."},
+    {"get_card_history_snapshot", PyCFunction_CAST(Context_get_card_history_snapshot),
+     METH_VARARGS | METH_KEYWORDS, "Read a saved card snapshot."},
     {"get_live_card", PyCFunction_CAST(Context_get_live_card), METH_VARARGS,
      "Read a live card with content and tags."},
     {"add_card_tag", PyCFunction_CAST(Context_add_card_tag), METH_VARARGS | METH_KEYWORDS,

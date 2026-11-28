@@ -1101,6 +1101,53 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         assert second_resource["assets"][0]["placements"][0]["location_id"] == second_id
 
 
+def test_shared_card_history_reads(shared_card_session):
+    with shared_card_session as session:
+        project_id = session.create_plain_project(name="Saved history")["project_id"]
+        cards = session.card_operations
+        preceding = cards.create_card(project_id, {"title": "Preceding card"})
+        before_creation = cards.list_card_history(project_id, preceding["card_id"])["head_oid"]
+        assert before_creation is not None
+        card = cards.create_card(project_id, {"title": "First title", "content": "Original body"})
+        card_id = card["card_id"]
+        cards.update_card(project_id, card_id, {"title": "Second title", "content": "Edited body"})
+
+        first = cards.list_card_history(project_id, card_id, limit=1)
+        (edited,) = first["entries"]
+        assert edited["last_oid"] == first["head_oid"]
+        assert edited["saves"][-1]["oid"] == edited["last_oid"]
+        assert edited["saves"][-1]["parent_oids"] == edited["parent_oids"]
+        assert edited["author"]["name"]
+        assert edited["commit_count"] == 1
+        assert not edited["is_merge"]
+        assert not first["scan_limited"]
+        cursor = first["next_cursor"]
+        assert cursor is not None
+
+        second = cards.list_card_history(project_id, card_id, limit=1, cursor=cursor)
+        (created,) = second["entries"]
+        assert created["last_oid"] != edited["last_oid"]
+        assert created["parent_oids"] == [before_creation]
+        assert second["head_oid"] == first["head_oid"]
+        assert second["next_cursor"] is None
+
+        original = cards.get_card_history_snapshot(project_id, card_id, created["last_oid"][:8])
+        assert original == {
+            "card_id": card_id,
+            "snapshot": {
+                "exists": True,
+                "oid": created["last_oid"],
+                "title": "First title",
+                "body": "Original body",
+            },
+        }
+        absent = cards.get_card_history_snapshot(project_id, card_id, before_creation)["snapshot"]
+        assert absent == {"exists": False, "oid": before_creation, "title": "", "body": ""}
+        assert cards.get_card(project_id, card_id)["content"] == "Edited body"
+        with pytest.raises(NotFoundError):
+            cards.list_card_history("missing-project", card_id)
+
+
 def test_shared_resource_lifecycle(shared_card_session):
     with shared_card_session as session:
         project_id = session.create_plain_project(name="Resource writes")["project_id"]

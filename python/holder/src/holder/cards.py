@@ -19,6 +19,8 @@ from ._workspace_contract import (
     Calendar,
     Card,
     CardBreadcrumb,
+    CardHistoryPage,
+    CardHistorySnapshot,
     CardListItem,
     CardMetadata,
     CardMove,
@@ -62,6 +64,8 @@ from .generated.api.default import (
     get_projects_project_id_cards_card_id_links,
     get_projects_project_id_cards_card_id_metadata,
     get_projects_project_id_cards_card_id_milestones,
+    get_projects_project_id_history_cards_card_id,
+    get_projects_project_id_history_cards_card_id_snapshot,
     get_search_cards,
     patch_projects_project_id_cards_card_id,
     patch_projects_project_id_cards_card_id_milestones_milestone_id,
@@ -186,6 +190,29 @@ class _DaemonCards:
             get_projects_project_id_cards_card_id_breadcrumbs, project_id, card_id
         )
         return [cast("CardBreadcrumb", result.to_dict()) for result in results]
+
+    def list_card_history(
+        self, project_id: str, card_id: str, *, limit: int = 50, cursor: str | None = None
+    ) -> CardHistoryPage:
+        result = self._holder._call(
+            get_projects_project_id_history_cards_card_id,
+            project_id,
+            card_id,
+            limit=limit,
+            cursor=cursor,
+        )
+        return cast("CardHistoryPage", result.to_dict())
+
+    def get_card_history_snapshot(
+        self, project_id: str, card_id: str, oid: str
+    ) -> CardHistorySnapshot:
+        result = self._holder._call(
+            get_projects_project_id_history_cards_card_id_snapshot,
+            project_id,
+            card_id,
+            oid=oid,
+        )
+        return cast("CardHistorySnapshot", result.to_dict())
 
     def resolve_card_reference(
         self, request: CardReferenceResolveRequest
@@ -859,6 +886,22 @@ class _EmbeddedCards:
         return cast(
             "list[CardBreadcrumb]",
             self._workspace._call("get_card_breadcrumbs", project_id, card_id),
+        )
+
+    def list_card_history(
+        self, project_id: str, card_id: str, *, limit: int = 50, cursor: str | None = None
+    ) -> CardHistoryPage:
+        return cast(
+            "CardHistoryPage",
+            self._workspace._call("list_card_history", project_id, card_id, limit=limit, cursor=cursor),
+        )
+
+    def get_card_history_snapshot(
+        self, project_id: str, card_id: str, oid: str
+    ) -> CardHistorySnapshot:
+        return cast(
+            "CardHistorySnapshot",
+            self._workspace._call("get_card_history_snapshot", project_id, card_id, oid),
         )
 
     def resolve_card_reference(

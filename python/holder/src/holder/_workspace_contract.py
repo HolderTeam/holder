@@ -23,6 +23,7 @@ ResourceMetadata = dict[str, list[str]]
 LocationId = str
 LocationProvider = Literal["local_directory", "s3_compatible", "google-drive"]
 LocationConfiguration = dict[str, str]
+RevisionRef = str
 
 T = TypeVar("T")
 
@@ -363,6 +364,65 @@ class ProjectStorageLocation(TypedDict):
     updated_at: int
 
 
+class HistoryAuthor(TypedDict):
+    """The author recorded on a Git commit."""
+
+    name: str
+    email: str
+
+
+class CardHistorySave(TypedDict):
+    """One exact commit saved for a card."""
+
+    oid: str
+    parent_oids: list[str]
+    authored_at: int
+    committed_at: int
+    message: str
+
+
+class CardHistoryEntry(TypedDict):
+    """One displayed card change, possibly grouping adjacent autosaves."""
+
+    first_oid: str
+    last_oid: str
+    parent_oids: list[str]
+    visible_parent_oids: list[str]
+    author: HistoryAuthor
+    started_at: int
+    ended_at: int
+    kind: str
+    summary: str
+    commit_count: int
+    is_merge: bool
+    saves: list[CardHistorySave]
+
+
+class CardHistoryPage(TypedDict):
+    """One bounded page of saved card changes, newest first."""
+
+    head_oid: str | None
+    entries: list[CardHistoryEntry]
+    next_cursor: str | None
+    scan_limited: bool
+
+
+class CardHistoryVersion(TypedDict):
+    """A card's saved state at one commit, including an explicit absent state."""
+
+    exists: bool
+    oid: str
+    title: str
+    body: str
+
+
+class CardHistorySnapshot(TypedDict):
+    """A card's state at a selected revision."""
+
+    card_id: CardId
+    snapshot: CardHistoryVersion
+
+
 class CardOperations(Protocol):
     """The Card operations shared by daemon and embedded sessions."""
 
@@ -683,6 +743,33 @@ class CardOperations(Protocol):
         """
         ...
 
+    def list_card_history(
+        self,
+        project_id: ProjectId,
+        card_id: CardId,
+        *,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> CardHistoryPage:
+        """
+        List saved history for a card.
+
+        Returns commits reachable from the captured project HEAD that changed the card.
+        Adjacent autosaves may be grouped into one displayed entry.
+        """
+        ...
+
+    def get_card_history_snapshot(
+        self,
+        project_id: ProjectId,
+        card_id: CardId,
+        oid: RevisionRef,
+    ) -> CardHistorySnapshot:
+        """
+        Read a card snapshot at a selected revision, including an explicit absent state.
+        """
+        ...
+
 
 NATIVE_ERRORS = {
     4040: (404, "not_found"),
@@ -692,5 +779,9 @@ NATIVE_ERRORS = {
     5002: (500, "data_corrupted"),
     4220: (422, "invalid_move"),
     4092: (409, "hierarchy_invalid"),
+    5031: (503, "history_unavailable"),
+    4093: (409, "history_key_unavailable"),
+    4094: (409, "revision_ambiguous"),
+    4130: (413, "history_response_too_large"),
     4095: (409, "not_trashed"),
 }

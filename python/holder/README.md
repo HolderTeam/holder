@@ -139,6 +139,14 @@ parent, and other metadata without reading its body.
 `cards.get_card_breadcrumbs(project_id, card_id)` returns the path from the
 project through the card's live ancestors to the card itself.
 
+Use `cards.list_card_history(project_id, card_id)` to browse saved changes.
+Pass `next_cursor` as `cursor` to fetch the next page. Each entry includes its
+exact saves and their commit IDs. Use
+`cards.get_card_history_snapshot(project_id, card_id, oid)` to read the saved
+title and body at a full commit ID or a unique prefix of at least eight hex
+characters. The snapshot's `exists` field tells you whether the card was
+present at that revision.
+
 Use `cards.search_cards(project_id, '"café notes"')` to search live card
 titles and bodies with an SQLite FTS5 query. Results are ordered by relevance
 and include excerpts from the card body. Use `limit` and `offset` to read
