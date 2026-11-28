@@ -539,7 +539,7 @@ def running_daemon(root, env):
             daemon.wait(timeout=10)
 
 
-def test_daemon(root, *, allow_writes, full=False):
+def test_daemon(root, *, allow_writes, full=False, owner=False):
     root.mkdir()
     env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
                XDG_CACHE_HOME=str(root / "cache"), HOLDER_PROJECTS_ROOT=str(root / "projects"),
@@ -547,7 +547,11 @@ def test_daemon(root, *, allow_writes, full=False):
                HOLDER_MCP_PROJECT=PROJECT, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32),
                HOLDER_MCP_AGENT_NAME="mcp-smoke-agent")
     env.pop("HOLDER_MCP_ALLOW_WRITES", None)
-    if allow_writes:
+    env.pop("HOLDER_MCP_USE_DAEMON_AUTH", None)
+    if owner:
+        env.pop("HOLDER_MCP_TOKEN")
+        env["HOLDER_MCP_USE_DAEMON_AUTH"] = "1"
+    elif allow_writes:
         env["HOLDER_MCP_ALLOW_WRITES"] = "full" if full else "1"
     with running_daemon(root, env) as info:
         port = info["port"]
@@ -568,7 +572,17 @@ def test_daemon(root, *, allow_writes, full=False):
                 return response.read()
 
         rest("/projects", {"name": "MCP test", "project_id": PROJECT, "privacy_mode": "plain"})
-        if full:
+        if owner:
+            client_env = dict(env, HOLDER_MCP_TOKEN=info["auth_token"])
+            test_full_project_grant(port, client_env, rest)
+            with bridge(port, dict(env, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32))) as process:
+                send(process, "tools/list", 1, _meta={
+                    "io.modelcontextprotocol/protocolVersion": VERSION,
+                    "io.modelcontextprotocol/clientCapabilities": {},
+                })
+                assert receive(process)["error"]["code"] == -32000
+                shutdown(process)
+        elif full:
             test_full_project_grant(port, env, rest)
         elif allow_writes:
             test_write_tools(port, env, rest, fetch)
@@ -576,14 +590,25 @@ def test_daemon(root, *, allow_writes, full=False):
         else:
             test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test"}))
             assert not (root / "data/holder/server/logs/mcp-audit.jsonl").exists()
-    with bridge(port, env) as process:
+    with bridge(port, client_env if owner else env) as process:
         send(process, "server/discover", 1, _meta={
             "io.modelcontextprotocol/protocolVersion": VERSION,
             "io.modelcontextprotocol/clientCapabilities": {},
         })
         assert receive(process)["error"]["code"] == -32000
         shutdown(process)
-    if allow_writes and not full:
+    if owner:
+        meta = {"io.modelcontextprotocol/protocolVersion": VERSION, "io.modelcontextprotocol/clientCapabilities": {}}
+        with running_daemon(root, env) as restarted:
+            with bridge(restarted["port"], client_env) as process:
+                send(process, "tools/list", 1, _meta=meta)
+                assert receive(process)["error"]["code"] == -32000
+                shutdown(process)
+            with bridge(restarted["port"], dict(env, HOLDER_MCP_TOKEN=restarted["auth_token"])) as process:
+                send(process, "tools/list", 1, _meta=meta)
+                assert "delete_project_trash_item" in {tool["name"] for tool in result(process, 1)["tools"]}
+                shutdown(process)
+    if allow_writes and not full and not owner:
         with running_daemon(root, env) as info:
             test_creation_after_restart(info["port"], env, *replay_args)
     if not allow_writes:
@@ -594,3 +619,4 @@ with tempfile.TemporaryDirectory(prefix="holder-mcp-test-") as temp:
     test_daemon(Path(temp) / "read", allow_writes=False)
     test_daemon(Path(temp) / "write", allow_writes=True)
     test_daemon(Path(temp) / "full", allow_writes=True, full=True)
+    test_daemon(Path(temp) / "owner", allow_writes=True, owner=True)
