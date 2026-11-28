@@ -98,6 +98,11 @@ const json& tools() {
   return catalog;
 }
 
+bool permits_tool(const Access& access, std::string_view name) {
+  return (access.full_project_access || !requires_full_project_access(name)) &&
+         (access.allow_writes || (!is_write_tool(name) && !asset_tool_requires_write(name)));
+}
+
 json text_content(std::string_view text) {
   return json::array({{{"type", "text"}, {"text", text}}});
 }
@@ -264,7 +269,8 @@ json call_tool(
                                             if (project_id != access.project_id)
                                               throw ProjectDenied{};
                                           },
-                                          access.allow_writes
+                                          access.allow_writes,
+                                          access.full_project_access
                                       );
     if (audit) {
       json ids = json::object();
@@ -407,8 +413,14 @@ GeneratedResponse handle(
     auto visible = json::array();
     for (const auto& tool : tools()) {
       const auto& name = tool.at("name").get_ref<const std::string&>();
-      if (access.allow_writes || (!is_write_tool(name) && !asset_tool_requires_write(name))) {
-        visible.push_back(tool);
+      if (permits_tool(access, name)) {
+        auto entry = tool;
+        if (!access.full_project_access) {
+          for (const auto field : full_project_arguments(name)) {
+            entry.at("inputSchema").at("properties").erase(std::string(field));
+          }
+        }
+        visible.push_back(std::move(entry));
       }
     }
     result = {{"tools", std::move(visible)}};
@@ -425,8 +437,7 @@ GeneratedResponse handle(
     if (found == catalog.end())
       return error(http::status::bad_request, id, -32602, "Unknown MCP tool.");
     const auto& tool_name = name.get_ref<const std::string&>();
-    if (!access.allow_writes &&
-        (is_write_tool(tool_name) || asset_tool_requires_write(tool_name))) {
+    if (!permits_tool(access, tool_name)) {
       return error(http::status::bad_request, id, -32602, "Unknown MCP tool.");
     }
     result = call_tool(params, access, db, fts, secret_store, git_ops);

@@ -110,6 +110,25 @@ template <> struct codec<holder::contract::RemoveCardLinkTargetType> {
   }
 };
 
+template <> struct codec<holder::contract::TrashCardChildren> {
+  static json encode(holder::contract::TrashCardChildren value) {
+    switch (value) {
+    case holder::contract::TrashCardChildren::Promote:
+      return "promote";
+    case holder::contract::TrashCardChildren::TrashSubtree:
+      return "trash_subtree";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::TrashCardChildren decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "promote") return holder::contract::TrashCardChildren::Promote;
+    if (text == "trash_subtree") return holder::contract::TrashCardChildren::TrashSubtree;
+    throw std::invalid_argument("must be one of promote, trash_subtree");
+  }
+};
+
 } // namespace contract_json
 namespace holder::api::mcp {
 inline std::span<const std::string_view> creation_receipt_fields(std::string_view name) {
@@ -130,10 +149,22 @@ inline std::span<const std::string_view> creation_receipt_fields(std::string_vie
 inline bool is_write_tool(std::string_view name) {
   return name == "add_card_link" || name == "add_card_milestone" || name == "add_card_tag" ||
          name == "attach_card_resource" || name == "create_card" || name == "create_resource" ||
-         name == "detach_card_resource" || name == "move_card" || name == "remove_card_link" ||
-         name == "remove_card_milestone" || name == "remove_card_tag" || name == "restore_card" ||
-         name == "trash_card" || name == "update_card" || name == "update_card_milestone" ||
-         name == "update_resource";
+         name == "delete_project_trash_item" || name == "detach_card_resource" ||
+         name == "move_card" || name == "remove_card_link" || name == "remove_card_milestone" ||
+         name == "remove_card_tag" || name == "restore_card" || name == "trash_card" ||
+         name == "update_card" || name == "update_card_milestone" || name == "update_resource";
+}
+inline bool requires_full_project_access(std::string_view name) {
+  (void)name;
+  return name == "delete_project_trash_item";
+}
+inline std::span<const std::string_view> full_project_arguments(std::string_view name) {
+  (void)name;
+  if (name == "trash_card") {
+    static constexpr std::string_view fields[] = {"children"};
+    return fields;
+  }
+  return {};
 }
 // Authorization must throw on denial. Domain errors propagate to the protocol adapter.
 inline nlohmann::json invoke_tool(
@@ -142,7 +173,8 @@ inline nlohmann::json invoke_tool(
     const nlohmann::json& arguments,
     std::string_view default_project,
     const std::function<void(std::string_view)>& authorize_project,
-    bool allow_writes = false
+    bool allow_writes = false,
+    bool full_project_access = false
 ) {
   using namespace contract_json;
   if (!arguments.is_object()) throw std::invalid_argument("tool arguments must be an object");
@@ -389,6 +421,40 @@ inline nlohmann::json invoke_tool(
     return json{
         {"data", encode(holder::contract::create_resource(context, std::move(project_id), resource))
         }
+    };
+  }
+  if (name == "delete_project_trash_item") {
+    if (!full_project_access) throw std::invalid_argument("Full MCP project access is required");
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "id")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("id")) throw std::invalid_argument("id is required");
+    auto id = check_text(
+        decode_field<std::string>(arguments.at("id"), "id"),
+        "id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::delete_project_trash_item(
+             context,
+             std::move(project_id),
+             holder::contract::DeleteProjectTrashItemType::Card,
+             std::move(id)
+         ))}
     };
   }
   if (name == "detach_card_resource") {
@@ -1225,8 +1291,10 @@ inline nlohmann::json invoke_tool(
   }
   if (name == "trash_card") {
     if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    if (!full_project_access && arguments.contains("children"))
+      throw std::invalid_argument("Full MCP project access is required for this argument");
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
-      if (it.key() != "project_id" && it.key() != "card_id")
+      if (it.key() != "project_id" && it.key() != "card_id" && it.key() != "children")
         throw std::invalid_argument("unknown tool argument");
     }
     auto project_id = check_text(
@@ -1245,6 +1313,10 @@ inline nlohmann::json invoke_tool(
         1,
         std::numeric_limits<std::size_t>::max()
     );
+    auto children = decode_field<holder::contract::TrashCardChildren>(
+        arguments.value("children", json("promote")),
+        "children"
+    );
     authorize_project(project_id);
     return json{
         {"data",
@@ -1252,7 +1324,7 @@ inline nlohmann::json invoke_tool(
              context,
              std::move(project_id),
              std::move(card_id),
-             holder::contract::TrashCardChildren::Promote
+             children
          ))}
     };
   }

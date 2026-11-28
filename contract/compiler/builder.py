@@ -46,6 +46,7 @@ from .ir import (
     NamedType,
     OperationView,
     ParameterView,
+    ProjectAuthorityView,
     RecordView,
     ScalarType,
     StreamType,
@@ -284,6 +285,11 @@ class _Builder:
                 and self.in_contract(host)
             if host is not None and not valid_host:
                 self.problem(f"{function.__name__}: host is not a declared @host_interface")
+            if operation.authority is not None:
+                key = operation.authority.project_argument
+                project = next((parameter for parameter in signature.parameters if parameter.name == key), None)
+                if project is None:
+                    self.problem(f"{function.__name__}: project authority requires a parameter named {key}")
             self.draft.operations.append(OperationView(name=signature.name, source=operation_source,
                                                        summary=signature.summary, description=signature.description,
                                                        parameters=signature.parameters, returns=signature.returns,
@@ -293,7 +299,9 @@ class _Builder:
                                                        **({"error": operation.error} if operation.error else {}),
                                                        **({"host": host.__name__} if valid_host else {}),
                                                        **({"mcp": McpToolView(**asdict(operation.mcp))}
-                                                          if operation.mcp is not None else {})))
+                                                          if operation.mcp is not None else {}),
+                                                       **({"authority": ProjectAuthorityView(**asdict(operation.authority))}
+                                                          if operation.authority is not None else {})))
             if host is not None and signature.returns.kind != "none":
                 self.problem(f"{function.__name__}: a host registration returns None")
             self.check_context(function.__name__, operation.context, signature)

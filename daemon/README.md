@@ -72,7 +72,8 @@ Set `HOLDER_MCP_PROJECT` to the ID of the project you want to share and
 characters) before starting `holderd`. The daemon serves `/mcp` on its normal
 loopback listener. Configure a native Streamable HTTP client that speaks
 protocol revision `2026-07-28` with that URL and token. Disable the endpoint
-by unsetting both variables and restarting the daemon.
+by unsetting `HOLDER_MCP_PROJECT`, `HOLDER_MCP_TOKEN`, and
+`HOLDER_MCP_USE_DAEMON_AUTH` and restarting the daemon.
 
 The selected project can be browsed with `list_cards` and searched with
 `search_cards`. Use `get_card` for a card body, `get_card_breadcrumbs` for
@@ -83,7 +84,15 @@ whose endpoints both belong to the selected project. `get_resource` reads
 resource metadata, `list_resources` lists project resources, and
 `list_resource_backlinks` finds links to a resource. Use `list_card_resources`
 for attachments on a card. `list_trash` lists trashed cards. Omit `project_id`
-to use the project granted to the token. The REST API uses a separate credential.
+to use the project configured for MCP.
+
+For owner access, set `HOLDER_MCP_USE_DAEMON_AUTH=1` and `HOLDER_MCP_PROJECT`
+before starting the daemon, and leave `HOLDER_MCP_TOKEN` and
+`HOLDER_MCP_ALLOW_WRITES` unset in the daemon environment. This mode accepts
+the running daemon's REST bearer token and grants full MCP access within the
+selected project. The token also grants REST access, so use this mode with
+clients you trust with that credential. The token rotates on daemon restart.
+Use the dedicated MCP token mode to delegate narrower access.
 
 Use `list_project_history` or `list_card_history` to browse saved revisions
 with a cursor. History pages default to 20 entries and accept up to 50.
@@ -101,6 +110,11 @@ remove links within the selected project. The token can also create and edit
 resource metadata, attach or detach resources, and move a card to Trash or
 restore it. Trashing one card promotes its live children, and restoring the
 card keeps those children in their new places.
+
+Set `HOLDER_MCP_ALLOW_WRITES=full` to additionally allow subtree trashing and
+permanent removal of individual trashed cards in the granted project.
+Restoring a parent trashed with its subtree restores that card alone. Full
+access in this release adds these card Trash operations.
 
 For card, resource and milestone creation, pass an optional
 `idempotency_key` of up to 128 ASCII letters, digits, dots, hyphens or
@@ -131,7 +145,8 @@ bytes as standard base64, with the filename, media type and byte count.
 
 For clients configured with a command, launch the installed `holder-mcp`
 executable with arguments `--port 11499` (use the running daemon's actual port)
-and set `HOLDER_MCP_TOKEN` in that command's environment. Supply
+and set `HOLDER_MCP_TOKEN` in that command's environment to the dedicated
+token or, in owner mode, to the running daemon's REST bearer token. Supply
 `--bind ::1` if the daemon is listening on IPv6 loopback. The bridge supports
 `2026-07-28` clients and `2025-11-25` clients that use the initialization
 handshake. Start and enable the selected daemon before connecting. The bridge

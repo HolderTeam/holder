@@ -48,6 +48,9 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
     assert result.operation("create_card").mcp.receipt_fields == ("card_id",)
     assert result.operation("add_card_milestone").mcp.receipt_fields == ("card_id", "milestone_id")
+    assert result.operation("trash_card").authority.full_arguments == ("children",)
+    assert result.operation("restore_card").authority.access == "write"
+    assert result.operation("delete_project_trash_item").authority.access == "full"
     serialized = tmp_path / "result.json"
     serialized.write_text(result.model_dump_json(exclude_unset=True))
     expected = {"core": render_core(result), "daemon": render_daemon(result),

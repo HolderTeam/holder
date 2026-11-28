@@ -16,9 +16,13 @@ from ..daemon.openapi import document
 
 PATH = "daemon/src/api/generated/McpTools.json"
 BINDINGS_PATH = "daemon/src/api/generated/McpBindings.h"
+COMPONENT_REF = "#/components/schemas/"
+
+
 @dataclass(frozen=True)
 class ToolPolicy:
-    method: str = "GET"
+    method: str
+    access: str
     destructive: bool = False
     idempotent: bool = False
     receipt_fields: tuple[str, ...] = ()
@@ -26,61 +30,33 @@ class ToolPolicy:
     page_default: int | None = None
     fixed: dict[str, str | bool] = field(default_factory=dict)
     local_links_only: bool = False
+    full_arguments: tuple[str, ...] = ()
 
     @property
     def writes(self) -> bool:
-        return self.method != "GET"
-
-
-# Exposure choices for operations that have yet to declare an MCP policy.
-LEGACY_TOOLS = {
-    "add_card_link": ToolPolicy("POST", destructive=True, idempotent=True),
-    "add_card_tag": ToolPolicy("PUT", idempotent=True),
-    "attach_card_resource": ToolPolicy("PUT", idempotent=True),
-    "compare_card_history": ToolPolicy(),
-    "create_resource": ToolPolicy("POST", receipt_fields=("resource_id",)),
-    "detach_card_resource": ToolPolicy("DELETE", destructive=True, idempotent=True),
-    "get_calendar": ToolPolicy(),
-    "get_card": ToolPolicy(),
-    "get_card_breadcrumbs": ToolPolicy(),
-    "get_card_history_snapshot": ToolPolicy(),
-    "get_resource": ToolPolicy(),
-    "list_card_backlinks": ToolPolicy(fixed={"include_deleted": False, "scope": "local"}, local_links_only=True),
-    "list_card_history": ToolPolicy(page_limit=50, page_default=20),
-    "list_card_links": ToolPolicy(fixed={"include_deleted": False}, local_links_only=True),
-    "list_card_milestones": ToolPolicy(),
-    "list_card_resources": ToolPolicy(),
-    "list_cards": ToolPolicy(page_limit=100, page_default=50, fixed={"include_content": False}),
-    "list_project_history": ToolPolicy(page_limit=50, page_default=20),
-    "list_project_tags": ToolPolicy(),
-    "list_resource_backlinks": ToolPolicy(fixed={"include_deleted": False}, local_links_only=True),
-    "list_resources": ToolPolicy(),
-    "list_trash": ToolPolicy(fixed={"type": "card"}),
-    "move_card": ToolPolicy("POST"),
-    "remove_card_link": ToolPolicy("DELETE", destructive=True, idempotent=True, local_links_only=True),
-    "remove_card_milestone": ToolPolicy("DELETE", destructive=True, idempotent=True),
-    "remove_card_tag": ToolPolicy("DELETE", destructive=True, idempotent=True),
-    "restore_card": ToolPolicy("POST"),
-    "search_cards": ToolPolicy(page_limit=100),
-    "trash_card": ToolPolicy("DELETE", destructive=True, fixed={"children": "promote"}),
-    "update_card": ToolPolicy("PATCH", destructive=True),
-    "update_card_milestone": ToolPolicy("PATCH", destructive=True),
-    "update_resource": ToolPolicy("PATCH", destructive=True),
-}
-COMPONENT_REF = "#/components/schemas/"
+        return self.access != "read"
 
 
 def tool_policies(contract: ContractView) -> dict[str, ToolPolicy]:
-    policies = dict(LEGACY_TOOLS)
+    policies: dict[str, ToolPolicy] = {}
     for operation in contract.operations:
-        if operation.mcp is None:
+        authority = operation.authority
+        if authority is None:
+            if operation.mcp is not None:
+                raise Unsupported(f"{operation.name}: MCP options require project authority")
             continue
-        if operation.name in policies:
-            raise Unsupported(f"{operation.name}: MCP exposure must be declared only once")
         bindings = [binding for binding in contract.http if binding.operation == operation.name]
         if len(bindings) != 1:
             raise Unsupported(f"{operation.name}: an MCP declaration needs one HTTP binding")
-        policies[operation.name] = ToolPolicy(bindings[0].method.upper(), **operation.mcp.model_dump())
+        if authority.project_argument != "project_id":
+            raise Unsupported(f"{operation.name}: MCP needs a project_id argument")
+        choices = operation.mcp.model_dump() if operation.mcp is not None else {}
+        policies[operation.name] = ToolPolicy(
+            bindings[0].method.upper(),
+            access=authority.access,
+            full_arguments=authority.full_arguments,
+            **choices,
+        )
     return policies
 
 
@@ -167,6 +143,9 @@ def generate_mcp_tools(contract: ContractView) -> str:
             }
         if parameters.keys() != {parameter.name for parameter in operation.parameters}:
             raise ValueError(f"MCP tool {name} does not describe every operation argument")
+        for argument in policy.full_arguments:
+            if argument not in parameters or parameters[argument]["required"] or argument in policy.fixed:
+                raise Unsupported(f"{name}: full access can restrict only optional tool arguments")
         response = route["responses"][str(binding.status)]["content"]["application/json"]["schema"]
         envelope = components[response["$ref"].removeprefix(COMPONENT_REF)]
         description = "\n\n".join(dict.fromkeys(filter(None, (operation.summary, operation.description))))
@@ -191,7 +170,7 @@ def generate_mcp_tools(contract: ContractView) -> str:
         if name == "create_resource":
             description = "Create a resource in the authorized project. Holder assigns the resource ID."
         if name == "trash_card":
-            description += "\n\nLive children are promoted into the card's place."
+            description += "\n\nOmit children to promote live children into the card's place."
         if name == "add_card_link":
             description += "\n\nOmit the target project to link within the authorized project."
         output = {
@@ -302,12 +281,29 @@ def generate_mcp_bindings(contract: ContractView) -> str:
         "inline bool is_write_tool(std::string_view name) {",
         "  return " + " || ".join(f'name == "{name}"' for name, policy in sorted(policies.items()) if policy.writes) + ";",
         "}",
+        "inline bool requires_full_project_access(std::string_view name) {",
+        "  (void)name;",
+        "  return " + (" || ".join(f'name == "{name}"' for name, policy in sorted(policies.items())
+                                  if policy.access == "full") or "false") + ";",
+        "}",
+        "inline std::span<const std::string_view> full_project_arguments(std::string_view name) {",
+        "  (void)name;",
+    ]
+    for name, policy in sorted(policies.items()):
+        if policy.full_arguments:
+            fields = ", ".join(json.dumps(argument) for argument in policy.full_arguments)
+            lines += [f'  if (name == "{name}") {{',
+                      f"    static constexpr std::string_view fields[] = {{{fields}}};",
+                      "    return fields;", "  }"]
+    lines += [
+        "  return {};",
+        "}",
         "// Authorization must throw on denial. Domain errors propagate to the protocol adapter.",
         "inline nlohmann::json invoke_tool(holder_context& context, std::string_view name,",
         "    const nlohmann::json& arguments,",
         "    std::string_view default_project,",
         "    const std::function<void(std::string_view)>& authorize_project,",
-        "    bool allow_writes = false) {",
+        "    bool allow_writes = false, bool full_project_access = false) {",
         "  using namespace contract_json;",
         '  if (!arguments.is_object()) throw std::invalid_argument("tool arguments must be an object");',
     ]
@@ -319,8 +315,13 @@ def generate_mcp_bindings(contract: ContractView) -> str:
                 or not any(slot.name == "project_id" and slot.type.kind == "string" for slot in slots)):
             raise Unsupported(f"{operation.name}: MCP requires a project-scoped Core operation")
         lines.append(f'  if (name == "{operation.name}") {{')
+        if policy.access == "full":
+            lines.append('    if (!full_project_access) throw std::invalid_argument("Full MCP project access is required");')
         if policy.writes:
             lines.append('    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");')
+        for argument in policy.full_arguments:
+            lines.append(f'    if (!full_project_access && arguments.contains("{argument}")) '
+                         'throw std::invalid_argument("Full MCP project access is required for this argument");')
         unknown = " && ".join(f'it.key() != "{slot.name}"' for slot in slots if slot.name not in fixed)
         lines.extend([
             "    for (auto it = arguments.begin(); it != arguments.end(); ++it) {",

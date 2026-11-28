@@ -70,7 +70,8 @@ void print_usage(std::ostream& out) {
          "\n"
          "  --idle-exit <seconds>  Exit after this many seconds with no requests, open event\n"
          "                         streams or background work. Off by default.\n"
-         "  Set HOLDER_MCP_PROJECT and HOLDER_MCP_TOKEN to enable local read-only MCP.\n";
+         "  Set HOLDER_MCP_PROJECT and HOLDER_MCP_TOKEN to enable local read-only MCP.\n"
+         "  Set HOLDER_MCP_USE_DAEMON_AUTH=1 with HOLDER_MCP_PROJECT for owner access.\n";
 } // LCOV_EXCL_LINE: function cleanup after the covered startup validation throw.
 
 std::filesystem::path find_schema_sql() {
@@ -238,22 +239,39 @@ int run_daemon(int argc, char* argv[]) {
   std::optional<holder::api::mcp::Access> mcp_access;
   const auto* mcp_project = std::getenv("HOLDER_MCP_PROJECT");
   const auto* mcp_token = std::getenv("HOLDER_MCP_TOKEN");
-  if (mcp_project || mcp_token) {
+  const auto* mcp_owner = std::getenv("HOLDER_MCP_USE_DAEMON_AUTH");
+  const std::string_view owner_mode = mcp_owner ? mcp_owner : "0";
+  if (owner_mode != "0" && owner_mode != "1") {
+    spdlog::error("HOLDER_MCP_USE_DAEMON_AUTH must be 0 or 1.");
+    return 2;
+  }
+  const bool use_daemon_auth = owner_mode == "1";
+  if (mcp_project || mcp_token || use_daemon_auth) {
+    if (!mcp_project || !*mcp_project) {
+      spdlog::error("MCP requires HOLDER_MCP_PROJECT.");
+      return 2;
+    }
     constexpr std::string_view token_chars =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
     const std::string_view token = mcp_token ? mcp_token : "";
-    if (!mcp_project || !*mcp_project || token.size() < 32 || token.size() > 128 ||
-        token.find_first_not_of(token_chars) != std::string_view::npos) {
-      spdlog::error(
-          "MCP requires HOLDER_MCP_PROJECT and a 32 to 128 character base64url HOLDER_MCP_TOKEN."
-      );
-      return 2;
-    }
     const auto* mcp_writes = std::getenv("HOLDER_MCP_ALLOW_WRITES");
     const std::string_view writes = mcp_writes ? mcp_writes : "";
-    if (mcp_writes && writes != "0" && writes != "1") {
-      spdlog::error("HOLDER_MCP_ALLOW_WRITES must be 0 or 1.");
-      return 2;
+    if (use_daemon_auth) {
+      if (mcp_token || mcp_writes) {
+        spdlog::error("HOLDER_MCP_USE_DAEMON_AUTH=1 requires HOLDER_MCP_TOKEN and "
+                      "HOLDER_MCP_ALLOW_WRITES to be unset.");
+        return 2;
+      }
+    } else {
+      if (token.size() < 32 || token.size() > 128 ||
+          token.find_first_not_of(token_chars) != std::string_view::npos) {
+        spdlog::error("MCP requires a 32 to 128 character base64url HOLDER_MCP_TOKEN.");
+        return 2;
+      }
+      if (mcp_writes && writes != "0" && writes != "1" && writes != "full") {
+        spdlog::error("HOLDER_MCP_ALLOW_WRITES must be 0, 1, or full.");
+        return 2;
+      }
     }
     const auto* configured_agent = std::getenv("HOLDER_MCP_AGENT_NAME");
     const std::string_view agent = configured_agent ? configured_agent : "local-agent";
@@ -267,8 +285,9 @@ int run_daemon(int argc, char* argv[]) {
         std::string(token),
         mcp_project,
         CARD_SERVER_VERSION,
-        writes == "1",
-        std::string(agent)
+        use_daemon_auth || writes == "1" || writes == "full",
+        std::string(agent),
+        use_daemon_auth || writes == "full"
     };
   }
 
@@ -368,6 +387,9 @@ int run_daemon(int argc, char* argv[]) {
   info.api_version = CARD_SERVER_API_VERSION;
   info.server_version = CARD_SERVER_VERSION;
   info.auth_token = holder::core::generate_auth_token();
+  if (use_daemon_auth) {
+    mcp_access->token = info.auth_token;
+  }
   info.idle_exit_seconds = idle_exit_seconds;
 
   spdlog::info("holder boot complete.");

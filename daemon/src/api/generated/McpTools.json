@@ -1843,6 +1843,89 @@
       }
     },
     {
+      "name": "delete_project_trash_item",
+      "description": "Permanently remove a trashed item from the named project.\n\nOld Git revisions of cards remain available.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/TrashDeleteResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "TrashDeleteResult": {
+            "properties": {
+              "card_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Card Id",
+                "description": "The removed card's ID, or null for a message."
+              },
+              "message_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Message Id",
+                "description": "The removed AI message's ID, or null for a card."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "message_id"
+            ],
+            "title": "TrashDeleteResult",
+            "description": "The ID of a permanently removed item."
+          }
+        }
+      }
+    },
+    {
       "name": "detach_card_resource",
       "description": "Detach a resource from a card.\n\nThe resource itself is kept. A card without the attachment is left as it is, and a resource that no longer\nexists can still be detached. Returns the card's attached resources, as list_card_resources lists them. A card\nin the trash or in another project is not found.",
       "annotations": {
@@ -6532,7 +6615,7 @@
     },
     {
       "name": "trash_card",
-      "description": "Move a card to the trash.\n\nThe card and every card that changes with it are written as one change in the project's history. A card already\nin the trash, or in another project, is not found. Returns the card as it is in the trash.\n\nLive children are promoted into the card's place.",
+      "description": "Move a card to the trash.\n\nThe card and every card that changes with it are written as one change in the project's history. A card already\nin the trash, or in another project, is not found. Returns the card as it is in the trash.\n\nOmit children to promote live children into the card's place.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -6548,6 +6631,16 @@
           },
           "card_id": {
             "$ref": "#/$defs/CardId"
+          },
+          "children": {
+            "enum": [
+              "promote",
+              "trash_subtree"
+            ],
+            "type": "string",
+            "description": "promote moves the card's live children into its place among its siblings, keeping their own descendants; trash_subtree moves every live descendant to the trash with it.",
+            "default": "promote",
+            "title": "Children"
           }
         },
         "required": [

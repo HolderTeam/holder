@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import Body, Path, Query
 
-from authoring import Contract
+from authoring import Contract, McpTool, ProjectAuthority
 
 from ..cards.models import CardId
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
@@ -20,7 +20,10 @@ def register(contract: Contract) -> None:
         The list is the same for every project and device. A link may have any other kind.
         """
 
-    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/links", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/links",
+                    authority=ProjectAuthority("read"),
+                    mcp=McpTool(fixed={"include_deleted": False}, local_links_only=True),
+                    errors=[NotFound])
     def list_card_links(
         project_id: Annotated[ProjectId, Path()],
         card_id: Annotated[CardId, Path()],
@@ -34,7 +37,10 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/backlinks", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/backlinks",
+                    authority=ProjectAuthority("read"),
+                    mcp=McpTool(fixed={"include_deleted": False, "scope": "local"}, local_links_only=True),
+                    errors=[NotFound])
     def list_card_backlinks(
         project_id: Annotated[ProjectId, Path()],
         card_id: Annotated[CardId, Path()],
@@ -52,6 +58,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/links",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(destructive=True, idempotent=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def add_card_link(
         project_id: Annotated[ProjectId, Path()],
@@ -68,6 +76,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("DELETE", "/projects/{project_id}/cards/{card_id}/links",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(destructive=True, idempotent=True, local_links_only=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def remove_card_link(
         project_id: Annotated[ProjectId, Path()],

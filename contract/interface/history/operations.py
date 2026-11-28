@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import Path, Query
 
-from authoring import Contract, Int32
+from authoring import Contract, Int32, McpTool, ProjectAuthority
 
 from ..cards.models import CardId
 from ..errors import NotFound
@@ -23,6 +23,8 @@ from .models import (
 
 def register(contract: Contract) -> None:
     @contract.route("GET", "/projects/{project_id}/history",
+                    authority=ProjectAuthority("read"),
+                    mcp=McpTool(page_limit=50, page_default=20),
                     errors=[NotFound, HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable])
     def list_project_history(
         project_id: Annotated[ProjectId, Path()],
@@ -38,6 +40,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("GET", "/projects/{project_id}/history/cards/{card_id}",
+                    authority=ProjectAuthority("read"),
+                    mcp=McpTool(page_limit=50, page_default=20),
                     errors=[NotFound, HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable])
     def list_card_history(
         project_id: Annotated[ProjectId, Path()],
@@ -53,6 +57,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("GET", "/projects/{project_id}/history/cards/{card_id}/compare",
+                    authority=ProjectAuthority("read"),
                     errors=[NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryResponseTooLarge,
                             HistoryUnavailable])
     def compare_card_history(
@@ -73,6 +78,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("GET", "/projects/{project_id}/history/cards/{card_id}/snapshot",
+                    authority=ProjectAuthority("read"),
                     errors=[NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryResponseTooLarge,
                             HistoryUnavailable])
     def get_card_history_snapshot(

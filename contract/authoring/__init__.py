@@ -7,7 +7,7 @@ except ImportError:
     from pydantic_core import MISSING
 
 from .resources import Input, Parameter, Resource, ResourceField
-from .routes import Contract, McpTool
+from .routes import Contract, McpTool, ProjectAuthority
 from .vocabulary import (
     Bytes,
     Float64,
@@ -35,6 +35,7 @@ __all__ = [
     "McpTool",
     "OpenRecord",
     "Parameter",
+    "ProjectAuthority",
     "Record",
     "Resource",
     "ResourceField",

@@ -150,6 +150,11 @@ def test_write_tools(port, env, rest, fetch):
     with bridge(port, env) as process:
         send(process, "tools/list", 1, _meta=metadata)
         tools = {tool["name"]: tool for tool in result(process, 1)["tools"]}
+        assert "delete_project_trash_item" not in tools
+        assert "children" not in tools["trash_card"]["inputSchema"]["properties"]
+        send(process, "tools/call", "purge-denied", _meta=metadata, name="delete_project_trash_item",
+             arguments={"id": "some-card"})
+        assert receive(process)["error"]["code"] == -32602
         for name in ("create_card", "add_card_milestone"):
             assert tools[name]["annotations"]["readOnlyHint"] is False
             assert tools[name]["annotations"]["idempotentHint"] is False
@@ -438,6 +443,36 @@ def test_creation_after_restart(port, env, args, card_id, uncertain_args):
         shutdown(process)
 
 
+def test_full_project_grant(port, env, rest):
+    meta = {"io.modelcontextprotocol/protocolVersion": VERSION, "io.modelcontextprotocol/clientCapabilities": {}}
+    parent = rest(f"/projects/{PROJECT}/cards", {"title": "Parent"})
+    child = rest(f"/projects/{PROJECT}/cards", {"title": "Child", "parent_card_id": parent["card_id"]})
+    with bridge(port, env) as process:
+        send(process, "tools/list", 1, _meta=meta)
+        tools = {tool["name"]: tool for tool in result(process, 1)["tools"]}
+        assert "delete_project_trash_item" in tools
+        assert "children" in tools["trash_card"]["inputSchema"]["properties"]
+
+        send(process, "tools/call", 2, _meta=meta, name="trash_card",
+             arguments={"card_id": parent["card_id"], "children": "trash_subtree"})
+        assert result(process, 2)["isError"] is False
+        send(process, "tools/call", 3, _meta=meta, name="list_trash", arguments={})
+        trashed = result(process, 3)["structuredContent"]["data"]
+        assert {item["card_id"] for item in trashed} == {parent["card_id"], child["card_id"]}
+
+        send(process, "tools/call", 4, _meta=meta, name="restore_card",
+             arguments={"card_id": parent["card_id"]})
+        assert result(process, 4)["structuredContent"]["data"]["deleted_at"] is None
+        send(process, "tools/call", 5, _meta=meta, name="delete_project_trash_item",
+             arguments={"id": child["card_id"], "project_id": "other"})
+        assert result(process, 5)["isError"] is True
+        send(process, "tools/call", 6, _meta=meta, name="delete_project_trash_item",
+             arguments={"id": child["card_id"]})
+        assert result(process, 6)["structuredContent"]["data"]["card_id"] == child["card_id"]
+        assert rest(f"/trash?project_id={PROJECT}&type=card") == []
+        shutdown(process)
+
+
 def test_cancellation(env):
     metadata = {
         "io.modelcontextprotocol/protocolVersion": VERSION,
@@ -504,7 +539,7 @@ def running_daemon(root, env):
             daemon.wait(timeout=10)
 
 
-def test_daemon(root, *, allow_writes):
+def test_daemon(root, *, allow_writes, full=False, owner=False):
     root.mkdir()
     env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
                XDG_CACHE_HOME=str(root / "cache"), HOLDER_PROJECTS_ROOT=str(root / "projects"),
@@ -512,8 +547,12 @@ def test_daemon(root, *, allow_writes):
                HOLDER_MCP_PROJECT=PROJECT, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32),
                HOLDER_MCP_AGENT_NAME="mcp-smoke-agent")
     env.pop("HOLDER_MCP_ALLOW_WRITES", None)
-    if allow_writes:
-        env["HOLDER_MCP_ALLOW_WRITES"] = "1"
+    env.pop("HOLDER_MCP_USE_DAEMON_AUTH", None)
+    if owner:
+        env.pop("HOLDER_MCP_TOKEN")
+        env["HOLDER_MCP_USE_DAEMON_AUTH"] = "1"
+    elif allow_writes:
+        env["HOLDER_MCP_ALLOW_WRITES"] = "full" if full else "1"
     with running_daemon(root, env) as info:
         port = info["port"]
 
@@ -533,20 +572,43 @@ def test_daemon(root, *, allow_writes):
                 return response.read()
 
         rest("/projects", {"name": "MCP test", "project_id": PROJECT, "privacy_mode": "plain"})
-        if allow_writes:
+        if owner:
+            client_env = dict(env, HOLDER_MCP_TOKEN=info["auth_token"])
+            test_full_project_grant(port, client_env, rest)
+            with bridge(port, dict(env, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32))) as process:
+                send(process, "tools/list", 1, _meta={
+                    "io.modelcontextprotocol/protocolVersion": VERSION,
+                    "io.modelcontextprotocol/clientCapabilities": {},
+                })
+                assert receive(process)["error"]["code"] == -32000
+                shutdown(process)
+        elif full:
+            test_full_project_grant(port, env, rest)
+        elif allow_writes:
             test_write_tools(port, env, rest, fetch)
             replay_args = test_creation_retries(port, env)
         else:
             test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test"}))
             assert not (root / "data/holder/server/logs/mcp-audit.jsonl").exists()
-    with bridge(port, env) as process:
+    with bridge(port, client_env if owner else env) as process:
         send(process, "server/discover", 1, _meta={
             "io.modelcontextprotocol/protocolVersion": VERSION,
             "io.modelcontextprotocol/clientCapabilities": {},
         })
         assert receive(process)["error"]["code"] == -32000
         shutdown(process)
-    if allow_writes:
+    if owner:
+        meta = {"io.modelcontextprotocol/protocolVersion": VERSION, "io.modelcontextprotocol/clientCapabilities": {}}
+        with running_daemon(root, env) as restarted:
+            with bridge(restarted["port"], client_env) as process:
+                send(process, "tools/list", 1, _meta=meta)
+                assert receive(process)["error"]["code"] == -32000
+                shutdown(process)
+            with bridge(restarted["port"], dict(env, HOLDER_MCP_TOKEN=restarted["auth_token"])) as process:
+                send(process, "tools/list", 1, _meta=meta)
+                assert "delete_project_trash_item" in {tool["name"] for tool in result(process, 1)["tools"]}
+                shutdown(process)
+    if allow_writes and not full and not owner:
         with running_daemon(root, env) as info:
             test_creation_after_restart(info["port"], env, *replay_args)
     if not allow_writes:
@@ -556,3 +618,5 @@ def test_daemon(root, *, allow_writes):
 with tempfile.TemporaryDirectory(prefix="holder-mcp-test-") as temp:
     test_daemon(Path(temp) / "read", allow_writes=False)
     test_daemon(Path(temp) / "write", allow_writes=True)
+    test_daemon(Path(temp) / "full", allow_writes=True, full=True)
+    test_daemon(Path(temp) / "owner", allow_writes=True, owner=True)

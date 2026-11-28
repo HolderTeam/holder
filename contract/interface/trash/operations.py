@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import Path, Query
 
-from authoring import Contract
+from authoring import Contract, McpTool, ProjectAuthority
 
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
@@ -13,7 +13,8 @@ from .models import TrashDeleteResult, TrashEmptyResult, TrashFilter, TrashItem,
 
 
 def register(contract: Contract) -> None:
-    @contract.route("GET", "/trash")
+    @contract.route("GET", "/trash", authority=ProjectAuthority("read"),
+                    mcp=McpTool(fixed={"type": "card"}))
     def list_trash(
         project_id: Annotated[ProjectId, Query(description="The project whose Trash is listed.")],
         type: Annotated[str | None, Query(description="card, ai_message, or all; an unknown type lists nothing.")] = None,
@@ -45,6 +46,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("DELETE", "/projects/{project_id}/trash/{type}/{id}",
+                    authority=ProjectAuthority("full"), mcp=McpTool(destructive=True, fixed={"type": "card"}),
                     errors=[NotFound, NotTrashed, KeyringUnavailable, KeyMissing, DataCorrupted])
     def delete_project_trash_item(
         project_id: Annotated[ProjectId, Path()],
