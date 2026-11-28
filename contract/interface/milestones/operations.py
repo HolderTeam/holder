@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import Body, Path, Query
 
-from authoring import Contract, Field, McpTool, Timestamp
+from authoring import Contract, Field, McpTool, ProjectAuthority, Timestamp
 
 from ..cards.models import CardId
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
@@ -13,7 +13,8 @@ from .models import Calendar, Day, Milestone, MilestoneId, MilestoneRole, Milest
 
 
 def register(contract: Contract) -> None:
-    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/milestones", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/milestones",
+                    authority=ProjectAuthority("read"), errors=[NotFound])
     def list_card_milestones(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> list[Milestone]:
         """List a card's milestones.
 
@@ -22,6 +23,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/milestones", status=201,
+                    authority=ProjectAuthority("write"),
                     mcp=McpTool(receipt_fields=("card_id", "milestone_id")),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def add_card_milestone(
@@ -37,6 +39,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("PATCH", "/projects/{project_id}/cards/{card_id}/milestones/{milestone_id}",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(destructive=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def update_card_milestone(
         project_id: Annotated[ProjectId, Path()],
@@ -53,6 +57,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("DELETE", "/projects/{project_id}/cards/{card_id}/milestones/{milestone_id}",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(destructive=True, idempotent=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def remove_card_milestone(
         project_id: Annotated[ProjectId, Path()],
@@ -96,7 +102,8 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("GET", "/projects/{project_id}/calendar", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/calendar",
+                    authority=ProjectAuthority("read"), errors=[NotFound])
     def get_calendar(
         project_id: Annotated[ProjectId, Path()],
         first_day: Annotated[Day, Query()],

@@ -28,6 +28,7 @@ def register(contract: Contract) -> None:
         Card,
         "read",
         name="get_card",
+        authority=ProjectAuthority("read"),
         doc="""Fetch a card.
 
         A card in the trash or in another project is not found.
@@ -51,6 +52,7 @@ def register(contract: Contract) -> None:
         """
 
     @contract.route("GET", "/projects/{project_id}/cards/{card_id}/breadcrumbs",
+                    authority=ProjectAuthority("read"),
                     errors=[NotFound, HierarchyInvalid])
     def get_card_breadcrumbs(
         project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()],
@@ -71,6 +73,8 @@ def register(contract: Contract) -> None:
         Card,
         "list",
         name="list_cards",
+        authority=ProjectAuthority("read"),
+        mcp=McpTool(page_limit=100, page_default=50, fixed={"include_content": False}),
         doc="""Page through a project's live cards.
 
         Tag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.
@@ -132,6 +136,7 @@ def register(contract: Contract) -> None:
         Card,
         "create",
         name="create_card",
+        authority=ProjectAuthority("write"),
         mcp=McpTool(receipt_fields=("card_id",)),
         doc="""Create a card.
 
@@ -145,6 +150,8 @@ def register(contract: Contract) -> None:
         Card,
         "update",
         name="update_card",
+        authority=ProjectAuthority("write"),
+        mcp=McpTool(destructive=True),
         doc="""Change a card.
 
         Each field left out keeps its value, and an update that leaves every field out changes nothing. The title and
@@ -196,6 +203,7 @@ def register(contract: Contract) -> None:
         """
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/move",
+                    authority=ProjectAuthority("write"),
                     errors=[NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted])
     def move_card(
         project_id: Annotated[ProjectId, Path()],
@@ -211,6 +219,8 @@ def register(contract: Contract) -> None:
         """
 
     @contract.route("PUT", "/projects/{project_id}/cards/{card_id}/tags/{tag}",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(idempotent=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def add_card_tag(
         project_id: Annotated[ProjectId, Path()],
@@ -225,6 +235,8 @@ def register(contract: Contract) -> None:
         """
 
     @contract.route("DELETE", "/projects/{project_id}/cards/{card_id}/tags/{tag}",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(destructive=True, idempotent=True),
                     errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
     def remove_card_tag(
         project_id: Annotated[ProjectId, Path()],
@@ -239,7 +251,8 @@ def register(contract: Contract) -> None:
         or in another project is not found.
         """
 
-    @contract.route("GET", "/projects/{project_id}/tags", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/tags",
+                    authority=ProjectAuthority("read"), errors=[NotFound])
     def list_project_tags(project_id: Annotated[ProjectId, Path()]) -> list[TagCount]:
         """List a project's tags.
 

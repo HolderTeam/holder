@@ -89,7 +89,7 @@ class ProjectAuthority:
 
 @dataclass(frozen=True)
 class McpTool:
-    """Opt a daemon operation into MCP discovery and describe its exposure."""
+    """Customize how a project-authorized operation is exposed through MCP."""
 
     destructive: bool = False
     idempotent: bool = False

@@ -4,14 +4,15 @@ from typing import Annotated
 
 from fastapi import Query
 
-from authoring import Contract, Int32
+from authoring import Contract, Int32, McpTool, ProjectAuthority
 
 from ..projects.ids import ProjectId
 from .models import SearchCard, SearchMessage
 
 
 def register(contract: Contract) -> None:
-    @contract.route("GET", "/search/cards")
+    @contract.route("GET", "/search/cards",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100))
     def search_cards(
         project_id: Annotated[ProjectId, Query(description="The project to search.")],
         q: Annotated[str, Query(min_length=1, description="An SQLite FTS5 query for card titles and bodies.")],

@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import Body, Path, Query
 
-from authoring import Bytes, Contract, Field
+from authoring import Bytes, Contract, Field, McpTool, ProjectAuthority
 from authoring.routes import ErrorResponse
 
 from ..cards.models import CardId
@@ -50,7 +50,9 @@ def register(contract: Contract) -> None:
         this uses the first stored placement. The daemon streams asset content over HTTP.
         """
 
-    @contract.route("GET", "/projects/{project_id}/resources", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/resources",
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound])
     def list_resources(project_id: Annotated[ProjectId, Path()]) -> list[Resource]:
         """List a project's resources.
 
@@ -58,7 +60,9 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("GET", "/projects/{project_id}/resources/{resource_id}", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/resources/{resource_id}",
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound])
     def get_resource(project_id: Annotated[ProjectId, Path()], resource_id: Annotated[ResourceId, Path()]) -> Resource:
         """Fetch a resource.
 
@@ -67,6 +71,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/projects/{project_id}/resources", status=201,
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(receipt_fields=("resource_id",)),
                     errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
     def create_resource(project_id: Annotated[ProjectId, Path()], resource: Annotated[NewResource, Body()]) -> Resource:
         """Make a resource.
@@ -77,6 +83,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("PATCH", "/projects/{project_id}/resources/{resource_id}",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(destructive=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def update_resource(
         project_id: Annotated[ProjectId, Path()],
@@ -99,7 +107,10 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("GET", "/projects/{project_id}/resources/{resource_id}/backlinks", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/resources/{resource_id}/backlinks",
+                    authority=ProjectAuthority("read"),
+                    mcp=McpTool(fixed={"include_deleted": False}, local_links_only=True),
+                    errors=[NotFound])
     def list_resource_backlinks(
         project_id: Annotated[ProjectId, Path()],
         resource_id: Annotated[ResourceId, Path()],
@@ -113,7 +124,9 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/resources", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/resources",
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound])
     def list_card_resources(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> list[Resource]:
         """List the resources attached to a card.
 
@@ -122,6 +135,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("PUT", "/projects/{project_id}/cards/{card_id}/resources/{resource_id}",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(idempotent=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def attach_card_resource(
         project_id: Annotated[ProjectId, Path()],
@@ -137,6 +152,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("DELETE", "/projects/{project_id}/cards/{card_id}/resources/{resource_id}",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(destructive=True, idempotent=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def detach_card_resource(
         project_id: Annotated[ProjectId, Path()],
