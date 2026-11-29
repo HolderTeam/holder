@@ -100,6 +100,8 @@ class McpTool:
     local_links_only: bool = False
     local_link_target: tuple[str, ...] = ()
     server_assigned_id: str | None = None
+    description: str | None = None
+    description_note: str | None = None
 
 
 @dataclass

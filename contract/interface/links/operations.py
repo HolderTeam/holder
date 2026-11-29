@@ -53,7 +53,12 @@ def register(contract: Contract) -> None:
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/links",
                     authority=ProjectAuthority("write"),
-                    mcp=McpTool(destructive=True, idempotent=True, local_link_target=("link", "target_project_id")),
+                    mcp=McpTool(
+                        destructive=True,
+                        idempotent=True,
+                        local_link_target=("link", "target_project_id"),
+                        description_note="Omit the target project to link within the authorized project.",
+                    ),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def add_card_link(
         project_id: Annotated[ProjectId, Path()],

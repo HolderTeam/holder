@@ -73,7 +73,12 @@ def register(contract: Contract) -> None:
         Card,
         "list",
         name="list_cards",
-        mcp=McpTool(page_limit=100, page_default=50, fixed={"include_content": False}),
+        mcp=McpTool(
+            page_limit=100,
+            page_default=50,
+            fixed={"include_content": False},
+            description_note="This tool lists metadata. Use get_card to read one card body.",
+        ),
         doc="""Page through a project's live cards.
 
         Tag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.
@@ -165,6 +170,10 @@ def register(contract: Contract) -> None:
         "trash",
         name="trash_card",
         authority=ProjectAuthority("write", full_arguments=("children",)),
+        mcp=McpTool(
+            destructive=True,
+            description_note="Omit children to promote live children into the card's place.",
+        ),
         doc="""Move a card to the trash.
 
         The card and every card that changes with it are written as one change in the project's history. A card already

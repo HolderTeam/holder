@@ -79,7 +79,11 @@ def register(contract: Contract) -> None:
         A project that does not exist is not found. Resource IDs are unique on this device, so an ID already in use,
         in this project or another, is a Conflict.
         """,
-        mcp=McpTool(receipt_fields=("resource_id",), server_assigned_id="resource_id"),
+        mcp=McpTool(
+            receipt_fields=("resource_id",),
+            server_assigned_id="resource_id",
+            description="Create a resource in the authorized project. Holder assigns the resource ID.",
+        ),
         errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted],
         body="resource",
     )

@@ -33,6 +33,8 @@ class ToolPolicy:
     local_links_only: bool = False
     local_link_target: tuple[str, ...] = ()
     server_assigned_id: str | None = None
+    description: str | None = None
+    description_note: str | None = None
     full_arguments: tuple[str, ...] = ()
 
     @property
@@ -161,7 +163,9 @@ def generate_mcp_tools(contract: ContractView) -> str:
                 raise Unsupported(f"{name}: full access can restrict only optional tool arguments")
         response = route["responses"][str(binding.status)]["content"]["application/json"]["schema"]
         envelope = components[response["$ref"].removeprefix(COMPONENT_REF)]
-        description = "\n\n".join(dict.fromkeys(filter(None, (operation.summary, operation.description))))
+        description = policy.description
+        if description is None:
+            description = "\n\n".join(dict.fromkeys(filter(None, (operation.summary, operation.description))))
         fixed = policy.fixed
         properties = {
             key: dict(parameter["schema"]) for key, parameter in parameters.items()
@@ -174,18 +178,10 @@ def generate_mcp_tools(contract: ContractView) -> str:
             limit["maximum"] = min(maximum, limit.get("maximum", maximum))
         if policy.page_default is not None:
             properties["limit"]["default"] = policy.page_default
-        if "include_content" in fixed:
-            description += "\n\nThis tool lists metadata. Use get_card to read one card body."
         if policy.local_links_only:
             description += "\n\nBoth ends must belong to the authorized project. Entries in Trash are excluded."
-        if name == "list_trash":
-            description = "List trashed cards in the authorized project."
-        if name == "create_resource":
-            description = "Create a resource in the authorized project. Holder assigns the resource ID."
-        if name == "trash_card":
-            description += "\n\nOmit children to promote live children into the card's place."
-        if name == "add_card_link":
-            description += "\n\nOmit the target project to link within the authorized project."
+        if policy.description_note:
+            description += f"\n\n{policy.description_note}"
         output = {
             "type": "object",
             "properties": {"data": envelope["properties"]["data"]},
