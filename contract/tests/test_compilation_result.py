@@ -126,6 +126,20 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         for operation in result.operations
         if operation.resource_operation is not None
     } == {
+        "get_card": ("Card", "card_id", "standard", "read"),
+        "list_cards": ("Card", "card_id", "standard", "list"),
+        "create_card": ("Card", "card_id", "standard", "create"),
+        "update_card": ("Card", "card_id", "standard", "update"),
+        "get_resource": ("Resource", "resource_id", "standard", "read"),
+        "list_resources": ("Resource", "resource_id", "standard", "list"),
+        "create_resource": ("Resource", "resource_id", "standard", "create"),
+        "update_resource": ("Resource", "resource_id", "standard", "update"),
+        "delete_resource": ("Resource", "resource_id", "standard", "delete"),
+        "get_locations": ("ProjectStorageLocation", "location_id", "standard", "list"),
+        "get_storage_location": ("ProjectStorageLocation", "location_id", "standard", "read"),
+        "create_storage_location": ("ProjectStorageLocation", "location_id", "standard", "create"),
+        "update_storage_location": ("ProjectStorageLocation", "location_id", "standard", "update"),
+        "delete_storage_location": ("ProjectStorageLocation", "location_id", "standard", "delete"),
         "list_card_history": ("Card", "card_id", "versioned", "list"),
         "get_card_history_snapshot": ("Card", "card_id", "versioned", "snapshot"),
         "compare_card_history": ("Card", "card_id", "versioned", "compare"),

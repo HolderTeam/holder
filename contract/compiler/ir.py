@@ -190,9 +190,9 @@ class McpToolView(View):
 class ResourceOperationView(View):
     resource: str
     identity: str
-    trait: Literal["versioned", "linkable", "tree", "searchable", "trashable", "nested"]
+    trait: Literal["versioned", "linkable", "tree", "searchable", "trashable", "nested", "standard"]
     role: Literal["list", "snapshot", "compare", "links", "backlinks", "breadcrumbs", "move", "search",
-                  "trash", "restore", "create", "update", "delete"]
+                  "trash", "restore", "create", "update", "delete", "read"]
 
 
 class OperationView(View):

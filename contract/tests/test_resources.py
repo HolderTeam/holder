@@ -165,10 +165,20 @@ register(contract)
     return Compiler().compile(ContractSource(root, package.name))
 
 
-def test_resource_sugar_preserves_the_entire_ir_and_generated_interfaces(tmp_path):
+def test_resource_sugar_adds_roles_and_preserves_generated_interfaces(tmp_path):
     before = compile_package(tmp_path / "before", MANUAL_MODELS, MANUAL_OPERATIONS)
     after = compile_package(tmp_path / "after")
-    assert after.model_dump(exclude_unset=True) == before.model_dump(exclude_unset=True)
+    expanded = after.model_dump(exclude_unset=True)
+    roles = {}
+    for operation in expanded["operations"]:
+        if (resource := operation.pop("resource_operation", None)) is not None:
+            assert (resource["resource"], resource["identity"], resource["trait"]) == ("Thing", "thing_id", "standard")
+            roles[operation["name"]] = resource["role"]
+    assert roles == {
+        "get_thing": "read", "create_thing": "create", "update_thing": "update", "delete_thing": "delete",
+        "list_things": "list",
+    }
+    assert expanded == before.model_dump(exclude_unset=True)
     assert render_core(after) == render_core(before)
     assert generate_codec(CoreTypes(after), "Contract.h") == generate_codec(CoreTypes(before), "Contract.h")
     assert generate_routes(after, "ContractJson.h") == generate_routes(before, "ContractJson.h")
