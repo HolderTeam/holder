@@ -1044,6 +1044,8 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
 
         child.move(parent=None)
         assert child.parent is None
+        assert child.move(parent=parent) is child
+        assert [step.id for step in child.breadcrumbs] == [project.id, parent.id, child.id]
         child.trash()
         assert project.trash.cards()[0].restore().id == child.id
         child.trash()
@@ -1533,6 +1535,8 @@ def test_shared_card_operations(shared_card_session):
             {"kind": "card", "id": parent_id, "title": "Card 1"},
             {"kind": "card", "id": child_id, "title": "Card 2"},
         ]
+        child_object = active.projects.get(project_id).cards.get(child_id)
+        assert [step.id for step in child_object.breadcrumbs] == [project_id, parent_id, child_id]
         with pytest.raises(NotFoundError):
             cards.get_card_metadata("missing", child_id)
         with pytest.raises(NotFoundError):
@@ -1551,6 +1555,9 @@ def test_shared_card_operations(shared_card_session):
         assert cards.get_card_breadcrumbs(project_id, child_id) == [
             {"kind": "project", "id": project_id, "title": "Shared Card API"},
             {"kind": "card", "id": child_id, "title": "Edited"},
+        ]
+        assert [(step.id, step.title) for step in child_object.breadcrumbs] == [
+            (project_id, "Shared Card API"), (child_id, "Edited"),
         ]
         assert cards.get_card(project_id, child_id) == detached
 
@@ -1572,6 +1579,8 @@ def test_shared_card_operations(shared_card_session):
             cards.get_card_metadata(project_id, child_id)
         with pytest.raises(NotFoundError):
             cards.get_card_breadcrumbs(project_id, child_id)
+        with pytest.raises(NotFoundError):
+            _ = child_object.breadcrumbs
         with pytest.raises(NotFoundError):
             cards.get_card(project_id, child_id)
         with pytest.raises(NotFoundError):
@@ -1729,9 +1738,16 @@ def test_shared_card_operations(shared_card_session):
         assert cards.search_cards(project_id, query, limit=1) == results[:1]
         assert cards.search_cards(project_id, query, limit=1, offset=1) == results[1:]
         assert [row["card_id"] for row in cards.search_cards(other_project["project_id"], query)] == [other_id]
+        search = active.projects.get(project_id).cards.search
+        assert [row.card_id for row in search(query)] == [row["card_id"] for row in results]
+        other_search = active.projects.get(other_project["project_id"]).cards.search
+        assert [row.card_id for row in other_search(query)] == [other_id]
         assert cards.search_cards(project_id, "quartzunfindable") == []
         with pytest.raises(APIError) as error:
             cards.search_cards(project_id, '"')
+        assert (error.value.status, error.value.code) == (400, "invalid_argument")
+        with pytest.raises(APIError) as error:
+            list(search('"'))
         assert (error.value.status, error.value.code) == (400, "invalid_argument")
         cards.trash_card(project_id, first_id)
         assert [row["card_id"] for row in cards.search_cards(project_id, query)] == [second_id]
@@ -1769,6 +1785,8 @@ def test_shared_card_operations(shared_card_session):
 
         [local] = cards.list_card_links(project_id, second_id)
         [external] = cards.list_card_links(other_project_id, other_id)
+        outgoing = active.projects.get(project_id).cards.get(second_id).links
+        assert [(link.target_id, link.label) for link in outgoing] == [(child_id, "Local")]
         assert local == updated
         assert external == foreign
         assert local.keys() == external.keys() == Link.__required_keys__
@@ -1801,6 +1819,8 @@ def test_shared_card_operations(shared_card_session):
         cards.trash_card(project_id, child_id)
         assert cards.list_card_links(project_id, second_id) == []
         assert cards.list_card_links(project_id, second_id, include_deleted=True) == [local]
+        assert list(outgoing.refresh()) == []
+        assert [link.target_id for link in outgoing.including_deleted()] == [child_id]
         assert cards.list_card_links(other_project_id, other_id) == [external]
         with pytest.raises(NotFoundError):
             cards.list_card_backlinks(project_id, child_id, include_deleted=True)

@@ -8,13 +8,21 @@ from typing import TYPE_CHECKING, Any
 
 from ._workspace_adapters import (
     CARD_BACKLINKS_NATIVE,
+    CARD_BREADCRUMBS_NATIVE,
     CARD_COMPARE_NATIVE,
+    CARD_LINKS_NATIVE,
     CARD_LIST_NATIVE,
+    CARD_MOVE_NATIVE,
+    CARD_SEARCH_NATIVE,
     CARD_SNAPSHOT_NATIVE,
     RESOURCE_BACKLINKS_NATIVE,
     card_backlinks_route,
+    card_breadcrumbs_route,
     card_compare_route,
+    card_links_route,
     card_list_route,
+    card_move_route,
+    card_search_route,
     card_snapshot_route,
     resource_backlinks_route,
 )
@@ -45,11 +53,8 @@ _CARD_ROUTES = {
         models.CardListItemPageResponse,
     ),
     routes.get_projects_project_id_cards_card_id: ("get_card", models.CardResponse),
-    routes.get_projects_project_id_cards_card_id_breadcrumbs: (
-        "get_card_breadcrumbs",
-        models.CardBreadcrumbListResponse,
-    ),
-    routes.get_search_cards: ("search_cards", models.SearchCardListResponse),
+    card_breadcrumbs_route: CARD_BREADCRUMBS_NATIVE,
+    card_search_route: CARD_SEARCH_NATIVE,
     routes.post_card_references_resolve: (
         "resolve_card_reference",
         models.CardReferenceResolveDataResponse,
@@ -59,10 +64,7 @@ _CARD_ROUTES = {
         "update_card",
         models.CardResponse,
     ),
-    routes.post_projects_project_id_cards_card_id_move: (
-        "move_card",
-        models.CardResponse,
-    ),
+    card_move_route: CARD_MOVE_NATIVE,
     routes.delete_projects_project_id_cards_card_id: (
         "trash_card",
         models.CardResponse,
@@ -79,10 +81,7 @@ _CARD_ROUTES = {
         "remove_card_tag",
         models.CardResponse,
     ),
-    routes.get_projects_project_id_cards_card_id_links: (
-        "list_card_links",
-        models.LinkListResponse,
-    ),
+    card_links_route: CARD_LINKS_NATIVE,
     card_backlinks_route: CARD_BACKLINKS_NATIVE,
     routes.post_projects_project_id_cards_card_id_links: (
         "add_card_link",

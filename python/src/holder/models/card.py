@@ -7,22 +7,24 @@ from dataclasses import dataclass, field, fields
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal, Self, override
 
+from .._workspace_adapters import (
+    CardMoveBody,
+    CardMoveIntent,
+    read_card_breadcrumbs,
+    write_card_move,
+)
 from ..collections import Collection
 from ..exceptions import AmbiguousCardReferenceError, ProtocolError
 from ..generated.api.default import (
     delete_projects_project_id_cards_card_id,
     get_projects_project_id_cards,
     get_projects_project_id_cards_card_id,
-    get_projects_project_id_cards_card_id_breadcrumbs,
     patch_projects_project_id_cards_card_id,
     post_card_references_resolve,
     post_projects_project_id_cards,
-    post_projects_project_id_cards_card_id_move,
     post_projects_project_id_cards_card_id_restore,
 )
 from ..generated.models import (
-    CardMove,
-    CardMoveIntent,
     CardReferenceResolveRequest,
     CardReferenceResolveRequestScope,
     CardUpdate,
@@ -269,11 +271,7 @@ class Card:
     @property
     def breadcrumbs(self) -> tuple[CardBreadcrumb, ...]:
         """The current live path from this project to this card."""
-        rows = self._project._holder._call(
-            get_projects_project_id_cards_card_id_breadcrumbs,
-            self._project.id,
-            self.id,
-        )
+        rows = read_card_breadcrumbs(self._project._holder._call, self._project.id, self.id)
         steps = tuple(CardBreadcrumb(str(row.kind), row.id, row.title) for row in rows)
         if (
             len(steps) < 2
@@ -433,18 +431,12 @@ class Card:
         intent, target = supplied[0]
         if intent is CardMoveIntent.INTO and target is None:
             # An explicit null parent is the project's top level.
-            body = CardMove(intent=CardMoveIntent.TO_END, parent_card_id=None)
+            body = CardMoveBody(intent=CardMoveIntent.TO_END, parent_card_id=None)
         elif isinstance(target, Card):
-            body = CardMove(intent=intent, target_card_id=target.id)
+            body = CardMoveBody(intent=intent, target_card_id=target.id)
         else:
             raise TypeError("The move target must be a Card")
-        self._project._holder._call(
-            post_projects_project_id_cards_card_id_move,
-            self._project.id,
-            self.id,
-            body=body,
-            write=True,
-        )
+        write_card_move(self._project._holder._call, self._project.id, self.id, body)
         return self.refresh()
 
     def trash(self, *, children: str = "promote") -> None:

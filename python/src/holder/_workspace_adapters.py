@@ -3,8 +3,15 @@
 from collections.abc import Callable
 from typing import Any, Literal
 
+from ._workspace_contract import CardMove as CardMoveRecord
 from .generated.api.default import (
     get_projects_project_id_cards_card_id_backlinks as card_backlinks_route,
+)
+from .generated.api.default import (
+    get_projects_project_id_cards_card_id_breadcrumbs as card_breadcrumbs_route,
+)
+from .generated.api.default import (
+    get_projects_project_id_cards_card_id_links as card_links_route,
 )
 from .generated.api.default import (
     get_projects_project_id_history_cards_card_id as card_list_route,
@@ -18,6 +25,13 @@ from .generated.api.default import (
 from .generated.api.default import (
     get_projects_project_id_resources_resource_id_backlinks as resource_backlinks_route,
 )
+from .generated.api.default import get_search_cards as card_search_route
+from .generated.api.default import (
+    post_projects_project_id_cards_card_id_move as card_move_route,
+)
+from .generated.models.card import Card
+from .generated.models.card_breadcrumb import CardBreadcrumb
+from .generated.models.card_breadcrumb_list_response import CardBreadcrumbListResponse
 from .generated.models.card_history_comparison import CardHistoryComparison
 from .generated.models.card_history_comparison_response import (
     CardHistoryComparisonResponse,
@@ -26,6 +40,9 @@ from .generated.models.card_history_page import CardHistoryPage
 from .generated.models.card_history_page_response import CardHistoryPageResponse
 from .generated.models.card_history_snapshot import CardHistorySnapshot
 from .generated.models.card_history_snapshot_response import CardHistorySnapshotResponse
+from .generated.models.card_move import CardMove as CardMoveBody
+from .generated.models.card_move_intent import CardMoveIntent
+from .generated.models.card_response import CardResponse
 from .generated.models.get_projects_project_id_cards_card_id_backlinks_scope import (
     GetProjectsProjectIdCardsCardIdBacklinksScope as CardBacklinkScope,
 )
@@ -34,6 +51,8 @@ from .generated.models.get_projects_project_id_history_cards_card_id_compare_mod
 )
 from .generated.models.link import Link
 from .generated.models.link_list_response import LinkListResponse
+from .generated.models.search_card import SearchCard
+from .generated.models.search_card_list_response import SearchCardListResponse
 
 CARD_SNAPSHOT_OPERATION = "get_card_history_snapshot"
 CARD_SNAPSHOT_NATIVE = (CARD_SNAPSHOT_OPERATION, CardHistorySnapshotResponse)
@@ -83,6 +102,20 @@ def read_card_history_compare(
     )
 
 
+CARD_LINKS_OPERATION = "list_card_links"
+CARD_LINKS_NATIVE = (CARD_LINKS_OPERATION, LinkListResponse)
+
+
+def read_card_links(
+    call: Callable[..., Any],
+    project_id: str,
+    card_id: str,
+    *,
+    include_deleted: bool = False,
+) -> list[Link]:
+    return call(card_links_route, project_id, card_id, include_deleted=include_deleted)
+
+
 CARD_BACKLINKS_OPERATION = "list_card_backlinks"
 CARD_BACKLINKS_NATIVE = (CARD_BACKLINKS_OPERATION, LinkListResponse)
 
@@ -120,4 +153,45 @@ def read_resource_backlinks(
         project_id,
         resource_id,
         include_deleted=include_deleted,
+    )
+
+
+CARD_BREADCRUMBS_OPERATION = "get_card_breadcrumbs"
+CARD_BREADCRUMBS_NATIVE = (CARD_BREADCRUMBS_OPERATION, CardBreadcrumbListResponse)
+
+
+def read_card_breadcrumbs(
+    call: Callable[..., Any], project_id: str, card_id: str
+) -> list[CardBreadcrumb]:
+    return call(card_breadcrumbs_route, project_id, card_id)
+
+
+def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
+    return CardMoveBody(**{**move, "intent": CardMoveIntent(move["intent"])})
+
+
+CARD_MOVE_OPERATION = "move_card"
+CARD_MOVE_NATIVE = (CARD_MOVE_OPERATION, CardResponse)
+
+
+def write_card_move(
+    call: Callable[..., Any], project_id: str, card_id: str, body: CardMoveBody
+) -> Card:
+    return call(card_move_route, project_id, card_id, body=body, write=True)
+
+
+CARD_SEARCH_OPERATION = "search_cards"
+CARD_SEARCH_NATIVE = (CARD_SEARCH_OPERATION, SearchCardListResponse)
+
+
+def read_card_search(
+    call: Callable[..., Any],
+    project_id: str,
+    q: str,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[SearchCard]:
+    return call(
+        card_search_route, project_id=project_id, q=q, limit=limit, offset=offset
     )

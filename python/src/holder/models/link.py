@@ -5,12 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Self, override
 
-from .._workspace_adapters import CardBacklinkScope, read_card_backlinks
+from .._workspace_adapters import (
+    CardBacklinkScope,
+    read_card_backlinks,
+    read_card_links,
+)
 from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.api.default import (
     delete_projects_project_id_cards_card_id_links,
-    get_projects_project_id_cards_card_id_links,
     post_projects_project_id_cards_card_id_links,
 )
 from ..generated.models import LinkTargetType, NewLink
@@ -128,8 +131,8 @@ class CardLinkCollection(_CardLinkCollection):
 
     @override
     def _fetch_page(self) -> tuple[list[CardLink], None]:
-        data = self._holder._call(
-            get_projects_project_id_cards_card_id_links,
+        data = read_card_links(
+            self._holder._call,
             self._card.project_id,
             self._card.id,
             include_deleted=self._include_deleted,

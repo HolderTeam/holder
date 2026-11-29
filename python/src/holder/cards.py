@@ -24,14 +24,21 @@ from weakref import WeakValueDictionary
 from ._streams import write_asset_chunks
 from ._workspace_adapters import (
     CARD_BACKLINKS_OPERATION,
+    CARD_BREADCRUMBS_OPERATION,
     CARD_COMPARE_OPERATION,
     CARD_LIST_OPERATION,
+    CARD_SEARCH_OPERATION,
     CARD_SNAPSHOT_OPERATION,
     RESOURCE_BACKLINKS_OPERATION,
+    build_card_move_body,
     read_card_backlinks,
+    read_card_breadcrumbs,
     read_card_history_compare,
     read_card_history_list,
     read_card_history_snapshot,
+    read_card_links,
+    read_card_search,
+    write_card_move,
 )
 from ._workspace_contract import (
     NATIVE_ERRORS,
@@ -86,31 +93,25 @@ from .generated.api.default import (
     delete_projects_project_id_cards_card_id_tags_tag,
     get_projects_project_id_cards,
     get_projects_project_id_cards_card_id,
-    get_projects_project_id_cards_card_id_breadcrumbs,
-    get_projects_project_id_cards_card_id_links,
     get_projects_project_id_cards_card_id_metadata,
     get_projects_project_id_cards_card_id_milestones,
-    get_search_cards,
     patch_projects_project_id_cards_card_id,
     patch_projects_project_id_cards_card_id_milestones_milestone_id,
     post_card_references_resolve,
     post_projects_project_id_cards,
     post_projects_project_id_cards_card_id_links,
     post_projects_project_id_cards_card_id_milestones,
-    post_projects_project_id_cards_card_id_move,
     post_projects_project_id_cards_card_id_restore,
     post_projects_project_id_history_cards_card_id_restore,
     put_projects_project_id_cards_card_id_tags_tag,
 )
-from .generated.models import CardMove as HTTPCardMove
 from .generated.models import (
-    CardMoveIntent,
+    CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
+)
+from .generated.models import (
     CardReferenceResolveRequestScope,
     DeleteProjectsProjectIdCardsCardIdChildren,
     GetProjectsProjectIdCardsOrder,
-)
-from .generated.models import (
-    CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
 )
 from .generated.models import CardUpdate as HTTPCardUpdate
 from .generated.models import LinkTargetType as HTTPLinkTargetType
@@ -192,8 +193,8 @@ class _DaemonCards:
     def search_cards(
         self, project_id: str, q: str, *, limit: int = 20, offset: int = 0
     ) -> list[SearchCard]:
-        results = self._holder._call(
-            get_search_cards, project_id=project_id, q=q, limit=limit, offset=offset
+        results = read_card_search(
+            self._holder._call, project_id, q, limit=limit, offset=offset
         )
         return [cast("SearchCard", result.to_dict()) for result in results]
 
@@ -212,9 +213,7 @@ class _DaemonCards:
     def get_card_breadcrumbs(
         self, project_id: str, card_id: str
     ) -> list[CardBreadcrumb]:
-        results = self._holder._call(
-            get_projects_project_id_cards_card_id_breadcrumbs, project_id, card_id
-        )
+        results = read_card_breadcrumbs(self._holder._call, project_id, card_id)
         return [cast("CardBreadcrumb", result.to_dict()) for result in results]
 
     def list_card_history(
@@ -297,12 +296,11 @@ class _DaemonCards:
         return cast("Card", result.to_dict())
 
     def move_card(self, project_id: str, card_id: str, move: CardMove) -> Card:
-        result = self._holder._call(
-            post_projects_project_id_cards_card_id_move,
+        result = write_card_move(
+            self._holder._call,
             project_id,
             card_id,
-            body=HTTPCardMove(**{**move, "intent": CardMoveIntent(move["intent"])}),
-            write=True,
+            build_card_move_body(move),
         )
         return cast("Card", result.to_dict())
 
@@ -354,8 +352,8 @@ class _DaemonCards:
     def list_card_links(
         self, project_id: str, card_id: str, *, include_deleted: bool = False
     ) -> list[Link]:
-        results = self._holder._call(
-            get_projects_project_id_cards_card_id_links,
+        results = read_card_links(
+            self._holder._call,
             project_id,
             card_id,
             include_deleted=include_deleted,
@@ -982,7 +980,7 @@ class _EmbeddedCards:
         return cast(
             "list[SearchCard]",
             self._workspace._call(
-                "search_cards", project_id, q, limit=limit, offset=offset
+                CARD_SEARCH_OPERATION, project_id, q, limit=limit, offset=offset
             ),
         )
 
@@ -1000,7 +998,7 @@ class _EmbeddedCards:
     ) -> list[CardBreadcrumb]:
         return cast(
             "list[CardBreadcrumb]",
-            self._workspace._call("get_card_breadcrumbs", project_id, card_id),
+            self._workspace._call(CARD_BREADCRUMBS_OPERATION, project_id, card_id),
         )
 
     def list_card_history(

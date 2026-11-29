@@ -48,6 +48,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
     """Use the HTTP generator's parsed names and verify they match its output."""
     from openapi_python_client.config import Config, ConfigFile, MetaType
     from openapi_python_client.parser import GeneratorData
+    from openapi_python_client.parser.bodies import BodyType
     from openapi_python_client.parser.errors import GeneratorError
     from openapi_python_client.parser.properties import (
         EnumProperty,
@@ -64,9 +65,13 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
     if isinstance(parsed, GeneratorError):
         raise TypeError(f"Cannot read Python HTTP bindings: {parsed}")
 
-    def enum_import(endpoint, operation, parameter, values, alias):
+    def model_import(model, alias):
+        name = model.name if model.name == alias else f"{model.name} as {alias}"
+        return f"from .generated.models.{model.module_name} import {name}"
+
+    def enum_import(properties, operation, parameter, values, alias):
         prop = next(
-            (item for item in endpoint.query_parameters if item.name.get_untrusted_value() == parameter),
+            (item for item in properties if item.name.get_untrusted_value() == parameter),
             None,
         )
         if not isinstance(prop, EnumProperty) or set(prop.values.values()) != set(values):
@@ -74,7 +79,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         model = prop.class_info
         if not (output / "models" / f"{model.module_name}.py").is_file():
             raise ValueError(f"{operation}: generated {parameter} enum is missing")
-        return f"from .generated.models.{model.module_name} import {model.name} as {alias}"
+        return model_import(model, alias)
 
     imports = []
     adapters = []
@@ -123,6 +128,8 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         route = f"{prefix.lower()}_route"
         function = f"read_card_history_{role}" if history_role else f"read_{role}"
         result_type = f"list[{result.name}]" if returns_list else result.name
+        target_parameters = f'project_id: str, {spec["identity"]}: str'
+        target_arguments = f'project_id, {spec["identity"]}'
         imports.extend((
             f"from .generated.api.{tag} import {module} as {route}",
             f"from .generated.models.{result.module_name} import {result.name}",
@@ -135,7 +142,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             arguments = "limit=limit, cursor=cursor"
         elif role == "compare":
             imports.append(
-                enum_import(endpoint, operation, "mode", spec["modes"], "HttpCompareMode")
+                enum_import(endpoint.query_parameters, operation, "mode", spec["modes"], "HttpCompareMode")
             )
             modes = ", ".join(json.dumps(value) for value in spec["modes"])
             parameters = (
@@ -145,24 +152,54 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             arguments = "to_oid=to_oid, from_oid=from_oid, mode=HttpCompareMode(mode)"
         elif role == "card_backlinks":
             imports.append(
-                enum_import(endpoint, operation, "scope", spec["scopes"], "CardBacklinkScope")
+                enum_import(endpoint.query_parameters, operation, "scope", spec["scopes"], "CardBacklinkScope")
             )
             parameters = f'*, scope: str = {json.dumps(spec["scope_default"])}, include_deleted: bool = False'
             arguments = "scope=CardBacklinkScope(scope), include_deleted=include_deleted"
-        elif role == "resource_backlinks":
+        elif role in {"card_links", "resource_backlinks"}:
             parameters = "*, include_deleted: bool = False"
             arguments = "include_deleted=include_deleted"
+        elif role == "card_breadcrumbs":
+            parameters = arguments = ""
+        elif role == "card_move":
+            bodies = [body.prop for body in endpoint.bodies if body.body_type == BodyType.JSON]
+            if len(bodies) != 1 or not isinstance(bodies[0], ModelProperty):
+                raise TypeError(f"{operation}: expected a generated JSON request model")
+            (body,) = bodies
+            model = body.class_info
+            if not (output / "models" / f"{model.module_name}.py").is_file():
+                raise ValueError(f"{operation}: generated request model is missing")
+            imports.extend((
+                "from ._workspace_contract import CardMove as CardMoveRecord",
+                model_import(model, "CardMoveBody"),
+                enum_import(body.required_properties or (), operation, "intent", spec["intents"], "CardMoveIntent"),
+            ))
+            adapters.append('''
+def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
+    return CardMoveBody(**{**move, "intent": CardMoveIntent(move["intent"])})
+''')
+            function = "write_card_move"
+            parameters = "body: CardMoveBody"
+            arguments = "body=body, write=True"
+        elif role == "card_search":
+            target_parameters = "project_id: str, q: str"
+            target_arguments = "project_id=project_id, q=q"
+            parameters = f'*, limit: int = {spec["limit"]}, offset: int = {spec["offset"]}'
+            arguments = "limit=limit, offset=offset"
         else:
             raise ValueError(f"{operation}: unsupported workspace adapter role {role!r}")
+        if parameters:
+            parameters = ", " + parameters
+            arguments = ", " + arguments
         adapters.append(f'''
 {prefix}_OPERATION = "{operation}"
 {prefix}_NATIVE = ({prefix}_OPERATION, {envelope.name})
 
 
 def {function}(
-    call: Callable[..., Any], project_id: str, {spec["identity"]}: str, {parameters}
+    call: Callable[..., Any], {target_parameters}{parameters}
 ) -> {result_type}:
-    return call({route}, project_id, {spec["identity"]}, {arguments})
+    return call({route}, {target_arguments}{arguments})
 ''')
 
     return "\n".join([

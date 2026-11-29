@@ -18,7 +18,7 @@ from pydantic import Field, create_model
 from pydantic.fields import FieldInfo
 from pydantic_core import MISSING, PydanticUndefined
 
-from .routes import McpTool, ProjectAuthority
+from .routes import McpTool, ProjectAuthority, ResourceOperation
 from .vocabulary import Record
 
 
@@ -305,4 +305,6 @@ def register_resource_operation(
             options.setdefault("mcp", McpTool(destructive=True))
         if action == "create":
             options.setdefault("status", 201)
+        if action in {"breadcrumbs", "move"}:
+            options["resource_operation"] = ResourceOperation(resource.__name__, identity, "tree", action)
         contract.route(methods[action], path, **options)(declaration)

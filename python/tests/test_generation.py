@@ -63,6 +63,9 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
             "class_name": "CompareSavedMode", "module_name": "saved_mode",
         },
         "LinkListResponse": {"class_name": "SavedLinksResponse"},
+        "CardBreadcrumbListResponse": {"class_name": "CardPathResponse"},
+        "CardMove": {"class_name": "MoveRequest"},
+        "SearchCardListResponse": {"class_name": "CardMatchesResponse"},
         "GetProjectsProjectIdCardsCardIdBacklinksScope": {"class_name": "BacklinkScope"},
     }
     schema = tmp_path / "openapi.yaml"
@@ -85,5 +88,10 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "import SavedCardResponse\n" in adapter
     assert "from .generated.models.saved_mode import CompareSavedMode as HttpCompareMode" in adapter
     assert "import BacklinkScope as CardBacklinkScope" in adapter
+    assert "CARD_LINKS_NATIVE = (CARD_LINKS_OPERATION, SavedLinksResponse)" in adapter
     assert "CARD_BACKLINKS_NATIVE = (CARD_BACKLINKS_OPERATION, SavedLinksResponse)" in adapter
     assert "RESOURCE_BACKLINKS_NATIVE = (RESOURCE_BACKLINKS_OPERATION, SavedLinksResponse)" in adapter
+    assert "CARD_BREADCRUMBS_NATIVE = (CARD_BREADCRUMBS_OPERATION, CardPathResponse)" in adapter
+    assert "import MoveRequest as CardMoveBody" in adapter
+    assert "import MoveRequestIntent as CardMoveIntent" in adapter
+    assert "CARD_SEARCH_NATIVE = (CARD_SEARCH_OPERATION, CardMatchesResponse)" in adapter
