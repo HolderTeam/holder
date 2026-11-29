@@ -2,9 +2,7 @@
 
 **Analyse, transform and import Holder data with Python.**
 
-For new scripts, use [`holder-python`](../holder/). The
-[Kit workflow guide](docs/migration.md) shows the equivalent
-workspace, card, and analysis calls in `holder`.
+For new scripts, use [`holder-python`](../holder/).
 
 Holder Kit gives Python programs direct access to Holder projects, cards, connections, tags and milestones.
 

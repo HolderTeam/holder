@@ -97,9 +97,7 @@ preview number if its files were already published.
 ## Standalone Kit retirement
 
 New release candidates prepare `holder-python` as the Python distribution.
-The [Kit workflow guide](../../kit/docs/migration.md) maps the old examples to `holder`,
-including private workspace creation and cloning, publication and discard,
-and detached exports for pandas and NetworkX. Track the rollout in
+Track the rollout in
 [#291](https://github.com/HolderTeam/holder/issues/291).
 
 Both wheel builds use the [shared native extension](../../native/) and
