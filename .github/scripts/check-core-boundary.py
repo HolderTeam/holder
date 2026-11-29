@@ -16,8 +16,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 CHECKED = {".c", ".cc", ".cpp", ".h", ".hpp", ".cmake", ".in", ".sh", ".py", ".json"}
 CORE_NEIGHBOURS = ("daemon", "cli", "common", "api", "python", "release", "apps")
-CORE_USERS = ("daemon", "cli", "common", "python/kit", "apps/mobile/android")
-C_API_USERS = ("python/kit", "apps/mobile/android")
+CORE_USERS = ("daemon", "cli", "common", "python/kit", "python/native", "apps/mobile/android")
+C_API_USERS = ("python/kit", "python/native", "apps/mobile/android")
 C_SOURCES = {".c", ".cc", ".cpp", ".h", ".hpp"}
 
 OUT_OF_CORE = re.compile(r"(?:\.\./)+(?:%s)(?:/|\b)" % "|".join(CORE_NEIGHBOURS))
@@ -51,7 +51,7 @@ def scan(tops, pattern, allowed=None, suffixes=None):
 def main():
     problems = [("core/ names a directory beside it", list(scan(["core"], OUT_OF_CORE))),
                 ("code built on core names a file in core/", list(scan(CORE_USERS, INTO_CORE, SOURCE_DIR))),
-                ("Kit or Android includes a core header other than the C API", list(scan(C_API_USERS, NOT_C_API, suffixes=C_SOURCES)))]
+                ("Python or Android includes a core header other than the C API", list(scan(C_API_USERS, NOT_C_API, suffixes=C_SOURCES)))]
     failed = False
     for title, lines in problems:
         if lines:

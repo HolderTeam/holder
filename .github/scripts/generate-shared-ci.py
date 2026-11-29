@@ -63,8 +63,8 @@ def generate():
             if producer in previous:
                 if key == 'result':
                     needs.append(mapping[producer])
-                elif key in ('linux', 'live', 'macos', 'windows'):
-                    needs.append('sdk-' + ('linux' if key == 'live' else key))
+                elif key in ('linux', 'live', 'macos', 'windows', 'sanitizers'):
+                    needs.append('sdk-' + ('linux' if key in ('live', 'sanitizers') else key))
                 else:
                     needs.append(mapping[producer])
             # Source tests, shared/package builds, coverage and sanitizers stay distinct;
@@ -104,13 +104,13 @@ def generate():
             jobs[mapping[key]] = job
 
     selected = " || ".join(f"needs.{suite}-changes.outputs.{suite} == 'true'" for suite in SOURCES)
-    platform_selected = " || ".join(f"needs.{suite}-changes.outputs.{suite} == 'true'" for suite in ('core', 'daemon', 'kit'))
+    index_selected = " || ".join(f"needs.{suite}-changes.outputs.{suite} == 'true'" for suite in ('core', 'daemon', 'kit'))
     changes = [f'{suite}-changes' for suite in SOURCES]
     for platform in ('linux', 'macos', 'windows'):
         jobs[f'sdk-{platform}'] = {
             'name': 'Linux gate / SDK' if platform == 'linux' else f'{platform} / SDK',
             'needs': changes if platform == 'linux' else [*changes, 'sdk-linux'],
-            'if': selected if platform == 'linux' else platform_selected,
+            'if': selected,
             'permissions': {'actions': 'write', 'contents': 'read'},
             'uses': './.github/workflows/core-sdk.yml',
             'with': {'platforms': f'["{platform}"]', 'aggregate': False},
@@ -119,7 +119,7 @@ def generate():
     # selections so Linux never waits for another platform's SDK or its failure.
     index = copy.deepcopy(read('core-sdk')['jobs']['index'])
     index['needs'] = [*changes, 'sdk-linux', 'sdk-macos', 'sdk-windows']
-    index['if'] = platform_selected
+    index['if'] = index_selected
     index['defaults'] = {'run': {'working-directory': 'core'}}
     index['steps'][1]['with']['pattern'] = 'core-sdk-*-RelWithDebInfo'
     index['steps'][-1]['with']['name'] = 'core-selection'
@@ -131,7 +131,7 @@ def generate():
     }
     for suite in SOURCES:
         jobs[f'{suite}-sdk-ready'] = {
-            'needs': [f'{suite}-changes', 'sdk-linux'] + ([] if suite == 'python' else ['sdk-macos', 'sdk-windows', 'sdk-index']),
+            'needs': [f'{suite}-changes', 'sdk-linux', 'sdk-macos', 'sdk-windows'] + ([] if suite == 'python' else ['sdk-index']),
             'if': f"needs.{suite}-changes.outputs.{suite} == 'true'",
             'runs-on': 'ubuntu-24.04',
             'steps': [{'run': 'echo "Required SDK producers passed; platform consumers verify their artifacts."'}],

@@ -74,7 +74,7 @@ Ubuntu packages are also available as `python3-holder-kit` for supported Holder 
 
 Holder Kit runs `libholder` inside the Python process. Native
 [`holder-python`](../holder/) wheels build their embedded backend from the
-same extension source. The unified `holder` API also connects to a running
+[shared extension source](../native/). The unified `holder` API also connects to a running
 Holder daemon over HTTP.
 
 New Holder releases prepare `holder-python`. The standalone Kit release

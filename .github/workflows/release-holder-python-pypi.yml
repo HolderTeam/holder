@@ -9,11 +9,8 @@ on:
     paths:
       - .github/workflows/release-holder-python-pypi.yml
       - python/holder/**
-      - python/kit/CMakeLists.txt
-      - python/kit/src/**
-      - python/kit/scripts/repair-linux-wheel.py
-      - python/kit/scripts/wheel-notices.py
-      - python/kit/scripts/licenses/**
+      - python/native/**
+      - python/wheel-tools/**
       - .github/workflows/core-sdk.yml
       - .github/actions/core-sdk/**
       - release/scripts/fetch-candidate-sdk.py
@@ -226,7 +223,7 @@ jobs:
           set -euo pipefail
           python -m pip install 'build>=1.2,<2' wheel twine
           work="$PWD/out"
-          args=(-DCMAKE_BUILD_TYPE=Release -DHOLDER_KIT_INSTALL_DIR=holder/_embedded)
+          args=(-DCMAKE_BUILD_TYPE=Release)
           case "$RUNNER_OS" in
             macOS)
               openssl="$(brew --prefix openssl@3)"
@@ -239,18 +236,18 @@ jobs:
                 "-DVCPKG_INSTALLED_DIR=$sdk/vcpkg/installed" -DVCPKG_TARGET_TRIPLET=x64-windows
                 -DVCPKG_MANIFEST_MODE=OFF -DVCPKG_APPLOCAL_DEPS=OFF) ;;
           esac
-          cmake -S python/kit -B out/kit -G Ninja \
+          cmake -S python/native -B out/native -G Ninja \
             -DPython_EXECUTABLE="$(python -c 'import pathlib,sys; print(pathlib.Path(sys.executable).as_posix())')" \
             -DCMAKE_INSTALL_PREFIX="$work/stage" "${args[@]}"
-          cmake --build out/kit
-          cmake --install out/kit --component holder_native
+          cmake --build out/native
+          cmake --install out/native --component holder_native
           python python/holder/scripts/pypi_readme.py --commit "$GITHUB_SHA"
           HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
             python -m build --wheel --outdir "$work/raw" python/holder
           if [ "$RUNNER_OS" = Linux ]; then
-            python python/kit/scripts/repair-linux-wheel.py --output out/wheel out/raw/*.whl
+            python python/wheel-tools/repair-linux-wheel.py --output out/wheel out/raw/*.whl
           else
-            python python/kit/scripts/wheel-notices.py --output out/noticed out/raw/*.whl
+            python python/wheel-tools/wheel-notices.py --output out/noticed out/raw/*.whl
             if [ "$RUNNER_OS" = macOS ]; then
               delocate-wheel --require-archs arm64 -v -w out/wheel out/noticed/*.whl
             else

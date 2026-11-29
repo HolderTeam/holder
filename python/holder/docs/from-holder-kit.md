@@ -22,8 +22,10 @@ Use `holder-python` on its own when you only need Python records.
 
 A managed workspace provides `work.session` and `work.project_id`. Use
 `work.project` for the project's current record and `work.revision` for its
-current Git commit. End the context to close the session and keep the local
-workspace. For publication, call `work.preview_push()` and pass the reviewed
+current Git commit. Supply the destination directory for a new or cloned
+workspace, and use that same directory to reopen it. End the context to close
+the session and keep the local workspace. For publication, call
+`work.preview_push()` and pass the reviewed
 revision as `expected_revision` to `work.push()`. Use `work.preview_discard()`
 before `work.discard(confirm=True)`. See the examples for
 [publishing](../README.md#publish-committed-work) and
@@ -50,8 +52,10 @@ can keep after the session closes. Fetch the card again for its current state.
 | Find cards with a tag | `cards.list_cards(project_id, tag=tag)` |
 | Read connections | `cards.list_card_links(project_id, card_id)` and `cards.list_card_backlinks(project_id, card_id)` |
 | Add a connection | `cards.add_card_link(project_id, card_id, {"target_type": "card", "target_id": target_id})` |
+| Remove a connection | `cards.remove_card_link(project_id, card_id, "card", target_id, kind=kind)` |
 | Read milestone dates | `cards.list_card_milestones(project_id, card_id)` or `session.get_calendar(project_id, first_day, last_day)` |
 | Write a milestone | `cards.add_card_milestone(project_id, card_id, fields)` or `cards.update_card_milestone(project_id, card_id, milestone_id, changes)` |
+| Remove a milestone | `cards.remove_card_milestone(project_id, card_id, milestone_id)` |
 | Trash or restore a card | `cards.trash_card(project_id, card_id)` or `cards.restore_card(project_id, card_id)` |
 | List or permanently delete trashed cards | `session.list_trash(project_id, type="card")` or `session.delete_trash_item(project_id, card_id, type="card")` |
 

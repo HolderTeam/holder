@@ -10,7 +10,7 @@ Holder Kit embeds libholder in the Python process. It does not talk to a running
 
 | Location | Responsibility |
 | --- | --- |
-| `src/native/module.c` | CPython extension, exposed as `holderkit._native` |
+| [`../native/module.c`](../../native/module.c) | Shared CPython extension, exposed in Kit as `holderkit._native` |
 | `src/holderkit/` | Public Python API, typed records and optional adapters |
 | `tests/` | API, adapter and developer-script tests |
 | `examples/` | Runnable examples for project and analysis APIs |
@@ -121,7 +121,7 @@ python -m pip install . 'pytest>=8' \
 
 Run this in a separate virtualenv. On Linux, preload the compiler's ASan runtime
 before running Python; see the sanitizer steps in
-[`ci.yml`](../.github/workflows/ci.yml) for the runtime settings and lifecycle
+[Python CI](../../../.github/workflows/python-check.yml) for the runtime settings and lifecycle
 smoke tests. This instruments the C extension shim only. Core owns its own
 sanitizer coverage; the prebuilt SDK library is not instrumented. The developer
 script clears the sanitizer option for its ordinary builds, so use direct pip
@@ -129,20 +129,20 @@ or CMake commands for this configuration.
 
 ## Continuous integration
 
-[`ci.yml`](../.github/workflows/ci.yml) runs on pushes to `main` and pull requests.
-It resolves the latest green core SDK once and uses the same exact core commit
-across Linux, macOS and Windows. Manual runs accept a `core_ref` tag or full SHA.
+[`Kit / CI`](../../../.github/workflows/kit-ci.yml) can run manually.
+[Shared CI](../../../.github/docs/shared-ci.md) uses its jobs on relevant
+pull requests and pushes to `main`. The consumers use the SDKs for the core
+tree at the run's checkout.
 
-The Ubuntu 24.04 jobs cover Python 3.12 with the complete tests, strict mypy and
-an installed-wheel smoke test, and Python 3.14 with shim sanitizers. macOS and
-Windows run base API tests and the lifecycle example. Ubuntu package tests are
-covered separately in [Packaging](packaging.md).
+The Ubuntu 24.04 job covers Python 3.12 with the complete tests, strict mypy and
+an installed-wheel smoke test. That smoke test builds the wheel from the
+standalone source archive, which includes the shared native extension sources.
+The unified Holder wheel runs the shared shim sanitizer checks. macOS and
+Windows run base Kit API tests and the lifecycle example. Ubuntu package tests
+are covered separately in [Packaging](packaging.md).
 
-The workflow also exposes `workflow_call`: `core_ref` selects the published
-core commit and `kit_ref` selects the Holder Kit revision, defaulting to `main`.
-Both revisions are resolved once for all jobs. Core's publication integration
-calls this separate workflow, so consumer test failures are reported independently
-of SDK publication. There is no scheduled polling.
+The [Kit release workflow](packaging.md) can still build this distribution
+manually and publish previously prepared release artifacts.
 
 ## Package names
 

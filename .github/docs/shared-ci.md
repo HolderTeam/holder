@@ -8,12 +8,12 @@ not the slowest platform. Android continues its independent NDK/source build.
 flowchart LR
   paths[Path selection] --> linux[Linux SDK build and tests]
   paths --> independent[Format, boundary and Python source checks]
-  linux --> lc[Linux daemon, Kit and Python live consumers]
+  linux --> lc[Linux daemon, Kit, Python live and shim sanitizer consumers]
   linux --> mac[macOS SDK]
   linux --> win[Windows SDK]
   linux --> deep[Shared library, conformance, coverage and sanitizers]
-  mac --> mc[macOS daemon and Kit]
-  win --> wc[Windows daemon and Kit]
+  mac --> mc[macOS daemon, Kit and Holder wheel]
+  win --> wc[Windows daemon, Kit and Holder wheel]
 ```
 
 The Linux gate uses the normal SDK build, CTest and packaging smoke test. It

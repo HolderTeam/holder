@@ -60,10 +60,11 @@ def published_orig_url(source, version, request=get_json):
 
 
 def git_archive(directory, prefix, mtime=None):
-    command = ["git", "archive", "--format=tar", f"--prefix={prefix}"]
+    command = ["git", "archive", "--format=tar"]
     if mtime:
         command.append(f"--mtime={mtime}")
-    data = subprocess.run(command + [f"HEAD:{directory}"], check=True, capture_output=True).stdout
+    data = subprocess.run([*command, f"--prefix={prefix}", f"HEAD:{directory}"],
+                          check=True, capture_output=True).stdout
     if directory not in ('core', 'python/kit', 'python/holder'):
         return data
     # Standalone source archives receive the root version and any shared build
@@ -83,6 +84,12 @@ def git_archive(directory, prefix, mtime=None):
             member = tarfile.TarInfo(prefix + name)
             member.size, member.mode, member.mtime = len(content), 0o644, timestamp
             target.addfile(member, io.BytesIO(content))
+        if directory == 'python/kit':
+            native = subprocess.run([*command, f'--prefix={prefix}native/', 'HEAD:python/native'],
+                                    check=True, capture_output=True).stdout
+            with tarfile.open(fileobj=io.BytesIO(native)) as archive:
+                for member in archive:
+                    target.addfile(member, archive.extractfile(member) if member.isfile() else None)
     return result.getvalue()
 
 

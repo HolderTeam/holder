@@ -146,19 +146,19 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           python -m pip install 'auditwheel==6.8.2'
-          python scripts/repair-linux-wheel.py --output dist out/raw/*.whl
+          python ../wheel-tools/repair-linux-wheel.py --output dist out/raw/*.whl
       - name: Bundle macOS runtime
         if: runner.os == 'macOS'
         run: |
           python -m pip install delocate
-          python scripts/wheel-notices.py --output out/noticed out/raw/*.whl
+          python ../wheel-tools/wheel-notices.py --output out/noticed out/raw/*.whl
           delocate-wheel --require-archs arm64 -v -w dist out/noticed/*.whl
       - name: Bundle Windows runtime
         if: runner.os == 'Windows'
         shell: bash
         run: |
           python -m pip install delvewheel
-          python scripts/wheel-notices.py --output out/noticed out/raw/*.whl
+          python ../wheel-tools/wheel-notices.py --output out/noticed out/raw/*.whl
           python -m delvewheel repair --add-path "$HOLDER_CORE_SDK/bin" -w dist out/noticed/*.whl
       - name: Check distribution metadata
         shell: bash

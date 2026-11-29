@@ -30,16 +30,16 @@ core, not in this library.
 ## Build the Linux wheel variants
 
 The default build produces a universal HTTP wheel. To build a native wheel
-with the same version, stage the native component against a core SDK built
+with the same version, stage the [shared native extension](../../native/)
+against a core SDK built
 from the same checkout. Run the following from the repository root with an
 absolute SDK path in `HOLDER_CORE_SDK`:
 
 ```sh
 work=$(mktemp -d)
-cmake -S python/kit -B "$work/kit" -DCMAKE_INSTALL_PREFIX="$work/stage" \
-  -DHOLDER_KIT_INSTALL_DIR=holder/_embedded
-cmake --build "$work/kit"
-cmake --install "$work/kit" --component holder_native
+cmake -S python/native -B "$work/native" -DCMAKE_INSTALL_PREFIX="$work/stage"
+cmake --build "$work/native"
+cmake --install "$work/native" --component holder_native
 python -m build --wheel --outdir "$work/wheels" python/holder
 HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
   python -m build --wheel --outdir "$work/wheels" python/holder
@@ -57,7 +57,7 @@ with a matching core SDK and then bundle the runtime dependencies. This uses
 
 ```sh
 python -m pip install wheel 'auditwheel==6.8.2'
-python python/kit/scripts/repair-linux-wheel.py --output "$work/dist" \
+python python/wheel-tools/repair-linux-wheel.py --output "$work/dist" \
   "$work/wheels/"*-linux_x86_64.whl
 ```
 
@@ -68,10 +68,16 @@ install. For a local smoke test on a newer Linux distribution, use
 The [PyPI release workflow](publishing.md) builds the universal wheel and the
 supported native wheels for Linux, macOS, and Windows.
 
+The [Linux sanitizer job](../../../.github/workflows/python-check.yml) builds
+the native shim with AddressSanitizer and UndefinedBehaviorSanitizer. It runs
+the installed-wheel smoke test and exercises how the native context releases
+the workspace after closing and after a failed open. Core's own sanitizer
+workflow covers the library behind the shim.
+
 ## Build a Windows wheel from source
 
 Use 64-bit CPython and MSVC with a verified Windows core SDK. The
-[Windows CI job](../../../.github/workflows/kit-ci.yml) shows the build commands
+[Windows CI job](../../../.github/workflows/python-check.yml) shows the build commands
 and uses the vcpkg toolchain from the SDK. The `holder_native` CMake component
 stages the extension, schema, SDK metadata, runtime DLLs, and dependency
 licences. Set `HOLDER_PYTHON_EMBEDDED_STAGE` to that stage when building the
@@ -82,7 +88,7 @@ environment.
 
 ## Build a macOS wheel from source
 
-The [macOS CI job](../../../.github/workflows/kit-ci.yml) builds an ARM64 wheel
+The [macOS CI job](../../../.github/workflows/python-check.yml) builds an ARM64 wheel
 with the macOS core SDK and Homebrew dependencies. It targets macOS 15, includes
 the suppliers' notices, and uses `delocate` to bundle the runtime dylibs before
 installing the wheel and checking a private workspace.
