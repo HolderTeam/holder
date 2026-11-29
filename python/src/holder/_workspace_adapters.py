@@ -18,6 +18,9 @@ from .generated.api.default import (
     delete_projects_project_id_cards_card_id_milestones_milestone_id as card_milestone_delete_route,
 )
 from .generated.api.default import (
+    delete_projects_project_id_cards_card_id_tags_tag as card_tag_remove_route,
+)
+from .generated.api.default import (
     delete_projects_project_id_resources_resource_id as resource_delete_route,
 )
 from .generated.api.default import get_locations as storage_locations_route
@@ -84,6 +87,9 @@ from .generated.api.default import (
 )
 from .generated.api.default import (
     post_projects_project_id_resources as resource_create_route,
+)
+from .generated.api.default import (
+    put_projects_project_id_cards_card_id_tags_tag as card_tag_add_route,
 )
 from .generated.models.card import Card
 from .generated.models.card_breadcrumb import CardBreadcrumb
@@ -375,6 +381,26 @@ CARD_RESTORE_NATIVE = (CARD_RESTORE_OPERATION, CardResponse)
 
 def write_card_restore(call: Callable[..., Any], project_id: str, card_id: str) -> Card:
     return call(card_restore_route, project_id, card_id, write=True)
+
+
+CARD_TAG_ADD_OPERATION = "add_card_tag"
+CARD_TAG_ADD_NATIVE = (CARD_TAG_ADD_OPERATION, CardResponse)
+
+
+def write_card_tag_add(
+    call: Callable[..., Any], project_id: str, card_id: str, tag: str
+) -> Card:
+    return call(card_tag_add_route, project_id, card_id, tag, write=True)
+
+
+CARD_TAG_REMOVE_OPERATION = "remove_card_tag"
+CARD_TAG_REMOVE_NATIVE = (CARD_TAG_REMOVE_OPERATION, CardResponse)
+
+
+def write_card_tag_remove(
+    call: Callable[..., Any], project_id: str, card_id: str, tag: str
+) -> Card:
+    return call(card_tag_remove_route, project_id, card_id, tag, write=True)
 
 
 CARD_OPERATION = "get_card"

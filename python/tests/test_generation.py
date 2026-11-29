@@ -56,6 +56,8 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     config = yaml.load(ROOT / "openapi/generator.yaml")
     route = "/projects/{project_id}/history/cards/{card_id}/snapshot"
     spec["paths"][route]["get"]["operationId"] = "read_saved_card"
+    tags = "/projects/{project_id}/cards/{card_id}/tags/{tag}"
+    spec["paths"][tags]["put"]["operationId"] = "retag_card"
     config["class_overrides"] = {
         "CardHistorySnapshot": {"class_name": "SavedCard"},
         "CardHistorySnapshotResponse": {"class_name": "SavedCardResponse"},
@@ -99,6 +101,7 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     )
     adapter = generate.workspace_adapter_source(schema, config_path, output)
     assert "import read_saved_card as card_snapshot_route" in adapter
+    assert "import retag_card as card_tag_add_route" in adapter
     assert "import SavedCard\n" in adapter
     assert "import SavedCardResponse\n" in adapter
     assert "CARD_HISTORY_RESTORE_NATIVE = (CARD_HISTORY_RESTORE_OPERATION, RestoredCardResponse)" in adapter
@@ -117,6 +120,7 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "import CreateCardRequest as CardCreateBody" in adapter
     assert "import EditCardRequest as CardUpdateBody" in adapter
     assert "CARD_NATIVE = (CARD_OPERATION, CardDetailResponse)" in adapter
+    assert "CARD_TAG_REMOVE_NATIVE = (CARD_TAG_REMOVE_OPERATION, CardDetailResponse)" in adapter
     assert "CARD_PAGE_NATIVE = (CARD_PAGE_OPERATION, CardsPageEnvelope)" in adapter
     assert "import CardsOrder as CardPageOrder" in adapter
     assert "CARD_SEARCH_NATIVE = (CARD_SEARCH_OPERATION, CardMatchesResponse)" in adapter

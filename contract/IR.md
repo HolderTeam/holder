@@ -55,7 +55,8 @@ Model declarations follow `DECLARATION_ORDER` in the declaration package, then s
   `move` roles. Searchable operations use the `search` role. Trashable
   operations use the `trash` and `restore` roles. Resources declared with a
   parent use the `nested` trait for standard `list`, `create`, `update`, and
-  `delete` operations. Ordinary resource routes with no declared parent use
+  `delete` operations. Taggable operations use `add_tag` and `remove_tag`.
+  Ordinary resource routes with no declared parent use
   `standard` and the `list`, `read`, `create`, `update`, or `delete` role.
   Project scope comes from `authority`.
 - **Signature**: `name`, `summary`, `description`, `parameters` and `returns`. Each parameter has a `name` and `type`, and may have a `doc` and a `default`.

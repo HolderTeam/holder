@@ -154,6 +154,8 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         "search_cards": ("Card", "card_id", "searchable", "search"),
         "trash_card": ("Card", "card_id", "trashable", "trash"),
         "restore_card": ("Card", "card_id", "trashable", "restore"),
+        "add_card_tag": ("Card", "card_id", "taggable", "add_tag"),
+        "remove_card_tag": ("Card", "card_id", "taggable", "remove_tag"),
         "list_card_milestones": ("Milestone", "milestone_id", "nested", "list"),
         "add_card_milestone": ("Milestone", "milestone_id", "nested", "create"),
         "update_card_milestone": ("Milestone", "milestone_id", "nested", "update"),

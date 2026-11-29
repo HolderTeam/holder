@@ -69,6 +69,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
         ("card_trash", "Card", "card_id", "trashable", "trash", ["children"]),
         ("card_restore", "Card", "card_id", "trashable", "restore", []),
+        ("card_tag_add", "Card", "card_id", "taggable", "add_tag", []),
+        ("card_tag_remove", "Card", "card_id", "taggable", "remove_tag", []),
         ("card", "Card", "card_id", "standard", "read", []),
         ("card_page", "Card", "card_id", "standard", "list",
          ["parent", "tag", "order", "limit", "cursor", "include_content", "include_child_count"]),
@@ -113,10 +115,12 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         card_page = key == "card_page"
         standard_collection = trait == "standard" and role in {"list", "create"}
         storage = resource_name == "ProjectStorageLocation"
+        taggable = trait == "taggable"
         method = {
             "move": "POST", "restore": "POST", "trash": "DELETE",
             "create": "POST", "update": "PATCH", "delete": "DELETE",
             "add_link": "POST", "remove_link": "DELETE",
+            "add_tag": "PUT", "remove_tag": "DELETE",
         }.get(role, "GET")
         body_parameter = {
             "card_move": "move", "card_create": "card", "card_update": "update",
@@ -143,6 +147,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             expect_list = role in {"list", "delete"}
         elif standard_collection:
             path_parameters = ["project_id"]
+        elif taggable:
+            path_parameters.append("tag")
         if (
             binding.method != method
             or binding.response_mode != ("raw" if storage_list else "envelope")
@@ -162,7 +168,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
-        if nested or standard_collection or storage:
+        if nested or standard_collection or storage or taggable:
             adapter["path_parameters"] = path_parameters
         if storage_list:
             if result.name != "StorageLocationListResponse":

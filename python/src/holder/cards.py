@@ -32,6 +32,8 @@ from ._workspace_adapters import (
     CARD_LIST_OPERATION,
     CARD_SEARCH_OPERATION,
     CARD_SNAPSHOT_OPERATION,
+    CARD_TAG_ADD_OPERATION,
+    CARD_TAG_REMOVE_OPERATION,
     RESOURCE_BACKLINKS_OPERATION,
     RESOURCE_CREATE_OPERATION,
     RESOURCE_DELETE_OPERATION,
@@ -63,6 +65,8 @@ from ._workspace_adapters import (
     write_card_milestone_update,
     write_card_move,
     write_card_restore,
+    write_card_tag_add,
+    write_card_tag_remove,
     write_card_trash,
     write_card_update,
 )
@@ -113,10 +117,8 @@ from ._workspace_objects import WorkspaceObjects, parse_workspace_response
 from .exceptions import APIError, ClosedError, HolderError, NotFoundError, ProtocolError
 from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
-    delete_projects_project_id_cards_card_id_tags_tag,
     get_projects_project_id_cards_card_id_metadata,
     post_card_references_resolve,
-    put_projects_project_id_cards_card_id_tags_tag,
 )
 from .generated.models import (
     CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
@@ -309,23 +311,11 @@ class _DaemonCards:
         return cast("Card", result.to_dict())
 
     def add_card_tag(self, project_id: str, card_id: str, tag: str) -> Card:
-        result = self._holder._call(
-            put_projects_project_id_cards_card_id_tags_tag,
-            project_id,
-            card_id,
-            tag,
-            write=True,
-        )
+        result = write_card_tag_add(self._holder._call, project_id, card_id, tag)
         return cast("Card", result.to_dict())
 
     def remove_card_tag(self, project_id: str, card_id: str, tag: str) -> Card:
-        result = self._holder._call(
-            delete_projects_project_id_cards_card_id_tags_tag,
-            project_id,
-            card_id,
-            tag,
-            write=True,
-        )
+        result = write_card_tag_remove(self._holder._call, project_id, card_id, tag)
         return cast("Card", result.to_dict())
 
     def list_card_links(
@@ -1052,12 +1042,12 @@ class _EmbeddedCards:
 
     def add_card_tag(self, project_id: str, card_id: str, tag: str) -> Card:
         return cast(
-            "Card", self._workspace._call("add_card_tag", project_id, card_id, tag)
+            "Card", self._workspace._call(CARD_TAG_ADD_OPERATION, project_id, card_id, tag)
         )
 
     def remove_card_tag(self, project_id: str, card_id: str, tag: str) -> Card:
         return cast(
-            "Card", self._workspace._call("remove_card_tag", project_id, card_id, tag)
+            "Card", self._workspace._call(CARD_TAG_REMOVE_OPERATION, project_id, card_id, tag)
         )
 
     def list_card_links(

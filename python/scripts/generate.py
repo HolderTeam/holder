@@ -211,6 +211,7 @@ def build_card_link_body(link: NewLinkRecord) -> CardLinkBody:
             "card", "card_breadcrumbs", "card_restore", "card_milestones", "card_milestone_delete",
             "resource", "resources", "resource_delete",
             "storage_location", "storage_location_delete",
+            "card_tag_add", "card_tag_remove",
         }:
             parameters = arguments = ""
         elif role == "card_move":

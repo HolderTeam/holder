@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Self, override
 
+from .._workspace_adapters import read_card, write_card_tag_add, write_card_tag_remove
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
-from ..generated.api.default import (
-    delete_projects_project_id_cards_card_id_tags_tag,
-    get_projects_project_id_cards_card_id,
-    get_projects_project_id_tags,
-    put_projects_project_id_cards_card_id_tags_tag,
-)
+from ..generated.api.default import get_projects_project_id_tags
 
 if TYPE_CHECKING:
     from .card import Card, CardCollection
@@ -47,7 +44,7 @@ class TagCollection(Collection["Tag"]):
 
 
 class CardTagCollection(TagCollection):
-    """Tags attached to one card; mutations use the daemon's editable tag line."""
+    """Tags on one card. Add and remove edit its trailing tag line."""
 
     def __init__(self, card: Card) -> None:
         self._card = card
@@ -59,9 +56,7 @@ class CardTagCollection(TagCollection):
 
     @override
     def _fetch_page(self) -> tuple[list[Tag], None]:
-        data = self._holder._call(
-            get_projects_project_id_cards_card_id, self._project.id, self._card.id
-        )
+        data = read_card(self._holder._call, self._project.id, self._card.id)
         # The generated model does not check the array's item types.
         names = data.tags
         if not isinstance(names, list) or any(
@@ -75,7 +70,7 @@ class CardTagCollection(TagCollection):
 
         A card that already carries the tag, anywhere in its content, is left as it is.
         """
-        return self._mutate(put_projects_project_id_cards_card_id_tags_tag, name)
+        return self._mutate(write_card_tag_add, name)
 
     def remove(self, name: str) -> Self:
         """Remove a tag from the card's trailing tag line, and refresh the card.
@@ -84,12 +79,14 @@ class CardTagCollection(TagCollection):
         so a card that would still carry the tag in its prose raises an APIError
         with status 409 until its content is edited.
         """
-        return self._mutate(delete_projects_project_id_cards_card_id_tags_tag, name)
+        return self._mutate(write_card_tag_remove, name)
 
-    def _mutate(self, endpoint: Any, name: str) -> Self:
+    def _mutate(
+        self, write: Callable[[Callable[..., Any], str, str, str], object], name: str
+    ) -> Self:
         if not isinstance(name, str):
             raise TypeError("name must be a string")
-        self._holder._call(endpoint, self._project.id, self._card.id, name, write=True)
+        write(self._holder._call, self._project.id, self._card.id, name)
         # Invalidate even if the following read fails. The write is never retried.
         self.refresh()
         self._card.refresh()
