@@ -1,0 +1,15 @@
+{
+  "snapshot": {
+    "operation": "get_card_history_snapshot",
+    "method": "GET",
+    "path": "/projects/{project_id}/history/cards/{card_id}/snapshot",
+    "status": 200
+  },
+  "list": {
+    "operation": "list_card_history",
+    "method": "GET",
+    "path": "/projects/{project_id}/history/cards/{card_id}",
+    "status": 200,
+    "limit": 50
+  }
+}

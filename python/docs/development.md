@@ -144,3 +144,9 @@ implementations of the card operation protocol. Run that check locally with
 `mypy src/holder/models tests/typecheck_card_operations.py` after installing
 `.[typecheck]`. Installed packages include the generated code and can run
 independently of the repository.
+
+After changing a contract operation used by the workspace adapters, run
+`make -C contract update` and then `python python/scripts/generate.py` from the
+repository root. The compiler records the selected operations in
+`python/openapi/workspace-adapters.json`. Python regeneration resolves their
+endpoint and model imports with the same parser that generates the HTTP client.

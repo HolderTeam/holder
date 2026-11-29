@@ -17,9 +17,9 @@ from generators.daemon import DAEMON_PATHS, OPENAPI_PATHS, api_documents, genera
 from generators.mcp import BINDINGS_PATH as MCP_BINDINGS_PATH
 from generators.mcp import PATH as MCP_TOOLS_PATH
 from generators.mcp import generate_mcp_bindings, generate_mcp_tools
-from generators.python import ADAPTERS_PATH as PYTHON_ADAPTERS_PATH
+from generators.python import ADAPTER_SPEC_PATH as PYTHON_ADAPTER_SPEC_PATH
 from generators.python import PATH as PYTHON_WORKSPACE_PATH
-from generators.python import generate_python_workspace, generate_python_workspace_adapters
+from generators.python import generate_python_adapter_spec, generate_python_workspace
 
 from .ir import ContractView
 from .pipeline import Compiler, ContractSource
@@ -43,7 +43,7 @@ def repository_files(ir: ContractView, files: dict[str, str]) -> dict[str, str]:
     return {**{CORE_PATHS[name]: text for name, text in files.items()},
             **generate_android_client(ir),
             PYTHON_WORKSPACE_PATH: generate_python_workspace(ir),
-            PYTHON_ADAPTERS_PATH: generate_python_workspace_adapters(ir),
+            PYTHON_ADAPTER_SPEC_PATH: generate_python_adapter_spec(ir),
             MCP_TOOLS_PATH: generate_mcp_tools(ir),
             MCP_BINDINGS_PATH: generate_mcp_bindings(ir),
             **{DAEMON_PATHS[name]: daemon[name] for name in DAEMON_PATHS},
@@ -112,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
                         for path, text in generate_android_client(ir).items()}}
             if (args.root.resolve(), args.package) == (CONTRACT, "interface"):
                 files[Path(PYTHON_WORKSPACE_PATH).name] = generate_python_workspace(ir)
-                files[Path(PYTHON_ADAPTERS_PATH).name] = generate_python_workspace_adapters(ir)
+                files[Path(PYTHON_ADAPTER_SPEC_PATH).name] = generate_python_adapter_spec(ir)
                 files[Path(MCP_TOOLS_PATH).name] = generate_mcp_tools(ir)
                 files[Path(MCP_BINDINGS_PATH).name] = generate_mcp_bindings(ir)
         except (Unsupported, ValueError) as error:

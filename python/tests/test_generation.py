@@ -35,6 +35,7 @@ def test_check_rejects_owning_contract_drift_without_writing(
 
 
 def test_check_resolves_owning_contract_from_script_location(tmp_path):
+    (tmp_path / "pyproject.toml").write_text("[tool.ruff]\nline-length = 120\n")
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts/generate.py"), "--check"],
         cwd=tmp_path,
@@ -45,3 +46,35 @@ def test_check_resolves_owning_contract_from_script_location(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "Generated client is up to date." in result.stdout
+
+
+def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
+    from ruamel.yaml import YAML
+
+    yaml = YAML(typ="safe")
+    spec = yaml.load(generate.SCHEMA)
+    config = yaml.load(ROOT / "openapi/generator.yaml")
+    route = "/projects/{project_id}/history/cards/{card_id}/snapshot"
+    spec["paths"][route]["get"]["operationId"] = "read_saved_card"
+    config["class_overrides"] = {
+        "CardHistorySnapshot": {"class_name": "SavedCard"},
+        "CardHistorySnapshotResponse": {"class_name": "SavedCardResponse"},
+    }
+    schema = tmp_path / "openapi.yaml"
+    config_path = tmp_path / "generator.yaml"
+    yaml.dump(spec, schema)
+    yaml.dump(config, config_path)
+    output = tmp_path / "generated"
+    subprocess.run(
+        [
+            sys.executable, "-m", "openapi_python_client", "generate", "--path",
+            str(schema), "--config", str(config_path), "--meta", "none",
+            "--output-path", str(output), "--fail-on-warning",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    adapter = generate.workspace_adapter_source(schema, config_path, output)
+    assert "import read_saved_card as card_snapshot_route" in adapter
+    assert "import SavedCard\n" in adapter
+    assert "import SavedCardResponse\n" in adapter
