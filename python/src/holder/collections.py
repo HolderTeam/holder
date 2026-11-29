@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, Any, Generic, Self, TypeVar
+from typing import TYPE_CHECKING, Any, Self
 
 if TYPE_CHECKING:
     from ._workspace_objects import WorkspaceObjects
     from .client import Holder
 
-T = TypeVar("T")
 
-
-class Collection(Generic[T]):
+class Collection[T]:
     """Lazy query with a progressively populated cache and independent iterators."""
 
     def __init__(self, holder: Holder | WorkspaceObjects, query: dict[str, Any] | None = None) -> None:

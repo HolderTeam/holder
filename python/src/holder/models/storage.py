@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, override
 
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
@@ -157,9 +157,11 @@ class StorageLocationCollection(Collection[StorageLocation]):
         self._project = project
         super().__init__(project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project)
 
+    @override
     def _fetch_page(self) -> tuple[list[StorageLocation], None]:
         rows = self._holder._call(get_locations, project_id=self._project.id)
         return [StorageLocation._from(self._project, row) for row in rows], None

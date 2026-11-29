@@ -6,7 +6,7 @@ import os
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any, Protocol, Self, TypeVar
+from typing import TYPE_CHECKING, Any, Protocol, Self
 from uuid import uuid4
 
 from ..generated.api.default import get_imports_job_id, post_imports
@@ -24,17 +24,14 @@ class _ImportStatus(Protocol):
     def status(self) -> str: ...
 
 
-_Job = TypeVar("_Job", bound=_ImportStatus)
-
-
-def _wait_for_import(
-    job: _Job,
-    refresh: Callable[[], _Job],
+def _wait_for_import[Job: _ImportStatus](
+    job: Job,
+    refresh: Callable[[], Job],
     job_id: str,
     *,
     timeout: float = 300,
     interval: float = 0.25,
-) -> _Job:
+) -> Job:
     if timeout < 0 or interval <= 0:
         raise ValueError("timeout must be nonnegative and interval positive")
     deadline = time.monotonic() + timeout

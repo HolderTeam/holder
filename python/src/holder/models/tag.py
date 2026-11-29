@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, override
 
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
@@ -27,9 +27,11 @@ class TagCollection(Collection["Tag"]):
         self._project = project
         super().__init__(project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project)
 
+    @override
     def _fetch_page(self) -> tuple[list[Tag], None]:
         data = self._holder._call(get_projects_project_id_tags, self._project.id)
         return [Tag(row.tag, self._project, row.card_count) for row in data], None
@@ -51,9 +53,11 @@ class CardTagCollection(TagCollection):
         self._card = card
         super().__init__(card._project)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._card)
 
+    @override
     def _fetch_page(self) -> tuple[list[Tag], None]:
         data = self._holder._call(
             get_projects_project_id_cards_card_id, self._project.id, self._card.id

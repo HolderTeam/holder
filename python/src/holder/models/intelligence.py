@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field, fields
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, override
 
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
@@ -155,9 +155,11 @@ class ThreadCollection(Collection["Thread"]):
         self._project = project
         super().__init__(project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project)
 
+    @override
     def _fetch_page(self) -> tuple[list[Thread], None]:
         rows = self._holder._call(get_ai_threads, project_id=self._project.id)
         if any(row.project_id != self._project.id for row in rows):
@@ -269,6 +271,7 @@ class MessageCollection(Collection["Message"]):
         self._include_deleted = include_deleted
         super().__init__(thread._project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(
             self._thread, include_deleted=query.get("include_deleted", False)
@@ -277,6 +280,7 @@ class MessageCollection(Collection["Message"]):
     def including_trashed(self) -> Self:
         return self._clone({"include_deleted": True})
 
+    @override
     def _fetch_page(self) -> tuple[list[Message], None]:
         rows = self._holder._call(
             get_ai_messages,
@@ -394,6 +398,7 @@ class MessageLinkCollection(Collection[CardLink]):
         self._include_deleted = include_deleted
         super().__init__(message._project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(
             self._message, include_deleted=query.get("include_deleted", False)
@@ -402,6 +407,7 @@ class MessageLinkCollection(Collection[CardLink]):
     def including_deleted(self) -> Self:
         return self._clone({"include_deleted": True})
 
+    @override
     def _fetch_page(self) -> tuple[list[CardLink], None]:
         self._message._project.intelligence.message(self._message.id)
         rows = self._holder._call(
@@ -473,6 +479,7 @@ class MessageLinkCollection(Collection[CardLink]):
 
 
 class MessageBacklinkCollection(MessageLinkCollection):
+    @override
     def _fetch_page(self) -> tuple[list[CardLink], None]:
         self._message._project.intelligence.message(self._message.id)
         rows = self._holder._call(
@@ -488,9 +495,11 @@ class MessageBacklinkCollection(MessageLinkCollection):
             for row in rows
         ], None
 
+    @override
     def add(self, *args: Any, **kwargs: Any) -> CardLink:
         raise TypeError("Backlinks are read-only")
 
+    @override
     def remove(self, *args: Any, **kwargs: Any) -> Self:
         raise TypeError("Backlinks are read-only")
 
@@ -500,9 +509,11 @@ class MessageSearchCollection(Collection["MessageSearchResult"]):
         self._project = project
         super().__init__(project._holder, {"q": query})
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project, query["q"])
 
+    @override
     def _fetch_page(self) -> tuple[list[MessageSearchResult], int | None]:
         offset = int(self._next or 0)
         rows = self._holder._call(
@@ -562,9 +573,11 @@ class RunCollection(Collection["Run"]):
         self._thread_id = thread_id
         super().__init__(project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project, thread_id=self._thread_id)
 
+    @override
     def _fetch_page(self) -> tuple[list[Run], None]:
         rows = self._holder._call(
             get_ai_runs,

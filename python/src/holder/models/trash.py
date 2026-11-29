@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal, Self, override
 
 from ..collections import Collection
 from ..exceptions import ProtocolError
@@ -105,6 +105,7 @@ class TrashCollection(Collection[TrashItem]):
         self._project = project
         super().__init__(project._holder, query)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project, query)
 
@@ -119,6 +120,7 @@ class TrashCollection(Collection[TrashItem]):
     def messages(self) -> Self:
         return self.filter(type="ai_message")
 
+    @override
     def _fetch_page(self) -> tuple[list[TrashItem], None]:
         data = self._holder._call(get_trash, project_id=self._project.id, **self._query)
         return [TrashItem._from(self._project, row) for row in data], None

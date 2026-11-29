@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, override
 
 from ..collections import Collection
 from ..exceptions import ProtocolError
@@ -122,12 +122,14 @@ class _CardLinkCollection(Collection[CardLink]):
 class CardLinkCollection(_CardLinkCollection):
     """Outgoing links; evaluated results stay cached until refresh()."""
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(
             self._card,
             include_deleted=query.get("include_deleted", self._include_deleted),
         )
 
+    @override
     def _fetch_page(self) -> tuple[list[CardLink], None]:
         data = self._holder._call(
             get_projects_project_id_cards_card_id_links,
@@ -236,6 +238,7 @@ class CardBacklinkCollection(_CardLinkCollection):
             ) from None
         super().__init__(card, include_deleted=include_deleted)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(
             self._card,
@@ -251,6 +254,7 @@ class CardBacklinkCollection(_CardLinkCollection):
     def scope(self) -> str:
         return self._scope.value
 
+    @override
     def _fetch_page(self) -> tuple[list[CardLink], None]:
         data = self._holder._call(
             get_projects_project_id_cards_card_id_backlinks,

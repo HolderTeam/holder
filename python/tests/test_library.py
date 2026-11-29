@@ -973,6 +973,18 @@ def test_card_export_batches_reject_invalid_size(size, error):
         list(iter_card_batches(session.card_operations, "p-0", batch_size=size))
 
 
+def test_card_export_batches_accept_a_large_size_without_preallocating():
+    def respond(request):
+        assert request.url.params["limit"] == "1000"
+        return ok({"items": [card_payload()], "next_cursor": None})
+
+    with holder_for(respond) as session:
+        (batch,) = iter_card_batches(session.card_operations, "p-0", batch_size=2**64)
+
+    assert isinstance(batch, list)
+    assert len(batch) == 1
+
+
 @pytest.mark.parametrize(
     ("failure", "message"),
     [

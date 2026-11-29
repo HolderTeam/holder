@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field, fields
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal, Self, override
 
 from ..collections import Collection
 from ..exceptions import AmbiguousCardReferenceError, ProtocolError
@@ -100,6 +100,7 @@ class CardCollection(Collection["Card"]):
         )
         return Card._from(self._project, data)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project, query, self._max_items)
 
@@ -148,6 +149,7 @@ class CardCollection(Collection["Card"]):
             raise ValueError("Search does not support tag or hierarchy filters")
         return CardSearchCollection(self._project, query)
 
+    @override
     def _fetch_page(self) -> tuple[list[Card], str | None]:
         remaining = (
             200

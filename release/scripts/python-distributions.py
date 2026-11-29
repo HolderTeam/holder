@@ -19,8 +19,10 @@ ARTIFACTS = {'kit': ('kit-release-distributions', 'kit-release-manifest'),
              'python': ('holder-python-distributions', 'holder-python-release-manifest')}
 WORKFLOWS = {'kit': 'release-kit-pypi.yml', 'python': 'release-holder-python-pypi.yml'}
 PLATFORMS = {'manylinux_2_39_x86_64': 'linux', 'win_amd64': 'windows', 'macosx_15_0_arm64': 'macos'}
+# Older manifests omitted wheel_abis and covered CPython 3.11–3.14.
 HOLDER_PYTHON_ABIS = ('cp311', 'cp312', 'cp313', 'cp314')
-HOLDER_PYTHON_DESKTOP_ABIS = (*HOLDER_PYTHON_ABIS, 'cp315')
+HOLDER_PYTHON_LEGACY_DESKTOP_ABIS = (*HOLDER_PYTHON_ABIS, 'cp315')
+HOLDER_PYTHON_DESKTOP_ABIS = ('cp312', 'cp313', 'cp314', 'cp315')
 HOLDER_PYTHON_LINUX_TAG = 'manylinux_2_39_x86_64'
 SDK_ARCHITECTURES = {'linux': 'x86_64', 'windows': 'x86_64', 'macos': 'arm64'}
 
@@ -138,9 +140,11 @@ def holder_wheel_targets(package, document):
     desktop_wheels = package == 'python' and 'sdk_assets' in document.get('core', {})
     if 'wheel_abis' not in document:
         return desktop_wheels, HOLDER_PYTHON_ABIS
-    require(desktop_wheels and document['wheel_abis'] == list(HOLDER_PYTHON_DESKTOP_ABIS),
+    python_abis = document['wheel_abis']
+    require(desktop_wheels and python_abis in (
+                list(HOLDER_PYTHON_LEGACY_DESKTOP_ABIS), list(HOLDER_PYTHON_DESKTOP_ABIS)),
             'Unexpected Holder Python desktop wheel ABI set')
-    return desktop_wheels, HOLDER_PYTHON_DESKTOP_ABIS
+    return desktop_wheels, tuple(python_abis)
 
 
 def verify(directory, package, version, candidate, document, selection=None):

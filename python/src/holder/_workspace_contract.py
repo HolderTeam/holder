@@ -1,6 +1,6 @@
 """Generated from the Holder contract. Run make -C contract update."""
 
-from typing import Generic, Literal, NotRequired, Protocol, TypedDict, TypeVar
+from typing import Literal, NotRequired, Protocol, TypedDict
 
 ProjectId = str
 ProjectName = str
@@ -26,8 +26,6 @@ LocationConfiguration = dict[str, str]
 RevisionRef = str
 HistoryObjectKind = Literal["card", "resource", "location", "ai_data", "project_settings", "unknown"]
 ProjectListOrder = Literal["updated_at_desc", "updated_at_asc", "created_at_desc", "created_at_asc", "name_desc", "name_asc"] | None
-
-T = TypeVar("T")
 
 
 class CardMetadata(TypedDict):
@@ -105,7 +103,7 @@ class CardMove(TypedDict):
     parent_card_id: NotRequired[CardId | None]
 
 
-class Page(TypedDict, Generic[T]):
+class Page[T](TypedDict):
     """One page of a listing."""
 
     items: list[T]

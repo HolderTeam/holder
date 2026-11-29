@@ -9,7 +9,16 @@ from os import PathLike, fspath, getenv
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
-from typing import TYPE_CHECKING, BinaryIO, Literal, Protocol, Self, TypedDict, cast
+from typing import (
+    TYPE_CHECKING,
+    BinaryIO,
+    Literal,
+    Protocol,
+    Self,
+    TypedDict,
+    Unpack,
+    cast,
+)
 from weakref import WeakValueDictionary
 
 from ._streams import write_asset_chunks
@@ -455,6 +464,16 @@ class _NativeContext(Protocol):
     def close(self) -> None: ...
 
 
+class _ProjectPageOptions(TypedDict, total=False):
+    name: str | None
+    updated_after: int | None
+    updated_before: int | None
+    order: ProjectListOrder
+    limit: int
+    offset: int
+    include_card_counts: bool
+
+
 class EmbeddedWorkspace:
     """A session in an explicitly selected, private Holder data directory."""
 
@@ -566,7 +585,7 @@ class EmbeddedWorkspace:
         """Fetch a detached project record by its ID."""
         return cast("ProjectRecord", self._call("get_project", project_id))
 
-    def _list_project_page(self, **params: object) -> object:
+    def _list_project_page(self, **params: Unpack[_ProjectPageOptions]) -> object:
         return self._call("list_projects", **params)
 
     def update_project(self, project_id: str, update: ProjectUpdate) -> ProjectRecord:
