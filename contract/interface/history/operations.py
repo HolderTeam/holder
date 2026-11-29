@@ -6,7 +6,7 @@ from fastapi import Path, Query
 
 from authoring import Contract, Int32, McpTool, ProjectAuthority
 
-from ..cards.models import Card, CardId
+from ..cards.models import Card
 from ..errors import NotFound
 from ..projects.ids import ProjectId
 from .errors import HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable, RevisionAmbiguous
@@ -49,20 +49,6 @@ def register(contract: Contract) -> None:
         not_found=NotFound,
         errors=(HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable),
         ambiguous=RevisionAmbiguous,
+        restore=CardHistoryRestoreResult,
+        restore_errors=(HistoryKeyUnavailable, HistoryUnavailable),
     )
-
-
-    @contract.route("POST", "/projects/{project_id}/history/cards/{card_id}/restore",
-                    authority=ProjectAuthority("full"), mcp=McpTool(destructive=True),
-                    errors=[NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryUnavailable])
-    def restore_card_history_snapshot(
-        project_id: Annotated[ProjectId, Path()],
-        card_id: Annotated[CardId, Path()],
-        oid: Annotated[RevisionRef, Query(description="The revision containing the snapshot to restore.")],
-    ) -> CardHistoryRestoreResult:
-        """Restore a card to a saved snapshot.
-
-        Restores the complete snapshot as a new commit, preserving the old history. Lifecycle rules still apply:
-        restoring a trashed snapshot promotes live children, and restoring a live snapshot places the card under a
-        reachable parent.
-        """

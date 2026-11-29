@@ -1,16 +1,16 @@
-"""Expand a Versioned resource to the standard history reads."""
+"""Expand a Versioned resource to saved history operations."""
 
 from typing import Annotated, Literal
 
 from fastapi import Query
 
-from .resources import Parameter, Resource, register_resource_operation
+from .resources import Parameter, Resource, Tree, register_resource_operation
 from .routes import McpTool, ProjectAuthority, ResourceOperation
 from .vocabulary import Int32
 
 
 class Versioned:
-    """A resource with saved revisions that can be listed, read and compared."""
+    """A resource with saved revisions that can be listed, read, compared and optionally restored."""
 
 
 def register_versioned_resource(
@@ -27,6 +27,8 @@ def register_versioned_resource(
     source_module: str,
     source_file: str,
     source_line: int,
+    restore=None,
+    restore_errors: tuple[type, ...] = (),
 ) -> None:
     if not isinstance(resource, type) or not issubclass(resource, Resource) or not issubclass(resource, Versioned):
         raise TypeError("history operations require a Versioned resource")
@@ -87,3 +89,25 @@ def register_versioned_resource(
         (Parameter("oid", Annotated[revision, Query(description=f"The revision containing the {subject} snapshot.")]),),
         revision_errors,
     )
+    if restore is not None:
+        restore_doc = (
+            f"Restore a {subject} to a saved snapshot.\n\n"
+            "Restores the complete snapshot as a new commit, preserving the old history."
+        )
+        if issubclass(resource, Tree):
+            restore_doc += (
+                " Lifecycle rules still apply:\n"
+                f"restoring a trashed snapshot promotes live children, and restoring a live snapshot places the {subject} under a\n"
+                "reachable parent."
+            )
+        register_resource_operation(
+            contract, resource, "restore_revision",
+            name=f"restore_{subject}_history_snapshot", route_path=f"{path}/restore", returns=restore, doc=restore_doc,
+            parameters=(
+                Parameter("oid", Annotated[revision, Query(description="The revision containing the snapshot to restore.")]),
+            ),
+            errors=[not_found, ambiguous, *restore_errors],
+            authority=ProjectAuthority("full"), mcp=McpTool(destructive=True), source_module=source_module,
+            source_file=source_file, source_line=source_line,
+            resource_operation=ResourceOperation(resource.__name__, identity, "versioned", "restore"),
+        )

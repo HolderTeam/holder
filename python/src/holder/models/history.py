@@ -10,13 +10,11 @@ from .._workspace_adapters import (
     read_card_history_compare,
     read_card_history_list,
     read_card_history_snapshot,
+    write_card_history_restore,
 )
 from ..collections import Collection
 from ..exceptions import ProtocolError
-from ..generated.api.default import (
-    get_projects_project_id_history,
-    post_projects_project_id_history_cards_card_id_restore,
-)
+from ..generated.api.default import get_projects_project_id_history
 from ..generated.models import (
     HistoryObjectKind as ActivityKind,
 )
@@ -358,12 +356,11 @@ class CardHistoryCollection(Collection[CardChange]):
         self, revision: str | CardChange | CardSave | CardVersion
     ) -> CardRestoreResult:
         """Write a new revision containing the selected historical card state."""
-        data = self._holder._call(
-            post_projects_project_id_history_cards_card_id_restore,
+        data = write_card_history_restore(
+            self._holder._call,
             self._project.id,
             self.card_id,
-            oid=_revision(revision),
-            write=True,
+            _revision(revision),
         )
         if data.card_id != self.card_id:
             raise ProtocolError("Restore returned a different card")

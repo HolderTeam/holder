@@ -1355,6 +1355,13 @@ def test_shared_card_history(shared_card_session):
         assert cards.get_card_history_snapshot(project_id, card_id, edited["last_oid"])[
             "snapshot"
         ] == comparison["after"]
+        object_restore = history.restore_version(object_comparison.after)
+        assert object_restore.card_id == card_id
+        assert object_restore.restored_from_revision == edited["last_oid"]
+        assert object_restore.result_revision != restored["result_oid"]
+        assert object_restore.title == "Second title"
+        assert cards.get_card(project_id, card_id)["content"] == "Edited body"
+        assert cards.list_card_history(project_id, card_id)["head_oid"] == object_restore.result_revision
 
 
 def test_shared_resource_lifecycle(shared_card_session):

@@ -59,6 +59,7 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     config["class_overrides"] = {
         "CardHistorySnapshot": {"class_name": "SavedCard"},
         "CardHistorySnapshotResponse": {"class_name": "SavedCardResponse"},
+        "CardHistoryRestoreResultResponse": {"class_name": "RestoredCardResponse"},
         "GetProjectsProjectIdHistoryCardsCardIdCompareMode": {
             "class_name": "CompareSavedMode", "module_name": "saved_mode",
         },
@@ -87,6 +88,7 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "import read_saved_card as card_snapshot_route" in adapter
     assert "import SavedCard\n" in adapter
     assert "import SavedCardResponse\n" in adapter
+    assert "CARD_HISTORY_RESTORE_NATIVE = (CARD_HISTORY_RESTORE_OPERATION, RestoredCardResponse)" in adapter
     assert "from .generated.models.saved_mode import CompareSavedMode as HttpCompareMode" in adapter
     assert "import BacklinkScope as CardBacklinkScope" in adapter
     assert "CARD_LINKS_NATIVE = (CARD_LINKS_OPERATION, SavedLinksResponse)" in adapter

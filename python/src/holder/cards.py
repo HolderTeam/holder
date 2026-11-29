@@ -26,6 +26,7 @@ from ._workspace_adapters import (
     CARD_BACKLINKS_OPERATION,
     CARD_BREADCRUMBS_OPERATION,
     CARD_COMPARE_OPERATION,
+    CARD_HISTORY_RESTORE_OPERATION,
     CARD_LIST_OPERATION,
     CARD_SEARCH_OPERATION,
     CARD_SNAPSHOT_OPERATION,
@@ -38,6 +39,7 @@ from ._workspace_adapters import (
     read_card_history_snapshot,
     read_card_links,
     read_card_search,
+    write_card_history_restore,
     write_card_move,
     write_card_restore,
     write_card_trash,
@@ -102,7 +104,6 @@ from .generated.api.default import (
     post_projects_project_id_cards,
     post_projects_project_id_cards_card_id_links,
     post_projects_project_id_cards_card_id_milestones,
-    post_projects_project_id_history_cards_card_id_restore,
     put_projects_project_id_cards_card_id_tags_tag,
 )
 from .generated.models import (
@@ -251,12 +252,8 @@ class _DaemonCards:
     def restore_card_history_snapshot(
         self, project_id: str, card_id: str, oid: str
     ) -> CardHistoryRestoreResult:
-        result = self._holder._call(
-            post_projects_project_id_history_cards_card_id_restore,
-            project_id,
-            card_id,
-            oid=oid,
-            write=True,
+        result = write_card_history_restore(
+            self._holder._call, project_id, card_id, oid
         )
         if result.card_id != card_id:
             raise ProtocolError("Restore returned a different card")
@@ -1026,7 +1023,7 @@ class _EmbeddedCards:
     ) -> CardHistoryRestoreResult:
         return cast(
             "CardHistoryRestoreResult",
-            self._workspace._call("restore_card_history_snapshot", project_id, card_id, oid),
+            self._workspace._call(CARD_HISTORY_RESTORE_OPERATION, project_id, card_id, oid),
         )
 
     def resolve_card_reference(

@@ -137,7 +137,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             f"from .generated.models.{result.module_name} import {result.name}",
             f"from .generated.models.{envelope.module_name} import {envelope.name}",
         ))
-        if role == "snapshot":
+        if role in {"snapshot", "card_history_restore"}:
             parameters, arguments = "oid: str", "oid=oid"
         elif role == "list":
             parameters = f'*, limit: int = {spec["limit"]}, cursor: str | None = None'

@@ -112,6 +112,9 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
     assert result.operation("add_card_milestone").mcp.receipt_fields == ("card_id", "milestone_id")
     assert result.operation("trash_card").authority.full_arguments == ("children",)
     assert result.operation("restore_card").authority.access == "write"
+    history_restore = result.operation("restore_card_history_snapshot")
+    assert history_restore.authority.access == "full"
+    assert history_restore.mcp.destructive
     assert result.operation("delete_project_trash_item").authority.access == "full"
     assert {
         operation.name: (
@@ -126,6 +129,7 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         "list_card_history": ("Card", "card_id", "versioned", "list"),
         "get_card_history_snapshot": ("Card", "card_id", "versioned", "snapshot"),
         "compare_card_history": ("Card", "card_id", "versioned", "compare"),
+        "restore_card_history_snapshot": ("Card", "card_id", "versioned", "restore"),
         "list_card_links": ("Card", "card_id", "linkable", "links"),
         "list_card_backlinks": ("Card", "card_id", "linkable", "backlinks"),
         "list_resource_backlinks": ("Resource", "resource_id", "linkable", "backlinks"),

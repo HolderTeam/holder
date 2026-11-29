@@ -35,6 +35,9 @@ from .generated.api.default import (
 from .generated.api.default import (
     post_projects_project_id_cards_card_id_restore as card_restore_route,
 )
+from .generated.api.default import (
+    post_projects_project_id_history_cards_card_id_restore as card_history_restore_route,
+)
 from .generated.models.card import Card
 from .generated.models.card_breadcrumb import CardBreadcrumb
 from .generated.models.card_breadcrumb_list_response import CardBreadcrumbListResponse
@@ -44,6 +47,10 @@ from .generated.models.card_history_comparison_response import (
 )
 from .generated.models.card_history_page import CardHistoryPage
 from .generated.models.card_history_page_response import CardHistoryPageResponse
+from .generated.models.card_history_restore_result import CardHistoryRestoreResult
+from .generated.models.card_history_restore_result_response import (
+    CardHistoryRestoreResultResponse,
+)
 from .generated.models.card_history_snapshot import CardHistorySnapshot
 from .generated.models.card_history_snapshot_response import CardHistorySnapshotResponse
 from .generated.models.card_move import CardMove as CardMoveBody
@@ -109,6 +116,19 @@ def read_card_history_compare(
         from_oid=from_oid,
         mode=HttpCompareMode(mode),
     )
+
+
+CARD_HISTORY_RESTORE_OPERATION = "restore_card_history_snapshot"
+CARD_HISTORY_RESTORE_NATIVE = (
+    CARD_HISTORY_RESTORE_OPERATION,
+    CardHistoryRestoreResultResponse,
+)
+
+
+def write_card_history_restore(
+    call: Callable[..., Any], project_id: str, card_id: str, oid: str
+) -> CardHistoryRestoreResult:
+    return call(card_history_restore_route, project_id, card_id, oid=oid, write=True)
 
 
 CARD_LINKS_OPERATION = "list_card_links"

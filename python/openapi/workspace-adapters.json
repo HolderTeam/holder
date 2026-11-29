@@ -26,6 +26,13 @@
     ],
     "mode_default": "since"
   },
+  "card_history_restore": {
+    "operation": "restore_card_history_snapshot",
+    "method": "POST",
+    "path": "/projects/{project_id}/history/cards/{card_id}/restore",
+    "status": 200,
+    "identity": "card_id"
+  },
   "card_links": {
     "operation": "list_card_links",
     "method": "GET",

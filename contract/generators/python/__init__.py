@@ -57,6 +57,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("snapshot", "Card", "card_id", "versioned", "snapshot", ["oid"]),
         ("list", "Card", "card_id", "versioned", "list", ["limit", "cursor"]),
         ("compare", "Card", "card_id", "versioned", "compare", ["to_oid", "from_oid", "mode"]),
+        ("card_history_restore", "Card", "card_id", "versioned", "restore", ["oid"]),
         ("card_links", "Card", "card_id", "linkable", "links", ["include_deleted"]),
         ("card_backlinks", "Card", "card_id", "linkable", "backlinks", ["scope", "include_deleted"]),
         ("resource_backlinks", "Resource", "resource_id", "linkable", "backlinks", ["include_deleted"]),
@@ -86,11 +87,14 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         move = role == "move"
         search = role == "search"
         method = {"move": "POST", "restore": "POST", "trash": "DELETE"}.get(role, "GET")
+        access = "read" if method == "GET" else "write"
+        if trait == "versioned" and role == "restore":
+            access = "full"
         path_parameters = [] if search else ["project_id", resource.identity]
         if (
             binding.method != method
             or binding.response_mode != "envelope" or binding.body != ("move" if move else None)
-            or authority is None or authority.access != ("read" if method == "GET" else "write")
+            or authority is None or authority.access != access
             or authority.project_argument != "project_id"
             or resource.identity != identity
             or binding.path_parameters != path_parameters
@@ -105,6 +109,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
+        if key == "card_history_restore" and "default" in operation.parameter("oid").model_fields_set:
+            raise Unsupported("Python Card history restore needs a required revision")
         if role == "list":
             limit = operation.parameter("limit").default
             if type(limit) is not int or operation.parameter("cursor").default is not None:

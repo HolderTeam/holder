@@ -10,6 +10,7 @@ from ._workspace_adapters import (
     CARD_BACKLINKS_NATIVE,
     CARD_BREADCRUMBS_NATIVE,
     CARD_COMPARE_NATIVE,
+    CARD_HISTORY_RESTORE_NATIVE,
     CARD_LINKS_NATIVE,
     CARD_LIST_NATIVE,
     CARD_MOVE_NATIVE,
@@ -21,6 +22,7 @@ from ._workspace_adapters import (
     card_backlinks_route,
     card_breadcrumbs_route,
     card_compare_route,
+    card_history_restore_route,
     card_links_route,
     card_list_route,
     card_move_route,
@@ -108,10 +110,7 @@ _CARD_ROUTES = {
     card_list_route: CARD_LIST_NATIVE,
     card_snapshot_route: CARD_SNAPSHOT_NATIVE,
     card_compare_route: CARD_COMPARE_NATIVE,
-    routes.post_projects_project_id_history_cards_card_id_restore: (
-        "restore_card_history_snapshot",
-        models.CardHistoryRestoreResultResponse,
-    ),
+    card_history_restore_route: CARD_HISTORY_RESTORE_NATIVE,
 }
 
 _WORKSPACE_ROUTES = {
