@@ -93,3 +93,24 @@ The workflow resolves README links to URLs at the build commit, so the project
 description links back to that exact source. A failed upload does not make an
 existing file replaceable: inspect the index before retrying, and choose a new
 preview number if its files were already published.
+
+## Standalone Kit retirement
+
+New release candidates prepare `holder-python` as the Python distribution.
+The [Kit workflow guide](from-holder-kit.md) maps the old examples to `holder`,
+including private workspace creation and cloning, publication and discard,
+and detached exports for pandas and NetworkX. Track the rollout in
+[#291](https://github.com/HolderTeam/holder/issues/291).
+
+1. Run the TestPyPI preview from `main` and confirm both the native and
+   universal wheel checks pass.
+2. Verify the first unified release on PyPI. The native install should open a
+   private workspace. The universal install should connect over HTTP.
+3. Before removing standalone Kit builds from CI, move the shared extension
+   build, schema, wheel repair scripts, and applicable native coverage to the
+   unified package or give them a shared build location. Native `holder`
+   wheels currently build from [`python/kit`](../../kit/).
+4. Keep earlier release candidates reproducible while retiring the standalone
+   packaging. Older saved candidates can still name the Kit PyPI distribution
+   and the `python3-holder-kit` Ubuntu package. See the
+   [release notes for maintainers](../../../release/README.md#holder-for-python-on-pypi).

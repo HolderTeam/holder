@@ -72,15 +72,13 @@ Ubuntu packages are also available as `python3-holder-kit` for supported Holder 
 
 ## How Holder Kit fits into Holder
 
-Holder Kit is a Python binding over `libholder`, running Holder directly inside
-the Python process. This makes it suitable for scripts, notebooks, data analysis
-and applications that want to embed Holder functionality.
+Holder Kit runs `libholder` inside the Python process. Native
+[`holder-python`](../holder/) wheels build their embedded backend from the
+same extension source. The unified `holder` API also connects to a running
+Holder daemon over HTTP.
 
-To control a running Holder installation through the Framework API, use
-[holder-python](../holder/).
-
-Holder Kit is part of [Holder](https://github.com/HolderTeam/holder) and is
-released with it, at the same version.
+New Holder releases prepare `holder-python`. The standalone Kit release
+tooling is available for [earlier release candidates](../../release/README.md#holder-for-python-on-pypi).
 
 ## Examples
 
@@ -105,10 +103,6 @@ See the [`examples/`](examples/) directory.
 - [Building from source](docs/building.md)
 - [Development](docs/development.md)
 - [Packaging](docs/packaging.md)
-
-## Status
-
-Holder Kit is under active development. The current API covers projects, cards, explicit connections, tags, milestones and analytical exports, with more of the `libholder` API to follow.
 
 ## Licence
 

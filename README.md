@@ -42,13 +42,13 @@ For component-specific work, start with its guide:
 - [Core](core/README.md#consumption-model) and [daemon](daemon/docs/development.md), including [core build options](daemon/docs/core-builds.md)
 - [HTTP contract](api/README.md#changing-the-contract) and [GTK desktop](apps/desktop/gtk/README.md#development)
 - [Android](apps/mobile/android/README.md#local-development) and its [development notes](apps/mobile/android/DEVELOPMENT.md)
-- [Holder for Python](python/holder/docs/development.md) and [Holder Kit](python/kit/docs/development.md)
+- [Holder for Python](python/holder/docs/development.md), including the embedded extension build
 
 ## Version
 
-Everything in this repository (core, the daemon, `holderctl`, the desktop app, Holder Kit, the
-Python client, and the staging and release tooling) has one version: the [`VERSION`](VERSION) file
-at the root. Native builds, Android and both Python packages read it directly in a full checkout.
+Everything in this repository (core, the daemon, `holderctl`, the desktop app, Holder for Python,
+and the staging and release tooling) has one version in the root [`VERSION`](VERSION) file.
+Native builds, Android and the Python builds read it directly in a full checkout.
 Python source distributions include generated version/build metadata automatically.
 For other source exports, prepare the local metadata using
 `release/scripts/version.py --prepare-source <core|daemon|desktop|kit|holder-python> --destination <source-directory>`;
