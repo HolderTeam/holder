@@ -71,7 +71,7 @@ def test_available_daemon(port, env, card, rest):
         send(process, "tools/list", 2, _meta=metadata)
         assert {tool["name"] for tool in result(process, 2)["tools"]} == {
             "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
-            "get_card_history_snapshot", "get_resource", "list_card_backlinks", "list_card_history",
+            "get_card_history_snapshot", "get_card_metadata", "get_resource", "list_card_backlinks", "list_card_history",
             "list_card_links", "list_card_milestones", "list_card_resources", "list_cards",
             "list_milestones_by_day", "list_milestones_by_instant", "list_project_history", "list_project_tags",
             "list_resource_backlinks", "list_resources", "list_trash",
@@ -84,11 +84,20 @@ def test_available_daemon(port, env, card, rest):
         replies = {reply["id"]: reply["result"] for reply in (receive(process), receive(process))}
         assert replies[3]["structuredContent"]["data"] == card
         assert replies[4]["isError"] is True
+        card_args = {"card_id": card["card_id"]}
+        send(process, "tools/call", "card-metadata", _meta=metadata, name="get_card_metadata", arguments=card_args)
+        card_metadata = result(process, "card-metadata")["structuredContent"]["data"]
+        assert card_metadata == rest(f"/projects/{PROJECT}/cards/{card['card_id']}/metadata")
+        assert "content" not in card_metadata
+        send(process, "tools/call", "metadata-outside-grant", _meta=metadata, name="get_card_metadata",
+             arguments={**card_args, "project_id": "other"})
+        denied = result(process, "metadata-outside-grant")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
         send(process, "tools/call", "write-disabled", _meta=metadata, name="create_card",
              arguments={"card": {"title": "Must stay read-only"}})
         denied = receive(process)
         assert denied["id"] == "write-disabled" and denied["error"]["code"] == -32602
-        card_args = {"card_id": card["card_id"]}
         send(process, "tools/call", "project-history", _meta=metadata, name="list_project_history",
              arguments={"kind": "card", "limit": 1})
         history = result(process, "project-history")["structuredContent"]["data"]
@@ -148,7 +157,7 @@ def test_available_daemon(port, env, card, rest):
         send(process, "notifications/initialized")
         send(process, "tools/list", 2)
         discovered = result(process, 2)
-        assert len(discovered["tools"]) == 22 and "resultType" not in discovered
+        assert len(discovered["tools"]) == 23 and "resultType" not in discovered
         send(process, "tools/call", 3, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
         assert result(process, 3)["structuredContent"]["data"] == card
@@ -671,7 +680,7 @@ def test_daemon(root, *, allow_writes, full=False, owner=False):
             test_write_tools(port, env, rest, fetch)
             replay_args = test_creation_retries(port, env)
         else:
-            test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test"}), rest)
+            test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test", "content": "Body text"}), rest)
             assert not (root / "data/holder/server/logs/mcp-audit.jsonl").exists()
     with bridge(port, client_env if owner else env) as process:
         send(process, "server/discover", 1, _meta={

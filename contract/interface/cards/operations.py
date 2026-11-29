@@ -36,7 +36,8 @@ def register(contract: Contract) -> None:
         errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
     )
 
-    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/metadata", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/metadata",
+                    authority=ProjectAuthority("read"), errors=[NotFound])
     def get_card_metadata(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> CardMetadata:
         """Fetch a live card's metadata without reading its content.
 
