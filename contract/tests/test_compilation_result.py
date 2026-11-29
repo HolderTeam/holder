@@ -71,6 +71,19 @@ def test_mcp_server_assigned_id_requires_an_optional_request_field(generate, fie
         generate(result)
 
 
+@pytest.mark.parametrize("update", [{"project_argument": "request.reference"}, {"access": "write"}])
+def test_mcp_project_in_request_body_requires_a_scoped_read(update):
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("resolve_card_reference")
+    authority = operation.authority.model_copy(update=update)
+    changed = operation.model_copy(update={"authority": authority})
+    result = result.model_copy(update={
+        "operations": [changed if candidate.name == operation.name else candidate for candidate in result.operations],
+    })
+    with pytest.raises(Unsupported, match="MCP needs a project_id argument or a read project_id in the request body"):
+        generate_mcp_bindings(result)
+
+
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
     assert result.operation("create_card").mcp.receipt_fields == ("card_id",)

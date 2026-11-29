@@ -17,6 +17,7 @@ from ..daemon.openapi import document
 PATH = "daemon/src/api/generated/McpTools.json"
 BINDINGS_PATH = "daemon/src/api/generated/McpBindings.h"
 COMPONENT_REF = "#/components/schemas/"
+PROJECT_DESCRIPTION = "Omit to use the project granted to this MCP token."
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class ToolPolicy:
     method: str
     access: str
     body: str | None = None
+    project_in_body: bool = False
     destructive: bool = False
     idempotent: bool = False
     receipt_fields: tuple[str, ...] = ()
@@ -53,13 +55,21 @@ def tool_policies(contract: ContractView) -> dict[str, ToolPolicy]:
         bindings = [binding for binding in contract.http if binding.operation == operation.name]
         if len(bindings) != 1:
             raise Unsupported(f"{operation.name}: an MCP declaration needs one HTTP binding")
-        if authority.project_argument != "project_id":
-            raise Unsupported(f"{operation.name}: MCP needs a project_id argument")
+        binding = bindings[0]
+        project_in_body = authority.project_argument != "project_id"
+        if project_in_body and (
+            authority.access != "read" or binding.body is None
+            or authority.project_argument != f"{binding.body}.project_id"
+        ):
+            raise Unsupported(f"{operation.name}: MCP needs a project_id argument or a read project_id in the request body")
         choices = operation.mcp.model_dump() if operation.mcp is not None else {}
+        if project_in_body and choices.get("receipt_fields"):
+            raise Unsupported(f"{operation.name}: request-body project access cannot use MCP creation receipts")
         policies[operation.name] = ToolPolicy(
-            bindings[0].method.upper(),
+            binding.method.upper(),
             access=authority.access,
-            body=bindings[0].body,
+            body=binding.body,
+            project_in_body=project_in_body,
             full_arguments=authority.full_arguments,
             **choices,
         )
@@ -135,7 +145,7 @@ def generate_mcp_tools(contract: ContractView) -> str:
         binding = bindings[0]
         policy = policies[name]
         if (binding.method.upper() != policy.method or binding.response_mode != "envelope"
-                or (not policy.writes and binding.body) or binding.headers):
+                or (not policy.writes and binding.body and not policy.project_in_body) or binding.headers):
             raise ValueError(f"MCP tool {name} needs an envelope with the expected method and body")
 
         route = schemas["paths"][binding.path][policy.method.lower()]
@@ -151,6 +161,16 @@ def generate_mcp_tools(contract: ContractView) -> str:
                     raise assigned_id_error(name)
                 body = {**record, "properties": {key: value for key, value in fields.items()
                                                   if key != policy.server_assigned_id}}
+            if policy.project_in_body:
+                record = components.get(body.get("$ref", "").removeprefix(COMPONENT_REF), {})
+                fields = record.get("properties", {})
+                if "project_id" not in record.get("required", ()):
+                    raise Unsupported(f"{name}: MCP needs a required project_id in the request body")
+                body = {
+                    **record,
+                    "properties": {**fields, "project_id": {**fields["project_id"], "description": PROJECT_DESCRIPTION}},
+                    "required": [field for field in record["required"] if field != "project_id"],
+                }
             parameters[binding.body] = {
                 "schema": body,
                 # Keep the tool's typed record explicit. {} is valid when Core allows an empty update.
@@ -171,7 +191,8 @@ def generate_mcp_tools(contract: ContractView) -> str:
             key: dict(parameter["schema"]) for key, parameter in parameters.items()
             if key not in fixed
         }
-        properties["project_id"]["description"] = "Omit to use the project granted to this MCP token."
+        if not policy.project_in_body:
+            properties["project_id"]["description"] = PROJECT_DESCRIPTION
         if policy.page_limit is not None:
             limit = properties["limit"]
             maximum = policy.page_limit
@@ -265,6 +286,19 @@ def optional_string_path(
     return ".".join(path)
 
 
+def validate_project_scope(types: CoreTypes, slots: list[Slot], name: str, policy: ToolPolicy) -> None:
+    project_slots = slots
+    if policy.project_in_body:
+        body = next((slot for slot in slots if slot.name == policy.body), None)
+        if (body is None or not isinstance(body.type, NamedType) or body.nullable or body.optional
+                or body.name in policy.fixed or any(slot.name == "project_id" for slot in slots)):
+            raise Unsupported(f"{name}: MCP needs a project_id in a required request record")
+        project_slots = types.slots(types.instance(body.type, {}))
+    if not any(slot.name == "project_id" and slot.type.kind == "string"
+               and not slot.nullable and not slot.optional for slot in project_slots):
+        raise Unsupported(f"{name}: MCP needs a required project_id string")
+
+
 def generate_mcp_bindings(contract: ContractView) -> str:
     """Bind each allowed tool to its typed core operation and use the daemon JSON codec."""
     policies = tool_policies(contract)
@@ -341,9 +375,9 @@ def generate_mcp_bindings(contract: ContractView) -> str:
         slots = slots_by_operation[operation.name]
         policy = policies[operation.name]
         fixed = policy.fixed
-        if (operation.daemon_only or operation.context != "required"
-                or not any(slot.name == "project_id" and slot.type.kind == "string" for slot in slots)):
+        if operation.daemon_only or operation.context != "required":
             raise Unsupported(f"{operation.name}: MCP requires a project-scoped Core operation")
+        validate_project_scope(types, slots, operation.name, policy)
         lines.append(f'  if (name == "{operation.name}") {{')
         if policy.access == "full":
             lines.append('    if (!full_project_access) throw std::invalid_argument("Full MCP project access is required");')
@@ -406,8 +440,17 @@ def generate_mcp_bindings(contract: ContractView) -> str:
                 lines.append(f'    if (!arguments.contains("{arg}")) '
                              f'throw std::invalid_argument("{arg} is required");')
                 source = f'arguments.at("{arg}")'
+            if policy.project_in_body and arg == policy.body:
+                lines.extend([
+                    f"    auto scoped_body = {source};",
+                    '    if (scoped_body.is_object() && !scoped_body.contains("project_id"))',
+                    '      scoped_body["project_id"] = default_project;',
+                ])
+                source = "scoped_body"
             decode = field_decoder(types, slot, arg, source)
             lines.append(f"    auto {arg} = {decode};")
+        if policy.project_in_body:
+            lines.append(f"    const auto& project_id = {policy.body}.project_id;")
         lines.append("    authorize_project(project_id);")
         if policy.server_assigned_id is not None:
             error = assigned_id_error(operation.name)

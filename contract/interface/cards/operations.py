@@ -63,7 +63,8 @@ def register(contract: Contract) -> None:
         card is not found; a broken or cyclic ancestor chain is invalid.
         """
 
-    @contract.route("POST", "/card-references/resolve", errors=[NotFound])
+    @contract.route("POST", "/card-references/resolve",
+                    authority=ProjectAuthority("read", project_argument="request.project_id"), errors=[NotFound])
     def resolve_card_reference(
         request: Annotated[CardReferenceResolveRequest, Body()],
     ) -> CardReferenceResolveData:

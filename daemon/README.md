@@ -78,6 +78,9 @@ by unsetting `HOLDER_MCP_PROJECT`, `HOLDER_MCP_TOKEN`, and
 The selected project can be browsed with `list_cards` and searched with
 `search_cards`. Use `get_card` for a card body, `get_card_metadata` for
 metadata without the body, and `get_card_breadcrumbs` for its position.
+Use `resolve_card_reference` to match an ID, eligible ID prefix, or exact
+title. Set `request.scope` to `live`, `trashed`, or `either` and omit
+`request.project_id` to use the granted project.
 Use `list_card_milestones` for its dates and `list_project_tags` for tag
 counts. Use `get_calendar` for milestones and card activity within a date
 range, or `list_milestones_by_day` and `list_milestones_by_instant` to query

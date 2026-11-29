@@ -69,14 +69,18 @@ def test_available_daemon(port, env, card, rest):
         send(process, "server/discover", "discover", _meta=metadata)
         assert result(process, "discover")["supportedVersions"] == [VERSION]
         send(process, "tools/list", 2, _meta=metadata)
-        assert {tool["name"] for tool in result(process, 2)["tools"]} == {
+        tools = {tool["name"]: tool for tool in result(process, 2)["tools"]}
+        assert tools.keys() == {
             "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
             "get_card_history_snapshot", "get_card_metadata", "get_resource", "list_card_backlinks", "list_card_history",
             "list_card_links", "list_card_milestones", "list_card_resources", "list_cards",
             "list_milestones_by_day", "list_milestones_by_instant", "list_project_history", "list_project_tags",
             "list_resource_backlinks", "list_resources", "list_trash",
-            "search_ai_messages", "search_cards",
+            "resolve_card_reference", "search_ai_messages", "search_cards",
         }
+        resolve = tools["resolve_card_reference"]
+        assert resolve["annotations"]["readOnlyHint"] is True
+        assert set(resolve["inputSchema"]["properties"]["request"]["required"]) == {"reference", "scope"}
         send(process, "tools/call", 3, _meta=metadata, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
         send(process, "tools/call", 4, _meta=metadata, name="get_card",
@@ -94,6 +98,21 @@ def test_available_daemon(port, env, card, rest):
         denied = result(process, "metadata-outside-grant")
         assert denied["isError"] is True
         assert denied["content"][0]["text"] == "Access to this project was not granted."
+        reference = {"reference": card["title"], "scope": "live"}
+        send(process, "tools/call", "resolve-card-reference", _meta=metadata, name="resolve_card_reference",
+             arguments={"request": reference})
+        resolved = result(process, "resolve-card-reference")["structuredContent"]["data"]
+        assert resolved["status"] == "resolved"
+        assert resolved["match_kind"] == "exact_title"
+        assert resolved["card"]["card_id"] == card["card_id"]
+        send(process, "tools/call", "resolve-foreign-reference", _meta=metadata, name="resolve_card_reference",
+             arguments={"request": {**reference, "project_id": "other"}})
+        denied = result(process, "resolve-foreign-reference")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
+        send(process, "tools/call", "resolve-null-project", _meta=metadata, name="resolve_card_reference",
+             arguments={"request": {**reference, "project_id": None}})
+        assert result(process, "resolve-null-project")["isError"] is True
         send(process, "tools/call", "write-disabled", _meta=metadata, name="create_card",
              arguments={"card": {"title": "Must stay read-only"}})
         denied = receive(process)
@@ -184,7 +203,7 @@ def test_available_daemon(port, env, card, rest):
         send(process, "notifications/initialized")
         send(process, "tools/list", 2)
         discovered = result(process, 2)
-        assert len(discovered["tools"]) == 24 and "resultType" not in discovered
+        assert len(discovered["tools"]) == 25 and "resultType" not in discovered
         send(process, "tools/call", 3, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
         # Adding the milestone changed the card's updated_at after it was created.

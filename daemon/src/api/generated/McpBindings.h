@@ -1374,6 +1374,19 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (name == "resolve_card_reference") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "request") throw std::invalid_argument("unknown tool argument");
+    }
+    if (!arguments.contains("request")) throw std::invalid_argument("request is required");
+    auto scoped_body = arguments.at("request");
+    if (scoped_body.is_object() && !scoped_body.contains("project_id"))
+      scoped_body["project_id"] = default_project;
+    auto request = codec<holder::contract::CardReferenceResolveRequest>::decode(scoped_body);
+    const auto& project_id = request.project_id;
+    authorize_project(project_id);
+    return json{{"data", encode(holder::contract::resolve_card_reference(context, request))}};
+  }
   if (name == "restore_card") {
     if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {

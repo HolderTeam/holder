@@ -7094,6 +7094,156 @@
       }
     },
     {
+      "name": "resolve_card_reference",
+      "description": "Resolve a card reference within a project and deletion scope.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "properties": {
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "Omit to use the project granted to this MCP token."
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Reference",
+                "description": "A full canonical UUID, eligible UUID prefix, or exact card title."
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "live",
+                  "trashed",
+                  "either"
+                ],
+                "title": "Scope",
+                "description": "Which cards may match."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "reference",
+              "scope"
+            ],
+            "title": "CardReferenceResolveRequest",
+            "description": "A reference to resolve among one project's cards."
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CardReferenceResolveData"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "CardReferenceResolveData": {
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "resolved",
+                  "ambiguous",
+                  "not_found"
+                ],
+                "title": "Status",
+                "description": "The resolution outcome."
+              },
+              "match_kind": {
+                "type": "string",
+                "title": "Match Kind",
+                "description": "How a reference matched: full_id, id_prefix or exact_title. Absent when no card matched."
+              },
+              "card": {
+                "$ref": "#/$defs/CardReferenceCandidate",
+                "description": "The matching card for a resolved reference."
+              },
+              "candidates": {
+                "items": {
+                  "$ref": "#/$defs/CardReferenceCandidate"
+                },
+                "type": "array",
+                "title": "Candidates",
+                "description": "Two candidate cards for an ambiguous reference."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "title": "CardReferenceResolveData",
+            "description": "A resolved, ambiguous, or absent card reference."
+          },
+          "CardReferenceCandidate": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card's canonical full UUID."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card's title."
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Deleted At",
+                "description": "When the card entered Trash, or null while live."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "title",
+              "deleted_at"
+            ],
+            "title": "CardReferenceCandidate",
+            "description": "A card that matches a reference."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "restore_card",
       "description": "Restore a card from the trash.\n\nRestores this card only. It returns to its parent when that parent is live and reachable, otherwise to its\nnearest live, reachable ancestor or the top level. Children promoted when it was trashed stay where they are;\ndescendants trashed with it stay in the trash, and come back under it when restored. A card in another\nproject is not found, and one that is not in the trash is a Conflict.",
       "annotations": {
