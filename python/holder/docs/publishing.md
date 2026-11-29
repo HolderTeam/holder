@@ -10,10 +10,12 @@ repository's root `VERSION`.
 [`Release / Holder Python to PyPI`](../../../.github/workflows/release-holder-python-pypi.yml)
 builds the distribution set, checks its metadata, and verifies that pip
 prefers the native wheel on matching runners and selects the universal wheel
-for an unsupported native target. Each native wheel must open and reopen a
-private workspace. Linux runs the test in a clean Debian container. macOS
-and Windows run it in fresh virtual environments on their own runners. The
-workflow records the verified Release core SDKs alongside the file hashes.
+for an unsupported native target. Each native wheel must create and reopen a
+private workspace, import an attachment with a Unicode filename, and save
+the verified bytes after reopening. Linux runs the test in a clean Debian
+container. macOS and Windows run it in fresh virtual environments on their own
+runners. The workflow records the verified Release core SDKs alongside the
+file hashes.
 Candidate preparation uses the SDKs pinned by the release coordinator.
 The workflow saves the files as the `holder-python-distributions` artifact. A
 pull request or a manual run with `destination=none` only builds. Publishing
