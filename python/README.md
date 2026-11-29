@@ -5,7 +5,7 @@ and analysis.
 
 - Use [`Holder()`](holder/README.md#get-started) to work with a running Holder
   installation.
-- Use [`open_workspace(path)`](holder/README.md#shared-card-operations) to
+- Use [`open_workspace(path)`](holder/docs/shared-card-operations.md) to
   work in a private directory with the embedded backend.
 - Use [`open_session(fallback_workspace=path)`](holder/README.md#run-with-or-without-a-local-holder-installation)
   when a script can use either backend.

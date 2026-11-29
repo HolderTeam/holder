@@ -59,7 +59,7 @@ can keep after the session closes. Fetch the card again for its current state.
 | Trash or restore a card | `cards.trash_card(project_id, card_id)` or `cards.restore_card(project_id, card_id)` |
 | List or permanently delete trashed cards | `session.list_trash(project_id, type="card")` or `session.delete_trash_item(project_id, card_id, type="card")` |
 
-See [Shared Card operations](../README.md#shared-card-operations) for write
+See [Shared Card operations](shared-card-operations.md) for write
 arguments and more examples.
 
 ## Export and analyse records
