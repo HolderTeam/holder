@@ -11,5 +11,16 @@
     "path": "/projects/{project_id}/history/cards/{card_id}",
     "status": 200,
     "limit": 50
+  },
+  "compare": {
+    "operation": "compare_card_history",
+    "method": "GET",
+    "path": "/projects/{project_id}/history/cards/{card_id}/compare",
+    "status": 200,
+    "modes": [
+      "since",
+      "change"
+    ],
+    "mode_default": "since"
   }
 }

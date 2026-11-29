@@ -1316,6 +1316,14 @@ def test_shared_card_history(shared_card_session):
         comparison = cards.compare_card_history(
             project_id, card_id, edited["last_oid"], from_oid=created["last_oid"]
         )
+        object_comparison = history.compare(created["last_oid"], edited["last_oid"])
+        assert object_comparison.before == version
+        assert object_comparison.after.content == "Edited body"
+        with pytest.raises(NotFoundError):
+            history.compare(created["last_oid"], "0" * 40)
+        with pytest.raises(APIError) as missing_from_oid:
+            cards.compare_card_history(project_id, card_id, edited["last_oid"])
+        assert (missing_from_oid.value.status, missing_from_oid.value.code) == (400, "invalid_argument")
         assert comparison["before"] == original["snapshot"]
         assert comparison["after"]["body"] == "Edited body"
         assert not comparison["truncated"]
@@ -1330,6 +1338,9 @@ def test_shared_card_history(shared_card_session):
         change = cards.compare_card_history(project_id, card_id, created["last_oid"], mode="change")
         assert change["before"] == absent
         assert change["after"] == original["snapshot"]
+        assert cards.compare_card_history(
+            project_id, card_id, created["last_oid"], from_oid="0" * 40, mode="change"
+        ) == change
 
         restored = cards.restore_card_history_snapshot(project_id, card_id, created["last_oid"][:8])
         assert restored["card_id"] == card_id

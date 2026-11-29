@@ -3,7 +3,7 @@
 import json
 from textwrap import wrap
 
-from compiler.ir import ContractView, NamedType, TypeRef
+from compiler.ir import ContractView, LiteralType, NamedType, TypeRef
 from generators.common import Unsupported
 from generators.core.abi import snake
 
@@ -53,7 +53,11 @@ def docstring(text: str, indent: str) -> list[str]:
 def generate_python_adapter_spec(ir: ContractView) -> str:
     """Describe selected operations for the Python OpenAPI generation step."""
     adapters = {}
-    for role, query in (("snapshot", ["oid"]), ("list", ["limit", "cursor"])):
+    for role, query in (
+        ("snapshot", ["oid"]),
+        ("list", ["limit", "cursor"]),
+        ("compare", ["to_oid", "from_oid", "mode"]),
+    ):
         matches = [
             (operation, resource) for operation in ir.operations
             if (resource := operation.resource_operation) is not None
@@ -86,6 +90,18 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             if type(limit) is not int or operation.parameter("cursor").default is not None:
                 raise Unsupported("Python Card history list needs an integer limit and nullable cursor defaults")
             adapter["limit"] = limit
+        if role == "compare":
+            mode = operation.parameter("mode")
+            if (
+                not isinstance(mode.type, LiteralType) or set(mode.type.values) != {"since", "change"}
+                or mode.default != "since"
+                or "default" in operation.parameter("to_oid").model_fields_set
+                or "default" not in operation.parameter("from_oid").model_fields_set
+                or operation.parameter("from_oid").default is not None
+            ):
+                raise Unsupported("Python Card history compare needs a destination revision and the since/change modes")
+            adapter["modes"] = mode.type.values
+            adapter["mode_default"] = mode.default
         adapters[role] = adapter
     return json.dumps(adapters, indent=2) + "\n"
 

@@ -59,6 +59,9 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     config["class_overrides"] = {
         "CardHistorySnapshot": {"class_name": "SavedCard"},
         "CardHistorySnapshotResponse": {"class_name": "SavedCardResponse"},
+        "GetProjectsProjectIdHistoryCardsCardIdCompareMode": {
+            "class_name": "CompareSavedMode", "module_name": "saved_mode",
+        },
     }
     schema = tmp_path / "openapi.yaml"
     config_path = tmp_path / "generator.yaml"
@@ -78,3 +81,4 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "import read_saved_card as card_snapshot_route" in adapter
     assert "import SavedCard\n" in adapter
     assert "import SavedCardResponse\n" in adapter
+    assert "from .generated.models.saved_mode import CompareSavedMode as HttpCompareMode" in adapter
