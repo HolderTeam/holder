@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Self, cast
+from typing import TYPE_CHECKING, Any, Self, cast, override
 
 from ..collections import Collection
 from ..generated.api.default import get_search_cards
@@ -21,9 +21,11 @@ class CardSearchCollection(Collection["CardSearchResult"]):
         self._project = project
         super().__init__(project._holder, {"q": query})
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project, query["q"])
 
+    @override
     def _fetch_page(self) -> tuple[list[CardSearchResult], int | None]:
         offset = cast(int, self._next or 0)
         data = self._holder._call(

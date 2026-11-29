@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, override
 
 from ..collections import Collection
 from ..exceptions import ProtocolError
@@ -187,9 +187,11 @@ class ResourceCollection(Collection[Resource]):
         self._project = project
         super().__init__(project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project)
 
+    @override
     def _fetch_page(self) -> tuple[list[Resource], None]:
         data = self._holder._call(get_projects_project_id_resources, self._project.id)
         return [Resource._from(self._project, row) for row in data], None
@@ -236,6 +238,7 @@ class ResourceBacklinkCollection(Collection["CardLink"]):
         self._include_deleted = include_deleted
         super().__init__(resource._project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(
             self._resource,
@@ -246,6 +249,7 @@ class ResourceBacklinkCollection(Collection["CardLink"]):
         """Return a fresh query that includes links from cards and AI messages in the trash."""
         return self._clone({"include_deleted": True})
 
+    @override
     def _fetch_page(self) -> tuple[list[CardLink], None]:
         data = self._holder._call(
             get_projects_project_id_resources_resource_id_backlinks,
@@ -263,9 +267,11 @@ class CardAttachmentCollection(Collection[Resource]):
         self._card = card
         super().__init__(card._project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._card)
 
+    @override
     def _fetch_page(self) -> tuple[list[Resource], None]:
         data = self._holder._call(
             get_projects_project_id_cards_card_id_resources,

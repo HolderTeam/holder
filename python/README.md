@@ -4,7 +4,7 @@ Use Python to find, edit, and export your Holder cards.
 
 ## Get started
 
-Install [Holder](https://www.holder.team/) and Python 3.11 or newer. In a
+Install [Holder](https://www.holder.team/) and Python 3.12 or newer. In a
 terminal, install the library.
 
 ```sh

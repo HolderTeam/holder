@@ -8,7 +8,7 @@ name = "holder-python"
 dynamic = ["version"]
 description = "Control your knowledge using Python"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "GPL-3.0-only"
 dependencies = ["httpx>=0.23.1,<0.29", "attrs>=22.2", "typing-extensions>=4.5"]
 
@@ -19,6 +19,7 @@ Issues = "https://github.com/HolderTeam/holder/issues"
 [project.optional-dependencies]
 pandas = ["pandas>=2"]
 graph = ["networkx>=3"]
+typecheck = ["mypy==2.4.1"]
 dev = [
     "ruff==0.16.10",
     "pytest>=8,<10",
@@ -46,4 +47,26 @@ VERSION = "VERSION"
 testpaths = ["tests"]
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
+
+[tool.mypy]
+python_version = "3.12"
+follow_imports = "silent"
+enable_error_code = ["explicit-override"]
+
+# The CI check targets override signatures and protocol conformance. These
+# modules have existing diagnostics outside that scope.
+[[tool.mypy.overrides]]
+module = [
+    "holder.models.card",
+    "holder.models.card_reference",
+    "holder.models.intelligence",
+    "holder.models.intelligence_device",
+    "holder.models.milestone",
+    "holder.models.trash",
+]
+disable_error_code = ["arg-type"]
+
+[[tool.mypy.overrides]]
+module = "holder.models.storage"
+disable_error_code = ["assignment"]

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime, timedelta
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, override
 
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
@@ -96,9 +96,11 @@ class CardMilestoneCollection(Collection["Milestone"]):
         self._card = card
         super().__init__(card._project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._card)
 
+    @override
     def _fetch_page(self) -> tuple[list[Milestone], None]:
         rows = self._holder._call(
             get_projects_project_id_cards_card_id_milestones,
@@ -200,9 +202,11 @@ class ProjectMilestoneResults(Collection["Milestone"]):
         self._params = params
         super().__init__(project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project, self._route, self._params)
 
+    @override
     def _fetch_page(self) -> tuple[list[Milestone], None]:
         rows = self._holder._call(self._route, self._project.id, **self._params)
         return [Milestone._from(self._project, self, row) for row in rows], None

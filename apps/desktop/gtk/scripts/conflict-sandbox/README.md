@@ -89,7 +89,7 @@ By default the script uses `daemon/build/holderctl` and `holderd` (also `Debug/`
 `HOLDER_SANDBOX_HOLDERD` and `HOLDER_SANDBOX_DESKTOP`. Global options go before the command:
 `sandbox.py --root /tmp/sbx setup`.
 
-It needs `git` on `PATH` and Python 3.11+ with `httpx`, `attrs` and `typing-extensions`. It
+It needs `git` on `PATH` and Python 3.12+ with `httpx`, `attrs` and `typing-extensions`. It
 uses the Holder Python library from this checkout if it isn't installed.
 
 To use `holderctl` or your own scripts against the sandbox, load its environment:

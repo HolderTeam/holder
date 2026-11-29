@@ -51,7 +51,7 @@ For direct endpoint access, see the [low-level client](low-level-client.md).
 On supported platforms, pip installs a wheel with private workspace support.
 These include x86-64 Linux with glibc 2.39 or newer, ARM64 macOS 15 or newer,
 and x86-64 Windows. Offline support is available in these wheels for CPython
-3.11 through 3.15. Other platforms can use the HTTP backend.
+3.12 through 3.15. Other platforms can use the HTTP backend.
 
 Use a private directory for offline work. Access your existing Holder app
 data through the running application.

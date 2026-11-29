@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, override
 
 from ..collections import Collection
 from ..exceptions import NotFoundError
@@ -87,9 +87,11 @@ class ProviderCollection(Collection["Provider"]):
     def __init__(self, holder: Holder) -> None:
         super().__init__(holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._holder)
 
+    @override
     def _fetch_page(self) -> tuple[list[Provider], None]:
         data = self._holder._call(get_ai_providers_catalog)
         return [Provider._from(self._holder, row) for row in data.providers], None
@@ -318,9 +320,11 @@ class RunnerCollection(Collection["Runner"]):
     def __init__(self, holder: Holder) -> None:
         super().__init__(holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._holder)
 
+    @override
     def _fetch_page(self) -> tuple[list[Runner], None]:
         data = self._holder._call(get_ai_runners)
         return [Runner._from(self._holder, row) for row in data.runners], None

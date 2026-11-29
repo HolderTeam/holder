@@ -330,9 +330,9 @@ class DistributionEvidenceTests(unittest.TestCase):
             packages.main()
         actual = json.loads(output.read_text())
         self.assertEqual(actual, document)
-        self.assertEqual(len(self.verify(directory, 'python', actual)), 17)
+        self.assertEqual(len(self.verify(directory, 'python', actual)), 14)
         self.assertEqual(set(actual['core']['sdk_assets']), {'linux', 'macos', 'windows'})
-        self.assertEqual(actual['wheel_abis'], ['cp311', 'cp312', 'cp313', 'cp314', 'cp315'])
+        self.assertEqual(actual['wheel_abis'], ['cp312', 'cp313', 'cp314', 'cp315'])
         self.assertEqual(len(list(directory.glob('*-cp315-cp315-*.whl'))), 3)
         tampered = {**actual, 'wheel_abis': ['cp315']}
         with self.assertRaisesRegex(ValueError, 'Unexpected Holder Python desktop wheel ABI set'):
@@ -340,6 +340,12 @@ class DistributionEvidenceTests(unittest.TestCase):
         next(directory.glob('*-cp315-cp315-win_amd64.whl')).unlink()
         with self.assertRaisesRegex(ValueError, 'Incomplete'):
             self.verify(directory, 'python', actual)
+
+    def test_holder_python_verifies_older_desktop_manifest_with_python_311(self):
+        directory, document = self.write(
+            'python', desktop_wheels=True, python_abis=('cp311', 'cp312', 'cp313', 'cp314', 'cp315')
+        )
+        self.assertEqual(len(self.verify(directory, 'python', document)), 17)
 
     def test_holder_python_desktop_wheels_require_the_platform_sdk_and_bundled_libraries(self):
         directory, document = self.write('python', desktop_wheels=True)

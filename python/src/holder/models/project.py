@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field, fields
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Literal, Self, cast
+from typing import TYPE_CHECKING, Any, Literal, Self, cast, override
 
 from ..changes import Changes
 from ..collections import Collection
@@ -103,6 +103,7 @@ class ProjectCollection(Collection["Project"]):
         )
         return Project._from(self._holder, data)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._holder, query)
 
@@ -159,6 +160,7 @@ class ProjectCollection(Collection["Project"]):
         """Include each project's live card and root card counts."""
         return self._clone({**self._query, "include_card_counts": True})
 
+    @override
     def _fetch_page(self) -> tuple[list[Project], int | None]:
         offset = cast(int, self._next or 0)
         data = self._holder._call(get_projects, limit=100, offset=offset, **self._query)

@@ -6,7 +6,7 @@ functionality using Python, independent of the current transport.
 
 ## Set up a checkout
 
-Requires Python 3.11 or newer. From `python/` in the Holder repository:
+Requires Python 3.12 or newer. From `python/` in the Holder repository:
 
 ```sh
 python3 -m venv .venv
@@ -138,6 +138,9 @@ provenance file records the contract's SHA-256, the generator's repository and
 commit, and the Ruff version. The config treats YAML download
 responses as plain text so their bodies are retained, and a response of any
 media type (`*/*`, the documentation's files) as binary. CI checks the owning
-contract against the generated client, runs tests and builds on Python 3.11
-and 3.14. Installed packages contain the generated code and do not need the
-repository contract.
+contract against the generated client and runs tests and builds on Python
+3.12, 3.14, and 3.15. On 3.12, CI also checks collection overrides and both
+implementations of the card operation protocol. Run that check locally with
+`mypy src/holder/models tests/typecheck_card_operations.py` after installing
+`.[typecheck]`. Installed packages include the generated code and can run
+independently of the repository.

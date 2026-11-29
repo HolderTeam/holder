@@ -1,6 +1,7 @@
 """Detached project records for analysis and export."""
 
 from collections.abc import Iterable, Iterator
+from itertools import batched
 from typing import Literal, NotRequired, Protocol, TypedDict
 
 from ._workspace_contract import CardListItem, CardOperations, Link, Milestone, TagCount
@@ -8,7 +9,7 @@ from ._workspace_contract import Project as ProjectRecord
 from ._workspace_contract import Resource as ResourceRecord
 from .exceptions import ProtocolError
 
-_CardOrder = Literal["card_id_asc", "updated_desc", "sort_key_asc"]
+type _CardOrder = Literal["card_id_asc", "updated_desc", "sort_key_asc"]
 
 
 class TagMembership(TypedDict):
@@ -121,6 +122,8 @@ def iter_card_batches(
     if batch_size < 1:
         raise ValueError("batch_size must be a positive integer")
 
+    # This is the shared card listing limit when bodies are requested.
+    page_size = min(batch_size, 1000)
     records = _iter_card_records(
         cards,
         project_id,
@@ -128,9 +131,15 @@ def iter_card_batches(
         parent=parent,
         tag=tag,
         order=order,
-        # This is the shared card listing limit when bodies are requested.
-        limit=min(batch_size, 1000),
+        limit=page_size,
     )
+    if batch_size == page_size:
+        for group in batched(records, batch_size):
+            yield list(group)
+        return
+
+    # On 3.12, batched() allocates room for the whole requested size up front.
+    # Grow large batches as records arrive to avoid allocating for nonexistent rows.
     batch: list[CardListItem] = []
     for record in records:
         batch.append(record)

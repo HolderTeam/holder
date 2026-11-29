@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, override
 
 from ..collections import Collection
 from ..exceptions import ProtocolError
@@ -113,6 +113,7 @@ class ProjectActivityCollection(Collection[ProjectActivity]):
         self._project = project
         super().__init__(project._holder, query)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project, query)
 
@@ -125,6 +126,7 @@ class ProjectActivityCollection(Collection[ProjectActivity]):
             raise ValueError(f"Unsupported activity kind: {kind}") from None
         return self._clone({**self._query, "kind": selected})
 
+    @override
     def _fetch_page(self) -> tuple[list[ProjectActivity], str | None]:
         cursor = self._next
         while True:
@@ -298,9 +300,11 @@ class CardHistoryCollection(Collection[CardChange]):
         self.card_id = card_id
         super().__init__(project._holder)
 
+    @override
     def _clone(self, query: dict[str, Any]) -> Self:
         return type(self)(self._project, self.card_id)
 
+    @override
     def _fetch_page(self) -> tuple[list[CardChange], str | None]:
         cursor = self._next
         while True:
