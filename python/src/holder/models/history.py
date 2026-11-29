@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Self, override
+from typing import TYPE_CHECKING, Any, Self, cast, override
 
-from .._workspace_adapters import read_card_history_snapshot
+from .._workspace_adapters import read_card_history_list, read_card_history_snapshot
 from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.api.default import (
     get_projects_project_id_history,
-    get_projects_project_id_history_cards_card_id,
     get_projects_project_id_history_cards_card_id_compare,
     post_projects_project_id_history_cards_card_id_restore,
 )
@@ -306,14 +305,10 @@ class CardHistoryCollection(Collection[CardChange]):
 
     @override
     def _fetch_page(self) -> tuple[list[CardChange], str | None]:
-        cursor = self._next
+        cursor = cast("str | None", self._next)
         while True:
-            data = self._holder._call(
-                get_projects_project_id_history_cards_card_id,
-                self._project.id,
-                self.card_id,
-                limit=50,
-                cursor=cursor or UNSET,
+            data = read_card_history_list(
+                self._holder._call, self._project.id, self.card_id, cursor=cursor
             )
             rows = [CardChange._from(self, row) for row in data.entries]
             _check_cursor(cursor, data.next_cursor)

@@ -6,7 +6,12 @@ from collections.abc import Callable, Mapping
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
-from ._workspace_adapters import CARD_SNAPSHOT_NATIVE, card_snapshot_route
+from ._workspace_adapters import (
+    CARD_LIST_NATIVE,
+    CARD_SNAPSHOT_NATIVE,
+    card_list_route,
+    card_snapshot_route,
+)
 from .exceptions import DaemonRequiredError, ProtocolError
 from .generated import models
 from .generated.api import default as routes
@@ -100,10 +105,7 @@ _CARD_ROUTES = {
         "remove_card_milestone",
         models.MilestoneListResponse,
     ),
-    routes.get_projects_project_id_history_cards_card_id: (
-        "list_card_history",
-        models.CardHistoryPageResponse,
-    ),
+    card_list_route: CARD_LIST_NATIVE,
     card_snapshot_route: CARD_SNAPSHOT_NATIVE,
     routes.get_projects_project_id_history_cards_card_id_compare: (
         "compare_card_history",

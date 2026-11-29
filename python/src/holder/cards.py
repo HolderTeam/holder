@@ -22,7 +22,12 @@ from typing import (
 from weakref import WeakValueDictionary
 
 from ._streams import write_asset_chunks
-from ._workspace_adapters import CARD_SNAPSHOT_OPERATION, read_card_history_snapshot
+from ._workspace_adapters import (
+    CARD_LIST_OPERATION,
+    CARD_SNAPSHOT_OPERATION,
+    read_card_history_list,
+    read_card_history_snapshot,
+)
 from ._workspace_contract import (
     NATIVE_ERRORS,
     AssetImport,
@@ -81,7 +86,6 @@ from .generated.api.default import (
     get_projects_project_id_cards_card_id_links,
     get_projects_project_id_cards_card_id_metadata,
     get_projects_project_id_cards_card_id_milestones,
-    get_projects_project_id_history_cards_card_id,
     get_projects_project_id_history_cards_card_id_compare,
     get_search_cards,
     patch_projects_project_id_cards_card_id,
@@ -215,12 +219,8 @@ class _DaemonCards:
     def list_card_history(
         self, project_id: str, card_id: str, *, limit: int = 50, cursor: str | None = None
     ) -> CardHistoryPage:
-        result = self._holder._call(
-            get_projects_project_id_history_cards_card_id,
-            project_id,
-            card_id,
-            limit=limit,
-            cursor=cursor,
+        result = read_card_history_list(
+            self._holder._call, project_id, card_id, limit=limit, cursor=cursor
         )
         return cast("CardHistoryPage", result.to_dict())
 
@@ -1007,7 +1007,7 @@ class _EmbeddedCards:
     ) -> CardHistoryPage:
         return cast(
             "CardHistoryPage",
-            self._workspace._call("list_card_history", project_id, card_id, limit=limit, cursor=cursor),
+            self._workspace._call(CARD_LIST_OPERATION, project_id, card_id, limit=limit, cursor=cursor),
         )
 
     def get_card_history_snapshot(

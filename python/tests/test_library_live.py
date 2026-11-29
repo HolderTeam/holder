@@ -1300,6 +1300,7 @@ def test_shared_card_history(shared_card_session):
         assert absent == {"exists": False, "oid": before_creation, "title": "", "body": ""}
         project = session.projects.get(project_id)
         history = project.cards.get(card_id).history
+        assert [change.revision for change in history] == [edited["last_oid"], created["last_oid"]]
         version = history.version(created["last_oid"][:8])
         assert (version.revision, version.exists, version.title, version.content) == (
             created["last_oid"], True, "First title", "Original body"
