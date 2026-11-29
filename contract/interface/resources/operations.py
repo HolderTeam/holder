@@ -111,21 +111,17 @@ def register(contract: Contract) -> None:
     )
 
 
-    @contract.route("GET", "/projects/{project_id}/resources/{resource_id}/backlinks",
-                    authority=ProjectAuthority("read"),
-                    mcp=McpTool(fixed={"include_deleted": False}, local_links_only=True),
-                    errors=[NotFound])
-    def list_resource_backlinks(
-        project_id: Annotated[ProjectId, Path()],
-        resource_id: Annotated[ResourceId, Path()],
-        include_deleted: Annotated[bool, Query(description="Include links from cards and AI messages in the trash.")]
-        = False,
-    ) -> list[Link]:
-        """List the links to a resource.
+    contract.resource(
+        Resource,
+        "backlinks",
+        link=Link,
+        not_found=NotFound,
+        doc="""List the links to a resource.
 
         Links of every kind, attachments among them, from cards and AI messages in the resource's project, newest
         first. A resource in another project is not found.
-        """
+        """,
+    )
 
 
     @contract.route("GET", "/projects/{project_id}/cards/{card_id}/resources",

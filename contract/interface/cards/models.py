@@ -9,6 +9,7 @@ from authoring import (
     Input,
     Int32,
     Int64,
+    Linkable,
     Record,
     Resource,
     ResourceField,
@@ -118,7 +119,12 @@ class TagOccurrence(Record):
 
 
 class Card(
-    CardMetadata, Versioned, collection="/projects/{project_id}/cards", identity="card_id", project_authority=True
+    CardMetadata,
+    Versioned,
+    Linkable,
+    collection="/projects/{project_id}/cards",
+    identity="card_id",
+    project_authority=True,
 ):
     """A card, with its content and tags."""
 

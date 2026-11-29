@@ -4,7 +4,7 @@ their files."""
 from typing import Annotated, Literal
 
 import authoring
-from authoring import MISSING, Field, Input, Int64, Record, ResourceField, Timestamp
+from authoring import MISSING, Field, Input, Int64, Linkable, Record, ResourceField, Timestamp
 
 from ..projects.ids import ProjectId
 
@@ -56,7 +56,11 @@ class ResourceAsset(Record):
 
 
 class Resource(
-    authoring.Resource, collection="/projects/{project_id}/resources", identity="resource_id", project_authority=True
+    authoring.Resource,
+    Linkable,
+    collection="/projects/{project_id}/resources",
+    identity="resource_id",
+    project_authority=True,
 ):
     """A resource in a project, with its files."""
 
