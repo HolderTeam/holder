@@ -111,11 +111,29 @@ struct AssetTool {
   json schema;
 };
 
+json result_schema(json fields) {
+  auto required = json::array();
+  for (const auto& [name, field] : fields.items())
+    required.push_back(name);
+  return {
+      {"type", "object"},
+      {"properties",
+       {{"data",
+         {{"type", "object"},
+          {"properties", std::move(fields)},
+          {"required", std::move(required)},
+          {"additionalProperties", false}}}}},
+      {"required", json::array({"data"})},
+      {"additionalProperties", false}
+  };
+}
+
 AssetTool describe_tool(
     std::string_view name,
     std::string_view description,
     json properties,
     json required,
+    json result_fields,
     bool read
 ) {
   return {
@@ -132,13 +150,17 @@ AssetTool describe_tool(
         {{"type", "object"},
          {"properties", std::move(properties)},
          {"required", std::move(required)},
-         {"additionalProperties", false}}}}
+         {"additionalProperties", false}}},
+       {"outputSchema", result_schema(std::move(result_fields))}}
   };
 }
 
 const std::array<AssetTool, 3>& asset_catalog() {
   static const auto catalog = [] {
     const json id = {{"type", "string"}, {"minLength", 1}};
+    const json text = {{"type", "string"}};
+    const json nullable = {{"type", json::array({"string", "null"})}};
+    const json flag = {{"type", "boolean"}};
     return std::array{
         describe_tool(
             upload_tool,
@@ -154,6 +176,7 @@ const std::array<AssetTool, 3>& asset_catalog() {
                 "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."}}},
              {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(upload_limit)}}}},
             {"card_id", "location_id", "filename", "content_base64"},
+            {{"job_id", id}, {"status", {{"type", "string"}, {"const", "queued"}}}},
             false
         ),
         describe_tool(
@@ -161,6 +184,15 @@ const std::array<AssetTool, 3>& asset_catalog() {
             "Check the status and result of an attachment import queued through MCP.",
             {{"job_id", id}},
             {"job_id"},
+            {{"job_id", id},
+             {"status",
+              {{"type", "string"},
+               {"enum", {"queued", "staging", "storing", "committing", "completed", "failed"}}}},
+             {"resource_id", nullable},
+             {"asset_id", nullable},
+             {"duplicate_reused", flag},
+             {"link_created", flag},
+             {"error", nullable}},
             true
         ),
         describe_tool(
@@ -168,6 +200,10 @@ const std::array<AssetTool, 3>& asset_catalog() {
             "Return up to 128 KiB of verified attachment bytes as standard base64.",
             {{"resource_id", id}, {"asset_id", id}, {"placement_id", id}},
             {"resource_id", "asset_id"},
+            {{"filename", text},
+             {"media_type", text},
+             {"byte_size", {{"type", "integer"}, {"minimum", 0}, {"maximum", download_limit}}},
+             {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(download_limit)}}}},
             true
         )
     };
