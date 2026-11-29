@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .models.card_reference import CardReferenceCandidate
+    from .models.project import Project
 
 
 class HolderError(Exception):
@@ -48,6 +49,15 @@ class AuthenticationError(APIError):
 
 class NotFoundError(APIError):
     """The requested object was not found within its scope."""
+
+
+class AmbiguousProjectError(HolderError):
+    """A project name matched more than one project."""
+
+    def __init__(self, name: str, matches: tuple[Project, ...]) -> None:
+        self.name = name
+        self.matches = matches
+        super().__init__(f"{len(matches)} projects are named {name!r}")
 
 
 class AmbiguousCardReferenceError(HolderError):

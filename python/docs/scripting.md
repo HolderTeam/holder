@@ -42,6 +42,12 @@ choosing an order sorts by that field. `with_card_counts()` populates counts
 on projects returned by that listing. A direct `holder.projects.get(id)` does
 not request counts, so its count attributes remain `None`.
 
+`holder.projects.get(name="Research")` opens the project with exactly that
+name. `filter(name=...)` matches part of a name, but `get(name=...)` does not.
+It raises `NotFoundError` when no project has the name, and
+`AmbiguousProjectError` when more than one does. Its `matches` attribute
+lists them. Both errors are in `holder.exceptions`.
+
 ## Browse recent cards and the card tree
 
 `project.cards.recent(limit=20)` lists live cards with the most recently
@@ -357,7 +363,7 @@ async def watch_project(project):
 
 
 with Holder() as holder:
-    project = holder.projects.filter(name="Research")[0]
+    project = holder.projects.get(name="Research")
     asyncio.run(watch_project(project))
 ```
 

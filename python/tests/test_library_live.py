@@ -623,7 +623,7 @@ def test_recovery_snapshot_round_trip(daemon, tmp_path):
         )
         snapshot = session.download_recovery_snapshot(source_id)
         with open_workspace(tmp_path / "private-copy") as workspace:
-            copy_id = workspace.restore_recovery_snapshot(snapshot, name="Offline copy")["project_id"]
+            copy_id = workspace.restore_recovery_snapshot(snapshot, name="Offline copy").id
             (copied,) = workspace.card_operations.list_cards(copy_id)["items"]
             assert copied["card_id"] != source["card_id"]
             changed = workspace.card_operations.update_card(
@@ -812,7 +812,9 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         copied = workspace.restore_recovery_bundle(
             archive_path, name="Offline attachments"
         )
-        copy_id = copied["project_id"]
+        assert isinstance(copied, Project)
+        assert copied.name == "Offline attachments"
+        copy_id = copied.id
         assert copy_id != project_id
         records = workspace.export_project_records(
             copy_id, include_content=True, include_resources=True
@@ -966,13 +968,14 @@ def test_embedded_recovery_snapshot_restore(tmp_path, archive):
                 bundle.writestr("../unexpected", "unexpected")
             with pytest.raises(ValueError, match="asset entries"):
                 workspace.restore_recovery_bundle(path, name="Invalid archive")
-            assert workspace.list_projects() == [project]
+            assert [row["project_id"] for row in workspace.list_projects()] == [project.id]
         else:
             project = workspace.restore_recovery_snapshot(snapshot, name="Offline copy")
-        assert project["project_id"] != "source-project"
-        assert project["privacy_mode"] == "plain"
+        assert isinstance(project, Project)
+        assert project.id != "source-project"
+        assert project.privacy_mode == "plain"
         cards = workspace.card_operations.list_cards(
-            project["project_id"], include_content=True
+            project.id, include_content=True
         )["items"]
         by_title = {card["title"]: card for card in cards}
         assert by_title["Parent"]["card_id"] != "parent"

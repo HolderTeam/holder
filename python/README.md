@@ -92,7 +92,7 @@ projects. See [Export and analyse your cards](https://github.com/HolderTeam/hold
 from holder import Holder, to_dataframes, to_networkx
 
 with Holder() as holder:
-    project = holder.projects.filter(name="Research")[0]
+    project = holder.projects.get(name="Research")
     records = holder.export_project_records(project.id, include_content=True)
 
 tables = to_dataframes(records)    # tables["cards"], tables["links"], …
@@ -138,7 +138,7 @@ To experiment on a copy of a project from the app, copy it into a workspace:
 from holder import Holder, open_workspace
 
 with Holder() as holder, open_workspace("scratch") as workspace:
-    original = holder.projects.filter(name="Research")[0]
+    original = holder.projects.get(name="Research")
     copy = holder.copy_project_to(original, workspace, name="Research copy")
     for card in copy.cards:
         print(card.title)
