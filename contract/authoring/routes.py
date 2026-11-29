@@ -254,7 +254,7 @@ class Contract:
 
     def resource(self, resource, action: str, **options) -> None:
         """Expand a standard resource operation or trait before compiler extraction."""
-        from .linking import register_backlinks
+        from .linking import register_link_read
         from .resources import register_resource_operation
         from .searching import register_search
         from .versioning import register_versioned_resource
@@ -268,8 +268,8 @@ class Contract:
             }
             if action == "versioned":
                 register_versioned_resource(self, resource, **source, **options)
-            elif action == "backlinks":
-                register_backlinks(self, resource, **source, **options)
+            elif action in {"links", "backlinks"}:
+                register_link_read(self, resource, action, **source, **options)
             elif action == "search":
                 register_search(self, resource, **source, **options)
             else:

@@ -20,22 +20,20 @@ def register(contract: Contract) -> None:
         The list is the same for every project and device. A link may have any other kind.
         """
 
-    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/links",
-                    authority=ProjectAuthority("read"),
-                    mcp=McpTool(fixed={"include_deleted": False}, local_links_only=True),
-                    errors=[NotFound])
-    def list_card_links(
-        project_id: Annotated[ProjectId, Path()],
-        card_id: Annotated[CardId, Path()],
-        include_deleted: Annotated[bool, Query(
-            description="Include links to targets in the trash. A link to a card in another project is listed whether "
-                        "or not that card can be found here.")] = False,
-    ) -> list[Link]:
-        """List a card's links.
+    contract.resource(
+        Card,
+        "links",
+        link=Link,
+        not_found=NotFound,
+        deleted_description=(
+            "Include links to targets in the trash. A link to a card in another project is listed whether "
+            "or not that card can be found here."
+        ),
+        doc="""List a card's links.
 
         The links the card makes, newest first. A card in the trash or in another project is not found.
-        """
-
+        """,
+    )
 
     contract.resource(
         Card,
