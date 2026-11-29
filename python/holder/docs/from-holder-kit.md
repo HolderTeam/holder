@@ -4,6 +4,12 @@ Use `holder-python` (`import holder`) for private embedded workspaces and for
 scripts that connect to Holder. A compatible native wheel includes the embedded
 backend. See [supported wheel targets](publishing.md) for platform details.
 
+```sh
+python -m pip install 'holder-python[pandas,graph]'
+```
+
+Use `holder-python` on its own when you only need Python records.
+
 ## Open data and choose a project
 
 | In `holderkit` | In `holder` |
@@ -17,8 +23,11 @@ backend. See [supported wheel targets](publishing.md) for platform details.
 A managed workspace provides `work.session` and `work.project_id`. Use
 `work.project` for the project's current record and `work.revision` for its
 current Git commit. End the context to close the session and keep the local
-workspace. The managed workspace supports [previewing and publishing a commit](../README.md#publish-committed-work)
-and [previewing and discarding a workspace](../README.md#discard-a-managed-workspace).
+workspace. For publication, call `work.preview_push()` and pass the reviewed
+revision as `expected_revision` to `work.push()`. Use `work.preview_discard()`
+before `work.discard(confirm=True)`. See the examples for
+[publishing](../README.md#publish-committed-work) and
+[discarding](../README.md#discard-a-managed-workspace).
 
 For data in your running Holder installation, use `Holder()` as the session.
 [`open_session(fallback_workspace=path)`](../README.md#run-with-or-without-a-local-holder-installation)
@@ -37,8 +46,12 @@ can keep after the session closes. Fetch the card again for its current state.
 | Find children or root cards | `cards.list_cards(project_id, parent=card_id)` or `cards.list_cards(project_id, parent="roots")` |
 | Move a card | `cards.move_card(project_id, card_id, move)` |
 | Read all tags or tags you can remove | `cards.get_card(project_id, card_id)["tags"]` or `["removable_tags"]` on the same record |
+| Edit tags or count tagged cards | `cards.add_card_tag(project_id, card_id, tag)`, `cards.remove_card_tag(project_id, card_id, tag)` or `session.list_project_tags(project_id)` |
+| Find cards with a tag | `cards.list_cards(project_id, tag=tag)` |
 | Read connections | `cards.list_card_links(project_id, card_id)` and `cards.list_card_backlinks(project_id, card_id)` |
+| Add a connection | `cards.add_card_link(project_id, card_id, {"target_type": "card", "target_id": target_id})` |
 | Read milestone dates | `cards.list_card_milestones(project_id, card_id)` or `session.get_calendar(project_id, first_day, last_day)` |
+| Write a milestone | `cards.add_card_milestone(project_id, card_id, fields)` or `cards.update_card_milestone(project_id, card_id, milestone_id, changes)` |
 | Trash or restore a card | `cards.trash_card(project_id, card_id)` or `cards.restore_card(project_id, card_id)` |
 | List or permanently delete trashed cards | `session.list_trash(project_id, type="card")` or `session.delete_trash_item(project_id, card_id, type="card")` |
 
@@ -59,17 +72,34 @@ Use `include_content=True` when you need bodies. `iter_project_records()`
 can take `project_ids=[first_id, second_id]` for a selected set. The pandas
 adapter returns `links` and `tag_memberships` tables alongside `projects`,
 `cards`, and `milestones`. Graph node keys are `(project_id, card_id)` pairs.
-Install `holder-python[pandas,graph]` to use both adapters.
+This example uses Git and a native wheel to create and reopen a temporary
+workspace. The exported records remain usable after the workspace closes.
 
 ```python
-from holder import create_managed_workspace, to_dataframes
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-with create_managed_workspace("Research", workspace="research-workspace") as work:
-    work.session.card_operations.create_card(
-        work.project_id, {"title": "Observation", "content": "A note. #research"}
-    )
-    records = work.session.export_project_records(work.project_id, include_content=True)
+from holder import create_managed_workspace, reopen_workspace, to_dataframes, to_networkx
+
+with TemporaryDirectory() as temporary:
+    workspace = Path(temporary) / "research"
+    with create_managed_workspace("Research", workspace=workspace) as work:
+        cards = work.session.card_operations
+        evidence = cards.create_card(
+            work.project_id, {"title": "Observation", "content": "A note. #research"}
+        )
+        report = cards.create_card(work.project_id, {"title": "Report"})
+        cards.add_card_link(
+            work.project_id,
+            report["card_id"],
+            {"target_type": "card", "target_id": evidence["card_id"]},
+        )
+
+    with reopen_workspace(workspace) as work:
+        records = work.session.export_project_records(work.project_id, include_content=True)
 
 tables = to_dataframes(records)
 print(tables["cards"][["title", "content"]])
+print(tables["tag_memberships"])
+print(to_networkx(records).number_of_edges())
 ```

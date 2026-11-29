@@ -10,12 +10,13 @@ repository's root `VERSION`.
 [`Release / Holder Python to PyPI`](../../../.github/workflows/release-holder-python-pypi.yml)
 builds the distribution set, checks its metadata, and verifies that pip
 prefers the native wheel on matching runners and selects the universal wheel
-for an unsupported native target. Each native wheel must create and reopen a
-private workspace, import an attachment with a Unicode filename, and save
-the verified bytes after reopening. Linux runs the test in a clean Debian
-container. macOS and Windows run it in fresh virtual environments on their own
-runners. The workflow records the verified Release core SDKs alongside the
-file hashes.
+for an unsupported native target. The universal wheel and source installation
+both run an authenticated HTTP request against a disposable loopback server.
+Each native wheel must create and reopen a private workspace, import an
+attachment with a Unicode filename, and save the verified bytes after
+reopening. Linux runs the test in a clean Debian container. macOS and Windows
+run it in fresh virtual environments on their own runners. The workflow records
+the verified Release core SDKs alongside the file hashes.
 Candidate preparation uses the SDKs pinned by the release coordinator.
 The workflow saves the files as the `holder-python-distributions` artifact. A
 pull request or a manual run with `destination=none` only builds. Publishing
@@ -61,8 +62,11 @@ and use a new preview number for each revised build:
    `preview_number=1`. The build derives `<root-version>.post1` using
    `HOLDER_PYTHON_PREVIEW_NUMBER`; root `VERSION` stays unchanged. All wheels
    and the source archive retain that preview version.
-2. Wait for the TestPyPI upload and published-wheel install check to pass.
-   Review the resulting preview page on TestPyPI.
+2. Wait for the TestPyPI upload and both published-wheel checks to pass.
+   The workflow compares the downloaded files with the build artifacts,
+   runs the native workspace smoke test on Linux, and runs the HTTP smoke
+   test on the universal wheel selected for Windows ARM64. Review the
+   resulting preview page on TestPyPI.
 3. If the description needs another edit, merge that edit and repeat from
    `main` with `preview_number=2`, then `3`, and so on. Each number creates
    new wheel and source filenames. A preview number can only publish to
@@ -89,3 +93,24 @@ The workflow resolves README links to URLs at the build commit, so the project
 description links back to that exact source. A failed upload does not make an
 existing file replaceable: inspect the index before retrying, and choose a new
 preview number if its files were already published.
+
+## Standalone Kit retirement
+
+New release candidates prepare `holder-python` as the Python distribution.
+The [Kit workflow guide](from-holder-kit.md) maps the old examples to `holder`,
+including private workspace creation and cloning, publication and discard,
+and detached exports for pandas and NetworkX. Track the rollout in
+[#291](https://github.com/HolderTeam/holder/issues/291).
+
+1. Run the TestPyPI preview from `main` and confirm both the native and
+   universal wheel checks pass.
+2. Verify the first unified release on PyPI. The native install should open a
+   private workspace. The universal install should connect over HTTP.
+3. Before removing standalone Kit builds from CI, move the shared extension
+   build, schema, wheel repair scripts, and applicable native coverage to the
+   unified package or give them a shared build location. Native `holder`
+   wheels currently build from [`python/kit`](../../kit/).
+4. Keep earlier release candidates reproducible while retiring the standalone
+   packaging. Older saved candidates can still name the Kit PyPI distribution
+   and the `python3-holder-kit` Ubuntu package. See the
+   [release notes for maintainers](../../../release/README.md#holder-for-python-on-pypi).

@@ -146,11 +146,12 @@ of SDK publication. There is no scheduled polling.
 
 ## Package names
 
-The distribution is `holder-kit`, the import is `holderkit`, and the repository
-is `HolderTeam/holder-kit`. When updating an older environment, uninstall the
-former `holder` distribution and replace `import holder` with `import holderkit`.
-Dependency declarations use `holder-kit`, `holder-kit[pandas]` or
-`holder-kit[graph]`. There is no compatibility import shim.
+The standalone distribution is `holder-kit` and its import is `holderkit`.
+Use `holder-python` (`import holder`) for new scripts. See
+[From Holder Kit to `holder`](../../holder/docs/from-holder-kit.md) for the
+workspace and analysis calls and
+[Developing Holder for Python](../../holder/docs/development.md) for the
+native wheel build that uses the extension in this directory.
 
 ## Card batches
 
