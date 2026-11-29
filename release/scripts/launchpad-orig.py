@@ -65,14 +65,11 @@ def git_archive(directory, prefix, mtime=None):
         command.append(f"--mtime={mtime}")
     data = subprocess.run([*command, f"--prefix={prefix}", f"HEAD:{directory}"],
                           check=True, capture_output=True).stdout
-    if directory not in ('core', 'python/kit', 'python/holder'):
+    if directory not in ('core', 'python'):
         return data
     # Standalone source archives receive the root version and any shared build
     # helper from the same committed revision as their component source.
     generated = {'VERSION': subprocess.run(['git', 'show', 'HEAD:VERSION'], check=True, capture_output=True).stdout}
-    if directory.startswith('python/'):
-        generated['_build_support.py'] = subprocess.run(
-            ['git', 'show', 'HEAD:python/_build_support.py'], check=True, capture_output=True).stdout
     result = io.BytesIO()
     with tarfile.open(fileobj=io.BytesIO(data)) as source, tarfile.open(fileobj=result, mode='w') as target:
         timestamp = 0
@@ -84,12 +81,6 @@ def git_archive(directory, prefix, mtime=None):
             member = tarfile.TarInfo(prefix + name)
             member.size, member.mode, member.mtime = len(content), 0o644, timestamp
             target.addfile(member, io.BytesIO(content))
-        if directory == 'python/kit':
-            native = subprocess.run([*command, f'--prefix={prefix}native/', 'HEAD:python/native'],
-                                    check=True, capture_output=True).stdout
-            with tarfile.open(fileobj=io.BytesIO(native)) as archive:
-                for member in archive:
-                    target.addfile(member, archive.extractfile(member) if member.isfile() else None)
     return result.getvalue()
 
 

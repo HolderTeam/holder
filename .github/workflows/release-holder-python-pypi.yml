@@ -8,14 +8,11 @@ on:
   pull_request:
     paths:
       - .github/workflows/release-holder-python-pypi.yml
-      - python/holder/**
-      - python/native/**
-      - python/wheel-tools/**
+      - python/**
       - .github/workflows/core-sdk.yml
       - .github/actions/core-sdk/**
       - release/scripts/fetch-candidate-sdk.py
       - VERSION
-      - python/_build_support.py
       - release/scripts/python-distributions.py
       - release/scripts/publish-python.py
       - release/staging/scripts/**
@@ -57,7 +54,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: python/holder
+    working-directory: python
 
 jobs:
   portable:
@@ -85,7 +82,7 @@ jobs:
           python - <<'PY'
           import os
           from pathlib import Path
-          version = Path('../../VERSION').read_text().strip()
+          version = Path('../VERSION').read_text().strip()
           assert bool(os.environ['PREPARED_PATH']) == bool(os.environ['PREPARED_REF']), 'Provide both prepared release inputs'
           preview = int(os.environ['PREVIEW_NUMBER'])
           assert preview >= 0, 'Preview number must be non-negative'
@@ -140,13 +137,13 @@ jobs:
               package="dist/holder_python-${version}.tar.gz"
             fi
             "$test_python" -m pip install "$package"
-            (cd /tmp && "$GITHUB_WORKSPACE/python/holder/$test_python" -I \
-              "$GITHUB_WORKSPACE/python/holder/scripts/test-installed-wheel.py" --version "$version")
+            (cd /tmp && "$GITHUB_WORKSPACE/python/$test_python" -I \
+              "$GITHUB_WORKSPACE/python/scripts/test-installed-wheel.py" --version "$version")
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: holder-python-portable
-          path: python/holder/dist/*
+          path: python/dist/*
           if-no-files-found: error
 
   core-sdk:
@@ -241,9 +238,9 @@ jobs:
             -DCMAKE_INSTALL_PREFIX="$work/stage" "${args[@]}"
           cmake --build out/native
           cmake --install out/native --component holder_native
-          python python/holder/scripts/pypi_readme.py --commit "$GITHUB_SHA"
+          python python/scripts/pypi_readme.py --commit "$GITHUB_SHA"
           HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
-            python -m build --wheel --outdir "$work/raw" python/holder
+            python -m build --wheel --outdir "$work/raw" python
           if [ "$RUNNER_OS" = Linux ]; then
             python python/wheel-tools/repair-linux-wheel.py --output out/wheel out/raw/*.whl
           else
@@ -278,7 +275,7 @@ jobs:
         run: |
           docker run --rm -e PACKAGE_VERSION \
             -v "$PWD/out/selected:/wheels:ro" \
-            -v "$PWD/python/holder/scripts/test-installed-wheel.py:/test-installed-wheel.py:ro" \
+            -v "$PWD/python/scripts/test-installed-wheel.py:/test-installed-wheel.py:ro" \
             "python:${PYTHON_VERSION}-slim-trixie" \
             sh -ec 'python -m pip install /wheels/*.whl &&
               python -I /test-installed-wheel.py --version "$PACKAGE_VERSION" --embedded'
@@ -298,7 +295,7 @@ jobs:
           fi
           "$test_python" -m pip install out/selected/*.whl
           env -u HOLDER_CORE_SDK -u CMAKE_ARGS -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH \
-            "$test_python" -I python/holder/scripts/test-installed-wheel.py \
+            "$test_python" -I python/scripts/test-installed-wheel.py \
               --version "$PACKAGE_VERSION" "${args[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -327,27 +324,27 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: holder-python-portable
-          path: python/holder/dist
+          path: python/dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: holder-python-native-*
-          path: python/holder/dist
+          path: python/dist
           merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: inputs.release_manifest == ''
         with:
           name: core-selection
-          path: python/holder/out
+          path: python/out
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: inputs.release_manifest != ''
         with:
           name: holder-python-core-selection
-          path: python/holder/out
+          path: python/out
       - name: Record the verified distribution set
         env:
           PACKAGE_VERSION: ${{ needs.portable.outputs.version }}
         run: |
-          python ../../release/scripts/python-distributions.py --directory dist \
+          python ../release/scripts/python-distributions.py --directory dist \
             --version "$PACKAGE_VERSION" --candidate "$GITHUB_SHA" --selection out/core-selection.json \
             --output out/release-manifest.json --desktop-wheels
           python -m pip download --no-index --no-deps --only-binary=:all: \
@@ -357,12 +354,12 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: holder-python-distributions
-          path: python/holder/dist/*
+          path: python/dist/*
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: holder-python-release-manifest
-          path: python/holder/out/release-manifest.json
+          path: python/out/release-manifest.json
           if-no-files-found: error
 
   prepared:
@@ -475,7 +472,7 @@ jobs:
             test_python="$work/$variant-venv/bin/python"
             "$test_python" -m pip install "$wheel"
             (cd "$work" && "$test_python" -I \
-              "$GITHUB_WORKSPACE/python/holder/scripts/test-installed-wheel.py" \
+              "$GITHUB_WORKSPACE/python/scripts/test-installed-wheel.py" \
               --version "$PACKAGE_VERSION" "${smoke_args[@]}")
           done
       - name: Publish to PyPI

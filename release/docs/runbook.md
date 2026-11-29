@@ -247,7 +247,6 @@ Standalone build-only inputs remain available when needed:
 
 | Workflow | Build-only inputs | Outputs |
 | --- | --- | --- |
-| [Kit to PyPI](../../.github/workflows/release-kit-pypi.yml) | `destination=none`; optional generated `release_manifest` and immutable `release_manifest_ref` for pinned SDK reuse | `kit-release-distributions`, `kit-release-manifest` (18 platform/interpreter wheels plus sdist) |
 | [Holder Python to PyPI](../../.github/workflows/release-holder-python-pypi.yml) | `destination=none`, `preview_number=0` | `holder-python-distributions`, `holder-python-release-manifest` (native wheels, universal wheel and sdist) |
 
 Retain distribution manifests/digests from whichever runs are used. For Ubuntu
@@ -397,8 +396,7 @@ TestPyPI and PyPI file/version identities cannot be reused for changed uploads.
 If using TestPyPI after the release tag exists, apply each workflow's documented
 rules and inspect index state before retrying. The old holder-python 0.2.5
 package-only backfill exception is not a general release route. See the
-[Python publishing](../../python/holder/docs/publishing.md) and
-[Kit packaging](../../python/kit/docs/packaging.md) contracts.
+[Python publishing guide](../../python/docs/publishing.md).
 
 Launchpad accepts source uploads before all dependent builds are ready. Use
 [the PPA observer](launchpad-availability.md) to record each exact source/series

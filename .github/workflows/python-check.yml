@@ -37,11 +37,11 @@ jobs:
             changed=$(git diff --name-only "$BEFORE" HEAD)
           fi
           # Changes to the orchestration graph exercise all its consumers.
-          if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|kit-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/(generate-shared-ci\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
+          if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/(generate-shared-ci\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
             changed+=$'\nVERSION'
           fi
           printf '%s\n' "$changed"
-          if grep -qE '^(VERSION$|python/_build_support\.py$|python/wheel-tools/|python/holder/|python/native/|core/|api/openapi\.yaml$|\.github/workflows/python-check\.yml$|\.github/actions/core-sdk/|\.github/scripts/(check-core-boundary\.py|fetch-daemon-build\.sh)$)' <<< "$changed"; then
+          if grep -qE '^(VERSION$|python/|core/|api/openapi\.yaml$|\.github/workflows/python-check\.yml$|\.github/actions/core-sdk/|\.github/scripts/(check-core-boundary\.py|fetch-daemon-build\.sh)$)' <<< "$changed"; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"
@@ -55,7 +55,7 @@ jobs:
         python: ["3.11", "3.14", "3.15"]
     defaults:
       run:
-        working-directory: python/holder
+        working-directory: python
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -125,7 +125,7 @@ jobs:
           path: daemon/out/artifacts/linux-backend
           key: ${{ steps.key.outputs.key }}
       - name: Test the Python API against the staged daemon
-        working-directory: python/holder
+        working-directory: python
         run: |
           set -euo pipefail
           multiarch="$(gcc -print-multiarch)"
@@ -153,7 +153,7 @@ jobs:
           cmake --build "$work/native"
           cmake --install "$work/native" --component holder_native
           HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
-            python -m build --wheel --outdir "$work/raw" python/holder
+            python -m build --wheel --outdir "$work/raw" python
           python python/wheel-tools/repair-linux-wheel.py --output "$work/dist" "$work/raw/"*.whl
           python -m venv "$work/test"
           wheels=("$work/dist/"*manylinux_2_39_x86_64.whl)
@@ -163,7 +163,7 @@ jobs:
           HOLDER_TEST_DAEMON="${STAGE}/usr/bin/holderd" \
           HOLDER_TEST_DAEMON_CWD="${STAGE}/usr/share/holder-daemon" \
             "$work/test/bin/python" -I -m pytest -v \
-              python/holder/tests/test_library_live.py python/holder/tests/test_workspaces.py
+              python/tests/test_library_live.py python/tests/test_workspaces.py
 
   sanitizers:
     needs: [changes, core-sdk]
@@ -207,11 +207,11 @@ jobs:
           python -m pip install 'build>=1.2,<2'
           cmake -S python/native -B "$work/build" -G Ninja \
             -DCMAKE_BUILD_TYPE="$HOLDER_CORE_BUILD_TYPE" -DPython_EXECUTABLE="$(command -v python)" \
-            -DHOLDER_KIT_SANITIZE=address,undefined -DCMAKE_INSTALL_PREFIX="$work/stage"
+            -DHOLDER_PYTHON_SANITIZE=address,undefined -DCMAKE_INSTALL_PREFIX="$work/stage"
           cmake --build "$work/build"
           cmake --install "$work/build" --component holder_native
           HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
-            python -m build --wheel --outdir "$work/wheels" python/holder
+            python -m build --wheel --outdir "$work/wheels" python
           python -m venv "$work/test"
           test_python="$work/test/bin/python"
           "$test_python" -m pip install pytest "$work/wheels/"*.whl
@@ -225,9 +225,9 @@ jobs:
           export LD_PRELOAD="$asan_library:$cxx_library"
           export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
           export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
-          "$test_python" -I python/holder/scripts/test-installed-wheel.py --embedded \
+          "$test_python" -I python/scripts/test-installed-wheel.py --embedded \
             --version "$version" --core-build-type "$HOLDER_CORE_BUILD_TYPE"
-          "$test_python" -I -m pytest -sv python/holder/tests/test_native_lifecycle.py
+          "$test_python" -I -m pytest -sv python/tests/test_native_lifecycle.py
 
   macos:
     needs: [changes, core-sdk]
@@ -284,17 +284,17 @@ jobs:
           cmake --build "$work/build"
           cmake --install "$work/build" --component holder_native
           HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
-            python -m build --wheel --outdir "$work/raw" python/holder
+            python -m build --wheel --outdir "$work/raw" python
           python python/wheel-tools/wheel-notices.py --output "$work/noticed" "$work/raw/"*.whl
           delocate-wheel --require-archs arm64 -v -w "$work/wheels" "$work/noticed/"*.whl
           python -m venv "$work/test"
           test_python="$work/test/bin/python"
           "$test_python" -m pip install pytest "$work/wheels/"*macosx_*_arm64.whl
           env -u HOLDER_CORE_SDK -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH \
-            "$test_python" -I python/holder/scripts/test-installed-wheel.py --embedded \
+            "$test_python" -I python/scripts/test-installed-wheel.py --embedded \
               --version "$(tr -d '\r\n' < VERSION)" --core-build-type "$HOLDER_CORE_BUILD_TYPE"
           env -u HOLDER_CORE_SDK -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH \
-            "$test_python" -I -m pytest -v python/holder/tests/test_native_lifecycle.py
+            "$test_python" -I -m pytest -v python/tests/test_native_lifecycle.py
 
   windows:
     needs: [changes, core-sdk]
@@ -339,17 +339,17 @@ jobs:
           cmake --build "$work/build"
           cmake --install "$work/build" --component holder_native
           HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
-            python -m build --wheel --outdir "$work/raw" python/holder
+            python -m build --wheel --outdir "$work/raw" python
           python python/wheel-tools/wheel-notices.py --output "$work/noticed" "$work/raw/"*.whl
           python -m delvewheel repair --add-path "$sdk/bin" -w "$work/wheels" "$work/noticed/"*.whl
           python -m venv "$work/test"
           test_python="$work/test/Scripts/python.exe"
           "$test_python" -m pip install pytest "$work/wheels/"*win_amd64.whl
           env -u HOLDER_CORE_SDK -u CMAKE_ARGS "$test_python" -I \
-            python/holder/scripts/test-installed-wheel.py --embedded --repaired-windows \
+            python/scripts/test-installed-wheel.py --embedded --repaired-windows \
               --version "$(tr -d '\r\n' < VERSION)" --core-build-type "$HOLDER_CORE_BUILD_TYPE"
           env -u HOLDER_CORE_SDK -u CMAKE_ARGS \
-            "$test_python" -I -m pytest -v python/holder/tests/test_native_lifecycle.py
+            "$test_python" -I -m pytest -v python/tests/test_native_lifecycle.py
 
   result:
     name: Python check result

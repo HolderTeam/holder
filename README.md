@@ -42,7 +42,7 @@ For component-specific work, start with its guide:
 - [Core](core/README.md#consumption-model) and [daemon](daemon/docs/development.md), including [core build options](daemon/docs/core-builds.md)
 - [HTTP contract](api/README.md#changing-the-contract) and [GTK desktop](apps/desktop/gtk/README.md#development)
 - [Android](apps/mobile/android/README.md#local-development) and its [development notes](apps/mobile/android/DEVELOPMENT.md)
-- [Holder for Python](python/holder/docs/development.md), including the embedded extension build
+- [Holder for Python](python/docs/development.md), including the embedded extension build
 
 ## Version
 
@@ -51,8 +51,8 @@ and the staging and release tooling) has one version in the root [`VERSION`](VER
 Native builds, Android and the Python builds read it directly in a full checkout.
 Python source distributions include generated version/build metadata automatically.
 For other source exports, prepare the local metadata using
-`release/scripts/version.py --prepare-source <core|daemon|desktop|kit|holder-python> --destination <source-directory>`;
-the Launchpad archive generator includes it automatically for core and Kit.
+`release/scripts/version.py --prepare-source <core|daemon|desktop|holder-python> --destination <source-directory>`;
+the Launchpad archive generator includes it automatically for core.
 Change the version with `release/scripts/version.py <version>`, which updates only
 the root file. `Repository / Checks` checks version derivation and source exports. The daemon's
 [`API_VERSION`](api/API_VERSION) is separate: it versions the HTTP contract that clients check, not

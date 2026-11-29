@@ -22,7 +22,7 @@ def main() -> None:
     wheel = args.wheel.resolve()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="kit-notices-") as directory:
+    with tempfile.TemporaryDirectory(prefix="holder-wheel-notices-") as directory:
         temp = Path(directory)
         run(sys.executable, "-m", "wheel", "unpack", str(wheel), "-d", str(temp))
         (root,) = temp.iterdir()
@@ -36,7 +36,7 @@ def main() -> None:
             shutil.copytree(source, notices / "vcpkg")
             # delvewheel supplies a private dependency closure from the SDK.
             # Remove CMake's unmodified copies so there is only one runtime set.
-            bridge = root / ("holderkit" if wheel.name.startswith("holder_kit-") else "holder/_embedded")
+            bridge = root / "holder/_embedded"
             shutil.rmtree(bridge / ".libs")
             shutil.rmtree(bridge / "_licenses")
             # The Windows repair also includes MSVCP140 from the runner's MSVC

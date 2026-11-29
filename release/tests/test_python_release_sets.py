@@ -362,27 +362,6 @@ class DistributionEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'missing repaired DLLs or dependency licences'):
             self.verify(directory, 'python', document)
 
-    def test_actual_kit_manifest_producer_agrees_with_the_coordinator_verifier(self):
-        directory, _ = self.write('kit')
-        (self.root / 'README.md').write_text('Test package\n')
-        selection = self.root / 'core-selection.json'
-        selection.write_text(json.dumps(self.selection))
-        output = self.root / 'release-manifest.json'
-        with patch.object(sys, 'path', [str(tool.ROOT / 'python/kit/scripts'), *sys.path]):
-            producer = load('kit_manifest_producer', 'python/kit/scripts/check-release-distributions.py')
-        previous = Path.cwd()
-        try:
-            os.chdir(self.root)
-            with patch.object(producer.subprocess, 'check_output', return_value=CANDIDATE), \
-                    patch.object(producer, 'render_readme', return_value='Test package\n'), \
-                    patch.object(sys, 'argv', ['check-release-distributions.py', str(directory),
-                        '--version', '0.2.6', '--selection', str(selection), '--manifest', str(output)]), \
-                    patch('builtins.print'):
-                producer.main()
-        finally:
-            os.chdir(previous)
-        self.assertEqual(len(self.verify(directory, 'kit', json.loads(output.read_text()))), 19)
-
     def test_missing_extra_and_changed_files_are_rejected(self):
         directory, document = self.write('python')
         path = next(directory.glob('*.whl'))

@@ -4,8 +4,7 @@ name: Release / Launchpad
 # A holder-v* tag uploads holder-core (libholder0, libholder-dev), holder-daemon and
 # holder-desktop (holder-desktop, holder) for each series. Launchpad builds holder-daemon
 # against the matching libholder-dev. The desktop requires holder-daemon of its release
-# or newer at install time. A manual run can upload one package, including holder-kit
-# for a packaging repair to an earlier release. Pull requests only build unsigned sources.
+# or newer at install time. A manual run can upload one package. Pull requests only build unsigned sources.
 
 on:
   push:
@@ -25,7 +24,7 @@ on:
       packages:
         description: Source packages to upload (all selects core, daemon and desktop)
         type: choice
-        options: [all, core, daemon, kit, desktop]
+        options: [all, core, daemon, desktop]
         default: all
       series:
         description: Ubuntu series to upload for
@@ -53,7 +52,7 @@ jobs:
         package: ${{ fromJSON(inputs.packages && inputs.packages != 'all' && format('["{0}"]', inputs.packages) || '["core", "daemon", "desktop"]') }}
     defaults:
       run:
-        working-directory: ${{ fromJSON('{"core":"core","daemon":"daemon","kit":"python/kit","desktop":"apps/desktop/gtk"}')[matrix.package] }}
+        working-directory: ${{ fromJSON('{"core":"core","daemon":"daemon","desktop":"apps/desktop/gtk"}')[matrix.package] }}
     env:
       SOURCE: holder-${{ matrix.package }}
     steps:
@@ -92,8 +91,6 @@ jobs:
             python3 "$GITHUB_WORKSPACE/release/scripts/version.py" --prepare-source core
           elif [ "$SOURCE" = holder-desktop ]; then
             python3 "$GITHUB_WORKSPACE/release/scripts/version.py" --prepare-source desktop
-          elif [ "$SOURCE" = holder-kit ]; then
-            python3 "$GITHUB_WORKSPACE/release/scripts/version.py" --prepare-source kit
           fi
           python3 "$GITHUB_WORKSPACE/release/scripts/version.py" --check
           version="$(python3 "$GITHUB_WORKSPACE/release/scripts/version.py")"
@@ -118,10 +115,9 @@ jobs:
           fi
           rm -rf debian build
           cp -a packaging/linux/debian debian
-          if [ "$SOURCE" = holder-daemon ] || [ "$SOURCE" = holder-kit ]; then
-            # The daemon uses core's C++ headers and Kit installs core's schema, so each builds
-            # against the libholder-dev of the release version. On Launchpad they wait for it from
-            # this upload rather than building against an older core already in the PPA.
+          if [ "$SOURCE" = holder-daemon ]; then
+            # Build the daemon against libholder-dev from this release,
+            # even if an older core is already available in the PPA.
             sed -i "s/libholder-dev (>= [^)]*)/libholder-dev (>= ${version}), libholder-dev (<< ${version}.~)/" debian/control
             grep -F "libholder-dev (>= ${version}), libholder-dev (<< ${version}.~)" debian/control
           fi
@@ -140,12 +136,12 @@ jobs:
 
            -- Holder Team <holdercardteam@gmail.com>  $(date -R)
           EOF
-          if [ "$SOURCE" = holder-core ] || [ "$SOURCE" = holder-kit ]; then
-            # These two are quilt source packages (the daemon and the desktop are native). Their
+          if [ "$SOURCE" = holder-core ]; then
+            # The core is a quilt source package (the daemon and desktop are native). Its
             # upstream tarball is the package's directory as committed. Launchpad keeps one per
             # version for every series and revision, so reuse the PPA's if it has one; otherwise
             # build it reproducibly, so that every series' job builds the same file.
-            directory="${{ fromJSON('{"core":"core","daemon":"daemon","kit":"python/kit","desktop":"apps/desktop/gtk"}')[matrix.package] }}"
+            directory="${{ fromJSON('{"core":"core","daemon":"daemon","desktop":"apps/desktop/gtk"}')[matrix.package] }}"
             orig_path="$(cd .. && pwd)/${SOURCE}_${version}.orig.tar.gz"
             orig_options=()
             if [ "$EVENT_NAME" = pull_request ]; then

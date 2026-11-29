@@ -12,15 +12,14 @@ trees receive generated version/build metadata with --prepare-source.
 import argparse
 from pathlib import Path
 import re
-from shutil import copytree
 import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION_FILES = ("VERSION",)
 SOURCE_COMPONENTS = {"core": "core", "daemon": "daemon", "desktop": "apps/desktop/gtk",
-                     "kit": "python/kit", "holder-python": "python/holder"}
-PYPROJECTS = ("python/kit/pyproject.toml", "python/holder/pyproject.toml")
+                     "holder-python": "python"}
+PYPROJECTS = ("python/pyproject.toml",)
 
 
 def read(root=ROOT):
@@ -51,14 +50,16 @@ def prepare_source(component, destination=None, root=ROOT):
         raise ValueError(f'Invalid release version: {version!r}')
     destination = Path(destination) if destination is not None else root / SOURCE_COMPONENTS[component]
     marker = ('meson.build' if component == 'desktop' else
-              'pyproject.toml' if component in ('kit', 'holder-python') else 'CMakeLists.txt')
+              'pyproject.toml' if component == 'holder-python' else 'CMakeLists.txt')
     if not (destination / marker).is_file():
         raise ValueError(f'{destination} is not prepared {component} source (missing {marker})')
     (destination / 'VERSION').write_text(version + '\n')
-    if component in ('kit', 'holder-python'):
-        (destination / '_build_support.py').write_bytes((root / 'python/_build_support.py').read_bytes())
-    if component == 'kit':
-        copytree(root / 'python/native', destination / 'native', dirs_exist_ok=True)
+    if component == 'holder-python':
+        for filename in ('_build_support.py', 'README.md'):
+            source = root / 'python' / filename
+            target = destination / filename
+            if source.resolve() != target.resolve():
+                target.write_bytes(source.read_bytes())
 
 
 def main(argv=None):

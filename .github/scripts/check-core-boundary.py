@@ -2,9 +2,9 @@
 """Check that core and the code built on it do not reach into each other's files by path.
 
 Core must build on its own, so nothing in core/ may name the directories beside it. The daemon,
-holderctl, the shared platform code and Holder Kit use core only through what core installs (its
+holderctl, the shared platform code and the Python extension use core only through what core installs (its
 headers, CMake package and resources), so their code, CMake and scripts may not name files in
-core/. Kit and the Android app go further and use only core's public C API: generated
+core/. The Python extension and the Android app go further and use only core's public C API: generated
 holder_api.h for operations and host callbacks. Their C and C++ sources may include
 no other core header. The builds against core's SDK catch includes of anything core does not install; this
 check catches the paths that a build in one tree would not notice. Documentation is not checked."""
@@ -16,15 +16,15 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 CHECKED = {".c", ".cc", ".cpp", ".h", ".hpp", ".cmake", ".in", ".sh", ".py", ".json"}
 CORE_NEIGHBOURS = ("daemon", "cli", "common", "api", "python", "release", "apps")
-CORE_USERS = ("daemon", "cli", "common", "python/kit", "python/native", "apps/mobile/android")
-C_API_USERS = ("python/kit", "python/native", "apps/mobile/android")
+CORE_USERS = ("daemon", "cli", "common", "python/native", "apps/mobile/android")
+C_API_USERS = ("python/native", "apps/mobile/android")
 C_SOURCES = {".c", ".cc", ".cpp", ".h", ".hpp"}
 
 OUT_OF_CORE = re.compile(r"(?:\.\./)+(?:%s)(?:/|\b)" % "|".join(CORE_NEIGHBOURS))
 INTO_CORE = re.compile(r"(?:\.\./)+core/(?!\.\.)\S|(?:\.\./)+holder-core\b|(?<![\w.-])core/(?:src|include|tests|scripts|schema|resources|cmake)/")
 # The one sanctioned way in: building core from source for local development (the daemon's make.sh
-# and Windows Debug presets point HOLDER_CORE_SOURCE_DIR at ../core itself, Kit's developer script
-# at ../../core, and the Android build at core/ of this repository, not at a file inside it).
+# and Windows Debug presets point HOLDER_CORE_SOURCE_DIR at ../core itself, the Python extension
+# at the core directory, and the Android build at core/ of this repository, not at a file inside it).
 SOURCE_DIR = re.compile(r"""(?:\.\./)+core["']?\s*$|(?:\.\./)+core["'),]|(?:\.\./)+core\s*&&|(?:\.\./)+core/CMakeLists\.txt""")
 # Any core header other than the generated C API.
 NOT_C_API = re.compile(r"""#\s*include\s*[<"]holder/(?!holder_api\.h[>"])""")
@@ -59,7 +59,7 @@ def main():
             print(f"{title}:")
             print("\n".join(f"  {line}" for line in lines))
     if failed:
-        print("Use core's installed interface instead; see daemon/docs/development.md, python/kit/docs/development.md and apps/mobile/android/README.md.", file=sys.stderr)
+        print("Use core's installed interface instead; see daemon/docs/development.md, python/docs/development.md and apps/mobile/android/README.md.", file=sys.stderr)
         return 1
     print("Core boundary: no paths across it in either direction.")
     return 0

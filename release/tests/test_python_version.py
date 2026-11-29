@@ -17,8 +17,8 @@ class PythonVersionTests(unittest.TestCase):
             root = Path(directory)
             (root / 'python').mkdir()
             shutil.copyfile(ROOT / 'python/_build_support.py', root / 'python/_build_support.py')
-            package = root / 'python/holder'
-            package.mkdir()
+            package = root / 'python'
+            (root / 'contract').mkdir()
             (root / 'VERSION').write_text('1.2.3\n')
             (package / 'VERSION').write_text('0.0.1\n')
             self.assertEqual(support.read_version(package), '1.2.3')

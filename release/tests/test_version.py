@@ -18,8 +18,7 @@ class VersionTests(unittest.TestCase):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text('[project]\nname = "x"\ndynamic = ["version"]\n\n[tool.x]\ntarget-version = "py310"\n')
         shutil.copyfile(Path(__file__).resolve().parents[2] / 'python/_build_support.py', root / 'python/_build_support.py')
-        (root / 'python/native').mkdir()
-        (root / 'python/native/module.c').write_text('/* shared shim */\n')
+        (root / 'python/README.md').write_text('# Holder for Python\n')
         return root
 
     def test_dynamic_metadata_passes(self):
@@ -53,13 +52,13 @@ class VersionTests(unittest.TestCase):
                 exported = root / ('export-' + component)
                 exported.mkdir()
                 marker = ('meson.build' if component == 'desktop' else
-                          'pyproject.toml' if component in ('kit', 'holder-python') else 'CMakeLists.txt')
+                          'pyproject.toml' if component == 'holder-python' else 'CMakeLists.txt')
                 (exported / marker).touch()
                 (exported / 'VERSION').write_text('0.1.0\n')
                 tool.prepare_source(component, exported, root)
                 self.assertEqual((exported / 'VERSION').read_text(), '0.2.5\n')
-                if component == 'kit':
-                    self.assertEqual((exported / 'native/module.c').read_text(), '/* shared shim */\n')
+                if component == 'holder-python':
+                    self.assertEqual((exported / 'README.md').read_text(), '# Holder for Python\n')
 
 
 class NativeVersionTests(unittest.TestCase):

@@ -69,18 +69,17 @@ already published there is never replaced.
 and source archive, then publishes from a matching `holder-v<version>` tag via
 Trusted Publishing. The initial `0.2.5` package-only backfill can use
 `holder-python-v0.2.5-r2` after TestPyPI previews from `main`. See
-[`python/holder/docs/publishing.md`](../python/holder/docs/publishing.md) for
+[`python/docs/publishing.md`](../python/docs/publishing.md) for
 the one-time PyPI project setup and release steps.
 
 New release coordinator records prepare `holder-python` as the Python release.
-For earlier candidates, the [Holder Kit workflow](../python/kit/docs/packaging.md)
+For earlier candidates, the [archived Kit publication workflow](../.github/workflows/release-kit-pypi.yml)
 is available to resume their recorded publications.
 
 ## Ubuntu packages
 
 `Release / Launchpad` uploads the `holder-core`, `holder-daemon` and
 `holder-desktop` source packages to `ppa:holderteam/holder` for each `holder-v*` tag.
-Select `packages=kit` for a targeted packaging repair to an earlier Kit release.
 Use the [PPA observer](docs/launchpad-availability.md) to track exact remote
 builds and APT index availability after upload. Install and upgrade validation
 remains a separate check.
