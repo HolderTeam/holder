@@ -1019,7 +1019,13 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         project = holder.projects.create(name="Object workflow", privacy_mode="plain")
         parent = project.cards.create(title="Evidence", content="Field notes")
         child = parent.children.create(title="Observation", content="Fresh fruit")
-        child.update(title="Findings")
+        assert child.update(title="Findings") is child
+        assert child.content == "Fresh fruit"
+        assert child.update(title=None, content="Fresh fruit and pears") is child
+        fetched = project.cards.get(child.id)
+        assert (fetched.title, fetched.content, fetched.parent_card_id) == (
+            "Findings", "Fresh fruit and pears", parent.id,
+        )
         child.tags.add("research")
 
         loaded = holder.projects.filter(name="Object workflow").with_card_counts()[0]

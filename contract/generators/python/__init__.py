@@ -66,6 +66,9 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
         ("card_trash", "Card", "card_id", "trashable", "trash", ["children"]),
         ("card_restore", "Card", "card_id", "trashable", "restore", []),
+        ("card", "Card", "card_id", "standard", "read", []),
+        ("card_create", "Card", "card_id", "standard", "create", []),
+        ("card_update", "Card", "card_id", "standard", "update", []),
         ("card_milestones", "Milestone", "milestone_id", "nested", "list", []),
         ("card_milestone_create", "Milestone", "milestone_id", "nested", "create", []),
         ("card_milestone_update", "Milestone", "milestone_id", "nested", "update", []),
@@ -95,7 +98,10 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             "move": "POST", "restore": "POST", "trash": "DELETE",
             "create": "POST", "update": "PATCH", "delete": "DELETE",
         }.get(role, "GET")
-        body_parameter = {"move": "move", "create": "milestone", "update": "update"}.get(role)
+        body_parameter = {
+            "card_move": "move", "card_create": "card", "card_update": "update",
+            "card_milestone_create": "milestone", "card_milestone_update": "update",
+        }.get(key)
         expect_list = role in {"links", "backlinks", "breadcrumbs", "search"}
         access = "read" if method == "GET" else "write"
         if trait == "versioned" and role == "restore":
@@ -106,6 +112,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             if role in {"update", "delete"}:
                 path_parameters.append(resource.identity)
             expect_list = role in {"list", "delete"}
+        elif key == "card_create":
+            path_parameters = ["project_id"]
         if (
             binding.method != method
             or binding.response_mode != "envelope" or binding.body != body_parameter
@@ -124,7 +132,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
-        if nested:
+        if nested or key == "card_create":
             adapter["path_parameters"] = path_parameters
         if key == "card_history_restore" and "default" in operation.parameter("oid").model_fields_set:
             raise Unsupported("Python Card history restore needs a required revision")

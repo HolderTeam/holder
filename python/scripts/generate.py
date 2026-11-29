@@ -92,6 +92,12 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
 
     imports = []
     adapters = []
+    body_aliases = {
+        "card_create": "CardCreateBody",
+        "card_update": "CardUpdateBody",
+        "card_milestone_create": "MilestoneCreateBody",
+        "card_milestone_update": "MilestoneUpdateBody",
+    }
     for role, spec in json.loads(ADAPTER_SPEC.read_text()).items():
         operation = spec["operation"]
         matches = [
@@ -171,7 +177,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         elif role in {"card_links", "resource_backlinks"}:
             parameters = "*, include_deleted: bool = False"
             arguments = "include_deleted=include_deleted"
-        elif role in {"card_breadcrumbs", "card_restore", "card_milestones", "card_milestone_delete"}:
+        elif role in {"card", "card_breadcrumbs", "card_restore", "card_milestones", "card_milestone_delete"}:
             parameters = arguments = ""
         elif role == "card_move":
             body = request_model(endpoint, operation)
@@ -197,9 +203,9 @@ def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
             )
             parameters = f'*, children: str = {json.dumps(spec["policy_default"])}'
             arguments = "children=CardTrashChildren(children)"
-        elif role in {"card_milestone_create", "card_milestone_update"}:
+        elif role in body_aliases:
             body = request_model(endpoint, operation)
-            alias = "MilestoneCreateBody" if role == "card_milestone_create" else "MilestoneUpdateBody"
+            alias = body_aliases[role]
             imports.append(model_import(body.class_info, alias))
             parameters = f"body: {alias}"
             arguments = "body=body"
