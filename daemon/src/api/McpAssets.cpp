@@ -1,9 +1,9 @@
 #include "api/McpAssets.h"
 
 #include "api/AssetContent.h"
+#include "api/AssetImportRead.h"
 #include "api/AssetImportWrite.h"
 #include "api/Contract.h"
-#include "api/support/AssetImportJobs.h"
 #include "identity/Uuid.h"
 #include "platform/Paths.h"
 
@@ -102,8 +102,6 @@ std::string text(const json& arguments, std::string_view name, bool empty = fals
     throw std::invalid_argument("Invalid attachment argument: " + std::string(name));
   return found->get<std::string>();
 }
-
-json nullable_text(const std::string& value) { return value.empty() ? json(nullptr) : json(value); }
 
 struct AssetTool {
   std::string_view name;
@@ -252,19 +250,12 @@ nlohmann::json invoke_asset_tool(
       throw std::invalid_argument("Unknown attachment argument.");
   }
   if (name == status_tool) {
-    const auto job = support::find_import_job(text(arguments, "job_id"));
-    if (!job || job->mcp_project != project)
+    try {
+      const auto job = get_import_job(text(arguments, "job_id"), project);
+      return {{"data", asset_import_job_json(job.data)}};
+    } catch (const AssetImportJobNotFound&) {
       throw holder::contract::NotFound("MCP import not found");
-    return {
-        {"data",
-         {{"job_id", job->job_id},
-          {"status", job->status},
-          {"resource_id", nullable_text(job->resource_id)},
-          {"asset_id", nullable_text(job->asset_id)},
-          {"duplicate_reused", job->duplicate_reused},
-          {"link_created", job->link_created},
-          {"error", job->error.empty() ? json(nullptr) : json("Attachment import failed.")}}}
-    };
+    }
   }
   if (name == download_tool) {
     auto placement = arguments.contains("placement_id")

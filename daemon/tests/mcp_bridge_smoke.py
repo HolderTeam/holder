@@ -413,6 +413,7 @@ def test_write_tools(port, env, rest, fetch):
                 break
             time.sleep(0.1)
         assert job["status"] == "completed", job
+        assert job == rest(f"/imports/{job_id}")
 
         download = {"resource_id": job["resource_id"], "asset_id": job["asset_id"]}
         send(process, "tools/call", "download", _meta=metadata, name="download_attachment", arguments=download)
