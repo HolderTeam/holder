@@ -111,7 +111,14 @@ def test_mcp_attachment_job_reuses_the_contract_schema():
     catalog = json.loads(generate_mcp_tools(result))
     schema = catalog["sharedOutputSchemas"]["AssetImportJob"]
     assert schema["required"] == ["data"]
-    assert schema["properties"]["data"] == document(result)["components"]["schemas"]["AssetImportJob"]
+    job = document(result)["components"]["schemas"]["AssetImportJob"]
+    assert schema["properties"]["data"] == job
+    queued = catalog["sharedOutputSchemas"]["AssetImportQueued"]["properties"]["data"]
+    assert queued["required"] == ["job_id", "status"]
+    assert queued["properties"] == {
+        "job_id": {**job["properties"]["job_id"], "minLength": 1},
+        "status": {**job["properties"]["status"], "const": "queued"},
+    }
 
 
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):

@@ -172,7 +172,7 @@ const std::array<AssetTool, 3>& asset_catalog() {
                 "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."}}},
              {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(upload_limit)}}}},
             {"card_id", "location_id", "filename", "content_base64"},
-            {{"job_id", id}, {"status", {{"type", "string"}, {"const", "queued"}}}},
+            nullptr,
             false
         ),
         describe_tool(
@@ -208,11 +208,12 @@ const AssetTool* find_asset_tool(std::string_view name) {
 
 } // namespace
 
-nlohmann::json asset_tools(const nlohmann::json& import_job_schema) {
+nlohmann::json asset_tools(const nlohmann::json& shared_outputs) {
   auto schemas = json::array();
   for (const auto& tool : asset_catalog()) {
     auto schema = tool.schema;
-    if (tool.name == status_tool) schema["outputSchema"] = import_job_schema;
+    if (tool.name == upload_tool) schema["outputSchema"] = shared_outputs.at("AssetImportQueued");
+    if (tool.name == status_tool) schema["outputSchema"] = shared_outputs.at("AssetImportJob");
     schemas.push_back(std::move(schema));
   }
   return schemas;

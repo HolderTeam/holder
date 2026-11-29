@@ -92,7 +92,7 @@ const json& tools() {
   static const auto catalog = [] {
     auto generated = json::parse(holder::generated::mcp_tools_json());
     auto& combined = generated.at("tools");
-    for (auto& tool : asset_tools(generated.at("sharedOutputSchemas").at("AssetImportJob")))
+    for (auto& tool : asset_tools(generated.at("sharedOutputSchemas")))
       combined.push_back(std::move(tool));
     return std::move(combined);
   }();

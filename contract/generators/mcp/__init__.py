@@ -131,6 +131,31 @@ def assigned_id_error(operation: str) -> Unsupported:
     return Unsupported(f"{operation}: MCP server-assigned ID must name an optional string field in the request body")
 
 
+def attachment_import_outputs(components: dict[str, Any]) -> dict[str, Any]:
+    job = components["AssetImportJob"]
+    fields = job["properties"]
+    if not {"job_id", "status"} <= set(job["required"]) or "queued" not in fields["status"].get("enum", ()):
+        raise Unsupported("AssetImportJob must describe a job ID and queued status for MCP uploads")
+    queued = {
+        "type": "object",
+        "properties": {
+            "job_id": {**fields["job_id"], "minLength": 1},
+            "status": {**fields["status"], "const": "queued"},
+        },
+        "required": ["job_id", "status"],
+        "additionalProperties": False,
+    }
+    return {
+        name: standalone_schema({
+            "type": "object",
+            "properties": {"data": result},
+            "required": ["data"],
+            "additionalProperties": False,
+        }, components)
+        for name, result in (("AssetImportJob", job), ("AssetImportQueued", queued))
+    }
+
+
 def generate_mcp_tools(contract: ContractView) -> str:
     """Use the compiler's schema projection for the selected operations' JSON types."""
     schemas = document(contract)
@@ -239,14 +264,7 @@ def generate_mcp_tools(contract: ContractView) -> str:
         })
     catalog = {"tools": tools}
     if "AssetImportJob" in components:
-        catalog["sharedOutputSchemas"] = {
-            "AssetImportJob": standalone_schema({
-                "type": "object",
-                "properties": {"data": components["AssetImportJob"]},
-                "required": ["data"],
-                "additionalProperties": False,
-            }, components),
-        }
+        catalog["sharedOutputSchemas"] = attachment_import_outputs(components)
     return json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
 
 

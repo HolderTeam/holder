@@ -8948,6 +8948,45 @@
         "data"
       ],
       "additionalProperties": false
+    },
+    "AssetImportQueued": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "job_id": {
+              "type": "string",
+              "title": "Job Id",
+              "description": "The job's ID.",
+              "minLength": 1
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "staging",
+                "storing",
+                "committing",
+                "completed",
+                "failed"
+              ],
+              "title": "Status",
+              "description": "The import stage.",
+              "const": "queued"
+            }
+          },
+          "required": [
+            "job_id",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "additionalProperties": false
     }
   }
 }
