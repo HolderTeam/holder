@@ -51,17 +51,18 @@ def register(contract: Contract) -> None:
         not read the card's content or expose a cross-project lookup.
         """
 
-    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/breadcrumbs",
-                    authority=ProjectAuthority("read"),
-                    errors=[NotFound, HierarchyInvalid])
-    def get_card_breadcrumbs(
-        project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()],
-    ) -> list[CardBreadcrumb]:
-        """Read a live card's path from its project root.
+    contract.resource(
+        Card,
+        "breadcrumbs",
+        name="get_card_breadcrumbs",
+        returns=list[CardBreadcrumb],
+        doc="""Read a live card's path from its project root.
 
         The project comes first, then live ancestor cards and the requested card. A missing or trashed
         card is not found; a broken or cyclic ancestor chain is invalid.
-        """
+        """,
+        errors=[NotFound, HierarchyInvalid],
+    )
 
     @contract.route("POST", "/card-references/resolve",
                     authority=ProjectAuthority("read", project_argument="request.project_id"), errors=[NotFound])
@@ -210,21 +211,20 @@ def register(contract: Contract) -> None:
         errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted],
     )
 
-    @contract.route("POST", "/projects/{project_id}/cards/{card_id}/move",
-                    authority=ProjectAuthority("write"),
-                    errors=[NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted])
-    def move_card(
-        project_id: Annotated[ProjectId, Path()],
-        card_id: Annotated[CardId, Path()],
-        move: Annotated[CardMove, Body()],
-    ) -> Card:
-        """Move a card in its project's hierarchy.
+    contract.resource(
+        Card,
+        "move",
+        name="move_card",
+        parameters=(Parameter("move", Annotated[CardMove, Body()]),),
+        doc="""Move a card in its project's hierarchy.
 
         When the card's new neighbours leave no room between their places, nearby siblings are re-spaced in the same
         change, keeping their order; other cards' sort_key values a caller holds may then be out of date. A card in the
         trash or in another project is not found, and neither is a target or parent that does not exist or is in the
         trash. A move that changes nothing writes nothing.
-        """
+        """,
+        errors=[NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted],
+    )
 
     @contract.route("PUT", "/projects/{project_id}/cards/{card_id}/tags/{tag}",
                     authority=ProjectAuthority("write"),
