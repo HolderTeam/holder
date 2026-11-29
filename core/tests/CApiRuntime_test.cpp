@@ -495,11 +495,11 @@ TEST_CASE(
     holder_context* context = nullptr;
     holder_error* error = nullptr;
     const char opened = open_here(&context, &error) == HOLDER_OK ? 'y' : 'n';
-    (void)::write(up[1], &opened, 1);
+    const bool sent = ::write(up[1], &opened, 1) == 1;
     char release = 0;
-    (void)::read(down[0], &release, 1);
+    const bool released = sent && ::read(down[0], &release, 1) == 1 && release == 'x';
     if (context != nullptr) holder_context_destroy(context);
-    ::_exit(opened == 'y' ? 0 : 1);
+    ::_exit(opened == 'y' && released ? 0 : 1);
   }
   ::close(up[1]);
   ::close(down[0]);
@@ -601,10 +601,10 @@ TEST_CASE(
     ::close(up[0]);
     ::close(down[1]);
     const char locked = daemon_lock() != -1 ? 'y' : 'n';
-    (void)::write(up[1], &locked, 1);
+    const bool sent = ::write(up[1], &locked, 1) == 1;
     char release = 0;
-    (void)::read(down[0], &release, 1);
-    ::_exit(locked == 'y' ? 0 : 1);
+    const bool released = sent && ::read(down[0], &release, 1) == 1 && release == 'x';
+    ::_exit(locked == 'y' && released ? 0 : 1);
   }
   ::close(up[1]);
   ::close(down[0]);
