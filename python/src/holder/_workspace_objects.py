@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
@@ -13,6 +14,15 @@ from .models.project import ProjectCollection
 
 if TYPE_CHECKING:
     from .cards import EmbeddedWorkspace
+
+
+def parse_workspace_response[Response](
+    decode: Callable[[Mapping[str, Any]], Response], payload: Mapping[str, Any]
+) -> Response:
+    try:
+        return decode(payload)
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        raise ProtocolError("Invalid private workspace response") from error
 
 
 # The object models consume the same response types regardless of where the
@@ -231,10 +241,9 @@ class WorkspaceObjects:
                 "This operation requires a running Holder installation"
             )
 
-        try:
-            envelope = response.from_dict({"ok": True, "data": data, **metadata})
-        except (ValueError, TypeError, KeyError, AttributeError) as error:
-            raise ProtocolError("Invalid private workspace response") from error
+        envelope = parse_workspace_response(
+            response.from_dict, {"ok": True, "data": data, **metadata}
+        )
         return envelope if return_envelope else envelope.data
 
     def _create_project(self, options: dict[str, Any]) -> Any:

@@ -633,7 +633,10 @@ def test_recovery_snapshot_round_trip(daemon, tmp_path):
         assert session.card_operations.get_card(source_id, source["card_id"])["content"] == "Live body"
 
 
-def test_copy_large_live_project_uses_captured_snapshot(daemon, tmp_path):
+@pytest.mark.parametrize("use_project_object", [True, False], ids=["object", "id"])
+def test_copy_large_live_project_uses_captured_snapshot(
+    daemon, tmp_path, monkeypatch, use_project_object
+):
     if not find_spec("holder._embedded._native"):
         pytest.skip("Requires a native Holder wheel")
 
@@ -671,9 +674,11 @@ def test_copy_large_live_project_uses_captured_snapshot(daemon, tmp_path):
         session._active().get_httpx_client().event_hooks["response"].append(
             edit_after_capture
         )
-        project = session.copy_project_to(
-            session.projects.get(source_id), workspace, name="Offline copy"
+        monkeypatch.setattr(
+            workspace, "get_project", lambda _: pytest.fail("Copy looked up the restored project")
         )
+        source = session.projects.get(source_id) if use_project_object else source_id
+        project = session.copy_project_to(source, workspace, name="Offline copy")
         assert isinstance(project, Project)
         assert project.id != source_id
         assert project.name == "Offline copy"
@@ -917,7 +922,7 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
 
 
 @pytest.mark.parametrize("archive", [False, True], ids=["lines", "archive"])
-def test_embedded_recovery_snapshot_restore(tmp_path, archive):
+def test_embedded_recovery_snapshot_restore(tmp_path, monkeypatch, archive):
     if not find_spec("holder._embedded._native"):
         pytest.skip("Requires a native Holder wheel")
 
@@ -947,6 +952,9 @@ def test_embedded_recovery_snapshot_restore(tmp_path, archive):
 
     snapshot = "\n".join((line("child", "Child", "parent"), line("parent", "Parent")))
     with open_workspace(tmp_path / "private") as workspace:
+        monkeypatch.setattr(
+            workspace, "get_project", lambda _: pytest.fail("Restore looked up the restored project")
+        )
         with pytest.raises(APIError):
             workspace.restore_recovery_snapshot("invalid snapshot", name="Invalid")
         assert workspace.list_projects() == []
@@ -973,7 +981,9 @@ def test_embedded_recovery_snapshot_restore(tmp_path, archive):
             project = workspace.restore_recovery_snapshot(snapshot, name="Offline copy")
         assert isinstance(project, Project)
         assert project.id != "source-project"
+        assert project.name == "Offline copy"
         assert project.privacy_mode == "plain"
+        assert {card.title for card in project.cards} == {"Child", "Parent"}
         cards = workspace.card_operations.list_cards(
             project.id, include_content=True
         )["items"]

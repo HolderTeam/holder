@@ -65,7 +65,7 @@ from ._workspace_contract import Project as ProjectRecord
 from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
-from ._workspace_objects import WorkspaceObjects
+from ._workspace_objects import WorkspaceObjects, parse_workspace_response
 from .exceptions import APIError, ClosedError, HolderError, NotFoundError, ProtocolError
 from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
@@ -113,6 +113,7 @@ from .generated.models import MilestoneUpdate as HTTPMilestoneUpdate
 from .generated.models import NewCard as HTTPNewCard
 from .generated.models import NewLink as HTTPNewLink
 from .generated.models import NewMilestone as HTTPNewMilestone
+from .generated.models import Project as HTTPProject
 from .models.import_job import _select_asset_location, _source_path
 from .models.project import Project, ProjectCollection
 from .recovery_bundle import _extract_recovery_bundle
@@ -484,7 +485,8 @@ class EmbeddedWorkspace:
         self._closed = False
         self._native_error: type[RuntimeError] = RuntimeError
         self.card_operations: CardOperations = _EmbeddedCards(self)
-        self.projects: ProjectCollection = WorkspaceObjects(self).projects
+        self._objects = WorkspaceObjects(self)
+        self.projects: ProjectCollection = self._objects.projects
 
     def __iter__(self) -> Iterator[Project]:
         return iter(self.projects)
@@ -790,7 +792,7 @@ class EmbeddedWorkspace:
         record = cast(
             "ProjectRecord", self._call("restore_recovery_snapshot", snapshot, name=name)
         )
-        return self.projects.get(record["project_id"])
+        return self._restored_project(record)
 
     def restore_recovery_bundle(
         self, source: str | PathLike[str], *, name: str
@@ -801,16 +803,24 @@ class EmbeddedWorkspace:
         """
         self._native_operation("restore_recovery_snapshot_file")
         with _extract_recovery_bundle(source) as (snapshot, directory):
-            record = cast(
-                "ProjectRecord",
-                self._call(
-                    "restore_recovery_snapshot_file",
-                    fspath(snapshot),
-                    name=name,
-                    asset_directory=fspath(directory),
-                ),
+            return self._restore_recovery_snapshot_file(
+                fspath(snapshot), name=name, asset_directory=fspath(directory)
             )
-        return self.projects.get(record["project_id"])
+
+    def _restore_recovery_snapshot_file(
+        self, path: str, *, name: str, asset_directory: str | None = None
+    ) -> Project:
+        record = cast(
+            "ProjectRecord",
+            self._call(
+                "restore_recovery_snapshot_file", path, name=name, asset_directory=asset_directory
+            ),
+        )
+        return self._restored_project(record)
+
+    def _restored_project(self, record: ProjectRecord) -> Project:
+        data = parse_workspace_response(HTTPProject.from_dict, record)
+        return Project._from(self._objects, data)
 
     def list_trash(
         self, project_id: str, *, type: str | None = None

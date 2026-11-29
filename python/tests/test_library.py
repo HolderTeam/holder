@@ -105,6 +105,68 @@ def holder_for(handler):
     )
 
 
+def test_copy_project_rejects_an_object_from_another_session(tmp_path):
+    def unexpected_request(request):
+        pytest.fail(f"Unexpected request to {request.url}")
+
+    with (
+        holder_for(lambda request: ok(project_payload())) as source,
+        Holder(
+            url="http://other-holder.test",
+            token="other-token",
+            transport=httpx.MockTransport(unexpected_request),
+        ) as other,
+    ):
+        project = source.projects.get("p-0")
+        workspace = open_workspace(tmp_path / "copy")
+        with pytest.raises(TypeError, match="from this Holder session"):
+            other.copy_project_to(project, workspace, name="Wrong source")
+
+
+def test_copy_project_rejects_a_private_workspace_project(tmp_path, monkeypatch):
+    workspace = open_workspace(tmp_path / "source")
+    monkeypatch.setattr(workspace, "_active", lambda: None)
+    monkeypatch.setattr(workspace, "get_project", lambda _: project_payload())
+    project = workspace.projects.get("p-0")
+    destination = open_workspace(tmp_path / "destination")
+    with (
+        holder_for(lambda request: pytest.fail(f"Unexpected request to {request.url}")) as holder,
+        pytest.raises(TypeError, match="from this Holder session"),
+    ):
+        holder.copy_project_to(project, destination, name="Wrong source")
+
+
+@pytest.mark.parametrize("project", [None, 123])
+def test_copy_project_rejects_invalid_id_types(tmp_path, project):
+    workspace = open_workspace(tmp_path / "copy")
+    with (
+        holder_for(lambda request: pytest.fail(f"Unexpected request to {request.url}")) as holder,
+        pytest.raises(TypeError, match="project ID string"),
+    ):
+        holder.copy_project_to(project, workspace, name="Wrong source")
+
+
+def test_project_copy_checks_restore_support_before_downloading(tmp_path, monkeypatch):
+    workspace = open_workspace(tmp_path / "copy")
+    monkeypatch.setattr(workspace, "_active", lambda: object())
+    with (
+        holder_for(lambda request: pytest.fail(f"Unexpected request to {request.url}")) as holder,
+        pytest.raises(EmbeddedUnavailableError, match="restore_recovery_snapshot_file"),
+    ):
+        holder.copy_project_to("p-0", workspace, name="Copy")
+
+
+def test_restore_reports_a_malformed_workspace_response(tmp_path, monkeypatch):
+    class MalformedRecord:
+        def keys(self):
+            raise AttributeError("Missing fields")
+
+    workspace = open_workspace(tmp_path / "copy")
+    monkeypatch.setattr(workspace, "_call", lambda *args, **kwargs: MalformedRecord())
+    with pytest.raises(ProtocolError, match="Invalid private workspace response"):
+        workspace.restore_recovery_snapshot("snapshot", name="Copy")
+
+
 def test_download_asset_streams_bytes_from_selected_placement():
     payload = b"asset\x00bytes"
 
