@@ -160,7 +160,9 @@ def test_available_daemon(port, env, card, rest):
         assert len(discovered["tools"]) == 23 and "resultType" not in discovered
         send(process, "tools/call", 3, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
-        assert result(process, 3)["structuredContent"]["data"] == card
+        # Adding the milestone changed the card's updated_at after it was created.
+        current_card = rest(f"/projects/{PROJECT}/cards/{card['card_id']}")
+        assert result(process, 3)["structuredContent"]["data"] == current_card
         send(process, "tools/call", "list", name="list_cards",
              arguments={"parent": "roots"})
         page = result(process, "list")["structuredContent"]["data"]
@@ -680,7 +682,10 @@ def test_daemon(root, *, allow_writes, full=False, owner=False):
             test_write_tools(port, env, rest, fetch)
             replay_args = test_creation_retries(port, env)
         else:
-            test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test", "content": "Body text"}), rest)
+            card = rest(f"/projects/{PROJECT}/cards", {
+                "title": "Bridge test", "content": "Body text", "created_at": 1,
+            })
+            test_available_daemon(port, env, card, rest)
             assert not (root / "data/holder/server/logs/mcp-audit.jsonl").exists()
     with bridge(port, client_env if owner else env) as process:
         send(process, "server/discover", 1, _meta={
