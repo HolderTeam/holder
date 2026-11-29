@@ -5,9 +5,57 @@ import importlib.util
 import json
 import pickle
 import sys
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.metadata import distribution
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
+from urllib.parse import urlsplit
+
+
+def check_portable_http() -> None:
+    """Verify the installed client makes an authenticated loopback request."""
+    from holder import open_session
+
+    token = "installed-wheel-smoke"
+    project = {
+        "project_id": "portable-smoke",
+        "name": "Portable wheel",
+        "root_path": "/portable-smoke",
+        "git_remote_url": None,
+        "git_provider": None,
+        "privacy_mode": "plain",
+        "project_key_id": None,
+        "created_at": 1,
+        "updated_at": 1,
+    }
+    payload = json.dumps({"ok": True, "data": [project]}).encode()
+
+    class ProjectHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if urlsplit(self.path).path != "/projects":
+                self.send_error(HTTPStatus.NOT_FOUND)
+                return
+            if self.headers.get("Authorization") != f"Bearer {token}":
+                self.send_error(HTTPStatus.UNAUTHORIZED)
+                return
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    with HTTPServer(("127.0.0.1", 0), ProjectHandler) as server:
+        server.timeout = 5
+        worker = Thread(target=server.handle_request, daemon=True)
+        worker.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}"
+            with open_session(url=url, token=token, timeout=5) as session:
+                assert session.list_projects() == [project]
+        finally:
+            worker.join(timeout=5)
 
 
 def main() -> None:
@@ -96,6 +144,8 @@ def main() -> None:
                     resource["resource_id"], asset["asset_id"], destination
                 ) == destination
                 assert destination.read_bytes() == payload
+    else:
+        check_portable_http()
     print(f"Installed holder-python {args.version} passed (embedded={args.embedded})")
 
 
