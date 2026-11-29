@@ -1037,6 +1037,10 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         assert parent.backlinks[0].source_id == child.id
         milestone = child.milestones.create(description="Review")
         assert child.milestones.get(milestone.id).description == "Review"
+        assert milestone.update(description=None) is milestone
+        assert child.milestones.get(milestone.id).description is None
+        milestone.remove()
+        assert list(child.milestones) == []
         resource = project.resources.create(type="book", label="Field guide")
         child.attach(resource)
         assert child.attachments[0].id == resource.id

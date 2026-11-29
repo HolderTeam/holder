@@ -7,18 +7,21 @@ from datetime import date, datetime, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Self, override
 
+from .._workspace_adapters import (
+    MilestoneCreateBody,
+    MilestoneUpdateBody,
+    read_card_milestones,
+    write_card_milestone_create,
+    write_card_milestone_delete,
+    write_card_milestone_update,
+)
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
 from ..generated.api.default import (
-    delete_projects_project_id_cards_card_id_milestones_milestone_id,
-    get_projects_project_id_cards_card_id_milestones,
     get_projects_project_id_milestones_days,
     get_projects_project_id_milestones_instants,
-    patch_projects_project_id_cards_card_id_milestones_milestone_id,
-    post_projects_project_id_cards_card_id_milestones,
 )
 from ..generated.models import MilestoneDate as MilestoneDateValue
-from ..generated.models import MilestoneUpdate, NewMilestone
 from ..generated.types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -102,10 +105,8 @@ class CardMilestoneCollection(Collection["Milestone"]):
 
     @override
     def _fetch_page(self) -> tuple[list[Milestone], None]:
-        rows = self._holder._call(
-            get_projects_project_id_cards_card_id_milestones,
-            self._card.project_id,
-            self._card.id,
+        rows = read_card_milestones(
+            self._holder._call, self._card.project_id, self._card.id
         )
         return [
             Milestone._from(self._card._project, self, row, card_id=self._card.id)
@@ -131,12 +132,11 @@ class CardMilestoneCollection(Collection["Milestone"]):
         encoded = _dates(dates)
         _optional_text("kind", kind)
         _optional_text("description", description)
-        row = self._holder._call(
-            post_projects_project_id_cards_card_id_milestones,
+        row = write_card_milestone_create(
+            self._holder._call,
             self._card.project_id,
             self._card.id,
-            body=NewMilestone(dates=encoded, kind=kind, description=description),
-            write=True,
+            MilestoneCreateBody(dates=encoded, kind=kind, description=description),
         )
         self.refresh()
         return Milestone._from(self._card._project, self, row, card_id=self._card.id)
@@ -291,13 +291,12 @@ class Milestone:
         encoded = UNSET if isinstance(dates, Unset) else _dates(dates)
         _optional_text("kind", kind)
         _optional_text("description", description)
-        row = self._project._holder._call(
-            patch_projects_project_id_cards_card_id_milestones_milestone_id,
+        row = write_card_milestone_update(
+            self._project._holder._call,
             self.project_id,
             self.card_id,
             self.id,
-            body=MilestoneUpdate(dates=encoded, kind=kind, description=description),
-            write=True,
+            MilestoneUpdateBody(dates=encoded, kind=kind, description=description),
         )
         self._listing.refresh()
         self._replace(
@@ -307,12 +306,8 @@ class Milestone:
 
     def remove(self) -> None:
         """Remove this milestone; removing one already gone changes nothing."""
-        remaining = self._project._holder._call(
-            delete_projects_project_id_cards_card_id_milestones_milestone_id,
-            self.project_id,
-            self.card_id,
-            self.id,
-            write=True,
+        remaining = write_card_milestone_delete(
+            self._project._holder._call, self.project_id, self.card_id, self.id
         )
         if any(row.milestone_id == self.id for row in remaining):
             raise ProtocolError("Milestone removal left the milestone in place")

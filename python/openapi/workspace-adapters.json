@@ -116,5 +116,53 @@
     "path": "/projects/{project_id}/cards/{card_id}/restore",
     "status": 200,
     "identity": "card_id"
+  },
+  "card_milestones": {
+    "operation": "list_card_milestones",
+    "method": "GET",
+    "path": "/projects/{project_id}/cards/{card_id}/milestones",
+    "status": 200,
+    "identity": "milestone_id",
+    "returns_list": true,
+    "path_parameters": [
+      "project_id",
+      "card_id"
+    ]
+  },
+  "card_milestone_create": {
+    "operation": "add_card_milestone",
+    "method": "POST",
+    "path": "/projects/{project_id}/cards/{card_id}/milestones",
+    "status": 201,
+    "identity": "milestone_id",
+    "path_parameters": [
+      "project_id",
+      "card_id"
+    ]
+  },
+  "card_milestone_update": {
+    "operation": "update_card_milestone",
+    "method": "PATCH",
+    "path": "/projects/{project_id}/cards/{card_id}/milestones/{milestone_id}",
+    "status": 200,
+    "identity": "milestone_id",
+    "path_parameters": [
+      "project_id",
+      "card_id",
+      "milestone_id"
+    ]
+  },
+  "card_milestone_delete": {
+    "operation": "remove_card_milestone",
+    "method": "DELETE",
+    "path": "/projects/{project_id}/cards/{card_id}/milestones/{milestone_id}",
+    "status": 200,
+    "identity": "milestone_id",
+    "returns_list": true,
+    "path_parameters": [
+      "project_id",
+      "card_id",
+      "milestone_id"
+    ]
   }
 }
