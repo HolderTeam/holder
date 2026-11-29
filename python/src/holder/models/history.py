@@ -6,13 +6,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Self, override
 
+from .._workspace_adapters import read_card_history_snapshot
 from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.api.default import (
     get_projects_project_id_history,
     get_projects_project_id_history_cards_card_id,
     get_projects_project_id_history_cards_card_id_compare,
-    get_projects_project_id_history_cards_card_id_snapshot,
     post_projects_project_id_history_cards_card_id_restore,
 )
 from ..generated.models import (
@@ -324,11 +324,11 @@ class CardHistoryCollection(Collection[CardChange]):
     def version(
         self, revision: str | CardChange | CardSave | CardVersion
     ) -> CardVersion:
-        data = self._holder._call(
-            get_projects_project_id_history_cards_card_id_snapshot,
+        data = read_card_history_snapshot(
+            self._holder._call,
             self._project.id,
             self.card_id,
-            oid=_revision(revision),
+            _revision(revision),
         )
         if data.card_id != self.card_id:
             raise ProtocolError("Snapshot returned a different card")

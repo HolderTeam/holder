@@ -1298,6 +1298,16 @@ def test_shared_card_history(shared_card_session):
         }
         absent = cards.get_card_history_snapshot(project_id, card_id, before_creation)["snapshot"]
         assert absent == {"exists": False, "oid": before_creation, "title": "", "body": ""}
+        project = session.projects.get(project_id)
+        history = project.cards.get(card_id).history
+        version = history.version(created["last_oid"][:8])
+        assert (version.revision, version.exists, version.title, version.content) == (
+            created["last_oid"], True, "First title", "Original body"
+        )
+        assert not history.version(before_creation).exists
+        assert not project.cards.history("missing-card").version(created["last_oid"]).exists
+        with pytest.raises(NotFoundError):
+            history.version("0" * 40)
         assert cards.get_card(project_id, card_id)["content"] == "Edited body"
         with pytest.raises(NotFoundError):
             cards.list_card_history("missing-project", card_id)

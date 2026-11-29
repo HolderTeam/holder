@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
+from ._workspace_adapters import CARD_SNAPSHOT_NATIVE, card_snapshot_route
 from .exceptions import DaemonRequiredError, ProtocolError
 from .generated import models
 from .generated.api import default as routes
@@ -103,10 +104,7 @@ _CARD_ROUTES = {
         "list_card_history",
         models.CardHistoryPageResponse,
     ),
-    routes.get_projects_project_id_history_cards_card_id_snapshot: (
-        "get_card_history_snapshot",
-        models.CardHistorySnapshotResponse,
-    ),
+    card_snapshot_route: CARD_SNAPSHOT_NATIVE,
     routes.get_projects_project_id_history_cards_card_id_compare: (
         "compare_card_history",
         models.CardHistoryComparisonResponse,

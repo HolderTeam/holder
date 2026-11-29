@@ -22,6 +22,7 @@ from typing import (
 from weakref import WeakValueDictionary
 
 from ._streams import write_asset_chunks
+from ._workspace_adapters import CARD_SNAPSHOT_OPERATION, read_card_history_snapshot
 from ._workspace_contract import (
     NATIVE_ERRORS,
     AssetImport,
@@ -82,7 +83,6 @@ from .generated.api.default import (
     get_projects_project_id_cards_card_id_milestones,
     get_projects_project_id_history_cards_card_id,
     get_projects_project_id_history_cards_card_id_compare,
-    get_projects_project_id_history_cards_card_id_snapshot,
     get_search_cards,
     patch_projects_project_id_cards_card_id,
     patch_projects_project_id_cards_card_id_milestones_milestone_id,
@@ -227,12 +227,7 @@ class _DaemonCards:
     def get_card_history_snapshot(
         self, project_id: str, card_id: str, oid: str
     ) -> CardHistorySnapshot:
-        result = self._holder._call(
-            get_projects_project_id_history_cards_card_id_snapshot,
-            project_id,
-            card_id,
-            oid=oid,
-        )
+        result = read_card_history_snapshot(self._holder._call, project_id, card_id, oid)
         return cast("CardHistorySnapshot", result.to_dict())
 
     def compare_card_history(
@@ -1020,7 +1015,7 @@ class _EmbeddedCards:
     ) -> CardHistorySnapshot:
         return cast(
             "CardHistorySnapshot",
-            self._workspace._call("get_card_history_snapshot", project_id, card_id, oid),
+            self._workspace._call(CARD_SNAPSHOT_OPERATION, project_id, card_id, oid),
         )
 
     def compare_card_history(

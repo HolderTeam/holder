@@ -48,6 +48,7 @@ from .ir import (
     ParameterView,
     ProjectAuthorityView,
     RecordView,
+    ResourceOperationView,
     ScalarType,
     StreamType,
     TypeRef,
@@ -301,7 +302,10 @@ class _Builder:
                                                        **({"mcp": McpToolView(**asdict(operation.mcp))}
                                                           if operation.mcp is not None else {}),
                                                        **({"authority": ProjectAuthorityView(**asdict(operation.authority))}
-                                                          if operation.authority is not None else {})))
+                                                          if operation.authority is not None else {}),
+                                                       **({"resource_operation": ResourceOperationView(
+                                                           **asdict(operation.resource_operation))}
+                                                          if operation.resource_operation is not None else {})))
             if host is not None and signature.returns.kind != "none":
                 self.problem(f"{function.__name__}: a host registration returns None")
             self.check_context(function.__name__, operation.context, signature)
