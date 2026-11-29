@@ -64,6 +64,7 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
         },
         "LinkListResponse": {"class_name": "SavedLinksResponse"},
         "CardBreadcrumbListResponse": {"class_name": "CardPathResponse"},
+        "CardMove": {"class_name": "MoveRequest"},
         "GetProjectsProjectIdCardsCardIdBacklinksScope": {"class_name": "BacklinkScope"},
     }
     schema = tmp_path / "openapi.yaml"
@@ -90,3 +91,5 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "CARD_BACKLINKS_NATIVE = (CARD_BACKLINKS_OPERATION, SavedLinksResponse)" in adapter
     assert "RESOURCE_BACKLINKS_NATIVE = (RESOURCE_BACKLINKS_OPERATION, SavedLinksResponse)" in adapter
     assert "CARD_BREADCRUMBS_NATIVE = (CARD_BREADCRUMBS_OPERATION, CardPathResponse)" in adapter
+    assert "import MoveRequest as CardMoveBody" in adapter
+    assert "import MoveRequestIntent as CardMoveIntent" in adapter

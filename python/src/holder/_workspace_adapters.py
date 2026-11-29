@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from typing import Any, Literal
 
+from ._workspace_contract import CardMove as CardMoveRecord
 from .generated.api.default import (
     get_projects_project_id_cards_card_id_backlinks as card_backlinks_route,
 )
@@ -24,6 +25,10 @@ from .generated.api.default import (
 from .generated.api.default import (
     get_projects_project_id_resources_resource_id_backlinks as resource_backlinks_route,
 )
+from .generated.api.default import (
+    post_projects_project_id_cards_card_id_move as card_move_route,
+)
+from .generated.models.card import Card
 from .generated.models.card_breadcrumb import CardBreadcrumb
 from .generated.models.card_breadcrumb_list_response import CardBreadcrumbListResponse
 from .generated.models.card_history_comparison import CardHistoryComparison
@@ -34,6 +39,9 @@ from .generated.models.card_history_page import CardHistoryPage
 from .generated.models.card_history_page_response import CardHistoryPageResponse
 from .generated.models.card_history_snapshot import CardHistorySnapshot
 from .generated.models.card_history_snapshot_response import CardHistorySnapshotResponse
+from .generated.models.card_move import CardMove as CardMoveBody
+from .generated.models.card_move_intent import CardMoveIntent
+from .generated.models.card_response import CardResponse
 from .generated.models.get_projects_project_id_cards_card_id_backlinks_scope import (
     GetProjectsProjectIdCardsCardIdBacklinksScope as CardBacklinkScope,
 )
@@ -153,3 +161,17 @@ def read_card_breadcrumbs(
     call: Callable[..., Any], project_id: str, card_id: str
 ) -> list[CardBreadcrumb]:
     return call(card_breadcrumbs_route, project_id, card_id)
+
+
+def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
+    return CardMoveBody(**{**move, "intent": CardMoveIntent(move["intent"])})
+
+
+CARD_MOVE_OPERATION = "move_card"
+CARD_MOVE_NATIVE = (CARD_MOVE_OPERATION, CardResponse)
+
+
+def write_card_move(
+    call: Callable[..., Any], project_id: str, card_id: str, body: CardMoveBody
+) -> Card:
+    return call(card_move_route, project_id, card_id, body=body, write=True)

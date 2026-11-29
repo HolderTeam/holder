@@ -1044,6 +1044,8 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
 
         child.move(parent=None)
         assert child.parent is None
+        assert child.move(parent=parent) is child
+        assert [step.id for step in child.breadcrumbs] == [project.id, parent.id, child.id]
         child.trash()
         assert project.trash.cards()[0].restore().id == child.id
         child.trash()

@@ -48,6 +48,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
     """Use the HTTP generator's parsed names and verify they match its output."""
     from openapi_python_client.config import Config, ConfigFile, MetaType
     from openapi_python_client.parser import GeneratorData
+    from openapi_python_client.parser.bodies import BodyType
     from openapi_python_client.parser.errors import GeneratorError
     from openapi_python_client.parser.properties import (
         EnumProperty,
@@ -64,9 +65,13 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
     if isinstance(parsed, GeneratorError):
         raise TypeError(f"Cannot read Python HTTP bindings: {parsed}")
 
-    def enum_import(endpoint, operation, parameter, values, alias):
+    def model_import(model, alias):
+        name = model.name if model.name == alias else f"{model.name} as {alias}"
+        return f"from .generated.models.{model.module_name} import {name}"
+
+    def enum_import(properties, operation, parameter, values, alias):
         prop = next(
-            (item for item in endpoint.query_parameters if item.name.get_untrusted_value() == parameter),
+            (item for item in properties if item.name.get_untrusted_value() == parameter),
             None,
         )
         if not isinstance(prop, EnumProperty) or set(prop.values.values()) != set(values):
@@ -74,7 +79,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         model = prop.class_info
         if not (output / "models" / f"{model.module_name}.py").is_file():
             raise ValueError(f"{operation}: generated {parameter} enum is missing")
-        return f"from .generated.models.{model.module_name} import {model.name} as {alias}"
+        return model_import(model, alias)
 
     imports = []
     adapters = []
@@ -135,7 +140,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             arguments = "limit=limit, cursor=cursor"
         elif role == "compare":
             imports.append(
-                enum_import(endpoint, operation, "mode", spec["modes"], "HttpCompareMode")
+                enum_import(endpoint.query_parameters, operation, "mode", spec["modes"], "HttpCompareMode")
             )
             modes = ", ".join(json.dumps(value) for value in spec["modes"])
             parameters = (
@@ -145,7 +150,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             arguments = "to_oid=to_oid, from_oid=from_oid, mode=HttpCompareMode(mode)"
         elif role == "card_backlinks":
             imports.append(
-                enum_import(endpoint, operation, "scope", spec["scopes"], "CardBacklinkScope")
+                enum_import(endpoint.query_parameters, operation, "scope", spec["scopes"], "CardBacklinkScope")
             )
             parameters = f'*, scope: str = {json.dumps(spec["scope_default"])}, include_deleted: bool = False'
             arguments = "scope=CardBacklinkScope(scope), include_deleted=include_deleted"
@@ -154,6 +159,26 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             arguments = "include_deleted=include_deleted"
         elif role == "card_breadcrumbs":
             parameters = arguments = ""
+        elif role == "card_move":
+            bodies = [body.prop for body in endpoint.bodies if body.body_type == BodyType.JSON]
+            if len(bodies) != 1 or not isinstance(bodies[0], ModelProperty):
+                raise TypeError(f"{operation}: expected a generated JSON request model")
+            (body,) = bodies
+            model = body.class_info
+            if not (output / "models" / f"{model.module_name}.py").is_file():
+                raise ValueError(f"{operation}: generated request model is missing")
+            imports.extend((
+                "from ._workspace_contract import CardMove as CardMoveRecord",
+                model_import(model, "CardMoveBody"),
+                enum_import(body.required_properties or (), operation, "intent", spec["intents"], "CardMoveIntent"),
+            ))
+            adapters.append('''
+def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
+    return CardMoveBody(**{**move, "intent": CardMoveIntent(move["intent"])})
+''')
+            function = "write_card_move"
+            parameters = "body: CardMoveBody"
+            arguments = "body=body, write=True"
         else:
             raise ValueError(f"{operation}: unsupported workspace adapter role {role!r}")
         if parameters:

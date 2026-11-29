@@ -29,12 +29,14 @@ from ._workspace_adapters import (
     CARD_LIST_OPERATION,
     CARD_SNAPSHOT_OPERATION,
     RESOURCE_BACKLINKS_OPERATION,
+    build_card_move_body,
     read_card_backlinks,
     read_card_breadcrumbs,
     read_card_history_compare,
     read_card_history_list,
     read_card_history_snapshot,
     read_card_links,
+    write_card_move,
 )
 from ._workspace_contract import (
     NATIVE_ERRORS,
@@ -98,20 +100,17 @@ from .generated.api.default import (
     post_projects_project_id_cards,
     post_projects_project_id_cards_card_id_links,
     post_projects_project_id_cards_card_id_milestones,
-    post_projects_project_id_cards_card_id_move,
     post_projects_project_id_cards_card_id_restore,
     post_projects_project_id_history_cards_card_id_restore,
     put_projects_project_id_cards_card_id_tags_tag,
 )
-from .generated.models import CardMove as HTTPCardMove
 from .generated.models import (
-    CardMoveIntent,
+    CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
+)
+from .generated.models import (
     CardReferenceResolveRequestScope,
     DeleteProjectsProjectIdCardsCardIdChildren,
     GetProjectsProjectIdCardsOrder,
-)
-from .generated.models import (
-    CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
 )
 from .generated.models import CardUpdate as HTTPCardUpdate
 from .generated.models import LinkTargetType as HTTPLinkTargetType
@@ -296,12 +295,11 @@ class _DaemonCards:
         return cast("Card", result.to_dict())
 
     def move_card(self, project_id: str, card_id: str, move: CardMove) -> Card:
-        result = self._holder._call(
-            post_projects_project_id_cards_card_id_move,
+        result = write_card_move(
+            self._holder._call,
             project_id,
             card_id,
-            body=HTTPCardMove(**{**move, "intent": CardMoveIntent(move["intent"])}),
-            write=True,
+            build_card_move_body(move),
         )
         return cast("Card", result.to_dict())
 

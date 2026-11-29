@@ -12,6 +12,7 @@ from ._workspace_adapters import (
     CARD_COMPARE_NATIVE,
     CARD_LINKS_NATIVE,
     CARD_LIST_NATIVE,
+    CARD_MOVE_NATIVE,
     CARD_SNAPSHOT_NATIVE,
     RESOURCE_BACKLINKS_NATIVE,
     card_backlinks_route,
@@ -19,6 +20,7 @@ from ._workspace_adapters import (
     card_compare_route,
     card_links_route,
     card_list_route,
+    card_move_route,
     card_snapshot_route,
     resource_backlinks_route,
 )
@@ -60,10 +62,7 @@ _CARD_ROUTES = {
         "update_card",
         models.CardResponse,
     ),
-    routes.post_projects_project_id_cards_card_id_move: (
-        "move_card",
-        models.CardResponse,
-    ),
+    card_move_route: CARD_MOVE_NATIVE,
     routes.delete_projects_project_id_cards_card_id: (
         "trash_card",
         models.CardResponse,
