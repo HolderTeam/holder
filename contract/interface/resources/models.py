@@ -3,7 +3,8 @@ their files."""
 
 from typing import Annotated, Literal
 
-from authoring import MISSING, Field, Int64, Record, Timestamp
+import authoring
+from authoring import MISSING, Field, Input, Int64, Record, ResourceField, Timestamp
 
 from ..projects.ids import ProjectId
 
@@ -54,56 +55,55 @@ class ResourceAsset(Record):
     """When the asset was last changed."""
 
 
-class Resource(Record):
+class Resource(
+    authoring.Resource, collection="/projects/{project_id}/resources", identity="resource_id", project_authority=True
+):
     """A resource in a project, with its files."""
 
-    resource_id: ResourceId
+    resource_id: Annotated[
+        ResourceId,
+        ResourceField(create=Input(default=MISSING, doc="The resource's ID, for imports; omit for a new one.")),
+    ]
     """The resource's ID."""
     project_id: ProjectId
     """The project the resource belongs to."""
-    type: ResourceType
+    type: Annotated[ResourceType, ResourceField(create=Input(), update=Input())]
     """What kind of thing the resource is."""
-    label: Annotated[str, Field(min_length=1)]
+    label: Annotated[str, Field(min_length=1), ResourceField(create=Input(), update=Input())]
     """The resource's name."""
-    metadata: ResourceMetadata
+    metadata: Annotated[
+        ResourceMetadata,
+        ResourceField(
+            create=Input(
+                default=MISSING,
+                doc="What is known about the resource; omit for nothing. A name without values is left out.",
+            ),
+            update=Input(
+                doc="Names whose values change: each name's values replace its old ones, an empty list removes the "
+                "name, and\nnames left out are kept.",
+            ),
+        ),
+    ]
     """What is known about the resource, by name."""
     assets: list[ResourceAsset]
     """The resource's files."""
-    created_at: Timestamp
+    created_at: Annotated[
+        Timestamp,
+        ResourceField(create=Input(default=MISSING, doc="When the resource was made, for imports; omit for now.")),
+    ]
     """When the resource was made."""
-    updated_at: Timestamp
+    updated_at: Annotated[
+        Timestamp,
+        ResourceField(
+            create=Input(default=MISSING, doc="When the resource was last changed, for imports; omit for when it was made."),
+            update=Input(doc="When the resource was changed, for imports; omit for now."),
+        ),
+    ]
     """When the resource was last changed."""
 
 
-class NewResource(Record):
-    """A resource to make."""
-
-    resource_id: ResourceId | MISSING = MISSING
-    """The resource's ID, for imports; omit for a new one."""
-    type: ResourceType
-    """What kind of thing the resource is."""
-    label: Annotated[str, Field(min_length=1)]
-    """The resource's name."""
-    metadata: ResourceMetadata | MISSING = MISSING
-    """What is known about the resource; omit for nothing. A name without values is left out."""
-    created_at: Timestamp | MISSING = MISSING
-    """When the resource was made, for imports; omit for now."""
-    updated_at: Timestamp | MISSING = MISSING
-    """When the resource was last changed, for imports; omit for when it was made."""
-
-
-class ResourceUpdate(Record):
-    """A change to a resource. Each field left out keeps its value."""
-
-    type: ResourceType | MISSING = MISSING
-    """What kind of thing the resource is."""
-    label: Annotated[str, Field(min_length=1)] | MISSING = MISSING
-    """The resource's name."""
-    metadata: ResourceMetadata | MISSING = MISSING
-    """Names whose values change: each name's values replace its old ones, an empty list removes the name, and
-    names left out are kept."""
-    updated_at: Timestamp | MISSING = MISSING
-    """When the resource was changed, for imports; omit for now."""
+NewResource = Resource.create_record("NewResource", doc="A resource to make.")
+ResourceUpdate = Resource.update_record("ResourceUpdate", doc="A change to a resource. Each field left out keeps its value.")
 
 
 class AssetImportRequest(Record):

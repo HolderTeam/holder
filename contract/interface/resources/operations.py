@@ -16,10 +16,8 @@ from .models import (
     AssetImport,
     AssetImportJob,
     AssetImportRequest,
-    NewResource,
     Resource,
     ResourceId,
-    ResourceUpdate,
 )
 
 
@@ -50,62 +48,67 @@ def register(contract: Contract) -> None:
         this uses the first stored placement. The daemon streams asset content over HTTP.
         """
 
-    @contract.route("GET", "/projects/{project_id}/resources",
-                    authority=ProjectAuthority("read"),
-                    errors=[NotFound])
-    def list_resources(project_id: Annotated[ProjectId, Path()]) -> list[Resource]:
-        """List a project's resources.
+    contract.resource(
+        Resource,
+        "list",
+        name="list_resources",
+        doc="""List a project's resources.
 
         By when they last changed, latest first, then by ID.
-        """
+        """,
+        errors=[NotFound],
+    )
 
-
-    @contract.route("GET", "/projects/{project_id}/resources/{resource_id}",
-                    authority=ProjectAuthority("read"),
-                    errors=[NotFound])
-    def get_resource(project_id: Annotated[ProjectId, Path()], resource_id: Annotated[ResourceId, Path()]) -> Resource:
-        """Fetch a resource.
+    contract.resource(
+        Resource,
+        "read",
+        name="get_resource",
+        doc="""Fetch a resource.
 
         A resource in another project is not found.
-        """
+        """,
+        errors=[NotFound],
+    )
 
-
-    @contract.route("POST", "/projects/{project_id}/resources", status=201,
-                    authority=ProjectAuthority("write"),
-                    mcp=McpTool(receipt_fields=("resource_id",)),
-                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
-    def create_resource(project_id: Annotated[ProjectId, Path()], resource: Annotated[NewResource, Body()]) -> Resource:
-        """Make a resource.
+    contract.resource(
+        Resource,
+        "create",
+        name="create_resource",
+        doc="""Make a resource.
 
         A project that does not exist is not found. Resource IDs are unique on this device, so an ID already in use,
         in this project or another, is a Conflict.
-        """
+        """,
+        mcp=McpTool(receipt_fields=("resource_id",)),
+        errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted],
+        body="resource",
+    )
 
-
-    @contract.route("PATCH", "/projects/{project_id}/resources/{resource_id}",
-                    authority=ProjectAuthority("write"),
-                    mcp=McpTool(destructive=True),
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
-    def update_resource(
-        project_id: Annotated[ProjectId, Path()],
-        resource_id: Annotated[ResourceId, Path()],
-        update: Annotated[ResourceUpdate, Body()],
-    ) -> Resource:
-        """Change a resource.
+    contract.resource(
+        Resource,
+        "update",
+        name="update_resource",
+        doc="""Change a resource.
 
         Each field left out keeps its value. A resource in another project is not found.
-        """
+        """,
+        mcp=McpTool(destructive=True),
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+    )
 
-
-    @contract.route("DELETE", "/projects/{project_id}/resources/{resource_id}",
-                    authority=ProjectAuthority("full"), mcp=McpTool(destructive=True),
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
-    def delete_resource(project_id: Annotated[ProjectId, Path()], resource_id: Annotated[ResourceId, Path()]) -> Resource:
-        """Delete a resource.
+    contract.resource(
+        Resource,
+        "delete",
+        name="delete_resource",
+        doc="""Delete a resource.
 
         The resource goes, and so do the links to it from cards. Its files' stored copies are left where they are.
         Returns the resource as it was. A resource in another project is not found.
-        """
+        """,
+        authority=ProjectAuthority("full"),
+        mcp=McpTool(destructive=True),
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+    )
 
 
     @contract.route("GET", "/projects/{project_id}/resources/{resource_id}/backlinks",
