@@ -8886,10 +8886,12 @@
           "filename": {
             "type": "string",
             "minLength": 1,
+            "maxLength": 128,
             "description": "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."
           },
           "content_base64": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 43692
           }
         },
         "required": [
@@ -9108,14 +9110,15 @@
               },
               "byte_size": {
                 "type": "integer",
-                "maximum": 9223372036854775807,
+                "maximum": 131072,
                 "minimum": 0,
                 "format": "int64",
                 "title": "Byte Size",
                 "description": "The file's size, in bytes."
               },
               "content_base64": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 174764
               }
             },
             "required": [

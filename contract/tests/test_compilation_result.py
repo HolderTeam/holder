@@ -130,8 +130,8 @@ def test_mcp_attachment_download_reuses_resource_asset_fields():
     assert download["properties"] == {
         "filename": asset["original_filename"],
         "media_type": asset["media_type"],
-        "byte_size": {**asset["byte_size"], "minimum": 0},
-        "content_base64": {"type": "string"},
+        "byte_size": {**asset["byte_size"], "minimum": 0, "maximum": 128 * 1024},
+        "content_base64": {"type": "string", "maxLength": 4 * ((128 * 1024 + 2) // 3)},
     }
 
 

@@ -4,6 +4,7 @@
 #include "api/AssetImportRead.h"
 #include "api/AssetImportWrite.h"
 #include "api/Contract.h"
+#include "api/generated/McpAssetPolicy.h"
 #include "identity/Uuid.h"
 #include "platform/Paths.h"
 
@@ -21,9 +22,6 @@ namespace holder::api::mcp {
 namespace {
 
 using nlohmann::json;
-constexpr std::size_t upload_limit = 32 * 1024;
-constexpr std::size_t download_limit = 128 * 1024;
-constexpr std::size_t filename_limit = 128;
 constexpr std::size_t encoded_size(std::size_t bytes) { return ((bytes + 2) / 3) * 4; }
 constexpr std::string_view upload_tool = "import_attachment";
 constexpr std::string_view status_tool = "get_attachment_import";
@@ -105,19 +103,6 @@ std::string text(const json& arguments, std::string_view name, bool empty = fals
 }
 
 } // namespace
-
-void apply_asset_transfer_limits(json& tool) {
-  const auto& name = tool.at("name").get_ref<const std::string&>();
-  if (name == upload_tool) {
-    auto& properties = tool.at("inputSchema").at("properties");
-    properties.at("filename")["maxLength"] = filename_limit;
-    properties.at("content_base64")["maxLength"] = encoded_size(upload_limit);
-  } else if (name == download_tool) {
-    auto& properties = tool.at("outputSchema").at("properties").at("data").at("properties");
-    properties.at("byte_size")["maximum"] = download_limit;
-    properties.at("content_base64")["maxLength"] = encoded_size(download_limit);
-  }
-}
 
 nlohmann::json invoke_asset_tool(
     std::string_view name,

@@ -16,14 +16,18 @@ from ..daemon.openapi import document
 
 PATH = "daemon/src/api/generated/McpTools.json"
 BINDINGS_PATH = "daemon/src/api/generated/McpBindings.h"
+ASSET_POLICY_PATH = "daemon/src/api/generated/McpAssetPolicy.h"
 COMPONENT_REF = "#/components/schemas/"
 PROJECT_DESCRIPTION = "Omit to use the project granted to this MCP token."
+UPLOAD_LIMIT = 32 * 1024
+DOWNLOAD_LIMIT = 128 * 1024
+FILENAME_LIMIT = 128
 
 
 ATTACHMENT_TOOLS = {
     "import_attachment": (
         (
-            "Queue up to 32 KiB of inline file bytes for import and attach the resulting "
+            f"Queue up to {UPLOAD_LIMIT // 1024} KiB of inline file bytes for import and attach the resulting "
             "resource to a card. Poll get_attachment_import with the returned job ID."
         ),
         "AssetImportQueued", True,
@@ -33,7 +37,7 @@ ATTACHMENT_TOOLS = {
         "AssetImportJob", False,
     ),
     "download_attachment": (
-        "Return up to 128 KiB of verified attachment bytes as standard base64.",
+        f"Return up to {DOWNLOAD_LIMIT // 1024} KiB of verified attachment bytes as standard base64.",
         "AssetDownload", False,
     ),
 }
@@ -150,6 +154,10 @@ def assigned_id_error(operation: str) -> Unsupported:
     return Unsupported(f"{operation}: MCP server-assigned ID must name an optional string field in the request body")
 
 
+def encoded_size(byte_count: int) -> int:
+    return 4 * ((byte_count + 2) // 3)
+
+
 def attachment_outputs(components: dict[str, Any]) -> dict[str, Any]:
     job = components["AssetImportJob"]
     fields = job["properties"]
@@ -173,8 +181,8 @@ def attachment_outputs(components: dict[str, Any]) -> dict[str, Any]:
         "properties": {
             "filename": asset_fields["original_filename"],
             "media_type": asset_fields["media_type"],
-            "byte_size": {**asset_fields["byte_size"], "minimum": 0},
-            "content_base64": {"type": "string"},
+            "byte_size": {**asset_fields["byte_size"], "minimum": 0, "maximum": DOWNLOAD_LIMIT},
+            "content_base64": {"type": "string", "maxLength": encoded_size(DOWNLOAD_LIMIT)},
         },
         "required": ["filename", "media_type", "byte_size", "content_base64"],
         "additionalProperties": False,
@@ -209,9 +217,10 @@ def attachment_inputs(schemas: dict[str, Any]) -> dict[str, Any]:
             "filename": {
                 "type": "string",
                 "minLength": 1,
+                "maxLength": FILENAME_LIMIT,
                 "description": "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores.",
             },
-            "content_base64": {"type": "string"},
+            "content_base64": {"type": "string", "maxLength": encoded_size(UPLOAD_LIMIT)},
         },
         "get_attachment_import": {"job_id": nonempty(job["job_id"])},
         "download_attachment": {
@@ -418,6 +427,22 @@ def validate_project_scope(types: CoreTypes, slots: list[Slot], name: str, polic
     if not any(slot.name == "project_id" and slot.type.kind == "string"
                and not slot.nullable and not slot.optional for slot in project_slots):
         raise Unsupported(f"{name}: MCP needs a required project_id string")
+
+
+def generate_mcp_asset_policy() -> str:
+    """Generate the constants used by the daemon to enforce the advertised attachment caps."""
+    lines = header_lines(("generators/mcp/__init__.py",), "MCP inline attachment limits.", "cpp")
+    lines += [
+        "#pragma once",
+        "#include <cstddef>",
+        "namespace holder::api::mcp {",
+        f"inline constexpr std::size_t upload_limit = {UPLOAD_LIMIT};",
+        f"inline constexpr std::size_t download_limit = {DOWNLOAD_LIMIT};",
+        f"inline constexpr std::size_t filename_limit = {FILENAME_LIMIT};",
+        "} // namespace holder::api::mcp",
+        "",
+    ]
+    return clang_format("\n".join(lines), ASSET_POLICY_PATH)
 
 
 def generate_mcp_bindings(contract: ContractView) -> str:
