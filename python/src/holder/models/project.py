@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING, Any, Literal, Self, cast, override
 
 from ..changes import Changes
 from ..collections import Collection
-from ..exceptions import DaemonRequiredError, ProtocolError
+from ..exceptions import (
+    AmbiguousProjectError,
+    DaemonRequiredError,
+    NotFoundError,
+    ProtocolError,
+)
 from ..generated.api.default import (
     delete_projects_project_id,
     get_projects,
@@ -174,12 +179,33 @@ class ProjectCollection(Collection["Project"]):
         next_offset = offset + len(data) if len(data) == 100 else None
         return rows, next_offset
 
-    def get(self, project_id: str) -> Project:
-        project = Project._from(
+    def get(self, project_id: str | None = None, *, name: str | None = None) -> Project:
+        """Open one project by ID, or by its exact name.
+
+        Raise NotFoundError when no project matches, and AmbiguousProjectError
+        when more than one project has the name. Like a lookup by ID, a lookup
+        by name ignores this collection's filters.
+        """
+        if (project_id is None) == (name is None):
+            raise TypeError("Supply exactly one of project_id or name")
+        if name is not None:
+            if not isinstance(name, str):
+                raise TypeError("name must be a string")
+            # The listing filter matches parts of names, so keep exact matches.
+            matches = tuple(
+                project
+                for project in type(self)(self._holder, {"name": name})
+                if project.name == name
+            )
+            if not matches:
+                raise NotFoundError(404, "not_found", f"No project is named {name!r}")
+            if len(matches) > 1:
+                raise AmbiguousProjectError(name, matches)
+            return matches[0]
+        # get(id) is a direct scoped lookup, not evaluation of a filtered listing.
+        return Project._from(
             self._holder, self._holder._call(get_projects_project_id, project_id)
         )
-        # get(id) is a direct scoped lookup, not evaluation of a filtered listing.
-        return project
 
 
 @dataclass(frozen=True)

@@ -780,24 +780,28 @@ class EmbeddedWorkspace:
         """Create a project whose files are stored without encryption."""
         return cast("ProjectRecord", self._call("create_project", name))
 
-    def restore_recovery_snapshot(self, snapshot: str, *, name: str) -> ProjectRecord:
+    def restore_recovery_snapshot(self, snapshot: str, *, name: str) -> Project:
         """Restore core's recovery snapshot lines into a new unencrypted project.
 
-        Core assigns new IDs and remaps internal links and ancestry. The lines
-        contain declarations for linked resources and their placements. Asset
-        bytes stay in their original storage locations.
+        Returns the new project. Core assigns new IDs and remaps internal links
+        and ancestry. The lines contain declarations for linked resources and
+        their placements. Asset bytes stay in their original storage locations.
         """
-        return cast(
+        record = cast(
             "ProjectRecord", self._call("restore_recovery_snapshot", snapshot, name=name)
         )
+        return self.projects.get(record["project_id"])
 
     def restore_recovery_bundle(
         self, source: str | PathLike[str], *, name: str
-    ) -> ProjectRecord:
-        """Restore a recovery ZIP into a new plain project with local asset placements."""
+    ) -> Project:
+        """Restore a recovery ZIP into a new plain project with local asset placements.
+
+        Returns the new project.
+        """
         self._native_operation("restore_recovery_snapshot_file")
         with _extract_recovery_bundle(source) as (snapshot, directory):
-            return cast(
+            record = cast(
                 "ProjectRecord",
                 self._call(
                     "restore_recovery_snapshot_file",
@@ -806,6 +810,7 @@ class EmbeddedWorkspace:
                     asset_directory=fspath(directory),
                 ),
             )
+        return self.projects.get(record["project_id"])
 
     def list_trash(
         self, project_id: str, *, type: str | None = None

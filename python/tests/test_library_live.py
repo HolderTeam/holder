@@ -26,6 +26,7 @@ from holder import (
     Holder,
     LinkKindLabels,
     MilestoneDate,
+    Project,
     ProjectRecord,
     iter_card_batches,
     iter_card_records,
@@ -622,7 +623,7 @@ def test_recovery_snapshot_round_trip(daemon, tmp_path):
         )
         snapshot = session.download_recovery_snapshot(source_id)
         with open_workspace(tmp_path / "private-copy") as workspace:
-            copy_id = workspace.restore_recovery_snapshot(snapshot, name="Offline copy")["project_id"]
+            copy_id = workspace.restore_recovery_snapshot(snapshot, name="Offline copy").id
             (copied,) = workspace.card_operations.list_cards(copy_id)["items"]
             assert copied["card_id"] != source["card_id"]
             changed = workspace.card_operations.update_card(
@@ -670,16 +671,17 @@ def test_copy_large_live_project_uses_captured_snapshot(daemon, tmp_path):
         session._active().get_httpx_client().event_hooks["response"].append(
             edit_after_capture
         )
-        project = session.copy_project_to(source_id, workspace, name="Offline copy")
-        assert project["project_id"] != source_id
-        items = workspace.card_operations.list_cards(
-            project["project_id"], include_content=True
-        )["items"]
-        copied = {item["title"]: item for item in items}
+        project = session.copy_project_to(
+            session.projects.get(source_id), workspace, name="Offline copy"
+        )
+        assert isinstance(project, Project)
+        assert project.id != source_id
+        assert project.name == "Offline copy"
+        copied = {card.title: card for card in project.cards}
         assert set(copied) == {"Root", "Child 0", "Child 1"}
-        assert all(item["content"] == body for item in items)
-        assert copied["Root"]["card_id"] != root["card_id"]
-        assert copied["Child 0"]["parent_card_id"] == copied["Root"]["card_id"]
+        assert all(card.content == body for card in copied.values())
+        assert copied["Root"].id != root["card_id"]
+        assert copied["Child 0"].parent_card_id == copied["Root"].id
         assert cards.get_card(source_id, root["card_id"])["content"] == "New live body"
 
 
@@ -810,7 +812,9 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         copied = workspace.restore_recovery_bundle(
             archive_path, name="Offline attachments"
         )
-        copy_id = copied["project_id"]
+        assert isinstance(copied, Project)
+        assert copied.name == "Offline attachments"
+        copy_id = copied.id
         assert copy_id != project_id
         records = workspace.export_project_records(
             copy_id, include_content=True, include_resources=True
@@ -964,13 +968,14 @@ def test_embedded_recovery_snapshot_restore(tmp_path, archive):
                 bundle.writestr("../unexpected", "unexpected")
             with pytest.raises(ValueError, match="asset entries"):
                 workspace.restore_recovery_bundle(path, name="Invalid archive")
-            assert workspace.list_projects() == [project]
+            assert [row["project_id"] for row in workspace.list_projects()] == [project.id]
         else:
             project = workspace.restore_recovery_snapshot(snapshot, name="Offline copy")
-        assert project["project_id"] != "source-project"
-        assert project["privacy_mode"] == "plain"
+        assert isinstance(project, Project)
+        assert project.id != "source-project"
+        assert project.privacy_mode == "plain"
         cards = workspace.card_operations.list_cards(
-            project["project_id"], include_content=True
+            project.id, include_content=True
         )["items"]
         by_title = {card["title"]: card for card in cards}
         assert by_title["Parent"]["card_id"] != "parent"

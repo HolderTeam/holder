@@ -31,9 +31,14 @@ private workspace:
 from holder import Holder, open_workspace
 
 with Holder() as session, open_workspace("private-research-workspace") as workspace:
-    project = session.copy_project_to("your-project-id", workspace, name="Research copy")
-    print(workspace.card_operations.list_cards(project["project_id"])["items"])
+    original = session.projects.get(name="Research")
+    copy = session.copy_project_to(original, workspace, name="Research copy")
+    for card in copy.cards:
+        print(card.title)
 ```
+
+`copy_project_to()` returns the new project in the workspace. You can also
+pass a project ID instead of a project.
 
 The copy includes live card bodies, hierarchy, milestones, links, and linked
 resource declarations. Asset bytes stay in their original storage locations.
@@ -45,7 +50,8 @@ If a large copy times out, set a larger `timeout` on `Holder()`.
 
 To take local copies of the attachments too, use
 `session.download_recovery_bundle(project_id, "project.zip")` and
-`workspace.restore_recovery_bundle("project.zip", name="Research copy")`.
+`workspace.restore_recovery_bundle("project.zip", name="Research copy")`,
+which returns the new project.
 The ZIP contains readable copies of the card text and attachments. Treat it
 as you would any unencrypted copy of the project.
 
