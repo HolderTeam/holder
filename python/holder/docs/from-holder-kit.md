@@ -1,8 +1,7 @@
 # From Holder Kit to `holder`
 
-Use `holder-python` (`import holder`) for private embedded workspaces and for
-scripts that connect to Holder. A compatible native wheel includes the embedded
-backend. See [supported wheel targets](publishing.md) for platform details.
+Use `holder-python` (`import holder`) to work with Holder or in a private
+workspace. See [supported platforms](publishing.md) for offline work.
 
 ```sh
 python -m pip install 'holder-python[pandas,graph]'
@@ -33,15 +32,16 @@ before `work.discard(confirm=True)`. See the examples for
 
 For data in your running Holder installation, use `Holder()` as the session.
 [`open_session(fallback_workspace=path)`](../README.md#run-with-or-without-a-local-holder-installation)
-can select the daemon or a private embedded workspace at startup.
+uses your local Holder installation when available and can fall back to a
+private workspace.
 
 ## Work with cards
 
-The shared Card operations are on `session.card_operations`. Supply the
+Use `session.card_operations` to work with cards by ID. Supply the
 project ID and, for a single card, the card ID. Reads return dictionaries you
 can keep after the session closes. Fetch the card again for its current state.
 
-| Workflow | Shared call |
+| Workflow | Python call |
 | --- | --- |
 | Read the metadata or body | `cards.get_card_metadata(project_id, card_id)` or `cards.get_card(project_id, card_id)` |
 | Create or update a card | `cards.create_card(project_id, fields)` or `cards.update_card(project_id, card_id, changes)` |
@@ -59,7 +59,7 @@ can keep after the session closes. Fetch the card again for its current state.
 | Trash or restore a card | `cards.trash_card(project_id, card_id)` or `cards.restore_card(project_id, card_id)` |
 | List or permanently delete trashed cards | `session.list_trash(project_id, type="card")` or `session.delete_trash_item(project_id, card_id, type="card")` |
 
-See [Shared Card operations](shared-card-operations.md) for write
+See [Work with projects and cards](projects-and-cards.md) for write
 arguments and more examples.
 
 ## Export and analyse records

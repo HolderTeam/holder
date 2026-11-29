@@ -99,17 +99,15 @@ Use `project.cards.resolve("Roadmap")` to open a live card by exact title or
 unambiguous ID prefix; `project.cards.lookup(...)` also reports ambiguous and
 Trash matches. See [reference lookup](docs/scripting.md#find-a-card-by-name-or-partial-id).
 
-## Shared Card operations
-
-See [Shared Card operations](docs/shared-card-operations.md) for examples that
-work with both a running Holder installation and a private embedded workspace.
+See [Work with projects and cards](docs/projects-and-cards.md) for more tasks,
+including browsing history, managing attachments, and working with milestones.
 
 ## Run with or without a local Holder installation
 
 Use `open_session(fallback_workspace=path)` when a script can work on live
 Holder data or on the private workspace you supply. It uses or starts the
-local daemon when available. If the daemon is absent, it opens the private
-workspace with the native extension.
+local Holder installation when available. Otherwise it opens the private
+workspace you supply.
 
 ```python
 from pathlib import Path
@@ -121,10 +119,10 @@ with open_session(fallback_workspace=Path("private-holder-workspace")) as sessio
         print(project["name"])
 ```
 
-The backend is chosen when entering the session. A startup, authentication,
-or request error is reported to the caller. Supply a URL and token to connect
-to a specific daemon, or use `open_workspace(path)` to select private data
-regardless of daemon availability.
+The session chooses where to work when it opens. Startup, authentication, and
+request errors are reported to your script. Supply a URL and token to connect
+to a specific Holder installation. To always work offline in your own
+directory, use [`open_workspace(path)`](docs/projects-and-cards.md#work-in-a-private-workspace).
 
 ## Export project records for analysis
 
@@ -157,7 +155,7 @@ select particular projects in that order.
 ### Use pandas or NetworkX
 
 Install the extras with `pip install 'holder-python[pandas,graph]'`. This
-notebook example also works with an embedded workspace opened via
+notebook example also works in a private workspace opened via
 `open_workspace(path)`.
 
 ```python
@@ -282,8 +280,7 @@ them to new local placements in the private workspace.
 
 Use `clone_workspace()` to work with the committed data of a plain Holder
 project from a Git remote. Supply a new private directory and optionally
-a branch, tag, or commit. The shared Card API is available on the embedded
-session inside the workspace.
+a branch, tag, or commit. Use `work.session` to read or update the project.
 
 ```python
 from holder import clone_workspace, reopen_workspace
@@ -340,7 +337,7 @@ where they are. Publication records describe pushes that succeeded at the time.
 ## More help
 
 - [From Holder Kit to `holder`](docs/from-holder-kit.md) maps Kit workflows to
-  the shared Python API.
+  their equivalents in `holder`.
 - [More scripting tasks](docs/scripting.md): links, milestones, project-wide
   milestone date searches, moves, Trash,
   resources, attachments, file imports, downloads, storage locations, tags,
