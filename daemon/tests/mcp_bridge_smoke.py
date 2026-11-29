@@ -177,6 +177,7 @@ def test_write_tools(port, env, rest, fetch):
         send(process, "tools/list", 1, _meta=metadata)
         tools = {tool["name"]: tool for tool in result(process, 1)["tools"]}
         assert "delete_project_trash_item" not in tools
+        assert "delete_resource" not in tools
         assert "restore_card_history_snapshot" not in tools
         assert "children" not in tools["trash_card"]["inputSchema"]["properties"]
         send(process, "tools/call", "purge-denied", _meta=metadata, name="delete_project_trash_item",
@@ -294,6 +295,10 @@ def test_write_tools(port, env, rest, fetch):
              arguments={"resource": {"type": "book", "label": "Reference"}})
         resource = result(process, 18)["structuredContent"]["data"]
         resource_path = f"{route}/{resource['resource_id']}"
+        send(process, "tools/call", "delete-resource-denied", _meta=metadata, name="delete_resource",
+             arguments={"resource_id": resource["resource_id"]})
+        assert receive(process)["error"]["code"] == -32602
+        assert rest(resource_path) == resource
 
         send(process, "tools/call", 19, _meta=metadata, name="update_resource",
              arguments={"resource_id": resource["resource_id"], "update": {"label": "Release reference"}})
@@ -528,6 +533,26 @@ def test_full_project_grant(port, env, rest):
         assert rest(path)["title"] == "Saved title"
         assert rest(path)["content"] == "Saved content"
         assert rest(f"{history_path}/snapshot?oid={edited_oid}")["snapshot"]["title"] == "Edited title"
+
+        assert tools["delete_resource"]["annotations"]["destructiveHint"] is True
+        resources_path = f"/projects/{PROJECT}/resources"
+        resource = rest(resources_path, {"type": "book", "label": "Reference"})
+        resource_id = resource["resource_id"]
+        assert rest(f"{path}/resources/{resource_id}", method="PUT") == [resource]
+
+        rest("/projects", {"name": "Another project", "project_id": "other", "privacy_mode": "plain"})
+        foreign = rest("/projects/other/resources", {"type": "book", "label": "Other reference"})
+        foreign_id = foreign["resource_id"]
+        send(process, "tools/call", "delete-foreign-resource", _meta=meta, name="delete_resource",
+             arguments={"resource_id": foreign_id})
+        assert result(process, "delete-foreign-resource")["isError"] is True
+        assert rest(f"/projects/other/resources/{foreign_id}") == foreign
+
+        send(process, "tools/call", "delete-resource", _meta=meta, name="delete_resource",
+             arguments={"resource_id": resource_id})
+        assert result(process, "delete-resource")["structuredContent"]["data"] == resource
+        assert rest(resources_path) == []
+        assert rest(f"{path}/links") == []
         shutdown(process)
 
 

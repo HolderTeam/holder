@@ -98,6 +98,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("DELETE", "/projects/{project_id}/resources/{resource_id}",
+                    authority=ProjectAuthority("full"), mcp=McpTool(destructive=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def delete_resource(project_id: Annotated[ProjectId, Path()], resource_id: Annotated[ResourceId, Path()]) -> Resource:
         """Delete a resource.

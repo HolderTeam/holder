@@ -116,7 +116,9 @@ Set `HOLDER_MCP_ALLOW_WRITES=full` to additionally allow subtree trashing,
 permanent removal of individual trashed cards, and restoring a card from a
 saved revision in the granted project. Restoring a parent trashed with its
 subtree restores that card alone. Restoring a saved revision creates a new
-commit and preserves prior history.
+commit and preserves prior history. Full access also allows deleting a
+resource record and removing its card links in the granted project.
+Stored file copies stay in their storage locations.
 
 For card, resource and milestone creation, pass an optional
 `idempotency_key` of up to 128 ASCII letters, digits, dots, hyphens or
