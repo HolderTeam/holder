@@ -399,10 +399,13 @@ class Holder:
             raise TypeError("Supply an open private workspace from open_workspace()")
         if isinstance(project, Project):
             if project._holder is not self:
-                raise ValueError("Supply a Project from this Holder session or a project ID")
+                raise TypeError("Supply a Project from this Holder session or a project ID")
             project_id = project.id
-        else:
+        elif isinstance(project, str):
             project_id = project
+        else:
+            raise TypeError("project must be a Project or a project ID string")
+        # Check restore support before downloading a potentially large snapshot.
         workspace._native_operation("restore_recovery_snapshot_file")
         with TemporaryDirectory(prefix="holder-recovery-") as temporary:
             path = Path(temporary) / "snapshot.jsonl"
