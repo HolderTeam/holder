@@ -7,7 +7,7 @@ except ImportError:
     from pydantic_core import MISSING
 
 from .linking import Linkable
-from .resources import Input, Parameter, Resource, ResourceField
+from .resources import Input, Parameter, Resource, ResourceField, Trashable
 from .routes import Contract, McpTool, ProjectAuthority
 from .versioning import Versioned
 from .vocabulary import (
@@ -45,6 +45,7 @@ __all__ = [
     "SecretStr",
     "Stream",
     "Timestamp",
+    "Trashable",
     "Versioned",
     "host_interface",
 ]

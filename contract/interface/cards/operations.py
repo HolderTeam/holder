@@ -162,10 +162,9 @@ def register(contract: Contract) -> None:
 
     contract.resource(
         Card,
-        "delete",
+        "trash",
         name="trash_card",
         authority=ProjectAuthority("write", full_arguments=("children",)),
-        mcp=McpTool(destructive=True),
         doc="""Move a card to the trash.
 
         The card and every card that changes with it are written as one change in the project's history. A card already
@@ -187,17 +186,19 @@ def register(contract: Contract) -> None:
         ),
     )
 
-    @contract.route("POST", "/projects/{project_id}/cards/{card_id}/restore",
-                    authority=ProjectAuthority("write"),
-                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
-    def restore_card(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> Card:
-        """Restore a card from the trash.
+    contract.resource(
+        Card,
+        "restore",
+        name="restore_card",
+        doc="""Restore a card from the trash.
 
         Restores this card only. It returns to its parent when that parent is live and reachable, otherwise to its
         nearest live, reachable ancestor or the top level. Children promoted when it was trashed stay where they are;
         descendants trashed with it stay in the trash, and come back under it when restored. A card in another
         project is not found, and one that is not in the trash is a Conflict.
-        """
+        """,
+        errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted],
+    )
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/move",
                     authority=ProjectAuthority("write"),

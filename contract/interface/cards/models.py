@@ -14,6 +14,7 @@ from authoring import (
     Resource,
     ResourceField,
     Timestamp,
+    Trashable,
     Versioned,
 )
 
@@ -122,6 +123,7 @@ class Card(
     CardMetadata,
     Versioned,
     Linkable,
+    Trashable,
     collection="/projects/{project_id}/cards",
     identity="card_id",
     project_authority=True,

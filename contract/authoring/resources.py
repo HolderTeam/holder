@@ -18,7 +18,7 @@ from pydantic import Field, create_model
 from pydantic.fields import FieldInfo
 from pydantic_core import MISSING, PydanticUndefined
 
-from .routes import ProjectAuthority
+from .routes import McpTool, ProjectAuthority
 from .vocabulary import Record
 
 
@@ -50,6 +50,10 @@ class Parameter:
     name: str
     type: Any
     default: Any = PydanticUndefined
+
+
+class Trashable:
+    """A resource that can be moved to and restored from Trash."""
 
 
 class Resource(Record):
@@ -213,13 +217,20 @@ def register_resource_operation(
         raise ValueError("standard operation name must be a Python identifier")
     if any(not isinstance(parameter, Parameter) for parameter in parameters):
         raise TypeError("resource operation parameters must be Parameter declarations")
-    methods = {"read": "GET", "list": "GET", "create": "POST", "update": "PATCH", "delete": "DELETE"}
+    methods = {
+        "read": "GET", "list": "GET", "create": "POST", "update": "PATCH",
+        "delete": "DELETE", "trash": "DELETE", "restore": "POST",
+    }
     if action not in methods:
         raise ValueError(f"{resource.__name__}: unknown standard operation {action!r}")
+    if action in {"trash", "restore"} and not issubclass(resource, Trashable):
+        raise ValueError(f"{resource.__name__}: {action} requires a Trashable resource")
     collection, identity = resource._collection, resource._identity
     if not collection or not collection.startswith("/") or identity not in resource.model_fields:
         raise ValueError(f"{resource.__name__}: standard operations require a collection and a field identity")
     path = route_path or (collection if action in {"list", "create"} else f"{collection}/{{{identity}}}")
+    if action == "restore":
+        path += "/restore"
     arguments = []
     for field_name in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", path):
         if field_name not in resource.model_fields:
@@ -273,6 +284,8 @@ def register_resource_operation(
         if resource._project_authority and action != "delete" and options.get("core", True):
             access = "read" if action in {"read", "list"} else "write"
             options.setdefault("authority", ProjectAuthority(access))
+        if action == "trash" and options.get("authority") is not None:
+            options.setdefault("mcp", McpTool(destructive=True))
         if action == "create":
             options.setdefault("status", 201)
         contract.route(methods[action], path, **options)(declaration)

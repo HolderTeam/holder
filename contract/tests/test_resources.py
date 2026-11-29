@@ -255,6 +255,8 @@ def test_resource_declaration_diagnostics(tmp_path, old, new, message):
 
 @pytest.mark.parametrize("old, new, message", [
     ('Thing, "read"', 'Thing, "explode"', "unknown standard operation"),
+    ('Thing, "delete"', 'Thing, "trash"', "trash requires a Trashable resource"),
+    ('Thing, "read"', 'Thing, "restore"', "restore requires a Trashable resource"),
     ('Thing, "read"', 'Thing, "read", body="body"', "read has no input body"),
     ('Thing, "read"', 'Thing, "read", parameters=(Parameter("project_id", str),)', "duplicate operation parameter"),
     ('Thing, "read"', 'NewThing, "read"', "requires a Resource record"),
