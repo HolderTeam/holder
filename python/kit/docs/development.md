@@ -129,20 +129,20 @@ or CMake commands for this configuration.
 
 ## Continuous integration
 
-[`ci.yml`](../.github/workflows/ci.yml) runs on pushes to `main` and pull requests.
-It resolves the latest green core SDK once and uses the same exact core commit
-across Linux, macOS and Windows. Manual runs accept a `core_ref` tag or full SHA.
+[`Kit / CI`](../../../.github/workflows/kit-ci.yml) can run manually.
+[Shared CI](../../../.github/docs/shared-ci.md) uses its jobs on relevant
+pull requests and pushes to `main`. The consumers use the SDKs for the core
+tree at the run's checkout.
 
 The Ubuntu 24.04 job covers Python 3.12 with the complete tests, strict mypy and
-an installed-wheel smoke test. The unified Holder wheel runs the shared shim
-sanitizer checks. macOS and Windows run base Kit API tests and the lifecycle
-example. Ubuntu package tests are covered separately in [Packaging](packaging.md).
+an installed-wheel smoke test. That smoke test builds the wheel from the
+standalone source archive, which includes the shared native extension sources.
+The unified Holder wheel runs the shared shim sanitizer checks. macOS and
+Windows run base Kit API tests and the lifecycle example. Ubuntu package tests
+are covered separately in [Packaging](packaging.md).
 
-The workflow also exposes `workflow_call`: `core_ref` selects the published
-core commit and `kit_ref` selects the Holder Kit revision, defaulting to `main`.
-Both revisions are resolved once for all jobs. Core's publication integration
-calls this separate workflow, so consumer test failures are reported independently
-of SDK publication. There is no scheduled polling.
+The [Kit release workflow](packaging.md) can still build this distribution
+manually and publish previously prepared release artifacts.
 
 ## Package names
 
