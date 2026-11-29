@@ -32,6 +32,11 @@ from ._workspace_adapters import (
     RESOURCE_NATIVE,
     RESOURCE_UPDATE_NATIVE,
     RESOURCES_NATIVE,
+    STORAGE_LOCATION_CREATE_NATIVE,
+    STORAGE_LOCATION_DELETE_NATIVE,
+    STORAGE_LOCATION_NATIVE,
+    STORAGE_LOCATION_UPDATE_NATIVE,
+    STORAGE_LOCATIONS_NATIVE,
     card_backlinks_route,
     card_breadcrumbs_route,
     card_compare_route,
@@ -57,6 +62,11 @@ from ._workspace_adapters import (
     resource_route,
     resource_update_route,
     resources_route,
+    storage_location_create_route,
+    storage_location_delete_route,
+    storage_location_route,
+    storage_location_update_route,
+    storage_locations_route,
 )
 from .exceptions import DaemonRequiredError, ProtocolError
 from .generated import models
@@ -203,21 +213,22 @@ class WorkspaceObjects:
                 params["project_id"], type=params.get("type_")
             )
             response = models.TrashItemListResponse
-        elif endpoint is routes.get_locations:
+        elif endpoint is storage_locations_route:
             data = self._workspace.list_storage_locations(params["project_id"])
-            response = models.StorageLocationListResponse
+            _, response = STORAGE_LOCATIONS_NATIVE
             metadata["preferred_location_id"] = None
-        elif endpoint is routes.get_locations_location_id:
-            data = self._workspace._call("get_storage_location", *args)
-            response = models.ProjectStorageLocationResponse
-        elif endpoint is routes.post_locations:
+        elif endpoint is storage_location_route:
+            operation, response = STORAGE_LOCATION_NATIVE
+            data = self._workspace._call(operation, *args)
+        elif endpoint is storage_location_create_route:
             data = self._create_location(*args)
-            response = models.ProjectStorageLocationResponse
-        elif endpoint is routes.patch_locations_location_id:
+            _, response = STORAGE_LOCATION_CREATE_NATIVE
+        elif endpoint is storage_location_update_route:
             data = self._update_location(*args)
-            response = models.ProjectStorageLocationResponse
-        elif endpoint is routes.delete_locations_location_id:
-            return self._workspace._call("delete_storage_location", *args)
+            _, response = STORAGE_LOCATION_UPDATE_NATIVE
+        elif endpoint is storage_location_delete_route:
+            operation, response = STORAGE_LOCATION_DELETE_NATIVE
+            data = {"location_id": self._workspace._call(operation, *args)}
         elif endpoint is routes.delete_trash:
             return self._workspace._call(
                 "empty_trash", params["project_id"], params["type_"]

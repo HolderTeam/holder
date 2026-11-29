@@ -5,6 +5,9 @@ from typing import Any, Literal
 
 from ._workspace_contract import CardMove as CardMoveRecord
 from .generated.api.default import (
+    delete_locations_location_id as storage_location_delete_route,
+)
+from .generated.api.default import (
     delete_projects_project_id_cards_card_id as card_trash_route,
 )
 from .generated.api.default import (
@@ -13,6 +16,8 @@ from .generated.api.default import (
 from .generated.api.default import (
     delete_projects_project_id_resources_resource_id as resource_delete_route,
 )
+from .generated.api.default import get_locations as storage_locations_route
+from .generated.api.default import get_locations_location_id as storage_location_route
 from .generated.api.default import get_projects_project_id_cards as card_page_route
 from .generated.api.default import get_projects_project_id_cards_card_id as card_route
 from .generated.api.default import (
@@ -45,6 +50,9 @@ from .generated.api.default import (
 )
 from .generated.api.default import get_search_cards as card_search_route
 from .generated.api.default import (
+    patch_locations_location_id as storage_location_update_route,
+)
+from .generated.api.default import (
     patch_projects_project_id_cards_card_id as card_update_route,
 )
 from .generated.api.default import (
@@ -53,6 +61,7 @@ from .generated.api.default import (
 from .generated.api.default import (
     patch_projects_project_id_resources_resource_id as resource_update_route,
 )
+from .generated.api.default import post_locations as storage_location_create_route
 from .generated.api.default import post_projects_project_id_cards as card_create_route
 from .generated.api.default import (
     post_projects_project_id_cards_card_id_milestones as card_milestone_create_route,
@@ -104,6 +113,10 @@ from .generated.models.get_projects_project_id_history_cards_card_id_compare_mod
 )
 from .generated.models.link import Link
 from .generated.models.link_list_response import LinkListResponse
+from .generated.models.location_delete_result import LocationDeleteResult
+from .generated.models.location_delete_result_response import (
+    LocationDeleteResultResponse,
+)
 from .generated.models.milestone import Milestone
 from .generated.models.milestone_list_response import MilestoneListResponse
 from .generated.models.milestone_response import MilestoneResponse
@@ -111,12 +124,23 @@ from .generated.models.milestone_update import MilestoneUpdate as MilestoneUpdat
 from .generated.models.new_card import NewCard as CardCreateBody
 from .generated.models.new_milestone import NewMilestone as MilestoneCreateBody
 from .generated.models.new_resource import NewResource as ResourceCreateBody
+from .generated.models.new_storage_location import (
+    NewStorageLocation as StorageLocationCreateBody,
+)
+from .generated.models.project_storage_location import ProjectStorageLocation
+from .generated.models.project_storage_location_response import (
+    ProjectStorageLocationResponse,
+)
 from .generated.models.resource import Resource
 from .generated.models.resource_list_response import ResourceListResponse
 from .generated.models.resource_response import ResourceResponse
 from .generated.models.resource_update import ResourceUpdate as ResourceUpdateBody
 from .generated.models.search_card import SearchCard
 from .generated.models.search_card_list_response import SearchCardListResponse
+from .generated.models.storage_location_list_response import StorageLocationListResponse
+from .generated.models.storage_location_update import (
+    StorageLocationUpdate as StorageLocationUpdateBody,
+)
 
 CARD_SNAPSHOT_OPERATION = "get_card_history_snapshot"
 CARD_SNAPSHOT_NATIVE = (CARD_SNAPSHOT_OPERATION, CardHistorySnapshotResponse)
@@ -461,3 +485,62 @@ def write_resource_delete(
     call: Callable[..., Any], project_id: str, resource_id: str
 ) -> Resource:
     return call(resource_delete_route, project_id, resource_id, write=True)
+
+
+STORAGE_LOCATIONS_OPERATION = "get_locations"
+STORAGE_LOCATIONS_NATIVE = (STORAGE_LOCATIONS_OPERATION, StorageLocationListResponse)
+
+
+def read_storage_locations(
+    call: Callable[..., Any], project_id: str
+) -> StorageLocationListResponse:
+    return call(storage_locations_route, project_id=project_id, return_envelope=True)
+
+
+STORAGE_LOCATION_OPERATION = "get_storage_location"
+STORAGE_LOCATION_NATIVE = (STORAGE_LOCATION_OPERATION, ProjectStorageLocationResponse)
+
+
+def read_storage_location(
+    call: Callable[..., Any], location_id: str
+) -> ProjectStorageLocation:
+    return call(storage_location_route, location_id)
+
+
+STORAGE_LOCATION_CREATE_OPERATION = "create_storage_location"
+STORAGE_LOCATION_CREATE_NATIVE = (
+    STORAGE_LOCATION_CREATE_OPERATION,
+    ProjectStorageLocationResponse,
+)
+
+
+def write_storage_location_create(
+    call: Callable[..., Any], body: StorageLocationCreateBody
+) -> ProjectStorageLocation:
+    return call(storage_location_create_route, body=body, write=True)
+
+
+STORAGE_LOCATION_UPDATE_OPERATION = "update_storage_location"
+STORAGE_LOCATION_UPDATE_NATIVE = (
+    STORAGE_LOCATION_UPDATE_OPERATION,
+    ProjectStorageLocationResponse,
+)
+
+
+def write_storage_location_update(
+    call: Callable[..., Any], location_id: str, body: StorageLocationUpdateBody
+) -> ProjectStorageLocation:
+    return call(storage_location_update_route, location_id, body=body, write=True)
+
+
+STORAGE_LOCATION_DELETE_OPERATION = "delete_storage_location"
+STORAGE_LOCATION_DELETE_NATIVE = (
+    STORAGE_LOCATION_DELETE_OPERATION,
+    LocationDeleteResultResponse,
+)
+
+
+def write_storage_location_delete(
+    call: Callable[..., Any], location_id: str
+) -> LocationDeleteResult:
+    return call(storage_location_delete_route, location_id, write=True)

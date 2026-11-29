@@ -247,5 +247,53 @@
     "path": "/projects/{project_id}/resources/{resource_id}",
     "status": 200,
     "identity": "resource_id"
+  },
+  "storage_locations": {
+    "operation": "get_locations",
+    "method": "GET",
+    "path": "/locations",
+    "status": 200,
+    "identity": "location_id",
+    "path_parameters": [],
+    "returns_list": true,
+    "return_envelope": true
+  },
+  "storage_location": {
+    "operation": "get_storage_location",
+    "method": "GET",
+    "path": "/locations/{location_id}",
+    "status": 200,
+    "identity": "location_id",
+    "path_parameters": [
+      "location_id"
+    ]
+  },
+  "storage_location_create": {
+    "operation": "create_storage_location",
+    "method": "POST",
+    "path": "/locations",
+    "status": 201,
+    "identity": "location_id",
+    "path_parameters": []
+  },
+  "storage_location_update": {
+    "operation": "update_storage_location",
+    "method": "PATCH",
+    "path": "/locations/{location_id}",
+    "status": 200,
+    "identity": "location_id",
+    "path_parameters": [
+      "location_id"
+    ]
+  },
+  "storage_location_delete": {
+    "operation": "delete_storage_location",
+    "method": "DELETE",
+    "path": "/locations/{location_id}",
+    "status": 200,
+    "identity": "location_id",
+    "path_parameters": [
+      "location_id"
+    ]
   }
 }

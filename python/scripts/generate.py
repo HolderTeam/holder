@@ -99,6 +99,8 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         "card_milestone_update": "MilestoneUpdateBody",
         "resource_create": "ResourceCreateBody",
         "resource_update": "ResourceUpdateBody",
+        "storage_location_create": "StorageLocationCreateBody",
+        "storage_location_update": "StorageLocationUpdateBody",
     }
     for role, spec in json.loads(ADAPTER_SPEC.read_text()).items():
         operation = spec["operation"]
@@ -124,6 +126,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             None,
         )
         returns_list = spec.get("returns_list", False)
+        return_envelope = spec.get("return_envelope", False)
         if returns_list:
             if not isinstance(data, ListProperty):
                 raise TypeError(f"{operation}: expected a generated response data list")
@@ -147,14 +150,17 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         action = "write" if write else "read"
         function = f"{action}_card_history_{role}" if history_role else f"{action}_{role}"
         result_type = f"list[{result.name}]" if returns_list else result.name
+        if return_envelope:
+            result_type = envelope.name
         path_parameters = spec.get("path_parameters", ["project_id", spec["identity"]])
         target_parameters = ", ".join(f"{parameter}: str" for parameter in path_parameters)
         target_arguments = ", ".join(path_parameters)
         imports.extend((
             f"from .generated.api.{tag} import {module} as {route}",
-            f"from .generated.models.{result.module_name} import {result.name}",
             f"from .generated.models.{envelope.module_name} import {envelope.name}",
         ))
+        if not return_envelope:
+            imports.append(f"from .generated.models.{result.module_name} import {result.name}")
         if role in {"snapshot", "card_history_restore"}:
             parameters, arguments = "oid: str", "oid=oid"
         elif role == "list":
@@ -182,6 +188,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         elif role in {
             "card", "card_breadcrumbs", "card_restore", "card_milestones", "card_milestone_delete",
             "resource", "resources", "resource_delete",
+            "storage_location", "storage_location_delete",
         }:
             parameters = arguments = ""
         elif role == "card_move":
@@ -227,23 +234,25 @@ def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
             imports.append(model_import(body.class_info, alias))
             parameters = f"body: {alias}"
             arguments = "body=body"
+        elif role == "storage_locations":
+            target_parameters = "project_id: str"
+            target_arguments = "project_id=project_id, return_envelope=True"
+            parameters = arguments = ""
         else:
             raise ValueError(f"{operation}: unsupported workspace adapter role {role!r}")
-        if parameters:
-            parameters = ", " + parameters
         if write:
             arguments = ", ".join(filter(None, (arguments, "write=True")))
-        if arguments:
-            arguments = ", " + arguments
+        signature = ", ".join(filter(None, ("call: Callable[..., Any]", target_parameters, parameters)))
+        call_arguments = ", ".join(filter(None, (route, target_arguments, arguments)))
         adapters.append(f'''
 {prefix}_OPERATION = "{operation}"
 {prefix}_NATIVE = ({prefix}_OPERATION, {envelope.name})
 
 
 def {function}(
-    call: Callable[..., Any], {target_parameters}{parameters}
+    {signature}
 ) -> {result_type}:
-    return call({route}, {target_arguments}{arguments})
+    return call({call_arguments})
 ''')
 
     return "\n".join([

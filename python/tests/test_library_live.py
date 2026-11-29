@@ -1137,6 +1137,13 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         unused_id = session.create_local_storage_location(project_id, name="Unused")["location_id"]
         assert session.delete_storage_location(project_id, unused_id) == unused_id
         assert session.list_storage_locations(project_id) == [renamed]
+        locations = session.projects.get(project_id).storage_locations
+        spare = locations.create(name="Spare", provider="local_directory")
+        assert spare.update(name="Spare folder") is spare
+        assert locations.get(spare.id).name == "Spare folder"
+        spare.delete()
+        assert [item.id for item in locations] == [location_id]
+        assert locations.preferred_id is None
 
         imported = session.import_asset_file(project_id, card_id, source)
         with pytest.raises(APIError) as in_use:
@@ -1175,7 +1182,8 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
         assert session.list_card_resources(project_id, card_id) == [resource]
 
         if isinstance(session, Holder):
-            session.projects.get(project_id).storage_locations.get(second_id).make_preferred()
+            locations.get(second_id).make_preferred()
+            assert locations.preferred_id == second_id
             second_import = session.import_asset_file(project_id, card_id, second_source)
         else:
             second_import = session.import_asset_file(

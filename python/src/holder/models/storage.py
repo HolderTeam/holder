@@ -5,15 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any, Self, override
 
+from .._workspace_adapters import (
+    StorageLocationCreateBody,
+    StorageLocationUpdateBody,
+    read_storage_location,
+    read_storage_locations,
+    write_storage_location_create,
+    write_storage_location_delete,
+    write_storage_location_update,
+)
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
 from ..generated.api.default import (
-    delete_locations_location_id,
     delete_locations_location_id_binding,
-    get_locations,
-    get_locations_location_id,
-    patch_locations_location_id,
-    post_locations,
     post_locations_location_id_test,
     put_locations_location_id_binding,
     put_locations_preferred,
@@ -23,9 +27,7 @@ from ..generated.models import (
     LocationBindingRequestValues,
     LocationConfiguration,
     LocationProvider,
-    NewStorageLocation,
     PreferredLocationRequest,
-    StorageLocationUpdate,
 )
 from ..generated.types import UNSET, Unset
 
@@ -94,11 +96,10 @@ class StorageLocation:
                 _values(configuration)
             )
         self._project.storage_locations.get(self.id)
-        self._project._holder._call(
-            patch_locations_location_id,
+        write_storage_location_update(
+            self._project._holder._call,
             self.id,
-            body=StorageLocationUpdate(name=name, configuration=config),
-            write=True,
+            StorageLocationUpdateBody(name=name, configuration=config),
         )
         return self.refresh()
 
@@ -149,7 +150,7 @@ class StorageLocation:
     def delete(self) -> None:
         """Delete an unused declaration; locations with placements cannot be removed."""
         self._project.storage_locations.get(self.id)
-        self._project._holder._call(delete_locations_location_id, self.id, write=True)
+        write_storage_location_delete(self._project._holder._call, self.id)
 
 
 class StorageLocationCollection(Collection[StorageLocation]):
@@ -163,11 +164,11 @@ class StorageLocationCollection(Collection[StorageLocation]):
 
     @override
     def _fetch_page(self) -> tuple[list[StorageLocation], None]:
-        rows = self._holder._call(get_locations, project_id=self._project.id)
+        rows = read_storage_locations(self._holder._call, self._project.id).data
         return [StorageLocation._from(self._project, row) for row in rows], None
 
     def get(self, location_id: str) -> StorageLocation:
-        row = self._holder._call(get_locations_location_id, location_id)
+        row = read_storage_location(self._holder._call, location_id)
         if row.project_id != self._project.id:
             raise NotFoundError(404, "not_found", "Location not found in this project")
         return StorageLocation._from(self._project, row)
@@ -185,9 +186,9 @@ class StorageLocationCollection(Collection[StorageLocation]):
             selected = LocationProvider(provider)
         except ValueError:
             raise ValueError(f"Unsupported storage provider: {provider}") from None
-        row = self._holder._call(
-            post_locations,
-            body=NewStorageLocation(
+        row = write_storage_location_create(
+            self._holder._call,
+            StorageLocationCreateBody(
                 project_id=self._project.id,
                 name=name,
                 provider=selected,
@@ -199,13 +200,10 @@ class StorageLocationCollection(Collection[StorageLocation]):
                     else UNSET
                 ),
             ),
-            write=True,
         )
         return StorageLocation._from(self._project, row)
 
     @property
     def preferred_id(self) -> str | None:
-        envelope = self._holder._call(
-            get_locations, project_id=self._project.id, return_envelope=True
-        )
+        envelope = read_storage_locations(self._holder._call, self._project.id)
         return envelope.preferred_location_id
