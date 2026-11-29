@@ -161,6 +161,70 @@ jobs:
             "$work/test/bin/python" -I -m pytest -v \
               python/holder/tests/test_library_live.py python/holder/tests/test_workspaces.py
 
+  sanitizers:
+    needs: [changes, core-sdk]
+    if: needs.changes.outputs.python == 'true'
+    name: Holder wheel / Linux / shim sanitizers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libssl-dev \
+            nlohmann-json3-dev \
+            libyaml-cpp-dev \
+            libspdlog-dev \
+            libsqlite3-dev \
+            libsodium-dev \
+            libgit2-dev \
+            libmd4c-dev \
+            libsecret-1-dev
+
+      - name: Fetch the core SDK from this run
+        uses: ./.github/actions/core-sdk
+        with:
+          commit: ${{ needs.core-sdk.outputs.commit }}
+      - name: Build and test the instrumented extension
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          python -m pip install 'build>=1.2,<2'
+          cmake -S python/native -B "$work/build" -G Ninja \
+            -DCMAKE_BUILD_TYPE="$HOLDER_CORE_BUILD_TYPE" -DPython_EXECUTABLE="$(command -v python)" \
+            -DHOLDER_KIT_SANITIZE=address,undefined -DCMAKE_INSTALL_PREFIX="$work/stage"
+          cmake --build "$work/build"
+          cmake --install "$work/build" --component holder_native
+          HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
+            python -m build --wheel --outdir "$work/wheels" python/holder
+          python -m venv "$work/test"
+          test_python="$work/test/bin/python"
+          "$test_python" -m pip install pytest "$work/wheels/"*.whl
+
+          version="$(tr -d '\r\n' < VERSION)"
+          asan_library="$(gcc -print-file-name=libasan.so)"
+          cxx_library="$(g++ -print-file-name=libstdc++.so)"
+          test -f "$asan_library"
+          test -f "$cxx_library"
+          # ASan must find the C++ exception runtime at startup, before Python loads the extension.
+          export LD_PRELOAD="$asan_library:$cxx_library"
+          export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1
+          export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+          "$test_python" -I python/holder/scripts/test-installed-wheel.py --embedded \
+            --version "$version" --core-build-type "$HOLDER_CORE_BUILD_TYPE"
+          "$test_python" -I -m pytest -sv python/holder/tests/test_native_lifecycle.py
+
   macos:
     needs: [changes, core-sdk]
     if: needs.changes.outputs.python == 'true'
@@ -284,7 +348,7 @@ jobs:
     # The required check. It runs even when jobs fail or are skipped, and passes only when the
     # checks succeeded or were rightly skipped.
     if: always()
-    needs: [changes, check, core-sdk, live, macos, windows]
+    needs: [changes, check, core-sdk, live, sanitizers, macos, windows]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results
@@ -295,4 +359,4 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
           jq -e --arg selected "$SELECTED" '
             .changes.result == "success" and
-            ([.check, .["core-sdk"], .live, .macos, .windows] | all(.result == (if $selected == "true" then "success" else "skipped" end)))' <<< "$RESULTS" > /dev/null
+            ([.check, .["core-sdk"], .live, .sanitizers, .macos, .windows] | all(.result == (if $selected == "true" then "success" else "skipped" end)))' <<< "$RESULTS" > /dev/null

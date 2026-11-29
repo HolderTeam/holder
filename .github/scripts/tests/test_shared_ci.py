@@ -170,6 +170,8 @@ class SharedCITests(unittest.TestCase):
                 for other in {'linux', 'macos', 'windows'} - {platform}:
                     self.assertNotIn(f'sdk-{other}', needs)
         self.assertIn('sdk-linux', JOBS['python-live']['needs'])
+        self.assertEqual(set(JOBS['python-sanitizers']['needs']), {'python-changes', 'sdk-linux'})
+        self.assertIn('python-sanitizers', JOBS['python-result']['needs'])
         for platform in ('macos', 'windows'):
             self.assertEqual(set(JOBS[f'python-{platform}']['needs']), {'python-changes', f'sdk-{platform}'})
             self.assertIn(f'python-{platform}', JOBS['python-result']['needs'])

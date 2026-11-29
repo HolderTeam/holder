@@ -68,6 +68,12 @@ install. For a local smoke test on a newer Linux distribution, use
 The [PyPI release workflow](publishing.md) builds the universal wheel and the
 supported native wheels for Linux, macOS, and Windows.
 
+The [Linux sanitizer job](../../../.github/workflows/python-check.yml) builds
+the native shim with AddressSanitizer and UndefinedBehaviorSanitizer. It runs
+the installed-wheel smoke test and exercises how the native context releases
+the workspace after closing and after a failed open. Core's own sanitizer
+workflow covers the library behind the shim.
+
 ## Build a Windows wheel from source
 
 Use 64-bit CPython and MSVC with a verified Windows core SDK. The

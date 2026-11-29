@@ -63,8 +63,8 @@ def generate():
             if producer in previous:
                 if key == 'result':
                     needs.append(mapping[producer])
-                elif key in ('linux', 'live', 'macos', 'windows'):
-                    needs.append('sdk-' + ('linux' if key == 'live' else key))
+                elif key in ('linux', 'live', 'macos', 'windows', 'sanitizers'):
+                    needs.append('sdk-' + ('linux' if key in ('live', 'sanitizers') else key))
                 else:
                     needs.append(mapping[producer])
             # Source tests, shared/package builds, coverage and sanitizers stay distinct;
