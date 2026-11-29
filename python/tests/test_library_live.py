@@ -1433,6 +1433,8 @@ def test_shared_resource_lifecycle(shared_card_session):
         backlinks = session.list_resource_backlinks(project_id, "field-guide")
         assert {link["kind"] for link in backlinks} == {"attachment", "ref"}
         assert reference in backlinks
+        resource_links = session.projects.get(project_id).resources.get("field-guide").backlinks
+        assert {link.source_id for link in resource_links} == {card_id, reference_card_id}
         cards.trash_card(project_id, reference_card_id)
         (attachment,) = session.list_resource_backlinks(project_id, "field-guide")
         assert attachment["source_id"] == card_id
@@ -1440,6 +1442,10 @@ def test_shared_resource_lifecycle(shared_card_session):
         assert reference in session.list_resource_backlinks(
             project_id, "field-guide", include_deleted=True
         )
+        assert {link.source_id for link in resource_links.including_deleted()} == {
+            card_id, reference_card_id,
+        }
+        assert {link.source_id for link in resource_links.refresh()} == {card_id}
         with pytest.raises(NotFoundError):
             session.list_resource_backlinks(other_id, "field-guide")
         with pytest.raises(NotFoundError):
@@ -1781,6 +1787,9 @@ def test_shared_card_operations(shared_card_session):
         assert cards.list_card_backlinks(project_id, child_id, scope="external") == [external]
         all_links = cards.list_card_backlinks(project_id, child_id, scope="all_available")
         assert {link["source_id"] for link in all_links} == {second_id, other_id}
+        card_links = active.projects.get(project_id).cards.get(child_id).backlinks
+        assert {link.source_id for link in card_links} == {second_id}
+        assert {link.source_id for link in card_links.filter(scope="external")} == {other_id}
 
         cards.trash_card(project_id, second_id)
         assert cards.list_card_backlinks(project_id, child_id) == []

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self, override
 
+from .._workspace_adapters import read_resource_backlinks
 from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.api.default import (
@@ -15,7 +16,6 @@ from ..generated.api.default import (
     get_projects_project_id_cards_card_id_resources,
     get_projects_project_id_resources,
     get_projects_project_id_resources_resource_id,
-    get_projects_project_id_resources_resource_id_backlinks,
     patch_projects_project_id_resources_resource_id,
     post_projects_project_id_resources,
     put_projects_project_id_cards_card_id_resources_resource_id,
@@ -251,8 +251,8 @@ class ResourceBacklinkCollection(Collection["CardLink"]):
 
     @override
     def _fetch_page(self) -> tuple[list[CardLink], None]:
-        data = self._holder._call(
-            get_projects_project_id_resources_resource_id_backlinks,
+        data = read_resource_backlinks(
+            self._holder._call,
             self._resource.project_id,
             self._resource.id,
             include_deleted=self._include_deleted,

@@ -3,13 +3,15 @@
     "operation": "get_card_history_snapshot",
     "method": "GET",
     "path": "/projects/{project_id}/history/cards/{card_id}/snapshot",
-    "status": 200
+    "status": 200,
+    "identity": "card_id"
   },
   "list": {
     "operation": "list_card_history",
     "method": "GET",
     "path": "/projects/{project_id}/history/cards/{card_id}",
     "status": 200,
+    "identity": "card_id",
     "limit": 50
   },
   "compare": {
@@ -17,10 +19,33 @@
     "method": "GET",
     "path": "/projects/{project_id}/history/cards/{card_id}/compare",
     "status": 200,
+    "identity": "card_id",
     "modes": [
       "since",
       "change"
     ],
     "mode_default": "since"
+  },
+  "card_backlinks": {
+    "operation": "list_card_backlinks",
+    "method": "GET",
+    "path": "/projects/{project_id}/cards/{card_id}/backlinks",
+    "status": 200,
+    "identity": "card_id",
+    "returns_list": true,
+    "scopes": [
+      "local",
+      "external",
+      "all_available"
+    ],
+    "scope_default": "local"
+  },
+  "resource_backlinks": {
+    "operation": "list_resource_backlinks",
+    "method": "GET",
+    "path": "/projects/{project_id}/resources/{resource_id}/backlinks",
+    "status": 200,
+    "identity": "resource_id",
+    "returns_list": true
   }
 }

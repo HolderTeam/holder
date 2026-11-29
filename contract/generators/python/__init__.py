@@ -3,7 +3,7 @@
 import json
 from textwrap import wrap
 
-from compiler.ir import ContractView, LiteralType, NamedType, TypeRef
+from compiler.ir import ContractView, ListType, LiteralType, NamedType, TypeRef
 from generators.common import Unsupported
 from generators.core.abi import snake
 
@@ -53,37 +53,43 @@ def docstring(text: str, indent: str) -> list[str]:
 def generate_python_adapter_spec(ir: ContractView) -> str:
     """Describe selected operations for the Python OpenAPI generation step."""
     adapters = {}
-    for role, query in (
-        ("snapshot", ["oid"]),
-        ("list", ["limit", "cursor"]),
-        ("compare", ["to_oid", "from_oid", "mode"]),
+    for key, resource_name, identity, trait, role, query in (
+        ("snapshot", "Card", "card_id", "versioned", "snapshot", ["oid"]),
+        ("list", "Card", "card_id", "versioned", "list", ["limit", "cursor"]),
+        ("compare", "Card", "card_id", "versioned", "compare", ["to_oid", "from_oid", "mode"]),
+        ("card_backlinks", "Card", "card_id", "linkable", "backlinks", ["scope", "include_deleted"]),
+        ("resource_backlinks", "Resource", "resource_id", "linkable", "backlinks", ["include_deleted"]),
     ):
         matches = [
             (operation, resource) for operation in ir.operations
             if (resource := operation.resource_operation) is not None
-            and (resource.resource, resource.trait, resource.role) == ("Card", "versioned", role)
+            and (resource.resource, resource.trait, resource.role) == (resource_name, trait, role)
         ]
+        subject = f"{trait.title()} {resource_name} {role}"
         if len(matches) != 1:
-            raise Unsupported(f"Python needs exactly one Versioned Card {role} operation")
+            raise Unsupported(f"Python needs exactly one {subject} operation")
         [(operation, resource)] = matches
         bindings = [binding for binding in ir.http if binding.operation == operation.name]
         if len(bindings) != 1 or operation.daemon_only:
-            raise Unsupported(f"Python Card history {role} needs HTTP and native bindings")
+            raise Unsupported(f"Python {subject} needs HTTP and native bindings")
         (binding,) = bindings
-        result = operation.returns
+        returns = operation.returns
+        returns_list = isinstance(returns, ListType)
+        result = returns.items if returns_list else returns
         authority = operation.authority
         if (
             binding.method != "GET" or binding.response_mode != "envelope" or binding.body is not None
             or authority is None or authority.access != "read" or authority.project_argument != "project_id"
-            or resource.identity != "card_id"
+            or resource.identity != identity
             or binding.path_parameters != [authority.project_argument, resource.identity]
             or binding.query != query or not isinstance(result, NamedType) or result.arguments
+            or returns_list != (role == "backlinks")
         ):
-            raise Unsupported(f"Unsupported Python Card history {role} binding")
+            raise Unsupported(f"Unsupported Python {subject} binding")
         ir.record(result.name)
         adapter = {
             "operation": operation.name, "method": binding.method, "path": binding.path,
-            "status": binding.status,
+            "status": binding.status, "identity": identity,
         }
         if role == "list":
             limit = operation.parameter("limit").default
@@ -102,7 +108,21 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
                 raise Unsupported("Python Card history compare needs a destination revision and the since/change modes")
             adapter["modes"] = mode.type.values
             adapter["mode_default"] = mode.default
-        adapters[role] = adapter
+        if role == "backlinks":
+            if operation.parameter("include_deleted").default is not False:
+                raise Unsupported(f"Python {subject} needs include_deleted to default to false")
+            adapter["returns_list"] = True
+            if "scope" in query:
+                scope = operation.parameter("scope")
+                if (
+                    not isinstance(scope.type, LiteralType)
+                    or set(scope.type.values) != {"local", "external", "all_available"}
+                    or scope.default != "local"
+                ):
+                    raise Unsupported("Python Card backlinks need local, external and all_available scopes")
+                adapter["scopes"] = scope.type.values
+                adapter["scope_default"] = scope.default
+        adapters[key] = adapter
     return json.dumps(adapters, indent=2) + "\n"
 
 

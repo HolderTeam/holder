@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import Query
 
 from .resources import Parameter, Resource, register_resource_operation
-from .routes import McpTool, ProjectAuthority
+from .routes import McpTool, ProjectAuthority, ResourceOperation
 from .vocabulary import HolderError, Record
 
 
@@ -66,6 +66,7 @@ def register_link_read(
         errors=[not_found],
         authority=ProjectAuthority("read"),
         mcp=McpTool(fixed=fixed, local_links_only=True),
+        resource_operation=ResourceOperation(resource.__name__, identity, "linkable", action),
         source_module=source_module,
         source_file=source_file,
         source_line=source_line,

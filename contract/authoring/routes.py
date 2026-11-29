@@ -142,8 +142,8 @@ class ResourceOperation:
 
     resource: str
     identity: str
-    trait: Literal["versioned"]
-    role: Literal["list", "snapshot", "compare"]
+    trait: Literal["versioned", "linkable"]
+    role: Literal["list", "snapshot", "compare", "links", "backlinks"]
 
 
 @dataclass
