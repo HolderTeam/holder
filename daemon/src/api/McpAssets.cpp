@@ -104,78 +104,19 @@ std::string text(const json& arguments, std::string_view name, bool empty = fals
   return found->get<std::string>();
 }
 
-struct AssetTool {
-  std::string_view name;
-  std::string_view description;
-  std::string_view output_schema;
-  bool read_only;
-};
-
-constexpr std::array asset_catalog{
-    AssetTool{
-        upload_tool,
-        "Queue up to 32 KiB of inline file bytes for import and attach the resulting "
-        "resource to a card. Poll get_attachment_import with the returned job ID.",
-        "AssetImportQueued",
-        false
-    },
-    AssetTool{
-        status_tool,
-        "Check the status and result of an attachment import queued through MCP.",
-        "AssetImportJob",
-        true
-    },
-    AssetTool{
-        download_tool,
-        "Return up to 128 KiB of verified attachment bytes as standard base64.",
-        "AssetDownload",
-        true
-    }
-};
-
-const AssetTool* find_asset_tool(std::string_view name) {
-  for (const auto& tool : asset_catalog) {
-    if (tool.name == name) return &tool;
-  }
-  return nullptr;
-}
-
 } // namespace
 
-nlohmann::json asset_tools(const json& inputs, const json& shared_outputs) {
-  auto schemas = json::array();
-  for (const auto& tool : asset_catalog) {
-    json schema = {
-        {"name", tool.name},
-        {"description", tool.description},
-        {"annotations",
-         {{"readOnlyHint", tool.read_only},
-          {"destructiveHint", false},
-          {"idempotentHint", tool.read_only},
-          {"openWorldHint", false}}},
-        {"inputSchema", inputs.at(tool.name)},
-        {"outputSchema", shared_outputs.at(tool.output_schema)}
-    };
-    if (tool.name == upload_tool) {
-      auto& properties = schema.at("inputSchema").at("properties");
-      properties.at("filename")["maxLength"] = filename_limit;
-      properties.at("content_base64")["maxLength"] = encoded_size(upload_limit);
-    }
-    if (tool.name == download_tool) {
-      auto& properties = schema.at("outputSchema").at("properties").at("data").at("properties");
-      properties.at("byte_size")["maximum"] = download_limit;
-      properties.at("content_base64")["maxLength"] = encoded_size(download_limit);
-    }
-    schemas.push_back(std::move(schema));
+void apply_asset_transfer_limits(json& tool) {
+  const auto& name = tool.at("name").get_ref<const std::string&>();
+  if (name == upload_tool) {
+    auto& properties = tool.at("inputSchema").at("properties");
+    properties.at("filename")["maxLength"] = filename_limit;
+    properties.at("content_base64")["maxLength"] = encoded_size(upload_limit);
+  } else if (name == download_tool) {
+    auto& properties = tool.at("outputSchema").at("properties").at("data").at("properties");
+    properties.at("byte_size")["maximum"] = download_limit;
+    properties.at("content_base64")["maxLength"] = encoded_size(download_limit);
   }
-  return schemas;
-}
-
-bool is_asset_tool(std::string_view name) { return find_asset_tool(name) != nullptr; }
-
-bool asset_tool_requires_write(std::string_view name) {
-  const auto* tool = find_asset_tool(name);
-  return tool && !tool->read_only;
 }
 
 nlohmann::json invoke_asset_tool(
@@ -189,7 +130,6 @@ nlohmann::json invoke_asset_tool(
     AssetImportFinished finished
 ) {
   if (!arguments.is_object()) throw std::invalid_argument("Tool arguments must be an object.");
-  if (!is_asset_tool(name)) throw std::invalid_argument("Unknown attachment tool.");
   const auto& properties = input_schema.at("properties");
   for (auto field = arguments.begin(); field != arguments.end(); ++field) {
     if (!properties.contains(field.key()))
@@ -236,6 +176,7 @@ nlohmann::json invoke_asset_tool(
           {"content_base64", encode({bytes.data(), static_cast<std::size_t>(input.gcount())})}}}
     };
   }
+  if (name != upload_tool) throw std::invalid_argument("Unknown attachment tool.");
   const auto card_id = text(arguments, "card_id");
   const auto location_id = text(arguments, "location_id");
   const auto filename = text(arguments, "filename");

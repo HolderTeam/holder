@@ -92,9 +92,10 @@ const json& tools() {
   static const auto catalog = [] {
     auto generated = json::parse(holder::generated::mcp_tools_json());
     auto& combined = generated.at("tools");
-    for (auto& tool :
-         asset_tools(generated.at("attachmentInputSchemas"), generated.at("sharedOutputSchemas")))
+    for (auto& tool : generated.at("attachmentTools")) {
+      apply_asset_transfer_limits(tool);
       combined.push_back(std::move(tool));
+    }
     return std::move(combined);
   }();
   return catalog;

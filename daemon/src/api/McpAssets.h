@@ -17,9 +17,7 @@ class GitOps;
 
 namespace holder::api::mcp {
 
-nlohmann::json asset_tools(const nlohmann::json& inputs, const nlohmann::json& shared_outputs);
-bool is_asset_tool(std::string_view name);
-bool asset_tool_requires_write(std::string_view name);
+void apply_asset_transfer_limits(nlohmann::json& tool);
 
 nlohmann::json invoke_asset_tool(
     std::string_view name,

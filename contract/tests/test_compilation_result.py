@@ -108,12 +108,12 @@ def test_mcp_project_in_request_body_requires_a_scoped_read(update):
 
 def test_mcp_attachment_job_reuses_the_contract_schema():
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
-    catalog = json.loads(generate_mcp_tools(result))
-    schema = catalog["sharedOutputSchemas"]["AssetImportJob"]
+    catalog = {tool["name"]: tool for tool in json.loads(generate_mcp_tools(result))["attachmentTools"]}
+    schema = catalog["get_attachment_import"]["outputSchema"]
     assert schema["required"] == ["data"]
     job = document(result)["components"]["schemas"]["AssetImportJob"]
     assert schema["properties"]["data"] == job
-    queued = catalog["sharedOutputSchemas"]["AssetImportQueued"]["properties"]["data"]
+    queued = catalog["import_attachment"]["outputSchema"]["properties"]["data"]
     assert queued["required"] == ["job_id", "status"]
     assert queued["properties"] == {
         "job_id": {**job["properties"]["job_id"], "minLength": 1},
@@ -123,8 +123,8 @@ def test_mcp_attachment_job_reuses_the_contract_schema():
 
 def test_mcp_attachment_download_reuses_resource_asset_fields():
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
-    catalog = json.loads(generate_mcp_tools(result))
-    download = catalog["sharedOutputSchemas"]["AssetDownload"]["properties"]["data"]
+    catalog = {tool["name"]: tool for tool in json.loads(generate_mcp_tools(result))["attachmentTools"]}
+    download = catalog["download_attachment"]["outputSchema"]["properties"]["data"]
     asset = document(result)["components"]["schemas"]["ResourceAsset"]["properties"]
     assert set(download["required"]) == {"filename", "media_type", "byte_size", "content_base64"}
     assert download["properties"] == {
@@ -137,7 +137,8 @@ def test_mcp_attachment_download_reuses_resource_asset_fields():
 
 def test_mcp_attachment_inputs_reuse_contract_ids_and_hide_source_paths():
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
-    inputs = json.loads(generate_mcp_tools(result))["attachmentInputSchemas"]
+    tools = json.loads(generate_mcp_tools(result))["attachmentTools"]
+    inputs = {tool["name"]: tool["inputSchema"] for tool in tools}
     components = document(result)["components"]["schemas"]
     upload = inputs["import_attachment"]
     assert set(upload["required"]) == {"card_id", "location_id", "filename", "content_base64"}

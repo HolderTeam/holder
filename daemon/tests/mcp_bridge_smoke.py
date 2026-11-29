@@ -117,6 +117,9 @@ def test_available_daemon(port, env, card, rest):
              arguments={"card": {"title": "Must stay read-only"}})
         denied = receive(process)
         assert denied["id"] == "write-disabled" and denied["error"]["code"] == -32602
+        send(process, "tools/call", "upload-disabled", _meta=metadata, name="import_attachment", arguments={})
+        denied = receive(process)
+        assert denied["id"] == "upload-disabled" and denied["error"]["code"] == -32602
         send(process, "tools/call", "project-history", _meta=metadata, name="list_project_history",
              arguments={"kind": "card", "limit": 1})
         history = result(process, "project-history")["structuredContent"]["data"]

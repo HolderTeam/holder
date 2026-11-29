@@ -8858,252 +8858,280 @@
       }
     }
   ],
-  "attachmentInputSchemas": {
-    "import_attachment": {
-      "type": "object",
-      "properties": {
-        "card_id": {
-          "type": "string",
-          "title": "Card Id",
-          "description": "The card to attach the imported resource to.",
-          "minLength": 1
-        },
-        "location_id": {
-          "type": "string",
-          "title": "Location Id",
-          "description": "The storage location to receive the asset.",
-          "minLength": 1
-        },
-        "filename": {
-          "type": "string",
-          "minLength": 1,
-          "description": "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."
-        },
-        "content_base64": {
-          "type": "string"
-        }
+  "attachmentTools": [
+    {
+      "name": "import_attachment",
+      "description": "Queue up to 32 KiB of inline file bytes for import and attach the resulting resource to a card. Poll get_attachment_import with the returned job ID.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
       },
-      "required": [
-        "card_id",
-        "location_id",
-        "filename",
-        "content_base64"
-      ],
-      "additionalProperties": false
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "title": "Card Id",
+            "description": "The card to attach the imported resource to.",
+            "minLength": 1
+          },
+          "location_id": {
+            "type": "string",
+            "title": "Location Id",
+            "description": "The storage location to receive the asset.",
+            "minLength": 1
+          },
+          "filename": {
+            "type": "string",
+            "minLength": 1,
+            "description": "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."
+          },
+          "content_base64": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "location_id",
+          "filename",
+          "content_base64"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "job_id": {
+                "type": "string",
+                "title": "Job Id",
+                "description": "The job's ID.",
+                "minLength": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "queued",
+                  "staging",
+                  "storing",
+                  "committing",
+                  "completed",
+                  "failed"
+                ],
+                "title": "Status",
+                "description": "The import stage.",
+                "const": "queued"
+              }
+            },
+            "required": [
+              "job_id",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      }
     },
-    "get_attachment_import": {
-      "type": "object",
-      "properties": {
-        "job_id": {
-          "type": "string",
-          "title": "Job Id",
-          "description": "The job's ID.",
-          "minLength": 1
-        }
+    {
+      "name": "get_attachment_import",
+      "description": "Check the status and result of an attachment import queued through MCP.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
       },
-      "required": [
-        "job_id"
-      ],
-      "additionalProperties": false
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id",
+            "description": "The job's ID.",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "properties": {
+              "job_id": {
+                "type": "string",
+                "title": "Job Id",
+                "description": "The job's ID."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "queued",
+                  "staging",
+                  "storing",
+                  "committing",
+                  "completed",
+                  "failed"
+                ],
+                "title": "Status",
+                "description": "The import stage."
+              },
+              "resource_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Resource Id",
+                "description": "The resource created or reused, when known."
+              },
+              "asset_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Asset Id",
+                "description": "The asset created or reused, when known."
+              },
+              "duplicate_reused": {
+                "type": "boolean",
+                "title": "Duplicate Reused",
+                "description": "Whether an existing asset was reused."
+              },
+              "link_created": {
+                "type": "boolean",
+                "title": "Link Created",
+                "description": "Whether an attachment link was made."
+              },
+              "error": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Error",
+                "description": "The failure message, when the job failed."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "job_id",
+              "status",
+              "resource_id",
+              "asset_id",
+              "duplicate_reused",
+              "link_created",
+              "error"
+            ],
+            "title": "AssetImportJob",
+            "description": "The current state of an asset import job, held in daemon memory."
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      }
     },
-    "download_attachment": {
-      "type": "object",
-      "properties": {
-        "resource_id": {
-          "type": "string",
-          "title": "Resource Id",
-          "minLength": 1
-        },
-        "asset_id": {
-          "type": "string",
-          "title": "Asset Id",
-          "minLength": 1
-        },
-        "placement_id": {
-          "type": "string",
-          "minLength": 1,
-          "title": "Placement Id",
-          "description": "The copy's ID."
-        }
+    {
+      "name": "download_attachment",
+      "description": "Return up to 128 KiB of verified attachment bytes as standard base64.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
       },
-      "required": [
-        "resource_id",
-        "asset_id"
-      ],
-      "additionalProperties": false
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "title": "Resource Id",
+            "minLength": 1
+          },
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id",
+            "minLength": 1
+          },
+          "placement_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Placement Id",
+            "description": "The copy's ID."
+          }
+        },
+        "required": [
+          "resource_id",
+          "asset_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "filename": {
+                "type": "string",
+                "title": "Original Filename",
+                "description": "The file's name when it was imported."
+              },
+              "media_type": {
+                "type": "string",
+                "title": "Media Type",
+                "description": "The file's media type, such as application/pdf."
+              },
+              "byte_size": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "format": "int64",
+                "title": "Byte Size",
+                "description": "The file's size, in bytes."
+              },
+              "content_base64": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "filename",
+              "media_type",
+              "byte_size",
+              "content_base64"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      }
     }
-  },
-  "sharedOutputSchemas": {
-    "AssetImportJob": {
-      "type": "object",
-      "properties": {
-        "data": {
-          "properties": {
-            "job_id": {
-              "type": "string",
-              "title": "Job Id",
-              "description": "The job's ID."
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "queued",
-                "staging",
-                "storing",
-                "committing",
-                "completed",
-                "failed"
-              ],
-              "title": "Status",
-              "description": "The import stage."
-            },
-            "resource_id": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Resource Id",
-              "description": "The resource created or reused, when known."
-            },
-            "asset_id": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Asset Id",
-              "description": "The asset created or reused, when known."
-            },
-            "duplicate_reused": {
-              "type": "boolean",
-              "title": "Duplicate Reused",
-              "description": "Whether an existing asset was reused."
-            },
-            "link_created": {
-              "type": "boolean",
-              "title": "Link Created",
-              "description": "Whether an attachment link was made."
-            },
-            "error": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Error",
-              "description": "The failure message, when the job failed."
-            }
-          },
-          "additionalProperties": false,
-          "type": "object",
-          "required": [
-            "job_id",
-            "status",
-            "resource_id",
-            "asset_id",
-            "duplicate_reused",
-            "link_created",
-            "error"
-          ],
-          "title": "AssetImportJob",
-          "description": "The current state of an asset import job, held in daemon memory."
-        }
-      },
-      "required": [
-        "data"
-      ],
-      "additionalProperties": false
-    },
-    "AssetImportQueued": {
-      "type": "object",
-      "properties": {
-        "data": {
-          "type": "object",
-          "properties": {
-            "job_id": {
-              "type": "string",
-              "title": "Job Id",
-              "description": "The job's ID.",
-              "minLength": 1
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "queued",
-                "staging",
-                "storing",
-                "committing",
-                "completed",
-                "failed"
-              ],
-              "title": "Status",
-              "description": "The import stage.",
-              "const": "queued"
-            }
-          },
-          "required": [
-            "job_id",
-            "status"
-          ],
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "data"
-      ],
-      "additionalProperties": false
-    },
-    "AssetDownload": {
-      "type": "object",
-      "properties": {
-        "data": {
-          "type": "object",
-          "properties": {
-            "filename": {
-              "type": "string",
-              "title": "Original Filename",
-              "description": "The file's name when it was imported."
-            },
-            "media_type": {
-              "type": "string",
-              "title": "Media Type",
-              "description": "The file's media type, such as application/pdf."
-            },
-            "byte_size": {
-              "type": "integer",
-              "maximum": 9223372036854775807,
-              "minimum": 0,
-              "format": "int64",
-              "title": "Byte Size",
-              "description": "The file's size, in bytes."
-            },
-            "content_base64": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "filename",
-            "media_type",
-            "byte_size",
-            "content_base64"
-          ],
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "data"
-      ],
-      "additionalProperties": false
-    }
-  }
+  ]
 }

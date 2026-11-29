@@ -20,6 +20,25 @@ COMPONENT_REF = "#/components/schemas/"
 PROJECT_DESCRIPTION = "Omit to use the project granted to this MCP token."
 
 
+ATTACHMENT_TOOLS = {
+    "import_attachment": (
+        (
+            "Queue up to 32 KiB of inline file bytes for import and attach the resulting "
+            "resource to a card. Poll get_attachment_import with the returned job ID."
+        ),
+        "AssetImportQueued", True,
+    ),
+    "get_attachment_import": (
+        "Check the status and result of an attachment import queued through MCP.",
+        "AssetImportJob", False,
+    ),
+    "download_attachment": (
+        "Return up to 128 KiB of verified attachment bytes as standard base64.",
+        "AssetDownload", False,
+    ),
+}
+
+
 @dataclass(frozen=True)
 class ToolPolicy:
     method: str
@@ -212,6 +231,22 @@ def attachment_inputs(schemas: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def attachment_tools(schemas: dict[str, Any]) -> list[dict[str, Any]]:
+    inputs = attachment_inputs(schemas)
+    outputs = attachment_outputs(schemas["components"]["schemas"])
+    return [
+        {
+            "name": name,
+            "description": description,
+            "annotations": {"readOnlyHint": not writes, "destructiveHint": False,
+                            "idempotentHint": not writes, "openWorldHint": False},
+            "inputSchema": inputs[name],
+            "outputSchema": outputs[output],
+        }
+        for name, (description, output, writes) in ATTACHMENT_TOOLS.items()
+    ]
+
+
 def generate_mcp_tools(contract: ContractView) -> str:
     """Use the compiler's schema projection for the selected operations' JSON types."""
     schemas = document(contract)
@@ -320,8 +355,9 @@ def generate_mcp_tools(contract: ContractView) -> str:
         })
     catalog = {"tools": tools}
     if "AssetImportJob" in components:
-        catalog["attachmentInputSchemas"] = attachment_inputs(schemas)
-        catalog["sharedOutputSchemas"] = attachment_outputs(components)
+        if duplicate := policies.keys() & ATTACHMENT_TOOLS.keys():
+            raise Unsupported(f"Duplicate MCP attachment tools: {', '.join(sorted(duplicate))}")
+        catalog["attachmentTools"] = attachment_tools(schemas)
     return json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -413,6 +449,19 @@ def generate_mcp_bindings(contract: ContractView) -> str:
     lines += [
         "} // namespace contract_json",
         "namespace holder::api::mcp {",
+    ]
+    attachment_names = ATTACHMENT_TOOLS if any(record.name == "AssetImportJob" for record in contract.records) else {}
+    for function, names in (
+        ("is_asset_tool", attachment_names),
+        ("asset_tool_requires_write", [name for name, (_, _, writes) in attachment_names.items() if writes]),
+    ):
+        lines += [
+            f"inline bool {function}(std::string_view name) {{",
+            "  (void)name;",
+            "  return " + (" || ".join(f"name == {json.dumps(name)}" for name in names) or "false") + ";",
+            "}",
+        ]
+    lines += [
         "inline std::span<const std::string_view> creation_receipt_fields(std::string_view name) {",
     ]
     for name, policy in sorted(policies.items()):
