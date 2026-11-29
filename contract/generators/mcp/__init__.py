@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from compiler.ir import ContractView
+from compiler.ir import ContractView, NamedType
 
 from ..clang_format import clang_format
 from ..common import Unsupported, header_lines
@@ -17,12 +17,15 @@ from ..daemon.openapi import document
 PATH = "daemon/src/api/generated/McpTools.json"
 BINDINGS_PATH = "daemon/src/api/generated/McpBindings.h"
 COMPONENT_REF = "#/components/schemas/"
+PROJECT_DESCRIPTION = "Omit to use the project granted to this MCP token."
 
 
 @dataclass(frozen=True)
 class ToolPolicy:
     method: str
     access: str
+    body: str | None = None
+    project_in_body: bool = False
     destructive: bool = False
     idempotent: bool = False
     receipt_fields: tuple[str, ...] = ()
@@ -30,6 +33,10 @@ class ToolPolicy:
     page_default: int | None = None
     fixed: dict[str, str | bool] = field(default_factory=dict)
     local_links_only: bool = False
+    local_link_target: tuple[str, ...] = ()
+    server_assigned_id: str | None = None
+    description: str | None = None
+    description_note: str | None = None
     full_arguments: tuple[str, ...] = ()
 
     @property
@@ -48,12 +55,21 @@ def tool_policies(contract: ContractView) -> dict[str, ToolPolicy]:
         bindings = [binding for binding in contract.http if binding.operation == operation.name]
         if len(bindings) != 1:
             raise Unsupported(f"{operation.name}: an MCP declaration needs one HTTP binding")
-        if authority.project_argument != "project_id":
-            raise Unsupported(f"{operation.name}: MCP needs a project_id argument")
+        binding = bindings[0]
+        project_in_body = authority.project_argument != "project_id"
+        if project_in_body and (
+            authority.access != "read" or binding.body is None
+            or authority.project_argument != f"{binding.body}.project_id"
+        ):
+            raise Unsupported(f"{operation.name}: MCP needs a project_id argument or a read project_id in the request body")
         choices = operation.mcp.model_dump() if operation.mcp is not None else {}
+        if project_in_body and choices.get("receipt_fields"):
+            raise Unsupported(f"{operation.name}: request-body project access cannot use MCP creation receipts")
         policies[operation.name] = ToolPolicy(
-            bindings[0].method.upper(),
+            binding.method.upper(),
             access=authority.access,
+            body=binding.body,
+            project_in_body=project_in_body,
             full_arguments=authority.full_arguments,
             **choices,
         )
@@ -111,6 +127,10 @@ def validate_receipt_fields(contract: ContractView, name: str, fields: tuple[str
         raise Unsupported(f"{name}: MCP receipt field {key} must be a required string in the result")
 
 
+def assigned_id_error(operation: str) -> Unsupported:
+    return Unsupported(f"{operation}: MCP server-assigned ID must name an optional string field in the request body")
+
+
 def generate_mcp_tools(contract: ContractView) -> str:
     """Use the compiler's schema projection for the selected operations' JSON types."""
     schemas = document(contract)
@@ -125,17 +145,32 @@ def generate_mcp_tools(contract: ContractView) -> str:
         binding = bindings[0]
         policy = policies[name]
         if (binding.method.upper() != policy.method or binding.response_mode != "envelope"
-                or (not policy.writes and binding.body) or binding.headers):
+                or (not policy.writes and binding.body and not policy.project_in_body) or binding.headers):
             raise ValueError(f"MCP tool {name} needs an envelope with the expected method and body")
 
         route = schemas["paths"][binding.path][policy.method.lower()]
         parameters = {parameter["name"]: parameter for parameter in route.get("parameters", [])}
+        if policy.server_assigned_id is not None and not binding.body:
+            raise assigned_id_error(name)
         if binding.body:
             body = route["requestBody"]["content"]["application/json"]["schema"]
-            if name == "create_resource":
-                record = components[body["$ref"].removeprefix(COMPONENT_REF)]
-                body = {**record, "properties": {key: value for key, value in record["properties"].items()
-                                                  if key != "resource_id"}}
+            if policy.server_assigned_id is not None:
+                record = components.get(body.get("$ref", "").removeprefix(COMPONENT_REF), {})
+                fields = record.get("properties", {})
+                if policy.server_assigned_id not in fields or policy.server_assigned_id in record.get("required", ()):
+                    raise assigned_id_error(name)
+                body = {**record, "properties": {key: value for key, value in fields.items()
+                                                  if key != policy.server_assigned_id}}
+            if policy.project_in_body:
+                record = components.get(body.get("$ref", "").removeprefix(COMPONENT_REF), {})
+                fields = record.get("properties", {})
+                if "project_id" not in record.get("required", ()):
+                    raise Unsupported(f"{name}: MCP needs a required project_id in the request body")
+                body = {
+                    **record,
+                    "properties": {**fields, "project_id": {**fields["project_id"], "description": PROJECT_DESCRIPTION}},
+                    "required": [field for field in record["required"] if field != "project_id"],
+                }
             parameters[binding.body] = {
                 "schema": body,
                 # Keep the tool's typed record explicit. {} is valid when Core allows an empty update.
@@ -148,31 +183,26 @@ def generate_mcp_tools(contract: ContractView) -> str:
                 raise Unsupported(f"{name}: full access can restrict only optional tool arguments")
         response = route["responses"][str(binding.status)]["content"]["application/json"]["schema"]
         envelope = components[response["$ref"].removeprefix(COMPONENT_REF)]
-        description = "\n\n".join(dict.fromkeys(filter(None, (operation.summary, operation.description))))
+        description = policy.description
+        if description is None:
+            description = "\n\n".join(dict.fromkeys(filter(None, (operation.summary, operation.description))))
         fixed = policy.fixed
         properties = {
             key: dict(parameter["schema"]) for key, parameter in parameters.items()
             if key not in fixed
         }
-        properties["project_id"]["description"] = "Omit to use the project granted to this MCP token."
+        if not policy.project_in_body:
+            properties["project_id"]["description"] = PROJECT_DESCRIPTION
         if policy.page_limit is not None:
             limit = properties["limit"]
             maximum = policy.page_limit
             limit["maximum"] = min(maximum, limit.get("maximum", maximum))
         if policy.page_default is not None:
             properties["limit"]["default"] = policy.page_default
-        if "include_content" in fixed:
-            description += "\n\nThis tool lists metadata. Use get_card to read one card body."
         if policy.local_links_only:
             description += "\n\nBoth ends must belong to the authorized project. Entries in Trash are excluded."
-        if name == "list_trash":
-            description = "List trashed cards in the authorized project."
-        if name == "create_resource":
-            description = "Create a resource in the authorized project. Holder assigns the resource ID."
-        if name == "trash_card":
-            description += "\n\nOmit children to promote live children into the card's place."
-        if name == "add_card_link":
-            description += "\n\nOmit the target project to link within the authorized project."
+        if policy.description_note:
+            description += f"\n\n{policy.description_note}"
         output = {
             "type": "object",
             "properties": {"data": envelope["properties"]["data"]},
@@ -233,6 +263,40 @@ def optional_string_choice(types: CoreTypes, operation: str, slot: Slot) -> list
         lines.append(f"      {condition} (text == {json.dumps(literal)}) {name} = {variant}{{{variant}{camel(literal)}{{}}}};")
     lines += [f"      else {name} = {variant}{{{decoded}}};", "    }"]
     return lines
+
+
+def optional_string_path(
+    types: CoreTypes, slots: list[Slot], path: tuple[str, ...], fixed: dict[str, str | bool], error: Unsupported,
+) -> str:
+    """Resolve a decoded optional string before emitting a C++ check on it."""
+    if path[0] in fixed:
+        raise error
+    for index, name in enumerate(path):
+        slot = next((candidate for candidate in slots if candidate.name == name), None)
+        if slot is None:
+            raise error
+        if index == len(path) - 1:
+            optional_string = slot.nullable or (index > 0 and slot.optional and not slot.has_default)
+            if slot.type.kind != "string" or not optional_string or slot.change:
+                raise error
+        else:
+            if not isinstance(slot.type, NamedType) or slot.nullable or slot.optional:
+                raise error
+            slots = types.slots(types.instance(slot.type, {}))
+    return ".".join(path)
+
+
+def validate_project_scope(types: CoreTypes, slots: list[Slot], name: str, policy: ToolPolicy) -> None:
+    project_slots = slots
+    if policy.project_in_body:
+        body = next((slot for slot in slots if slot.name == policy.body), None)
+        if (body is None or not isinstance(body.type, NamedType) or body.nullable or body.optional
+                or body.name in policy.fixed or any(slot.name == "project_id" for slot in slots)):
+            raise Unsupported(f"{name}: MCP needs a project_id in a required request record")
+        project_slots = types.slots(types.instance(body.type, {}))
+    if not any(slot.name == "project_id" and slot.type.kind == "string"
+               and not slot.nullable and not slot.optional for slot in project_slots):
+        raise Unsupported(f"{name}: MCP needs a required project_id string")
 
 
 def generate_mcp_bindings(contract: ContractView) -> str:
@@ -311,9 +375,9 @@ def generate_mcp_bindings(contract: ContractView) -> str:
         slots = slots_by_operation[operation.name]
         policy = policies[operation.name]
         fixed = policy.fixed
-        if (operation.daemon_only or operation.context != "required"
-                or not any(slot.name == "project_id" and slot.type.kind == "string" for slot in slots)):
+        if operation.daemon_only or operation.context != "required":
             raise Unsupported(f"{operation.name}: MCP requires a project-scoped Core operation")
+        validate_project_scope(types, slots, operation.name, policy)
         lines.append(f'  if (name == "{operation.name}") {{')
         if policy.access == "full":
             lines.append('    if (!full_project_access) throw std::invalid_argument("Full MCP project access is required");')
@@ -334,7 +398,7 @@ def generate_mcp_bindings(contract: ContractView) -> str:
                 lines.extend(optional_string_choice(types, operation.name, slot))
                 args.append(f"std::move({slot.name})")
                 continue
-            if slot.type.kind not in {"string", "int32", "bool", "literal", "named"} or any(
+            if slot.type.kind not in {"string", "int32", "int64", "bool", "literal", "named"} or any(
                 getattr(slot.type, key) is not None for key in ("pattern", "gt", "lt")
             ):
                 raise Unsupported(f"{operation.name}.{slot.name}: unsupported MCP argument")
@@ -376,17 +440,32 @@ def generate_mcp_bindings(contract: ContractView) -> str:
                 lines.append(f'    if (!arguments.contains("{arg}")) '
                              f'throw std::invalid_argument("{arg} is required");')
                 source = f'arguments.at("{arg}")'
+            if policy.project_in_body and arg == policy.body:
+                lines.extend([
+                    f"    auto scoped_body = {source};",
+                    '    if (scoped_body.is_object() && !scoped_body.contains("project_id"))',
+                    '      scoped_body["project_id"] = default_project;',
+                ])
+                source = "scoped_body"
             decode = field_decoder(types, slot, arg, source)
             lines.append(f"    auto {arg} = {decode};")
+        if policy.project_in_body:
+            lines.append(f"    const auto& project_id = {policy.body}.project_id;")
         lines.append("    authorize_project(project_id);")
-        if operation.name == "create_resource":
+        if policy.server_assigned_id is not None:
+            error = assigned_id_error(operation.name)
+            if not policy.body:
+                raise error
+            assigned_id = optional_string_path(types, slots, (policy.body, policy.server_assigned_id), fixed, error)
+            label = policy.server_assigned_id.removesuffix("_id").replace("_", " ")
+            message = json.dumps(f"Holder assigns the {label} ID for this MCP tool")
             lines.extend([
-                "    if (resource.resource_id)",
-                '      throw std::invalid_argument("Holder assigns the resource ID for this MCP tool");',
+                f"    if ({assigned_id})",
+                f"      throw std::invalid_argument({message});",
             ])
-        target_project = {"add_card_link": "link.target_project_id", "remove_card_link": "target_project_id"}.get(
-            operation.name)
-        if target_project:
+        if policy.local_link_target:
+            error = Unsupported(f"{operation.name}: MCP local link target must name an optional project string argument or field")
+            target_project = optional_string_path(types, slots, policy.local_link_target, fixed, error)
             lines.extend([
                 f"    if ({target_project} && *{target_project} != project_id)",
                 '      throw std::invalid_argument("MCP links must stay inside the authorized project");',

@@ -1,12 +1,12 @@
 """Links operations."""
 
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import Body, Path, Query
 
 from authoring import Contract, McpTool, ProjectAuthority
 
-from ..cards.models import CardId
+from ..cards.models import Card, CardId
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
 from .models import Link, LinkKind, LinkKindLabels, LinkTargetId, LinkTargetType, NewLink
@@ -37,29 +37,28 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/backlinks",
-                    authority=ProjectAuthority("read"),
-                    mcp=McpTool(fixed={"include_deleted": False, "scope": "local"}, local_links_only=True),
-                    errors=[NotFound])
-    def list_card_backlinks(
-        project_id: Annotated[ProjectId, Path()],
-        card_id: Annotated[CardId, Path()],
-        scope: Annotated[Literal["local", "external", "all_available"], Query(
-            description="local lists links from the card's own project; external, links from the other projects on "
-                        "this device; all_available, both.")] = "local",
-        include_deleted: Annotated[bool, Query(description="Include links from cards and AI messages in the trash.")]
-        = False,
-    ) -> list[Link]:
-        """List the links to a card.
+    contract.resource(
+        Card,
+        "backlinks",
+        link=Link,
+        not_found=NotFound,
+        cross_project=True,
+        doc="""List the links to a card.
 
         Links from cards and AI messages, newest first. External links come only from projects on this device, so
         they are never all there may be. A card in the trash or in another project is not found.
-        """
+        """,
+    )
 
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/links",
                     authority=ProjectAuthority("write"),
-                    mcp=McpTool(destructive=True, idempotent=True),
+                    mcp=McpTool(
+                        destructive=True,
+                        idempotent=True,
+                        local_link_target=("link", "target_project_id"),
+                        description_note="Omit the target project to link within the authorized project.",
+                    ),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def add_card_link(
         project_id: Annotated[ProjectId, Path()],
@@ -77,7 +76,10 @@ def register(contract: Contract) -> None:
 
     @contract.route("DELETE", "/projects/{project_id}/cards/{card_id}/links",
                     authority=ProjectAuthority("write"),
-                    mcp=McpTool(destructive=True, idempotent=True, local_links_only=True),
+                    mcp=McpTool(
+                        destructive=True, idempotent=True, local_links_only=True,
+                        local_link_target=("target_project_id",),
+                    ),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def remove_card_link(
         project_id: Annotated[ProjectId, Path()],

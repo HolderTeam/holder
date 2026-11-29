@@ -175,6 +175,30 @@ def test_resource_sugar_preserves_the_entire_ir_and_generated_interfaces(tmp_pat
     assert document(after) == document(before)
 
 
+def test_standard_project_authority_defaults_and_overrides(tmp_path):
+    models = RESOURCE_MODELS.replace('identity="thing_id"', 'identity="thing_id", project_authority=True')
+    operations = RESOURCE_OPERATIONS.replace(
+        'contract.resource(Thing, "update",', 'contract.resource(Thing, "update", authority=ProjectAuthority("full"),',
+    ).replace("from authoring import ", "from authoring import ProjectAuthority, ", 1)
+    result = compile_package(tmp_path, models=models, operations=operations)
+
+    assert result.operation("get_thing").authority.access == "read"
+    assert result.operation("list_things").authority.access == "read"
+    assert result.operation("create_thing").authority.access == "write"
+    assert result.operation("update_thing").authority.access == "full"
+    assert result.operation("delete_thing").authority is None
+    assert result.operation("get_thing_local").authority is None
+
+
+def test_standard_project_authority_requires_a_project_scope(tmp_path):
+    models = RESOURCE_MODELS.replace(
+        'collection="/projects/{project_id}/things", identity="thing_id"',
+        'collection="/things", identity="thing_id", project_authority=True',
+    )
+    with pytest.raises(ContractError, match="project authority requires a project_id collection scope"):
+        compile_package(tmp_path, models=models)
+
+
 def test_input_constraints_defaults_and_omit_versus_null(tmp_path):
     compile_package(tmp_path)
     module = sys.modules["resource_example.models"]
@@ -231,6 +255,8 @@ def test_resource_declaration_diagnostics(tmp_path, old, new, message):
 
 @pytest.mark.parametrize("old, new, message", [
     ('Thing, "read"', 'Thing, "explode"', "unknown standard operation"),
+    ('Thing, "delete"', 'Thing, "trash"', "trash requires a Trashable resource"),
+    ('Thing, "read"', 'Thing, "restore"', "restore requires a Trashable resource"),
     ('Thing, "read"', 'Thing, "read", body="body"', "read has no input body"),
     ('Thing, "read"', 'Thing, "read", parameters=(Parameter("project_id", str),)', "duplicate operation parameter"),
     ('Thing, "read"', 'NewThing, "read"', "requires a Resource record"),

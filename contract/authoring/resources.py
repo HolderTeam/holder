@@ -18,6 +18,7 @@ from pydantic import Field, create_model
 from pydantic.fields import FieldInfo
 from pydantic_core import MISSING, PydanticUndefined
 
+from .routes import McpTool, ProjectAuthority
 from .vocabulary import Record
 
 
@@ -51,12 +52,21 @@ class Parameter:
     default: Any = PydanticUndefined
 
 
+class Trashable:
+    """A resource that can be moved to and restored from Trash."""
+
+
 class Resource(Record):
-    """A read record with input roles and explicit standard-operation placement."""
+    """A read record with input roles and explicit standard-operation placement.
+
+    Project authority is opt-in. Standard HTTP reads and writes get defaults,
+    and deletion needs its own authority declaration to be exposed through MCP.
+    """
 
     _collection: ClassVar[str | None] = None
     _identity: ClassVar[str | None] = None
     _identity_type: ClassVar[Any] = PydanticUndefined
+    _project_authority: ClassVar[bool] = False
     _input_records: ClassVar[dict[str, type[Record]]]
 
     def __init_subclass__(
@@ -65,12 +75,15 @@ class Resource(Record):
         collection: str | None = None,
         identity: str | None = None,
         identity_type: Any = PydanticUndefined,
+        project_authority: bool | None = None,
         **kwargs,
     ):
         super().__init_subclass__(**kwargs)
         cls._collection = collection if collection is not None else cls._collection
         cls._identity = identity if identity is not None else cls._identity
         cls._identity_type = identity_type if identity_type is not PydanticUndefined else cls._identity_type
+        if project_authority is not None:
+            cls._project_authority = project_authority
         cls._input_records = {}
 
     @classmethod
@@ -95,6 +108,8 @@ class Resource(Record):
             for name in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", cls._collection):
                 if name not in cls.model_fields or name == cls._identity:
                     raise ValueError(f"{cls.__name__}: collection scopes must name non-identity resource fields")
+        if cls._project_authority and (cls._collection is None or "{project_id}" not in cls._collection):
+            raise ValueError(f"{cls.__name__}: project authority requires a project_id collection scope")
 
     @classmethod
     def _input_record(
@@ -202,13 +217,20 @@ def register_resource_operation(
         raise ValueError("standard operation name must be a Python identifier")
     if any(not isinstance(parameter, Parameter) for parameter in parameters):
         raise TypeError("resource operation parameters must be Parameter declarations")
-    methods = {"read": "GET", "list": "GET", "create": "POST", "update": "PATCH", "delete": "DELETE"}
+    methods = {
+        "read": "GET", "list": "GET", "create": "POST", "update": "PATCH",
+        "delete": "DELETE", "trash": "DELETE", "restore": "POST",
+    }
     if action not in methods:
         raise ValueError(f"{resource.__name__}: unknown standard operation {action!r}")
+    if action in {"trash", "restore"} and not issubclass(resource, Trashable):
+        raise ValueError(f"{resource.__name__}: {action} requires a Trashable resource")
     collection, identity = resource._collection, resource._identity
     if not collection or not collection.startswith("/") or identity not in resource.model_fields:
         raise ValueError(f"{resource.__name__}: standard operations require a collection and a field identity")
     path = route_path or (collection if action in {"list", "create"} else f"{collection}/{{{identity}}}")
+    if action == "restore":
+        path += "/restore"
     arguments = []
     for field_name in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", path):
         if field_name not in resource.model_fields:
@@ -259,6 +281,11 @@ def register_resource_operation(
     if core_only:
         contract.core_operation(**options)(declaration)
     else:
+        if resource._project_authority and action != "delete" and options.get("core", True):
+            access = "read" if action in {"read", "list"} else "write"
+            options.setdefault("authority", ProjectAuthority(access))
+        if action == "trash" and options.get("authority") is not None:
+            options.setdefault("mcp", McpTool(destructive=True))
         if action == "create":
             options.setdefault("status", 201)
         contract.route(methods[action], path, **options)(declaration)

@@ -46,6 +46,10 @@ namespace {
 
 using nlohmann::json;
 
+std::filesystem::path utf8_path(const std::string& path) {
+  return std::filesystem::path(std::u8string(path.begin(), path.end()));
+}
+
 // Each line is one card: {"format": FORMAT, "version": VERSION, "card": {...}}, with the card's
 // fields named as the contract's RecoverySnapshotCard names them. A reader refuses a line from a
 // later version rather than guess at it.
@@ -933,7 +937,7 @@ Project restore_recovery_snapshot_file(
     std::optional<std::string> asset_directory
 ) {
   return with_contract_errors([&] {
-    std::ifstream input(std::filesystem::u8path(snapshot_path), std::ios::binary);
+    std::ifstream input(utf8_path(snapshot_path), std::ios::binary);
     if (!input) throw InvalidArgument("could not open the recovery snapshot file");
     if (asset_directory && (context.data_dir.empty() || !context.registry_path.empty()))
       throw InvalidArgument("recovery bundles require a private workspace");
@@ -943,7 +947,7 @@ Project restore_recovery_snapshot_file(
         asset_directory ? "Restore project recovery bundle" : "Restore project recovery snapshot",
         NewProjectPrivacyMode::Plain,
         input,
-        asset_directory ? std::optional{std::filesystem::u8path(*asset_directory)} : std::nullopt
+        asset_directory ? std::optional{utf8_path(*asset_directory)} : std::nullopt
     );
   });
 }
@@ -964,7 +968,7 @@ Project restore_recovery_bundle(
         request.commit_message,
         NewProjectPrivacyMode::Plain,
         input,
-        std::filesystem::u8path(asset_directory)
+        utf8_path(asset_directory)
     );
   });
 }

@@ -44,6 +44,46 @@ def compile_example(tmp_path, routes):
     return Compiler().compile(ContractSource(tmp_path, package.name))
 
 
+@pytest.mark.parametrize("path", [("project_id",), ("link", "missing")])
+def test_mcp_local_link_target_rejects_invalid_paths(path):
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("add_card_link")
+    policy = operation.mcp.model_copy(update={"local_link_target": path})
+    changed = operation.model_copy(update={"mcp": policy})
+    result = result.model_copy(update={
+        "operations": [changed if candidate.name == operation.name else candidate for candidate in result.operations],
+    })
+    with pytest.raises(Unsupported, match="MCP local link target must name an optional project string"):
+        generate_mcp_bindings(result)
+
+
+@pytest.mark.parametrize("generate", [generate_mcp_tools, generate_mcp_bindings])
+@pytest.mark.parametrize("field", ["label", "missing"])
+def test_mcp_server_assigned_id_requires_an_optional_request_field(generate, field):
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("create_resource")
+    policy = operation.mcp.model_copy(update={"server_assigned_id": field})
+    changed = operation.model_copy(update={"mcp": policy})
+    result = result.model_copy(update={
+        "operations": [changed if candidate.name == operation.name else candidate for candidate in result.operations],
+    })
+    with pytest.raises(Unsupported, match="MCP server-assigned ID must name an optional string field"):
+        generate(result)
+
+
+@pytest.mark.parametrize("update", [{"project_argument": "request.reference"}, {"access": "write"}])
+def test_mcp_project_in_request_body_requires_a_scoped_read(update):
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("resolve_card_reference")
+    authority = operation.authority.model_copy(update=update)
+    changed = operation.model_copy(update={"authority": authority})
+    result = result.model_copy(update={
+        "operations": [changed if candidate.name == operation.name else candidate for candidate in result.operations],
+    })
+    with pytest.raises(Unsupported, match="MCP needs a project_id argument or a read project_id in the request body"):
+        generate_mcp_bindings(result)
+
+
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
     assert result.operation("create_card").mcp.receipt_fields == ("card_id",)

@@ -2,6 +2,7 @@
 
 import base64
 import contextlib
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -59,7 +60,7 @@ def bridge(port, env):
                 process.kill()
 
 
-def test_available_daemon(port, env, card):
+def test_available_daemon(port, env, card, rest):
     metadata = {
         "io.modelcontextprotocol/protocolVersion": VERSION,
         "io.modelcontextprotocol/clientCapabilities": {},
@@ -68,13 +69,18 @@ def test_available_daemon(port, env, card):
         send(process, "server/discover", "discover", _meta=metadata)
         assert result(process, "discover")["supportedVersions"] == [VERSION]
         send(process, "tools/list", 2, _meta=metadata)
-        assert {tool["name"] for tool in result(process, 2)["tools"]} == {
+        tools = {tool["name"]: tool for tool in result(process, 2)["tools"]}
+        assert tools.keys() == {
             "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
-            "get_card_history_snapshot", "get_resource", "list_card_backlinks", "list_card_history",
+            "get_card_history_snapshot", "get_card_metadata", "get_resource", "list_card_backlinks", "list_card_history",
             "list_card_links", "list_card_milestones", "list_card_resources", "list_cards",
-            "list_project_history", "list_project_tags", "list_resource_backlinks", "list_resources", "list_trash",
-            "search_cards",
+            "list_milestones_by_day", "list_milestones_by_instant", "list_project_history", "list_project_tags",
+            "list_resource_backlinks", "list_resources", "list_trash",
+            "resolve_card_reference", "search_ai_messages", "search_cards",
         }
+        resolve = tools["resolve_card_reference"]
+        assert resolve["annotations"]["readOnlyHint"] is True
+        assert set(resolve["inputSchema"]["properties"]["request"]["required"]) == {"reference", "scope"}
         send(process, "tools/call", 3, _meta=metadata, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
         send(process, "tools/call", 4, _meta=metadata, name="get_card",
@@ -82,11 +88,35 @@ def test_available_daemon(port, env, card):
         replies = {reply["id"]: reply["result"] for reply in (receive(process), receive(process))}
         assert replies[3]["structuredContent"]["data"] == card
         assert replies[4]["isError"] is True
+        card_args = {"card_id": card["card_id"]}
+        send(process, "tools/call", "card-metadata", _meta=metadata, name="get_card_metadata", arguments=card_args)
+        card_metadata = result(process, "card-metadata")["structuredContent"]["data"]
+        assert card_metadata == rest(f"/projects/{PROJECT}/cards/{card['card_id']}/metadata")
+        assert "content" not in card_metadata
+        send(process, "tools/call", "metadata-outside-grant", _meta=metadata, name="get_card_metadata",
+             arguments={**card_args, "project_id": "other"})
+        denied = result(process, "metadata-outside-grant")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
+        reference = {"reference": card["title"], "scope": "live"}
+        send(process, "tools/call", "resolve-card-reference", _meta=metadata, name="resolve_card_reference",
+             arguments={"request": reference})
+        resolved = result(process, "resolve-card-reference")["structuredContent"]["data"]
+        assert resolved["status"] == "resolved"
+        assert resolved["match_kind"] == "exact_title"
+        assert resolved["card"]["card_id"] == card["card_id"]
+        send(process, "tools/call", "resolve-foreign-reference", _meta=metadata, name="resolve_card_reference",
+             arguments={"request": {**reference, "project_id": "other"}})
+        denied = result(process, "resolve-foreign-reference")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
+        send(process, "tools/call", "resolve-null-project", _meta=metadata, name="resolve_card_reference",
+             arguments={"request": {**reference, "project_id": None}})
+        assert result(process, "resolve-null-project")["isError"] is True
         send(process, "tools/call", "write-disabled", _meta=metadata, name="create_card",
              arguments={"card": {"title": "Must stay read-only"}})
         denied = receive(process)
         assert denied["id"] == "write-disabled" and denied["error"]["code"] == -32602
-        card_args = {"card_id": card["card_id"]}
         send(process, "tools/call", "project-history", _meta=metadata, name="list_project_history",
              arguments={"kind": "card", "limit": 1})
         history = result(process, "project-history")["structuredContent"]["data"]
@@ -113,6 +143,57 @@ def test_available_daemon(port, env, card):
         denied = result(process, "history-outside-grant")
         assert denied["isError"] is True
         assert denied["content"][0]["text"] == "Access to this project was not granted."
+        instant = "2040-12-05T12:00:00+00:00"
+        milestone = rest(f"/projects/{PROJECT}/cards/{card['card_id']}/milestones", {
+            "dates": [{"role": "due", "date": "2026-12-04"}, {"role": "occurred", "datetime": instant}],
+        })
+        day_window = {"first_day": "2026-12-04", "last_day": "2026-12-04"}
+        send(process, "tools/call", "milestone-days", _meta=metadata, name="list_milestones_by_day",
+             arguments={**day_window, "role": "due"})
+        assert result(process, "milestone-days")["structuredContent"]["data"] == [milestone]
+        send(process, "tools/call", "milestone-role-filter", _meta=metadata, name="list_milestones_by_day",
+             arguments={**day_window, "role": "occurred"})
+        assert result(process, "milestone-role-filter")["structuredContent"]["data"] == []
+        epoch = int(datetime.fromisoformat(instant).timestamp())
+        instant_window = {"first_instant": epoch, "last_instant": epoch}
+        send(process, "tools/call", "milestone-instants", _meta=metadata, name="list_milestones_by_instant",
+             arguments=instant_window)
+        assert result(process, "milestone-instants")["structuredContent"]["data"] == [milestone]
+        send(process, "tools/call", "milestones-invalid-instant", _meta=metadata, name="list_milestones_by_instant",
+             arguments={**instant_window, "first_instant": epoch + 0.5})
+        assert result(process, "milestones-invalid-instant")["isError"] is True
+        send(process, "tools/call", "milestones-outside-grant", _meta=metadata, name="list_milestones_by_instant",
+             arguments={**instant_window, "project_id": "other"})
+        denied = result(process, "milestones-outside-grant")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
+
+        rest("/projects", {"name": "Search isolation", "project_id": "other", "privacy_mode": "plain"})
+        messages = []
+        for project_id in (PROJECT, "other"):
+            thread = rest("/ai/threads", {"project_id": project_id, "title": "Search test"})
+            message = rest("/ai/messages", {
+                "thread_id": thread["thread_id"], "role": "user", "source": "manual",
+                "content": "starlight in the project conversation",
+            })
+            messages.append(message["message_id"])
+        send(process, "tools/call", "search-messages", _meta=metadata, name="search_ai_messages",
+             arguments={"q": "starlight"})
+        matches = result(process, "search-messages")["structuredContent"]["data"]
+        assert [match["message_id"] for match in matches] == messages[:1]
+        assert "starlight" in matches[0]["snippet"]
+        send(process, "tools/call", "message-search-other-project", _meta=metadata, name="search_ai_messages",
+             arguments={"q": "starlight", "project_id": "other"})
+        denied = result(process, "message-search-other-project")
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
+        send(process, "tools/call", "message-search-limit", _meta=metadata, name="search_ai_messages",
+             arguments={"q": "starlight", "limit": 101})
+        assert result(process, "message-search-limit")["isError"] is True
+
+        rest(f"/ai/messages/{messages[0]}", method="DELETE")
+        send(process, "tools/call", "search-after-trash", _meta=metadata, name="search_ai_messages",
+             arguments={"q": "starlight"})
+        assert result(process, "search-after-trash")["structuredContent"]["data"] == []
         shutdown(process)
 
     with bridge(port, env) as process:
@@ -122,10 +203,12 @@ def test_available_daemon(port, env, card):
         send(process, "notifications/initialized")
         send(process, "tools/list", 2)
         discovered = result(process, 2)
-        assert len(discovered["tools"]) == 20 and "resultType" not in discovered
+        assert len(discovered["tools"]) == 25 and "resultType" not in discovered
         send(process, "tools/call", 3, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
-        assert result(process, 3)["structuredContent"]["data"] == card
+        # Adding the milestone changed the card's updated_at after it was created.
+        current_card = rest(f"/projects/{PROJECT}/cards/{card['card_id']}")
+        assert result(process, 3)["structuredContent"]["data"] == current_card
         send(process, "tools/call", "list", name="list_cards",
              arguments={"parent": "roots"})
         page = result(process, "list")["structuredContent"]["data"]
@@ -151,6 +234,8 @@ def test_write_tools(port, env, rest, fetch):
         send(process, "tools/list", 1, _meta=metadata)
         tools = {tool["name"]: tool for tool in result(process, 1)["tools"]}
         assert "delete_project_trash_item" not in tools
+        assert "delete_resource" not in tools
+        assert "restore_card_history_snapshot" not in tools
         assert "children" not in tools["trash_card"]["inputSchema"]["properties"]
         send(process, "tools/call", "purge-denied", _meta=metadata, name="delete_project_trash_item",
              arguments={"id": "some-card"})
@@ -170,6 +255,11 @@ def test_write_tools(port, env, rest, fetch):
         card = result(process, 3)["structuredContent"]["data"]
         assert card["project_id"] == PROJECT and card["title"] == "Write through MCP"
         path = f"/projects/{PROJECT}/cards/{card['card_id']}"
+        history_path = f"/projects/{PROJECT}/history/cards/{card['card_id']}"
+        oid = rest(history_path)["entries"][0]["last_oid"]
+        send(process, "tools/call", "revision-restore-denied", _meta=metadata,
+             name="restore_card_history_snapshot", arguments={"card_id": card["card_id"], "oid": oid})
+        assert receive(process)["error"]["code"] == -32602
 
         send(process, "tools/call", 4, _meta=metadata, name="add_card_milestone",
              arguments={"card_id": card["card_id"], "milestone": {"dates": [{"role": "due", "date": "2026-12-04"}]}})
@@ -262,6 +352,10 @@ def test_write_tools(port, env, rest, fetch):
              arguments={"resource": {"type": "book", "label": "Reference"}})
         resource = result(process, 18)["structuredContent"]["data"]
         resource_path = f"{route}/{resource['resource_id']}"
+        send(process, "tools/call", "delete-resource-denied", _meta=metadata, name="delete_resource",
+             arguments={"resource_id": resource["resource_id"]})
+        assert receive(process)["error"]["code"] == -32602
+        assert rest(resource_path) == resource
 
         send(process, "tools/call", 19, _meta=metadata, name="update_resource",
              arguments={"resource_id": resource["resource_id"], "update": {"label": "Release reference"}})
@@ -451,6 +545,7 @@ def test_full_project_grant(port, env, rest):
         send(process, "tools/list", 1, _meta=meta)
         tools = {tool["name"]: tool for tool in result(process, 1)["tools"]}
         assert "delete_project_trash_item" in tools
+        assert tools["restore_card_history_snapshot"]["annotations"]["destructiveHint"] is True
         assert "children" in tools["trash_card"]["inputSchema"]["properties"]
 
         send(process, "tools/call", 2, _meta=meta, name="trash_card",
@@ -470,6 +565,51 @@ def test_full_project_grant(port, env, rest):
              arguments={"id": child["card_id"]})
         assert result(process, 6)["structuredContent"]["data"]["card_id"] == child["card_id"]
         assert rest(f"/trash?project_id={PROJECT}&type=card") == []
+
+        card = rest(f"/projects/{PROJECT}/cards", {"title": "Saved title", "content": "Saved content"})
+        card_id = card["card_id"]
+        path = f"/projects/{PROJECT}/cards/{card_id}"
+        history_path = f"/projects/{PROJECT}/history/cards/{card_id}"
+        saved_oid = rest(history_path)["entries"][0]["last_oid"]
+        rest(path, {"title": "Edited title", "content": "Edited content"}, method="PATCH")
+        edited_oid = rest(history_path)["entries"][0]["last_oid"]
+
+        restore_args = {"card_id": card_id, "oid": saved_oid}
+        send(process, "tools/call", "revision-outside-grant", _meta=meta, name="restore_card_history_snapshot",
+             arguments={**restore_args, "project_id": "other"})
+        denied = result(process, "revision-outside-grant")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
+        assert rest(path)["title"] == "Edited title"
+
+        send(process, "tools/call", "revision-restore", _meta=meta, name="restore_card_history_snapshot",
+             arguments=restore_args)
+        restored = result(process, "revision-restore")["structuredContent"]["data"]
+        assert restored["restored_from_oid"] == saved_oid
+        assert restored["result_oid"] not in (saved_oid, edited_oid)
+        assert rest(path)["title"] == "Saved title"
+        assert rest(path)["content"] == "Saved content"
+        assert rest(f"{history_path}/snapshot?oid={edited_oid}")["snapshot"]["title"] == "Edited title"
+
+        assert tools["delete_resource"]["annotations"]["destructiveHint"] is True
+        resources_path = f"/projects/{PROJECT}/resources"
+        resource = rest(resources_path, {"type": "book", "label": "Reference"})
+        resource_id = resource["resource_id"]
+        assert rest(f"{path}/resources/{resource_id}", method="PUT") == [resource]
+
+        rest("/projects", {"name": "Another project", "project_id": "other", "privacy_mode": "plain"})
+        foreign = rest("/projects/other/resources", {"type": "book", "label": "Other reference"})
+        foreign_id = foreign["resource_id"]
+        send(process, "tools/call", "delete-foreign-resource", _meta=meta, name="delete_resource",
+             arguments={"resource_id": foreign_id})
+        assert result(process, "delete-foreign-resource")["isError"] is True
+        assert rest(f"/projects/other/resources/{foreign_id}") == foreign
+
+        send(process, "tools/call", "delete-resource", _meta=meta, name="delete_resource",
+             arguments={"resource_id": resource_id})
+        assert result(process, "delete-resource")["structuredContent"]["data"] == resource
+        assert rest(resources_path) == []
+        assert rest(f"{path}/links") == []
         shutdown(process)
 
 
@@ -588,7 +728,10 @@ def test_daemon(root, *, allow_writes, full=False, owner=False):
             test_write_tools(port, env, rest, fetch)
             replay_args = test_creation_retries(port, env)
         else:
-            test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test"}))
+            card = rest(f"/projects/{PROJECT}/cards", {
+                "title": "Bridge test", "content": "Body text", "created_at": 1,
+            })
+            test_available_daemon(port, env, card, rest)
             assert not (root / "data/holder/server/logs/mcp-audit.jsonl").exists()
     with bridge(port, client_env if owner else env) as process:
         send(process, "server/discover", 1, _meta={

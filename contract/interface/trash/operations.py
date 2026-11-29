@@ -14,7 +14,10 @@ from .models import TrashDeleteResult, TrashEmptyResult, TrashFilter, TrashItem,
 
 def register(contract: Contract) -> None:
     @contract.route("GET", "/trash", authority=ProjectAuthority("read"),
-                    mcp=McpTool(fixed={"type": "card"}))
+                    mcp=McpTool(
+                        fixed={"type": "card"},
+                        description="List trashed cards in the authorized project.",
+                    ))
     def list_trash(
         project_id: Annotated[ProjectId, Query(description="The project whose Trash is listed.")],
         type: Annotated[str | None, Query(description="card, ai_message, or all; an unknown type lists nothing.")] = None,

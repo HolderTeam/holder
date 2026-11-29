@@ -28,7 +28,6 @@ def register(contract: Contract) -> None:
         Card,
         "read",
         name="get_card",
-        authority=ProjectAuthority("read"),
         doc="""Fetch a card.
 
         A card in the trash or in another project is not found.
@@ -36,7 +35,8 @@ def register(contract: Contract) -> None:
         errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
     )
 
-    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/metadata", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/metadata",
+                    authority=ProjectAuthority("read"), errors=[NotFound])
     def get_card_metadata(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> CardMetadata:
         """Fetch a live card's metadata without reading its content.
 
@@ -63,7 +63,8 @@ def register(contract: Contract) -> None:
         card is not found; a broken or cyclic ancestor chain is invalid.
         """
 
-    @contract.route("POST", "/card-references/resolve", errors=[NotFound])
+    @contract.route("POST", "/card-references/resolve",
+                    authority=ProjectAuthority("read", project_argument="request.project_id"), errors=[NotFound])
     def resolve_card_reference(
         request: Annotated[CardReferenceResolveRequest, Body()],
     ) -> CardReferenceResolveData:
@@ -73,8 +74,12 @@ def register(contract: Contract) -> None:
         Card,
         "list",
         name="list_cards",
-        authority=ProjectAuthority("read"),
-        mcp=McpTool(page_limit=100, page_default=50, fixed={"include_content": False}),
+        mcp=McpTool(
+            page_limit=100,
+            page_default=50,
+            fixed={"include_content": False},
+            description_note="This tool lists metadata. Use get_card to read one card body.",
+        ),
         doc="""Page through a project's live cards.
 
         Tag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.
@@ -136,7 +141,6 @@ def register(contract: Contract) -> None:
         Card,
         "create",
         name="create_card",
-        authority=ProjectAuthority("write"),
         mcp=McpTool(receipt_fields=("card_id",)),
         doc="""Create a card.
 
@@ -150,7 +154,6 @@ def register(contract: Contract) -> None:
         Card,
         "update",
         name="update_card",
-        authority=ProjectAuthority("write"),
         mcp=McpTool(destructive=True),
         doc="""Change a card.
 
@@ -165,10 +168,13 @@ def register(contract: Contract) -> None:
 
     contract.resource(
         Card,
-        "delete",
+        "trash",
         name="trash_card",
         authority=ProjectAuthority("write", full_arguments=("children",)),
-        mcp=McpTool(destructive=True),
+        mcp=McpTool(
+            destructive=True,
+            description_note="Omit children to promote live children into the card's place.",
+        ),
         doc="""Move a card to the trash.
 
         The card and every card that changes with it are written as one change in the project's history. A card already
@@ -190,17 +196,19 @@ def register(contract: Contract) -> None:
         ),
     )
 
-    @contract.route("POST", "/projects/{project_id}/cards/{card_id}/restore",
-                    authority=ProjectAuthority("write"),
-                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
-    def restore_card(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> Card:
-        """Restore a card from the trash.
+    contract.resource(
+        Card,
+        "restore",
+        name="restore_card",
+        doc="""Restore a card from the trash.
 
         Restores this card only. It returns to its parent when that parent is live and reachable, otherwise to its
         nearest live, reachable ancestor or the top level. Children promoted when it was trashed stay where they are;
         descendants trashed with it stay in the trash, and come back under it when restored. A card in another
         project is not found, and one that is not in the trash is a Conflict.
-        """
+        """,
+        errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted],
+    )
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/move",
                     authority=ProjectAuthority("write"),

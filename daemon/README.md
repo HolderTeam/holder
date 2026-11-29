@@ -76,15 +76,24 @@ by unsetting `HOLDER_MCP_PROJECT`, `HOLDER_MCP_TOKEN`, and
 `HOLDER_MCP_USE_DAEMON_AUTH` and restarting the daemon.
 
 The selected project can be browsed with `list_cards` and searched with
-`search_cards`. Use `get_card` for a card body, `get_card_breadcrumbs` for
-its position, `list_card_milestones` for its dates, and `list_project_tags`
-for tag counts. Use `get_calendar` for milestones and card activity within a
-date range. `list_card_links` and `list_card_backlinks` return links
-whose endpoints both belong to the selected project. `get_resource` reads
+`search_cards`. Use `get_card` for a card body, `get_card_metadata` for
+metadata without the body, and `get_card_breadcrumbs` for its position.
+Use `resolve_card_reference` to match an ID, eligible ID prefix, or exact
+title. Set `request.scope` to `live`, `trashed`, or `either` and omit
+`request.project_id` to use the granted project.
+Use `list_card_milestones` for its dates and `list_project_tags` for tag
+counts. Use `get_calendar` for milestones and card activity within a date
+range, or `list_milestones_by_day` and `list_milestones_by_instant` to query
+project milestones by date range and optional role. `list_card_links` and
+`list_card_backlinks` return links whose endpoints both belong to the
+selected project. `get_resource` reads
 resource metadata, `list_resources` lists project resources, and
 `list_resource_backlinks` finds links to a resource. Use `list_card_resources`
 for attachments on a card. `list_trash` lists trashed cards. Omit `project_id`
 to use the project configured for MCP.
+`search_ai_messages` returns matching excerpts from AI conversations in that
+project. Both search tools accept FTS5 queries and return at most 100 results
+per call.
 
 For owner access, set `HOLDER_MCP_USE_DAEMON_AUTH=1` and `HOLDER_MCP_PROJECT`
 before starting the daemon, and leave `HOLDER_MCP_TOKEN` and
@@ -111,10 +120,13 @@ resource metadata, attach or detach resources, and move a card to Trash or
 restore it. Trashing one card promotes its live children, and restoring the
 card keeps those children in their new places.
 
-Set `HOLDER_MCP_ALLOW_WRITES=full` to additionally allow subtree trashing and
-permanent removal of individual trashed cards in the granted project.
-Restoring a parent trashed with its subtree restores that card alone. Full
-access in this release adds these card Trash operations.
+Set `HOLDER_MCP_ALLOW_WRITES=full` to additionally allow subtree trashing,
+permanent removal of individual trashed cards, and restoring a card from a
+saved revision in the granted project. Restoring a parent trashed with its
+subtree restores that card alone. Restoring a saved revision creates a new
+commit and preserves prior history. Full access also allows deleting a
+resource record and removing its card links in the granted project.
+Stored file copies stay in their storage locations.
 
 For card, resource and milestone creation, pass an optional
 `idempotency_key` of up to 128 ASCII letters, digits, dots, hyphens or

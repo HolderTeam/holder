@@ -286,7 +286,7 @@ class _Builder:
             if host is not None and not valid_host:
                 self.problem(f"{function.__name__}: host is not a declared @host_interface")
             if operation.authority is not None:
-                key = operation.authority.project_argument
+                key = operation.authority.project_argument.split(".", 1)[0]
                 project = next((parameter for parameter in signature.parameters if parameter.name == key), None)
                 if project is None:
                     self.problem(f"{function.__name__}: project authority requires a parameter named {key}")

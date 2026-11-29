@@ -1926,6 +1926,264 @@
       }
     },
     {
+      "name": "delete_resource",
+      "description": "Delete a resource.\n\nThe resource goes, and so do the links to it from cards. Its files' stored copies are left where they are.\nReturns the resource as it was. A resource in another project is not found.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "resource_id": {
+            "$ref": "#/$defs/ResourceId"
+          }
+        },
+        "required": [
+          "resource_id"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Resource"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "Resource": {
+            "properties": {
+              "resource_id": {
+                "$ref": "#/$defs/ResourceId",
+                "description": "The resource's ID."
+              },
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project the resource belongs to."
+              },
+              "type": {
+                "$ref": "#/$defs/ResourceType",
+                "description": "What kind of thing the resource is."
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Label",
+                "description": "The resource's name."
+              },
+              "metadata": {
+                "$ref": "#/$defs/ResourceMetadata",
+                "description": "What is known about the resource, by name."
+              },
+              "assets": {
+                "items": {
+                  "$ref": "#/$defs/ResourceAsset"
+                },
+                "type": "array",
+                "title": "Assets",
+                "description": "The resource's files."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the resource was made."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the resource was last changed."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "resource_id",
+              "project_id",
+              "type",
+              "label",
+              "metadata",
+              "assets",
+              "created_at",
+              "updated_at"
+            ],
+            "title": "Resource",
+            "description": "A resource in a project, with its files."
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ResourceType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ResourceMetadata": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "ResourceAsset": {
+            "properties": {
+              "asset_id": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Asset Id",
+                "description": "The asset's ID."
+              },
+              "original_filename": {
+                "type": "string",
+                "title": "Original Filename",
+                "description": "The file's name when it was imported."
+              },
+              "media_type": {
+                "type": "string",
+                "title": "Media Type",
+                "description": "The file's media type, such as application/pdf."
+              },
+              "byte_size": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Byte Size",
+                "description": "The file's size, in bytes."
+              },
+              "plaintext_sha256": {
+                "type": "string",
+                "title": "Plaintext Sha256",
+                "description": "The SHA-256 of the file's content, in lower-case hex."
+              },
+              "placements": {
+                "items": {
+                  "$ref": "#/$defs/AssetPlacement"
+                },
+                "type": "array",
+                "title": "Placements",
+                "description": "The stored copies of the file."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the asset was imported."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the asset was last changed."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "asset_id",
+              "original_filename",
+              "media_type",
+              "byte_size",
+              "plaintext_sha256",
+              "placements",
+              "created_at",
+              "updated_at"
+            ],
+            "title": "ResourceAsset",
+            "description": "A file that belongs to a resource."
+          },
+          "AssetPlacement": {
+            "properties": {
+              "placement_id": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Placement Id",
+                "description": "The copy's ID."
+              },
+              "location_id": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Location Id",
+                "description": "The storage location that holds the copy."
+              },
+              "encoding": {
+                "type": "string",
+                "enum": [
+                  "plain",
+                  "holder_asset_v1"
+                ],
+                "title": "Encoding",
+                "description": "How the copy is stored: as the file is, or encrypted for the project."
+              },
+              "stored_byte_size": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Stored Byte Size",
+                "description": "The size of the stored copy, in bytes."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the copy was stored."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "placement_id",
+              "location_id",
+              "encoding",
+              "stored_byte_size",
+              "created_at"
+            ],
+            "title": "AssetPlacement",
+            "description": "One stored copy of an asset."
+          }
+        }
+      }
+    },
+    {
       "name": "detach_card_resource",
       "description": "Detach a resource from a card.\n\nThe resource itself is kept. A card without the attachment is left as it is, and a resource that no longer\nexists can still be detached. Returns the card's attached resources, as list_card_resources lists them. A card\nin the trash or in another project is not found.",
       "annotations": {
@@ -2930,6 +3188,149 @@
             ],
             "title": "CardHistoryVersion",
             "description": "A card's saved state at one commit, including an explicit absent state."
+          }
+        }
+      }
+    },
+    {
+      "name": "get_card_metadata",
+      "description": "Fetch a live card's metadata without reading its content.\n\nA card in the trash or in another project is not found.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "card_id": {
+            "$ref": "#/$defs/CardId"
+          }
+        },
+        "required": [
+          "card_id"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CardMetadata"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "CardMetadata": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card's ID."
+              },
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project the card belongs to."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card's title."
+              },
+              "rel_path": {
+                "type": "string",
+                "title": "Rel Path",
+                "description": "The card's file, relative to the project's root."
+              },
+              "parent_card_id": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CardId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The card's parent; null for a root card."
+              },
+              "sort_key": {
+                "type": "number",
+                "format": "double",
+                "title": "Sort Key",
+                "description": "The card's place among its siblings; lower comes first."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the card was created."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the card was last changed."
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Deleted At",
+                "description": "When the card was moved to the trash; null when it is not in the trash."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "project_id",
+              "title",
+              "rel_path",
+              "parent_card_id",
+              "sort_key",
+              "created_at",
+              "updated_at",
+              "deleted_at"
+            ],
+            "title": "CardMetadata",
+            "description": "Everything about a card except its content."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
           }
         }
       }
@@ -4474,6 +4875,417 @@
             "minLength": 1
           },
           "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "list_milestones_by_day",
+      "description": "List a project's milestones with a day in a range.\n\nThe range holds first_day, last_day and the days between; it is empty when first_day is after last_day. A\nmilestone is listed once, by its first day in the range and then by ID. Milestones on cards in the trash are\nleft out.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "first_day": {
+            "$ref": "#/$defs/Day"
+          },
+          "last_day": {
+            "$ref": "#/$defs/Day"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MilestoneRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only dates with this role; omit for any.",
+            "title": "Role"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Day": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 10
+          },
+          "MilestoneRole": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/$defs/Milestone"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "Milestone": {
+            "properties": {
+              "milestone_id": {
+                "$ref": "#/$defs/MilestoneId",
+                "description": "The milestone's ID."
+              },
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project of the card the milestone is on."
+              },
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card the milestone is on."
+              },
+              "dates": {
+                "items": {
+                  "$ref": "#/$defs/MilestoneDate"
+                },
+                "type": "array",
+                "title": "Dates",
+                "description": "The milestone's dates, in the order they were given."
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MilestoneText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What kind of milestone it is; null when it has none."
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MilestoneText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A note on the milestone; null when it has none."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the milestone was made."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the milestone was last changed."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "milestone_id",
+              "project_id",
+              "card_id",
+              "dates",
+              "kind",
+              "description",
+              "created_at",
+              "updated_at"
+            ],
+            "title": "Milestone",
+            "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
+          },
+          "MilestoneId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestoneDate": {
+            "properties": {
+              "role": {
+                "$ref": "#/$defs/MilestoneRole",
+                "description": "What the date is for."
+              },
+              "date": {
+                "$ref": "#/$defs/Day",
+                "description": "The calendar day; present when the date is a day."
+              },
+              "datetime": {
+                "$ref": "#/$defs/DateTime",
+                "description": "The instant; present when the date is an instant."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "role"
+            ],
+            "title": "MilestoneDate",
+            "description": "One of a milestone's dates: a role and exactly one of a day or an instant."
+          },
+          "MilestoneRole": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Day": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 10
+          },
+          "DateTime": {
+            "type": "string",
+            "maxLength": 25,
+            "minLength": 20
+          },
+          "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "list_milestones_by_instant",
+      "description": "List a project's milestones with an instant in a range.\n\nThe range holds first_instant, last_instant and the instants between; it is empty when first_instant is after\nlast_instant. A milestone is listed once, by its first instant in the range and then by ID. Milestones on cards\nin the trash are left out.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "first_instant": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "First Instant"
+          },
+          "last_instant": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Last Instant"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MilestoneRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only dates with this role; omit for any.",
+            "title": "Role"
+          }
+        },
+        "required": [
+          "first_instant",
+          "last_instant"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestoneRole": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/$defs/Milestone"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "Milestone": {
+            "properties": {
+              "milestone_id": {
+                "$ref": "#/$defs/MilestoneId",
+                "description": "The milestone's ID."
+              },
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project of the card the milestone is on."
+              },
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card the milestone is on."
+              },
+              "dates": {
+                "items": {
+                  "$ref": "#/$defs/MilestoneDate"
+                },
+                "type": "array",
+                "title": "Dates",
+                "description": "The milestone's dates, in the order they were given."
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MilestoneText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What kind of milestone it is; null when it has none."
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MilestoneText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A note on the milestone; null when it has none."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the milestone was made."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the milestone was last changed."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "milestone_id",
+              "project_id",
+              "card_id",
+              "dates",
+              "kind",
+              "description",
+              "created_at",
+              "updated_at"
+            ],
+            "title": "Milestone",
+            "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
+          },
+          "MilestoneId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestoneDate": {
+            "properties": {
+              "role": {
+                "$ref": "#/$defs/MilestoneRole",
+                "description": "What the date is for."
+              },
+              "date": {
+                "$ref": "#/$defs/Day",
+                "description": "The calendar day; present when the date is a day."
+              },
+              "datetime": {
+                "$ref": "#/$defs/DateTime",
+                "description": "The instant; present when the date is an instant."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "role"
+            ],
+            "title": "MilestoneDate",
+            "description": "One of a milestone's dates: a role and exactly one of a day or an instant."
+          },
+          "MilestoneRole": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Day": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 10
+          },
+          "DateTime": {
+            "type": "string",
+            "maxLength": 25,
+            "minLength": 20
+          },
+          "MilestoneText": {
             "type": "string",
             "minLength": 1
           }
@@ -6282,6 +7094,156 @@
       }
     },
     {
+      "name": "resolve_card_reference",
+      "description": "Resolve a card reference within a project and deletion scope.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "properties": {
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "Omit to use the project granted to this MCP token."
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Reference",
+                "description": "A full canonical UUID, eligible UUID prefix, or exact card title."
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "live",
+                  "trashed",
+                  "either"
+                ],
+                "title": "Scope",
+                "description": "Which cards may match."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "reference",
+              "scope"
+            ],
+            "title": "CardReferenceResolveRequest",
+            "description": "A reference to resolve among one project's cards."
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CardReferenceResolveData"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "CardReferenceResolveData": {
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "resolved",
+                  "ambiguous",
+                  "not_found"
+                ],
+                "title": "Status",
+                "description": "The resolution outcome."
+              },
+              "match_kind": {
+                "type": "string",
+                "title": "Match Kind",
+                "description": "How a reference matched: full_id, id_prefix or exact_title. Absent when no card matched."
+              },
+              "card": {
+                "$ref": "#/$defs/CardReferenceCandidate",
+                "description": "The matching card for a resolved reference."
+              },
+              "candidates": {
+                "items": {
+                  "$ref": "#/$defs/CardReferenceCandidate"
+                },
+                "type": "array",
+                "title": "Candidates",
+                "description": "Two candidate cards for an ambiguous reference."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "title": "CardReferenceResolveData",
+            "description": "A resolved, ambiguous, or absent card reference."
+          },
+          "CardReferenceCandidate": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card's canonical full UUID."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card's title."
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Deleted At",
+                "description": "When the card entered Trash, or null while live."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "title",
+              "deleted_at"
+            ],
+            "title": "CardReferenceCandidate",
+            "description": "A card that matches a reference."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "restore_card",
       "description": "Restore a card from the trash.\n\nRestores this card only. It returns to its parent when that parent is live and reachable, otherwise to its\nnearest live, reachable ancestor or the top level. Children promoted when it was trashed stay where they are;\ndescendants trashed with it stay in the trash, and come back under it when restored. A card in another\nproject is not found, and one that is not in the trash is a Conflict.",
       "annotations": {
@@ -6487,6 +7449,235 @@
             ],
             "title": "TagOccurrence",
             "description": "A tag written in a card's content."
+          }
+        }
+      }
+    },
+    {
+      "name": "restore_card_history_snapshot",
+      "description": "Restore a card to a saved snapshot.\n\nRestores the complete snapshot as a new commit, preserving the old history. Lifecycle rules still apply:\nrestoring a trashed snapshot promotes live children, and restoring a live snapshot places the card under a\nreachable parent.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "card_id": {
+            "$ref": "#/$defs/CardId"
+          },
+          "oid": {
+            "$ref": "#/$defs/RevisionRef",
+            "description": "The revision containing the snapshot to restore."
+          }
+        },
+        "required": [
+          "card_id",
+          "oid"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "RevisionRef": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 8
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CardHistoryRestoreResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "CardHistoryRestoreResult": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The restored card."
+              },
+              "restored_from_oid": {
+                "type": "string",
+                "title": "Restored From Oid",
+                "description": "The full commit ID of the selected historical snapshot."
+              },
+              "result_oid": {
+                "type": "string",
+                "title": "Result Oid",
+                "description": "The full commit ID created by restoring it."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card's title after restoration."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the restored card was updated."
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Deleted At",
+                "description": "When the restored card is in Trash; null when live."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "restored_from_oid",
+              "result_oid",
+              "title",
+              "updated_at",
+              "deleted_at"
+            ],
+            "title": "CardHistoryRestoreResult",
+            "description": "A card restored from a saved state by creating a new commit."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "search_ai_messages",
+      "description": "Search a project's AI messages, ordered by relevance, best first.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "q": {
+            "type": "string",
+            "minLength": 1,
+            "description": "An SQLite FTS5 query for AI message content.",
+            "title": "Q"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "format": "int32",
+            "default": 20,
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "default": 0,
+            "title": "Offset"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/$defs/SearchMessage"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "SearchMessage": {
+            "properties": {
+              "message_id": {
+                "type": "string",
+                "title": "Message Id",
+                "description": "The matching message's ID."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the message was created."
+              },
+              "snippet": {
+                "type": "string",
+                "title": "Snippet",
+                "description": "A highlighted excerpt from the match."
+              },
+              "rank": {
+                "type": "number",
+                "format": "double",
+                "title": "Rank",
+                "description": "The FTS relevance score; lower scores rank first."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "message_id",
+              "created_at",
+              "snippet",
+              "rank"
+            ],
+            "title": "SearchMessage",
+            "description": "An AI message matching a full-text query."
           }
         }
       }

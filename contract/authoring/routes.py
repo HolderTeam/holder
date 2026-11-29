@@ -98,6 +98,10 @@ class McpTool:
     page_default: int | None = None
     fixed: dict[str, str | bool] = field(default_factory=dict)
     local_links_only: bool = False
+    local_link_target: tuple[str, ...] = ()
+    server_assigned_id: str | None = None
+    description: str | None = None
+    description_note: str | None = None
 
 
 @dataclass
@@ -247,6 +251,7 @@ class Contract:
 
     def resource(self, resource, action: str, **options) -> None:
         """Expand a standard resource operation or trait before compiler extraction."""
+        from .linking import register_backlinks
         from .resources import register_resource_operation
         from .versioning import register_versioned_resource
 
@@ -259,6 +264,8 @@ class Contract:
             }
             if action == "versioned":
                 register_versioned_resource(self, resource, **source, **options)
+            elif action == "backlinks":
+                register_backlinks(self, resource, **source, **options)
             else:
                 register_resource_operation(self, resource, action, **source, **options)
         finally:

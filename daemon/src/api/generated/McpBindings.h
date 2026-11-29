@@ -149,14 +149,16 @@ inline std::span<const std::string_view> creation_receipt_fields(std::string_vie
 inline bool is_write_tool(std::string_view name) {
   return name == "add_card_link" || name == "add_card_milestone" || name == "add_card_tag" ||
          name == "attach_card_resource" || name == "create_card" || name == "create_resource" ||
-         name == "delete_project_trash_item" || name == "detach_card_resource" ||
-         name == "move_card" || name == "remove_card_link" || name == "remove_card_milestone" ||
-         name == "remove_card_tag" || name == "restore_card" || name == "trash_card" ||
-         name == "update_card" || name == "update_card_milestone" || name == "update_resource";
+         name == "delete_project_trash_item" || name == "delete_resource" ||
+         name == "detach_card_resource" || name == "move_card" || name == "remove_card_link" ||
+         name == "remove_card_milestone" || name == "remove_card_tag" || name == "restore_card" ||
+         name == "restore_card_history_snapshot" || name == "trash_card" || name == "update_card" ||
+         name == "update_card_milestone" || name == "update_resource";
 }
 inline bool requires_full_project_access(std::string_view name) {
   (void)name;
-  return name == "delete_project_trash_item";
+  return name == "delete_project_trash_item" || name == "delete_resource" ||
+         name == "restore_card_history_snapshot";
 }
 inline std::span<const std::string_view> full_project_arguments(std::string_view name) {
   (void)name;
@@ -457,6 +459,39 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (name == "delete_resource") {
+    if (!full_project_access) throw std::invalid_argument("Full MCP project access is required");
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "resource_id")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("resource_id")) throw std::invalid_argument("resource_id is required");
+    auto resource_id = check_text(
+        decode_field<std::string>(arguments.at("resource_id"), "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::delete_resource(
+             context,
+             std::move(project_id),
+             std::move(resource_id)
+         ))}
+    };
+  }
   if (name == "detach_card_resource") {
     if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
@@ -637,6 +672,35 @@ inline nlohmann::json invoke_tool(
              std::move(card_id),
              std::move(oid)
          ))}
+    };
+  }
+  if (name == "get_card_metadata") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "card_id")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("card_id")) throw std::invalid_argument("card_id is required");
+    auto card_id = check_text(
+        decode_field<std::string>(arguments.at("card_id"), "card_id"),
+        "card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(
+             holder::contract::get_card_metadata(context, std::move(project_id), std::move(card_id))
+         )}
     };
   }
   if (name == "get_resource") {
@@ -908,6 +972,96 @@ inline nlohmann::json invoke_tool(
              std::move(cursor),
              false,
              include_child_count
+         ))}
+    };
+  }
+  if (name == "list_milestones_by_day") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "first_day" && it.key() != "last_day" &&
+          it.key() != "role")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("first_day")) throw std::invalid_argument("first_day is required");
+    auto first_day = check_text(
+        decode_field<std::string>(arguments.at("first_day"), "first_day"),
+        "first_day",
+        10,
+        10
+    );
+    if (!arguments.contains("last_day")) throw std::invalid_argument("last_day is required");
+    auto last_day = check_text(
+        decode_field<std::string>(arguments.at("last_day"), "last_day"),
+        "last_day",
+        10,
+        10
+    );
+    std::optional<std::string> role;
+    if (const auto value = arguments.find("role"); value != arguments.end() && !value->is_null())
+      role = check_text(
+          decode_field<std::string>(*value, "role"),
+          "role",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_milestones_by_day(
+             context,
+             std::move(project_id),
+             std::move(first_day),
+             std::move(last_day),
+             std::move(role)
+         ))}
+    };
+  }
+  if (name == "list_milestones_by_instant") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "first_instant" && it.key() != "last_instant" &&
+          it.key() != "role")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("first_instant"))
+      throw std::invalid_argument("first_instant is required");
+    auto first_instant = decode_field<long long>(arguments.at("first_instant"), "first_instant");
+    if (!arguments.contains("last_instant"))
+      throw std::invalid_argument("last_instant is required");
+    auto last_instant = decode_field<long long>(arguments.at("last_instant"), "last_instant");
+    std::optional<std::string> role;
+    if (const auto value = arguments.find("role"); value != arguments.end() && !value->is_null())
+      role = check_text(
+          decode_field<std::string>(*value, "role"),
+          "role",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_milestones_by_instant(
+             context,
+             std::move(project_id),
+             first_instant,
+             last_instant,
+             std::move(role)
          ))}
     };
   }
@@ -1220,6 +1374,19 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (name == "resolve_card_reference") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "request") throw std::invalid_argument("unknown tool argument");
+    }
+    if (!arguments.contains("request")) throw std::invalid_argument("request is required");
+    auto scoped_body = arguments.at("request");
+    if (scoped_body.is_object() && !scoped_body.contains("project_id"))
+      scoped_body["project_id"] = default_project;
+    auto request = codec<holder::contract::CardReferenceResolveRequest>::decode(scoped_body);
+    const auto& project_id = request.project_id;
+    authorize_project(project_id);
+    return json{{"data", encode(holder::contract::resolve_card_reference(context, request))}};
+  }
   if (name == "restore_card") {
     if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
@@ -1246,6 +1413,88 @@ inline nlohmann::json invoke_tool(
     return json{
         {"data",
          encode(holder::contract::restore_card(context, std::move(project_id), std::move(card_id)))}
+    };
+  }
+  if (name == "restore_card_history_snapshot") {
+    if (!full_project_access) throw std::invalid_argument("Full MCP project access is required");
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "card_id" && it.key() != "oid")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("card_id")) throw std::invalid_argument("card_id is required");
+    auto card_id = check_text(
+        decode_field<std::string>(arguments.at("card_id"), "card_id"),
+        "card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("oid")) throw std::invalid_argument("oid is required");
+    auto oid = check_text(decode_field<std::string>(arguments.at("oid"), "oid"), "oid", 8, 40);
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::restore_card_history_snapshot(
+             context,
+             std::move(project_id),
+             std::move(card_id),
+             std::move(oid)
+         ))}
+    };
+  }
+  if (name == "search_ai_messages") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "q" && it.key() != "limit" &&
+          it.key() != "offset")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("q")) throw std::invalid_argument("q is required");
+    auto q = check_text(
+        decode_field<std::string>(arguments.at("q"), "q"),
+        "q",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(20)), "limit"),
+        "limit",
+        1,
+        100
+    );
+    auto offset = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("offset", json(0)), "offset"),
+        "offset",
+        0,
+        std::numeric_limits<std::int32_t>::max()
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::search_ai_messages(
+             context,
+             std::move(project_id),
+             std::move(q),
+             limit,
+             offset
+         ))}
     };
   }
   if (name == "search_cards") {

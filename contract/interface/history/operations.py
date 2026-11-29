@@ -53,6 +53,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/projects/{project_id}/history/cards/{card_id}/restore",
+                    authority=ProjectAuthority("full"), mcp=McpTool(destructive=True),
                     errors=[NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryUnavailable])
     def restore_card_history_snapshot(
         project_id: Annotated[ProjectId, Path()],

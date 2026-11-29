@@ -6,7 +6,8 @@ except ImportError:
     from pydantic import Field, JsonValue, SecretStr
     from pydantic_core import MISSING
 
-from .resources import Input, Parameter, Resource, ResourceField
+from .linking import Linkable
+from .resources import Input, Parameter, Resource, ResourceField, Trashable
 from .routes import Contract, McpTool, ProjectAuthority
 from .versioning import Versioned
 from .vocabulary import (
@@ -33,6 +34,7 @@ __all__ = [
     "Int32",
     "Int64",
     "JsonValue",
+    "Linkable",
     "McpTool",
     "OpenRecord",
     "Parameter",
@@ -43,6 +45,7 @@ __all__ = [
     "SecretStr",
     "Stream",
     "Timestamp",
+    "Trashable",
     "Versioned",
     "host_interface",
 ]
