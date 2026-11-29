@@ -256,6 +256,7 @@ class Contract:
         """Expand a standard resource operation or trait before compiler extraction."""
         from .linking import register_backlinks
         from .resources import register_resource_operation
+        from .searching import register_search
         from .versioning import register_versioned_resource
 
         caller = inspect.currentframe().f_back
@@ -269,6 +270,8 @@ class Contract:
                 register_versioned_resource(self, resource, **source, **options)
             elif action == "backlinks":
                 register_backlinks(self, resource, **source, **options)
+            elif action == "search":
+                register_search(self, resource, **source, **options)
             else:
                 register_resource_operation(self, resource, action, **source, **options)
         finally:
