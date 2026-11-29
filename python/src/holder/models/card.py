@@ -291,6 +291,16 @@ class Card:
             {"parent": self.id, "order": GetProjectsProjectIdCardsOrder.SORT_KEY_ASC},
         )
 
+    @property
+    def parent(self) -> Card | None:
+        """Fetch this card's parent, or return None for a top-level card.
+
+        Refresh this card to pick up moves made elsewhere.
+        """
+        self._project._holder._active()
+        parent_id = self.parent_card_id
+        return None if parent_id is None else self._project.cards.get(parent_id)
+
     @cached_property
     def tags(self) -> CardTagCollection:
         return CardTagCollection(self)

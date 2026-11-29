@@ -58,6 +58,10 @@ for root in project.cards.roots():
     for child in root.children:
         print("  ", child.title)
 
+parent = card.parent
+if parent is not None:
+    print(parent.title)
+
 for root in project.cards.roots().with_child_counts():
     print(root.title, root.child_count)
 
@@ -71,7 +75,9 @@ for step in card.breadcrumbs:
 These are paginated queries over current data, so changing the tree during
 iteration may change later pages. Use `refresh()` to read a collection again.
 `with_child_counts()` includes each listed card's immediate live child count;
-without it, `child_count` is `None`. `card.breadcrumbs` reads the current live
+without it, `child_count` is `None`. `card.parent` returns `None` for a
+top-level card. Refresh the card to pick up a move made elsewhere.
+`card.breadcrumbs` reads the current live
 path from the project to that card on each access. A broken ancestor chain is
 reported as an error instead of a partial path.
 `with_content()` loads the body of each card in the listing page, avoiding a
