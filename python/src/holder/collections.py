@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, Generic, Self, TypeVar
 
 if TYPE_CHECKING:
+    from ._workspace_objects import WorkspaceObjects
     from .client import Holder
 
 T = TypeVar("T")
@@ -14,7 +15,7 @@ T = TypeVar("T")
 class Collection(Generic[T]):
     """Lazy query with a progressively populated cache and independent iterators."""
 
-    def __init__(self, holder: Holder, query: dict[str, Any] | None = None) -> None:
+    def __init__(self, holder: Holder | WorkspaceObjects, query: dict[str, Any] | None = None) -> None:
         self._holder = holder
         self._query = dict(query or {})
         self._cache: list[T] = []

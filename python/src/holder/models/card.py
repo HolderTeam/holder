@@ -321,7 +321,7 @@ class Card:
     def import_file(
         self, source: str | os.PathLike[str], *, location: StorageLocation | None = None
     ) -> ImportJob:
-        """Import a daemon-readable file using a location or this device's preference."""
+        """Import a file the session can read and attach it to this card."""
         return start_import(self, source, location)
 
     @cached_property

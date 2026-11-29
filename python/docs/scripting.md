@@ -1,7 +1,7 @@
 # Script your projects and cards
 
 Use the [quickstart](../README.md#get-started) to open Holder and find your
-project. Run these examples inside the `with Holder() as holder:` block.
+project. Run the examples inside the session's `with` block.
 
 - [Browse the card tree](#browse-recent-cards-and-the-card-tree)
 - [Find a card by title](#find-a-card-by-name-or-partial-id)
@@ -21,9 +21,10 @@ project = holder.projects.create(
 )
 ```
 
-Omit `root_path` to let Holder place the project. New projects use encrypted
-Git by default. Choose `privacy_mode="plain"` to store project files without
-encryption. Use `card.children.create(...)` to add a card beneath another card.
+Omit `root_path` to let Holder place the project. In the app, new projects use
+encrypted Git by default. Choose `privacy_mode="plain"` to store project files
+without encryption. To create a project offline, use the
+[private workspace example](workspaces.md#create-cards-offline).
 
 Project listings can be ordered and can include live card totals:
 

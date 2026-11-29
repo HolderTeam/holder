@@ -20,6 +20,10 @@ class DaemonUnavailableError(ConnectionError):
     """No local Holder daemon or discovery command could be found."""
 
 
+class DaemonRequiredError(HolderError):
+    """The requested operation requires a running Holder installation."""
+
+
 class ClosedError(HolderError):
     """The client is outside its active context."""
 

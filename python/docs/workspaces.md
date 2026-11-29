@@ -10,16 +10,17 @@ if your installation cannot open a private workspace.
 from holder import open_workspace
 
 with open_workspace("research-workspace") as workspace:
-    project = workspace.create_plain_project(name="Research")
-    card = workspace.card_operations.create_card(
-        project["project_id"], {"title": "Field notes", "content": "First observation"}
-    )
-    print(card["title"])
+    project = workspace.projects.create(name="Research")
+    card = project.cards.create(title="Field notes", content="First observation")
+    card.tags.add("research")
+    print(card.title)
 ```
 
-Open the same directory later to pick up your work. Private workspace project
-files are stored without encryption. For more operations, see
-[Projects and cards by ID](projects-and-cards.md).
+Open the same directory later to pick up your work. Use the
+[project and card examples](scripting.md) for operations such as searching
+cards, editing tags, and attaching files. Private workspace project files
+are stored without encryption. To import a file, first create a storage
+location with `project.storage_locations.create(name="Files", provider="local_directory")`.
 
 ## Make an editable copy of a project's cards
 
@@ -62,9 +63,8 @@ with clone_workspace(
     workspace="research-workspace",
     ref="main",
 ) as work:
-    work.session.card_operations.create_card(
-        work.project_id, {"title": "Local notes", "content": "Review the evidence."}
-    )
+    project = work.session.projects.get(work.project_id)
+    project.cards.create(title="Local notes", content="Review the evidence.")
 
 with reopen_workspace("research-workspace") as work:
     records = work.session.export_project_records(work.project_id)

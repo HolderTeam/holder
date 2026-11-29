@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any, Protocol, Self, TypeVar
+from uuid import uuid4
 
 from ..generated.api.default import get_imports_job_id, post_imports
 from ..generated.models import AssetImportRequest
@@ -76,6 +77,7 @@ class ImportJob:
     link_created: bool
     error: str | None
     _project: Project = field(repr=False, compare=False)
+    _offline: bool = field(default=False, repr=False, compare=False)
 
     @classmethod
     def _from(cls, project: Project, row: Any) -> Self:
@@ -92,6 +94,9 @@ class ImportJob:
 
     def refresh(self) -> ImportJob:
         """Fetch current state; daemon restarts can make a job ID unavailable."""
+        if self._offline:
+            self._project._holder._active()
+            return self
         row = self._project._holder._call(get_imports_job_id, self.id)
         fresh = ImportJob._from(self._project, row)
         for item in fields(self):
@@ -117,19 +122,37 @@ def start_import(
     source: str | os.PathLike[str],
     location: StorageLocation | None,
 ) -> ImportJob:
-    """Start importing a file already readable by the daemon host."""
+    """Start importing a file into the project."""
+    from .._workspace_objects import WorkspaceObjects
+
+    holder = card._project._holder
+    if isinstance(holder, WorkspaceObjects):
+        if location is not None:
+            _check_import_location(card, location)
+        result = holder.import_asset_file(
+            card.project_id,
+            card.id,
+            source,
+            location_id=location.id if location is not None else None,
+        )
+        return ImportJob(
+            id=str(uuid4()),
+            status="completed",
+            resource_id=result["resource_id"],
+            asset_id=result["asset_id"],
+            duplicate_reused=result["duplicate_reused"],
+            link_created=result["link_created"],
+            error=None,
+            _project=card._project,
+            _offline=True,
+        )
     if location is None:
         preferred_id = card._project.storage_locations.preferred_id
         if preferred_id is None:
             raise ValueError("Choose a storage location or set a preferred location")
         location = card._project.storage_locations.get(preferred_id)
-    from .storage import StorageLocation
-
-    if not isinstance(location, StorageLocation):
-        raise TypeError("location must be a StorageLocation")
-    if location.project_id != card.project_id:
-        raise ValueError("Storage location belongs to another project")
-    row = card._project._holder._call(
+    _check_import_location(card, location)
+    row = holder._call(
         post_imports,
         body=AssetImportRequest(
             project_id=card.project_id,
@@ -140,3 +163,12 @@ def start_import(
         write=True,
     )
     return ImportJob._from(card._project, row)
+
+
+def _check_import_location(card: Card, location: StorageLocation) -> None:
+    from .storage import StorageLocation
+
+    if not isinstance(location, StorageLocation):
+        raise TypeError("location must be a StorageLocation")
+    if location.project_id != card.project_id:
+        raise ValueError("Storage location belongs to another project")

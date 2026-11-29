@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from importlib import import_module
 from importlib.resources import files
 from os import PathLike, fspath, getenv
@@ -56,6 +56,7 @@ from ._workspace_contract import Project as ProjectRecord
 from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
+from ._workspace_objects import WorkspaceObjects
 from .exceptions import APIError, ClosedError, HolderError, NotFoundError, ProtocolError
 from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
@@ -104,6 +105,7 @@ from .generated.models import NewCard as HTTPNewCard
 from .generated.models import NewLink as HTTPNewLink
 from .generated.models import NewMilestone as HTTPNewMilestone
 from .models.import_job import _select_asset_location, _source_path
+from .models.project import Project, ProjectCollection
 from .recovery_bundle import _extract_recovery_bundle
 
 if TYPE_CHECKING:
@@ -463,6 +465,10 @@ class EmbeddedWorkspace:
         self._closed = False
         self._native_error: type[RuntimeError] = RuntimeError
         self.card_operations: CardOperations = _EmbeddedCards(self)
+        self.projects: ProjectCollection = WorkspaceObjects(self).projects
+
+    def __iter__(self) -> Iterator[Project]:
+        return iter(self.projects)
 
     def __enter__(self) -> Self:
         if self._closed or self._context is not None:
@@ -559,6 +565,9 @@ class EmbeddedWorkspace:
     def get_project(self, project_id: str) -> ProjectRecord:
         """Fetch a detached project record by its ID."""
         return cast("ProjectRecord", self._call("get_project", project_id))
+
+    def _list_project_page(self, **params: object) -> object:
+        return self._call("list_projects", **params)
 
     def update_project(self, project_id: str, update: ProjectUpdate) -> ProjectRecord:
         """Commit project setting changes and return the updated record."""
@@ -863,10 +872,13 @@ class EmbeddedWorkspace:
             self, project_id, include_content=include_content, include_resources=include_resources
         )
 
-    def _native_operation(self, method: str) -> Callable[..., object]:
+    def _active(self) -> _NativeContext:
         if self._closed or self._context is None:
             raise ClosedError("Use the workspace inside with open_workspace(...)")
-        operation = getattr(self._context, method, None)
+        return self._context
+
+    def _native_operation(self, method: str) -> Callable[..., object]:
+        operation = getattr(self._active(), method, None)
         if operation is None:
             raise EmbeddedUnavailableError(
                 f"This native Holder build does not support {method}."

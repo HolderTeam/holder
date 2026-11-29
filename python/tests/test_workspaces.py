@@ -5,6 +5,7 @@ import subprocess
 import sys
 from importlib.util import find_spec
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 
@@ -12,9 +13,10 @@ from holder import (
     _publication,
     clone_workspace,
     create_managed_workspace,
+    open_workspace,
     reopen_workspace,
 )
-from holder.exceptions import APIError, ClosedError
+from holder.exceptions import APIError, ClosedError, DaemonRequiredError
 
 
 @pytest.fixture
@@ -23,6 +25,27 @@ def embedded():
         pytest.skip("Requires an embedded Holder build")
     if shutil.which("git") is None:
         pytest.skip("Requires Git")
+
+
+def test_private_workspace_file_objects(embedded, tmp_path):
+    source = tmp_path / "notes-資料.txt"
+    source.write_text("Observation", encoding="utf-8")
+    with open_workspace(tmp_path / "workspace") as holder:
+        project = holder.projects.create(name="Offline files", id_scheme="uuid4")
+        assert UUID(project.id).version == 4
+        with pytest.raises(DaemonRequiredError, match="Encrypted projects"):
+            holder.projects.create(name="Unsupported", privacy_mode="encrypted_git")
+        with pytest.raises(DaemonRequiredError, match="Watching changes"):
+            _ = project.changes
+        location = project.storage_locations.create(name="Files", provider="local_directory")
+        assert location.update(name="Research files").name == "Research files"
+        card = project.cards.create(title="Notes")
+        job = card.import_file(source).wait().refresh()
+        assert job.status == "completed"
+        assert job.resource_id == card.attachments[0].id
+        asset = job.resource.assets[0]
+        destination = asset.download_to(tmp_path / "copy.txt")
+        assert destination.read_bytes() == source.read_bytes()
 
 
 def git(path, *args):

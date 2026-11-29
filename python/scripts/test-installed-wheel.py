@@ -53,7 +53,8 @@ def check_portable_http() -> None:
         try:
             url = f"http://127.0.0.1:{server.server_port}"
             with open_session(url=url, token=token, timeout=5) as session:
-                assert session.list_projects() == [project]
+                (listed,) = session.projects
+                assert (listed.id, listed.name) == (project["project_id"], project["name"])
         finally:
             worker.join(timeout=5)
 
@@ -120,29 +121,29 @@ def main() -> None:
             payload = b"Attachment from the installed wheel\n"
             source.write_bytes(payload)
             with open_workspace(private) as workspace:
-                project = workspace.create_plain_project(name="Installed wheel")
-                project_id = project["project_id"]
-                card = workspace.card_operations.create_card(
-                    project_id, {"title": "Release check", "content": "Saved body"}
+                project = workspace.projects.create(name="Installed wheel")
+                card = project.cards.create(title="Release check", content="Saved body")
+                card.tags.add("research")
+                location = project.storage_locations.create(
+                    name="Local files", provider="local_directory"
                 )
-                card_id = card["card_id"]
-                location = workspace.create_local_storage_location(project_id, name="Local files")
-                imported = workspace.import_asset_file(project_id, card_id, source)
-                assert imported["link_created"] and not imported["duplicate_reused"]
-                current_card = workspace.card_operations.get_card(project_id, card_id)
+                imported = card.import_file(source, location=location).wait()
+                assert imported.link_created and not imported.duplicate_reused
             with open_workspace(private) as reopened:
-                assert reopened.get_project(project_id) == project
-                assert reopened.card_operations.get_card(project_id, card_id) == current_card
-                assert reopened.list_storage_locations(project_id) == [location]
-                (resource,) = reopened.list_card_resources(project_id, card_id)
-                assert resource["resource_id"] == imported["resource_id"]
-                (asset,) = resource["assets"]
-                assert asset["original_filename"] == source.name
-                assert asset["asset_id"] == imported["asset_id"]
+                project = reopened.projects.get(project.id)
+                card = project.cards.get(card.id)
+                assert project.name == "Installed wheel"
+                assert card.title == "Release check"
+                assert card.content.splitlines()[0] == "Saved body"
+                assert [tag.name for tag in card.tags] == ["research"]
+                assert [item.id for item in project.storage_locations] == [location.id]
+                (resource,) = card.attachments
+                assert resource.id == imported.resource_id
+                (asset,) = resource.assets
+                assert asset.filename == source.name
+                assert asset.id == imported.asset_id
                 destination = directory / "download.txt"
-                assert reopened.download_asset_to(
-                    resource["resource_id"], asset["asset_id"], destination
-                ) == destination
+                assert asset.download_to(destination) == destination
                 assert destination.read_bytes() == payload
     else:
         check_portable_http()

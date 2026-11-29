@@ -999,6 +999,45 @@ def shared_card_session(request, tmp_path):
     return session
 
 
+def test_project_and_card_objects_work_after_backend_selection(shared_card_session):
+    with shared_card_session as holder:
+        project = holder.projects.create(name="Object workflow", privacy_mode="plain")
+        parent = project.cards.create(title="Evidence", content="Field notes")
+        child = parent.children.create(title="Observation", content="Fresh fruit")
+        child.update(title="Findings")
+        child.tags.add("research")
+
+        loaded = holder.projects.filter(name="Object workflow").with_card_counts()[0]
+        assert loaded.id == project.id
+        assert (loaded.card_count, loaded.root_card_count) == (2, 1)
+        assert loaded.cards.resolve("Findings").id == child.id
+        assert loaded.cards.search("fruit")[0].card.id == child.id
+        assert [card.id for card in loaded.cards.filter(tag="research")] == [child.id]
+        assert [card.id for card in loaded.cards.get(parent.id).children] == [child.id]
+        assert [step.id for step in child.breadcrumbs] == [project.id, parent.id, child.id]
+
+        child.links.add(parent.id)
+        assert parent.backlinks[0].source_id == child.id
+        milestone = child.milestones.create(description="Review")
+        assert child.milestones.get(milestone.id).description == "Review"
+        resource = project.resources.create(type="book", label="Field guide")
+        child.attach(resource)
+        assert child.attachments[0].id == resource.id
+        assert child.history[0].version().title == child.title
+
+        child.move(parent=None)
+        child.trash()
+        assert project.trash.cards()[0].restore().id == child.id
+        child.trash()
+        project.trash.cards().empty()
+        assert list(project.trash.cards()) == []
+        project.update(name="Reviewed")
+        assert project.refresh().name == "Reviewed"
+
+    with pytest.raises(ClosedError):
+        list(holder.projects)
+
+
 def test_shared_local_storage_import(shared_card_session, tmp_path):
     source_directory = tmp_path / "資料"
     source_directory.mkdir()
