@@ -75,6 +75,11 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_milestone_create", "Milestone", "milestone_id", "nested", "create", []),
         ("card_milestone_update", "Milestone", "milestone_id", "nested", "update", []),
         ("card_milestone_delete", "Milestone", "milestone_id", "nested", "delete", []),
+        ("resources", "Resource", "resource_id", "standard", "list", []),
+        ("resource", "Resource", "resource_id", "standard", "read", []),
+        ("resource_create", "Resource", "resource_id", "standard", "create", []),
+        ("resource_update", "Resource", "resource_id", "standard", "update", []),
+        ("resource_delete", "Resource", "resource_id", "standard", "delete", []),
     ):
         matches = [
             (operation, resource) for operation in ir.operations
@@ -97,6 +102,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         search = role == "search"
         nested = trait == "nested"
         card_page = key == "card_page"
+        standard_collection = trait == "standard" and role in {"list", "create"}
         method = {
             "move": "POST", "restore": "POST", "trash": "DELETE",
             "create": "POST", "update": "PATCH", "delete": "DELETE",
@@ -104,10 +110,11 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         body_parameter = {
             "card_move": "move", "card_create": "card", "card_update": "update",
             "card_milestone_create": "milestone", "card_milestone_update": "update",
+            "resource_create": "resource", "resource_update": "update",
         }.get(key)
-        expect_list = role in {"links", "backlinks", "breadcrumbs", "search"}
+        expect_list = role in {"links", "backlinks", "breadcrumbs", "search"} or key == "resources"
         access = "read" if method == "GET" else "write"
-        if trait == "versioned" and role == "restore":
+        if (trait, role) == ("versioned", "restore") or key == "resource_delete":
             access = "full"
         path_parameters = [] if search else ["project_id", resource.identity]
         if nested:
@@ -115,7 +122,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             if role in {"update", "delete"}:
                 path_parameters.append(resource.identity)
             expect_list = role in {"list", "delete"}
-        elif card_page or key == "card_create":
+        elif standard_collection:
             path_parameters = ["project_id"]
         if (
             binding.method != method
@@ -136,7 +143,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
-        if nested or card_page or key == "card_create":
+        if nested or standard_collection:
             adapter["path_parameters"] = path_parameters
         if card_page:
             order = operation.parameter("order")

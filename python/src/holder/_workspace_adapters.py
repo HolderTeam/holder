@@ -10,6 +10,9 @@ from .generated.api.default import (
 from .generated.api.default import (
     delete_projects_project_id_cards_card_id_milestones_milestone_id as card_milestone_delete_route,
 )
+from .generated.api.default import (
+    delete_projects_project_id_resources_resource_id as resource_delete_route,
+)
 from .generated.api.default import get_projects_project_id_cards as card_page_route
 from .generated.api.default import get_projects_project_id_cards_card_id as card_route
 from .generated.api.default import (
@@ -33,6 +36,10 @@ from .generated.api.default import (
 from .generated.api.default import (
     get_projects_project_id_history_cards_card_id_snapshot as card_snapshot_route,
 )
+from .generated.api.default import get_projects_project_id_resources as resources_route
+from .generated.api.default import (
+    get_projects_project_id_resources_resource_id as resource_route,
+)
 from .generated.api.default import (
     get_projects_project_id_resources_resource_id_backlinks as resource_backlinks_route,
 )
@@ -42,6 +49,9 @@ from .generated.api.default import (
 )
 from .generated.api.default import (
     patch_projects_project_id_cards_card_id_milestones_milestone_id as card_milestone_update_route,
+)
+from .generated.api.default import (
+    patch_projects_project_id_resources_resource_id as resource_update_route,
 )
 from .generated.api.default import post_projects_project_id_cards as card_create_route
 from .generated.api.default import (
@@ -55,6 +65,9 @@ from .generated.api.default import (
 )
 from .generated.api.default import (
     post_projects_project_id_history_cards_card_id_restore as card_history_restore_route,
+)
+from .generated.api.default import (
+    post_projects_project_id_resources as resource_create_route,
 )
 from .generated.models.card import Card
 from .generated.models.card_breadcrumb import CardBreadcrumb
@@ -97,6 +110,11 @@ from .generated.models.milestone_response import MilestoneResponse
 from .generated.models.milestone_update import MilestoneUpdate as MilestoneUpdateBody
 from .generated.models.new_card import NewCard as CardCreateBody
 from .generated.models.new_milestone import NewMilestone as MilestoneCreateBody
+from .generated.models.new_resource import NewResource as ResourceCreateBody
+from .generated.models.resource import Resource
+from .generated.models.resource_list_response import ResourceListResponse
+from .generated.models.resource_response import ResourceResponse
+from .generated.models.resource_update import ResourceUpdate as ResourceUpdateBody
 from .generated.models.search_card import SearchCard
 from .generated.models.search_card_list_response import SearchCardListResponse
 
@@ -392,3 +410,54 @@ def write_card_milestone_delete(
     return call(
         card_milestone_delete_route, project_id, card_id, milestone_id, write=True
     )
+
+
+RESOURCES_OPERATION = "list_resources"
+RESOURCES_NATIVE = (RESOURCES_OPERATION, ResourceListResponse)
+
+
+def read_resources(call: Callable[..., Any], project_id: str) -> list[Resource]:
+    return call(resources_route, project_id)
+
+
+RESOURCE_OPERATION = "get_resource"
+RESOURCE_NATIVE = (RESOURCE_OPERATION, ResourceResponse)
+
+
+def read_resource(
+    call: Callable[..., Any], project_id: str, resource_id: str
+) -> Resource:
+    return call(resource_route, project_id, resource_id)
+
+
+RESOURCE_CREATE_OPERATION = "create_resource"
+RESOURCE_CREATE_NATIVE = (RESOURCE_CREATE_OPERATION, ResourceResponse)
+
+
+def write_resource_create(
+    call: Callable[..., Any], project_id: str, body: ResourceCreateBody
+) -> Resource:
+    return call(resource_create_route, project_id, body=body, write=True)
+
+
+RESOURCE_UPDATE_OPERATION = "update_resource"
+RESOURCE_UPDATE_NATIVE = (RESOURCE_UPDATE_OPERATION, ResourceResponse)
+
+
+def write_resource_update(
+    call: Callable[..., Any],
+    project_id: str,
+    resource_id: str,
+    body: ResourceUpdateBody,
+) -> Resource:
+    return call(resource_update_route, project_id, resource_id, body=body, write=True)
+
+
+RESOURCE_DELETE_OPERATION = "delete_resource"
+RESOURCE_DELETE_NATIVE = (RESOURCE_DELETE_OPERATION, ResourceResponse)
+
+
+def write_resource_delete(
+    call: Callable[..., Any], project_id: str, resource_id: str
+) -> Resource:
+    return call(resource_delete_route, project_id, resource_id, write=True)

@@ -97,6 +97,8 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         "card_update": "CardUpdateBody",
         "card_milestone_create": "MilestoneCreateBody",
         "card_milestone_update": "MilestoneUpdateBody",
+        "resource_create": "ResourceCreateBody",
+        "resource_update": "ResourceUpdateBody",
     }
     for role, spec in json.loads(ADAPTER_SPEC.read_text()).items():
         operation = spec["operation"]
@@ -177,7 +179,10 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         elif role in {"card_links", "resource_backlinks"}:
             parameters = "*, include_deleted: bool = False"
             arguments = "include_deleted=include_deleted"
-        elif role in {"card", "card_breadcrumbs", "card_restore", "card_milestones", "card_milestone_delete"}:
+        elif role in {
+            "card", "card_breadcrumbs", "card_restore", "card_milestones", "card_milestone_delete",
+            "resource", "resources", "resource_delete",
+        }:
             parameters = arguments = ""
         elif role == "card_move":
             body = request_model(endpoint, operation)

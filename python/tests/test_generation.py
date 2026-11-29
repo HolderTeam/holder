@@ -75,6 +75,8 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
         "DeleteProjectsProjectIdCardsCardIdChildren": {"class_name": "TrashPolicy"},
         "MilestoneUpdate": {"class_name": "MilestoneEdit"},
         "MilestoneListResponse": {"class_name": "MilestoneRowsResponse"},
+        "NewResource": {"class_name": "CreateResourceRequest"},
+        "ResourceListResponse": {"class_name": "ResourceRowsResponse"},
         "GetProjectsProjectIdCardsCardIdBacklinksScope": {"class_name": "BacklinkScope"},
     }
     schema = tmp_path / "openapi.yaml"
@@ -113,3 +115,5 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "import TrashPolicy as CardTrashChildren" in adapter
     assert "import MilestoneEdit as MilestoneUpdateBody" in adapter
     assert "CARD_MILESTONES_NATIVE = (CARD_MILESTONES_OPERATION, MilestoneRowsResponse)" in adapter
+    assert "import CreateResourceRequest as ResourceCreateBody" in adapter
+    assert "RESOURCES_NATIVE = (RESOURCES_OPERATION, ResourceRowsResponse)" in adapter

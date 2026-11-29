@@ -31,6 +31,11 @@ from ._workspace_adapters import (
     CARD_SEARCH_OPERATION,
     CARD_SNAPSHOT_OPERATION,
     RESOURCE_BACKLINKS_OPERATION,
+    RESOURCE_CREATE_OPERATION,
+    RESOURCE_DELETE_OPERATION,
+    RESOURCE_OPERATION,
+    RESOURCE_UPDATE_OPERATION,
+    RESOURCES_OPERATION,
     CardCreateBody,
     CardUpdateBody,
     MilestoneCreateBody,
@@ -569,17 +574,19 @@ class EmbeddedWorkspace:
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""
-        return cast("list[ResourceRecord]", self._call("list_resources", project_id))
+        return cast("list[ResourceRecord]", self._call(RESOURCES_OPERATION, project_id))
 
     def get_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
         """Fetch a resource and its asset metadata, scoped to its project."""
         return cast(
-            "ResourceRecord", self._call("get_resource", project_id, resource_id)
+            "ResourceRecord", self._call(RESOURCE_OPERATION, project_id, resource_id)
         )
 
     def create_resource(self, project_id: str, resource: NewResource) -> ResourceRecord:
         """Create a resource and return its record."""
-        return cast("ResourceRecord", self._call("create_resource", project_id, **resource))
+        return cast(
+            "ResourceRecord", self._call(RESOURCE_CREATE_OPERATION, project_id, **resource)
+        )
 
     def update_resource(
         self, project_id: str, resource_id: str, update: ResourceUpdate
@@ -587,13 +594,13 @@ class EmbeddedWorkspace:
         """Update a resource, retaining fields and metadata names left out."""
         return cast(
             "ResourceRecord",
-            self._call("update_resource", project_id, resource_id, **update),
+            self._call(RESOURCE_UPDATE_OPERATION, project_id, resource_id, **update),
         )
 
     def delete_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
         """Delete a resource and its links, retaining stored copies of its files."""
         return cast(
-            "ResourceRecord", self._call("delete_resource", project_id, resource_id)
+            "ResourceRecord", self._call(RESOURCE_DELETE_OPERATION, project_id, resource_id)
         )
 
     def list_resource_backlinks(

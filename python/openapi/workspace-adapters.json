@@ -205,5 +205,47 @@
       "card_id",
       "milestone_id"
     ]
+  },
+  "resources": {
+    "operation": "list_resources",
+    "method": "GET",
+    "path": "/projects/{project_id}/resources",
+    "status": 200,
+    "identity": "resource_id",
+    "returns_list": true,
+    "path_parameters": [
+      "project_id"
+    ]
+  },
+  "resource": {
+    "operation": "get_resource",
+    "method": "GET",
+    "path": "/projects/{project_id}/resources/{resource_id}",
+    "status": 200,
+    "identity": "resource_id"
+  },
+  "resource_create": {
+    "operation": "create_resource",
+    "method": "POST",
+    "path": "/projects/{project_id}/resources",
+    "status": 201,
+    "identity": "resource_id",
+    "path_parameters": [
+      "project_id"
+    ]
+  },
+  "resource_update": {
+    "operation": "update_resource",
+    "method": "PATCH",
+    "path": "/projects/{project_id}/resources/{resource_id}",
+    "status": 200,
+    "identity": "resource_id"
+  },
+  "resource_delete": {
+    "operation": "delete_resource",
+    "method": "DELETE",
+    "path": "/projects/{project_id}/resources/{resource_id}",
+    "status": 200,
+    "identity": "resource_id"
   }
 }

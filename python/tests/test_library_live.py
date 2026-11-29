@@ -1049,9 +1049,17 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         assert child.milestones.get(milestone.id).description is None
         milestone.remove()
         assert list(child.milestones) == []
-        resource = project.resources.create(type="book", label="Field guide")
+        resource = project.resources.create(
+            type="book", label="Field guide", metadata={"author": ["Anaïs"], "edition": ["First"]}
+        )
+        assert resource.update(metadata={"edition": []}) is resource
+        assert project.resources.get(resource.id).metadata == {"author": ["Anaïs"]}
+        assert [entry.id for entry in project.resources] == [resource.id]
         child.attach(resource)
         assert child.attachments[0].id == resource.id
+        resource.delete()
+        assert list(project.resources.refresh()) == []
+        assert list(child.attachments.refresh()) == []
         assert child.history[0].version().title == child.title
 
         child.move(parent=None)

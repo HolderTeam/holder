@@ -27,6 +27,11 @@ from ._workspace_adapters import (
     CARD_TRASH_NATIVE,
     CARD_UPDATE_NATIVE,
     RESOURCE_BACKLINKS_NATIVE,
+    RESOURCE_CREATE_NATIVE,
+    RESOURCE_DELETE_NATIVE,
+    RESOURCE_NATIVE,
+    RESOURCE_UPDATE_NATIVE,
+    RESOURCES_NATIVE,
     card_backlinks_route,
     card_breadcrumbs_route,
     card_compare_route,
@@ -47,6 +52,11 @@ from ._workspace_adapters import (
     card_trash_route,
     card_update_route,
     resource_backlinks_route,
+    resource_create_route,
+    resource_delete_route,
+    resource_route,
+    resource_update_route,
+    resources_route,
 )
 from .exceptions import DaemonRequiredError, ProtocolError
 from .generated import models
@@ -131,27 +141,12 @@ _WORKSPACE_ROUTES = {
         "list_milestones_by_instant",
         models.MilestoneListResponse,
     ),
-    routes.get_projects_project_id_resources: (
-        "list_resources",
-        models.ResourceListResponse,
-    ),
-    routes.get_projects_project_id_resources_resource_id: (
-        "get_resource",
-        models.ResourceResponse,
-    ),
+    resources_route: RESOURCES_NATIVE,
+    resource_route: RESOURCE_NATIVE,
     resource_backlinks_route: RESOURCE_BACKLINKS_NATIVE,
-    routes.post_projects_project_id_resources: (
-        "create_resource",
-        models.ResourceResponse,
-    ),
-    routes.patch_projects_project_id_resources_resource_id: (
-        "update_resource",
-        models.ResourceResponse,
-    ),
-    routes.delete_projects_project_id_resources_resource_id: (
-        "delete_resource",
-        models.ResourceResponse,
-    ),
+    resource_create_route: RESOURCE_CREATE_NATIVE,
+    resource_update_route: RESOURCE_UPDATE_NATIVE,
+    resource_delete_route: RESOURCE_DELETE_NATIVE,
     routes.get_projects_project_id_cards_card_id_resources: (
         "list_card_resources",
         models.ResourceListResponse,

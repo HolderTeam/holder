@@ -7,20 +7,24 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self, override
 
-from .._workspace_adapters import read_resource_backlinks
+from .._workspace_adapters import (
+    ResourceCreateBody,
+    ResourceUpdateBody,
+    read_resource,
+    read_resource_backlinks,
+    read_resources,
+    write_resource_create,
+    write_resource_delete,
+    write_resource_update,
+)
 from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.api.default import (
     delete_projects_project_id_cards_card_id_resources_resource_id,
-    delete_projects_project_id_resources_resource_id,
     get_projects_project_id_cards_card_id_resources,
-    get_projects_project_id_resources,
-    get_projects_project_id_resources_resource_id,
-    patch_projects_project_id_resources_resource_id,
-    post_projects_project_id_resources,
     put_projects_project_id_cards_card_id_resources_resource_id,
 )
-from ..generated.models import NewResource, ResourceMetadata, ResourceUpdate
+from ..generated.models import ResourceMetadata
 from ..generated.types import UNSET, Unset
 from .link import CardLink
 
@@ -157,12 +161,11 @@ class Resource:
             if not isinstance(value, (str, Unset)):
                 raise TypeError(f"{name} must be a string")
         values = UNSET if isinstance(metadata, Unset) else _metadata(metadata)
-        row = self._project._holder._call(
-            patch_projects_project_id_resources_resource_id,
+        row = write_resource_update(
+            self._project._holder._call,
             self.project_id,
             self.id,
-            body=ResourceUpdate(type_=type, label=label, metadata=values),
-            write=True,
+            ResourceUpdateBody(type_=type, label=label, metadata=values),
         )
         self._replace(Resource._from(self._project, row))
         return self
@@ -174,12 +177,7 @@ class Resource:
 
     def delete(self) -> None:
         """Remove the resource and its card links; stored file bytes may remain."""
-        self._project._holder._call(
-            delete_projects_project_id_resources_resource_id,
-            self.project_id,
-            self.id,
-            write=True,
-        )
+        write_resource_delete(self._project._holder._call, self.project_id, self.id)
 
 
 class ResourceCollection(Collection[Resource]):
@@ -193,14 +191,12 @@ class ResourceCollection(Collection[Resource]):
 
     @override
     def _fetch_page(self) -> tuple[list[Resource], None]:
-        data = self._holder._call(get_projects_project_id_resources, self._project.id)
+        data = read_resources(self._holder._call, self._project.id)
         return [Resource._from(self._project, row) for row in data], None
 
     def get(self, resource_id: str) -> Resource:
         """Fetch a resource; one in another project is not found."""
-        row = self._holder._call(
-            get_projects_project_id_resources_resource_id, self._project.id, resource_id
-        )
+        row = read_resource(self._holder._call, self._project.id, resource_id)
         return Resource._from(self._project, row)
 
     def create(
@@ -217,15 +213,14 @@ class ResourceCollection(Collection[Resource]):
             or not label
         ):
             raise ValueError("type and label must be nonempty strings")
-        row = self._holder._call(
-            post_projects_project_id_resources,
+        row = write_resource_create(
+            self._holder._call,
             self._project.id,
-            body=NewResource(
+            ResourceCreateBody(
                 type_=type,
                 label=label,
                 metadata=_metadata(metadata) if metadata is not None else UNSET,
             ),
-            write=True,
         )
         return Resource._from(self._project, row)
 
