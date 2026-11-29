@@ -88,6 +88,9 @@ resource metadata, `list_resources` lists project resources, and
 `list_resource_backlinks` finds links to a resource. Use `list_card_resources`
 for attachments on a card. `list_trash` lists trashed cards. Omit `project_id`
 to use the project configured for MCP.
+`search_ai_messages` returns matching excerpts from AI conversations in that
+project. Both search tools accept FTS5 queries and return at most 100 results
+per call.
 
 For owner access, set `HOLDER_MCP_USE_DAEMON_AUTH=1` and `HOLDER_MCP_PROJECT`
 before starting the daemon, and leave `HOLDER_MCP_TOKEN` and

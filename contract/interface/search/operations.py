@@ -22,7 +22,8 @@ def register(contract: Contract) -> None:
         """Search a project's cards, ordered by relevance, best first."""
 
 
-    @contract.route("GET", "/search/ai")
+    @contract.route("GET", "/search/ai",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100))
     def search_ai_messages(
         project_id: Annotated[ProjectId, Query(description="The project to search.")],
         q: Annotated[str, Query(min_length=1, description="An SQLite FTS5 query for AI message content.")],

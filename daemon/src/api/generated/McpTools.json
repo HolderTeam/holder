@@ -7426,6 +7426,113 @@
       }
     },
     {
+      "name": "search_ai_messages",
+      "description": "Search a project's AI messages, ordered by relevance, best first.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "q": {
+            "type": "string",
+            "minLength": 1,
+            "description": "An SQLite FTS5 query for AI message content.",
+            "title": "Q"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "format": "int32",
+            "default": 20,
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "default": 0,
+            "title": "Offset"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/$defs/SearchMessage"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "SearchMessage": {
+            "properties": {
+              "message_id": {
+                "type": "string",
+                "title": "Message Id",
+                "description": "The matching message's ID."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the message was created."
+              },
+              "snippet": {
+                "type": "string",
+                "title": "Snippet",
+                "description": "A highlighted excerpt from the match."
+              },
+              "rank": {
+                "type": "number",
+                "format": "double",
+                "title": "Rank",
+                "description": "The FTS relevance score; lower scores rank first."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "message_id",
+              "created_at",
+              "snippet",
+              "rank"
+            ],
+            "title": "SearchMessage",
+            "description": "An AI message matching a full-text query."
+          }
+        }
+      }
+    },
+    {
       "name": "search_cards",
       "description": "Search a project's cards, ordered by relevance, best first.",
       "annotations": {

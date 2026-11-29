@@ -75,7 +75,7 @@ def test_available_daemon(port, env, card, rest):
             "list_card_links", "list_card_milestones", "list_card_resources", "list_cards",
             "list_milestones_by_day", "list_milestones_by_instant", "list_project_history", "list_project_tags",
             "list_resource_backlinks", "list_resources", "list_trash",
-            "search_cards",
+            "search_ai_messages", "search_cards",
         }
         send(process, "tools/call", 3, _meta=metadata, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
@@ -148,6 +148,33 @@ def test_available_daemon(port, env, card, rest):
         denied = result(process, "milestones-outside-grant")
         assert denied["isError"] is True
         assert denied["content"][0]["text"] == "Access to this project was not granted."
+
+        rest("/projects", {"name": "Search isolation", "project_id": "other", "privacy_mode": "plain"})
+        messages = []
+        for project_id in (PROJECT, "other"):
+            thread = rest("/ai/threads", {"project_id": project_id, "title": "Search test"})
+            message = rest("/ai/messages", {
+                "thread_id": thread["thread_id"], "role": "user", "source": "manual",
+                "content": "starlight in the project conversation",
+            })
+            messages.append(message["message_id"])
+        send(process, "tools/call", "search-messages", _meta=metadata, name="search_ai_messages",
+             arguments={"q": "starlight"})
+        matches = result(process, "search-messages")["structuredContent"]["data"]
+        assert [match["message_id"] for match in matches] == messages[:1]
+        assert "starlight" in matches[0]["snippet"]
+        send(process, "tools/call", "message-search-other-project", _meta=metadata, name="search_ai_messages",
+             arguments={"q": "starlight", "project_id": "other"})
+        denied = result(process, "message-search-other-project")
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
+        send(process, "tools/call", "message-search-limit", _meta=metadata, name="search_ai_messages",
+             arguments={"q": "starlight", "limit": 101})
+        assert result(process, "message-search-limit")["isError"] is True
+
+        rest(f"/ai/messages/{messages[0]}", method="DELETE")
+        send(process, "tools/call", "search-after-trash", _meta=metadata, name="search_ai_messages",
+             arguments={"q": "starlight"})
+        assert result(process, "search-after-trash")["structuredContent"]["data"] == []
         shutdown(process)
 
     with bridge(port, env) as process:
@@ -157,7 +184,7 @@ def test_available_daemon(port, env, card, rest):
         send(process, "notifications/initialized")
         send(process, "tools/list", 2)
         discovered = result(process, 2)
-        assert len(discovered["tools"]) == 23 and "resultType" not in discovered
+        assert len(discovered["tools"]) == 24 and "resultType" not in discovered
         send(process, "tools/call", 3, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
         # Adding the milestone changed the card's updated_at after it was created.
