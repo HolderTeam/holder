@@ -23,8 +23,10 @@ from weakref import WeakValueDictionary
 
 from ._streams import write_asset_chunks
 from ._workspace_adapters import (
+    CARD_COMPARE_OPERATION,
     CARD_LIST_OPERATION,
     CARD_SNAPSHOT_OPERATION,
+    read_card_history_compare,
     read_card_history_list,
     read_card_history_snapshot,
 )
@@ -86,7 +88,6 @@ from .generated.api.default import (
     get_projects_project_id_cards_card_id_links,
     get_projects_project_id_cards_card_id_metadata,
     get_projects_project_id_cards_card_id_milestones,
-    get_projects_project_id_history_cards_card_id_compare,
     get_search_cards,
     patch_projects_project_id_cards_card_id,
     patch_projects_project_id_cards_card_id_milestones_milestone_id,
@@ -106,7 +107,6 @@ from .generated.models import (
     DeleteProjectsProjectIdCardsCardIdChildren,
     GetProjectsProjectIdCardsCardIdBacklinksScope,
     GetProjectsProjectIdCardsOrder,
-    GetProjectsProjectIdHistoryCardsCardIdCompareMode,
 )
 from .generated.models import (
     CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
@@ -239,13 +239,13 @@ class _DaemonCards:
         from_oid: str | None = None,
         mode: Literal["since", "change"] = "since",
     ) -> CardHistoryComparison:
-        result = self._holder._call(
-            get_projects_project_id_history_cards_card_id_compare,
+        result = read_card_history_compare(
+            self._holder._call,
             project_id,
             card_id,
-            to_oid=to_oid,
+            to_oid,
             from_oid=from_oid,
-            mode=GetProjectsProjectIdHistoryCardsCardIdCompareMode(mode),
+            mode=mode,
         )
         return cast("CardHistoryComparison", result.to_dict())
 
@@ -1030,7 +1030,7 @@ class _EmbeddedCards:
         return cast(
             "CardHistoryComparison",
             self._workspace._call(
-                "compare_card_history", project_id, card_id, to_oid, from_oid=from_oid, mode=mode
+                CARD_COMPARE_OPERATION, project_id, card_id, to_oid, from_oid=from_oid, mode=mode
             ),
         )
 

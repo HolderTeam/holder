@@ -6,16 +6,16 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Self, cast, override
 
-from .._workspace_adapters import read_card_history_list, read_card_history_snapshot
+from .._workspace_adapters import (
+    read_card_history_compare,
+    read_card_history_list,
+    read_card_history_snapshot,
+)
 from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.api.default import (
     get_projects_project_id_history,
-    get_projects_project_id_history_cards_card_id_compare,
     post_projects_project_id_history_cards_card_id_restore,
-)
-from ..generated.models import (
-    GetProjectsProjectIdHistoryCardsCardIdCompareMode as CompareMode,
 )
 from ..generated.models import (
     HistoryObjectKind as ActivityKind,
@@ -334,23 +334,23 @@ class CardHistoryCollection(Collection[CardChange]):
         before: str | CardChange | CardSave | CardVersion,
         after: str | CardChange | CardSave | CardVersion,
     ) -> CardComparison:
-        data = self._holder._call(
-            get_projects_project_id_history_cards_card_id_compare,
+        from_oid = _revision(before)
+        data = read_card_history_compare(
+            self._holder._call,
             self._project.id,
             self.card_id,
-            from_oid=_revision(before),
-            to_oid=_revision(after),
-            mode=CompareMode.SINCE,
+            _revision(after),
+            from_oid=from_oid,
         )
         return CardComparison._from(data)
 
     def _change(self, revision: str) -> CardComparison:
-        data = self._holder._call(
-            get_projects_project_id_history_cards_card_id_compare,
+        data = read_card_history_compare(
+            self._holder._call,
             self._project.id,
             self.card_id,
-            to_oid=revision,
-            mode=CompareMode.CHANGE,
+            revision,
+            mode="change",
         )
         return CardComparison._from(data)
 

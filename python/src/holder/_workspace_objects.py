@@ -7,8 +7,10 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 from ._workspace_adapters import (
+    CARD_COMPARE_NATIVE,
     CARD_LIST_NATIVE,
     CARD_SNAPSHOT_NATIVE,
+    card_compare_route,
     card_list_route,
     card_snapshot_route,
 )
@@ -107,10 +109,7 @@ _CARD_ROUTES = {
     ),
     card_list_route: CARD_LIST_NATIVE,
     card_snapshot_route: CARD_SNAPSHOT_NATIVE,
-    routes.get_projects_project_id_history_cards_card_id_compare: (
-        "compare_card_history",
-        models.CardHistoryComparisonResponse,
-    ),
+    card_compare_route: CARD_COMPARE_NATIVE,
     routes.post_projects_project_id_history_cards_card_id_restore: (
         "restore_card_history_snapshot",
         models.CardHistoryRestoreResultResponse,
