@@ -117,6 +117,9 @@ def test_available_daemon(port, env, card, rest):
              arguments={"card": {"title": "Must stay read-only"}})
         denied = receive(process)
         assert denied["id"] == "write-disabled" and denied["error"]["code"] == -32602
+        send(process, "tools/call", "upload-disabled", _meta=metadata, name="import_attachment", arguments={})
+        denied = receive(process)
+        assert denied["id"] == "upload-disabled" and denied["error"]["code"] == -32602
         send(process, "tools/call", "project-history", _meta=metadata, name="list_project_history",
              arguments={"kind": "card", "limit": 1})
         history = result(process, "project-history")["structuredContent"]["data"]
@@ -392,6 +395,14 @@ def test_write_tools(port, env, rest, fetch):
         rest(f"/locations/{location_id}/binding", {"values": {"root_path": str(objects)}}, method="PUT")
         upload = {"card_id": card["card_id"], "location_id": location_id, "filename": "example.txt",
                   "content_base64": base64.b64encode(b"Hello\x00MCP\n").decode("ascii")}
+        upload_fields = tools["import_attachment"]["inputSchema"]["properties"]
+        assert upload_fields["filename"]["maxLength"] == 128
+        assert upload_fields["content_base64"]["maxLength"] == 4 * ((32 * 1024 + 2) // 3)
+        send(process, "tools/call", "upload-source-path", _meta=metadata, name="import_attachment",
+             arguments={**upload, "source_path": "local-file.txt"})
+        denied = result(process, "upload-source-path")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Unknown attachment argument."
         send(process, "tools/call", "unsafe-filename", _meta=metadata, name="import_attachment",
              arguments={**upload, "filename": "../outside.txt"})
         assert result(process, "unsafe-filename")["isError"] is True
@@ -432,6 +443,9 @@ def test_write_tools(port, env, rest, fetch):
             assert set(data_schema["required"]) == payload.keys()
             assert data_schema["properties"].keys() == payload.keys()
             assert data_schema["additionalProperties"] is False
+        download_fields = tools["download_attachment"]["outputSchema"]["properties"]["data"]["properties"]
+        assert download_fields["byte_size"]["maximum"] == 128 * 1024
+        assert download_fields["content_base64"]["maxLength"] == 4 * ((128 * 1024 + 2) // 3)
         content_route = f"/resources/{job['resource_id']}/assets/{job['asset_id']}/content"
         assert fetch(content_route) == b"Hello\x00MCP\n"
         assert [item["resource_id"] for item in rest(f"{path}/resources")] == [job["resource_id"]]

@@ -4,6 +4,7 @@
 #include "api/AssetImportRead.h"
 #include "api/AssetImportWrite.h"
 #include "api/Contract.h"
+#include "api/generated/McpAssetPolicy.h"
 #include "identity/Uuid.h"
 #include "platform/Paths.h"
 
@@ -21,8 +22,6 @@ namespace holder::api::mcp {
 namespace {
 
 using nlohmann::json;
-constexpr std::size_t upload_limit = 32 * 1024;
-constexpr std::size_t download_limit = 128 * 1024;
 constexpr std::size_t encoded_size(std::size_t bytes) { return ((bytes + 2) / 3) * 4; }
 constexpr std::string_view upload_tool = "import_attachment";
 constexpr std::string_view status_tool = "get_attachment_import";
@@ -80,7 +79,7 @@ std::string decode(const std::string& text) {
 bool portable_filename(std::string_view name) {
   constexpr std::string_view allowed =
       "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_. ";
-  if (name.empty() || name.size() > 128 || name.front() == '.' || name.front() == ' ' ||
+  if (name.empty() || name.size() > filename_limit || name.front() == '.' || name.front() == ' ' ||
       name.back() == '.' || name.back() == ' ' || name.find_first_not_of(allowed) != name.npos)
     return false;
   auto stem = std::string(name.substr(0, name.find('.')));
@@ -103,131 +102,12 @@ std::string text(const json& arguments, std::string_view name, bool empty = fals
   return found->get<std::string>();
 }
 
-struct AssetTool {
-  std::string_view name;
-  bool read_only;
-  json schema;
-};
-
-json result_schema(json fields) {
-  auto required = json::array();
-  for (const auto& [name, field] : fields.items())
-    required.push_back(name);
-  return {
-      {"type", "object"},
-      {"properties",
-       {{"data",
-         {{"type", "object"},
-          {"properties", std::move(fields)},
-          {"required", std::move(required)},
-          {"additionalProperties", false}}}}},
-      {"required", json::array({"data"})},
-      {"additionalProperties", false}
-  };
-}
-
-AssetTool describe_tool(
-    std::string_view name,
-    std::string_view description,
-    json properties,
-    json required,
-    json result_fields,
-    bool read
-) {
-  return {
-      name,
-      read,
-      {{"name", name},
-       {"description", description},
-       {"annotations",
-        {{"readOnlyHint", read},
-         {"destructiveHint", false},
-         {"idempotentHint", read},
-         {"openWorldHint", false}}},
-       {"inputSchema",
-        {{"type", "object"},
-         {"properties", std::move(properties)},
-         {"required", std::move(required)},
-         {"additionalProperties", false}}},
-       {"outputSchema", result_fields.is_null() ? json() : result_schema(std::move(result_fields))}}
-  };
-}
-
-const std::array<AssetTool, 3>& asset_catalog() {
-  static const auto catalog = [] {
-    const json id = {{"type", "string"}, {"minLength", 1}};
-    const json text = {{"type", "string"}};
-    return std::array{
-        describe_tool(
-            upload_tool,
-            "Queue up to 32 KiB of inline file bytes for import and attach the resulting "
-            "resource to a card. Poll get_attachment_import with the returned job ID.",
-            {{"card_id", id},
-             {"location_id", id},
-             {"filename",
-              {{"type", "string"},
-               {"minLength", 1},
-               {"maxLength", 128},
-               {"description",
-                "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."}}},
-             {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(upload_limit)}}}},
-            {"card_id", "location_id", "filename", "content_base64"},
-            {{"job_id", id}, {"status", {{"type", "string"}, {"const", "queued"}}}},
-            false
-        ),
-        describe_tool(
-            status_tool,
-            "Check the status and result of an attachment import queued through MCP.",
-            {{"job_id", id}},
-            {"job_id"},
-            nullptr,
-            true
-        ),
-        describe_tool(
-            download_tool,
-            "Return up to 128 KiB of verified attachment bytes as standard base64.",
-            {{"resource_id", id}, {"asset_id", id}, {"placement_id", id}},
-            {"resource_id", "asset_id"},
-            {{"filename", text},
-             {"media_type", text},
-             {"byte_size", {{"type", "integer"}, {"minimum", 0}, {"maximum", download_limit}}},
-             {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(download_limit)}}}},
-            true
-        )
-    };
-  }();
-  return catalog;
-}
-
-const AssetTool* find_asset_tool(std::string_view name) {
-  for (const auto& tool : asset_catalog()) {
-    if (tool.name == name) return &tool;
-  }
-  return nullptr;
-}
-
 } // namespace
-
-nlohmann::json asset_tools(const nlohmann::json& import_job_schema) {
-  auto schemas = json::array();
-  for (const auto& tool : asset_catalog()) {
-    auto schema = tool.schema;
-    if (tool.name == status_tool) schema["outputSchema"] = import_job_schema;
-    schemas.push_back(std::move(schema));
-  }
-  return schemas;
-}
-
-bool is_asset_tool(std::string_view name) { return find_asset_tool(name) != nullptr; }
-
-bool asset_tool_requires_write(std::string_view name) {
-  const auto* tool = find_asset_tool(name);
-  return tool && !tool->read_only;
-}
 
 nlohmann::json invoke_asset_tool(
     std::string_view name,
     const json& arguments,
+    const json& input_schema,
     std::string_view project,
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
@@ -235,9 +115,7 @@ nlohmann::json invoke_asset_tool(
     AssetImportFinished finished
 ) {
   if (!arguments.is_object()) throw std::invalid_argument("Tool arguments must be an object.");
-  const auto* tool = find_asset_tool(name);
-  if (!tool) throw std::invalid_argument("Unknown attachment tool.");
-  const auto& properties = tool->schema.at("inputSchema").at("properties");
+  const auto& properties = input_schema.at("properties");
   for (auto field = arguments.begin(); field != arguments.end(); ++field) {
     if (!properties.contains(field.key()))
       throw std::invalid_argument("Unknown attachment argument.");
@@ -283,6 +161,7 @@ nlohmann::json invoke_asset_tool(
           {"content_base64", encode({bytes.data(), static_cast<std::size_t>(input.gcount())})}}}
     };
   }
+  if (name != upload_tool) throw std::invalid_argument("Unknown attachment tool.");
   const auto card_id = text(arguments, "card_id");
   const auto location_id = text(arguments, "location_id");
   const auto filename = text(arguments, "filename");

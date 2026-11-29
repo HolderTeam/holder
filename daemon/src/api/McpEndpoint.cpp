@@ -92,7 +92,7 @@ const json& tools() {
   static const auto catalog = [] {
     auto generated = json::parse(holder::generated::mcp_tools_json());
     auto& combined = generated.at("tools");
-    for (auto& tool : asset_tools(generated.at("sharedOutputSchemas").at("AssetImportJob")))
+    for (auto& tool : generated.at("attachmentTools"))
       combined.push_back(std::move(tool));
     return std::move(combined);
   }();
@@ -178,6 +178,7 @@ void add_audit_ids(json& ids, const json& source) {
 
 json call_tool(
     const json& params,
+    const json& tool,
     const Access& access,
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
@@ -255,6 +256,7 @@ json call_tool(
     auto data = is_asset_tool(name) ? invoke_asset_tool(
                                           name,
                                           arguments,
+                                          tool.at("inputSchema"),
                                           access.project_id,
                                           db,
                                           secret_store,
@@ -441,7 +443,7 @@ GeneratedResponse handle(
     if (!permits_tool(access, tool_name)) {
       return error(http::status::bad_request, id, -32602, "Unknown MCP tool.");
     }
-    result = call_tool(params, access, db, fts, secret_store, git_ops);
+    result = call_tool(params, *found, access, db, fts, secret_store, git_ops);
   } else {
     return error(http::status::not_found, id, -32601, "Method not found.");
   }
