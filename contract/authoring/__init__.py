@@ -9,6 +9,7 @@ except ImportError:
 from .linking import Linkable
 from .resources import Input, Parameter, Resource, ResourceField, Trashable, Tree
 from .routes import Contract, McpTool, ProjectAuthority
+from .searching import Searchable
 from .versioning import Versioned
 from .vocabulary import (
     Bytes,
@@ -42,6 +43,7 @@ __all__ = [
     "Record",
     "Resource",
     "ResourceField",
+    "Searchable",
     "SecretStr",
     "Stream",
     "Timestamp",

@@ -6,20 +6,19 @@ from fastapi import Query
 
 from authoring import Contract, Int32, McpTool, ProjectAuthority
 
+from ..cards.models import Card
 from ..projects.ids import ProjectId
 from .models import SearchCard, SearchMessage
 
 
 def register(contract: Contract) -> None:
-    @contract.route("GET", "/search/cards",
-                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100))
-    def search_cards(
-        project_id: Annotated[ProjectId, Query(description="The project to search.")],
-        q: Annotated[str, Query(min_length=1, description="An SQLite FTS5 query for card titles and bodies.")],
-        limit: Annotated[Int32, Query(ge=1)] = 20,
-        offset: Annotated[Int32, Query(ge=0)] = 0,
-    ) -> list[SearchCard]:
-        """Search a project's cards, ordered by relevance, best first."""
+    contract.resource(
+        Card,
+        "search",
+        match=SearchCard,
+        query_description="An SQLite FTS5 query for card titles and bodies.",
+        doc="Search a project's cards, ordered by relevance, best first.",
+    )
 
 
     @contract.route("GET", "/search/ai",

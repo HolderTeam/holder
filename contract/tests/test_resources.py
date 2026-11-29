@@ -199,6 +199,38 @@ def test_standard_project_authority_requires_a_project_scope(tmp_path):
         compile_package(tmp_path, models=models)
 
 
+CHILD_RESOURCE = '''
+class Child(Resource, parent=Thing, collection="children", identity="child_id"):
+    """A child of a thing."""
+
+    child_id: str
+    """The child's identity."""
+    thing_id: ThingId
+    """The parent thing."""
+    project_id: ProjectId
+    """The project that owns the parent."""
+'''
+
+
+def test_child_resource_derives_its_path_and_scopes_from_parent(tmp_path):
+    operations = RESOURCE_OPERATIONS.replace("from .models import ", "from .models import Child, ", 1)
+    operations += '    contract.resource(Child, "list", name="list_children", doc="List children.")\n'
+    result = compile_package(tmp_path, models=RESOURCE_MODELS + CHILD_RESOURCE, operations=operations)
+    binding = next(binding for binding in result.http if binding.operation == "list_children")
+    assert binding.path == "/projects/{project_id}/things/{thing_id}/children"
+    assert binding.path_parameters == ["project_id", "thing_id"]
+
+
+@pytest.mark.parametrize(("old", "new", "message"), [
+    ("parent=Thing", "parent=Record", "parent must be a Resource with a collection and identity"),
+    ('collection="children"', 'collection="/children"', "a child collection must be a single path segment"),
+    ("thing_id: ThingId", "other_id: ThingId", "collection scopes must name non-identity resource fields"),
+])
+def test_child_resource_requires_parent_placement_and_scope_fields(tmp_path, old, new, message):
+    with pytest.raises(ContractError, match=message):
+        compile_package(tmp_path, models=RESOURCE_MODELS + CHILD_RESOURCE.replace(old, new))
+
+
 def test_input_constraints_defaults_and_omit_versus_null(tmp_path):
     compile_package(tmp_path)
     module = sys.modules["resource_example.models"]

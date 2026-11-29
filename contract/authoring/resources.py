@@ -63,6 +63,8 @@ class Tree:
 class Resource(Record):
     """A read record with input roles and explicit standard-operation placement.
 
+    With a parent resource, collection is the child collection's path segment.
+
     Project authority is opt-in. Standard HTTP reads and writes get defaults,
     and deletion needs its own authority declaration to be exposed through MCP.
     """
@@ -77,12 +79,20 @@ class Resource(Record):
         cls,
         *,
         collection: str | None = None,
+        parent: type[Resource] | None = None,
         identity: str | None = None,
         identity_type: Any = PydanticUndefined,
         project_authority: bool | None = None,
         **kwargs,
     ):
         super().__init_subclass__(**kwargs)
+        if parent is not None:
+            if (not isinstance(parent, type) or not issubclass(parent, Resource)
+                    or not parent._collection or not parent._identity):
+                raise ValueError(f"{cls.__name__}: parent must be a Resource with a collection and identity")
+            if not isinstance(collection, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", collection):
+                raise ValueError(f"{cls.__name__}: a child collection must be a single path segment")
+            collection = f"{parent._collection}/{{{parent._identity}}}/{collection}"
         cls._collection = collection if collection is not None else cls._collection
         cls._identity = identity if identity is not None else cls._identity
         cls._identity_type = identity_type if identity_type is not PydanticUndefined else cls._identity_type

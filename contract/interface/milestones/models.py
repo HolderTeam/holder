@@ -2,9 +2,9 @@
 
 from typing import Annotated
 
-from authoring import MISSING, Field, Record, Timestamp
+from authoring import MISSING, Field, Input, Record, Resource, ResourceField, Timestamp
 
-from ..cards.models import CardId, CardMetadata
+from ..cards.models import Card, CardId, CardMetadata
 from ..projects.ids import ProjectId
 
 type MilestoneId = Annotated[str, Field(min_length=1)]
@@ -36,7 +36,13 @@ class MilestoneDate(Record):
     """The instant; present when the date is an instant."""
 
 
-class Milestone(Record):
+class Milestone(
+    Resource,
+    parent=Card,
+    collection="milestones",
+    identity="milestone_id",
+    project_authority=True,
+):
     """A milestone on a card: its dates, which may repeat a role or be none, and what it is."""
 
     milestone_id: MilestoneId
@@ -45,11 +51,29 @@ class Milestone(Record):
     """The project of the card the milestone is on."""
     card_id: CardId
     """The card the milestone is on."""
-    dates: list[MilestoneDate]
+    dates: Annotated[
+        list[MilestoneDate],
+        ResourceField(
+            create=Input(doc="The milestone's dates, in order; empty for a milestone without a date."),
+            update=Input(doc="The milestone's new dates, replacing all of them; empty for none."),
+        ),
+    ]
     """The milestone's dates, in the order they were given."""
-    kind: MilestoneText | None
+    kind: Annotated[
+        MilestoneText | None,
+        ResourceField(
+            create=Input(default=None, doc="What kind of milestone it is; null or omitted for none."),
+            update=Input(doc="What kind of milestone it is; null for none."),
+        ),
+    ]
     """What kind of milestone it is; null when it has none."""
-    description: MilestoneText | None
+    description: Annotated[
+        MilestoneText | None,
+        ResourceField(
+            create=Input(default=None, doc="A note on the milestone; null or omitted for none."),
+            update=Input(doc="A note on the milestone; null for none."),
+        ),
+    ]
     """A note on the milestone; null when it has none."""
     created_at: Timestamp
     """When the milestone was made."""
@@ -57,26 +81,10 @@ class Milestone(Record):
     """When the milestone was last changed."""
 
 
-class NewMilestone(Record):
-    """A milestone to put on a card."""
-
-    dates: list[MilestoneDate]
-    """The milestone's dates, in order; empty for a milestone without a date."""
-    kind: MilestoneText | None = None
-    """What kind of milestone it is; null or omitted for none."""
-    description: MilestoneText | None = None
-    """A note on the milestone; null or omitted for none."""
-
-
-class MilestoneUpdate(Record):
-    """A change to a milestone. Each field left out keeps its value."""
-
-    dates: list[MilestoneDate] | MISSING = MISSING
-    """The milestone's new dates, replacing all of them; empty for none."""
-    kind: MilestoneText | None | MISSING = MISSING
-    """What kind of milestone it is; null for none."""
-    description: MilestoneText | None | MISSING = MISSING
-    """A note on the milestone; null for none."""
+NewMilestone = Milestone.create_record("NewMilestone", doc="A milestone to put on a card.")
+MilestoneUpdate = Milestone.update_record(
+    "MilestoneUpdate", doc="A change to a milestone. Each field left out keeps its value."
+)
 
 
 class CalendarMilestone(Milestone):
