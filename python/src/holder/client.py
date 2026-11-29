@@ -17,12 +17,19 @@ from ._streams import atomic_binary_output, stream_failure, write_asset_chunks
 from ._workspace_adapters import (
     ResourceCreateBody,
     ResourceUpdateBody,
+    StorageLocationCreateBody,
+    StorageLocationUpdateBody,
     read_resource,
     read_resource_backlinks,
     read_resources,
+    read_storage_location,
+    read_storage_locations,
     write_resource_create,
     write_resource_delete,
     write_resource_update,
+    write_storage_location_create,
+    write_storage_location_delete,
+    write_storage_location_update,
 )
 from ._workspace_contract import (
     AssetImport,
@@ -58,13 +65,10 @@ from .exceptions import (
 from .exports import ProjectRecords, _export_project_records
 from .generated import AuthenticatedClient
 from .generated.api.default import (
-    delete_locations_location_id,
     delete_projects_project_id_cards_card_id_resources_resource_id,
     delete_projects_project_id_trash_type_id,
     get_imports_job_id,
     get_link_kinds,
-    get_locations,
-    get_locations_location_id,
     get_projects,
     get_projects_project_id,
     get_projects_project_id_calendar,
@@ -76,10 +80,8 @@ from .generated.api.default import (
     get_projects_project_id_tags,
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
-    patch_locations_location_id,
     patch_projects_project_id,
     post_imports,
-    post_locations,
     post_projects,
     put_locations_location_id_binding,
     put_projects_project_id_cards_card_id_resources_resource_id,
@@ -92,9 +94,7 @@ from .generated.models import (
     LocationBindingRequestValues,
     LocationProvider,
     NewProject,
-    NewStorageLocation,
     PrivacyMode,
-    StorageLocationUpdate,
 )
 from .generated.models import HistoryObjectKind as HTTPHistoryObjectKind
 from .generated.models import ProjectUpdate as HTTPProjectUpdate
@@ -434,12 +434,12 @@ class Holder:
 
     def list_storage_locations(self, project_id: str) -> list[StorageLocationRecord]:
         """List a project's storage declarations, most recently updated first."""
-        locations = self._call(get_locations, project_id=project_id)
+        locations = read_storage_locations(self._call, project_id).data
         return [cast("StorageLocationRecord", location.to_dict()) for location in locations]
 
     def get_storage_location(self, project_id: str, location_id: str) -> StorageLocationRecord:
         """Read a storage declaration and its device binding status."""
-        location = self._call(get_locations_location_id, location_id)
+        location = read_storage_location(self._call, location_id)
         if location.project_id != project_id:
             raise NotFoundError(404, "not_found", "Location not found in this project")
         return cast("StorageLocationRecord", location.to_dict())
@@ -448,12 +448,11 @@ class Holder:
         self, project_id: str, *, name: str
     ) -> StorageLocationRecord:
         """Declare a local-directory location. Bind it to a path on the daemon host before importing."""
-        location = self._call(
-            post_locations,
-            body=NewStorageLocation(
+        location = write_storage_location_create(
+            self._call,
+            StorageLocationCreateBody(
                 project_id=project_id, name=name, provider=LocationProvider.LOCAL_DIRECTORY
             ),
-            write=True,
         )
         return cast("StorageLocationRecord", location.to_dict())
 
@@ -488,18 +487,15 @@ class Holder:
     ) -> StorageLocationRecord:
         """Change the display name and return the updated declaration."""
         self.get_storage_location(project_id, location_id)
-        location = self._call(
-            patch_locations_location_id,
-            location_id,
-            body=StorageLocationUpdate(name=name),
-            write=True,
+        location = write_storage_location_update(
+            self._call, location_id, StorageLocationUpdateBody(name=name)
         )
         return cast("StorageLocationRecord", location.to_dict())
 
     def delete_storage_location(self, project_id: str, location_id: str) -> str:
         """Remove an unused storage declaration and return its ID."""
         self.get_storage_location(project_id, location_id)
-        result = self._call(delete_locations_location_id, location_id, write=True)
+        result = write_storage_location_delete(self._call, location_id)
         return result.location_id
 
     def import_asset_file(
@@ -517,7 +513,7 @@ class Holder:
         """
         path = _source_path(source)
         if location_id is None:
-            locations = self._call(get_locations, project_id=project_id, return_envelope=True)
+            locations = read_storage_locations(self._call, project_id)
             location_id = _select_asset_location(
                 (location.location_id for location in locations.data if location.bound),
                 preferred_id=locations.preferred_location_id,

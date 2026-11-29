@@ -80,6 +80,11 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("resource_create", "Resource", "resource_id", "standard", "create", []),
         ("resource_update", "Resource", "resource_id", "standard", "update", []),
         ("resource_delete", "Resource", "resource_id", "standard", "delete", []),
+        ("storage_locations", "ProjectStorageLocation", "location_id", "standard", "list", ["project_id"]),
+        ("storage_location", "ProjectStorageLocation", "location_id", "standard", "read", []),
+        ("storage_location_create", "ProjectStorageLocation", "location_id", "standard", "create", []),
+        ("storage_location_update", "ProjectStorageLocation", "location_id", "standard", "update", []),
+        ("storage_location_delete", "ProjectStorageLocation", "location_id", "standard", "delete", []),
     ):
         matches = [
             (operation, resource) for operation in ir.operations
@@ -91,8 +96,9 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             raise Unsupported(f"Python needs exactly one {subject} operation")
         [(operation, resource)] = matches
         bindings = [binding for binding in ir.http if binding.operation == operation.name]
-        if len(bindings) != 1 or operation.daemon_only:
-            raise Unsupported(f"Python {subject} needs HTTP and native bindings")
+        storage_list = key == "storage_locations"
+        if len(bindings) != 1 or operation.daemon_only != storage_list:
+            raise Unsupported(f"Unsupported HTTP and native bindings for Python {subject}")
         (binding,) = bindings
         returns = operation.returns
         returns_list = isinstance(returns, ListType)
@@ -103,6 +109,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         nested = trait == "nested"
         card_page = key == "card_page"
         standard_collection = trait == "standard" and role in {"list", "create"}
+        storage = resource_name == "ProjectStorageLocation"
         method = {
             "move": "POST", "restore": "POST", "trash": "DELETE",
             "create": "POST", "update": "PATCH", "delete": "DELETE",
@@ -111,13 +118,20 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             "card_move": "move", "card_create": "card", "card_update": "update",
             "card_milestone_create": "milestone", "card_milestone_update": "update",
             "resource_create": "resource", "resource_update": "update",
+            "storage_location_create": "request", "storage_location_update": "request",
         }.get(key)
         expect_list = role in {"links", "backlinks", "breadcrumbs", "search"} or key == "resources"
         access = "read" if method == "GET" else "write"
         if (trait, role) == ("versioned", "restore") or key == "resource_delete":
             access = "full"
+        valid_authority = (
+            authority is None if storage else
+            authority is not None and authority.access == access and authority.project_argument == "project_id"
+        )
         path_parameters = [] if search else ["project_id", resource.identity]
-        if nested:
+        if storage:
+            path_parameters = [] if standard_collection else [resource.identity]
+        elif nested:
             path_parameters = ["project_id", "card_id"]
             if role in {"update", "delete"}:
                 path_parameters.append(resource.identity)
@@ -126,9 +140,9 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             path_parameters = ["project_id"]
         if (
             binding.method != method
-            or binding.response_mode != "envelope" or binding.body != body_parameter
-            or authority is None or authority.access != access
-            or authority.project_argument != "project_id"
+            or binding.response_mode != ("raw" if storage_list else "envelope")
+            or binding.body != body_parameter
+            or not valid_authority
             or resource.identity != identity
             or binding.path_parameters != path_parameters
             or binding.query != query or not isinstance(result, NamedType)
@@ -143,8 +157,12 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
-        if nested or standard_collection:
+        if nested or standard_collection or storage:
             adapter["path_parameters"] = path_parameters
+        if storage_list:
+            if result.name != "StorageLocationListResponse":
+                raise Unsupported("Python storage listing needs the preferred-location response")
+            adapter.update(returns_list=True, return_envelope=True)
         if card_page:
             order = operation.parameter("order")
             limit = operation.parameter("limit").default

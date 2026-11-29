@@ -77,6 +77,8 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
         "MilestoneListResponse": {"class_name": "MilestoneRowsResponse"},
         "NewResource": {"class_name": "CreateResourceRequest"},
         "ResourceListResponse": {"class_name": "ResourceRowsResponse"},
+        "NewStorageLocation": {"class_name": "CreateLocationRequest"},
+        "StorageLocationListResponse": {"class_name": "StorageRowsWithPreference"},
         "GetProjectsProjectIdCardsCardIdBacklinksScope": {"class_name": "BacklinkScope"},
     }
     schema = tmp_path / "openapi.yaml"
@@ -117,3 +119,5 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "CARD_MILESTONES_NATIVE = (CARD_MILESTONES_OPERATION, MilestoneRowsResponse)" in adapter
     assert "import CreateResourceRequest as ResourceCreateBody" in adapter
     assert "RESOURCES_NATIVE = (RESOURCES_OPERATION, ResourceRowsResponse)" in adapter
+    assert "import CreateLocationRequest as StorageLocationCreateBody" in adapter
+    assert "STORAGE_LOCATIONS_NATIVE = (STORAGE_LOCATIONS_OPERATION, StorageRowsWithPreference)" in adapter
