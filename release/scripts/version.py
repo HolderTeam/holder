@@ -12,6 +12,7 @@ trees receive generated version/build metadata with --prepare-source.
 import argparse
 from pathlib import Path
 import re
+from shutil import copytree
 import sys
 import tomllib
 
@@ -56,6 +57,8 @@ def prepare_source(component, destination=None, root=ROOT):
     (destination / 'VERSION').write_text(version + '\n')
     if component in ('kit', 'holder-python'):
         (destination / '_build_support.py').write_bytes((root / 'python/_build_support.py').read_bytes())
+    if component == 'kit':
+        copytree(root / 'python/native', destination / 'native', dirs_exist_ok=True)
 
 
 def main(argv=None):

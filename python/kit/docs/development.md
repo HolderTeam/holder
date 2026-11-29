@@ -10,7 +10,7 @@ Holder Kit embeds libholder in the Python process. It does not talk to a running
 
 | Location | Responsibility |
 | --- | --- |
-| `src/native/module.c` | CPython extension, exposed as `holderkit._native` |
+| [`../native/module.c`](../../native/module.c) | Shared CPython extension, exposed in Kit as `holderkit._native` |
 | `src/holderkit/` | Public Python API, typed records and optional adapters |
 | `tests/` | API, adapter and developer-script tests |
 | `examples/` | Runnable examples for project and analysis APIs |

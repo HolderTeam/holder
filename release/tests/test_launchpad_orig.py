@@ -73,10 +73,13 @@ class SourceArchiveTests(unittest.TestCase):
             (root / 'python/kit').mkdir(parents=True)
             (root / 'python/kit/pyproject.toml').write_text('[project]\n')
             (root / 'python/_build_support.py').write_text('# committed helper\n')
+            (root / 'python/native').mkdir()
+            (root / 'python/native/module.c').write_text('/* committed shim */\n')
             (root / 'VERSION').write_text('1.2.3\n')
             git('add', '.')
             git('commit', '-m', 'Fixture')
             (root / 'python/_build_support.py').write_text('# dirty helper\n')
+            (root / 'python/native/module.c').write_text('/* dirty shim */\n')
             original_run = subprocess.run
             def run(args, **kwargs):
                 return original_run(args, cwd=root, **kwargs)
@@ -86,6 +89,7 @@ class SourceArchiveTests(unittest.TestCase):
             members = tool.contents(data)
             self.assertEqual(members['holder-kit-1.2.3/VERSION'][2], b'1.2.3\n')
             self.assertEqual(members['holder-kit-1.2.3/_build_support.py'][2], b'# committed helper\n')
+            self.assertEqual(members['holder-kit-1.2.3/native/module.c'][2], b'/* committed shim */\n')
 
     def test_core_export_injects_the_committed_root_version_deterministically(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -41,7 +41,7 @@ jobs:
             changed+=$'\nVERSION'
           fi
           printf '%s\n' "$changed"
-          if grep -qE '^(VERSION$|python/_build_support\.py$|python/wheel-tools/|python/holder/|python/kit/(CMakeLists\.txt$|src/native/)|api/openapi\.yaml$|\.github/workflows/python-check\.yml$|\.github/scripts/fetch-daemon-build\.sh$)' <<< "$changed"; then
+          if grep -qE '^(VERSION$|python/_build_support\.py$|python/wheel-tools/|python/holder/|python/native/|api/openapi\.yaml$|\.github/workflows/python-check\.yml$|\.github/scripts/fetch-daemon-build\.sh$)' <<< "$changed"; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"
@@ -143,11 +143,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends patchelf
           work="$(mktemp -d)"
           python -m pip install 'build>=1.2,<2' wheel 'auditwheel==6.8.2'
-          cmake -S python/kit -B "$work/kit" -G Ninja \
+          cmake -S python/native -B "$work/native" -G Ninja \
             -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DPython_EXECUTABLE="$(command -v python)" \
-            -DCMAKE_INSTALL_PREFIX="$work/stage" -DHOLDER_KIT_INSTALL_DIR=holder/_embedded
-          cmake --build "$work/kit"
-          cmake --install "$work/kit" --component holder_native
+            -DCMAKE_INSTALL_PREFIX="$work/stage"
+          cmake --build "$work/native"
+          cmake --install "$work/native" --component holder_native
           HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
             python -m build --wheel --outdir "$work/raw" python/holder
           python python/wheel-tools/repair-linux-wheel.py --output "$work/dist" "$work/raw/"*.whl

@@ -30,16 +30,16 @@ core, not in this library.
 ## Build the Linux wheel variants
 
 The default build produces a universal HTTP wheel. To build a native wheel
-with the same version, stage the native component against a core SDK built
+with the same version, stage the [shared native extension](../../native/)
+against a core SDK built
 from the same checkout. Run the following from the repository root with an
 absolute SDK path in `HOLDER_CORE_SDK`:
 
 ```sh
 work=$(mktemp -d)
-cmake -S python/kit -B "$work/kit" -DCMAKE_INSTALL_PREFIX="$work/stage" \
-  -DHOLDER_KIT_INSTALL_DIR=holder/_embedded
-cmake --build "$work/kit"
-cmake --install "$work/kit" --component holder_native
+cmake -S python/native -B "$work/native" -DCMAKE_INSTALL_PREFIX="$work/stage"
+cmake --build "$work/native"
+cmake --install "$work/native" --component holder_native
 python -m build --wheel --outdir "$work/wheels" python/holder
 HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
   python -m build --wheel --outdir "$work/wheels" python/holder

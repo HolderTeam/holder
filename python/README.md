@@ -13,5 +13,5 @@ and analysis.
 For offline workspace and analysis examples, see
 [From Holder Kit to `holder`](holder/docs/from-holder-kit.md).
 See [Developing Holder for Python](holder/docs/development.md) to build a
-native wheel or work on the shared API. The [standalone Kit source](kit/)
-also houses the extension used by native Holder wheels.
+native wheel or work on the shared API.
+The [native extension source](native/) is shared by both wheel builds.
