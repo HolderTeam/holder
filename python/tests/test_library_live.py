@@ -26,6 +26,7 @@ from holder import (
     Holder,
     LinkKindLabels,
     MilestoneDate,
+    Project,
     ProjectRecord,
     iter_card_batches,
     iter_card_records,
@@ -670,16 +671,17 @@ def test_copy_large_live_project_uses_captured_snapshot(daemon, tmp_path):
         session._active().get_httpx_client().event_hooks["response"].append(
             edit_after_capture
         )
-        project = session.copy_project_to(source_id, workspace, name="Offline copy")
-        assert project["project_id"] != source_id
-        items = workspace.card_operations.list_cards(
-            project["project_id"], include_content=True
-        )["items"]
-        copied = {item["title"]: item for item in items}
+        project = session.copy_project_to(
+            session.projects.get(source_id), workspace, name="Offline copy"
+        )
+        assert isinstance(project, Project)
+        assert project.id != source_id
+        assert project.name == "Offline copy"
+        copied = {card.title: card for card in project.cards}
         assert set(copied) == {"Root", "Child 0", "Child 1"}
-        assert all(item["content"] == body for item in items)
-        assert copied["Root"]["card_id"] != root["card_id"]
-        assert copied["Child 0"]["parent_card_id"] == copied["Root"]["card_id"]
+        assert all(card.content == body for card in copied.values())
+        assert copied["Root"].id != root["card_id"]
+        assert copied["Child 0"].parent_card_id == copied["Root"].id
         assert cards.get_card(source_id, root["card_id"])["content"] == "New live body"
 
 

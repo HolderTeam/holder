@@ -31,9 +31,14 @@ private workspace:
 from holder import Holder, open_workspace
 
 with Holder() as session, open_workspace("private-research-workspace") as workspace:
-    project = session.copy_project_to("your-project-id", workspace, name="Research copy")
-    print(workspace.card_operations.list_cards(project["project_id"])["items"])
+    original = session.projects.filter(name="Research")[0]
+    copy = session.copy_project_to(original, workspace, name="Research copy")
+    for card in copy.cards:
+        print(card.title)
 ```
+
+`copy_project_to()` returns the new project in the workspace. You can also
+pass a project ID instead of a project.
 
 The copy includes live card bodies, hierarchy, milestones, links, and linked
 resource declarations. Asset bytes stay in their original storage locations.

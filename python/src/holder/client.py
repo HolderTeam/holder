@@ -384,25 +384,28 @@ class Holder:
             ) from None
 
     def copy_project_to(
-        self, project_id: str, workspace: EmbeddedWorkspace, *, name: str
-    ) -> ProjectRecord:
+        self, project: Project | str, workspace: EmbeddedWorkspace, *, name: str
+    ) -> Project:
         """Copy the live cards into a new unencrypted project in an open private workspace.
 
-        The daemon captures one consistent snapshot. Transfer and restore use a
-        private temporary file, which is removed when the call ends. The copy includes
-        linked resource declarations. Asset bytes stay in their original locations.
+        Returns the new project in the workspace. The daemon captures one
+        consistent snapshot. Transfer and restore use a private temporary file,
+        which is removed when the call ends. The copy includes linked resource
+        declarations. Asset bytes stay in their original locations.
         """
         if not isinstance(workspace, EmbeddedWorkspace):
             raise TypeError("Supply an open private workspace from open_workspace()")
+        project_id = project.id if isinstance(project, Project) else project
         workspace._native_operation("restore_recovery_snapshot_file")
         with TemporaryDirectory(prefix="holder-recovery-") as temporary:
             path = Path(temporary) / "snapshot.jsonl"
             with path.open("xb") as output:
                 self._write_recovery_snapshot(project_id, output)
-            return cast(
+            record = cast(
                 "ProjectRecord",
                 workspace._call("restore_recovery_snapshot_file", str(path), name=name),
             )
+        return workspace.projects.get(record["project_id"])
 
     def _write_recovery_snapshot(self, project_id: str, output: BinaryIO) -> None:
         client = self._active()
