@@ -28,7 +28,6 @@ def register(contract: Contract) -> None:
         Card,
         "read",
         name="get_card",
-        authority=ProjectAuthority("read"),
         doc="""Fetch a card.
 
         A card in the trash or in another project is not found.
@@ -74,7 +73,6 @@ def register(contract: Contract) -> None:
         Card,
         "list",
         name="list_cards",
-        authority=ProjectAuthority("read"),
         mcp=McpTool(page_limit=100, page_default=50, fixed={"include_content": False}),
         doc="""Page through a project's live cards.
 
@@ -137,7 +135,6 @@ def register(contract: Contract) -> None:
         Card,
         "create",
         name="create_card",
-        authority=ProjectAuthority("write"),
         mcp=McpTool(receipt_fields=("card_id",)),
         doc="""Create a card.
 
@@ -151,7 +148,6 @@ def register(contract: Contract) -> None:
         Card,
         "update",
         name="update_card",
-        authority=ProjectAuthority("write"),
         mcp=McpTool(destructive=True),
         doc="""Change a card.
 

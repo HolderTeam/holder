@@ -117,7 +117,9 @@ class TagOccurrence(Record):
     """Exclusive byte offset after the tag's name."""
 
 
-class Card(CardMetadata, Versioned, collection="/projects/{project_id}/cards", identity="card_id"):
+class Card(
+    CardMetadata, Versioned, collection="/projects/{project_id}/cards", identity="card_id", project_authority=True
+):
     """A card, with its content and tags."""
 
     content: Annotated[str, ResourceField(create=Input(default=""), update=Input(doc="The card's new body."))]
