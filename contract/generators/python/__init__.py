@@ -60,6 +60,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_links", "Card", "card_id", "linkable", "links", ["include_deleted"]),
         ("card_backlinks", "Card", "card_id", "linkable", "backlinks", ["scope", "include_deleted"]),
         ("resource_backlinks", "Resource", "resource_id", "linkable", "backlinks", ["include_deleted"]),
+        ("card_breadcrumbs", "Card", "card_id", "tree", "breadcrumbs", []),
     ):
         matches = [
             (operation, resource) for operation in ir.operations
@@ -84,7 +85,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             or resource.identity != identity
             or binding.path_parameters != [authority.project_argument, resource.identity]
             or binding.query != query or not isinstance(result, NamedType) or result.arguments
-            or returns_list != (trait == "linkable")
+            or returns_list != (role in {"links", "backlinks", "breadcrumbs"})
         ):
             raise Unsupported(f"Unsupported Python {subject} binding")
         ir.record(result.name)
@@ -92,6 +93,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             "operation": operation.name, "method": binding.method, "path": binding.path,
             "status": binding.status, "identity": identity,
         }
+        if returns_list:
+            adapter["returns_list"] = True
         if role == "list":
             limit = operation.parameter("limit").default
             if type(limit) is not int or operation.parameter("cursor").default is not None:
@@ -112,7 +115,6 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         if trait == "linkable":
             if operation.parameter("include_deleted").default is not False:
                 raise Unsupported(f"Python {subject} needs include_deleted to default to false")
-            adapter["returns_list"] = True
             if "scope" in query:
                 scope = operation.parameter("scope")
                 if (

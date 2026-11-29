@@ -7,13 +7,13 @@ from dataclasses import dataclass, field, fields
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal, Self, override
 
+from .._workspace_adapters import read_card_breadcrumbs
 from ..collections import Collection
 from ..exceptions import AmbiguousCardReferenceError, ProtocolError
 from ..generated.api.default import (
     delete_projects_project_id_cards_card_id,
     get_projects_project_id_cards,
     get_projects_project_id_cards_card_id,
-    get_projects_project_id_cards_card_id_breadcrumbs,
     patch_projects_project_id_cards_card_id,
     post_card_references_resolve,
     post_projects_project_id_cards,
@@ -269,11 +269,7 @@ class Card:
     @property
     def breadcrumbs(self) -> tuple[CardBreadcrumb, ...]:
         """The current live path from this project to this card."""
-        rows = self._project._holder._call(
-            get_projects_project_id_cards_card_id_breadcrumbs,
-            self._project.id,
-            self.id,
-        )
+        rows = read_card_breadcrumbs(self._project._holder._call, self._project.id, self.id)
         steps = tuple(CardBreadcrumb(str(row.kind), row.id, row.title) for row in rows)
         if (
             len(steps) < 2

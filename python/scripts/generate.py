@@ -152,17 +152,22 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         elif role in {"card_links", "resource_backlinks"}:
             parameters = "*, include_deleted: bool = False"
             arguments = "include_deleted=include_deleted"
+        elif role == "card_breadcrumbs":
+            parameters = arguments = ""
         else:
             raise ValueError(f"{operation}: unsupported workspace adapter role {role!r}")
+        if parameters:
+            parameters = ", " + parameters
+            arguments = ", " + arguments
         adapters.append(f'''
 {prefix}_OPERATION = "{operation}"
 {prefix}_NATIVE = ({prefix}_OPERATION, {envelope.name})
 
 
 def {function}(
-    call: Callable[..., Any], project_id: str, {spec["identity"]}: str, {parameters}
+    call: Callable[..., Any], project_id: str, {spec["identity"]}: str{parameters}
 ) -> {result_type}:
-    return call({route}, project_id, {spec["identity"]}, {arguments})
+    return call({route}, project_id, {spec["identity"]}{arguments})
 ''')
 
     return "\n".join([

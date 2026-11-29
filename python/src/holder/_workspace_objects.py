@@ -8,12 +8,14 @@ from typing import TYPE_CHECKING, Any
 
 from ._workspace_adapters import (
     CARD_BACKLINKS_NATIVE,
+    CARD_BREADCRUMBS_NATIVE,
     CARD_COMPARE_NATIVE,
     CARD_LINKS_NATIVE,
     CARD_LIST_NATIVE,
     CARD_SNAPSHOT_NATIVE,
     RESOURCE_BACKLINKS_NATIVE,
     card_backlinks_route,
+    card_breadcrumbs_route,
     card_compare_route,
     card_links_route,
     card_list_route,
@@ -47,10 +49,7 @@ _CARD_ROUTES = {
         models.CardListItemPageResponse,
     ),
     routes.get_projects_project_id_cards_card_id: ("get_card", models.CardResponse),
-    routes.get_projects_project_id_cards_card_id_breadcrumbs: (
-        "get_card_breadcrumbs",
-        models.CardBreadcrumbListResponse,
-    ),
+    card_breadcrumbs_route: CARD_BREADCRUMBS_NATIVE,
     routes.get_search_cards: ("search_cards", models.SearchCardListResponse),
     routes.post_card_references_resolve: (
         "resolve_card_reference",

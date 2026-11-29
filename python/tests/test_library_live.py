@@ -1533,6 +1533,8 @@ def test_shared_card_operations(shared_card_session):
             {"kind": "card", "id": parent_id, "title": "Card 1"},
             {"kind": "card", "id": child_id, "title": "Card 2"},
         ]
+        child_object = active.projects.get(project_id).cards.get(child_id)
+        assert [step.id for step in child_object.breadcrumbs] == [project_id, parent_id, child_id]
         with pytest.raises(NotFoundError):
             cards.get_card_metadata("missing", child_id)
         with pytest.raises(NotFoundError):
@@ -1551,6 +1553,9 @@ def test_shared_card_operations(shared_card_session):
         assert cards.get_card_breadcrumbs(project_id, child_id) == [
             {"kind": "project", "id": project_id, "title": "Shared Card API"},
             {"kind": "card", "id": child_id, "title": "Edited"},
+        ]
+        assert [(step.id, step.title) for step in child_object.breadcrumbs] == [
+            (project_id, "Shared Card API"), (child_id, "Edited"),
         ]
         assert cards.get_card(project_id, child_id) == detached
 
@@ -1572,6 +1577,8 @@ def test_shared_card_operations(shared_card_session):
             cards.get_card_metadata(project_id, child_id)
         with pytest.raises(NotFoundError):
             cards.get_card_breadcrumbs(project_id, child_id)
+        with pytest.raises(NotFoundError):
+            _ = child_object.breadcrumbs
         with pytest.raises(NotFoundError):
             cards.get_card(project_id, child_id)
         with pytest.raises(NotFoundError):

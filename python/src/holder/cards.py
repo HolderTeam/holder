@@ -24,11 +24,13 @@ from weakref import WeakValueDictionary
 from ._streams import write_asset_chunks
 from ._workspace_adapters import (
     CARD_BACKLINKS_OPERATION,
+    CARD_BREADCRUMBS_OPERATION,
     CARD_COMPARE_OPERATION,
     CARD_LIST_OPERATION,
     CARD_SNAPSHOT_OPERATION,
     RESOURCE_BACKLINKS_OPERATION,
     read_card_backlinks,
+    read_card_breadcrumbs,
     read_card_history_compare,
     read_card_history_list,
     read_card_history_snapshot,
@@ -87,7 +89,6 @@ from .generated.api.default import (
     delete_projects_project_id_cards_card_id_tags_tag,
     get_projects_project_id_cards,
     get_projects_project_id_cards_card_id,
-    get_projects_project_id_cards_card_id_breadcrumbs,
     get_projects_project_id_cards_card_id_metadata,
     get_projects_project_id_cards_card_id_milestones,
     get_search_cards,
@@ -212,9 +213,7 @@ class _DaemonCards:
     def get_card_breadcrumbs(
         self, project_id: str, card_id: str
     ) -> list[CardBreadcrumb]:
-        results = self._holder._call(
-            get_projects_project_id_cards_card_id_breadcrumbs, project_id, card_id
-        )
+        results = read_card_breadcrumbs(self._holder._call, project_id, card_id)
         return [cast("CardBreadcrumb", result.to_dict()) for result in results]
 
     def list_card_history(
@@ -1000,7 +999,7 @@ class _EmbeddedCards:
     ) -> list[CardBreadcrumb]:
         return cast(
             "list[CardBreadcrumb]",
-            self._workspace._call("get_card_breadcrumbs", project_id, card_id),
+            self._workspace._call(CARD_BREADCRUMBS_OPERATION, project_id, card_id),
         )
 
     def list_card_history(

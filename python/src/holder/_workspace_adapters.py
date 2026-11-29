@@ -7,6 +7,9 @@ from .generated.api.default import (
     get_projects_project_id_cards_card_id_backlinks as card_backlinks_route,
 )
 from .generated.api.default import (
+    get_projects_project_id_cards_card_id_breadcrumbs as card_breadcrumbs_route,
+)
+from .generated.api.default import (
     get_projects_project_id_cards_card_id_links as card_links_route,
 )
 from .generated.api.default import (
@@ -21,6 +24,8 @@ from .generated.api.default import (
 from .generated.api.default import (
     get_projects_project_id_resources_resource_id_backlinks as resource_backlinks_route,
 )
+from .generated.models.card_breadcrumb import CardBreadcrumb
+from .generated.models.card_breadcrumb_list_response import CardBreadcrumbListResponse
 from .generated.models.card_history_comparison import CardHistoryComparison
 from .generated.models.card_history_comparison_response import (
     CardHistoryComparisonResponse,
@@ -138,3 +143,13 @@ def read_resource_backlinks(
         resource_id,
         include_deleted=include_deleted,
     )
+
+
+CARD_BREADCRUMBS_OPERATION = "get_card_breadcrumbs"
+CARD_BREADCRUMBS_NATIVE = (CARD_BREADCRUMBS_OPERATION, CardBreadcrumbListResponse)
+
+
+def read_card_breadcrumbs(
+    call: Callable[..., Any], project_id: str, card_id: str
+) -> list[CardBreadcrumb]:
+    return call(card_breadcrumbs_route, project_id, card_id)

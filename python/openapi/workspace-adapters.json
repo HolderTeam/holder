@@ -55,5 +55,13 @@
     "status": 200,
     "identity": "resource_id",
     "returns_list": true
+  },
+  "card_breadcrumbs": {
+    "operation": "get_card_breadcrumbs",
+    "method": "GET",
+    "path": "/projects/{project_id}/cards/{card_id}/breadcrumbs",
+    "status": 200,
+    "identity": "card_id",
+    "returns_list": true
   }
 }
