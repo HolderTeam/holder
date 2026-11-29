@@ -65,7 +65,7 @@ from ._workspace_contract import Project as ProjectRecord
 from ._workspace_contract import ProjectStorageLocation as StorageLocationRecord
 from ._workspace_contract import Resource as ResourceRecord
 from ._workspace_contract import TrashItem as TrashItemRecord
-from ._workspace_objects import WorkspaceObjects, _parse_workspace_response
+from ._workspace_objects import WorkspaceObjects, parse_workspace_response
 from .exceptions import APIError, ClosedError, HolderError, NotFoundError, ProtocolError
 from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
@@ -819,7 +819,7 @@ class EmbeddedWorkspace:
         return self._restored_project(record)
 
     def _restored_project(self, record: ProjectRecord) -> Project:
-        data = _parse_workspace_response(HTTPProject.from_dict, record)
+        data = parse_workspace_response(HTTPProject.from_dict, record)
         return Project._from(self._objects, data)
 
     def list_trash(

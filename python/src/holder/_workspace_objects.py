@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from .cards import EmbeddedWorkspace
 
 
-def _parse_workspace_response[Response](
+def parse_workspace_response[Response](
     decode: Callable[[Mapping[str, Any]], Response], payload: Mapping[str, Any]
 ) -> Response:
     try:
@@ -241,7 +241,7 @@ class WorkspaceObjects:
                 "This operation requires a running Holder installation"
             )
 
-        envelope = _parse_workspace_response(
+        envelope = parse_workspace_response(
             response.from_dict, {"ok": True, "data": data, **metadata}
         )
         return envelope if return_envelope else envelope.data
