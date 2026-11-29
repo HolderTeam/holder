@@ -4,6 +4,9 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from .generated.api.default import (
+    get_projects_project_id_cards_card_id_backlinks as card_backlinks_route,
+)
+from .generated.api.default import (
     get_projects_project_id_history_cards_card_id as card_list_route,
 )
 from .generated.api.default import (
@@ -11,6 +14,9 @@ from .generated.api.default import (
 )
 from .generated.api.default import (
     get_projects_project_id_history_cards_card_id_snapshot as card_snapshot_route,
+)
+from .generated.api.default import (
+    get_projects_project_id_resources_resource_id_backlinks as resource_backlinks_route,
 )
 from .generated.models.card_history_comparison import CardHistoryComparison
 from .generated.models.card_history_comparison_response import (
@@ -20,9 +26,14 @@ from .generated.models.card_history_page import CardHistoryPage
 from .generated.models.card_history_page_response import CardHistoryPageResponse
 from .generated.models.card_history_snapshot import CardHistorySnapshot
 from .generated.models.card_history_snapshot_response import CardHistorySnapshotResponse
+from .generated.models.get_projects_project_id_cards_card_id_backlinks_scope import (
+    GetProjectsProjectIdCardsCardIdBacklinksScope as CardBacklinkScope,
+)
 from .generated.models.get_projects_project_id_history_cards_card_id_compare_mode import (
     GetProjectsProjectIdHistoryCardsCardIdCompareMode as HttpCompareMode,
 )
+from .generated.models.link import Link
+from .generated.models.link_list_response import LinkListResponse
 
 CARD_SNAPSHOT_OPERATION = "get_card_history_snapshot"
 CARD_SNAPSHOT_NATIVE = (CARD_SNAPSHOT_OPERATION, CardHistorySnapshotResponse)
@@ -69,4 +80,44 @@ def read_card_history_compare(
         to_oid=to_oid,
         from_oid=from_oid,
         mode=HttpCompareMode(mode),
+    )
+
+
+CARD_BACKLINKS_OPERATION = "list_card_backlinks"
+CARD_BACKLINKS_NATIVE = (CARD_BACKLINKS_OPERATION, LinkListResponse)
+
+
+def read_card_backlinks(
+    call: Callable[..., Any],
+    project_id: str,
+    card_id: str,
+    *,
+    scope: str = "local",
+    include_deleted: bool = False,
+) -> list[Link]:
+    return call(
+        card_backlinks_route,
+        project_id,
+        card_id,
+        scope=CardBacklinkScope(scope),
+        include_deleted=include_deleted,
+    )
+
+
+RESOURCE_BACKLINKS_OPERATION = "list_resource_backlinks"
+RESOURCE_BACKLINKS_NATIVE = (RESOURCE_BACKLINKS_OPERATION, LinkListResponse)
+
+
+def read_resource_backlinks(
+    call: Callable[..., Any],
+    project_id: str,
+    resource_id: str,
+    *,
+    include_deleted: bool = False,
+) -> list[Link]:
+    return call(
+        resource_backlinks_route,
+        project_id,
+        resource_id,
+        include_deleted=include_deleted,
     )

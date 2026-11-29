@@ -14,6 +14,7 @@ from typing import Any, BinaryIO, Self, cast
 import httpx
 
 from ._streams import atomic_binary_output, stream_failure, write_asset_chunks
+from ._workspace_adapters import read_resource_backlinks
 from ._workspace_contract import (
     AssetImport,
     Calendar,
@@ -66,7 +67,6 @@ from .generated.api.default import (
     get_projects_project_id_recovery_snapshot,
     get_projects_project_id_resources,
     get_projects_project_id_resources_resource_id,
-    get_projects_project_id_resources_resource_id_backlinks,
     get_projects_project_id_tags,
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
@@ -321,8 +321,8 @@ class Holder:
         self, project_id: str, resource_id: str, *, include_deleted: bool = False
     ) -> list[Link]:
         """List links and attachments to a resource, newest first."""
-        links = self._call(
-            get_projects_project_id_resources_resource_id_backlinks,
+        links = read_resource_backlinks(
+            self._call,
             project_id,
             resource_id,
             include_deleted=include_deleted,

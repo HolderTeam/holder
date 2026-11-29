@@ -5,18 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Self, override
 
+from .._workspace_adapters import CardBacklinkScope, read_card_backlinks
 from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.api.default import (
     delete_projects_project_id_cards_card_id_links,
-    get_projects_project_id_cards_card_id_backlinks,
     get_projects_project_id_cards_card_id_links,
     post_projects_project_id_cards_card_id_links,
 )
 from ..generated.models import LinkTargetType, NewLink
-from ..generated.models.get_projects_project_id_cards_card_id_backlinks_scope import (
-    GetProjectsProjectIdCardsCardIdBacklinksScope,
-)
 from ..generated.types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -231,7 +228,7 @@ class CardBacklinkCollection(_CardLinkCollection):
         self, card: Card, *, scope: str = "local", include_deleted: bool = False
     ) -> None:
         try:
-            self._scope = GetProjectsProjectIdCardsCardIdBacklinksScope(scope)
+            self._scope = CardBacklinkScope(scope)
         except ValueError:
             raise ValueError(
                 "scope must be local, external, or all_available"
@@ -256,8 +253,8 @@ class CardBacklinkCollection(_CardLinkCollection):
 
     @override
     def _fetch_page(self) -> tuple[list[CardLink], None]:
-        data = self._holder._call(
-            get_projects_project_id_cards_card_id_backlinks,
+        data = read_card_backlinks(
+            self._holder._call,
             self._card.project_id,
             self._card.id,
             scope=self._scope,

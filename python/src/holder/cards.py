@@ -23,9 +23,12 @@ from weakref import WeakValueDictionary
 
 from ._streams import write_asset_chunks
 from ._workspace_adapters import (
+    CARD_BACKLINKS_OPERATION,
     CARD_COMPARE_OPERATION,
     CARD_LIST_OPERATION,
     CARD_SNAPSHOT_OPERATION,
+    RESOURCE_BACKLINKS_OPERATION,
+    read_card_backlinks,
     read_card_history_compare,
     read_card_history_list,
     read_card_history_snapshot,
@@ -83,7 +86,6 @@ from .generated.api.default import (
     delete_projects_project_id_cards_card_id_tags_tag,
     get_projects_project_id_cards,
     get_projects_project_id_cards_card_id,
-    get_projects_project_id_cards_card_id_backlinks,
     get_projects_project_id_cards_card_id_breadcrumbs,
     get_projects_project_id_cards_card_id_links,
     get_projects_project_id_cards_card_id_metadata,
@@ -105,7 +107,6 @@ from .generated.models import (
     CardMoveIntent,
     CardReferenceResolveRequestScope,
     DeleteProjectsProjectIdCardsCardIdChildren,
-    GetProjectsProjectIdCardsCardIdBacklinksScope,
     GetProjectsProjectIdCardsOrder,
 )
 from .generated.models import (
@@ -369,11 +370,11 @@ class _DaemonCards:
         scope: Literal["local", "external", "all_available"] = "local",
         include_deleted: bool = False,
     ) -> list[Link]:
-        results = self._holder._call(
-            get_projects_project_id_cards_card_id_backlinks,
+        results = read_card_backlinks(
+            self._holder._call,
             project_id,
             card_id,
-            scope=GetProjectsProjectIdCardsCardIdBacklinksScope(scope),
+            scope=scope,
             include_deleted=include_deleted,
         )
         return [cast("Link", result.to_dict()) for result in results]
@@ -639,7 +640,7 @@ class EmbeddedWorkspace:
         return cast(
             "list[Link]",
             self._call(
-                "list_resource_backlinks",
+                RESOURCE_BACKLINKS_OPERATION,
                 project_id,
                 resource_id,
                 include_deleted=include_deleted,
@@ -1116,7 +1117,7 @@ class _EmbeddedCards:
         return cast(
             "list[Link]",
             self._workspace._call(
-                "list_card_backlinks",
+                CARD_BACKLINKS_OPERATION,
                 project_id,
                 card_id,
                 scope=scope,

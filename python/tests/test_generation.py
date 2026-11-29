@@ -62,6 +62,8 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
         "GetProjectsProjectIdHistoryCardsCardIdCompareMode": {
             "class_name": "CompareSavedMode", "module_name": "saved_mode",
         },
+        "LinkListResponse": {"class_name": "SavedLinksResponse"},
+        "GetProjectsProjectIdCardsCardIdBacklinksScope": {"class_name": "BacklinkScope"},
     }
     schema = tmp_path / "openapi.yaml"
     config_path = tmp_path / "generator.yaml"
@@ -82,3 +84,6 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "import SavedCard\n" in adapter
     assert "import SavedCardResponse\n" in adapter
     assert "from .generated.models.saved_mode import CompareSavedMode as HttpCompareMode" in adapter
+    assert "import BacklinkScope as CardBacklinkScope" in adapter
+    assert "CARD_BACKLINKS_NATIVE = (CARD_BACKLINKS_OPERATION, SavedLinksResponse)" in adapter
+    assert "RESOURCE_BACKLINKS_NATIVE = (RESOURCE_BACKLINKS_OPERATION, SavedLinksResponse)" in adapter

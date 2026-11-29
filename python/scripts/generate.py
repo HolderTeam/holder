@@ -49,7 +49,11 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
     from openapi_python_client.config import Config, ConfigFile, MetaType
     from openapi_python_client.parser import GeneratorData
     from openapi_python_client.parser.errors import GeneratorError
-    from openapi_python_client.parser.properties import EnumProperty, ModelProperty
+    from openapi_python_client.parser.properties import (
+        EnumProperty,
+        ListProperty,
+        ModelProperty,
+    )
     from openapi_python_client.strings import PythonIdentifier
     from ruamel.yaml import YAML
 
@@ -59,6 +63,18 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
     parsed = GeneratorData.from_dict(YAML(typ="safe").load(schema), config=config)
     if isinstance(parsed, GeneratorError):
         raise TypeError(f"Cannot read Python HTTP bindings: {parsed}")
+
+    def enum_import(endpoint, operation, parameter, values, alias):
+        prop = next(
+            (item for item in endpoint.query_parameters if item.name.get_untrusted_value() == parameter),
+            None,
+        )
+        if not isinstance(prop, EnumProperty) or set(prop.values.values()) != set(values):
+            raise TypeError(f"{operation}: expected the generated {parameter} enum")
+        model = prop.class_info
+        if not (output / "models" / f"{model.module_name}.py").is_file():
+            raise ValueError(f"{operation}: generated {parameter} enum is missing")
+        return f"from .generated.models.{model.module_name} import {model.name} as {alias}"
 
     imports = []
     adapters = []
@@ -85,6 +101,11 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             (prop for prop in response.required_properties or () if prop.python_name == "data"),
             None,
         )
+        returns_list = spec.get("returns_list", False)
+        if returns_list:
+            if not isinstance(data, ListProperty):
+                raise TypeError(f"{operation}: expected a generated response data list")
+            data = data.inner_property
         if not isinstance(data, ModelProperty):
             raise TypeError(f"{operation}: expected a generated response data model")
 
@@ -97,30 +118,24 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         )
         if not all(path.is_file() for path in paths):
             raise ValueError(f"{operation}: expected HTTP generator output is missing")
-        route = f"card_{role}_route"
+        history_role = role in {"snapshot", "list", "compare"}
+        prefix = f"CARD_{role.upper()}" if history_role else role.upper()
+        route = f"{prefix.lower()}_route"
+        function = f"read_card_history_{role}" if history_role else f"read_{role}"
+        result_type = f"list[{result.name}]" if returns_list else result.name
         imports.extend((
             f"from .generated.api.{tag} import {module} as {route}",
             f"from .generated.models.{result.module_name} import {result.name}",
             f"from .generated.models.{envelope.module_name} import {envelope.name}",
         ))
-        prefix = f"CARD_{role.upper()}"
         if role == "snapshot":
             parameters, arguments = "oid: str", "oid=oid"
         elif role == "list":
             parameters = f'*, limit: int = {spec["limit"]}, cursor: str | None = None'
             arguments = "limit=limit, cursor=cursor"
         elif role == "compare":
-            mode = next(
-                (prop for prop in endpoint.query_parameters if prop.name.get_untrusted_value() == "mode"),
-                None,
-            )
-            if not isinstance(mode, EnumProperty) or set(mode.values.values()) != set(spec["modes"]):
-                raise TypeError(f"{operation}: expected the generated comparison mode enum")
-            if not (output / "models" / f"{mode.class_info.module_name}.py").is_file():
-                raise ValueError(f"{operation}: generated comparison mode is missing")
             imports.append(
-                f"from .generated.models.{mode.class_info.module_name} import "
-                f"{mode.class_info.name} as HttpCompareMode"
+                enum_import(endpoint, operation, "mode", spec["modes"], "HttpCompareMode")
             )
             modes = ", ".join(json.dumps(value) for value in spec["modes"])
             parameters = (
@@ -128,6 +143,15 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
                 f'mode: Literal[{modes}] = {json.dumps(spec["mode_default"])}'
             )
             arguments = "to_oid=to_oid, from_oid=from_oid, mode=HttpCompareMode(mode)"
+        elif role == "card_backlinks":
+            imports.append(
+                enum_import(endpoint, operation, "scope", spec["scopes"], "CardBacklinkScope")
+            )
+            parameters = f'*, scope: str = {json.dumps(spec["scope_default"])}, include_deleted: bool = False'
+            arguments = "scope=CardBacklinkScope(scope), include_deleted=include_deleted"
+        elif role == "resource_backlinks":
+            parameters = "*, include_deleted: bool = False"
+            arguments = "include_deleted=include_deleted"
         else:
             raise ValueError(f"{operation}: unsupported workspace adapter role {role!r}")
         adapters.append(f'''
@@ -135,10 +159,10 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
 {prefix}_NATIVE = ({prefix}_OPERATION, {envelope.name})
 
 
-def read_card_history_{role}(
-    call: Callable[..., Any], project_id: str, card_id: str, {parameters}
-) -> {result.name}:
-    return call({route}, project_id, card_id, {arguments})
+def {function}(
+    call: Callable[..., Any], project_id: str, {spec["identity"]}: str, {parameters}
+) -> {result_type}:
+    return call({route}, project_id, {spec["identity"]}, {arguments})
 ''')
 
     return "\n".join([
@@ -147,7 +171,7 @@ def read_card_history_{role}(
         "from collections.abc import Callable",
         "from typing import Any, Literal",
         "",
-        *imports,
+        *dict.fromkeys(imports),
         *adapters,
     ])
 

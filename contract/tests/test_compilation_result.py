@@ -126,6 +126,9 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         "list_card_history": ("Card", "card_id", "versioned", "list"),
         "get_card_history_snapshot": ("Card", "card_id", "versioned", "snapshot"),
         "compare_card_history": ("Card", "card_id", "versioned", "compare"),
+        "list_card_links": ("Card", "card_id", "linkable", "links"),
+        "list_card_backlinks": ("Card", "card_id", "linkable", "backlinks"),
+        "list_resource_backlinks": ("Resource", "resource_id", "linkable", "backlinks"),
     }
     serialized = tmp_path / "result.json"
     serialized.write_text(result.model_dump_json(exclude_unset=True))
