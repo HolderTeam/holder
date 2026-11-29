@@ -6492,6 +6492,128 @@
       }
     },
     {
+      "name": "restore_card_history_snapshot",
+      "description": "Restore a card to a saved snapshot.\n\nRestores the complete snapshot as a new commit, preserving the old history. Lifecycle rules still apply:\nrestoring a trashed snapshot promotes live children, and restoring a live snapshot places the card under a\nreachable parent.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "card_id": {
+            "$ref": "#/$defs/CardId"
+          },
+          "oid": {
+            "$ref": "#/$defs/RevisionRef",
+            "description": "The revision containing the snapshot to restore."
+          }
+        },
+        "required": [
+          "card_id",
+          "oid"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "RevisionRef": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 8
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CardHistoryRestoreResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "CardHistoryRestoreResult": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The restored card."
+              },
+              "restored_from_oid": {
+                "type": "string",
+                "title": "Restored From Oid",
+                "description": "The full commit ID of the selected historical snapshot."
+              },
+              "result_oid": {
+                "type": "string",
+                "title": "Result Oid",
+                "description": "The full commit ID created by restoring it."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card's title after restoration."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the restored card was updated."
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Deleted At",
+                "description": "When the restored card is in Trash; null when live."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "restored_from_oid",
+              "result_oid",
+              "title",
+              "updated_at",
+              "deleted_at"
+            ],
+            "title": "CardHistoryRestoreResult",
+            "description": "A card restored from a saved state by creating a new commit."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "search_cards",
       "description": "Search a project's cards, ordered by relevance, best first.",
       "annotations": {

@@ -151,6 +151,7 @@ def test_write_tools(port, env, rest, fetch):
         send(process, "tools/list", 1, _meta=metadata)
         tools = {tool["name"]: tool for tool in result(process, 1)["tools"]}
         assert "delete_project_trash_item" not in tools
+        assert "restore_card_history_snapshot" not in tools
         assert "children" not in tools["trash_card"]["inputSchema"]["properties"]
         send(process, "tools/call", "purge-denied", _meta=metadata, name="delete_project_trash_item",
              arguments={"id": "some-card"})
@@ -170,6 +171,11 @@ def test_write_tools(port, env, rest, fetch):
         card = result(process, 3)["structuredContent"]["data"]
         assert card["project_id"] == PROJECT and card["title"] == "Write through MCP"
         path = f"/projects/{PROJECT}/cards/{card['card_id']}"
+        history_path = f"/projects/{PROJECT}/history/cards/{card['card_id']}"
+        oid = rest(history_path)["entries"][0]["last_oid"]
+        send(process, "tools/call", "revision-restore-denied", _meta=metadata,
+             name="restore_card_history_snapshot", arguments={"card_id": card["card_id"], "oid": oid})
+        assert receive(process)["error"]["code"] == -32602
 
         send(process, "tools/call", 4, _meta=metadata, name="add_card_milestone",
              arguments={"card_id": card["card_id"], "milestone": {"dates": [{"role": "due", "date": "2026-12-04"}]}})
@@ -451,6 +457,7 @@ def test_full_project_grant(port, env, rest):
         send(process, "tools/list", 1, _meta=meta)
         tools = {tool["name"]: tool for tool in result(process, 1)["tools"]}
         assert "delete_project_trash_item" in tools
+        assert tools["restore_card_history_snapshot"]["annotations"]["destructiveHint"] is True
         assert "children" in tools["trash_card"]["inputSchema"]["properties"]
 
         send(process, "tools/call", 2, _meta=meta, name="trash_card",
@@ -470,6 +477,31 @@ def test_full_project_grant(port, env, rest):
              arguments={"id": child["card_id"]})
         assert result(process, 6)["structuredContent"]["data"]["card_id"] == child["card_id"]
         assert rest(f"/trash?project_id={PROJECT}&type=card") == []
+
+        card = rest(f"/projects/{PROJECT}/cards", {"title": "Saved title", "content": "Saved content"})
+        card_id = card["card_id"]
+        path = f"/projects/{PROJECT}/cards/{card_id}"
+        history_path = f"/projects/{PROJECT}/history/cards/{card_id}"
+        saved_oid = rest(history_path)["entries"][0]["last_oid"]
+        rest(path, {"title": "Edited title", "content": "Edited content"}, method="PATCH")
+        edited_oid = rest(history_path)["entries"][0]["last_oid"]
+
+        restore_args = {"card_id": card_id, "oid": saved_oid}
+        send(process, "tools/call", "revision-outside-grant", _meta=meta, name="restore_card_history_snapshot",
+             arguments={**restore_args, "project_id": "other"})
+        denied = result(process, "revision-outside-grant")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
+        assert rest(path)["title"] == "Edited title"
+
+        send(process, "tools/call", "revision-restore", _meta=meta, name="restore_card_history_snapshot",
+             arguments=restore_args)
+        restored = result(process, "revision-restore")["structuredContent"]["data"]
+        assert restored["restored_from_oid"] == saved_oid
+        assert restored["result_oid"] not in (saved_oid, edited_oid)
+        assert rest(path)["title"] == "Saved title"
+        assert rest(path)["content"] == "Saved content"
+        assert rest(f"{history_path}/snapshot?oid={edited_oid}")["snapshot"]["title"] == "Edited title"
         shutdown(process)
 
 
