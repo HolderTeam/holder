@@ -57,6 +57,20 @@ def test_mcp_local_link_target_rejects_invalid_paths(path):
         generate_mcp_bindings(result)
 
 
+@pytest.mark.parametrize("generate", [generate_mcp_tools, generate_mcp_bindings])
+@pytest.mark.parametrize("field", ["label", "missing"])
+def test_mcp_server_assigned_id_requires_an_optional_request_field(generate, field):
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("create_resource")
+    policy = operation.mcp.model_copy(update={"server_assigned_id": field})
+    changed = operation.model_copy(update={"mcp": policy})
+    result = result.model_copy(update={
+        "operations": [changed if candidate.name == operation.name else candidate for candidate in result.operations],
+    })
+    with pytest.raises(Unsupported, match="MCP server-assigned ID must name an optional string field"):
+        generate(result)
+
+
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
     assert result.operation("create_card").mcp.receipt_fields == ("card_id",)

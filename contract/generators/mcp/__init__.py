@@ -23,6 +23,7 @@ COMPONENT_REF = "#/components/schemas/"
 class ToolPolicy:
     method: str
     access: str
+    body: str | None = None
     destructive: bool = False
     idempotent: bool = False
     receipt_fields: tuple[str, ...] = ()
@@ -31,6 +32,7 @@ class ToolPolicy:
     fixed: dict[str, str | bool] = field(default_factory=dict)
     local_links_only: bool = False
     local_link_target: tuple[str, ...] = ()
+    server_assigned_id: str | None = None
     full_arguments: tuple[str, ...] = ()
 
     @property
@@ -55,6 +57,7 @@ def tool_policies(contract: ContractView) -> dict[str, ToolPolicy]:
         policies[operation.name] = ToolPolicy(
             bindings[0].method.upper(),
             access=authority.access,
+            body=bindings[0].body,
             full_arguments=authority.full_arguments,
             **choices,
         )
@@ -112,6 +115,10 @@ def validate_receipt_fields(contract: ContractView, name: str, fields: tuple[str
         raise Unsupported(f"{name}: MCP receipt field {key} must be a required string in the result")
 
 
+def assigned_id_error(operation: str) -> Unsupported:
+    return Unsupported(f"{operation}: MCP server-assigned ID must name an optional string field in the request body")
+
+
 def generate_mcp_tools(contract: ContractView) -> str:
     """Use the compiler's schema projection for the selected operations' JSON types."""
     schemas = document(contract)
@@ -131,12 +138,17 @@ def generate_mcp_tools(contract: ContractView) -> str:
 
         route = schemas["paths"][binding.path][policy.method.lower()]
         parameters = {parameter["name"]: parameter for parameter in route.get("parameters", [])}
+        if policy.server_assigned_id is not None and not binding.body:
+            raise assigned_id_error(name)
         if binding.body:
             body = route["requestBody"]["content"]["application/json"]["schema"]
-            if name == "create_resource":
-                record = components[body["$ref"].removeprefix(COMPONENT_REF)]
-                body = {**record, "properties": {key: value for key, value in record["properties"].items()
-                                                  if key != "resource_id"}}
+            if policy.server_assigned_id is not None:
+                record = components.get(body.get("$ref", "").removeprefix(COMPONENT_REF), {})
+                fields = record.get("properties", {})
+                if policy.server_assigned_id not in fields or policy.server_assigned_id in record.get("required", ()):
+                    raise assigned_id_error(name)
+                body = {**record, "properties": {key: value for key, value in fields.items()
+                                                  if key != policy.server_assigned_id}}
             parameters[binding.body] = {
                 "schema": body,
                 # Keep the tool's typed record explicit. {} is valid when Core allows an empty update.
@@ -236,21 +248,19 @@ def optional_string_choice(types: CoreTypes, operation: str, slot: Slot) -> list
     return lines
 
 
-def local_link_target(
-    types: CoreTypes, operation: str, slots: list[Slot], policy: ToolPolicy,
+def optional_string_path(
+    types: CoreTypes, slots: list[Slot], path: tuple[str, ...], fixed: dict[str, str | bool], error: Unsupported,
 ) -> str:
-    """Resolve the path to an optional project identifier before emitting the C++ check."""
-    path = policy.local_link_target
-    error = Unsupported(f"{operation}: MCP local link target must name an optional project string argument or field")
-    if path[0] in policy.fixed:
+    """Resolve a decoded optional string before emitting a C++ check on it."""
+    if path[0] in fixed:
         raise error
     for index, name in enumerate(path):
         slot = next((candidate for candidate in slots if candidate.name == name), None)
         if slot is None:
             raise error
         if index == len(path) - 1:
-            optional_project = slot.nullable or (index > 0 and slot.optional)
-            if slot.type.kind != "string" or not optional_project or slot.change:
+            optional_string = slot.nullable or (index > 0 and slot.optional and not slot.has_default)
+            if slot.type.kind != "string" or not optional_string or slot.change:
                 raise error
         else:
             if not isinstance(slot.type, NamedType) or slot.nullable or slot.optional:
@@ -403,13 +413,20 @@ def generate_mcp_bindings(contract: ContractView) -> str:
             decode = field_decoder(types, slot, arg, source)
             lines.append(f"    auto {arg} = {decode};")
         lines.append("    authorize_project(project_id);")
-        if operation.name == "create_resource":
+        if policy.server_assigned_id is not None:
+            error = assigned_id_error(operation.name)
+            if not policy.body:
+                raise error
+            assigned_id = optional_string_path(types, slots, (policy.body, policy.server_assigned_id), fixed, error)
+            label = policy.server_assigned_id.removesuffix("_id").replace("_", " ")
+            message = json.dumps(f"Holder assigns the {label} ID for this MCP tool")
             lines.extend([
-                "    if (resource.resource_id)",
-                '      throw std::invalid_argument("Holder assigns the resource ID for this MCP tool");',
+                f"    if ({assigned_id})",
+                f"      throw std::invalid_argument({message});",
             ])
         if policy.local_link_target:
-            target_project = local_link_target(types, operation.name, slots, policy)
+            error = Unsupported(f"{operation.name}: MCP local link target must name an optional project string argument or field")
+            target_project = optional_string_path(types, slots, policy.local_link_target, fixed, error)
             lines.extend([
                 f"    if ({target_project} && *{target_project} != project_id)",
                 '      throw std::invalid_argument("MCP links must stay inside the authorized project");',

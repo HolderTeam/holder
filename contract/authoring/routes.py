@@ -99,6 +99,7 @@ class McpTool:
     fixed: dict[str, str | bool] = field(default_factory=dict)
     local_links_only: bool = False
     local_link_target: tuple[str, ...] = ()
+    server_assigned_id: str | None = None
 
 
 @dataclass
