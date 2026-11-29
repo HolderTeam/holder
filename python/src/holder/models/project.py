@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal, Self, cast
 
 from ..changes import Changes
 from ..collections import Collection
-from ..exceptions import ProtocolError
+from ..exceptions import DaemonRequiredError, ProtocolError
 from ..generated.api.default import (
     delete_projects_project_id,
     get_projects,
@@ -44,6 +44,7 @@ from .tag import TagCollection
 from .trash import TrashCollection
 
 if TYPE_CHECKING:
+    from .._workspace_objects import WorkspaceObjects
     from ..client import Holder
 
 
@@ -242,7 +243,7 @@ class Project:
     project_key_id: str | None
     card_count: int | None
     root_card_count: int | None
-    _holder: Holder = field(repr=False, compare=False)
+    _holder: Holder | WorkspaceObjects = field(repr=False, compare=False)
 
     @property
     def id(self) -> str:
@@ -284,20 +285,29 @@ class Project:
     @cached_property
     def git(self) -> ProjectGit:
         """Live remote checks, Git status, pull, push, and sync."""
+        self._daemon("Live Git sync")
         return ProjectGit(self)
 
     @cached_property
     def changes(self) -> Changes:
         """Checkpoints and live change notifications scoped to this project."""
-        return Changes(self._holder, self.id)
+        return Changes(self._daemon("Watching changes"), self.id)
 
     @cached_property
     def intelligence(self) -> ProjectIntelligence:
         """Threads, messages, search, and runs in this project."""
+        self._daemon("Intelligence")
         return ProjectIntelligence(self)
 
+    def _daemon(self, feature: str) -> Holder:
+        from ..client import Holder
+
+        if not isinstance(self._holder, Holder):
+            raise DaemonRequiredError(f"{feature} requires a running Holder installation")
+        return self._holder
+
     @classmethod
-    def _from(cls, holder: Holder, data: Any) -> Self:
+    def _from(cls, holder: Holder | WorkspaceObjects, data: Any) -> Self:
         values: dict[str, Any] = {}
         for f in fields(cls):
             if f.name != "_holder":

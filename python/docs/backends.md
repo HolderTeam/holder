@@ -14,8 +14,9 @@ workspace when Holder is absent, open a session like this.
 from holder import open_session
 
 with open_session(fallback_workspace="research-workspace") as session:
-    for project in session.list_projects():
-        print(project["name"])
+    for project in session.projects:
+        for card in project.cards:
+            print(card.title)
 ```
 
 The choice is made when the session opens. A failed startup, sign-in, or
@@ -23,6 +24,10 @@ request raises an error. To work offline every time, use
 [`open_workspace()`](workspaces.md). Use the
 [projects and cards reference](projects-and-cards.md) for the operations you
 can call with a project or card ID.
+
+Project and card collections, edits, search, tags, links, milestones,
+history, and attachments are available in a private workspace. Live change
+feeds, live Git sync, and intelligence require a running Holder installation.
 
 ## Connect to Holder on another computer
 

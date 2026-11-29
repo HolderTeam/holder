@@ -293,22 +293,33 @@ Context_exit(ContextObject *self, PyObject *Py_UNUSED(args))
 static PyObject *
 Context_create_project(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
-    const char *name = NULL;
-    static char *keywords[] = {"name", NULL};
+    const char *name = NULL, *id_scheme = NULL;
+    static char *keywords[] = {"name", "id_scheme", NULL};
 
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s:create_project", keywords, &name)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "s|$z:create_project", keywords,
+                                    &name, &id_scheme)) {
         return NULL;
     }
     if (!ensure_context_open(self)) {
         return NULL;
     }
 
-    holder_arena *arena = holder_arena_new();
-    if (arena == NULL) return PyErr_NoMemory();
-    holder_error *error = NULL;
     holder_new_project request = {0};
     request.name = name;
     request.privacy_mode = HOLDER_NEW_PROJECT_PRIVACY_MODE_PLAIN;
+    if (id_scheme != NULL) {
+        if (strcmp(id_scheme, "uuid4") == 0) {
+            request.id_scheme = HOLDER_NEW_PROJECT_ID_SCHEME_UUID4;
+        } else if (strcmp(id_scheme, "uuid7") == 0) {
+            request.id_scheme = HOLDER_NEW_PROJECT_ID_SCHEME_UUID7;
+        } else {
+            PyErr_SetString(PyExc_ValueError, "Unknown Holder project ID scheme");
+            return NULL;
+        }
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    holder_error *error = NULL;
     const holder_project *project = NULL;
     const int result = holder_create_project(self->context, &request, arena, &project, &error);
     if (result != HOLDER_OK) {
@@ -415,9 +426,12 @@ Context_list_projects(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *name = NULL, *order = NULL;
     PyObject *after = Py_None, *before = Py_None;
-    static char *keywords[] = {"name", "updated_after", "updated_before", "order", NULL};
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|$zOOz:list_projects", keywords,
-                                    &name, &after, &before, &order) || !ensure_context_open(self)) {
+    int limit = 0, offset = 0, include_card_counts = 0;
+    static char *keywords[] = {"name", "updated_after", "updated_before", "order",
+                               "limit", "offset", "include_card_counts", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|$zOOziip:list_projects", keywords,
+                                    &name, &after, &before, &order, &limit, &offset,
+                                    &include_card_counts) || !ensure_context_open(self)) {
         return NULL;
     }
     int64_t updated_after = 0, updated_before = 0;
@@ -456,7 +470,8 @@ Context_list_projects(ContextObject *self, PyObject *args, PyObject *kwargs)
 
     PyObject *records = PyList_New(0);
     if (records == NULL) return NULL;
-    for (int32_t offset = 0; ; ) {
+    const int32_t page_size = limit;
+    for (;;) {
         holder_arena *arena = holder_arena_new();
         if (arena == NULL) {
             Py_DECREF(records);
@@ -466,7 +481,8 @@ Context_list_projects(ContextObject *self, PyObject *args, PyObject *kwargs)
         const holder_project_list_item_list *page = NULL;
         const int result = holder_list_projects(self->context, name,
             after == Py_None ? NULL : &updated_after, before == Py_None ? NULL : &updated_before,
-            selected_order, NULL, offset, false, arena, &page, &error);
+            selected_order, limit == 0 ? NULL : &page_size, offset, include_card_counts,
+            arena, &page, &error);
         if (result != HOLDER_OK) {
             raise_holder_error(self, result, error);
             holder_arena_free(arena);
@@ -480,7 +496,10 @@ Context_list_projects(ContextObject *self, PyObject *args, PyObject *kwargs)
                 project->root_path, project->git_remote_url, project->git_provider,
                 project->privacy_mode, project->project_key_id, project->created_at,
                 project->updated_at);
-            if (record == NULL || PyList_Append(records, record) < 0) {
+            if (record == NULL ||
+                (project->card_count != NULL && put_int64(record, "card_count", *project->card_count) < 0) ||
+                (project->root_card_count != NULL && put_int64(record, "root_card_count", *project->root_card_count) < 0) ||
+                PyList_Append(records, record) < 0) {
                 Py_XDECREF(record);
                 holder_arena_free(arena);
                 Py_DECREF(records);
@@ -490,7 +509,7 @@ Context_list_projects(ContextObject *self, PyObject *args, PyObject *kwargs)
         }
         const size_t count = page->count;
         holder_arena_free(arena);
-        if (count < 100) return records;
+        if (limit != 0 || count < 100) return records;
         if (offset > INT32_MAX - 100) {
             Py_DECREF(records);
             PyErr_SetString(PyExc_OverflowError, "too many projects to list");
@@ -2299,6 +2318,35 @@ Context_list_trash(ContextObject *self, PyObject *args, PyObject *kwargs)
 }
 
 static PyObject *
+Context_empty_trash(ContextObject *self, PyObject *args)
+{
+    const char *project_id, *type;
+    if (!PyArg_ParseTuple(args, "ss:empty_trash", &project_id, &type) ||
+        !ensure_context_open(self)) return NULL;
+    holder_empty_trash_type filter;
+    if (strcmp(type, "card") == 0) {
+        filter = HOLDER_EMPTY_TRASH_TYPE_CARD;
+    } else if (strcmp(type, "ai_message") == 0) {
+        filter = HOLDER_EMPTY_TRASH_TYPE_AI_MESSAGE;
+    } else if (strcmp(type, "all") == 0) {
+        filter = HOLDER_EMPTY_TRASH_TYPE_ALL;
+    } else {
+        PyErr_SetString(PyExc_ValueError, "Unknown Holder Trash type");
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_trash_empty_result *removed = NULL;
+    holder_error *error = NULL;
+    const int result = holder_empty_trash(self->context, project_id, filter, arena, &removed, &error);
+    if (result != HOLDER_OK) raise_holder_error(self, result, error);
+    else holder_error_destroy(error);
+    holder_arena_free(arena);
+    if (result != HOLDER_OK) return NULL;
+    Py_RETURN_NONE;
+}
+
+static PyObject *
 restore_card(ContextObject *self, PyObject *args, PyObject *kwargs, bool complete_record)
 {
     const char *project_id = NULL, *card_id = NULL;
@@ -3625,6 +3673,8 @@ static PyMethodDef Context_methods[] = {
      "List project tag counts, raising if the project is missing."},
     {"list_trash", PyCFunction_CAST(Context_list_trash), METH_VARARGS | METH_KEYWORDS,
      "List the detached Trash records for a project."},
+    {"empty_trash", PyCFunction_CAST(Context_empty_trash), METH_VARARGS,
+     "Permanently clear matching items from the project's Trash."},
     {"move_card_record", PyCFunction_CAST(Context_move_card_record), METH_VARARGS | METH_KEYWORDS,
      "Move a card and return its complete record."},
     {"trash_card_record", PyCFunction_CAST(Context_trash_card_record), METH_VARARGS | METH_KEYWORDS,
