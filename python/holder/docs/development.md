@@ -71,7 +71,7 @@ supported native wheels for Linux, macOS, and Windows.
 ## Build a Windows wheel from source
 
 Use 64-bit CPython and MSVC with a verified Windows core SDK. The
-[Windows CI job](../../../.github/workflows/kit-ci.yml) shows the build commands
+[Windows CI job](../../../.github/workflows/python-check.yml) shows the build commands
 and uses the vcpkg toolchain from the SDK. The `holder_native` CMake component
 stages the extension, schema, SDK metadata, runtime DLLs, and dependency
 licences. Set `HOLDER_PYTHON_EMBEDDED_STAGE` to that stage when building the
@@ -82,7 +82,7 @@ environment.
 
 ## Build a macOS wheel from source
 
-The [macOS CI job](../../../.github/workflows/kit-ci.yml) builds an ARM64 wheel
+The [macOS CI job](../../../.github/workflows/python-check.yml) builds an ARM64 wheel
 with the macOS core SDK and Homebrew dependencies. It targets macOS 15, includes
 the suppliers' notices, and uses `delocate` to bundle the runtime dylibs before
 installing the wheel and checking a private workspace.

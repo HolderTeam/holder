@@ -88,11 +88,13 @@ class SharedCITests(unittest.TestCase):
         self.assertEqual((ROOT / '.github/workflows/shared-ci.yml').read_text(), CI.generate())
 
     def test_path_selection_on_pull_requests_and_main_pushes(self):
-        cases = [(['README.md'], set()), (['core/src/models/Card.cpp'], {'core', 'daemon', 'kit'}),
-                 (['core/tests/example.cpp'], {'core', 'kit'}),
-                 (['core/src/capi/holder.cpp'], {'core', 'kit'}),
+        cases = [(['README.md'], set()), (['core/src/models/Card.cpp'], {'core', 'daemon', 'kit', 'python'}),
+                 (['core/tests/example.cpp'], {'core', 'kit', 'python'}),
+                 (['core/src/capi/holder.cpp'], {'core', 'kit', 'python'}),
                  (['daemon/src/main.cpp'], {'daemon'}), (['python/kit/README.md'], {'kit'}),
                  (['python/holder/src/holder/client.py'], {'python'}),
+                 (['python/holder/scripts/test-installed-wheel.py'], {'python'}),
+                 (['python/holder/src/holder/_embedded/__init__.py'], {'python'}),
                  (['python/native/module.c'], {'kit', 'python'}),
                  (['python/wheel-tools/repair-linux-wheel.py'], {'kit', 'python'}),
                  (['python/wheel-tools/licenses/microsoft-runtime.txt'], {'kit', 'python'}),
@@ -148,6 +150,7 @@ class SharedCITests(unittest.TestCase):
         for platform in ('linux', 'macos', 'windows'):
             self.assertEqual(json.loads(producers[f'sdk-{platform}']['with']['platforms']), [platform])
             self.assertFalse(producers[f'sdk-{platform}']['with']['aggregate'])
+            self.assertIn("needs.python-changes.outputs.python == 'true'", producers[f'sdk-{platform}']['if'])
             if platform != 'linux':
                 self.assertIn('sdk-linux', producers[f'sdk-{platform}']['needs'])
         self.assertNotIn('sdk-macos', JOBS['sdk-windows']['needs'])
@@ -167,6 +170,10 @@ class SharedCITests(unittest.TestCase):
                 for other in {'linux', 'macos', 'windows'} - {platform}:
                     self.assertNotIn(f'sdk-{other}', needs)
         self.assertIn('sdk-linux', JOBS['python-live']['needs'])
+        for platform in ('macos', 'windows'):
+            self.assertEqual(set(JOBS[f'python-{platform}']['needs']), {'python-changes', f'sdk-{platform}'})
+            self.assertIn(f'python-{platform}', JOBS['python-result']['needs'])
+        self.assertNotIn('sdk-index', JOBS['python-sdk-ready']['needs'])
         for key in ('core-coverage', 'core-sanitizers', 'core-linux', 'core-macos', 'core-windows'):
             self.assertIn('sdk-linux', JOBS[key]['needs'])
             self.assertNotIn('sdk-macos', JOBS[key]['needs'])

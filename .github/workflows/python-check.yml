@@ -41,7 +41,7 @@ jobs:
             changed+=$'\nVERSION'
           fi
           printf '%s\n' "$changed"
-          if grep -qE '^(VERSION$|python/_build_support\.py$|python/wheel-tools/|python/holder/|python/native/|api/openapi\.yaml$|\.github/workflows/python-check\.yml$|\.github/scripts/fetch-daemon-build\.sh$)' <<< "$changed"; then
+          if grep -qE '^(VERSION$|python/_build_support\.py$|python/wheel-tools/|python/holder/|python/native/|core/|api/openapi\.yaml$|\.github/workflows/python-check\.yml$|\.github/actions/core-sdk/|\.github/scripts/fetch-daemon-build\.sh$)' <<< "$changed"; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"
@@ -67,7 +67,7 @@ jobs:
       - run: python -m pytest
       - run: python -m build
   core-sdk:
-    # Used to build the native wheel and, on a cache miss, the staged daemon.
+    # Used for the native wheels and, on a cache miss, the staged Linux daemon.
     needs: changes
     if: needs.changes.outputs.python == 'true'
     # Core / SDK deletes this branch's older vcpkg binary caches.
@@ -76,7 +76,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/core-sdk.yml
     with:
-      platforms: '["linux"]'
+      platforms: '["linux","macos","windows"]'
   live:
     # Live tests against a holderd built from this tree. Daemon CI caches that build and, on main,
     # publishes it to holder-sdk, so a change that leaves the daemon alone takes it from one of
@@ -160,12 +160,131 @@ jobs:
           HOLDER_TEST_DAEMON_CWD="${STAGE}/usr/share/holder-daemon" \
             "$work/test/bin/python" -I -m pytest -v \
               python/holder/tests/test_library_live.py python/holder/tests/test_workspaces.py
+
+  macos:
+    needs: [changes, core-sdk]
+    if: needs.changes.outputs.python == 'true'
+    name: Holder wheel / macOS 15 / Python 3.12
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out holder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Fetch the core SDK from this run
+        uses: ./.github/actions/core-sdk
+        with:
+          commit: ${{ needs.core-sdk.outputs.commit }}
+
+      - name: Install native build dependencies
+        run: |
+          brew install \
+            cmake \
+            ninja \
+            pkg-config \
+            nlohmann-json \
+            yaml-cpp \
+            spdlog \
+            sqlite \
+            libsodium \
+            libgit2 \
+            md4c \
+            openssl@3
+
+      - name: Build and check an installed Holder Python wheel
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          openssl="$(brew --prefix openssl@3)"
+          python -m pip install 'build>=1.2,<2' wheel delocate
+          cmake -S python/native -B "$work/build" -G Ninja \
+            -DCMAKE_BUILD_TYPE="$HOLDER_CORE_BUILD_TYPE" \
+            -DPython_EXECUTABLE="$(command -v python)" -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix);$openssl" -DOPENSSL_ROOT_DIR="$openssl" \
+            -DCMAKE_INSTALL_PREFIX="$work/stage"
+          cmake --build "$work/build"
+          cmake --install "$work/build" --component holder_native
+          HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
+            python -m build --wheel --outdir "$work/raw" python/holder
+          python python/wheel-tools/wheel-notices.py --output "$work/noticed" "$work/raw/"*.whl
+          delocate-wheel --require-archs arm64 -v -w "$work/wheels" "$work/noticed/"*.whl
+          python -m venv "$work/test"
+          test_python="$work/test/bin/python"
+          "$test_python" -m pip install "$work/wheels/"*macosx_*_arm64.whl
+          env -u HOLDER_CORE_SDK -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH \
+            "$test_python" -I python/holder/scripts/test-installed-wheel.py --embedded \
+              --version "$(tr -d '\r\n' < VERSION)" --core-build-type "$HOLDER_CORE_BUILD_TYPE"
+
+  windows:
+    needs: [changes, core-sdk]
+    if: needs.changes.outputs.python == 'true'
+    name: Holder wheel / Windows Server 2025 / Python 3.12
+    runs-on: windows-2025
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out holder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Fetch the core SDK from this run
+        uses: ./.github/actions/core-sdk
+        with:
+          commit: ${{ needs.core-sdk.outputs.commit }}
+
+      - name: Build and check an installed Holder Python wheel
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(cygpath -m "$RUNNER_TEMP")/holder-python-windows"
+          sdk="$HOLDER_CORE_SDK"
+          python -m pip install 'build>=1.2,<2' wheel delvewheel
+          cmake -S python/native -B "$work/build" -G Ninja \
+            -DCMAKE_BUILD_TYPE="$HOLDER_CORE_BUILD_TYPE" \
+            -DPython_EXECUTABLE="$(python -c 'import pathlib,sys; print(pathlib.Path(sys.executable).as_posix())')" \
+            -DCMAKE_TOOLCHAIN_FILE="$sdk/vcpkg/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_INSTALLED_DIR="$sdk/vcpkg/installed" -DVCPKG_TARGET_TRIPLET=x64-windows \
+            -DVCPKG_MANIFEST_MODE=OFF -DVCPKG_APPLOCAL_DEPS=OFF \
+            -DCMAKE_INSTALL_PREFIX="$work/stage"
+          cmake --build "$work/build"
+          cmake --install "$work/build" --component holder_native
+          HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
+            python -m build --wheel --outdir "$work/raw" python/holder
+          python python/wheel-tools/wheel-notices.py --output "$work/noticed" "$work/raw/"*.whl
+          python -m delvewheel repair --add-path "$sdk/bin" -w "$work/wheels" "$work/noticed/"*.whl
+          python -m venv "$work/test"
+          test_python="$work/test/Scripts/python.exe"
+          "$test_python" -m pip install "$work/wheels/"*win_amd64.whl
+          env -u HOLDER_CORE_SDK -u CMAKE_ARGS "$test_python" -I \
+            python/holder/scripts/test-installed-wheel.py --embedded --repaired-windows \
+              --version "$(tr -d '\r\n' < VERSION)" --core-build-type "$HOLDER_CORE_BUILD_TYPE"
+
   result:
     name: Python check result
     # The required check. It runs even when jobs fail or are skipped, and passes only when the
     # checks succeeded or were rightly skipped.
     if: always()
-    needs: [changes, check, core-sdk, live]
+    needs: [changes, check, core-sdk, live, macos, windows]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results
@@ -176,4 +295,4 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
           jq -e --arg selected "$SELECTED" '
             .changes.result == "success" and
-            ([.check, .["core-sdk"], .live] | all(.result == (if $selected == "true" then "success" else "skipped" end)))' <<< "$RESULTS" > /dev/null
+            ([.check, .["core-sdk"], .live, .macos, .windows] | all(.result == (if $selected == "true" then "success" else "skipped" end)))' <<< "$RESULTS" > /dev/null
