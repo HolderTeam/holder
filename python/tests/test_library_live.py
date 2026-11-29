@@ -1622,8 +1622,9 @@ def test_shared_card_operations(shared_card_session):
         assert cards.get_card(project_id, child_id)["parent_card_id"] is None
 
         cards.update_card(project_id, child_id, {"parent_card_id": parent_id})
-        cards.trash_card(project_id, parent_id, children="trash_subtree")
-        cards.restore_card(project_id, parent_id)
+        parent_object = active.projects.get(project_id).cards.get(parent_id)
+        parent_object.trash(children="trash_subtree")
+        assert parent_object.restore() is parent_object
         with pytest.raises(NotFoundError):
             cards.get_card(project_id, child_id)
         assert cards.restore_card(project_id, child_id)["parent_card_id"] == parent_id

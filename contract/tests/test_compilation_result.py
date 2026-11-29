@@ -132,6 +132,8 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         "get_card_breadcrumbs": ("Card", "card_id", "tree", "breadcrumbs"),
         "move_card": ("Card", "card_id", "tree", "move"),
         "search_cards": ("Card", "card_id", "searchable", "search"),
+        "trash_card": ("Card", "card_id", "trashable", "trash"),
+        "restore_card": ("Card", "card_id", "trashable", "restore"),
     }
     serialized = tmp_path / "result.json"
     serialized.write_text(result.model_dump_json(exclude_unset=True))

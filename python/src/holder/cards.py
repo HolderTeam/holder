@@ -39,6 +39,8 @@ from ._workspace_adapters import (
     read_card_links,
     read_card_search,
     write_card_move,
+    write_card_restore,
+    write_card_trash,
 )
 from ._workspace_contract import (
     NATIVE_ERRORS,
@@ -87,7 +89,6 @@ from ._workspace_objects import WorkspaceObjects, parse_workspace_response
 from .exceptions import APIError, ClosedError, HolderError, NotFoundError, ProtocolError
 from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
-    delete_projects_project_id_cards_card_id,
     delete_projects_project_id_cards_card_id_links,
     delete_projects_project_id_cards_card_id_milestones_milestone_id,
     delete_projects_project_id_cards_card_id_tags_tag,
@@ -101,7 +102,6 @@ from .generated.api.default import (
     post_projects_project_id_cards,
     post_projects_project_id_cards_card_id_links,
     post_projects_project_id_cards_card_id_milestones,
-    post_projects_project_id_cards_card_id_restore,
     post_projects_project_id_history_cards_card_id_restore,
     put_projects_project_id_cards_card_id_tags_tag,
 )
@@ -110,7 +110,6 @@ from .generated.models import (
 )
 from .generated.models import (
     CardReferenceResolveRequestScope,
-    DeleteProjectsProjectIdCardsCardIdChildren,
     GetProjectsProjectIdCardsOrder,
 )
 from .generated.models import CardUpdate as HTTPCardUpdate
@@ -311,22 +310,11 @@ class _DaemonCards:
         *,
         children: Literal["promote", "trash_subtree"] = "promote",
     ) -> Card:
-        result = self._holder._call(
-            delete_projects_project_id_cards_card_id,
-            project_id,
-            card_id,
-            children=DeleteProjectsProjectIdCardsCardIdChildren(children),
-            write=True,
-        )
+        result = write_card_trash(self._holder._call, project_id, card_id, children=children)
         return cast("Card", result.to_dict())
 
     def restore_card(self, project_id: str, card_id: str) -> Card:
-        result = self._holder._call(
-            post_projects_project_id_cards_card_id_restore,
-            project_id,
-            card_id,
-            write=True,
-        )
+        result = write_card_restore(self._holder._call, project_id, card_id)
         return cast("Card", result.to_dict())
 
     def add_card_tag(self, project_id: str, card_id: str, tag: str) -> Card:

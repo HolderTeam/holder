@@ -13,8 +13,10 @@ from ._workspace_adapters import (
     CARD_LINKS_NATIVE,
     CARD_LIST_NATIVE,
     CARD_MOVE_NATIVE,
+    CARD_RESTORE_NATIVE,
     CARD_SEARCH_NATIVE,
     CARD_SNAPSHOT_NATIVE,
+    CARD_TRASH_NATIVE,
     RESOURCE_BACKLINKS_NATIVE,
     card_backlinks_route,
     card_breadcrumbs_route,
@@ -22,8 +24,10 @@ from ._workspace_adapters import (
     card_links_route,
     card_list_route,
     card_move_route,
+    card_restore_route,
     card_search_route,
     card_snapshot_route,
+    card_trash_route,
     resource_backlinks_route,
 )
 from .exceptions import DaemonRequiredError, ProtocolError
@@ -65,14 +69,8 @@ _CARD_ROUTES = {
         models.CardResponse,
     ),
     card_move_route: CARD_MOVE_NATIVE,
-    routes.delete_projects_project_id_cards_card_id: (
-        "trash_card",
-        models.CardResponse,
-    ),
-    routes.post_projects_project_id_cards_card_id_restore: (
-        "restore_card",
-        models.CardResponse,
-    ),
+    card_trash_route: CARD_TRASH_NATIVE,
+    card_restore_route: CARD_RESTORE_NATIVE,
     routes.put_projects_project_id_cards_card_id_tags_tag: (
         "add_card_tag",
         models.CardResponse,

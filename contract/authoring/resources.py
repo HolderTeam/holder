@@ -307,4 +307,6 @@ def register_resource_operation(
             options.setdefault("status", 201)
         if action in {"breadcrumbs", "move"}:
             options["resource_operation"] = ResourceOperation(resource.__name__, identity, "tree", action)
+        elif action in {"trash", "restore"}:
+            options["resource_operation"] = ResourceOperation(resource.__name__, identity, "trashable", action)
         contract.route(methods[action], path, **options)(declaration)

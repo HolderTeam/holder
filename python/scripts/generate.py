@@ -126,7 +126,9 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         history_role = role in {"snapshot", "list", "compare"}
         prefix = f"CARD_{role.upper()}" if history_role else role.upper()
         route = f"{prefix.lower()}_route"
-        function = f"read_card_history_{role}" if history_role else f"read_{role}"
+        write = spec["method"] != "GET"
+        action = "write" if write else "read"
+        function = f"{action}_card_history_{role}" if history_role else f"{action}_{role}"
         result_type = f"list[{result.name}]" if returns_list else result.name
         target_parameters = f'project_id: str, {spec["identity"]}: str'
         target_arguments = f'project_id, {spec["identity"]}'
@@ -159,7 +161,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         elif role in {"card_links", "resource_backlinks"}:
             parameters = "*, include_deleted: bool = False"
             arguments = "include_deleted=include_deleted"
-        elif role == "card_breadcrumbs":
+        elif role in {"card_breadcrumbs", "card_restore"}:
             parameters = arguments = ""
         elif role == "card_move":
             bodies = [body.prop for body in endpoint.bodies if body.body_type == BodyType.JSON]
@@ -178,18 +180,26 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
 def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
     return CardMoveBody(**{**move, "intent": CardMoveIntent(move["intent"])})
 ''')
-            function = "write_card_move"
             parameters = "body: CardMoveBody"
-            arguments = "body=body, write=True"
+            arguments = "body=body"
         elif role == "card_search":
             target_parameters = "project_id: str, q: str"
             target_arguments = "project_id=project_id, q=q"
             parameters = f'*, limit: int = {spec["limit"]}, offset: int = {spec["offset"]}'
             arguments = "limit=limit, offset=offset"
+        elif role == "card_trash":
+            imports.append(
+                enum_import(endpoint.query_parameters, operation, "children", spec["policies"], "CardTrashChildren")
+            )
+            parameters = f'*, children: str = {json.dumps(spec["policy_default"])}'
+            arguments = "children=CardTrashChildren(children)"
         else:
             raise ValueError(f"{operation}: unsupported workspace adapter role {role!r}")
         if parameters:
             parameters = ", " + parameters
+        if write:
+            arguments = ", ".join(filter(None, (arguments, "write=True")))
+        if arguments:
             arguments = ", " + arguments
         adapters.append(f'''
 {prefix}_OPERATION = "{operation}"

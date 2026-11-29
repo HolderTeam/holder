@@ -66,6 +66,7 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
         "CardBreadcrumbListResponse": {"class_name": "CardPathResponse"},
         "CardMove": {"class_name": "MoveRequest"},
         "SearchCardListResponse": {"class_name": "CardMatchesResponse"},
+        "DeleteProjectsProjectIdCardsCardIdChildren": {"class_name": "TrashPolicy"},
         "GetProjectsProjectIdCardsCardIdBacklinksScope": {"class_name": "BacklinkScope"},
     }
     schema = tmp_path / "openapi.yaml"
@@ -95,3 +96,4 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "import MoveRequest as CardMoveBody" in adapter
     assert "import MoveRequestIntent as CardMoveIntent" in adapter
     assert "CARD_SEARCH_NATIVE = (CARD_SEARCH_OPERATION, CardMatchesResponse)" in adapter
+    assert "import TrashPolicy as CardTrashChildren" in adapter
