@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Self, cast, override
 
+from .._workspace_adapters import read_card_search
 from ..collections import Collection
-from ..generated.api.default import get_search_cards
 
 if TYPE_CHECKING:
     from .card import Card
@@ -28,10 +28,10 @@ class CardSearchCollection(Collection["CardSearchResult"]):
     @override
     def _fetch_page(self) -> tuple[list[CardSearchResult], int | None]:
         offset = cast(int, self._next or 0)
-        data = self._holder._call(
-            get_search_cards,
-            project_id=self._project.id,
-            q=self._query["q"],
+        data = read_card_search(
+            self._holder._call,
+            self._project.id,
+            self._query["q"],
             limit=100,
             offset=offset,
         )

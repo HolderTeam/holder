@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import Query
 
 from .resources import Parameter, Resource, register_resource_operation
-from .routes import McpTool, ProjectAuthority
+from .routes import McpTool, ProjectAuthority, ResourceOperation
 from .vocabulary import Int32, Record
 
 
@@ -26,7 +26,7 @@ def register_search(
 ) -> None:
     if not isinstance(resource, type) or not issubclass(resource, Resource) or not issubclass(resource, Searchable):
         raise TypeError("search requires a Searchable resource")
-    collection = resource._collection
+    collection, identity = resource._collection, resource._identity
     if not collection or "{project_id}" not in collection:
         raise ValueError(f"{resource.__name__}: search requires a project_id collection scope")
     segment = collection.rsplit("/", 1)[-1]
@@ -47,6 +47,7 @@ def register_search(
         ),
         authority=ProjectAuthority("read"),
         mcp=McpTool(page_limit=100),
+        resource_operation=ResourceOperation(resource.__name__, identity, "searchable", "search"),
         source_module=source_module,
         source_file=source_file,
         source_line=source_line,

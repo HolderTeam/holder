@@ -13,6 +13,7 @@ from ._workspace_adapters import (
     CARD_LINKS_NATIVE,
     CARD_LIST_NATIVE,
     CARD_MOVE_NATIVE,
+    CARD_SEARCH_NATIVE,
     CARD_SNAPSHOT_NATIVE,
     RESOURCE_BACKLINKS_NATIVE,
     card_backlinks_route,
@@ -21,6 +22,7 @@ from ._workspace_adapters import (
     card_links_route,
     card_list_route,
     card_move_route,
+    card_search_route,
     card_snapshot_route,
     resource_backlinks_route,
 )
@@ -52,7 +54,7 @@ _CARD_ROUTES = {
     ),
     routes.get_projects_project_id_cards_card_id: ("get_card", models.CardResponse),
     card_breadcrumbs_route: CARD_BREADCRUMBS_NATIVE,
-    routes.get_search_cards: ("search_cards", models.SearchCardListResponse),
+    card_search_route: CARD_SEARCH_NATIVE,
     routes.post_card_references_resolve: (
         "resolve_card_reference",
         models.CardReferenceResolveDataResponse,

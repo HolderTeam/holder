@@ -1738,9 +1738,16 @@ def test_shared_card_operations(shared_card_session):
         assert cards.search_cards(project_id, query, limit=1) == results[:1]
         assert cards.search_cards(project_id, query, limit=1, offset=1) == results[1:]
         assert [row["card_id"] for row in cards.search_cards(other_project["project_id"], query)] == [other_id]
+        search = active.projects.get(project_id).cards.search
+        assert [row.card_id for row in search(query)] == [row["card_id"] for row in results]
+        other_search = active.projects.get(other_project["project_id"]).cards.search
+        assert [row.card_id for row in other_search(query)] == [other_id]
         assert cards.search_cards(project_id, "quartzunfindable") == []
         with pytest.raises(APIError) as error:
             cards.search_cards(project_id, '"')
+        assert (error.value.status, error.value.code) == (400, "invalid_argument")
+        with pytest.raises(APIError) as error:
+            list(search('"'))
         assert (error.value.status, error.value.code) == (400, "invalid_argument")
         cards.trash_card(project_id, first_id)
         assert [row["card_id"] for row in cards.search_cards(project_id, query)] == [second_id]

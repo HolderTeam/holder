@@ -128,6 +128,8 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         route = f"{prefix.lower()}_route"
         function = f"read_card_history_{role}" if history_role else f"read_{role}"
         result_type = f"list[{result.name}]" if returns_list else result.name
+        target_parameters = f'project_id: str, {spec["identity"]}: str'
+        target_arguments = f'project_id, {spec["identity"]}'
         imports.extend((
             f"from .generated.api.{tag} import {module} as {route}",
             f"from .generated.models.{result.module_name} import {result.name}",
@@ -179,6 +181,11 @@ def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
             function = "write_card_move"
             parameters = "body: CardMoveBody"
             arguments = "body=body, write=True"
+        elif role == "card_search":
+            target_parameters = "project_id: str, q: str"
+            target_arguments = "project_id=project_id, q=q"
+            parameters = f'*, limit: int = {spec["limit"]}, offset: int = {spec["offset"]}'
+            arguments = "limit=limit, offset=offset"
         else:
             raise ValueError(f"{operation}: unsupported workspace adapter role {role!r}")
         if parameters:
@@ -190,9 +197,9 @@ def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
 
 
 def {function}(
-    call: Callable[..., Any], project_id: str, {spec["identity"]}: str{parameters}
+    call: Callable[..., Any], {target_parameters}{parameters}
 ) -> {result_type}:
-    return call({route}, project_id, {spec["identity"]}{arguments})
+    return call({route}, {target_arguments}{arguments})
 ''')
 
     return "\n".join([

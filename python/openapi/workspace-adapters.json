@@ -80,5 +80,15 @@
       "to_end",
       "up_level"
     ]
+  },
+  "card_search": {
+    "operation": "search_cards",
+    "method": "GET",
+    "path": "/search/cards",
+    "status": 200,
+    "identity": "card_id",
+    "returns_list": true,
+    "limit": 20,
+    "offset": 0
   }
 }

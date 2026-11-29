@@ -27,6 +27,7 @@ from ._workspace_adapters import (
     CARD_BREADCRUMBS_OPERATION,
     CARD_COMPARE_OPERATION,
     CARD_LIST_OPERATION,
+    CARD_SEARCH_OPERATION,
     CARD_SNAPSHOT_OPERATION,
     RESOURCE_BACKLINKS_OPERATION,
     build_card_move_body,
@@ -36,6 +37,7 @@ from ._workspace_adapters import (
     read_card_history_list,
     read_card_history_snapshot,
     read_card_links,
+    read_card_search,
     write_card_move,
 )
 from ._workspace_contract import (
@@ -93,7 +95,6 @@ from .generated.api.default import (
     get_projects_project_id_cards_card_id,
     get_projects_project_id_cards_card_id_metadata,
     get_projects_project_id_cards_card_id_milestones,
-    get_search_cards,
     patch_projects_project_id_cards_card_id,
     patch_projects_project_id_cards_card_id_milestones_milestone_id,
     post_card_references_resolve,
@@ -192,8 +193,8 @@ class _DaemonCards:
     def search_cards(
         self, project_id: str, q: str, *, limit: int = 20, offset: int = 0
     ) -> list[SearchCard]:
-        results = self._holder._call(
-            get_search_cards, project_id=project_id, q=q, limit=limit, offset=offset
+        results = read_card_search(
+            self._holder._call, project_id, q, limit=limit, offset=offset
         )
         return [cast("SearchCard", result.to_dict()) for result in results]
 
@@ -979,7 +980,7 @@ class _EmbeddedCards:
         return cast(
             "list[SearchCard]",
             self._workspace._call(
-                "search_cards", project_id, q, limit=limit, offset=offset
+                CARD_SEARCH_OPERATION, project_id, q, limit=limit, offset=offset
             ),
         )
 

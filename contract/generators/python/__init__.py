@@ -62,6 +62,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("resource_backlinks", "Resource", "resource_id", "linkable", "backlinks", ["include_deleted"]),
         ("card_breadcrumbs", "Card", "card_id", "tree", "breadcrumbs", []),
         ("card_move", "Card", "card_id", "tree", "move", []),
+        ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
     ):
         matches = [
             (operation, resource) for operation in ir.operations
@@ -81,15 +82,17 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         result = returns.items if returns_list else returns
         authority = operation.authority
         move = role == "move"
+        search = role == "search"
+        path_parameters = [] if search else ["project_id", resource.identity]
         if (
             binding.method != ("POST" if move else "GET")
             or binding.response_mode != "envelope" or binding.body != ("move" if move else None)
             or authority is None or authority.access != ("write" if move else "read")
             or authority.project_argument != "project_id"
             or resource.identity != identity
-            or binding.path_parameters != [authority.project_argument, resource.identity]
+            or binding.path_parameters != path_parameters
             or binding.query != query or not isinstance(result, NamedType) or result.arguments
-            or returns_list != (role in {"links", "backlinks", "breadcrumbs"})
+            or returns_list != (role in {"links", "backlinks", "breadcrumbs", "search"})
         ):
             raise Unsupported(f"Unsupported Python {subject} binding")
         ir.record(result.name)
@@ -124,6 +127,12 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             if not isinstance(intent.type, LiteralType) or intent.omittable or "default" in intent.model_fields_set:
                 raise Unsupported("Python Tree moves need a required intent enum")
             adapter["intents"] = intent.type.values
+        if search:
+            limit = operation.parameter("limit").default
+            offset = operation.parameter("offset").default
+            if type(limit) is not int or type(offset) is not int:
+                raise Unsupported("Python Card search needs integer limit and offset defaults")
+            adapter.update(limit=limit, offset=offset)
         if trait == "linkable":
             if operation.parameter("include_deleted").default is not False:
                 raise Unsupported(f"Python {subject} needs include_deleted to default to false")

@@ -25,6 +25,7 @@ from .generated.api.default import (
 from .generated.api.default import (
     get_projects_project_id_resources_resource_id_backlinks as resource_backlinks_route,
 )
+from .generated.api.default import get_search_cards as card_search_route
 from .generated.api.default import (
     post_projects_project_id_cards_card_id_move as card_move_route,
 )
@@ -50,6 +51,8 @@ from .generated.models.get_projects_project_id_history_cards_card_id_compare_mod
 )
 from .generated.models.link import Link
 from .generated.models.link_list_response import LinkListResponse
+from .generated.models.search_card import SearchCard
+from .generated.models.search_card_list_response import SearchCardListResponse
 
 CARD_SNAPSHOT_OPERATION = "get_card_history_snapshot"
 CARD_SNAPSHOT_NATIVE = (CARD_SNAPSHOT_OPERATION, CardHistorySnapshotResponse)
@@ -175,3 +178,20 @@ def write_card_move(
     call: Callable[..., Any], project_id: str, card_id: str, body: CardMoveBody
 ) -> Card:
     return call(card_move_route, project_id, card_id, body=body, write=True)
+
+
+CARD_SEARCH_OPERATION = "search_cards"
+CARD_SEARCH_NATIVE = (CARD_SEARCH_OPERATION, SearchCardListResponse)
+
+
+def read_card_search(
+    call: Callable[..., Any],
+    project_id: str,
+    q: str,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[SearchCard]:
+    return call(
+        card_search_route, project_id=project_id, q=q, limit=limit, offset=offset
+    )
