@@ -90,10 +90,11 @@ bool name_matches(std::string_view field, std::string_view name) {
 
 const json& tools() {
   static const auto catalog = [] {
-    auto combined = json::parse(holder::generated::mcp_tools_json()).at("tools");
-    for (auto& tool : asset_tools())
+    auto generated = json::parse(holder::generated::mcp_tools_json());
+    auto& combined = generated.at("tools");
+    for (auto& tool : asset_tools(generated.at("sharedOutputSchemas").at("AssetImportJob")))
       combined.push_back(std::move(tool));
-    return combined;
+    return std::move(combined);
   }();
   return catalog;
 }

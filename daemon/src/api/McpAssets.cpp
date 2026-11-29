@@ -149,7 +149,7 @@ AssetTool describe_tool(
          {"properties", std::move(properties)},
          {"required", std::move(required)},
          {"additionalProperties", false}}},
-       {"outputSchema", result_schema(std::move(result_fields))}}
+       {"outputSchema", result_fields.is_null() ? json() : result_schema(std::move(result_fields))}}
   };
 }
 
@@ -157,8 +157,6 @@ const std::array<AssetTool, 3>& asset_catalog() {
   static const auto catalog = [] {
     const json id = {{"type", "string"}, {"minLength", 1}};
     const json text = {{"type", "string"}};
-    const json nullable = {{"type", json::array({"string", "null"})}};
-    const json flag = {{"type", "boolean"}};
     return std::array{
         describe_tool(
             upload_tool,
@@ -182,15 +180,7 @@ const std::array<AssetTool, 3>& asset_catalog() {
             "Check the status and result of an attachment import queued through MCP.",
             {{"job_id", id}},
             {"job_id"},
-            {{"job_id", id},
-             {"status",
-              {{"type", "string"},
-               {"enum", {"queued", "staging", "storing", "committing", "completed", "failed"}}}},
-             {"resource_id", nullable},
-             {"asset_id", nullable},
-             {"duplicate_reused", flag},
-             {"link_created", flag},
-             {"error", nullable}},
+            nullptr,
             true
         ),
         describe_tool(
@@ -218,10 +208,13 @@ const AssetTool* find_asset_tool(std::string_view name) {
 
 } // namespace
 
-nlohmann::json asset_tools() {
+nlohmann::json asset_tools(const nlohmann::json& import_job_schema) {
   auto schemas = json::array();
-  for (const auto& tool : asset_catalog())
-    schemas.push_back(tool.schema);
+  for (const auto& tool : asset_catalog()) {
+    auto schema = tool.schema;
+    if (tool.name == status_tool) schema["outputSchema"] = import_job_schema;
+    schemas.push_back(std::move(schema));
+  }
   return schemas;
 }
 
