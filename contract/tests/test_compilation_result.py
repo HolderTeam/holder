@@ -135,6 +135,21 @@ def test_mcp_attachment_download_reuses_resource_asset_fields():
     }
 
 
+def test_mcp_attachment_inputs_reuse_contract_ids_and_hide_source_paths():
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    inputs = json.loads(generate_mcp_tools(result))["attachmentInputSchemas"]
+    components = document(result)["components"]["schemas"]
+    upload = inputs["import_attachment"]
+    assert set(upload["required"]) == {"card_id", "location_id", "filename", "content_base64"}
+    assert upload["properties"].keys() == set(upload["required"])
+    for key in ("card_id", "location_id"):
+        assert upload["properties"][key] == {**components["AssetImportRequest"]["properties"][key], "minLength": 1}
+    assert inputs["get_attachment_import"]["required"] == ["job_id"]
+    download = inputs["download_attachment"]
+    assert download["required"] == ["resource_id", "asset_id"]
+    assert download["properties"]["placement_id"] == components["AssetPlacement"]["properties"]["placement_id"]
+
+
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
     assert result.operation("create_card").mcp.receipt_fields == ("card_id",)

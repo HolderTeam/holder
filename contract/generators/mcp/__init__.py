@@ -171,6 +171,47 @@ def attachment_outputs(components: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def attachment_inputs(schemas: dict[str, Any]) -> dict[str, Any]:
+    components = schemas["components"]["schemas"]
+    imports = components["AssetImportRequest"]["properties"]
+    job = components["AssetImportJob"]["properties"]
+    content = schemas["paths"]["/resources/{resource_id}/assets/{asset_id}/content"]["get"]
+    ids = {parameter["name"]: parameter["schema"] for parameter in content["parameters"]}
+
+    def nonempty(schema: dict[str, Any]) -> dict[str, Any]:
+        if schema.get("type") != "string":
+            raise Unsupported("MCP attachment IDs must be strings")
+        return {**schema, "minLength": max(1, schema.get("minLength", 0))}
+
+    fields = {
+        "import_attachment": {
+            "card_id": nonempty(imports["card_id"]),
+            "location_id": nonempty(imports["location_id"]),
+            "filename": {
+                "type": "string",
+                "minLength": 1,
+                "description": "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores.",
+            },
+            "content_base64": {"type": "string"},
+        },
+        "get_attachment_import": {"job_id": nonempty(job["job_id"])},
+        "download_attachment": {
+            "resource_id": nonempty(ids["resource_id"]),
+            "asset_id": nonempty(ids["asset_id"]),
+            "placement_id": nonempty(components["AssetPlacement"]["properties"]["placement_id"]),
+        },
+    }
+    return {
+        name: {
+            "type": "object",
+            "properties": properties,
+            "required": [key for key in properties if key != "placement_id"],
+            "additionalProperties": False,
+        }
+        for name, properties in fields.items()
+    }
+
+
 def generate_mcp_tools(contract: ContractView) -> str:
     """Use the compiler's schema projection for the selected operations' JSON types."""
     schemas = document(contract)
@@ -279,6 +320,7 @@ def generate_mcp_tools(contract: ContractView) -> str:
         })
     catalog = {"tools": tools}
     if "AssetImportJob" in components:
+        catalog["attachmentInputSchemas"] = attachment_inputs(schemas)
         catalog["sharedOutputSchemas"] = attachment_outputs(components)
     return json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
 

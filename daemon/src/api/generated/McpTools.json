@@ -8858,6 +8858,81 @@
       }
     }
   ],
+  "attachmentInputSchemas": {
+    "import_attachment": {
+      "type": "object",
+      "properties": {
+        "card_id": {
+          "type": "string",
+          "title": "Card Id",
+          "description": "The card to attach the imported resource to.",
+          "minLength": 1
+        },
+        "location_id": {
+          "type": "string",
+          "title": "Location Id",
+          "description": "The storage location to receive the asset.",
+          "minLength": 1
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."
+        },
+        "content_base64": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "card_id",
+        "location_id",
+        "filename",
+        "content_base64"
+      ],
+      "additionalProperties": false
+    },
+    "get_attachment_import": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "title": "Job Id",
+          "description": "The job's ID.",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "job_id"
+      ],
+      "additionalProperties": false
+    },
+    "download_attachment": {
+      "type": "object",
+      "properties": {
+        "resource_id": {
+          "type": "string",
+          "title": "Resource Id",
+          "minLength": 1
+        },
+        "asset_id": {
+          "type": "string",
+          "title": "Asset Id",
+          "minLength": 1
+        },
+        "placement_id": {
+          "type": "string",
+          "minLength": 1,
+          "title": "Placement Id",
+          "description": "The copy's ID."
+        }
+      },
+      "required": [
+        "resource_id",
+        "asset_id"
+      ],
+      "additionalProperties": false
+    }
+  },
   "sharedOutputSchemas": {
     "AssetImportJob": {
       "type": "object",
