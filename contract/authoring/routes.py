@@ -98,6 +98,7 @@ class McpTool:
     page_default: int | None = None
     fixed: dict[str, str | bool] = field(default_factory=dict)
     local_links_only: bool = False
+    local_link_target: tuple[str, ...] = ()
 
 
 @dataclass

@@ -44,6 +44,19 @@ def compile_example(tmp_path, routes):
     return Compiler().compile(ContractSource(tmp_path, package.name))
 
 
+@pytest.mark.parametrize("path", [("project_id",), ("link", "missing")])
+def test_mcp_local_link_target_rejects_invalid_paths(path):
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("add_card_link")
+    policy = operation.mcp.model_copy(update={"local_link_target": path})
+    changed = operation.model_copy(update={"mcp": policy})
+    result = result.model_copy(update={
+        "operations": [changed if candidate.name == operation.name else candidate for candidate in result.operations],
+    })
+    with pytest.raises(Unsupported, match="MCP local link target must name an optional project string"):
+        generate_mcp_bindings(result)
+
+
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
     assert result.operation("create_card").mcp.receipt_fields == ("card_id",)

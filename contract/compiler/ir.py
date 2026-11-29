@@ -181,6 +181,7 @@ class McpToolView(View):
     page_default: int | None = Field(default=None, ge=1)
     fixed: dict[str, str | bool] = Field(default_factory=dict)
     local_links_only: bool = False
+    local_link_target: tuple[str, ...] = ()
 
 
 class OperationView(View):

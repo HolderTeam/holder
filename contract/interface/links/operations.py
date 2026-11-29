@@ -53,7 +53,7 @@ def register(contract: Contract) -> None:
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/links",
                     authority=ProjectAuthority("write"),
-                    mcp=McpTool(destructive=True, idempotent=True),
+                    mcp=McpTool(destructive=True, idempotent=True, local_link_target=("link", "target_project_id")),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def add_card_link(
         project_id: Annotated[ProjectId, Path()],
@@ -71,7 +71,10 @@ def register(contract: Contract) -> None:
 
     @contract.route("DELETE", "/projects/{project_id}/cards/{card_id}/links",
                     authority=ProjectAuthority("write"),
-                    mcp=McpTool(destructive=True, idempotent=True, local_links_only=True),
+                    mcp=McpTool(
+                        destructive=True, idempotent=True, local_links_only=True,
+                        local_link_target=("target_project_id",),
+                    ),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def remove_card_link(
         project_id: Annotated[ProjectId, Path()],

@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from compiler.ir import ContractView
+from compiler.ir import ContractView, NamedType
 
 from ..clang_format import clang_format
 from ..common import Unsupported, header_lines
@@ -30,6 +30,7 @@ class ToolPolicy:
     page_default: int | None = None
     fixed: dict[str, str | bool] = field(default_factory=dict)
     local_links_only: bool = False
+    local_link_target: tuple[str, ...] = ()
     full_arguments: tuple[str, ...] = ()
 
     @property
@@ -235,6 +236,29 @@ def optional_string_choice(types: CoreTypes, operation: str, slot: Slot) -> list
     return lines
 
 
+def local_link_target(
+    types: CoreTypes, operation: str, slots: list[Slot], policy: ToolPolicy,
+) -> str:
+    """Resolve the path to an optional project identifier before emitting the C++ check."""
+    path = policy.local_link_target
+    error = Unsupported(f"{operation}: MCP local link target must name an optional project string argument or field")
+    if path[0] in policy.fixed:
+        raise error
+    for index, name in enumerate(path):
+        slot = next((candidate for candidate in slots if candidate.name == name), None)
+        if slot is None:
+            raise error
+        if index == len(path) - 1:
+            optional_project = slot.nullable or (index > 0 and slot.optional)
+            if slot.type.kind != "string" or not optional_project or slot.change:
+                raise error
+        else:
+            if not isinstance(slot.type, NamedType) or slot.nullable or slot.optional:
+                raise error
+            slots = types.slots(types.instance(slot.type, {}))
+    return ".".join(path)
+
+
 def generate_mcp_bindings(contract: ContractView) -> str:
     """Bind each allowed tool to its typed core operation and use the daemon JSON codec."""
     policies = tool_policies(contract)
@@ -384,9 +408,8 @@ def generate_mcp_bindings(contract: ContractView) -> str:
                 "    if (resource.resource_id)",
                 '      throw std::invalid_argument("Holder assigns the resource ID for this MCP tool");',
             ])
-        target_project = {"add_card_link": "link.target_project_id", "remove_card_link": "target_project_id"}.get(
-            operation.name)
-        if target_project:
+        if policy.local_link_target:
+            target_project = local_link_target(types, operation.name, slots, policy)
             lines.extend([
                 f"    if ({target_project} && *{target_project} != project_id)",
                 '      throw std::invalid_argument("MCP links must stay inside the authorized project");',
