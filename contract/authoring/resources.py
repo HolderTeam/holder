@@ -314,4 +314,6 @@ def register_resource_operation(
             options["resource_operation"] = ResourceOperation(resource.__name__, identity, "trashable", action)
         elif resource._parent is not None and action in {"list", "create", "update", "delete"}:
             options["resource_operation"] = ResourceOperation(resource.__name__, identity, "nested", action)
+        elif resource._parent is None and route_path is None and action in {"list", "read", "create", "update", "delete"}:
+            options.setdefault("resource_operation", ResourceOperation(resource.__name__, identity, "standard", action))
         contract.route(methods[action], path, **options)(declaration)
