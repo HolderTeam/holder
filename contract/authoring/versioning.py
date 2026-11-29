@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import Query
 
 from .resources import Parameter, Resource, register_resource_operation
-from .routes import McpTool, ProjectAuthority
+from .routes import McpTool, ProjectAuthority, ResourceOperation
 from .vocabulary import Int32
 
 
@@ -38,15 +38,17 @@ def register_versioned_resource(
     path = f"{parent}/history/{segment}/{{{identity}}}"
     revision_errors = [not_found, ambiguous, *errors]
 
-    def read(name, route_path, returns, doc, parameters, errors, **options):
+    def read(role, name, route_path, returns, doc, parameters, errors, **options):
         register_resource_operation(
             contract, resource, "read",
             name=name, route_path=route_path, returns=returns, doc=doc, parameters=parameters,
             errors=errors, authority=ProjectAuthority("read"), source_module=source_module,
-            source_file=source_file, source_line=source_line, **options,
+            source_file=source_file, source_line=source_line,
+            resource_operation=ResourceOperation(resource.__name__, identity, "versioned", role), **options,
         )
 
     read(
+        "list",
         f"list_{subject}_history", path, page,
         f"""List saved history for a {subject}.
 
@@ -61,6 +63,7 @@ def register_versioned_resource(
         mcp=McpTool(page_limit=50, page_default=20),
     )
     read(
+        "compare",
         f"compare_{subject}_history", f"{path}/compare", comparison,
         f"""Compare saved {subject} versions or one revision's change.
 
@@ -78,6 +81,7 @@ def register_versioned_resource(
         revision_errors,
     )
     read(
+        "snapshot",
         f"get_{subject}_history_snapshot", f"{path}/snapshot", snapshot,
         f"Read a {subject} snapshot at a selected revision, including an explicit absent state.",
         (Parameter("oid", Annotated[revision, Query(description=f"The revision containing the {subject} snapshot.")]),),

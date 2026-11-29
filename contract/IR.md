@@ -48,6 +48,10 @@ Model declarations follow `DECLARATION_ORDER` in the declaration package, then s
   arguments that require full project access. The MCP generator uses this
   declaration to expose the operation and check the caller's grant at runtime.
   Optional `mcp` settings customize the tool schema and adapter behavior.
+  Optional `resource_operation` records the resource name, its identity field,
+  and the trait and role that produced an operation. Versioned history reads
+  use the `list`, `snapshot`, and `compare` roles. Project scope comes from
+  `authority`.
 - **Signature**: `name`, `summary`, `description`, `parameters` and `returns`. Each parameter has a `name` and `type`, and may have a `doc` and a `default`.
 - **HTTP binding**: `operation`, `method`, `path`, `path_parameters`, `query` and `status` (the success status), plus `body` when one parameter is left for the request body, `headers` when header parameters are declared, and `public: true` for an unauthenticated route. `created_when` names a boolean result field that selects 201 when true, leaving `status` (200) for false. Each comes from FastAPI's analysis of a route declared in a domain module.
 - **HTTP error status** (in `http_errors`): an error kind's `error` name and its `status`.

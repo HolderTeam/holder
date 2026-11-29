@@ -187,6 +187,13 @@ class McpToolView(View):
     description_note: str | None = None
 
 
+class ResourceOperationView(View):
+    resource: str
+    identity: str
+    trait: Literal["versioned"]
+    role: Literal["list", "snapshot", "compare"]
+
+
 class OperationView(View):
     name: str
     source: str | None = None
@@ -200,6 +207,7 @@ class OperationView(View):
     host: str | None = None
     mcp: McpToolView | None = None
     authority: ProjectAuthorityView | None = None
+    resource_operation: ResourceOperationView | None = None
     error: Literal["reads", "closes"] | None = None
 
     def parameter(self, name: str) -> ParameterView:

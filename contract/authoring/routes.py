@@ -123,6 +123,7 @@ class Operation:
     raw_media_type: str | None = None
     mcp: McpTool | None = None
     authority: ProjectAuthority | None = None
+    resource_operation: ResourceOperation | None = None
     # How the operation uses a context: "required" for the ordinary case, "none" for one that runs
     # without one (such as an offline rebuild), "opens" for one that makes a context and "closes" for
     # the one that releases it.
@@ -133,6 +134,16 @@ class Operation:
     # A runtime registration for a host-implemented interface. Its signature is declared by
     # the interface, while this operation defines lifetime and placement in the C ABI.
     host: type | None = None
+
+
+@dataclass(frozen=True)
+class ResourceOperation:
+    """The resource and trait role that produced an operation."""
+
+    resource: str
+    identity: str
+    trait: Literal["versioned"]
+    role: Literal["list", "snapshot", "compare"]
 
 
 @dataclass
@@ -168,7 +179,8 @@ class Contract:
               operation_id: str | None = None,
               sse_events: dict[str, type] | None = None,
               mcp: McpTool | None = None,
-              authority: ProjectAuthority | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+              authority: ProjectAuthority | None = None,
+              resource_operation: ResourceOperation | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         """Declare an operation the daemon serves at method and path, answering status on success."""
 
         def register(function: Callable[..., Any]) -> Callable[..., Any]:
@@ -207,7 +219,8 @@ class Contract:
                                       operation_id=operation_id or function.__name__, **options)
             self.operations.append(Operation(function, list(errors), core=core, created_when=created_when,
                                              public=public, operation_id=operation_id, sse_events=sse_events,
-                                             raw_schema=raw_schema, raw_media_type=raw_media_type, mcp=mcp, authority=authority))
+                                             raw_schema=raw_schema, raw_media_type=raw_media_type, mcp=mcp, authority=authority,
+                                             resource_operation=resource_operation))
             return function
 
         return register

@@ -18,6 +18,7 @@ from generators.daemon import render_daemon
 from generators.daemon.ai_json import generate_ai_codec
 from generators.daemon.openapi import document
 from generators.mcp import generate_mcp_bindings, generate_mcp_tools
+from generators.python import generate_python_workspace_adapters
 
 CONTRACT = Path(__file__).resolve().parents[1]
 
@@ -112,11 +113,26 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
     assert result.operation("trash_card").authority.full_arguments == ("children",)
     assert result.operation("restore_card").authority.access == "write"
     assert result.operation("delete_project_trash_item").authority.access == "full"
+    assert {
+        operation.name: (
+            operation.resource_operation.resource,
+            operation.resource_operation.identity,
+            operation.resource_operation.trait,
+            operation.resource_operation.role,
+        )
+        for operation in result.operations
+        if operation.resource_operation is not None
+    } == {
+        "list_card_history": ("Card", "card_id", "versioned", "list"),
+        "get_card_history_snapshot": ("Card", "card_id", "versioned", "snapshot"),
+        "compare_card_history": ("Card", "card_id", "versioned", "compare"),
+    }
     serialized = tmp_path / "result.json"
     serialized.write_text(result.model_dump_json(exclude_unset=True))
     expected = {"core": render_core(result), "daemon": render_daemon(result),
                 "android": generate_android_client(result), "mcp": generate_mcp_tools(result),
-                "mcp_bindings": generate_mcp_bindings(result)}
+                "mcp_bindings": generate_mcp_bindings(result),
+                "python_adapters": generate_python_workspace_adapters(result)}
     script = '''
 import importlib.abc
 import json
@@ -135,16 +151,31 @@ from generators.android.client import generate_android_client
 from generators.core import render_core
 from generators.daemon import render_daemon
 from generators.mcp import generate_mcp_bindings, generate_mcp_tools
+from generators.python import generate_python_workspace_adapters
 
 with open(sys.argv[1]) as stream:
     result = ContractView.model_validate_json(stream.read())
 print(json.dumps({"core": render_core(result), "daemon": render_daemon(result),
                   "android": generate_android_client(result), "mcp": generate_mcp_tools(result),
-                "mcp_bindings": generate_mcp_bindings(result)}))
+                  "mcp_bindings": generate_mcp_bindings(result),
+                  "python_adapters": generate_python_workspace_adapters(result)}))
 '''
     generated = subprocess.run([sys.executable, "-c", script, str(serialized)], cwd=CONTRACT,
                                capture_output=True, text=True, check=True)
     assert json.loads(generated.stdout) == expected
+
+
+def test_python_snapshot_adapter_requires_the_resource_role():
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    snapshot = result.operation("get_card_history_snapshot")
+    result = result.model_copy(update={
+        "operations": [
+            snapshot.model_copy(update={"resource_operation": None}) if op is snapshot else op
+            for op in result.operations
+        ],
+    })
+    with pytest.raises(Unsupported, match="exactly one Versioned Card snapshot operation"):
+        generate_python_workspace_adapters(result)
 
 
 def test_additional_responses_raw_bytes_and_event_only_models_survive_serialization(tmp_path):
