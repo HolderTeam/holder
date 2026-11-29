@@ -2,74 +2,69 @@
 
 from typing import Annotated
 
-from fastapi import Body, Path, Query
+from fastapi import Path, Query
 
 from authoring import Contract, Field, McpTool, ProjectAuthority, Timestamp
 
-from ..cards.models import CardId
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
-from .models import Calendar, Day, Milestone, MilestoneId, MilestoneRole, MilestoneUpdate, NewMilestone
+from .models import Calendar, Day, Milestone, MilestoneRole
 
 
 def register(contract: Contract) -> None:
-    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/milestones",
-                    authority=ProjectAuthority("read"), errors=[NotFound])
-    def list_card_milestones(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> list[Milestone]:
-        """List a card's milestones.
+    contract.resource(
+        Milestone,
+        "list",
+        name="list_card_milestones",
+        doc="""List a card's milestones.
 
         By when they were made, then by ID. A card in the trash or in another project is not found.
-        """
+        """,
+        errors=[NotFound],
+    )
 
-
-    @contract.route("POST", "/projects/{project_id}/cards/{card_id}/milestones", status=201,
-                    authority=ProjectAuthority("write"),
-                    mcp=McpTool(receipt_fields=("card_id", "milestone_id")),
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
-    def add_card_milestone(
-        project_id: Annotated[ProjectId, Path()],
-        card_id: Annotated[CardId, Path()],
-        milestone: Annotated[NewMilestone, Body()],
-    ) -> Milestone:
-        """Put a milestone on a card.
+    contract.resource(
+        Milestone,
+        "create",
+        name="add_card_milestone",
+        doc="""Put a milestone on a card.
 
         The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in another project
         is not found.
-        """
+        """,
+        mcp=McpTool(receipt_fields=("card_id", "milestone_id")),
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+        body="milestone",
+    )
 
-
-    @contract.route("PATCH", "/projects/{project_id}/cards/{card_id}/milestones/{milestone_id}",
-                    authority=ProjectAuthority("write"),
-                    mcp=McpTool(destructive=True),
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
-    def update_card_milestone(
-        project_id: Annotated[ProjectId, Path()],
-        card_id: Annotated[CardId, Path()],
-        milestone_id: Annotated[MilestoneId, Path()],
-        update: Annotated[MilestoneUpdate, Body()],
-    ) -> Milestone:
-        """Change a milestone.
+    contract.resource(
+        Milestone,
+        "update",
+        name="update_card_milestone",
+        doc="""Change a milestone.
 
         Each field left out keeps its value, and an update that changes nothing writes nothing. Each date must be a real
         day or instant. A card in the trash or in another project is not found, and neither is a milestone that is not
         on the card.
-        """
+        """,
+        mcp=McpTool(destructive=True),
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+    )
 
-
-    @contract.route("DELETE", "/projects/{project_id}/cards/{card_id}/milestones/{milestone_id}",
-                    authority=ProjectAuthority("write"),
-                    mcp=McpTool(destructive=True, idempotent=True),
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
-    def remove_card_milestone(
-        project_id: Annotated[ProjectId, Path()],
-        card_id: Annotated[CardId, Path()],
-        milestone_id: Annotated[MilestoneId, Path()],
-    ) -> list[Milestone]:
-        """Take a milestone off a card.
+    contract.resource(
+        Milestone,
+        "delete",
+        name="remove_card_milestone",
+        doc="""Take a milestone off a card.
 
         Returns the card's remaining milestones, as list_card_milestones lists them. A card without the milestone is
         left as it is. A card in the trash or in another project is not found.
-        """
+        """,
+        returns=list[Milestone],
+        authority=ProjectAuthority("write"),
+        mcp=McpTool(destructive=True, idempotent=True),
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+    )
 
 
     @contract.route("GET", "/projects/{project_id}/milestones/days",
