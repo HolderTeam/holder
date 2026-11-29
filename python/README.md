@@ -120,8 +120,10 @@ project is not changed.
 
 ## Work without the app
 
-A private workspace is a directory that holds its own Holder projects. Scripts,
-notebooks and servers can use one without the Holder app installed.
+Holder for Python normally talks to the Holder app while it runs. Sometimes
+you may want to use Holder projects and cards without the whole app being
+installed: on a server or in a CI job, for example. For this, Holder for Python
+can keep your projects in a folder of their own, called a private workspace.
 
 ```python
 from holder import open_workspace
@@ -146,10 +148,9 @@ with Holder() as holder, open_workspace("scratch") as workspace:
 You can also clone a Holder project from a Git remote into a workspace. See
 [Work in a private workspace](https://github.com/HolderTeam/holder/blob/main/python/docs/workspaces.md).
 
-Private workspaces need a native wheel. pip installs one automatically on
-x86-64 Linux (glibc 2.39 or newer), ARM64 macOS 15 or newer, and x86-64 Windows,
-for CPython 3.11 to 3.15. On other platforms, use Holder for Python with the
-Holder app.
+Private workspaces work on x86-64 Linux (glibc 2.39 or newer), ARM64 macOS 15
+or newer, and x86-64 Windows, with CPython 3.11 to 3.15. On other platforms,
+use Holder for Python with the Holder app.
 
 ## Capabilities
 
