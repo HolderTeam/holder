@@ -37,8 +37,8 @@ with Holder() as session, open_workspace("private-research-workspace") as worksp
         print(card.title)
 ```
 
-`copy_project_to()` returns the new project in the workspace. You can also
-pass a project ID instead of a project.
+`copy_project_to()` returns the new project in the workspace. Pass a project
+from the same Holder session or a project ID to look up in that session.
 
 The copy includes live card bodies, hierarchy, milestones, links, and linked
 resource declarations. Asset bytes stay in their original storage locations.

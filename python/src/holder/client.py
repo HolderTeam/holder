@@ -392,20 +392,23 @@ class Holder:
         consistent snapshot. Transfer and restore use a private temporary file,
         which is removed when the call ends. The copy includes linked resource
         declarations. Asset bytes stay in their original locations.
+
+        Pass a Project obtained from this session, or a project ID.
         """
         if not isinstance(workspace, EmbeddedWorkspace):
             raise TypeError("Supply an open private workspace from open_workspace()")
-        project_id = project.id if isinstance(project, Project) else project
+        if isinstance(project, Project):
+            if project._holder is not self:
+                raise ValueError("Supply a Project from this Holder session or a project ID")
+            project_id = project.id
+        else:
+            project_id = project
         workspace._native_operation("restore_recovery_snapshot_file")
         with TemporaryDirectory(prefix="holder-recovery-") as temporary:
             path = Path(temporary) / "snapshot.jsonl"
             with path.open("xb") as output:
                 self._write_recovery_snapshot(project_id, output)
-            record = cast(
-                "ProjectRecord",
-                workspace._call("restore_recovery_snapshot_file", str(path), name=name),
-            )
-        return workspace.projects.get(record["project_id"])
+            return workspace._restore_recovery_snapshot_file(str(path), name=name)
 
     def _write_recovery_snapshot(self, project_id: str, output: BinaryIO) -> None:
         client = self._active()

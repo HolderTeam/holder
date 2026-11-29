@@ -105,6 +105,24 @@ def holder_for(handler):
     )
 
 
+def test_copy_project_rejects_an_object_from_another_session(tmp_path):
+    def unexpected_request(request):
+        pytest.fail(f"Unexpected request to {request.url}")
+
+    with (
+        holder_for(lambda request: ok(project_payload())) as source,
+        Holder(
+            url="http://other-holder.test",
+            token="other-token",
+            transport=httpx.MockTransport(unexpected_request),
+        ) as other,
+    ):
+        project = source.projects.get("p-0")
+        workspace = open_workspace(tmp_path / "copy")
+        with pytest.raises(ValueError, match="from this Holder session"):
+            other.copy_project_to(project, workspace, name="Wrong source")
+
+
 def test_download_asset_streams_bytes_from_selected_placement():
     payload = b"asset\x00bytes"
 
