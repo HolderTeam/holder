@@ -101,12 +101,11 @@ graph = to_networkx(records)       # cards as nodes, links as edges
 
 Install the optional extras with `pip install 'holder-python[pandas,graph]'`.
 
-### Experiment with AI
+### Prepare data for AI
 
-Use your own knowledge as material for language models, embeddings,
-classification, clustering and retrieval. Export your cards to the tools you
-already use, or ask Holder's own intelligence features about a project from
-Python.
+Turn your cards, links and tags into structured datasets for language models,
+embeddings, classification, clustering and retrieval. Export them to JSON
+Lines, pandas or NetworkX and use the tools you already have.
 
 ### Build your own applications
 
@@ -166,7 +165,6 @@ Holder app.
 | Trash | Restore cards you deleted, or delete them for good. |
 | Git sync | Sync Git-backed projects and check their remotes. |
 | Change events | Watch a project and react when it changes. |
-| Intelligence | Ask questions about a project and search earlier answers. |
 | Analysis | Export to JSON Lines, pandas or NetworkX. |
 | Workspaces | Work without the app, on new projects or copies of existing ones. |
 
