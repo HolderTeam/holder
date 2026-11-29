@@ -8,6 +8,7 @@ except ImportError:
 
 from .resources import Input, Parameter, Resource, ResourceField
 from .routes import Contract, McpTool, ProjectAuthority
+from .versioning import Versioned
 from .vocabulary import (
     Bytes,
     Float64,
@@ -42,5 +43,6 @@ __all__ = [
     "SecretStr",
     "Stream",
     "Timestamp",
+    "Versioned",
     "host_interface",
 ]
