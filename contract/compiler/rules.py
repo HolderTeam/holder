@@ -206,7 +206,7 @@ def _check_class(node: ast.ClassDef, found: Declarations, problem, *, resource: 
     interface = decorators == ["host_interface"]
     if decorators and not interface:
         problem(node, f"{node.name}: the only class decorator allowed is @host_interface")
-    if node.keywords and (not resource or any(keyword.arg not in {"collection", "identity", "identity_type", "project_authority"}
+    if node.keywords and (not resource or any(keyword.arg not in {"collection", "parent", "identity", "identity_type", "project_authority"}
                                             for keyword in node.keywords)):
         problem(node, f"{node.name}: class keywords such as settings are not allowed; Record sets them")
     enum = any(_base_name(base) in ENUM_BASES for base in node.bases)

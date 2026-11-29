@@ -4,7 +4,7 @@ from typing import Annotated
 
 from authoring import MISSING, Field, Input, Record, Resource, ResourceField, Timestamp
 
-from ..cards.models import CardId, CardMetadata
+from ..cards.models import Card, CardId, CardMetadata
 from ..projects.ids import ProjectId
 
 type MilestoneId = Annotated[str, Field(min_length=1)]
@@ -38,7 +38,8 @@ class MilestoneDate(Record):
 
 class Milestone(
     Resource,
-    collection="/projects/{project_id}/cards/{card_id}/milestones",
+    parent=Card,
+    collection="milestones",
     identity="milestone_id",
     project_authority=True,
 ):
