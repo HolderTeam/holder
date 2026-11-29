@@ -334,7 +334,7 @@ def generate_mcp_bindings(contract: ContractView) -> str:
                 lines.extend(optional_string_choice(types, operation.name, slot))
                 args.append(f"std::move({slot.name})")
                 continue
-            if slot.type.kind not in {"string", "int32", "bool", "literal", "named"} or any(
+            if slot.type.kind not in {"string", "int32", "int64", "bool", "literal", "named"} or any(
                 getattr(slot.type, key) is not None for key in ("pattern", "gt", "lt")
             ):
                 raise Unsupported(f"{operation.name}.{slot.name}: unsupported MCP argument")

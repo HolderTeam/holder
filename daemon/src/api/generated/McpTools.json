@@ -4481,6 +4481,417 @@
       }
     },
     {
+      "name": "list_milestones_by_day",
+      "description": "List a project's milestones with a day in a range.\n\nThe range holds first_day, last_day and the days between; it is empty when first_day is after last_day. A\nmilestone is listed once, by its first day in the range and then by ID. Milestones on cards in the trash are\nleft out.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "first_day": {
+            "$ref": "#/$defs/Day"
+          },
+          "last_day": {
+            "$ref": "#/$defs/Day"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MilestoneRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only dates with this role; omit for any.",
+            "title": "Role"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Day": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 10
+          },
+          "MilestoneRole": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/$defs/Milestone"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "Milestone": {
+            "properties": {
+              "milestone_id": {
+                "$ref": "#/$defs/MilestoneId",
+                "description": "The milestone's ID."
+              },
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project of the card the milestone is on."
+              },
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card the milestone is on."
+              },
+              "dates": {
+                "items": {
+                  "$ref": "#/$defs/MilestoneDate"
+                },
+                "type": "array",
+                "title": "Dates",
+                "description": "The milestone's dates, in the order they were given."
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MilestoneText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What kind of milestone it is; null when it has none."
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MilestoneText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A note on the milestone; null when it has none."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the milestone was made."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the milestone was last changed."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "milestone_id",
+              "project_id",
+              "card_id",
+              "dates",
+              "kind",
+              "description",
+              "created_at",
+              "updated_at"
+            ],
+            "title": "Milestone",
+            "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
+          },
+          "MilestoneId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestoneDate": {
+            "properties": {
+              "role": {
+                "$ref": "#/$defs/MilestoneRole",
+                "description": "What the date is for."
+              },
+              "date": {
+                "$ref": "#/$defs/Day",
+                "description": "The calendar day; present when the date is a day."
+              },
+              "datetime": {
+                "$ref": "#/$defs/DateTime",
+                "description": "The instant; present when the date is an instant."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "role"
+            ],
+            "title": "MilestoneDate",
+            "description": "One of a milestone's dates: a role and exactly one of a day or an instant."
+          },
+          "MilestoneRole": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Day": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 10
+          },
+          "DateTime": {
+            "type": "string",
+            "maxLength": 25,
+            "minLength": 20
+          },
+          "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "list_milestones_by_instant",
+      "description": "List a project's milestones with an instant in a range.\n\nThe range holds first_instant, last_instant and the instants between; it is empty when first_instant is after\nlast_instant. A milestone is listed once, by its first instant in the range and then by ID. Milestones on cards\nin the trash are left out.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "first_instant": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "First Instant"
+          },
+          "last_instant": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Last Instant"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MilestoneRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only dates with this role; omit for any.",
+            "title": "Role"
+          }
+        },
+        "required": [
+          "first_instant",
+          "last_instant"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestoneRole": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/$defs/Milestone"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "Milestone": {
+            "properties": {
+              "milestone_id": {
+                "$ref": "#/$defs/MilestoneId",
+                "description": "The milestone's ID."
+              },
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project of the card the milestone is on."
+              },
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card the milestone is on."
+              },
+              "dates": {
+                "items": {
+                  "$ref": "#/$defs/MilestoneDate"
+                },
+                "type": "array",
+                "title": "Dates",
+                "description": "The milestone's dates, in the order they were given."
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MilestoneText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What kind of milestone it is; null when it has none."
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MilestoneText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A note on the milestone; null when it has none."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the milestone was made."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the milestone was last changed."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "milestone_id",
+              "project_id",
+              "card_id",
+              "dates",
+              "kind",
+              "description",
+              "created_at",
+              "updated_at"
+            ],
+            "title": "Milestone",
+            "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
+          },
+          "MilestoneId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestoneDate": {
+            "properties": {
+              "role": {
+                "$ref": "#/$defs/MilestoneRole",
+                "description": "What the date is for."
+              },
+              "date": {
+                "$ref": "#/$defs/Day",
+                "description": "The calendar day; present when the date is a day."
+              },
+              "datetime": {
+                "$ref": "#/$defs/DateTime",
+                "description": "The instant; present when the date is an instant."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "role"
+            ],
+            "title": "MilestoneDate",
+            "description": "One of a milestone's dates: a role and exactly one of a day or an instant."
+          },
+          "MilestoneRole": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Day": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 10
+          },
+          "DateTime": {
+            "type": "string",
+            "maxLength": 25,
+            "minLength": 20
+          },
+          "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "list_project_history",
       "description": "Return bounded, cursor-paginated Git activities for a project.\n\nEach commit groups its changed paths by Holder object kind. Unrecognised paths remain visible as unknown.\nA missing decryption key is HistoryKeyUnavailable; other history read failures are HistoryUnavailable.",
       "annotations": {

@@ -2,6 +2,7 @@
 
 import base64
 import contextlib
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -59,7 +60,7 @@ def bridge(port, env):
                 process.kill()
 
 
-def test_available_daemon(port, env, card):
+def test_available_daemon(port, env, card, rest):
     metadata = {
         "io.modelcontextprotocol/protocolVersion": VERSION,
         "io.modelcontextprotocol/clientCapabilities": {},
@@ -72,7 +73,8 @@ def test_available_daemon(port, env, card):
             "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
             "get_card_history_snapshot", "get_resource", "list_card_backlinks", "list_card_history",
             "list_card_links", "list_card_milestones", "list_card_resources", "list_cards",
-            "list_project_history", "list_project_tags", "list_resource_backlinks", "list_resources", "list_trash",
+            "list_milestones_by_day", "list_milestones_by_instant", "list_project_history", "list_project_tags",
+            "list_resource_backlinks", "list_resources", "list_trash",
             "search_cards",
         }
         send(process, "tools/call", 3, _meta=metadata, name="get_card",
@@ -113,6 +115,30 @@ def test_available_daemon(port, env, card):
         denied = result(process, "history-outside-grant")
         assert denied["isError"] is True
         assert denied["content"][0]["text"] == "Access to this project was not granted."
+        instant = "2040-12-05T12:00:00+00:00"
+        milestone = rest(f"/projects/{PROJECT}/cards/{card['card_id']}/milestones", {
+            "dates": [{"role": "due", "date": "2026-12-04"}, {"role": "occurred", "datetime": instant}],
+        })
+        day_window = {"first_day": "2026-12-04", "last_day": "2026-12-04"}
+        send(process, "tools/call", "milestone-days", _meta=metadata, name="list_milestones_by_day",
+             arguments={**day_window, "role": "due"})
+        assert result(process, "milestone-days")["structuredContent"]["data"] == [milestone]
+        send(process, "tools/call", "milestone-role-filter", _meta=metadata, name="list_milestones_by_day",
+             arguments={**day_window, "role": "occurred"})
+        assert result(process, "milestone-role-filter")["structuredContent"]["data"] == []
+        epoch = int(datetime.fromisoformat(instant).timestamp())
+        instant_window = {"first_instant": epoch, "last_instant": epoch}
+        send(process, "tools/call", "milestone-instants", _meta=metadata, name="list_milestones_by_instant",
+             arguments=instant_window)
+        assert result(process, "milestone-instants")["structuredContent"]["data"] == [milestone]
+        send(process, "tools/call", "milestones-invalid-instant", _meta=metadata, name="list_milestones_by_instant",
+             arguments={**instant_window, "first_instant": epoch + 0.5})
+        assert result(process, "milestones-invalid-instant")["isError"] is True
+        send(process, "tools/call", "milestones-outside-grant", _meta=metadata, name="list_milestones_by_instant",
+             arguments={**instant_window, "project_id": "other"})
+        denied = result(process, "milestones-outside-grant")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
         shutdown(process)
 
     with bridge(port, env) as process:
@@ -122,7 +148,7 @@ def test_available_daemon(port, env, card):
         send(process, "notifications/initialized")
         send(process, "tools/list", 2)
         discovered = result(process, 2)
-        assert len(discovered["tools"]) == 20 and "resultType" not in discovered
+        assert len(discovered["tools"]) == 22 and "resultType" not in discovered
         send(process, "tools/call", 3, name="get_card",
              arguments={"project_id": PROJECT, "card_id": card["card_id"]})
         assert result(process, 3)["structuredContent"]["data"] == card
@@ -620,7 +646,7 @@ def test_daemon(root, *, allow_writes, full=False, owner=False):
             test_write_tools(port, env, rest, fetch)
             replay_args = test_creation_retries(port, env)
         else:
-            test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test"}))
+            test_available_daemon(port, env, rest(f"/projects/{PROJECT}/cards", {"title": "Bridge test"}), rest)
             assert not (root / "data/holder/server/logs/mcp-audit.jsonl").exists()
     with bridge(port, client_env if owner else env) as process:
         send(process, "server/discover", 1, _meta={

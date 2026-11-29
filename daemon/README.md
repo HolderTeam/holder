@@ -79,7 +79,8 @@ The selected project can be browsed with `list_cards` and searched with
 `search_cards`. Use `get_card` for a card body, `get_card_breadcrumbs` for
 its position, `list_card_milestones` for its dates, and `list_project_tags`
 for tag counts. Use `get_calendar` for milestones and card activity within a
-date range. `list_card_links` and `list_card_backlinks` return links
+date range, or `list_milestones_by_day` and `list_milestones_by_instant` to
+query project milestones by date range and optional role. `list_card_links` and `list_card_backlinks` return links
 whose endpoints both belong to the selected project. `get_resource` reads
 resource metadata, `list_resources` lists project resources, and
 `list_resource_backlinks` finds links to a resource. Use `list_card_resources`

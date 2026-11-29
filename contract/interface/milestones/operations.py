@@ -72,7 +72,8 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("GET", "/projects/{project_id}/milestones/days", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/milestones/days",
+                    authority=ProjectAuthority("read"), errors=[NotFound])
     def list_milestones_by_day(
         project_id: Annotated[ProjectId, Path()],
         first_day: Annotated[Day, Query()],
@@ -87,7 +88,8 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("GET", "/projects/{project_id}/milestones/instants", errors=[NotFound])
+    @contract.route("GET", "/projects/{project_id}/milestones/instants",
+                    authority=ProjectAuthority("read"), errors=[NotFound])
     def list_milestones_by_instant(
         project_id: Annotated[ProjectId, Path()],
         first_instant: Annotated[Timestamp, Query()],
