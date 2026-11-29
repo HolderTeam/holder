@@ -7,7 +7,7 @@ Developers change the Python declarations that produce it. The same declarations
 supply core's C API, keeping shared operations consistent across embedded and HTTP use.
 
 - [`openapi.yaml`](openapi.yaml) - the generated OpenAPI description of the HTTP interface.
-  The daemon serves it at `GET /openapi.yaml`, and the Python client in [`python/holder/`](../python/holder/)
+  The daemon serves it at `GET /openapi.yaml`, and the Python client in [`python/`](../python/)
   is generated from a tested snapshot of it. The document uses OpenAPI 3.2. It is generated, so
   never edit it by hand: see [Changing the contract](#changing-the-contract).
 - [`openapi.json`](openapi.json) - the same document as JSON, generated with it. The daemon

@@ -1,17 +1,61 @@
-# Python
+# Holder for Python
 
-Install `holder-python` and use `import holder` for scripting, offline work,
-and analysis.
+Use Python to find, edit, and export your Holder cards.
 
-- Use [`Holder()`](holder/README.md#get-started) to work with a running Holder
-  installation.
-- Use [`open_workspace(path)`](holder/docs/projects-and-cards.md#work-in-a-private-workspace)
-  to work offline in a private directory.
-- Use [`open_session(fallback_workspace=path)`](holder/README.md#run-with-or-without-a-local-holder-installation)
-  when a script can use the local Holder installation or fall back to a
-  private directory.
+## Get started
 
-For offline workspace and analysis examples, see
-[From Holder Kit to `holder`](holder/docs/from-holder-kit.md).
-See [Developing Holder for Python](holder/docs/development.md) to build a
-wheel or contribute to the library.
+Install [Holder](https://www.holder.team/) and Python 3.11 or newer. In a
+terminal, install the library.
+
+```sh
+python3 -m pip install holder-python
+```
+
+Save this as `list_cards.py` and run `python3 list_cards.py` to print your
+projects and card titles.
+
+```python
+from holder import Holder
+
+with Holder() as holder:
+    for project in holder.projects:
+        print(project.name)
+        for card in project.cards:
+            print(f"  {card.title}")
+```
+
+## Create and edit cards
+
+This script creates a new project named Research and adds two cards. You can
+see both cards in Holder.
+
+```python
+from holder import Holder
+
+with Holder() as holder:
+    project = holder.projects.create(name="Research")
+    card = project.cards.create(title="An idea", content="My notes")
+    child = card.children.create(title="Next step")
+    child.update(content="Try it out")
+    card.tags.add("research")
+```
+
+## Find cards
+
+This script searches projects whose names contain `Research`.
+
+```python
+from holder import Holder
+
+with Holder() as holder:
+    for project in holder.projects.filter(name="Research"):
+        for match in project.cards.search("notes"):
+            print(match.title, match.snippet)
+```
+
+## Guides
+
+- [Script your projects and cards](docs/scripting.md) to edit tags, link cards, manage attachments, and browse history.
+- [Export and analyse your cards](docs/analysis.md) with JSON, pandas, or NetworkX.
+- [Work in a private workspace](docs/workspaces.md) to script offline or make an editable copy.
+- [Advanced session setup](docs/backends.md)

@@ -50,7 +50,7 @@ jobs:
             --timeout 60
 
       - name: Test Python collections against the built daemon
-        working-directory: python/holder
+        working-directory: python
         env:
           HOLDER_TEST_DAEMON: ${{ github.workspace }}/daemon/build-linux/holderd
         run: |

@@ -52,7 +52,7 @@ make -C contract update   # regenerate interfaces
 make -C contract check    # lint, tests, declaration checks and generated-file freshness
 ```
 
-The Python HTTP client has a separate generation step described in its [development guide](../python/holder/docs/development.md).
+The Python HTTP client has a separate generation step described in its [development guide](../python/docs/development.md).
 
 To exercise real implementations, set `HOLDER_LIBRARY` to a shared `libholder` and/or `HOLDER_DAEMON` to a `holderd`, built from the same checkout, then run `python3 -m pytest contract/tests/conformance`. Without those settings, the corresponding integration tests are skipped.
 

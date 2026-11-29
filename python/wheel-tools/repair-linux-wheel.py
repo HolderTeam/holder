@@ -15,12 +15,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-NATIVE_PACKAGES = {
-    "holder_kit": Path("holderkit"),
-    "holder_python": Path("holder/_embedded"),
-}
-
-
 # The host's glibc and loader supply these. All other dependencies are bundled.
 SYSTEM_LIBRARIES = {
     "libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1",
@@ -41,8 +35,8 @@ def main() -> None:
     args = parser.parse_args()
     wheel = args.wheel.resolve()
     distribution = wheel.name.split("-", 1)[0]
-    if distribution not in NATIVE_PACKAGES:
-        parser.error("Expected a holder-kit or holder-python wheel")
+    if distribution != "holder_python":
+        parser.error("Expected a holder-python wheel")
     if wheel.name.endswith("-none-any.whl"):
         parser.error("Expected a platform wheel containing the Holder extension")
 
@@ -52,7 +46,7 @@ def main() -> None:
         temp = Path(directory)
         run(sys.executable, "-m", "wheel", "unpack", str(wheel), "-d", str(temp))
         root, = temp.glob(f"{distribution}-*")
-        package = root / NATIVE_PACKAGES[distribution]
+        package = root / "holder/_embedded"
         native, = package.glob("_native*.so")
         dependencies: dict[str, Path] = {}
         for line in run("ldd", str(native)).splitlines():
@@ -68,13 +62,12 @@ def main() -> None:
         metadata = next(root.glob("*.dist-info"))
         notices = metadata / "licenses/third-party"
         notices.mkdir(parents=True)
-        namespace = "kit" if distribution == "holder_kit" else "holder-python"
         names: dict[str, str] = {}
         packages = {"nlohmann-json3-dev"}
         for soname, source in dependencies.items():
             digest = hashlib.sha256(source.read_bytes()).hexdigest()[:12]
             stem, suffix = soname.split(".so", 1)
-            private_name = f"{stem}-{namespace}-{digest}.so{suffix}"
+            private_name = f"{stem}-holder-python-{digest}.so{suffix}"
             names[soname] = private_name
             destination = libraries / private_name
             shutil.copy2(source, destination)

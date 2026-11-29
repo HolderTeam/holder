@@ -11,8 +11,11 @@ from email.parser import Parser
 
 def read_version(package: Path, *, preview: bool = False, env=None) -> str:
     package = package.resolve()
-    checkout = (package.parent / '_build_support.py').is_file()
-    source = package.parent.parent / 'VERSION' if checkout else package / 'VERSION'
+    root = package.parent
+    checkout = package.name == 'python' and (
+        (root / 'VERSION').is_file() or (root / 'contract').is_dir()
+    )
+    source = root / 'VERSION' if checkout else package / 'VERSION'
     if not source.is_file():
         raise ValueError(f'Missing version input: {source}; prepare the exported source before building')
     version = source.read_text().strip()

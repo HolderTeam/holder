@@ -49,7 +49,7 @@ jobs:
             changed=$(git diff --name-only "$BEFORE" HEAD)
           fi
           # Changes to the orchestration graph exercise all its consumers.
-          if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|kit-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/(generate-shared-ci\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
+          if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/(generate-shared-ci\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
             changed+=$'\nVERSION'
           fi
           printf '%s\n' "$changed"

@@ -8,12 +8,12 @@ not the slowest platform. Android continues its independent NDK/source build.
 flowchart LR
   paths[Path selection] --> linux[Linux SDK build and tests]
   paths --> independent[Format, boundary and Python source checks]
-  linux --> lc[Linux daemon, Kit, Python live and shim sanitizer consumers]
+  linux --> lc[Linux daemon, Python live and shim sanitizer consumers]
   linux --> mac[macOS SDK]
   linux --> win[Windows SDK]
   linux --> deep[Shared library, conformance, coverage and sanitizers]
-  mac --> mc[macOS daemon, Kit and Holder wheel]
-  win --> wc[Windows daemon, Kit and Holder wheel]
+  mac --> mc[macOS daemon and Holder wheel]
+  win --> wc[Windows daemon and Holder wheel]
 ```
 
 The Linux gate uses the normal SDK build, CTest and packaging smoke test. It
@@ -35,10 +35,10 @@ The aggregate `core-selection` remains available to main's SDK publication and
 standalone Release tooling. Automatic producers upload only their platform selection; a single aggregate job
 combines them for staging/publication without adding index jobs to the Linux gate.
 
-The four standalone suite workflows retain their manual entry points, including
+The three standalone suite workflows retain their manual entry points, including
 Daemon's Release/configuration inputs and backend provenance. Their job recipes
 also supply the automatic workflow. To change a job, edit its standalone source
-(`core-ci.yml`, `daemon-ci.yml`, `kit-ci.yml`, `python-check.yml`) and regenerate:
+(`core-ci.yml`, `daemon-ci.yml`, `python-check.yml`) and regenerate:
 
 ```sh
 python3 -m pip install 'PyYAML==6.0.3'
@@ -49,7 +49,8 @@ python3 -m unittest discover -s .github/scripts/tests -v
 
 Repository / Checks rejects stale generated YAML. The generator namespaces job
 IDs and dependencies, adds shared producers, and preserves the exact top-level
-Core CI result, Daemon CI result, Kit CI result and Python check result names.
+Core CI result, Daemon CI result and Python check result names. The legacy
+Kit CI result forwards the Python result while branch protection requires it.
 The other four required checks remain in their existing workflows. Independent
 manual cache measurement and Release SDK/promotion paths remain standalone.
 Development staging searches Shared / CI; Release staging still searches Daemon
@@ -58,7 +59,7 @@ Development staging searches Shared / CI; Release staging still searches Daemon
 PR path selection uses the merge commit's base/head parents. Main uses the push's
 `before..HEAD` range, preserving useful selection across multi-commit pushes.
 Manual dispatch selects all jobs. Changes to the graph or its source workflows
-exercise all four suites. PR label changes still update package-skip decisions.
+exercise all three suites. PR label changes still update package-skip decisions.
 
 A newer run for the same PR cancels the entire old graph; platform jobs never
 cancel their siblings. Main and manual runs use distinct concurrency groups so

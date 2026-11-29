@@ -18,15 +18,15 @@ JOBS = GRAPH['jobs']
 
 
 class SharedCITests(unittest.TestCase):
-    def test_launchpad_default_leaves_kit_for_explicit_repairs(self):
+    def test_launchpad_only_builds_current_packages(self):
         workflow = yaml.safe_load((CI.WORKFLOWS / 'release-launchpad.yml').read_text())
         source = workflow[True]['workflow_dispatch']['inputs']['packages']
         self.assertEqual(source['default'], 'all')
-        self.assertIn('kit', source['options'])
+        self.assertEqual(source['options'], ['all', 'core', 'daemon', 'desktop'])
         matrix = workflow['jobs']['upload']['strategy']['matrix']['package']
         self.assertTrue(matrix.endswith("|| '[\"core\", \"daemon\", \"desktop\"]') }}"))
 
-    def test_standalone_kit_builds_manually_and_publishes_only_prepared_files(self):
+    def test_legacy_kit_workflow_only_publishes_prepared_files(self):
         workflow = yaml.safe_load((CI.WORKFLOWS / 'release-kit-pypi.yml').read_text())
         self.assertEqual(set(workflow[True]), {'workflow_dispatch'})
         jobs = workflow['jobs']
@@ -36,20 +36,7 @@ class SharedCITests(unittest.TestCase):
                         if step.get('uses', '').startswith('pypa/gh-action-pypi-publish@')]
         self.assertEqual(publish_dirs, ['pending/', 'pending/'])
 
-        prepare = next(step['run'] for step in jobs['prepare']['steps'] if step.get('id') == 'config')
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            directory = root / 'python' / 'kit'
-            directory.mkdir(parents=True)
-            (root / 'VERSION').write_text('0.2.7\n')
-            for destination, prepared_ref, valid in (('none', '', True), ('pypi', '', False),
-                                                     ('testpypi', '', False), ('none', 'sha', False)):
-                with self.subTest(destination=destination, prepared_ref=prepared_ref):
-                    env = {**os.environ, 'DESTINATION': destination,
-                           'PREPARED_PATH': 'saved.json' if prepared_ref else '', 'PREPARED_REF': prepared_ref,
-                           'RELEASE_MANIFEST': '', 'RELEASE_MANIFEST_REF': '', 'GITHUB_OUTPUT': str(root / 'output')}
-                    result = subprocess.run(['bash', '-e', '-c', prepare], cwd=directory, env=env, capture_output=True)
-                    self.assertEqual(result.returncode == 0, valid, result.stderr)
+        self.assertEqual(set(jobs), {'prepared', 'publish'})
 
     def selected(self, paths, event='pull_request', before='a' * 40):
         with tempfile.TemporaryDirectory() as temporary:
@@ -88,17 +75,17 @@ class SharedCITests(unittest.TestCase):
         self.assertEqual((ROOT / '.github/workflows/shared-ci.yml').read_text(), CI.generate())
 
     def test_path_selection_on_pull_requests_and_main_pushes(self):
-        cases = [(['README.md'], set()), (['core/src/models/Card.cpp'], {'core', 'daemon', 'kit', 'python'}),
-                 (['core/tests/example.cpp'], {'core', 'kit', 'python'}),
-                 (['core/src/capi/holder.cpp'], {'core', 'kit', 'python'}),
-                 (['daemon/src/main.cpp'], {'daemon'}), (['python/kit/README.md'], {'kit'}),
-                 (['python/holder/src/holder/client.py'], {'python'}),
-                 (['python/holder/scripts/test-installed-wheel.py'], {'python'}),
-                 (['python/holder/src/holder/_embedded/__init__.py'], {'python'}),
-                 (['python/native/module.c'], {'kit', 'python'}),
-                 (['python/wheel-tools/repair-linux-wheel.py'], {'kit', 'python'}),
-                 (['python/wheel-tools/licenses/microsoft-runtime.txt'], {'kit', 'python'}),
-                 (['.github/scripts/check-core-boundary.py'], {'daemon', 'kit', 'python'}),
+        cases = [(['README.md'], set()), (['core/src/models/Card.cpp'], {'core', 'daemon', 'python'}),
+                 (['core/tests/example.cpp'], {'core', 'python'}),
+                 (['core/src/capi/holder.cpp'], {'core', 'python'}),
+                 (['daemon/src/main.cpp'], {'daemon'}), (['python/README.md'], {'python'}),
+                 (['python/src/holder/client.py'], {'python'}),
+                 (['python/scripts/test-installed-wheel.py'], {'python'}),
+                 (['python/src/holder/_embedded/__init__.py'], {'python'}),
+                 (['python/native/module.c'], {'python'}),
+                 (['python/wheel-tools/repair-linux-wheel.py'], {'python'}),
+                 (['python/wheel-tools/licenses/microsoft-runtime.txt'], {'python'}),
+                 (['.github/scripts/check-core-boundary.py'], {'daemon', 'python'}),
                  (['VERSION'], set(CI.SOURCES)),
                  (['.github/workflows/shared-ci.yml'], set(CI.SOURCES)),
                  (['.github/scripts/generate-shared-ci.py'], set(CI.SOURCES))]
@@ -124,9 +111,8 @@ class SharedCITests(unittest.TestCase):
                     self.assertNotEqual(self.result(suite, False, {key: 'success'}).returncode, 0)
 
     def test_labelled_package_skips(self):
-        for suite in ('kit', 'daemon'):
-            result = self.result(suite, skip_packages=True)
-            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        result = self.result('daemon', skip_packages=True)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_graph_is_acyclic_and_all_dependencies_exist(self):
         visited, visiting = set(), set()
@@ -164,12 +150,11 @@ class SharedCITests(unittest.TestCase):
         self.assertNotIn('sdk-index', JOBS['core-result']['needs'])
 
     def test_consumers_wait_only_for_their_platform(self):
-        for suite in ('daemon', 'kit'):
-            for platform in ('linux', 'macos', 'windows'):
-                needs = JOBS[f'{suite}-{platform}']['needs']
-                self.assertIn(f'sdk-{platform}', needs)
-                for other in {'linux', 'macos', 'windows'} - {platform}:
-                    self.assertNotIn(f'sdk-{other}', needs)
+        for platform in ('linux', 'macos', 'windows'):
+            needs = JOBS[f'daemon-{platform}']['needs']
+            self.assertIn(f'sdk-{platform}', needs)
+            for other in {'linux', 'macos', 'windows'} - {platform}:
+                self.assertNotIn(f'sdk-{other}', needs)
         self.assertIn('sdk-linux', JOBS['python-live']['needs'])
         self.assertEqual(set(JOBS['python-sanitizers']['needs']), {'python-changes', 'sdk-linux'})
         self.assertIn('python-sanitizers', JOBS['python-result']['needs'])
@@ -182,7 +167,7 @@ class SharedCITests(unittest.TestCase):
             self.assertNotIn('sdk-macos', JOBS[key]['needs'])
             self.assertNotIn('sdk-windows', JOBS[key]['needs'])
         # Independent source/format/type checks still run if the Linux producer fails.
-        for key in ('core-format', 'daemon-checks', 'kit-checks', 'python-check'):
+        for key in ('core-format', 'daemon-checks', 'python-check'):
             self.assertFalse(any(parent.startswith('sdk-') for parent in JOBS[key]['needs']))
 
     def test_platform_artifacts_and_tree_guard(self):
@@ -208,6 +193,7 @@ class SharedCITests(unittest.TestCase):
     def test_result_names_manual_release_and_android_paths(self):
         self.assertEqual({job.get('name') for key, job in JOBS.items() if key.endswith('-result')},
                          {'Core CI result', 'Daemon CI result', 'Kit CI result', 'Python check result'})
+        self.assertEqual(JOBS['kit-result']['needs'], ['python-result'])
         for name in CI.SOURCES.values():
             triggers = yaml.safe_load((CI.WORKFLOWS / f'{name}.yml').read_text())[True]
             self.assertIn('workflow_dispatch', triggers)

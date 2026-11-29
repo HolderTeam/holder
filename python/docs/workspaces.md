@@ -1,0 +1,108 @@
+# Work in a private workspace
+
+## Create cards offline
+
+Choose a directory for your script's data. This example creates a project and
+prints the title of its first card. See [offline support](backends.md#check-offline-support)
+if your installation cannot open a private workspace.
+
+```python
+from holder import open_workspace
+
+with open_workspace("research-workspace") as workspace:
+    project = workspace.create_plain_project(name="Research")
+    card = workspace.card_operations.create_card(
+        project["project_id"], {"title": "Field notes", "content": "First observation"}
+    )
+    print(card["title"])
+```
+
+Open the same directory later to pick up your work. Private workspace project
+files are stored without encryption. For more operations, see
+[Projects and cards by ID](projects-and-cards.md).
+
+## Make an editable copy of a project's cards
+
+Copy a consistent snapshot of the live project into a new project in a separate
+private workspace:
+
+```python
+from holder import Holder, open_workspace
+
+with Holder() as session, open_workspace("private-research-workspace") as workspace:
+    project = session.copy_project_to("your-project-id", workspace, name="Research copy")
+    print(workspace.card_operations.list_cards(project["project_id"])["items"])
+```
+
+The copy includes live card bodies, hierarchy, milestones, links, and linked
+resource declarations. Asset bytes stay in their original storage locations.
+Restored projects have new IDs and are stored without encryption.
+
+Allow room for a temporary copy where Holder and the script run. Temporary
+files contain readable card text, including text from encrypted projects.
+If a large copy times out, set a larger `timeout` on `Holder()`.
+
+To take local copies of the attachments too, use
+`session.download_recovery_bundle(project_id, "project.zip")` and
+`workspace.restore_recovery_bundle("project.zip", name="Research copy")`.
+The ZIP contains readable copies of the card text and attachments. Treat it
+as you would any unencrypted copy of the project.
+
+## Clone and reopen a private Git workspace
+
+Use `clone_workspace()` to work with the committed data of a plain Holder
+project from a Git remote. Supply a new private directory and optionally
+a branch, tag, or commit. Use `work.session` to read or update the project.
+
+```python
+from holder import clone_workspace, reopen_workspace
+
+with clone_workspace(
+    "ssh://git@example.org/research.git",
+    workspace="research-workspace",
+    ref="main",
+) as work:
+    work.session.card_operations.create_card(
+        work.project_id, {"title": "Local notes", "content": "Review the evidence."}
+    )
+
+with reopen_workspace("research-workspace") as work:
+    records = work.session.export_project_records(work.project_id)
+```
+
+Use `create_managed_workspace(name, workspace=path)` to start with an empty
+plain project. Creating or cloning a managed workspace requires Git.
+Cloning uses a detached checkout and keeps the project's existing IDs.
+Closing the context keeps local edits, and reopening uses the local checkout.
+Use an HTTPS or SSH URL for the remote.
+
+### Publish committed work
+
+Preview the destination and pin the commit you reviewed when you publish.
+
+```python
+from holder import reopen_workspace
+
+with reopen_workspace("research-workspace") as work:
+    preview = work.preview_push(branch="analysis/review")
+    print(preview)
+    published = work.push(branch=preview.branch, expected_revision=preview.revision)
+```
+
+For a cloned workspace the destination defaults to the clone source. Supply
+`remote_url=` to choose another destination, or to publish a workspace you
+created locally. The first push creates a new branch. Subsequent pushes to
+that destination and branch must fast-forward. Holder refuses the advertised
+default branch and publishes only the selected commit. Local files and edits
+stay in the workspace. If the connection drops during a push, retry the same
+destination, branch, and revision to record a push the remote already accepted.
+
+### Discard a managed workspace
+
+Use `work.preview_discard()` to see the exact directory, whether any commits
+lack a recorded publication, and whether the checkout has uncommitted or
+untracked changes. To permanently remove that directory, call
+`work.discard(confirm=True)`. Both work with an active or closed handle.
+Discard closes the private session and deletes its local project, database,
+and artifacts. Remote branches and assets stored outside the workspace stay
+where they are. Publication records describe pushes that succeeded at the time.

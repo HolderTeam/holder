@@ -58,6 +58,5 @@ Previously saved candidates retain the package set they started with. For a
 paired candidate such as [0.2.6](releases/0.2.6.md), `packages` still prepares
 both distributions and accepts `--retry kit` for its Kit run.
 
-For a manual build-only Kit dispatch, supply both `release_manifest` and
-`release_manifest_ref`, run on the matching candidate SHA, and leave
-`destination=none`. Omitting both retains the existing same-run SDK build path.
+Kit build recipes for earlier candidates live at their original release
+commits. The current Kit workflow can publish previously prepared artifacts.
