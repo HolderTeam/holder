@@ -98,6 +98,7 @@ class SharedCITests(unittest.TestCase):
                  (['python/native/module.c'], {'kit', 'python'}),
                  (['python/wheel-tools/repair-linux-wheel.py'], {'kit', 'python'}),
                  (['python/wheel-tools/licenses/microsoft-runtime.txt'], {'kit', 'python'}),
+                 (['.github/scripts/check-core-boundary.py'], {'daemon', 'kit', 'python'}),
                  (['VERSION'], set(CI.SOURCES)),
                  (['.github/workflows/shared-ci.yml'], set(CI.SOURCES)),
                  (['.github/scripts/generate-shared-ci.py'], set(CI.SOURCES))]
