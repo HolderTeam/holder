@@ -102,15 +102,20 @@ including private workspace creation and cloning, publication and discard,
 and detached exports for pandas and NetworkX. Track the rollout in
 [#291](https://github.com/HolderTeam/holder/issues/291).
 
+Both wheel builds use the [shared native extension](../../native/) and
+[wheel repair tools](../../wheel-tools/). The
+[Python CI workflow](../../../.github/workflows/python-check.yml) checks
+installed native wheels on Linux, macOS and Windows and runs Linux shim
+sanitizers. Kit builds its own wheels and bundles the shared extension
+sources in its standalone source archives.
+
 1. Run the TestPyPI preview from `main` and confirm both the native and
    universal wheel checks pass.
-2. Verify the first unified release on PyPI. The native install should open a
+2. Confirm the installed native wheel checks and standalone Kit source archive
+   checks pass in CI with the shared build.
+3. Verify the first unified release on PyPI. The native install should open a
    private workspace. The universal install should connect over HTTP.
-3. Before removing standalone Kit builds from CI, move the shared extension
-   build, schema, wheel repair scripts, and applicable native coverage to the
-   unified package or give them a shared build location. Native `holder`
-   wheels currently build from [`python/kit`](../../kit/).
-4. Keep earlier release candidates reproducible while retiring the standalone
-   packaging. Older saved candidates can still name the Kit PyPI distribution
-   and the `python3-holder-kit` Ubuntu package. See the
-   [release notes for maintainers](../../../release/README.md#holder-for-python-on-pypi).
+4. Retire routine standalone Kit CI. Keep the release workflows available for
+   earlier saved candidates that name the Kit PyPI distribution or the
+   `python3-holder-kit` Ubuntu package. See the
+   [release instructions](../../../release/README.md#holder-for-python-on-pypi).
