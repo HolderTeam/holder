@@ -840,7 +840,7 @@ jobs:
           changed+=$'\nVERSION'
         fi
         printf '%s\n' "$changed"
-        if grep -qE '^(VERSION$|python/_build_support\.py$|python/kit/|python/holder/(_build_backend/|src/holder/_embedded/|scripts/test-installed-wheel\.py$)|core/|\.github/workflows/(kit-ci|core-sdk)\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/core-sdk/|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
+        if grep -qE '^(VERSION$|python/_build_support\.py$|python/wheel-tools/|python/kit/|python/holder/(_build_backend/|src/holder/_embedded/|scripts/test-installed-wheel\.py$)|core/|\.github/workflows/(kit-ci|core-sdk)\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/core-sdk/|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
           echo "kit=true" >> "$GITHUB_OUTPUT"
         else
           echo "kit=false" >> "$GITHUB_OUTPUT"
@@ -1088,7 +1088,7 @@ jobs:
         cmake --install "$work/build" --component holder_native
         HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
           python -m build --wheel --outdir "$work/raw" python/holder
-        python python/kit/scripts/wheel-notices.py --output "$work/noticed" "$work/raw/"*.whl
+        python python/wheel-tools/wheel-notices.py --output "$work/noticed" "$work/raw/"*.whl
         delocate-wheel --require-archs arm64 -v -w "$work/wheels" "$work/noticed/"*.whl
         python -m pip install "$work/wheels/"*macosx_*_arm64.whl
         env -u HOLDER_CORE_SDK -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH \
@@ -1153,7 +1153,7 @@ jobs:
         cmake --install "$work/build" --component holder_native
         HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
           python -m build --wheel --outdir "$work/raw" python/holder
-        python python/kit/scripts/wheel-notices.py --output "$work/noticed" "$work/raw/"*.whl
+        python python/wheel-tools/wheel-notices.py --output "$work/noticed" "$work/raw/"*.whl
         python -m delvewheel repair --add-path "$sdk/bin" -w "$work/wheels" "$work/noticed/"*.whl
         python -m venv "$work/test"
         test_python="$work/test/Scripts/python.exe"
@@ -1342,7 +1342,7 @@ jobs:
           changed+=$'\nVERSION'
         fi
         printf '%s\n' "$changed"
-        if grep -qE '^(VERSION$|python/_build_support\.py$|python/holder/|python/kit/(CMakeLists\.txt$|src/native/|scripts/repair-linux-wheel\.py$)|api/openapi\.yaml$|\.github/workflows/python-check\.yml$|\.github/scripts/fetch-daemon-build\.sh$)' <<< "$changed"; then
+        if grep -qE '^(VERSION$|python/_build_support\.py$|python/wheel-tools/|python/holder/|python/kit/(CMakeLists\.txt$|src/native/)|api/openapi\.yaml$|\.github/workflows/python-check\.yml$|\.github/scripts/fetch-daemon-build\.sh$)' <<< "$changed"; then
           echo "python=true" >> "$GITHUB_OUTPUT"
         else
           echo "python=false" >> "$GITHUB_OUTPUT"
@@ -1443,7 +1443,7 @@ jobs:
         cmake --install "$work/kit" --component holder_native
         HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
           python -m build --wheel --outdir "$work/raw" python/holder
-        python python/kit/scripts/repair-linux-wheel.py --output "$work/dist" "$work/raw/"*.whl
+        python python/wheel-tools/repair-linux-wheel.py --output "$work/dist" "$work/raw/"*.whl
         python -m venv "$work/test"
         wheels=("$work/dist/"*manylinux_2_39_x86_64.whl)
         "$work/test/bin/python" -m pip install pytest "${wheels[0]}[pandas,graph]"

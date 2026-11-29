@@ -11,9 +11,7 @@ on:
       - python/holder/**
       - python/kit/CMakeLists.txt
       - python/kit/src/**
-      - python/kit/scripts/repair-linux-wheel.py
-      - python/kit/scripts/wheel-notices.py
-      - python/kit/scripts/licenses/**
+      - python/wheel-tools/**
       - .github/workflows/core-sdk.yml
       - .github/actions/core-sdk/**
       - release/scripts/fetch-candidate-sdk.py
@@ -248,9 +246,9 @@ jobs:
           HOLDER_PYTHON_EMBEDDED_STAGE="$work/stage" \
             python -m build --wheel --outdir "$work/raw" python/holder
           if [ "$RUNNER_OS" = Linux ]; then
-            python python/kit/scripts/repair-linux-wheel.py --output out/wheel out/raw/*.whl
+            python python/wheel-tools/repair-linux-wheel.py --output out/wheel out/raw/*.whl
           else
-            python python/kit/scripts/wheel-notices.py --output out/noticed out/raw/*.whl
+            python python/wheel-tools/wheel-notices.py --output out/noticed out/raw/*.whl
             if [ "$RUNNER_OS" = macOS ]; then
               delocate-wheel --require-archs arm64 -v -w out/wheel out/noticed/*.whl
             else

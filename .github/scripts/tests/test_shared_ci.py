@@ -93,6 +93,8 @@ class SharedCITests(unittest.TestCase):
                  (['core/src/capi/holder.cpp'], {'core', 'kit'}),
                  (['daemon/src/main.cpp'], {'daemon'}), (['python/kit/README.md'], {'kit'}),
                  (['python/holder/src/holder/client.py'], {'python'}),
+                 (['python/wheel-tools/repair-linux-wheel.py'], {'kit', 'python'}),
+                 (['python/wheel-tools/licenses/microsoft-runtime.txt'], {'kit', 'python'}),
                  (['VERSION'], set(CI.SOURCES)),
                  (['.github/workflows/shared-ci.yml'], set(CI.SOURCES)),
                  (['.github/scripts/generate-shared-ci.py'], set(CI.SOURCES))]

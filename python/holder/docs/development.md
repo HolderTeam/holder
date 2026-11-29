@@ -57,7 +57,7 @@ with a matching core SDK and then bundle the runtime dependencies. This uses
 
 ```sh
 python -m pip install wheel 'auditwheel==6.8.2'
-python python/kit/scripts/repair-linux-wheel.py --output "$work/dist" \
+python python/wheel-tools/repair-linux-wheel.py --output "$work/dist" \
   "$work/wheels/"*-linux_x86_64.whl
 ```
 
