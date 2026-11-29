@@ -52,26 +52,29 @@ as you would any unencrypted copy of the project.
 ## Clone and reopen a private Git workspace
 
 Use `clone_workspace()` to work with the committed data of a plain Holder
-project from a Git remote. Supply a new private directory and optionally
-a branch, tag, or commit. Use `work.session` to read or update the project.
+project from a Git remote. You can specify a branch, tag, or commit. Save
+`work.path` to reopen the workspace later.
 
 ```python
 from holder import clone_workspace, reopen_workspace
 
 with clone_workspace(
     "ssh://git@example.org/research.git",
-    workspace="research-workspace",
     ref="main",
 ) as work:
+    path = work.path
     project = work.session.projects.get(work.project_id)
     project.cards.create(title="Local notes", content="Review the evidence.")
 
-with reopen_workspace("research-workspace") as work:
+with reopen_workspace(path) as work:
     records = work.session.export_project_records(work.project_id)
 ```
 
-Use `create_managed_workspace(name, workspace=path)` to start with an empty
-plain project. Creating or cloning a managed workspace requires Git.
+Use `create_managed_workspace("Research")` to start with an empty project.
+Both functions choose a new folder in your user data directory. Pass
+`workspace=path` to choose the exact folder, or set `HOLDER_WORKSPACES` to
+choose where automatically named folders go. Creating or cloning a managed
+workspace requires Git.
 Cloning uses a detached checkout and keeps the project's existing IDs.
 Closing the context keeps local edits, and reopening uses the local checkout.
 Use an HTTPS or SSH URL for the remote.
@@ -83,7 +86,7 @@ Preview the destination and pin the commit you reviewed when you publish.
 ```python
 from holder import reopen_workspace
 
-with reopen_workspace("research-workspace") as work:
+with reopen_workspace(path) as work:
     preview = work.preview_push(branch="analysis/review")
     print(preview)
     published = work.push(branch=preview.branch, expected_revision=preview.revision)

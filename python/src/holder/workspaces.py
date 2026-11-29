@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from tempfile import mkstemp
+from tempfile import mkdtemp, mkstemp
 from threading import Lock
 from types import TracebackType
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
@@ -115,7 +115,27 @@ class ManagedWorkspace:
             discard(self, confirm=confirm)
 
 
-def _destination(workspace: os.PathLike[str] | str) -> Path:
+def _default_workspace_parent() -> Path:
+    if override := os.environ.get("HOLDER_WORKSPACES"):
+        return Path(override).expanduser()
+    if sys.platform == "win32":
+        data_home = Path(os.environ.get("LOCALAPPDATA") or "")
+        if not data_home.is_absolute():
+            data_home = Path.home() / "AppData" / "Local"
+        return data_home / "Holder" / "workspaces"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Holder" / "workspaces"
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or "")
+    if not data_home.is_absolute():
+        data_home = Path.home() / ".local" / "share"
+    return data_home / "holder" / "workspaces"
+
+
+def _destination(workspace: os.PathLike[str] | str | None) -> Path:
+    if workspace is None:
+        parent = _default_workspace_parent().resolve()
+        parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return Path(mkdtemp(prefix="workspace-", dir=parent))
     if not os.fspath(workspace):
         raise ValueError("Supply a destination for the managed workspace")
     requested = Path(workspace).expanduser().absolute()
@@ -308,7 +328,7 @@ def _revision(root: Path) -> str:
 
 @contextmanager
 def _initialize_workspace(
-    destination: os.PathLike[str] | str,
+    destination: os.PathLike[str] | str | None,
     initialize: Callable[[EmbeddedWorkspace, Path], ProjectRecord],
     *,
     source: str | None = None,
@@ -354,9 +374,12 @@ def _initialize_workspace(
 
 
 def create_managed_workspace(
-    name: str, *, workspace: os.PathLike[str] | str
+    name: str, *, workspace: os.PathLike[str] | str | None = None
 ) -> AbstractContextManager[ManagedWorkspace]:
-    """Create a plain project in a new managed workspace."""
+    """Create a plain project in a new managed workspace.
+
+    Omit workspace to allocate a directory under the user data directory.
+    """
 
     def initialize(session: EmbeddedWorkspace, _: Path) -> ProjectRecord:
         return session.create_plain_project(name=name)
@@ -436,12 +459,13 @@ def _clone_project(
 def clone_workspace(
     remote_url: str,
     *,
-    workspace: os.PathLike[str] | str,
+    workspace: os.PathLike[str] | str | None = None,
     ref: str | None = None,
 ) -> AbstractContextManager[ManagedWorkspace]:
     """Clone a plain Holder Git project into a new private workspace.
 
     Select a branch, tag or commit with ref, or use the remote's default HEAD.
+    Omit workspace to allocate a directory under the user data directory.
     The cloned checkout is detached. Core reconstructs the local projection.
     """
     source = _remote(remote_url)

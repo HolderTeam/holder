@@ -133,10 +133,32 @@ def test_create_reopen_and_keep_edits(embedded, tmp_path):
         )
 
 
-def test_clone_selected_branch_and_keep_private_edits(remote, tmp_path):
+def test_create_chooses_distinct_persistent_workspaces(embedded, tmp_path, monkeypatch):
+    parent = tmp_path / "workspaces"
+    monkeypatch.setenv("HOLDER_WORKSPACES", str(parent))
+    with (
+        create_managed_workspace("Research") as first,
+        create_managed_workspace("Research") as second,
+    ):
+        assert first.path.parent == second.path.parent == parent.resolve()
+        assert first.path != second.path
+
+    with reopen_workspace(first.path) as reopened:
+        assert reopened.project_id == first.project_id
+    first.discard(confirm=True)
+    assert not first.path.exists()
+    assert second.path.is_dir()
+
+
+@pytest.mark.parametrize("automatic", [False, True])
+def test_clone_selected_branch_and_keep_private_edits(remote, tmp_path, monkeypatch, automatic):
     url, project_id, card_id, before, latest, bare = remote
-    destination = tmp_path / "clone"
-    with clone_workspace(url, workspace=destination, ref="review") as work:
+    monkeypatch.setenv("HOLDER_WORKSPACES", str(tmp_path / "workspaces"))
+    options = {} if automatic else {"workspace": tmp_path / "clone"}
+    with clone_workspace(url, ref="review", **options) as work:
+        expected_parent = tmp_path / "workspaces" if automatic else tmp_path
+        assert work.path.parent == expected_parent.resolve()
+        destination = work.path
         assert work.project_id == project_id
         assert work.source == url
         assert work.ref == "review"
@@ -160,7 +182,7 @@ def test_clone_selected_branch_and_keep_private_edits(remote, tmp_path):
         )
 
 
-def test_clone_failure_leaves_existing_paths_alone(remote, tmp_path):
+def test_clone_failure_leaves_existing_paths_alone(remote, tmp_path, monkeypatch):
     url, *_ = remote
     destination = tmp_path / "failed"
     with (
@@ -169,6 +191,12 @@ def test_clone_failure_leaves_existing_paths_alone(remote, tmp_path):
     ):
         pytest.fail("Opened a missing ref")
     assert not destination.exists()
+
+    parent = tmp_path / "workspaces"
+    monkeypatch.setenv("HOLDER_WORKSPACES", str(parent))
+    with pytest.raises(RuntimeError, match="Git operation failed"), clone_workspace(url, ref="missing"):
+        pytest.fail("Opened a missing ref")
+    assert list(parent.iterdir()) == []
 
     destination.mkdir()
     sentinel = destination / "keep"

@@ -1014,6 +1014,8 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         assert loaded.cards.search("fruit")[0].card.id == child.id
         assert [card.id for card in loaded.cards.filter(tag="research")] == [child.id]
         assert [card.id for card in loaded.cards.get(parent.id).children] == [child.id]
+        assert child.parent.id == parent.id
+        assert parent.parent is None
         assert [step.id for step in child.breadcrumbs] == [project.id, parent.id, child.id]
 
         child.links.add(parent.id)
@@ -1026,6 +1028,7 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         assert child.history[0].version().title == child.title
 
         child.move(parent=None)
+        assert child.parent is None
         child.trash()
         assert project.trash.cards()[0].restore().id == child.id
         child.trash()
@@ -1036,6 +1039,8 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
 
     with pytest.raises(ClosedError):
         list(holder.projects)
+    with pytest.raises(ClosedError):
+        _ = parent.parent
 
 
 def test_shared_local_storage_import(shared_card_session, tmp_path):
