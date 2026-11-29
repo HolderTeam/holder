@@ -149,7 +149,7 @@ You can also clone a Holder project from a Git remote into a workspace. See
 [Work in a private workspace](https://github.com/HolderTeam/holder/blob/main/python/docs/workspaces.md).
 
 Private workspaces work on x86-64 Linux (glibc 2.39 or newer), ARM64 macOS 15
-or newer, and x86-64 Windows, with CPython 3.11 to 3.15. On other platforms,
+or newer, and x86-64 Windows, with CPython 3.12 to 3.15. On other platforms,
 use Holder for Python with the Holder app.
 
 ## Capabilities
