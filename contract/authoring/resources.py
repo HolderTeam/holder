@@ -234,7 +234,7 @@ def register_resource_operation(
     methods = {
         "read": "GET", "list": "GET", "create": "POST", "update": "PATCH",
         "delete": "DELETE", "trash": "DELETE", "restore": "POST",
-        "breadcrumbs": "GET", "move": "POST",
+        "breadcrumbs": "GET", "move": "POST", "restore_revision": "POST",
     }
     if action not in methods:
         raise ValueError(f"{resource.__name__}: unknown standard operation {action!r}")
@@ -307,4 +307,6 @@ def register_resource_operation(
             options.setdefault("status", 201)
         if action in {"breadcrumbs", "move"}:
             options["resource_operation"] = ResourceOperation(resource.__name__, identity, "tree", action)
+        elif action in {"trash", "restore"}:
+            options["resource_operation"] = ResourceOperation(resource.__name__, identity, "trashable", action)
         contract.route(methods[action], path, **options)(declaration)

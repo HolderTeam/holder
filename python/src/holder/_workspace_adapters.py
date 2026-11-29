@@ -5,6 +5,9 @@ from typing import Any, Literal
 
 from ._workspace_contract import CardMove as CardMoveRecord
 from .generated.api.default import (
+    delete_projects_project_id_cards_card_id as card_trash_route,
+)
+from .generated.api.default import (
     get_projects_project_id_cards_card_id_backlinks as card_backlinks_route,
 )
 from .generated.api.default import (
@@ -29,6 +32,12 @@ from .generated.api.default import get_search_cards as card_search_route
 from .generated.api.default import (
     post_projects_project_id_cards_card_id_move as card_move_route,
 )
+from .generated.api.default import (
+    post_projects_project_id_cards_card_id_restore as card_restore_route,
+)
+from .generated.api.default import (
+    post_projects_project_id_history_cards_card_id_restore as card_history_restore_route,
+)
 from .generated.models.card import Card
 from .generated.models.card_breadcrumb import CardBreadcrumb
 from .generated.models.card_breadcrumb_list_response import CardBreadcrumbListResponse
@@ -38,11 +47,18 @@ from .generated.models.card_history_comparison_response import (
 )
 from .generated.models.card_history_page import CardHistoryPage
 from .generated.models.card_history_page_response import CardHistoryPageResponse
+from .generated.models.card_history_restore_result import CardHistoryRestoreResult
+from .generated.models.card_history_restore_result_response import (
+    CardHistoryRestoreResultResponse,
+)
 from .generated.models.card_history_snapshot import CardHistorySnapshot
 from .generated.models.card_history_snapshot_response import CardHistorySnapshotResponse
 from .generated.models.card_move import CardMove as CardMoveBody
 from .generated.models.card_move_intent import CardMoveIntent
 from .generated.models.card_response import CardResponse
+from .generated.models.delete_projects_project_id_cards_card_id_children import (
+    DeleteProjectsProjectIdCardsCardIdChildren as CardTrashChildren,
+)
 from .generated.models.get_projects_project_id_cards_card_id_backlinks_scope import (
     GetProjectsProjectIdCardsCardIdBacklinksScope as CardBacklinkScope,
 )
@@ -100,6 +116,19 @@ def read_card_history_compare(
         from_oid=from_oid,
         mode=HttpCompareMode(mode),
     )
+
+
+CARD_HISTORY_RESTORE_OPERATION = "restore_card_history_snapshot"
+CARD_HISTORY_RESTORE_NATIVE = (
+    CARD_HISTORY_RESTORE_OPERATION,
+    CardHistoryRestoreResultResponse,
+)
+
+
+def write_card_history_restore(
+    call: Callable[..., Any], project_id: str, card_id: str, oid: str
+) -> CardHistoryRestoreResult:
+    return call(card_history_restore_route, project_id, card_id, oid=oid, write=True)
 
 
 CARD_LINKS_OPERATION = "list_card_links"
@@ -195,3 +224,31 @@ def read_card_search(
     return call(
         card_search_route, project_id=project_id, q=q, limit=limit, offset=offset
     )
+
+
+CARD_TRASH_OPERATION = "trash_card"
+CARD_TRASH_NATIVE = (CARD_TRASH_OPERATION, CardResponse)
+
+
+def write_card_trash(
+    call: Callable[..., Any],
+    project_id: str,
+    card_id: str,
+    *,
+    children: str = "promote",
+) -> Card:
+    return call(
+        card_trash_route,
+        project_id,
+        card_id,
+        children=CardTrashChildren(children),
+        write=True,
+    )
+
+
+CARD_RESTORE_OPERATION = "restore_card"
+CARD_RESTORE_NATIVE = (CARD_RESTORE_OPERATION, CardResponse)
+
+
+def write_card_restore(call: Callable[..., Any], project_id: str, card_id: str) -> Card:
+    return call(card_restore_route, project_id, card_id, write=True)

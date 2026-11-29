@@ -6,13 +6,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal, Self, override
 
+from .._workspace_adapters import write_card_restore
 from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.api.default import (
     delete_trash,
     get_trash,
     post_ai_messages_message_id_restore,
-    post_projects_project_id_cards_card_id_restore,
 )
 from ..generated.models import TrashFilter
 from ..generated.types import Unset
@@ -77,12 +77,7 @@ class TrashItem:
         A cached Trash listing needs refresh() to reflect the change.
         """
         if self.type == "card":
-            self._project._holder._call(
-                post_projects_project_id_cards_card_id_restore,
-                self._project.id,
-                self.id,
-                write=True,
-            )
+            write_card_restore(self._project._holder._call, self._project.id, self.id)
             return self._project.cards.get(self.id)
         self._project._holder._call(
             post_ai_messages_message_id_restore, self.id, write=True

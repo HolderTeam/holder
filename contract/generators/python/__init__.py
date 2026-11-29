@@ -57,12 +57,15 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("snapshot", "Card", "card_id", "versioned", "snapshot", ["oid"]),
         ("list", "Card", "card_id", "versioned", "list", ["limit", "cursor"]),
         ("compare", "Card", "card_id", "versioned", "compare", ["to_oid", "from_oid", "mode"]),
+        ("card_history_restore", "Card", "card_id", "versioned", "restore", ["oid"]),
         ("card_links", "Card", "card_id", "linkable", "links", ["include_deleted"]),
         ("card_backlinks", "Card", "card_id", "linkable", "backlinks", ["scope", "include_deleted"]),
         ("resource_backlinks", "Resource", "resource_id", "linkable", "backlinks", ["include_deleted"]),
         ("card_breadcrumbs", "Card", "card_id", "tree", "breadcrumbs", []),
         ("card_move", "Card", "card_id", "tree", "move", []),
         ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
+        ("card_trash", "Card", "card_id", "trashable", "trash", ["children"]),
+        ("card_restore", "Card", "card_id", "trashable", "restore", []),
     ):
         matches = [
             (operation, resource) for operation in ir.operations
@@ -83,11 +86,15 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         authority = operation.authority
         move = role == "move"
         search = role == "search"
+        method = {"move": "POST", "restore": "POST", "trash": "DELETE"}.get(role, "GET")
+        access = "read" if method == "GET" else "write"
+        if trait == "versioned" and role == "restore":
+            access = "full"
         path_parameters = [] if search else ["project_id", resource.identity]
         if (
-            binding.method != ("POST" if move else "GET")
+            binding.method != method
             or binding.response_mode != "envelope" or binding.body != ("move" if move else None)
-            or authority is None or authority.access != ("write" if move else "read")
+            or authority is None or authority.access != access
             or authority.project_argument != "project_id"
             or resource.identity != identity
             or binding.path_parameters != path_parameters
@@ -102,6 +109,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
+        if key == "card_history_restore" and "default" in operation.parameter("oid").model_fields_set:
+            raise Unsupported("Python Card history restore needs a required revision")
         if role == "list":
             limit = operation.parameter("limit").default
             if type(limit) is not int or operation.parameter("cursor").default is not None:
@@ -133,6 +142,16 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             if type(limit) is not int or type(offset) is not int:
                 raise Unsupported("Python Card search needs integer limit and offset defaults")
             adapter.update(limit=limit, offset=offset)
+        if role == "trash":
+            children = operation.parameter("children")
+            if (
+                not isinstance(children.type, LiteralType)
+                or set(children.type.values) != {"promote", "trash_subtree"}
+                or children.default != "promote"
+            ):
+                raise Unsupported("Python Card trash needs promote and trash_subtree child policies")
+            adapter["policies"] = children.type.values
+            adapter["policy_default"] = children.default
         if trait == "linkable":
             if operation.parameter("include_deleted").default is not False:
                 raise Unsupported(f"Python {subject} needs include_deleted to default to false")

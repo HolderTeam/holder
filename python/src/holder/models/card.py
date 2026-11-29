@@ -10,25 +10,25 @@ from typing import TYPE_CHECKING, Any, Literal, Self, override
 from .._workspace_adapters import (
     CardMoveBody,
     CardMoveIntent,
+    CardTrashChildren,
     read_card_breadcrumbs,
     write_card_move,
+    write_card_restore,
+    write_card_trash,
 )
 from ..collections import Collection
 from ..exceptions import AmbiguousCardReferenceError, ProtocolError
 from ..generated.api.default import (
-    delete_projects_project_id_cards_card_id,
     get_projects_project_id_cards,
     get_projects_project_id_cards_card_id,
     patch_projects_project_id_cards_card_id,
     post_card_references_resolve,
     post_projects_project_id_cards,
-    post_projects_project_id_cards_card_id_restore,
 )
 from ..generated.models import (
     CardReferenceResolveRequest,
     CardReferenceResolveRequestScope,
     CardUpdate,
-    DeleteProjectsProjectIdCardsCardIdChildren,
     GetProjectsProjectIdCardsOrder,
     NewCard,
 )
@@ -449,16 +449,10 @@ class Card:
         not refreshed. The write is never retried.
         """
         try:
-            policy = DeleteProjectsProjectIdCardsCardIdChildren(children)
+            policy = CardTrashChildren(children)
         except ValueError:
             raise ValueError('children must be "promote" or "trash_subtree"') from None
-        self._project._holder._call(
-            delete_projects_project_id_cards_card_id,
-            self._project.id,
-            self.id,
-            children=policy,
-            write=True,
-        )
+        write_card_trash(self._project._holder._call, self._project.id, self.id, children=policy)
 
     def restore(self) -> Self:
         """Restore this card from Trash, and refresh it.
@@ -467,10 +461,5 @@ class Card:
         parent is live, otherwise to its nearest live ancestor or the top level.
         Children promoted when it was trashed stay where they are.
         """
-        self._project._holder._call(
-            post_projects_project_id_cards_card_id_restore,
-            self._project.id,
-            self.id,
-            write=True,
-        )
+        write_card_restore(self._project._holder._call, self._project.id, self.id)
         return self.refresh()

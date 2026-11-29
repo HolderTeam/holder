@@ -1355,6 +1355,13 @@ def test_shared_card_history(shared_card_session):
         assert cards.get_card_history_snapshot(project_id, card_id, edited["last_oid"])[
             "snapshot"
         ] == comparison["after"]
+        object_restore = history.restore_version(object_comparison.after)
+        assert object_restore.card_id == card_id
+        assert object_restore.restored_from_revision == edited["last_oid"]
+        assert object_restore.result_revision != restored["result_oid"]
+        assert object_restore.title == "Second title"
+        assert cards.get_card(project_id, card_id)["content"] == "Edited body"
+        assert cards.list_card_history(project_id, card_id)["head_oid"] == object_restore.result_revision
 
 
 def test_shared_resource_lifecycle(shared_card_session):
@@ -1622,8 +1629,9 @@ def test_shared_card_operations(shared_card_session):
         assert cards.get_card(project_id, child_id)["parent_card_id"] is None
 
         cards.update_card(project_id, child_id, {"parent_card_id": parent_id})
-        cards.trash_card(project_id, parent_id, children="trash_subtree")
-        cards.restore_card(project_id, parent_id)
+        parent_object = active.projects.get(project_id).cards.get(parent_id)
+        parent_object.trash(children="trash_subtree")
+        assert parent_object.restore() is parent_object
         with pytest.raises(NotFoundError):
             cards.get_card(project_id, child_id)
         assert cards.restore_card(project_id, child_id)["parent_card_id"] == parent_id
