@@ -2,7 +2,19 @@
 
 from typing import Annotated, Literal
 
-from authoring import MISSING, Field, Float64, Input, Int32, Int64, Record, Resource, ResourceField, Timestamp
+from authoring import (
+    MISSING,
+    Field,
+    Float64,
+    Input,
+    Int32,
+    Int64,
+    Record,
+    Resource,
+    ResourceField,
+    Timestamp,
+    Versioned,
+)
 
 from ..projects.ids import ProjectId
 
@@ -105,7 +117,7 @@ class TagOccurrence(Record):
     """Exclusive byte offset after the tag's name."""
 
 
-class Card(CardMetadata, collection="/projects/{project_id}/cards", identity="card_id"):
+class Card(CardMetadata, Versioned, collection="/projects/{project_id}/cards", identity="card_id"):
     """A card, with its content and tags."""
 
     content: Annotated[str, ResourceField(create=Input(default=""), update=Input(doc="The card's new body."))]

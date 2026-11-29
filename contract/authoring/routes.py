@@ -246,12 +246,20 @@ class Contract:
         return register
 
     def resource(self, resource, action: str, **options) -> None:
-        """Declare a standard resource operation, expanded before compiler extraction."""
+        """Expand a standard resource operation or trait before compiler extraction."""
         from .resources import register_resource_operation
+        from .versioning import register_versioned_resource
 
         caller = inspect.currentframe().f_back
         try:
-            register_resource_operation(self, resource, action, source_module=caller.f_globals["__name__"],
-                                        source_file=caller.f_code.co_filename, source_line=caller.f_lineno, **options)
+            source = {
+                "source_module": caller.f_globals["__name__"],
+                "source_file": caller.f_code.co_filename,
+                "source_line": caller.f_lineno,
+            }
+            if action == "versioned":
+                register_versioned_resource(self, resource, **source, **options)
+            else:
+                register_resource_operation(self, resource, action, **source, **options)
         finally:
             del caller

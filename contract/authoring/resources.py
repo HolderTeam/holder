@@ -189,6 +189,7 @@ def register_resource_operation(
     returns: Any = PydanticUndefined,
     body: str | None = None,
     core_only: bool = False,
+    route_path: str | None = None,
     source_module: str,
     source_file: str,
     source_line: int,
@@ -207,7 +208,7 @@ def register_resource_operation(
     collection, identity = resource._collection, resource._identity
     if not collection or not collection.startswith("/") or identity not in resource.model_fields:
         raise ValueError(f"{resource.__name__}: standard operations require a collection and a field identity")
-    path = collection if action in {"list", "create"} else f"{collection}/{{{identity}}}"
+    path = route_path or (collection if action in {"list", "create"} else f"{collection}/{{{identity}}}")
     arguments = []
     for field_name in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", path):
         if field_name not in resource.model_fields:
