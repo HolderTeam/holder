@@ -121,6 +121,20 @@ def test_mcp_attachment_job_reuses_the_contract_schema():
     }
 
 
+def test_mcp_attachment_download_reuses_resource_asset_fields():
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    catalog = json.loads(generate_mcp_tools(result))
+    download = catalog["sharedOutputSchemas"]["AssetDownload"]["properties"]["data"]
+    asset = document(result)["components"]["schemas"]["ResourceAsset"]["properties"]
+    assert set(download["required"]) == {"filename", "media_type", "byte_size", "content_base64"}
+    assert download["properties"] == {
+        "filename": asset["original_filename"],
+        "media_type": asset["media_type"],
+        "byte_size": {**asset["byte_size"], "minimum": 0},
+        "content_base64": {"type": "string"},
+    }
+
+
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
     assert result.operation("create_card").mcp.receipt_fields == ("card_id",)

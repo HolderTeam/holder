@@ -8987,6 +8987,48 @@
         "data"
       ],
       "additionalProperties": false
+    },
+    "AssetDownload": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "filename": {
+              "type": "string",
+              "title": "Original Filename",
+              "description": "The file's name when it was imported."
+            },
+            "media_type": {
+              "type": "string",
+              "title": "Media Type",
+              "description": "The file's media type, such as application/pdf."
+            },
+            "byte_size": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "format": "int64",
+              "title": "Byte Size",
+              "description": "The file's size, in bytes."
+            },
+            "content_base64": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "filename",
+            "media_type",
+            "byte_size",
+            "content_base64"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "additionalProperties": false
     }
   }
 }

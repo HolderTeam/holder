@@ -106,37 +106,22 @@ std::string text(const json& arguments, std::string_view name, bool empty = fals
 struct AssetTool {
   std::string_view name;
   bool read_only;
+  std::string_view output_schema;
   json schema;
 };
-
-json result_schema(json fields) {
-  auto required = json::array();
-  for (const auto& [name, field] : fields.items())
-    required.push_back(name);
-  return {
-      {"type", "object"},
-      {"properties",
-       {{"data",
-         {{"type", "object"},
-          {"properties", std::move(fields)},
-          {"required", std::move(required)},
-          {"additionalProperties", false}}}}},
-      {"required", json::array({"data"})},
-      {"additionalProperties", false}
-  };
-}
 
 AssetTool describe_tool(
     std::string_view name,
     std::string_view description,
     json properties,
     json required,
-    json result_fields,
+    std::string_view output_schema,
     bool read
 ) {
   return {
       name,
       read,
+      output_schema,
       {{"name", name},
        {"description", description},
        {"annotations",
@@ -148,15 +133,13 @@ AssetTool describe_tool(
         {{"type", "object"},
          {"properties", std::move(properties)},
          {"required", std::move(required)},
-         {"additionalProperties", false}}},
-       {"outputSchema", result_fields.is_null() ? json() : result_schema(std::move(result_fields))}}
+         {"additionalProperties", false}}}}
   };
 }
 
 const std::array<AssetTool, 3>& asset_catalog() {
   static const auto catalog = [] {
     const json id = {{"type", "string"}, {"minLength", 1}};
-    const json text = {{"type", "string"}};
     return std::array{
         describe_tool(
             upload_tool,
@@ -172,7 +155,7 @@ const std::array<AssetTool, 3>& asset_catalog() {
                 "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."}}},
              {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(upload_limit)}}}},
             {"card_id", "location_id", "filename", "content_base64"},
-            nullptr,
+            "AssetImportQueued",
             false
         ),
         describe_tool(
@@ -180,7 +163,7 @@ const std::array<AssetTool, 3>& asset_catalog() {
             "Check the status and result of an attachment import queued through MCP.",
             {{"job_id", id}},
             {"job_id"},
-            nullptr,
+            "AssetImportJob",
             true
         ),
         describe_tool(
@@ -188,10 +171,7 @@ const std::array<AssetTool, 3>& asset_catalog() {
             "Return up to 128 KiB of verified attachment bytes as standard base64.",
             {{"resource_id", id}, {"asset_id", id}, {"placement_id", id}},
             {"resource_id", "asset_id"},
-            {{"filename", text},
-             {"media_type", text},
-             {"byte_size", {{"type", "integer"}, {"minimum", 0}, {"maximum", download_limit}}},
-             {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(download_limit)}}}},
+            "AssetDownload",
             true
         )
     };
@@ -212,8 +192,12 @@ nlohmann::json asset_tools(const nlohmann::json& shared_outputs) {
   auto schemas = json::array();
   for (const auto& tool : asset_catalog()) {
     auto schema = tool.schema;
-    if (tool.name == upload_tool) schema["outputSchema"] = shared_outputs.at("AssetImportQueued");
-    if (tool.name == status_tool) schema["outputSchema"] = shared_outputs.at("AssetImportJob");
+    schema["outputSchema"] = shared_outputs.at(tool.output_schema);
+    if (tool.name == download_tool) {
+      auto& properties = schema.at("outputSchema").at("properties").at("data").at("properties");
+      properties.at("byte_size")["maximum"] = download_limit;
+      properties.at("content_base64")["maxLength"] = encoded_size(download_limit);
+    }
     schemas.push_back(std::move(schema));
   }
   return schemas;

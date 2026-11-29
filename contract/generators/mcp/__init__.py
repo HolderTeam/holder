@@ -131,7 +131,7 @@ def assigned_id_error(operation: str) -> Unsupported:
     return Unsupported(f"{operation}: MCP server-assigned ID must name an optional string field in the request body")
 
 
-def attachment_import_outputs(components: dict[str, Any]) -> dict[str, Any]:
+def attachment_outputs(components: dict[str, Any]) -> dict[str, Any]:
     job = components["AssetImportJob"]
     fields = job["properties"]
     if not {"job_id", "status"} <= set(job["required"]) or "queued" not in fields["status"].get("enum", ()):
@@ -145,6 +145,21 @@ def attachment_import_outputs(components: dict[str, Any]) -> dict[str, Any]:
         "required": ["job_id", "status"],
         "additionalProperties": False,
     }
+    asset = components.get("ResourceAsset", {})
+    if not {"original_filename", "media_type", "byte_size"} <= set(asset.get("required", ())):
+        raise Unsupported("ResourceAsset must describe filename, media type and byte size for MCP downloads")
+    asset_fields = asset["properties"]
+    download = {
+        "type": "object",
+        "properties": {
+            "filename": asset_fields["original_filename"],
+            "media_type": asset_fields["media_type"],
+            "byte_size": {**asset_fields["byte_size"], "minimum": 0},
+            "content_base64": {"type": "string"},
+        },
+        "required": ["filename", "media_type", "byte_size", "content_base64"],
+        "additionalProperties": False,
+    }
     return {
         name: standalone_schema({
             "type": "object",
@@ -152,7 +167,7 @@ def attachment_import_outputs(components: dict[str, Any]) -> dict[str, Any]:
             "required": ["data"],
             "additionalProperties": False,
         }, components)
-        for name, result in (("AssetImportJob", job), ("AssetImportQueued", queued))
+        for name, result in (("AssetImportJob", job), ("AssetImportQueued", queued), ("AssetDownload", download))
     }
 
 
@@ -264,7 +279,7 @@ def generate_mcp_tools(contract: ContractView) -> str:
         })
     catalog = {"tools": tools}
     if "AssetImportJob" in components:
-        catalog["sharedOutputSchemas"] = attachment_import_outputs(components)
+        catalog["sharedOutputSchemas"] = attachment_outputs(components)
     return json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
 
 

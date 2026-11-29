@@ -432,6 +432,9 @@ def test_write_tools(port, env, rest, fetch):
             assert set(data_schema["required"]) == payload.keys()
             assert data_schema["properties"].keys() == payload.keys()
             assert data_schema["additionalProperties"] is False
+        download_fields = tools["download_attachment"]["outputSchema"]["properties"]["data"]["properties"]
+        assert download_fields["byte_size"]["maximum"] == 128 * 1024
+        assert download_fields["content_base64"]["maxLength"] == 4 * ((128 * 1024 + 2) // 3)
         content_route = f"/resources/{job['resource_id']}/assets/{job['asset_id']}/content"
         assert fetch(content_route) == b"Hello\x00MCP\n"
         assert [item["resource_id"] for item in rest(f"{path}/resources")] == [job["resource_id"]]
