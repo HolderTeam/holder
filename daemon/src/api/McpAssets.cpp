@@ -105,7 +105,13 @@ std::string text(const json& arguments, std::string_view name, bool empty = fals
 
 json nullable_text(const std::string& value) { return value.empty() ? json(nullptr) : json(value); }
 
-json schema(
+struct AssetTool {
+  std::string_view name;
+  bool read_only;
+  json schema;
+};
+
+AssetTool describe_tool(
     std::string_view name,
     std::string_view description,
     json properties,
@@ -113,64 +119,84 @@ json schema(
     bool read
 ) {
   return {
-      {"name", name},
-      {"description", description},
-      {"annotations",
-       {{"readOnlyHint", read},
-        {"destructiveHint", false},
-        {"idempotentHint", read},
-        {"openWorldHint", false}}},
-      {"inputSchema",
-       {{"type", "object"},
-        {"properties", std::move(properties)},
-        {"required", std::move(required)},
-        {"additionalProperties", false}}}
+      name,
+      read,
+      {{"name", name},
+       {"description", description},
+       {"annotations",
+        {{"readOnlyHint", read},
+         {"destructiveHint", false},
+         {"idempotentHint", read},
+         {"openWorldHint", false}}},
+       {"inputSchema",
+        {{"type", "object"},
+         {"properties", std::move(properties)},
+         {"required", std::move(required)},
+         {"additionalProperties", false}}}}
   };
+}
+
+const std::array<AssetTool, 3>& asset_catalog() {
+  static const auto catalog = [] {
+    const json id = {{"type", "string"}, {"minLength", 1}};
+    return std::array{
+        describe_tool(
+            upload_tool,
+            "Queue up to 32 KiB of inline file bytes for import and attach the resulting "
+            "resource to a card. Poll get_attachment_import with the returned job ID.",
+            {{"card_id", id},
+             {"location_id", id},
+             {"filename",
+              {{"type", "string"},
+               {"minLength", 1},
+               {"maxLength", 128},
+               {"description",
+                "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."}}},
+             {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(upload_limit)}}}},
+            {"card_id", "location_id", "filename", "content_base64"},
+            false
+        ),
+        describe_tool(
+            status_tool,
+            "Check the status and result of an attachment import queued through MCP.",
+            {{"job_id", id}},
+            {"job_id"},
+            true
+        ),
+        describe_tool(
+            download_tool,
+            "Return up to 128 KiB of verified attachment bytes as standard base64.",
+            {{"resource_id", id}, {"asset_id", id}, {"placement_id", id}},
+            {"resource_id", "asset_id"},
+            true
+        )
+    };
+  }();
+  return catalog;
+}
+
+const AssetTool* find_asset_tool(std::string_view name) {
+  for (const auto& tool : asset_catalog()) {
+    if (tool.name == name) return &tool;
+  }
+  return nullptr;
 }
 
 } // namespace
 
 nlohmann::json asset_tools() {
-  const json id = {{"type", "string"}, {"minLength", 1}};
-  return json::array(
-      {schema(
-           upload_tool,
-           "Queue up to 32 KiB of inline file bytes for import and attach the resulting "
-           "resource to a card. Poll get_attachment_import with the returned job ID.",
-           {{"card_id", id},
-            {"location_id", id},
-            {"filename",
-             {{"type", "string"},
-              {"minLength", 1},
-              {"maxLength", 128},
-              {"description",
-               "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."}}},
-            {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(upload_limit)}}}},
-           {"card_id", "location_id", "filename", "content_base64"},
-           false
-       ),
-       schema(
-           status_tool,
-           "Check the status and result of an attachment import queued through MCP.",
-           {{"job_id", id}},
-           {"job_id"},
-           true
-       ),
-       schema(
-           download_tool,
-           "Return up to 128 KiB of verified attachment bytes as standard base64.",
-           {{"resource_id", id}, {"asset_id", id}, {"placement_id", id}},
-           {"resource_id", "asset_id"},
-           true
-       )}
-  );
+  auto schemas = json::array();
+  for (const auto& tool : asset_catalog())
+    schemas.push_back(tool.schema);
+  return schemas;
 }
 
-bool is_asset_tool(std::string_view name) {
-  return name == upload_tool || name == status_tool || name == download_tool;
-}
+bool is_asset_tool(std::string_view name) { return find_asset_tool(name) != nullptr; }
 
-bool asset_tool_requires_write(std::string_view name) { return name == upload_tool; }
+bool asset_tool_requires_write(std::string_view name) {
+  const auto* tool = find_asset_tool(name);
+  return tool && !tool->read_only;
+}
 
 nlohmann::json invoke_asset_tool(
     std::string_view name,
@@ -182,14 +208,12 @@ nlohmann::json invoke_asset_tool(
     AssetImportFinished finished
 ) {
   if (!arguments.is_object()) throw std::invalid_argument("Tool arguments must be an object.");
-  static const auto catalog = asset_tools();
-  for (const auto& tool : catalog) {
-    if (tool.at("name").get_ref<const std::string&>() != name) continue;
-    const auto& properties = tool.at("inputSchema").at("properties");
-    for (auto field = arguments.begin(); field != arguments.end(); ++field) {
-      if (!properties.contains(field.key()))
-        throw std::invalid_argument("Unknown attachment argument.");
-    }
+  const auto* tool = find_asset_tool(name);
+  if (!tool) throw std::invalid_argument("Unknown attachment tool.");
+  const auto& properties = tool->schema.at("inputSchema").at("properties");
+  for (auto field = arguments.begin(); field != arguments.end(); ++field) {
+    if (!properties.contains(field.key()))
+      throw std::invalid_argument("Unknown attachment argument.");
   }
   if (name == status_tool) {
     const auto job = support::find_import_job(text(arguments, "job_id"));
