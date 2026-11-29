@@ -20,6 +20,7 @@
 #include <chrono>
 #include <csignal>
 #include <optional>
+#include <stop_token>
 #include <thread>
 
 namespace {
@@ -866,14 +867,42 @@ TEST_CASE("sync work that is due does count as activity", "[sync][worker][activi
     // No push has happened yet, so the first cycle pushes.
   }
 
-  holder::core::activity().touch();
-  std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-  REQUIRE(holder::core::activity().quiet_for() >= std::chrono::milliseconds(1400));
+  holder::platform::Db db;
+  db.open(db_path, holder::platform::DbOpen::ExistingOnly);
+  const holder::project::ProjectSyncRepo sync(db);
+  holder::core::SignalHandler signals;
+  holder::sync::ProjectSyncWorker worker(
+      db_path,
+      {.push_interval_seconds = 2000000000,
+       .pull_interval_seconds = 2000000000,
+       .poll_interval_seconds = 1}
+  );
+  auto& activity = holder::core::activity();
+  using Clock = holder::core::ActivityTracker::Clock;
+  activity.touch();
+  const auto started = Clock::now();
+  std::jthread thread([&worker, &signals](std::stop_token stop) {
+    std::stop_callback request_stop(stop, [&signals] {
+      signals.request_stop();
+    });
+    worker.run(signals);
+  });
 
-  run_worker_with_intervals_for_seconds(db_path, 0, 2000000000, 1, 1);
+  // Startup can take longer than a poll interval. Wait for a recorded push before stopping.
+  const auto deadline = started + std::chrono::seconds(20);
+  auto state = sync.get("proj-busy");
+  while ((!state || !state->last_push_status) && Clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    state = sync.get("proj-busy");
+  }
+  thread.request_stop();
+  thread.join();
 
-  // The push ran during the worker's first second, so the tracker was touched after the sleep.
-  REQUIRE(holder::core::activity().quiet_for() < std::chrono::milliseconds(1400));
+  REQUIRE(state);
+  REQUIRE(state->last_push_status == std::optional<std::string>("pushed"));
+  const auto elapsed = Clock::now() - started;
+  REQUIRE(activity.quiet_for() < elapsed);
+  REQUIRE(activity.active() == 0);
 }
 
 TEST_CASE(
