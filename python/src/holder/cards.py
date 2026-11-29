@@ -31,6 +31,8 @@ from ._workspace_adapters import (
     CARD_SEARCH_OPERATION,
     CARD_SNAPSHOT_OPERATION,
     RESOURCE_BACKLINKS_OPERATION,
+    MilestoneCreateBody,
+    MilestoneUpdateBody,
     build_card_move_body,
     read_card_backlinks,
     read_card_breadcrumbs,
@@ -38,8 +40,12 @@ from ._workspace_adapters import (
     read_card_history_list,
     read_card_history_snapshot,
     read_card_links,
+    read_card_milestones,
     read_card_search,
     write_card_history_restore,
+    write_card_milestone_create,
+    write_card_milestone_delete,
+    write_card_milestone_update,
     write_card_move,
     write_card_restore,
     write_card_trash,
@@ -92,18 +98,14 @@ from .exceptions import APIError, ClosedError, HolderError, NotFoundError, Proto
 from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
     delete_projects_project_id_cards_card_id_links,
-    delete_projects_project_id_cards_card_id_milestones_milestone_id,
     delete_projects_project_id_cards_card_id_tags_tag,
     get_projects_project_id_cards,
     get_projects_project_id_cards_card_id,
     get_projects_project_id_cards_card_id_metadata,
-    get_projects_project_id_cards_card_id_milestones,
     patch_projects_project_id_cards_card_id,
-    patch_projects_project_id_cards_card_id_milestones_milestone_id,
     post_card_references_resolve,
     post_projects_project_id_cards,
     post_projects_project_id_cards_card_id_links,
-    post_projects_project_id_cards_card_id_milestones,
     put_projects_project_id_cards_card_id_tags_tag,
 )
 from .generated.models import (
@@ -115,10 +117,8 @@ from .generated.models import (
 )
 from .generated.models import CardUpdate as HTTPCardUpdate
 from .generated.models import LinkTargetType as HTTPLinkTargetType
-from .generated.models import MilestoneUpdate as HTTPMilestoneUpdate
 from .generated.models import NewCard as HTTPNewCard
 from .generated.models import NewLink as HTTPNewLink
-from .generated.models import NewMilestone as HTTPNewMilestone
 from .generated.models import Project as HTTPProject
 from .models.import_job import _select_asset_location, _source_path
 from .models.project import Project, ProjectCollection
@@ -397,45 +397,37 @@ class _DaemonCards:
         return [cast("Link", result.to_dict()) for result in results]
 
     def list_card_milestones(self, project_id: str, card_id: str) -> list[Milestone]:
-        results = self._holder._call(
-            get_projects_project_id_cards_card_id_milestones, project_id, card_id
-        )
+        results = read_card_milestones(self._holder._call, project_id, card_id)
         return [cast("Milestone", result.to_dict()) for result in results]
 
     def add_card_milestone(
         self, project_id: str, card_id: str, milestone: NewMilestone
     ) -> Milestone:
-        result = self._holder._call(
-            post_projects_project_id_cards_card_id_milestones,
+        result = write_card_milestone_create(
+            self._holder._call,
             project_id,
             card_id,
-            body=HTTPNewMilestone.from_dict(milestone),
-            write=True,
+            MilestoneCreateBody.from_dict(milestone),
         )
         return cast("Milestone", result.to_dict())
 
     def update_card_milestone(
         self, project_id: str, card_id: str, milestone_id: str, update: MilestoneUpdate
     ) -> Milestone:
-        result = self._holder._call(
-            patch_projects_project_id_cards_card_id_milestones_milestone_id,
+        result = write_card_milestone_update(
+            self._holder._call,
             project_id,
             card_id,
             milestone_id,
-            body=HTTPMilestoneUpdate.from_dict(update),
-            write=True,
+            MilestoneUpdateBody.from_dict(update),
         )
         return cast("Milestone", result.to_dict())
 
     def remove_card_milestone(
         self, project_id: str, card_id: str, milestone_id: str
     ) -> list[Milestone]:
-        results = self._holder._call(
-            delete_projects_project_id_cards_card_id_milestones_milestone_id,
-            project_id,
-            card_id,
-            milestone_id,
-            write=True,
+        results = write_card_milestone_delete(
+            self._holder._call, project_id, card_id, milestone_id
         )
         return [cast("Milestone", result.to_dict()) for result in results]
 

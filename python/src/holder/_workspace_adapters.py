@@ -8,6 +8,9 @@ from .generated.api.default import (
     delete_projects_project_id_cards_card_id as card_trash_route,
 )
 from .generated.api.default import (
+    delete_projects_project_id_cards_card_id_milestones_milestone_id as card_milestone_delete_route,
+)
+from .generated.api.default import (
     get_projects_project_id_cards_card_id_backlinks as card_backlinks_route,
 )
 from .generated.api.default import (
@@ -15,6 +18,9 @@ from .generated.api.default import (
 )
 from .generated.api.default import (
     get_projects_project_id_cards_card_id_links as card_links_route,
+)
+from .generated.api.default import (
+    get_projects_project_id_cards_card_id_milestones as card_milestones_route,
 )
 from .generated.api.default import (
     get_projects_project_id_history_cards_card_id as card_list_route,
@@ -29,6 +35,12 @@ from .generated.api.default import (
     get_projects_project_id_resources_resource_id_backlinks as resource_backlinks_route,
 )
 from .generated.api.default import get_search_cards as card_search_route
+from .generated.api.default import (
+    patch_projects_project_id_cards_card_id_milestones_milestone_id as card_milestone_update_route,
+)
+from .generated.api.default import (
+    post_projects_project_id_cards_card_id_milestones as card_milestone_create_route,
+)
 from .generated.api.default import (
     post_projects_project_id_cards_card_id_move as card_move_route,
 )
@@ -67,6 +79,11 @@ from .generated.models.get_projects_project_id_history_cards_card_id_compare_mod
 )
 from .generated.models.link import Link
 from .generated.models.link_list_response import LinkListResponse
+from .generated.models.milestone import Milestone
+from .generated.models.milestone_list_response import MilestoneListResponse
+from .generated.models.milestone_response import MilestoneResponse
+from .generated.models.milestone_update import MilestoneUpdate as MilestoneUpdateBody
+from .generated.models.new_milestone import NewMilestone as MilestoneCreateBody
 from .generated.models.search_card import SearchCard
 from .generated.models.search_card_list_response import SearchCardListResponse
 
@@ -252,3 +269,56 @@ CARD_RESTORE_NATIVE = (CARD_RESTORE_OPERATION, CardResponse)
 
 def write_card_restore(call: Callable[..., Any], project_id: str, card_id: str) -> Card:
     return call(card_restore_route, project_id, card_id, write=True)
+
+
+CARD_MILESTONES_OPERATION = "list_card_milestones"
+CARD_MILESTONES_NATIVE = (CARD_MILESTONES_OPERATION, MilestoneListResponse)
+
+
+def read_card_milestones(
+    call: Callable[..., Any], project_id: str, card_id: str
+) -> list[Milestone]:
+    return call(card_milestones_route, project_id, card_id)
+
+
+CARD_MILESTONE_CREATE_OPERATION = "add_card_milestone"
+CARD_MILESTONE_CREATE_NATIVE = (CARD_MILESTONE_CREATE_OPERATION, MilestoneResponse)
+
+
+def write_card_milestone_create(
+    call: Callable[..., Any], project_id: str, card_id: str, body: MilestoneCreateBody
+) -> Milestone:
+    return call(card_milestone_create_route, project_id, card_id, body=body, write=True)
+
+
+CARD_MILESTONE_UPDATE_OPERATION = "update_card_milestone"
+CARD_MILESTONE_UPDATE_NATIVE = (CARD_MILESTONE_UPDATE_OPERATION, MilestoneResponse)
+
+
+def write_card_milestone_update(
+    call: Callable[..., Any],
+    project_id: str,
+    card_id: str,
+    milestone_id: str,
+    body: MilestoneUpdateBody,
+) -> Milestone:
+    return call(
+        card_milestone_update_route,
+        project_id,
+        card_id,
+        milestone_id,
+        body=body,
+        write=True,
+    )
+
+
+CARD_MILESTONE_DELETE_OPERATION = "remove_card_milestone"
+CARD_MILESTONE_DELETE_NATIVE = (CARD_MILESTONE_DELETE_OPERATION, MilestoneListResponse)
+
+
+def write_card_milestone_delete(
+    call: Callable[..., Any], project_id: str, card_id: str, milestone_id: str
+) -> list[Milestone]:
+    return call(
+        card_milestone_delete_route, project_id, card_id, milestone_id, write=True
+    )

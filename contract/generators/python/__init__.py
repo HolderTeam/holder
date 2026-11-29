@@ -66,6 +66,10 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
         ("card_trash", "Card", "card_id", "trashable", "trash", ["children"]),
         ("card_restore", "Card", "card_id", "trashable", "restore", []),
+        ("card_milestones", "Milestone", "milestone_id", "nested", "list", []),
+        ("card_milestone_create", "Milestone", "milestone_id", "nested", "create", []),
+        ("card_milestone_update", "Milestone", "milestone_id", "nested", "update", []),
+        ("card_milestone_delete", "Milestone", "milestone_id", "nested", "delete", []),
     ):
         matches = [
             (operation, resource) for operation in ir.operations
@@ -86,20 +90,31 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         authority = operation.authority
         move = role == "move"
         search = role == "search"
-        method = {"move": "POST", "restore": "POST", "trash": "DELETE"}.get(role, "GET")
+        nested = trait == "nested"
+        method = {
+            "move": "POST", "restore": "POST", "trash": "DELETE",
+            "create": "POST", "update": "PATCH", "delete": "DELETE",
+        }.get(role, "GET")
+        body_parameter = {"move": "move", "create": "milestone", "update": "update"}.get(role)
+        expect_list = role in {"links", "backlinks", "breadcrumbs", "search"}
         access = "read" if method == "GET" else "write"
         if trait == "versioned" and role == "restore":
             access = "full"
         path_parameters = [] if search else ["project_id", resource.identity]
+        if nested:
+            path_parameters = ["project_id", "card_id"]
+            if role in {"update", "delete"}:
+                path_parameters.append(resource.identity)
+            expect_list = role in {"list", "delete"}
         if (
             binding.method != method
-            or binding.response_mode != "envelope" or binding.body != ("move" if move else None)
+            or binding.response_mode != "envelope" or binding.body != body_parameter
             or authority is None or authority.access != access
             or authority.project_argument != "project_id"
             or resource.identity != identity
             or binding.path_parameters != path_parameters
             or binding.query != query or not isinstance(result, NamedType) or result.arguments
-            or returns_list != (role in {"links", "backlinks", "breadcrumbs", "search"})
+            or returns_list != expect_list
         ):
             raise Unsupported(f"Unsupported Python {subject} binding")
         ir.record(result.name)
@@ -109,9 +124,11 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
+        if nested:
+            adapter["path_parameters"] = path_parameters
         if key == "card_history_restore" and "default" in operation.parameter("oid").model_fields_set:
             raise Unsupported("Python Card history restore needs a required revision")
-        if role == "list":
+        if trait == "versioned" and role == "list":
             limit = operation.parameter("limit").default
             if type(limit) is not int or operation.parameter("cursor").default is not None:
                 raise Unsupported("Python Card history list needs an integer limit and nullable cursor defaults")

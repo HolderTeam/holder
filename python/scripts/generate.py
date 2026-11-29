@@ -81,6 +81,15 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             raise ValueError(f"{operation}: generated {parameter} enum is missing")
         return model_import(model, alias)
 
+    def request_model(endpoint, operation):
+        bodies = [body.prop for body in endpoint.bodies if body.body_type == BodyType.JSON]
+        if len(bodies) != 1 or not isinstance(bodies[0], ModelProperty):
+            raise TypeError(f"{operation}: expected a generated JSON request model")
+        (body,) = bodies
+        if not (output / "models" / f"{body.class_info.module_name}.py").is_file():
+            raise ValueError(f"{operation}: generated request model is missing")
+        return body
+
     imports = []
     adapters = []
     for role, spec in json.loads(ADAPTER_SPEC.read_text()).items():
@@ -130,8 +139,9 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         action = "write" if write else "read"
         function = f"{action}_card_history_{role}" if history_role else f"{action}_{role}"
         result_type = f"list[{result.name}]" if returns_list else result.name
-        target_parameters = f'project_id: str, {spec["identity"]}: str'
-        target_arguments = f'project_id, {spec["identity"]}'
+        path_parameters = spec.get("path_parameters", ["project_id", spec["identity"]])
+        target_parameters = ", ".join(f"{parameter}: str" for parameter in path_parameters)
+        target_arguments = ", ".join(path_parameters)
         imports.extend((
             f"from .generated.api.{tag} import {module} as {route}",
             f"from .generated.models.{result.module_name} import {result.name}",
@@ -161,19 +171,13 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         elif role in {"card_links", "resource_backlinks"}:
             parameters = "*, include_deleted: bool = False"
             arguments = "include_deleted=include_deleted"
-        elif role in {"card_breadcrumbs", "card_restore"}:
+        elif role in {"card_breadcrumbs", "card_restore", "card_milestones", "card_milestone_delete"}:
             parameters = arguments = ""
         elif role == "card_move":
-            bodies = [body.prop for body in endpoint.bodies if body.body_type == BodyType.JSON]
-            if len(bodies) != 1 or not isinstance(bodies[0], ModelProperty):
-                raise TypeError(f"{operation}: expected a generated JSON request model")
-            (body,) = bodies
-            model = body.class_info
-            if not (output / "models" / f"{model.module_name}.py").is_file():
-                raise ValueError(f"{operation}: generated request model is missing")
+            body = request_model(endpoint, operation)
             imports.extend((
                 "from ._workspace_contract import CardMove as CardMoveRecord",
-                model_import(model, "CardMoveBody"),
+                model_import(body.class_info, "CardMoveBody"),
                 enum_import(body.required_properties or (), operation, "intent", spec["intents"], "CardMoveIntent"),
             ))
             adapters.append('''
@@ -193,6 +197,12 @@ def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
             )
             parameters = f'*, children: str = {json.dumps(spec["policy_default"])}'
             arguments = "children=CardTrashChildren(children)"
+        elif role in {"card_milestone_create", "card_milestone_update"}:
+            body = request_model(endpoint, operation)
+            alias = "MilestoneCreateBody" if role == "card_milestone_create" else "MilestoneUpdateBody"
+            imports.append(model_import(body.class_info, alias))
+            parameters = f"body: {alias}"
+            arguments = "body=body"
         else:
             raise ValueError(f"{operation}: unsupported workspace adapter role {role!r}")
         if parameters:

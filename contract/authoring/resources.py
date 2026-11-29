@@ -70,6 +70,7 @@ class Resource(Record):
     """
 
     _collection: ClassVar[str | None] = None
+    _parent: ClassVar[type[Resource] | None] = None
     _identity: ClassVar[str | None] = None
     _identity_type: ClassVar[Any] = PydanticUndefined
     _project_authority: ClassVar[bool] = False
@@ -93,6 +94,8 @@ class Resource(Record):
             if not isinstance(collection, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", collection):
                 raise ValueError(f"{cls.__name__}: a child collection must be a single path segment")
             collection = f"{parent._collection}/{{{parent._identity}}}/{collection}"
+        if collection is not None:
+            cls._parent = parent
         cls._collection = collection if collection is not None else cls._collection
         cls._identity = identity if identity is not None else cls._identity
         cls._identity_type = identity_type if identity_type is not PydanticUndefined else cls._identity_type
@@ -309,4 +312,6 @@ def register_resource_operation(
             options["resource_operation"] = ResourceOperation(resource.__name__, identity, "tree", action)
         elif action in {"trash", "restore"}:
             options["resource_operation"] = ResourceOperation(resource.__name__, identity, "trashable", action)
+        elif resource._parent is not None and action in {"list", "create", "update", "delete"}:
+            options["resource_operation"] = ResourceOperation(resource.__name__, identity, "nested", action)
         contract.route(methods[action], path, **options)(declaration)
