@@ -401,7 +401,10 @@ def test_write_tools(port, env, rest, fetch):
         send(process, "tools/call", "upload", _meta=metadata, name="import_attachment", arguments=upload)
         queued = result(process, "upload")
         assert queued["isError"] is False, queued
-        job_id = queued["structuredContent"]["data"]["job_id"]
+        queued_data = queued["structuredContent"]["data"]
+        assert queued_data.keys() == {"job_id", "status"}
+        assert queued_data["status"] == "queued"
+        job_id = queued_data["job_id"]
         for attempt in range(50):
             send(process, "tools/call", f"poll-{attempt}", _meta=metadata, name="get_attachment_import",
                  arguments={"job_id": job_id})
@@ -410,6 +413,7 @@ def test_write_tools(port, env, rest, fetch):
                 break
             time.sleep(0.1)
         assert job["status"] == "completed", job
+        assert job == rest(f"/imports/{job_id}")
 
         download = {"resource_id": job["resource_id"], "asset_id": job["asset_id"]}
         send(process, "tools/call", "download", _meta=metadata, name="download_attachment", arguments=download)
@@ -417,6 +421,17 @@ def test_write_tools(port, env, rest, fetch):
         assert downloaded["filename"] == "example.txt"
         assert downloaded["byte_size"] == len(b"Hello\x00MCP\n")
         assert downloaded["content_base64"] == upload["content_base64"]
+        for name, payload in (
+            ("import_attachment", queued_data),
+            ("get_attachment_import", job),
+            ("download_attachment", downloaded),
+        ):
+            output = tools[name]["outputSchema"]
+            assert output["required"] == ["data"] and output["additionalProperties"] is False
+            data_schema = output["properties"]["data"]
+            assert set(data_schema["required"]) == payload.keys()
+            assert data_schema["properties"].keys() == payload.keys()
+            assert data_schema["additionalProperties"] is False
         content_route = f"/resources/{job['resource_id']}/assets/{job['asset_id']}/content"
         assert fetch(content_route) == b"Hello\x00MCP\n"
         assert [item["resource_id"] for item in rest(f"{path}/resources")] == [job["resource_id"]]

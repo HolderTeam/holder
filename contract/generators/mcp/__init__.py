@@ -237,7 +237,17 @@ def generate_mcp_tools(contract: ContractView) -> str:
             }, components),
             "outputSchema": standalone_schema(output, components),
         })
-    return json.dumps({"tools": tools}, ensure_ascii=False, indent=2) + "\n"
+    catalog = {"tools": tools}
+    if "AssetImportJob" in components:
+        catalog["sharedOutputSchemas"] = {
+            "AssetImportJob": standalone_schema({
+                "type": "object",
+                "properties": {"data": components["AssetImportJob"]},
+                "required": ["data"],
+                "additionalProperties": False,
+            }, components),
+        }
+    return json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
 
 
 def optional_string_choice(types: CoreTypes, operation: str, slot: Slot) -> list[str]:

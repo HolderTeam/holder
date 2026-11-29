@@ -106,6 +106,14 @@ def test_mcp_project_in_request_body_requires_a_scoped_read(update):
         generate_mcp_bindings(result)
 
 
+def test_mcp_attachment_job_reuses_the_contract_schema():
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    catalog = json.loads(generate_mcp_tools(result))
+    schema = catalog["sharedOutputSchemas"]["AssetImportJob"]
+    assert schema["required"] == ["data"]
+    assert schema["properties"]["data"] == document(result)["components"]["schemas"]["AssetImportJob"]
+
+
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
     assert result.operation("create_card").mcp.receipt_fields == ("card_id",)

@@ -1,9 +1,9 @@
 #include "api/McpAssets.h"
 
 #include "api/AssetContent.h"
+#include "api/AssetImportRead.h"
 #include "api/AssetImportWrite.h"
 #include "api/Contract.h"
-#include "api/support/AssetImportJobs.h"
 #include "identity/Uuid.h"
 #include "platform/Paths.h"
 
@@ -103,74 +103,127 @@ std::string text(const json& arguments, std::string_view name, bool empty = fals
   return found->get<std::string>();
 }
 
-json nullable_text(const std::string& value) { return value.empty() ? json(nullptr) : json(value); }
+struct AssetTool {
+  std::string_view name;
+  bool read_only;
+  json schema;
+};
 
-json schema(
+json result_schema(json fields) {
+  auto required = json::array();
+  for (const auto& [name, field] : fields.items())
+    required.push_back(name);
+  return {
+      {"type", "object"},
+      {"properties",
+       {{"data",
+         {{"type", "object"},
+          {"properties", std::move(fields)},
+          {"required", std::move(required)},
+          {"additionalProperties", false}}}}},
+      {"required", json::array({"data"})},
+      {"additionalProperties", false}
+  };
+}
+
+AssetTool describe_tool(
     std::string_view name,
     std::string_view description,
     json properties,
     json required,
+    json result_fields,
     bool read
 ) {
   return {
-      {"name", name},
-      {"description", description},
-      {"annotations",
-       {{"readOnlyHint", read},
-        {"destructiveHint", false},
-        {"idempotentHint", read},
-        {"openWorldHint", false}}},
-      {"inputSchema",
-       {{"type", "object"},
-        {"properties", std::move(properties)},
-        {"required", std::move(required)},
-        {"additionalProperties", false}}}
+      name,
+      read,
+      {{"name", name},
+       {"description", description},
+       {"annotations",
+        {{"readOnlyHint", read},
+         {"destructiveHint", false},
+         {"idempotentHint", read},
+         {"openWorldHint", false}}},
+       {"inputSchema",
+        {{"type", "object"},
+         {"properties", std::move(properties)},
+         {"required", std::move(required)},
+         {"additionalProperties", false}}},
+       {"outputSchema", result_fields.is_null() ? json() : result_schema(std::move(result_fields))}}
   };
+}
+
+const std::array<AssetTool, 3>& asset_catalog() {
+  static const auto catalog = [] {
+    const json id = {{"type", "string"}, {"minLength", 1}};
+    const json text = {{"type", "string"}};
+    return std::array{
+        describe_tool(
+            upload_tool,
+            "Queue up to 32 KiB of inline file bytes for import and attach the resulting "
+            "resource to a card. Poll get_attachment_import with the returned job ID.",
+            {{"card_id", id},
+             {"location_id", id},
+             {"filename",
+              {{"type", "string"},
+               {"minLength", 1},
+               {"maxLength", 128},
+               {"description",
+                "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."}}},
+             {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(upload_limit)}}}},
+            {"card_id", "location_id", "filename", "content_base64"},
+            {{"job_id", id}, {"status", {{"type", "string"}, {"const", "queued"}}}},
+            false
+        ),
+        describe_tool(
+            status_tool,
+            "Check the status and result of an attachment import queued through MCP.",
+            {{"job_id", id}},
+            {"job_id"},
+            nullptr,
+            true
+        ),
+        describe_tool(
+            download_tool,
+            "Return up to 128 KiB of verified attachment bytes as standard base64.",
+            {{"resource_id", id}, {"asset_id", id}, {"placement_id", id}},
+            {"resource_id", "asset_id"},
+            {{"filename", text},
+             {"media_type", text},
+             {"byte_size", {{"type", "integer"}, {"minimum", 0}, {"maximum", download_limit}}},
+             {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(download_limit)}}}},
+            true
+        )
+    };
+  }();
+  return catalog;
+}
+
+const AssetTool* find_asset_tool(std::string_view name) {
+  for (const auto& tool : asset_catalog()) {
+    if (tool.name == name) return &tool;
+  }
+  return nullptr;
 }
 
 } // namespace
 
-nlohmann::json asset_tools() {
-  const json id = {{"type", "string"}, {"minLength", 1}};
-  return json::array(
-      {schema(
-           upload_tool,
-           "Queue up to 32 KiB of inline file bytes for import and attach the resulting "
-           "resource to a card. Poll get_attachment_import with the returned job ID.",
-           {{"card_id", id},
-            {"location_id", id},
-            {"filename",
-             {{"type", "string"},
-              {"minLength", 1},
-              {"maxLength", 128},
-              {"description",
-               "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores."}}},
-            {"content_base64", {{"type", "string"}, {"maxLength", encoded_size(upload_limit)}}}},
-           {"card_id", "location_id", "filename", "content_base64"},
-           false
-       ),
-       schema(
-           status_tool,
-           "Check the status and result of an attachment import queued through MCP.",
-           {{"job_id", id}},
-           {"job_id"},
-           true
-       ),
-       schema(
-           download_tool,
-           "Return up to 128 KiB of verified attachment bytes as standard base64.",
-           {{"resource_id", id}, {"asset_id", id}, {"placement_id", id}},
-           {"resource_id", "asset_id"},
-           true
-       )}
-  );
+nlohmann::json asset_tools(const nlohmann::json& import_job_schema) {
+  auto schemas = json::array();
+  for (const auto& tool : asset_catalog()) {
+    auto schema = tool.schema;
+    if (tool.name == status_tool) schema["outputSchema"] = import_job_schema;
+    schemas.push_back(std::move(schema));
+  }
+  return schemas;
 }
 
-bool is_asset_tool(std::string_view name) {
-  return name == upload_tool || name == status_tool || name == download_tool;
-}
+bool is_asset_tool(std::string_view name) { return find_asset_tool(name) != nullptr; }
 
-bool asset_tool_requires_write(std::string_view name) { return name == upload_tool; }
+bool asset_tool_requires_write(std::string_view name) {
+  const auto* tool = find_asset_tool(name);
+  return tool && !tool->read_only;
+}
 
 nlohmann::json invoke_asset_tool(
     std::string_view name,
@@ -182,29 +235,20 @@ nlohmann::json invoke_asset_tool(
     AssetImportFinished finished
 ) {
   if (!arguments.is_object()) throw std::invalid_argument("Tool arguments must be an object.");
-  static const auto catalog = asset_tools();
-  for (const auto& tool : catalog) {
-    if (tool.at("name").get_ref<const std::string&>() != name) continue;
-    const auto& properties = tool.at("inputSchema").at("properties");
-    for (auto field = arguments.begin(); field != arguments.end(); ++field) {
-      if (!properties.contains(field.key()))
-        throw std::invalid_argument("Unknown attachment argument.");
-    }
+  const auto* tool = find_asset_tool(name);
+  if (!tool) throw std::invalid_argument("Unknown attachment tool.");
+  const auto& properties = tool->schema.at("inputSchema").at("properties");
+  for (auto field = arguments.begin(); field != arguments.end(); ++field) {
+    if (!properties.contains(field.key()))
+      throw std::invalid_argument("Unknown attachment argument.");
   }
   if (name == status_tool) {
-    const auto job = support::find_import_job(text(arguments, "job_id"));
-    if (!job || job->mcp_project != project)
+    try {
+      const auto job = get_import_job(text(arguments, "job_id"), project);
+      return {{"data", asset_import_job_json(job.data)}};
+    } catch (const AssetImportJobNotFound&) {
       throw holder::contract::NotFound("MCP import not found");
-    return {
-        {"data",
-         {{"job_id", job->job_id},
-          {"status", job->status},
-          {"resource_id", nullable_text(job->resource_id)},
-          {"asset_id", nullable_text(job->asset_id)},
-          {"duplicate_reused", job->duplicate_reused},
-          {"link_created", job->link_created},
-          {"error", job->error.empty() ? json(nullptr) : json("Attachment import failed.")}}}
-    };
+    }
   }
   if (name == download_tool) {
     auto placement = arguments.contains("placement_id")

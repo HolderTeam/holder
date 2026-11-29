@@ -8857,5 +8857,97 @@
         }
       }
     }
-  ]
+  ],
+  "sharedOutputSchemas": {
+    "AssetImportJob": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "properties": {
+            "job_id": {
+              "type": "string",
+              "title": "Job Id",
+              "description": "The job's ID."
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "staging",
+                "storing",
+                "committing",
+                "completed",
+                "failed"
+              ],
+              "title": "Status",
+              "description": "The import stage."
+            },
+            "resource_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource Id",
+              "description": "The resource created or reused, when known."
+            },
+            "asset_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Id",
+              "description": "The asset created or reused, when known."
+            },
+            "duplicate_reused": {
+              "type": "boolean",
+              "title": "Duplicate Reused",
+              "description": "Whether an existing asset was reused."
+            },
+            "link_created": {
+              "type": "boolean",
+              "title": "Link Created",
+              "description": "Whether an attachment link was made."
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error",
+              "description": "The failure message, when the job failed."
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "job_id",
+            "status",
+            "resource_id",
+            "asset_id",
+            "duplicate_reused",
+            "link_created",
+            "error"
+          ],
+          "title": "AssetImportJob",
+          "description": "The current state of an asset import job, held in daemon memory."
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "additionalProperties": false
+    }
+  }
 }
