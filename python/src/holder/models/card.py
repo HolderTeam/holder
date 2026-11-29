@@ -8,29 +8,26 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal, Self, override
 
 from .._workspace_adapters import (
+    CardCreateBody,
     CardMoveBody,
     CardMoveIntent,
     CardTrashChildren,
+    CardUpdateBody,
+    read_card,
     read_card_breadcrumbs,
+    read_card_page,
+    write_card_create,
     write_card_move,
     write_card_restore,
     write_card_trash,
+    write_card_update,
 )
 from ..collections import Collection
 from ..exceptions import AmbiguousCardReferenceError, ProtocolError
-from ..generated.api.default import (
-    get_projects_project_id_cards,
-    get_projects_project_id_cards_card_id,
-    patch_projects_project_id_cards_card_id,
-    post_card_references_resolve,
-    post_projects_project_id_cards,
-)
+from ..generated.api.default import post_card_references_resolve
 from ..generated.models import (
     CardReferenceResolveRequest,
     CardReferenceResolveRequestScope,
-    CardUpdate,
-    GetProjectsProjectIdCardsOrder,
-    NewCard,
 )
 from ..generated.types import UNSET, Unset
 from .card_reference import CardReferenceResult
@@ -90,15 +87,14 @@ class CardCollection(Collection["Card"]):
         parent = self._query.get("parent", UNSET)
         if parent == ROOTS:
             parent = UNSET
-        data = self._holder._call(
-            post_projects_project_id_cards,
+        data = write_card_create(
+            self._holder._call,
             self._project.id,
-            body=NewCard(
+            CardCreateBody(
                 title=title,
                 content=content,
                 parent_card_id=parent,
             ),
-            write=True,
         )
         return Card._from(self._project, data)
 
@@ -124,7 +120,7 @@ class CardCollection(Collection["Card"]):
             {
                 **self._query,
                 "parent": ROOTS,
-                "order": GetProjectsProjectIdCardsOrder.SORT_KEY_ASC,
+                "order": "sort_key_asc",
             }
         )
 
@@ -134,7 +130,7 @@ class CardCollection(Collection["Card"]):
             raise ValueError("limit must be a positive integer")
         return type(self)(
             self._project,
-            {**self._query, "order": GetProjectsProjectIdCardsOrder.UPDATED_DESC},
+            {**self._query, "order": "updated_desc"},
             limit,
         )
 
@@ -158,11 +154,11 @@ class CardCollection(Collection["Card"]):
             if self._max_items is None
             else min(200, self._max_items - len(self._cache))
         )
-        data = self._holder._call(
-            get_projects_project_id_cards,
+        data = read_card_page(
+            self._holder._call,
             self._project.id,
             limit=remaining,
-            cursor=self._next or UNSET,
+            cursor=self._next,
             **self._query,
         )
         if self._query.get("include_content") and any(
@@ -188,9 +184,7 @@ class CardCollection(Collection["Card"]):
         return rows, cursor
 
     def get(self, card_id: str) -> Card:
-        data = self._holder._call(
-            get_projects_project_id_cards_card_id, self._project.id, card_id
-        )
+        data = read_card(self._holder._call, self._project.id, card_id)
         return Card._from(self._project, data)
 
     def lookup(
@@ -288,7 +282,7 @@ class Card:
     def children(self) -> CardCollection:
         return CardCollection(
             self._project,
-            {"parent": self.id, "order": GetProjectsProjectIdCardsOrder.SORT_KEY_ASC},
+            {"parent": self.id, "order": "sort_key_asc"},
         )
 
     @property
@@ -392,13 +386,9 @@ class Card:
         if not isinstance(content, (str, Unset)):
             raise TypeError("content must be a string")
         # What is left out, or a None title, is kept.
-        body = CardUpdate(title=UNSET if title is None else title, content=content)
-        self._project._holder._call(
-            patch_projects_project_id_cards_card_id,
-            self._project.id,
-            self.id,
-            body=body,
-            write=True,
+        body = CardUpdateBody(title=UNSET if title is None else title, content=content)
+        write_card_update(
+            self._project._holder._call, self._project.id, self.id, body
         )
         return self.refresh()
 

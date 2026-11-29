@@ -66,10 +66,20 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
         ("card_trash", "Card", "card_id", "trashable", "trash", ["children"]),
         ("card_restore", "Card", "card_id", "trashable", "restore", []),
+        ("card", "Card", "card_id", "standard", "read", []),
+        ("card_page", "Card", "card_id", "standard", "list",
+         ["parent", "tag", "order", "limit", "cursor", "include_content", "include_child_count"]),
+        ("card_create", "Card", "card_id", "standard", "create", []),
+        ("card_update", "Card", "card_id", "standard", "update", []),
         ("card_milestones", "Milestone", "milestone_id", "nested", "list", []),
         ("card_milestone_create", "Milestone", "milestone_id", "nested", "create", []),
         ("card_milestone_update", "Milestone", "milestone_id", "nested", "update", []),
         ("card_milestone_delete", "Milestone", "milestone_id", "nested", "delete", []),
+        ("resources", "Resource", "resource_id", "standard", "list", []),
+        ("resource", "Resource", "resource_id", "standard", "read", []),
+        ("resource_create", "Resource", "resource_id", "standard", "create", []),
+        ("resource_update", "Resource", "resource_id", "standard", "update", []),
+        ("resource_delete", "Resource", "resource_id", "standard", "delete", []),
     ):
         matches = [
             (operation, resource) for operation in ir.operations
@@ -91,14 +101,20 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         move = role == "move"
         search = role == "search"
         nested = trait == "nested"
+        card_page = key == "card_page"
+        standard_collection = trait == "standard" and role in {"list", "create"}
         method = {
             "move": "POST", "restore": "POST", "trash": "DELETE",
             "create": "POST", "update": "PATCH", "delete": "DELETE",
         }.get(role, "GET")
-        body_parameter = {"move": "move", "create": "milestone", "update": "update"}.get(role)
-        expect_list = role in {"links", "backlinks", "breadcrumbs", "search"}
+        body_parameter = {
+            "card_move": "move", "card_create": "card", "card_update": "update",
+            "card_milestone_create": "milestone", "card_milestone_update": "update",
+            "resource_create": "resource", "resource_update": "update",
+        }.get(key)
+        expect_list = role in {"links", "backlinks", "breadcrumbs", "search"} or key == "resources"
         access = "read" if method == "GET" else "write"
-        if trait == "versioned" and role == "restore":
+        if (trait, role) == ("versioned", "restore") or key == "resource_delete":
             access = "full"
         path_parameters = [] if search else ["project_id", resource.identity]
         if nested:
@@ -106,6 +122,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             if role in {"update", "delete"}:
                 path_parameters.append(resource.identity)
             expect_list = role in {"list", "delete"}
+        elif standard_collection:
+            path_parameters = ["project_id"]
         if (
             binding.method != method
             or binding.response_mode != "envelope" or binding.body != body_parameter
@@ -113,7 +131,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             or authority.project_argument != "project_id"
             or resource.identity != identity
             or binding.path_parameters != path_parameters
-            or binding.query != query or not isinstance(result, NamedType) or result.arguments
+            or binding.query != query or not isinstance(result, NamedType)
+            or (result.arguments and not card_page)
             or returns_list != expect_list
         ):
             raise Unsupported(f"Unsupported Python {subject} binding")
@@ -124,8 +143,25 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
-        if nested:
+        if nested or standard_collection:
             adapter["path_parameters"] = path_parameters
+        if card_page:
+            order = operation.parameter("order")
+            limit = operation.parameter("limit").default
+            if (
+                annotation(result) != "Page[CardListItem]"
+                or not isinstance(order.type, LiteralType)
+                or set(order.type.values) != {"card_id_asc", "updated_desc", "sort_key_asc"}
+                or order.default != "card_id_asc"
+                or type(limit) is not int
+                or any(
+                    "default" not in operation.parameter(name).model_fields_set or operation.parameter(name).default is not None
+                    for name in ("parent", "tag", "cursor")
+                )
+                or any(operation.parameter(name).default is not False for name in ("include_content", "include_child_count"))
+            ):
+                raise Unsupported("Unsupported Python Card page result or query defaults")
+            adapter.update(order_values=order.type.values, order_default=order.default, limit=limit)
         if key == "card_history_restore" and "default" in operation.parameter("oid").model_fields_set:
             raise Unsupported("Python Card history restore needs a required revision")
         if trait == "versioned" and role == "list":

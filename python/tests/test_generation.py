@@ -66,10 +66,17 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
         "LinkListResponse": {"class_name": "SavedLinksResponse"},
         "CardBreadcrumbListResponse": {"class_name": "CardPathResponse"},
         "CardMove": {"class_name": "MoveRequest"},
+        "CardResponse": {"class_name": "CardDetailResponse"},
+        "CardListItemPageResponse": {"class_name": "CardsPageEnvelope"},
+        "GetProjectsProjectIdCardsOrder": {"class_name": "CardsOrder"},
+        "NewCard": {"class_name": "CreateCardRequest"},
+        "CardUpdate": {"class_name": "EditCardRequest"},
         "SearchCardListResponse": {"class_name": "CardMatchesResponse"},
         "DeleteProjectsProjectIdCardsCardIdChildren": {"class_name": "TrashPolicy"},
         "MilestoneUpdate": {"class_name": "MilestoneEdit"},
         "MilestoneListResponse": {"class_name": "MilestoneRowsResponse"},
+        "NewResource": {"class_name": "CreateResourceRequest"},
+        "ResourceListResponse": {"class_name": "ResourceRowsResponse"},
         "GetProjectsProjectIdCardsCardIdBacklinksScope": {"class_name": "BacklinkScope"},
     }
     schema = tmp_path / "openapi.yaml"
@@ -99,7 +106,14 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "CARD_BREADCRUMBS_NATIVE = (CARD_BREADCRUMBS_OPERATION, CardPathResponse)" in adapter
     assert "import MoveRequest as CardMoveBody" in adapter
     assert "import MoveRequestIntent as CardMoveIntent" in adapter
+    assert "import CreateCardRequest as CardCreateBody" in adapter
+    assert "import EditCardRequest as CardUpdateBody" in adapter
+    assert "CARD_NATIVE = (CARD_OPERATION, CardDetailResponse)" in adapter
+    assert "CARD_PAGE_NATIVE = (CARD_PAGE_OPERATION, CardsPageEnvelope)" in adapter
+    assert "import CardsOrder as CardPageOrder" in adapter
     assert "CARD_SEARCH_NATIVE = (CARD_SEARCH_OPERATION, CardMatchesResponse)" in adapter
     assert "import TrashPolicy as CardTrashChildren" in adapter
     assert "import MilestoneEdit as MilestoneUpdateBody" in adapter
     assert "CARD_MILESTONES_NATIVE = (CARD_MILESTONES_OPERATION, MilestoneRowsResponse)" in adapter
+    assert "import CreateResourceRequest as ResourceCreateBody" in adapter
+    assert "RESOURCES_NATIVE = (RESOURCES_OPERATION, ResourceRowsResponse)" in adapter

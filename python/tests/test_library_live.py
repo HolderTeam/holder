@@ -1019,7 +1019,13 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         project = holder.projects.create(name="Object workflow", privacy_mode="plain")
         parent = project.cards.create(title="Evidence", content="Field notes")
         child = parent.children.create(title="Observation", content="Fresh fruit")
-        child.update(title="Findings")
+        assert child.update(title="Findings") is child
+        assert child.content == "Fresh fruit"
+        assert child.update(title=None, content="Fresh fruit and pears") is child
+        fetched = project.cards.get(child.id)
+        assert (fetched.title, fetched.content, fetched.parent_card_id) == (
+            "Findings", "Fresh fruit and pears", parent.id,
+        )
         child.tags.add("research")
 
         loaded = holder.projects.filter(name="Object workflow").with_card_counts()[0]
@@ -1028,6 +1034,8 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         assert loaded.cards.resolve("Findings").id == child.id
         assert loaded.cards.search("fruit")[0].card.id == child.id
         assert [card.id for card in loaded.cards.filter(tag="research")] == [child.id]
+        (root,) = loaded.cards.roots().with_content().with_child_counts()
+        assert (root.id, root.content, root.child_count) == (parent.id, "Field notes", 1)
         assert [card.id for card in loaded.cards.get(parent.id).children] == [child.id]
         assert child.parent.id == parent.id
         assert parent.parent is None
@@ -1041,9 +1049,17 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         assert child.milestones.get(milestone.id).description is None
         milestone.remove()
         assert list(child.milestones) == []
-        resource = project.resources.create(type="book", label="Field guide")
+        resource = project.resources.create(
+            type="book", label="Field guide", metadata={"author": ["Anaïs"], "edition": ["First"]}
+        )
+        assert resource.update(metadata={"edition": []}) is resource
+        assert project.resources.get(resource.id).metadata == {"author": ["Anaïs"]}
+        assert [entry.id for entry in project.resources] == [resource.id]
         child.attach(resource)
         assert child.attachments[0].id == resource.id
+        resource.delete()
+        assert list(project.resources.refresh()) == []
+        assert list(child.attachments.refresh()) == []
         assert child.history[0].version().title == child.title
 
         child.move(parent=None)

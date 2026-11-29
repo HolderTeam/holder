@@ -31,9 +31,17 @@ from ._workspace_adapters import (
     CARD_SEARCH_OPERATION,
     CARD_SNAPSHOT_OPERATION,
     RESOURCE_BACKLINKS_OPERATION,
+    RESOURCE_CREATE_OPERATION,
+    RESOURCE_DELETE_OPERATION,
+    RESOURCE_OPERATION,
+    RESOURCE_UPDATE_OPERATION,
+    RESOURCES_OPERATION,
+    CardCreateBody,
+    CardUpdateBody,
     MilestoneCreateBody,
     MilestoneUpdateBody,
     build_card_move_body,
+    read_card,
     read_card_backlinks,
     read_card_breadcrumbs,
     read_card_history_compare,
@@ -41,7 +49,9 @@ from ._workspace_adapters import (
     read_card_history_snapshot,
     read_card_links,
     read_card_milestones,
+    read_card_page,
     read_card_search,
+    write_card_create,
     write_card_history_restore,
     write_card_milestone_create,
     write_card_milestone_delete,
@@ -49,6 +59,7 @@ from ._workspace_adapters import (
     write_card_move,
     write_card_restore,
     write_card_trash,
+    write_card_update,
 )
 from ._workspace_contract import (
     NATIVE_ERRORS,
@@ -99,25 +110,16 @@ from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
     delete_projects_project_id_cards_card_id_links,
     delete_projects_project_id_cards_card_id_tags_tag,
-    get_projects_project_id_cards,
-    get_projects_project_id_cards_card_id,
     get_projects_project_id_cards_card_id_metadata,
-    patch_projects_project_id_cards_card_id,
     post_card_references_resolve,
-    post_projects_project_id_cards,
     post_projects_project_id_cards_card_id_links,
     put_projects_project_id_cards_card_id_tags_tag,
 )
 from .generated.models import (
     CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
 )
-from .generated.models import (
-    CardReferenceResolveRequestScope,
-    GetProjectsProjectIdCardsOrder,
-)
-from .generated.models import CardUpdate as HTTPCardUpdate
+from .generated.models import CardReferenceResolveRequestScope
 from .generated.models import LinkTargetType as HTTPLinkTargetType
-from .generated.models import NewCard as HTTPNewCard
 from .generated.models import NewLink as HTTPNewLink
 from .generated.models import Project as HTTPProject
 from .models.import_job import _select_asset_location, _source_path
@@ -177,12 +179,12 @@ class _DaemonCards:
         include_content: bool = False,
         include_child_count: bool = False,
     ) -> Page[CardListItem]:
-        result = self._holder._call(
-            get_projects_project_id_cards,
+        result = read_card_page(
+            self._holder._call,
             project_id,
             parent=parent,
             tag=tag,
-            order=GetProjectsProjectIdCardsOrder(order),
+            order=order,
             limit=limit,
             cursor=cursor,
             include_content=include_content,
@@ -199,9 +201,7 @@ class _DaemonCards:
         return [cast("SearchCard", result.to_dict()) for result in results]
 
     def get_card(self, project_id: str, card_id: str) -> Card:
-        result = self._holder._call(
-            get_projects_project_id_cards_card_id, project_id, card_id
-        )
+        result = read_card(self._holder._call, project_id, card_id)
         return cast("Card", result.to_dict())
 
     def get_card_metadata(self, project_id: str, card_id: str) -> CardMetadata:
@@ -273,21 +273,14 @@ class _DaemonCards:
         return cast("CardReferenceResolveData", result.to_dict())
 
     def create_card(self, project_id: str, card: NewCard) -> Card:
-        result = self._holder._call(
-            post_projects_project_id_cards,
-            project_id,
-            body=HTTPNewCard(**card),
-            write=True,
+        result = write_card_create(
+            self._holder._call, project_id, CardCreateBody(**card)
         )
         return cast("Card", result.to_dict())
 
     def update_card(self, project_id: str, card_id: str, update: CardUpdate) -> Card:
-        result = self._holder._call(
-            patch_projects_project_id_cards_card_id,
-            project_id,
-            card_id,
-            body=HTTPCardUpdate(**update),
-            write=True,
+        result = write_card_update(
+            self._holder._call, project_id, card_id, CardUpdateBody(**update)
         )
         return cast("Card", result.to_dict())
 
@@ -581,17 +574,19 @@ class EmbeddedWorkspace:
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""
-        return cast("list[ResourceRecord]", self._call("list_resources", project_id))
+        return cast("list[ResourceRecord]", self._call(RESOURCES_OPERATION, project_id))
 
     def get_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
         """Fetch a resource and its asset metadata, scoped to its project."""
         return cast(
-            "ResourceRecord", self._call("get_resource", project_id, resource_id)
+            "ResourceRecord", self._call(RESOURCE_OPERATION, project_id, resource_id)
         )
 
     def create_resource(self, project_id: str, resource: NewResource) -> ResourceRecord:
         """Create a resource and return its record."""
-        return cast("ResourceRecord", self._call("create_resource", project_id, **resource))
+        return cast(
+            "ResourceRecord", self._call(RESOURCE_CREATE_OPERATION, project_id, **resource)
+        )
 
     def update_resource(
         self, project_id: str, resource_id: str, update: ResourceUpdate
@@ -599,13 +594,13 @@ class EmbeddedWorkspace:
         """Update a resource, retaining fields and metadata names left out."""
         return cast(
             "ResourceRecord",
-            self._call("update_resource", project_id, resource_id, **update),
+            self._call(RESOURCE_UPDATE_OPERATION, project_id, resource_id, **update),
         )
 
     def delete_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
         """Delete a resource and its links, retaining stored copies of its files."""
         return cast(
-            "ResourceRecord", self._call("delete_resource", project_id, resource_id)
+            "ResourceRecord", self._call(RESOURCE_DELETE_OPERATION, project_id, resource_id)
         )
 
     def list_resource_backlinks(
