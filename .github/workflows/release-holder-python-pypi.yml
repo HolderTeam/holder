@@ -446,20 +446,41 @@ jobs:
         with:
           repository-url: https://test.pypi.org/legacy/
           packages-dir: ${{ inputs.prepared_release_ref != '' && 'pending/' || 'dist/' }}
-      - name: Install the published wheel from TestPyPI
+      - name: Verify native and portable wheel selection on TestPyPI
         if: inputs.destination == 'testpypi'
         working-directory: ${{ github.workspace }}
         env:
           PACKAGE_VERSION: ${{ needs.prepared.outputs.version || needs.distributions.outputs.version }}
         run: |
           set -euo pipefail
-          python -m pip download --no-deps --only-binary=:all: \
-            --index-url https://test.pypi.org/simple/ \
-            --dest /tmp/holder-python-testpypi "holder-python==$PACKAGE_VERSION"
-          python -m venv /tmp/holder-python-testpypi-venv
-          /tmp/holder-python-testpypi-venv/bin/python -m pip install /tmp/holder-python-testpypi/*.whl
-          (cd /tmp && /tmp/holder-python-testpypi-venv/bin/python -I \
-            "$GITHUB_WORKSPACE/python/holder/scripts/test-installed-wheel.py" --version "$PACKAGE_VERSION" --embedded)
+          shopt -s nullglob
+          work="$(mktemp -d)"
+          for variant in native portable; do
+            download_args=()
+            smoke_args=()
+            if [ "$variant" = native ]; then
+              smoke_args+=(--embedded)
+            else
+              download_args+=(--implementation cp --python-version 3.12 --platform win_arm64)
+            fi
+            python -m pip --isolated download --no-deps --only-binary=:all: \
+              --index-url https://test.pypi.org/simple/ --dest "$work/$variant" \
+              "${download_args[@]}" "holder-python==$PACKAGE_VERSION"
+            wheels=("$work/$variant/"*.whl)
+            test "${#wheels[@]}" -eq 1
+            wheel="${wheels[0]}"
+            filename="${wheel##*/}"
+            if [ "$variant" = portable ]; then
+              test "$filename" = "holder_python-$PACKAGE_VERSION-py3-none-any.whl"
+            fi
+            cmp -- "$wheel" "dist/$filename"
+            python -m venv "$work/$variant-venv"
+            test_python="$work/$variant-venv/bin/python"
+            "$test_python" -m pip install "$wheel"
+            (cd "$work" && "$test_python" -I \
+              "$GITHUB_WORKSPACE/python/holder/scripts/test-installed-wheel.py" \
+              --version "$PACKAGE_VERSION" "${smoke_args[@]}")
+          done
       - name: Publish to PyPI
         if: inputs.destination == 'pypi' && (inputs.prepared_release_ref == '' || steps.plan.outputs.remaining != '0')
         uses: pypa/gh-action-pypi-publish@release/v1

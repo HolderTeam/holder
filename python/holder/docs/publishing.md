@@ -62,8 +62,11 @@ and use a new preview number for each revised build:
    `preview_number=1`. The build derives `<root-version>.post1` using
    `HOLDER_PYTHON_PREVIEW_NUMBER`; root `VERSION` stays unchanged. All wheels
    and the source archive retain that preview version.
-2. Wait for the TestPyPI upload and published-wheel install check to pass.
-   Review the resulting preview page on TestPyPI.
+2. Wait for the TestPyPI upload and both published-wheel checks to pass.
+   The workflow compares the downloaded files with the build artifacts,
+   runs the native workspace smoke test on Linux, and runs the HTTP smoke
+   test on the universal wheel selected for Windows ARM64. Review the
+   resulting preview page on TestPyPI.
 3. If the description needs another edit, merge that edit and repeat from
    `main` with `preview_number=2`, then `3`, and so on. Each number creates
    new wheel and source filenames. A preview number can only publish to
