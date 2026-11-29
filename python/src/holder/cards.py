@@ -27,6 +27,8 @@ from ._workspace_adapters import (
     CARD_BREADCRUMBS_OPERATION,
     CARD_COMPARE_OPERATION,
     CARD_HISTORY_RESTORE_OPERATION,
+    CARD_LINK_ADD_OPERATION,
+    CARD_LINK_REMOVE_OPERATION,
     CARD_LIST_OPERATION,
     CARD_SEARCH_OPERATION,
     CARD_SNAPSHOT_OPERATION,
@@ -40,6 +42,7 @@ from ._workspace_adapters import (
     CardUpdateBody,
     MilestoneCreateBody,
     MilestoneUpdateBody,
+    build_card_link_body,
     build_card_move_body,
     read_card,
     read_card_backlinks,
@@ -53,6 +56,8 @@ from ._workspace_adapters import (
     read_card_search,
     write_card_create,
     write_card_history_restore,
+    write_card_link_add,
+    write_card_link_remove,
     write_card_milestone_create,
     write_card_milestone_delete,
     write_card_milestone_update,
@@ -108,19 +113,15 @@ from ._workspace_objects import WorkspaceObjects, parse_workspace_response
 from .exceptions import APIError, ClosedError, HolderError, NotFoundError, ProtocolError
 from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
-    delete_projects_project_id_cards_card_id_links,
     delete_projects_project_id_cards_card_id_tags_tag,
     get_projects_project_id_cards_card_id_metadata,
     post_card_references_resolve,
-    post_projects_project_id_cards_card_id_links,
     put_projects_project_id_cards_card_id_tags_tag,
 )
 from .generated.models import (
     CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
 )
 from .generated.models import CardReferenceResolveRequestScope
-from .generated.models import LinkTargetType as HTTPLinkTargetType
-from .generated.models import NewLink as HTTPNewLink
 from .generated.models import Project as HTTPProject
 from .models.import_job import _select_asset_location, _source_path
 from .models.project import Project, ProjectCollection
@@ -356,14 +357,8 @@ class _DaemonCards:
         return [cast("Link", result.to_dict()) for result in results]
 
     def add_card_link(self, project_id: str, card_id: str, link: NewLink) -> Link:
-        result = self._holder._call(
-            post_projects_project_id_cards_card_id_links,
-            project_id,
-            card_id,
-            body=HTTPNewLink(
-                **{**link, "target_type": HTTPLinkTargetType(link["target_type"])}
-            ),
-            write=True,
+        result = write_card_link_add(
+            self._holder._call, project_id, card_id, build_card_link_body(link)
         )
         return cast("Link", result.to_dict())
 
@@ -377,15 +372,14 @@ class _DaemonCards:
         kind: str = "ref",
         target_project_id: str | None = None,
     ) -> list[Link]:
-        results = self._holder._call(
-            delete_projects_project_id_cards_card_id_links,
+        results = write_card_link_remove(
+            self._holder._call,
             project_id,
             card_id,
-            target_type=HTTPLinkTargetType(target_type),
-            target_id=target_id,
+            target_type,
+            target_id,
             kind=kind,
             target_project_id=target_project_id,
-            write=True,
         )
         return [cast("Link", result.to_dict()) for result in results]
 
@@ -1097,7 +1091,7 @@ class _EmbeddedCards:
 
     def add_card_link(self, project_id: str, card_id: str, link: NewLink) -> Link:
         return cast(
-            "Link", self._workspace._call("add_card_link", project_id, card_id, **link)
+            "Link", self._workspace._call(CARD_LINK_ADD_OPERATION, project_id, card_id, **link)
         )
 
     def remove_card_link(
@@ -1113,7 +1107,7 @@ class _EmbeddedCards:
         return cast(
             "list[Link]",
             self._workspace._call(
-                "remove_card_link",
+                CARD_LINK_REMOVE_OPERATION,
                 project_id,
                 card_id,
                 target_type,

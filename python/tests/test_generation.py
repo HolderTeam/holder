@@ -64,6 +64,8 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
             "class_name": "CompareSavedMode", "module_name": "saved_mode",
         },
         "LinkListResponse": {"class_name": "SavedLinksResponse"},
+        "NewLink": {"class_name": "MakeLink"},
+        "LinkTargetType": {"class_name": "LinkTargetChoice"},
         "CardBreadcrumbListResponse": {"class_name": "CardPathResponse"},
         "CardMove": {"class_name": "MoveRequest"},
         "CardResponse": {"class_name": "CardDetailResponse"},
@@ -103,6 +105,10 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "from .generated.models.saved_mode import CompareSavedMode as HttpCompareMode" in adapter
     assert "import BacklinkScope as CardBacklinkScope" in adapter
     assert "CARD_LINKS_NATIVE = (CARD_LINKS_OPERATION, SavedLinksResponse)" in adapter
+    assert "import MakeLink as CardLinkBody" in adapter
+    assert "import LinkTargetChoice as CardLinkTarget" in adapter
+    assert "import LinkTargetChoice as CardLinkQueryTarget" in adapter
+    assert "CARD_LINK_REMOVE_NATIVE = (CARD_LINK_REMOVE_OPERATION, SavedLinksResponse)" in adapter
     assert "CARD_BACKLINKS_NATIVE = (CARD_BACKLINKS_OPERATION, SavedLinksResponse)" in adapter
     assert "RESOURCE_BACKLINKS_NATIVE = (RESOURCE_BACKLINKS_OPERATION, SavedLinksResponse)" in adapter
     assert "CARD_BREADCRUMBS_NATIVE = (CARD_BREADCRUMBS_OPERATION, CardPathResponse)" in adapter

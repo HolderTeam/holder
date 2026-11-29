@@ -145,6 +145,8 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         "compare_card_history": ("Card", "card_id", "versioned", "compare"),
         "restore_card_history_snapshot": ("Card", "card_id", "versioned", "restore"),
         "list_card_links": ("Card", "card_id", "linkable", "links"),
+        "add_card_link": ("Card", "card_id", "linkable", "add_link"),
+        "remove_card_link": ("Card", "card_id", "linkable", "remove_link"),
         "list_card_backlinks": ("Card", "card_id", "linkable", "backlinks"),
         "list_resource_backlinks": ("Resource", "resource_id", "linkable", "backlinks"),
         "get_card_breadcrumbs": ("Card", "card_id", "tree", "breadcrumbs"),

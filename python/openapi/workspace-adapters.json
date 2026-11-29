@@ -41,6 +41,33 @@
     "identity": "card_id",
     "returns_list": true
   },
+  "card_link_add": {
+    "operation": "add_card_link",
+    "method": "POST",
+    "path": "/projects/{project_id}/cards/{card_id}/links",
+    "status": 200,
+    "identity": "card_id",
+    "target_types": [
+      "card",
+      "ai_message",
+      "ai_thread",
+      "resource"
+    ]
+  },
+  "card_link_remove": {
+    "operation": "remove_card_link",
+    "method": "DELETE",
+    "path": "/projects/{project_id}/cards/{card_id}/links",
+    "status": 200,
+    "identity": "card_id",
+    "returns_list": true,
+    "target_types": [
+      "card",
+      "ai_message",
+      "ai_thread",
+      "resource"
+    ]
+  },
   "card_backlinks": {
     "operation": "list_card_backlinks",
     "method": "GET",

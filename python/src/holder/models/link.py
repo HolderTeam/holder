@@ -7,16 +7,15 @@ from typing import TYPE_CHECKING, Any, Self, override
 
 from .._workspace_adapters import (
     CardBacklinkScope,
+    CardLinkBody,
+    CardLinkTarget,
     read_card_backlinks,
     read_card_links,
+    write_card_link_add,
+    write_card_link_remove,
 )
 from ..collections import Collection
 from ..exceptions import ProtocolError
-from ..generated.api.default import (
-    delete_projects_project_id_cards_card_id_links,
-    post_projects_project_id_cards_card_id_links,
-)
-from ..generated.models import LinkTargetType, NewLink
 from ..generated.types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -148,22 +147,21 @@ class CardLinkCollection(_CardLinkCollection):
         kind: str = "ref",
         label: str | None = None,
     ) -> CardLink:
-        """Create or update one qualified link; validation belongs to the daemon."""
+        """Create a link or update the label of an existing link."""
         _validate_identity(to_card_id, target_project_id, to_type, kind)
         if label is not None and not isinstance(label, str):
             raise TypeError("label must be a string or None")
-        row = self._holder._call(
-            post_projects_project_id_cards_card_id_links,
+        row = write_card_link_add(
+            self._holder._call,
             self._card.project_id,
             self._card.id,
-            body=NewLink(
+            CardLinkBody(
                 target_type=_target_type(to_type),
                 target_id=to_card_id,
                 target_project_id=target_project_id or UNSET,
                 kind=kind,
                 label=label,
             ),
-            write=True,
         )
         self.refresh()
         return CardLink._from(row)
@@ -181,23 +179,22 @@ class CardLinkCollection(_CardLinkCollection):
         Removing a link the card does not have changes nothing.
         """
         _validate_identity(to_card_id, target_project_id, to_type, kind)
-        self._holder._call(
-            delete_projects_project_id_cards_card_id_links,
+        write_card_link_remove(
+            self._holder._call,
             self._card.project_id,
             self._card.id,
-            target_type=_target_type(to_type),
-            target_id=to_card_id,
+            _target_type(to_type),
+            to_card_id,
             kind=kind,
-            target_project_id=target_project_id or UNSET,
-            write=True,
+            target_project_id=target_project_id,
         )
         self.refresh()
         return self
 
 
-def _target_type(to_type: str) -> LinkTargetType:
+def _target_type(to_type: str) -> CardLinkTarget:
     try:
-        return LinkTargetType(to_type)
+        return CardLinkTarget(to_type)
     except ValueError:
         raise ValueError(
             "to_type must be card, ai_message, ai_thread or resource"

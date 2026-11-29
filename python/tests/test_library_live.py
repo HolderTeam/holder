@@ -1043,6 +1043,12 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
 
         child.links.add(parent.id)
         assert parent.backlinks[0].source_id == child.id
+        alternative = child.links.add(parent.id, kind="depends_on", label="Parent notes")
+        revised_link = child.links.add(parent.id, kind="depends_on", label="Revised")
+        assert (revised_link.label, revised_link.created_at) == ("Revised", alternative.created_at)
+        assert child.links.remove(parent.id, kind="depends_on") is child.links
+        assert child.links.remove(parent.id, kind="depends_on") is child.links
+        assert [(link.target_id, link.kind) for link in child.links] == [(parent.id, "ref")]
         milestone = child.milestones.create(description="Review")
         assert child.milestones.get(milestone.id).description == "Review"
         assert milestone.update(description=None) is milestone
