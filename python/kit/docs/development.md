@@ -148,7 +148,7 @@ manually and publish previously prepared release artifacts.
 
 The standalone distribution is `holder-kit` and its import is `holderkit`.
 Use `holder-python` (`import holder`) for new scripts. See
-[From Holder Kit to `holder`](../../holder/docs/from-holder-kit.md) for the
+[From Holder Kit to `holder`](migration.md) for the
 workspace and analysis calls and
 [Developing Holder for Python](../../holder/docs/development.md) for the
 native wheel build that uses the extension in this directory.

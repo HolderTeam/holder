@@ -1,4 +1,4 @@
-# Work with projects and cards
+# Projects and cards by ID
 
 Use project and card IDs to read or update specific items in a script.
 Reads return dictionaries and lists you can keep after closing the session.
@@ -22,29 +22,6 @@ Use `session.get_project(project_id)` to fetch one project by ID.
 Use `session.update_project(project_id, {"name": "Research notes"})` to change
 a project's settings. Omitted fields keep their values. Pass `None` for
 `git_remote_url` or `git_provider` to clear that setting.
-
-## Work in a private workspace
-
-Use `open_workspace(path)` to create or edit cards offline in your own directory.
-Opening a private workspace requires a [compatible installation](publishing.md).
-To work with the projects you see in the Holder app, use `open_session()` as
-shown above.
-
-```python
-from holder import open_workspace
-
-with open_workspace("private-holder-workspace") as session:
-    project = session.create_plain_project(name="Research")
-    project_id = project["project_id"]
-    cards = session.card_operations
-    card = cards.create_card(project_id, {"title": "An idea", "content": "My notes"})
-    cards.update_card(project_id, card["card_id"], {"title": "A better title"})
-    print(cards.list_cards(project_id)["items"])
-```
-
-Use a directory separate from your Holder app data. A workspace already open
-in another session raises a conflict. `create_plain_project` stores project
-files without encryption.
 
 ## Find, edit, and move cards
 

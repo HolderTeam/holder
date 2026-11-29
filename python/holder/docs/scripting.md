@@ -1,8 +1,13 @@
-# More Holder scripting tasks
+# Script your projects and cards
 
-Start with the [README](../README.md) for installation and a first script.
-The examples below assume you have a `project` or `card` inside a
-`with Holder() as holder:` block.
+Use the [quickstart](../README.md#get-started) to open Holder and find your
+project. Run these examples inside the `with Holder() as holder:` block.
+
+- [Browse the card tree](#browse-recent-cards-and-the-card-tree)
+- [Find a card by title](#find-a-card-by-name-or-partial-id)
+- [Tag cards](#work-with-tags) or [link them](#connect-cards)
+- [Work with files and attachments](#resources-attachments-and-files)
+- [Read and restore history](#browse-activity-and-recover-a-saved-card-version)
 
 ## Create projects with options
 
@@ -16,12 +21,9 @@ project = holder.projects.create(
 )
 ```
 
-The daemon chooses IDs, timestamps and card placement. You can omit
-`root_path` and `privacy_mode`; the daemon then uses its defaults, including
-encrypted Git for privacy. You can also choose `privacy_mode="plain"`.
-Creation returns a fully loaded object. Filters on a collection do not supply
-values when you create an object through it; `card.children.create(...)` does
-supply the parent.
+Omit `root_path` to let Holder place the project. New projects use encrypted
+Git by default. Choose `privacy_mode="plain"` to store project files without
+encryption. Use `card.children.create(...)` to add a card beneath another card.
 
 Project listings can be ordered and can include live card totals:
 
@@ -591,21 +593,3 @@ changes; card attributes cannot be assigned directly. Moves and tag changes
 refresh the affected card, but other previously loaded listings still need `.refresh()`.
 A move may also change nearby siblings' sort keys. Iteration observes live
 data rather than a frozen snapshot.
-
-## Connect to a specific daemon
-
-For a daemon you already know how to reach, supply both its URL and bearer
-token:
-
-```python
-import os
-
-from holder import Holder
-
-with Holder(url="http://127.0.0.1:11499", token=os.environ["HOLDER_TOKEN"]) as holder:
-    for project in holder.projects:
-        print(project.name)
-```
-
-Connection and API failures raise exceptions from `holder.exceptions`.
-For direct endpoint access, see the [low-level client](low-level-client.md).

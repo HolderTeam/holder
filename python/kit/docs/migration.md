@@ -1,7 +1,7 @@
 # From Holder Kit to `holder`
 
 Use `holder-python` (`import holder`) to work with Holder or in a private
-workspace. See [supported platforms](publishing.md) for offline work.
+workspace. See [supported platforms](../../holder/docs/backends.md#check-offline-support) for offline work.
 
 ```sh
 python -m pip install 'holder-python[pandas,graph]'
@@ -27,11 +27,11 @@ the session and keep the local workspace. For publication, call
 `work.preview_push()` and pass the reviewed
 revision as `expected_revision` to `work.push()`. Use `work.preview_discard()`
 before `work.discard(confirm=True)`. See the examples for
-[publishing](../README.md#publish-committed-work) and
-[discarding](../README.md#discard-a-managed-workspace).
+[publishing](../../holder/docs/workspaces.md#publish-committed-work) and
+[discarding](../../holder/docs/workspaces.md#discard-a-managed-workspace).
 
 For data in your running Holder installation, use `Holder()` as the session.
-[`open_session(fallback_workspace=path)`](../README.md#run-with-or-without-a-local-holder-installation)
+[`open_session(fallback_workspace=path)`](../../holder/docs/backends.md#choose-where-a-script-works)
 uses your local Holder installation when available and can fall back to a
 private workspace.
 
@@ -59,7 +59,7 @@ can keep after the session closes. Fetch the card again for its current state.
 | Trash or restore a card | `cards.trash_card(project_id, card_id)` or `cards.restore_card(project_id, card_id)` |
 | List or permanently delete trashed cards | `session.list_trash(project_id, type="card")` or `session.delete_trash_item(project_id, card_id, type="card")` |
 
-See [Work with projects and cards](projects-and-cards.md) for write
+See [Work with projects and cards](../../holder/docs/projects-and-cards.md) for write
 arguments and more examples.
 
 ## Export and analyse records
