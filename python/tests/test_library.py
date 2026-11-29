@@ -911,6 +911,9 @@ def test_filtered_card_collections_follow_continuation(query_kind):
         assert request.url.path == "/projects/p-0/cards"
         requests.append(request)
         assert request.url.params["tag"] == "research"
+        assert request.url.params["order"] == (
+            "card_id_asc" if query_kind == "tag" else "sort_key_asc"
+        )
         if query_kind == "roots":
             assert request.url.params["parent"] == "roots"
         elif query_kind == "children":

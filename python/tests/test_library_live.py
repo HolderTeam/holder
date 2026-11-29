@@ -1034,6 +1034,8 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         assert loaded.cards.resolve("Findings").id == child.id
         assert loaded.cards.search("fruit")[0].card.id == child.id
         assert [card.id for card in loaded.cards.filter(tag="research")] == [child.id]
+        (root,) = loaded.cards.roots().with_content().with_child_counts()
+        assert (root.id, root.content, root.child_count) == (parent.id, "Field notes", 1)
         assert [card.id for card in loaded.cards.get(parent.id).children] == [child.id]
         assert child.parent.id == parent.id
         assert parent.parent is None

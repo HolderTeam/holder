@@ -20,6 +20,7 @@ from ._workspace_adapters import (
     CARD_MILESTONES_NATIVE,
     CARD_MOVE_NATIVE,
     CARD_NATIVE,
+    CARD_PAGE_NATIVE,
     CARD_RESTORE_NATIVE,
     CARD_SEARCH_NATIVE,
     CARD_SNAPSHOT_NATIVE,
@@ -38,6 +39,7 @@ from ._workspace_adapters import (
     card_milestone_update_route,
     card_milestones_route,
     card_move_route,
+    card_page_route,
     card_restore_route,
     card_route,
     card_search_route,
@@ -68,10 +70,7 @@ def parse_workspace_response[Response](
 # The object models consume the same response types regardless of where the
 # operation ran. Requests with a body pass its fields as a record.
 _CARD_ROUTES = {
-    routes.get_projects_project_id_cards: (
-        "list_cards",
-        models.CardListItemPageResponse,
-    ),
+    card_page_route: CARD_PAGE_NATIVE,
     card_route: CARD_NATIVE,
     card_breadcrumbs_route: CARD_BREADCRUMBS_NATIVE,
     card_search_route: CARD_SEARCH_NATIVE,

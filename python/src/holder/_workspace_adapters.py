@@ -10,6 +10,7 @@ from .generated.api.default import (
 from .generated.api.default import (
     delete_projects_project_id_cards_card_id_milestones_milestone_id as card_milestone_delete_route,
 )
+from .generated.api.default import get_projects_project_id_cards as card_page_route
 from .generated.api.default import get_projects_project_id_cards_card_id as card_route
 from .generated.api.default import (
     get_projects_project_id_cards_card_id_backlinks as card_backlinks_route,
@@ -70,6 +71,8 @@ from .generated.models.card_history_restore_result_response import (
 )
 from .generated.models.card_history_snapshot import CardHistorySnapshot
 from .generated.models.card_history_snapshot_response import CardHistorySnapshotResponse
+from .generated.models.card_list_item_page import CardListItemPage
+from .generated.models.card_list_item_page_response import CardListItemPageResponse
 from .generated.models.card_move import CardMove as CardMoveBody
 from .generated.models.card_move_intent import CardMoveIntent
 from .generated.models.card_response import CardResponse
@@ -79,6 +82,9 @@ from .generated.models.delete_projects_project_id_cards_card_id_children import 
 )
 from .generated.models.get_projects_project_id_cards_card_id_backlinks_scope import (
     GetProjectsProjectIdCardsCardIdBacklinksScope as CardBacklinkScope,
+)
+from .generated.models.get_projects_project_id_cards_order import (
+    GetProjectsProjectIdCardsOrder as CardPageOrder,
 )
 from .generated.models.get_projects_project_id_history_cards_card_id_compare_mode import (
     GetProjectsProjectIdHistoryCardsCardIdCompareMode as HttpCompareMode,
@@ -284,6 +290,35 @@ CARD_NATIVE = (CARD_OPERATION, CardResponse)
 
 def read_card(call: Callable[..., Any], project_id: str, card_id: str) -> Card:
     return call(card_route, project_id, card_id)
+
+
+CARD_PAGE_OPERATION = "list_cards"
+CARD_PAGE_NATIVE = (CARD_PAGE_OPERATION, CardListItemPageResponse)
+
+
+def read_card_page(
+    call: Callable[..., Any],
+    project_id: str,
+    *,
+    parent: str | None = None,
+    tag: str | None = None,
+    order: str = "card_id_asc",
+    limit: int = 200,
+    cursor: str | None = None,
+    include_content: bool = False,
+    include_child_count: bool = False,
+) -> CardListItemPage:
+    return call(
+        card_page_route,
+        project_id,
+        parent=parent,
+        tag=tag,
+        order=CardPageOrder(order),
+        limit=limit,
+        cursor=cursor,
+        include_content=include_content,
+        include_child_count=include_child_count,
+    )
 
 
 CARD_CREATE_OPERATION = "create_card"

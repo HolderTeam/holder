@@ -44,6 +44,7 @@ from ._workspace_adapters import (
     read_card_history_snapshot,
     read_card_links,
     read_card_milestones,
+    read_card_page,
     read_card_search,
     write_card_create,
     write_card_history_restore,
@@ -104,7 +105,6 @@ from .exports import ProjectRecords, _export_project_records
 from .generated.api.default import (
     delete_projects_project_id_cards_card_id_links,
     delete_projects_project_id_cards_card_id_tags_tag,
-    get_projects_project_id_cards,
     get_projects_project_id_cards_card_id_metadata,
     post_card_references_resolve,
     post_projects_project_id_cards_card_id_links,
@@ -113,10 +113,7 @@ from .generated.api.default import (
 from .generated.models import (
     CardReferenceResolveRequest as HTTPCardReferenceResolveRequest,
 )
-from .generated.models import (
-    CardReferenceResolveRequestScope,
-    GetProjectsProjectIdCardsOrder,
-)
+from .generated.models import CardReferenceResolveRequestScope
 from .generated.models import LinkTargetType as HTTPLinkTargetType
 from .generated.models import NewLink as HTTPNewLink
 from .generated.models import Project as HTTPProject
@@ -177,12 +174,12 @@ class _DaemonCards:
         include_content: bool = False,
         include_child_count: bool = False,
     ) -> Page[CardListItem]:
-        result = self._holder._call(
-            get_projects_project_id_cards,
+        result = read_card_page(
+            self._holder._call,
             project_id,
             parent=parent,
             tag=tag,
-            order=GetProjectsProjectIdCardsOrder(order),
+            order=order,
             limit=limit,
             cursor=cursor,
             include_content=include_content,

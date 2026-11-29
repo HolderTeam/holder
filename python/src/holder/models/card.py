@@ -15,6 +15,7 @@ from .._workspace_adapters import (
     CardUpdateBody,
     read_card,
     read_card_breadcrumbs,
+    read_card_page,
     write_card_create,
     write_card_move,
     write_card_restore,
@@ -23,14 +24,10 @@ from .._workspace_adapters import (
 )
 from ..collections import Collection
 from ..exceptions import AmbiguousCardReferenceError, ProtocolError
-from ..generated.api.default import (
-    get_projects_project_id_cards,
-    post_card_references_resolve,
-)
+from ..generated.api.default import post_card_references_resolve
 from ..generated.models import (
     CardReferenceResolveRequest,
     CardReferenceResolveRequestScope,
-    GetProjectsProjectIdCardsOrder,
 )
 from ..generated.types import UNSET, Unset
 from .card_reference import CardReferenceResult
@@ -123,7 +120,7 @@ class CardCollection(Collection["Card"]):
             {
                 **self._query,
                 "parent": ROOTS,
-                "order": GetProjectsProjectIdCardsOrder.SORT_KEY_ASC,
+                "order": "sort_key_asc",
             }
         )
 
@@ -133,7 +130,7 @@ class CardCollection(Collection["Card"]):
             raise ValueError("limit must be a positive integer")
         return type(self)(
             self._project,
-            {**self._query, "order": GetProjectsProjectIdCardsOrder.UPDATED_DESC},
+            {**self._query, "order": "updated_desc"},
             limit,
         )
 
@@ -157,11 +154,11 @@ class CardCollection(Collection["Card"]):
             if self._max_items is None
             else min(200, self._max_items - len(self._cache))
         )
-        data = self._holder._call(
-            get_projects_project_id_cards,
+        data = read_card_page(
+            self._holder._call,
             self._project.id,
             limit=remaining,
-            cursor=self._next or UNSET,
+            cursor=self._next,
             **self._query,
         )
         if self._query.get("include_content") and any(
@@ -285,7 +282,7 @@ class Card:
     def children(self) -> CardCollection:
         return CardCollection(
             self._project,
-            {"parent": self.id, "order": GetProjectsProjectIdCardsOrder.SORT_KEY_ASC},
+            {"parent": self.id, "order": "sort_key_asc"},
         )
 
     @property

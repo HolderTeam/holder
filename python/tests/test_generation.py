@@ -67,6 +67,8 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
         "CardBreadcrumbListResponse": {"class_name": "CardPathResponse"},
         "CardMove": {"class_name": "MoveRequest"},
         "CardResponse": {"class_name": "CardDetailResponse"},
+        "CardListItemPageResponse": {"class_name": "CardsPageEnvelope"},
+        "GetProjectsProjectIdCardsOrder": {"class_name": "CardsOrder"},
         "NewCard": {"class_name": "CreateCardRequest"},
         "CardUpdate": {"class_name": "EditCardRequest"},
         "SearchCardListResponse": {"class_name": "CardMatchesResponse"},
@@ -105,6 +107,8 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "import CreateCardRequest as CardCreateBody" in adapter
     assert "import EditCardRequest as CardUpdateBody" in adapter
     assert "CARD_NATIVE = (CARD_OPERATION, CardDetailResponse)" in adapter
+    assert "CARD_PAGE_NATIVE = (CARD_PAGE_OPERATION, CardsPageEnvelope)" in adapter
+    assert "import CardsOrder as CardPageOrder" in adapter
     assert "CARD_SEARCH_NATIVE = (CARD_SEARCH_OPERATION, CardMatchesResponse)" in adapter
     assert "import TrashPolicy as CardTrashChildren" in adapter
     assert "import MilestoneEdit as MilestoneUpdateBody" in adapter

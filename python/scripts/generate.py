@@ -197,6 +197,19 @@ def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
             target_arguments = "project_id=project_id, q=q"
             parameters = f'*, limit: int = {spec["limit"]}, offset: int = {spec["offset"]}'
             arguments = "limit=limit, offset=offset"
+        elif role == "card_page":
+            imports.append(
+                enum_import(endpoint.query_parameters, operation, "order", spec["order_values"], "CardPageOrder")
+            )
+            parameters = (
+                "*, parent: str | None = None, tag: str | None = None, "
+                f'order: str = {json.dumps(spec["order_default"])}, limit: int = {spec["limit"]}, '
+                "cursor: str | None = None, include_content: bool = False, include_child_count: bool = False"
+            )
+            arguments = (
+                "parent=parent, tag=tag, order=CardPageOrder(order), limit=limit, cursor=cursor, "
+                "include_content=include_content, include_child_count=include_child_count"
+            )
         elif role == "card_trash":
             imports.append(
                 enum_import(endpoint.query_parameters, operation, "children", spec["policies"], "CardTrashChildren")
