@@ -149,7 +149,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             )
             parameters = f'*, scope: str = {json.dumps(spec["scope_default"])}, include_deleted: bool = False'
             arguments = "scope=CardBacklinkScope(scope), include_deleted=include_deleted"
-        elif role == "resource_backlinks":
+        elif role in {"card_links", "resource_backlinks"}:
             parameters = "*, include_deleted: bool = False"
             arguments = "include_deleted=include_deleted"
         else:

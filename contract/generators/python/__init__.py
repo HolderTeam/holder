@@ -57,6 +57,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("snapshot", "Card", "card_id", "versioned", "snapshot", ["oid"]),
         ("list", "Card", "card_id", "versioned", "list", ["limit", "cursor"]),
         ("compare", "Card", "card_id", "versioned", "compare", ["to_oid", "from_oid", "mode"]),
+        ("card_links", "Card", "card_id", "linkable", "links", ["include_deleted"]),
         ("card_backlinks", "Card", "card_id", "linkable", "backlinks", ["scope", "include_deleted"]),
         ("resource_backlinks", "Resource", "resource_id", "linkable", "backlinks", ["include_deleted"]),
     ):
@@ -83,7 +84,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             or resource.identity != identity
             or binding.path_parameters != [authority.project_argument, resource.identity]
             or binding.query != query or not isinstance(result, NamedType) or result.arguments
-            or returns_list != (role == "backlinks")
+            or returns_list != (trait == "linkable")
         ):
             raise Unsupported(f"Unsupported Python {subject} binding")
         ir.record(result.name)
@@ -108,7 +109,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
                 raise Unsupported("Python Card history compare needs a destination revision and the since/change modes")
             adapter["modes"] = mode.type.values
             adapter["mode_default"] = mode.default
-        if role == "backlinks":
+        if trait == "linkable":
             if operation.parameter("include_deleted").default is not False:
                 raise Unsupported(f"Python {subject} needs include_deleted to default to false")
             adapter["returns_list"] = True

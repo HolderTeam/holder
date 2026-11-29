@@ -7,6 +7,9 @@ from .generated.api.default import (
     get_projects_project_id_cards_card_id_backlinks as card_backlinks_route,
 )
 from .generated.api.default import (
+    get_projects_project_id_cards_card_id_links as card_links_route,
+)
+from .generated.api.default import (
     get_projects_project_id_history_cards_card_id as card_list_route,
 )
 from .generated.api.default import (
@@ -81,6 +84,20 @@ def read_card_history_compare(
         from_oid=from_oid,
         mode=HttpCompareMode(mode),
     )
+
+
+CARD_LINKS_OPERATION = "list_card_links"
+CARD_LINKS_NATIVE = (CARD_LINKS_OPERATION, LinkListResponse)
+
+
+def read_card_links(
+    call: Callable[..., Any],
+    project_id: str,
+    card_id: str,
+    *,
+    include_deleted: bool = False,
+) -> list[Link]:
+    return call(card_links_route, project_id, card_id, include_deleted=include_deleted)
 
 
 CARD_BACKLINKS_OPERATION = "list_card_backlinks"

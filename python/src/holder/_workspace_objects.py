@@ -9,11 +9,13 @@ from typing import TYPE_CHECKING, Any
 from ._workspace_adapters import (
     CARD_BACKLINKS_NATIVE,
     CARD_COMPARE_NATIVE,
+    CARD_LINKS_NATIVE,
     CARD_LIST_NATIVE,
     CARD_SNAPSHOT_NATIVE,
     RESOURCE_BACKLINKS_NATIVE,
     card_backlinks_route,
     card_compare_route,
+    card_links_route,
     card_list_route,
     card_snapshot_route,
     resource_backlinks_route,
@@ -79,10 +81,7 @@ _CARD_ROUTES = {
         "remove_card_tag",
         models.CardResponse,
     ),
-    routes.get_projects_project_id_cards_card_id_links: (
-        "list_card_links",
-        models.LinkListResponse,
-    ),
+    card_links_route: CARD_LINKS_NATIVE,
     card_backlinks_route: CARD_BACKLINKS_NATIVE,
     routes.post_projects_project_id_cards_card_id_links: (
         "add_card_link",

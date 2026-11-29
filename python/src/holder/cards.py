@@ -32,6 +32,7 @@ from ._workspace_adapters import (
     read_card_history_compare,
     read_card_history_list,
     read_card_history_snapshot,
+    read_card_links,
 )
 from ._workspace_contract import (
     NATIVE_ERRORS,
@@ -87,7 +88,6 @@ from .generated.api.default import (
     get_projects_project_id_cards,
     get_projects_project_id_cards_card_id,
     get_projects_project_id_cards_card_id_breadcrumbs,
-    get_projects_project_id_cards_card_id_links,
     get_projects_project_id_cards_card_id_metadata,
     get_projects_project_id_cards_card_id_milestones,
     get_search_cards,
@@ -354,8 +354,8 @@ class _DaemonCards:
     def list_card_links(
         self, project_id: str, card_id: str, *, include_deleted: bool = False
     ) -> list[Link]:
-        results = self._holder._call(
-            get_projects_project_id_cards_card_id_links,
+        results = read_card_links(
+            self._holder._call,
             project_id,
             card_id,
             include_deleted=include_deleted,

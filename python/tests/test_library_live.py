@@ -1769,6 +1769,8 @@ def test_shared_card_operations(shared_card_session):
 
         [local] = cards.list_card_links(project_id, second_id)
         [external] = cards.list_card_links(other_project_id, other_id)
+        outgoing = active.projects.get(project_id).cards.get(second_id).links
+        assert [(link.target_id, link.label) for link in outgoing] == [(child_id, "Local")]
         assert local == updated
         assert external == foreign
         assert local.keys() == external.keys() == Link.__required_keys__
@@ -1801,6 +1803,8 @@ def test_shared_card_operations(shared_card_session):
         cards.trash_card(project_id, child_id)
         assert cards.list_card_links(project_id, second_id) == []
         assert cards.list_card_links(project_id, second_id, include_deleted=True) == [local]
+        assert list(outgoing.refresh()) == []
+        assert [link.target_id for link in outgoing.including_deleted()] == [child_id]
         assert cards.list_card_links(other_project_id, other_id) == [external]
         with pytest.raises(NotFoundError):
             cards.list_card_backlinks(project_id, child_id, include_deleted=True)
