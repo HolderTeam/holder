@@ -80,7 +80,10 @@ class OctetStream(StreamingResponse):
 
 @dataclass(frozen=True)
 class ProjectAuthority:
-    """The project argument and access an operation requires across interfaces."""
+    """The project argument and access an operation requires across interfaces.
+
+    The argument may be a dotted path through required request record fields.
+    """
 
     access: Literal["read", "write", "full"]
     project_argument: str = "project_id"

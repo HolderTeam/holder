@@ -266,6 +266,7 @@ class _Builder:
             return
         contract = contracts[0]
         self.contract = contract
+        declarations = self.draft.finish()
         routes = {r.endpoint: r for r in contract.router.routes if isinstance(r, APIRoute)}
         for operation in contract.operations:
             function = operation.function
@@ -286,10 +287,7 @@ class _Builder:
             if host is not None and not valid_host:
                 self.problem(f"{function.__name__}: host is not a declared @host_interface")
             if operation.authority is not None:
-                key = operation.authority.project_argument.split(".", 1)[0]
-                project = next((parameter for parameter in signature.parameters if parameter.name == key), None)
-                if project is None:
-                    self.problem(f"{function.__name__}: project authority requires a parameter named {key}")
+                self.check_project_authority(signature, operation.authority.project_argument, declarations)
             self.draft.operations.append(OperationView(name=signature.name, source=operation_source,
                                                        summary=signature.summary, description=signature.description,
                                                        parameters=signature.parameters, returns=signature.returns,
@@ -312,6 +310,32 @@ class _Builder:
         self.where = (self.app_source, 1)
         for error, entry in contract.errors.items():
             self.bind_error(error, entry)
+
+    def check_project_authority(self, signature: _Signature, path: str, declarations: ContractView) -> None:
+        root, *fields = path.split(".")
+        project = next((parameter for parameter in signature.parameters if parameter.name == root), None)
+        if project is None:
+            self.problem(f"{signature.name}: project authority requires a parameter named {root}")
+            return
+        if "default" not in project.model_fields_set:
+            ref, nullable = declarations.resolve_type(project.type)
+            for name in fields:
+                if nullable or not isinstance(ref, NamedType) or ref.arguments:
+                    break
+                try:
+                    record = declarations.record(ref.name)
+                    while record.base and not any(field.name == name for field in record.fields):
+                        record = declarations.record(record.base)
+                    field = record.field(name)
+                except ValueError:
+                    break
+                if field.omittable or "default" in field.model_fields_set:
+                    break
+                ref, nullable = declarations.resolve_type(field.type)
+            else:
+                if ref.kind == "string" and not nullable:
+                    return
+        self.problem(f"{signature.name}: project authority path {path!r} must identify a required string")
 
     def check_context(self, name: str, context: str, signature: _Signature) -> None:
         """An operation that opens a context returns nothing else; one that closes takes and returns nothing."""

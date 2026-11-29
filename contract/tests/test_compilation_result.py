@@ -36,12 +36,33 @@ def compile_example(tmp_path, routes):
             """The event text."""
     '''))
     (package / "app.py").write_text(textwrap.dedent('''
-        from authoring import Bytes, Contract, Stream
+        from typing import Annotated
+        from fastapi import Body, Query
+        from authoring import Bytes, Contract, ProjectAuthority, Stream
         from .models import Notice
 
         contract = Contract()
     ''') + textwrap.dedent(routes))
     return Compiler().compile(ContractSource(tmp_path, package.name))
+
+
+@pytest.mark.parametrize("path", ["request.missing", "request.message.extra", "request", "limit"])
+def test_project_authority_requires_a_required_string(tmp_path, path):
+    with pytest.raises(ContractError, match="project authority path .* must identify a required string"):
+        compile_example(tmp_path, f'''
+            @contract.route("POST", "/resolve", authority=ProjectAuthority("read", project_argument={path!r}))
+            def resolve(request: Annotated[Notice, Body()], limit: Annotated[str, Query()] = "default") -> Notice:
+                """Resolve a notice."""
+        ''')
+
+
+def test_project_authority_accepts_a_required_request_field(tmp_path):
+    result = compile_example(tmp_path, '''
+        @contract.route("POST", "/resolve", authority=ProjectAuthority("read", project_argument="request.message"))
+        def resolve(request: Annotated[Notice, Body()]) -> Notice:
+            """Resolve a notice."""
+    ''')
+    assert result.operation("resolve").authority.project_argument == "request.message"
 
 
 @pytest.mark.parametrize("path", [("project_id",), ("link", "missing")])

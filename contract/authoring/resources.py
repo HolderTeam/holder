@@ -56,6 +56,10 @@ class Trashable:
     """A resource that can be moved to and restored from Trash."""
 
 
+class Tree:
+    """A resource arranged in a hierarchy with breadcrumbs and moves."""
+
+
 class Resource(Record):
     """A read record with input roles and explicit standard-operation placement.
 
@@ -220,17 +224,20 @@ def register_resource_operation(
     methods = {
         "read": "GET", "list": "GET", "create": "POST", "update": "PATCH",
         "delete": "DELETE", "trash": "DELETE", "restore": "POST",
+        "breadcrumbs": "GET", "move": "POST",
     }
     if action not in methods:
         raise ValueError(f"{resource.__name__}: unknown standard operation {action!r}")
     if action in {"trash", "restore"} and not issubclass(resource, Trashable):
         raise ValueError(f"{resource.__name__}: {action} requires a Trashable resource")
+    if action in {"breadcrumbs", "move"} and not issubclass(resource, Tree):
+        raise ValueError(f"{resource.__name__}: {action} requires a Tree resource")
     collection, identity = resource._collection, resource._identity
     if not collection or not collection.startswith("/") or identity not in resource.model_fields:
         raise ValueError(f"{resource.__name__}: standard operations require a collection and a field identity")
     path = route_path or (collection if action in {"list", "create"} else f"{collection}/{{{identity}}}")
-    if action == "restore":
-        path += "/restore"
+    if action in {"restore", "breadcrumbs", "move"}:
+        path += f"/{action}"
     arguments = []
     for field_name in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", path):
         if field_name not in resource.model_fields:
@@ -282,7 +289,7 @@ def register_resource_operation(
         contract.core_operation(**options)(declaration)
     else:
         if resource._project_authority and action != "delete" and options.get("core", True):
-            access = "read" if action in {"read", "list"} else "write"
+            access = "read" if action in {"read", "list", "breadcrumbs"} else "write"
             options.setdefault("authority", ProjectAuthority(access))
         if action == "trash" and options.get("authority") is not None:
             options.setdefault("mcp", McpTool(destructive=True))
