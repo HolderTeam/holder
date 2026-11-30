@@ -3,13 +3,13 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 1 complete, 43 partially generated AI boundaries, 24 remaining handwritten boundaries.
+Current dispositions: 2 complete, 43 partially generated AI boundaries, 23 remaining handwritten boundaries.
 
 ## Next bounded migrations for everyday Desktop use
 
 1. Generate the project checkpoint/change-stream boundary (`get_event_cursor`, `stream_changes`) when changing remote card refresh. Desktop's `services/presence_stream.vala` consumes `/events`; preserve replay/cursor and named-event semantics.
 2. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`.
-3. Finish location list/preference/delete-binding boundaries when changing the storage UI, reusing the proven record codecs. `services/api_client/resources.vala` consumes the location workflow; provider probes and OAuth stay in runtime services. Attachment import/download follows when needed.
+3. Finish the preference write and delete-binding boundaries when changing the storage UI, reusing the proven record codecs. `services/api_client/resources.vala` consumes the location workflow; provider probes and OAuth stay in runtime services. Attachment import/download follows when needed.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. AI, catalogs, documentation and unrelated domains remain under #390.
 
@@ -20,6 +20,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | Operation | HTTP | Runtime handler | Services |
 | --- | --- | --- | --- |
 | `put_location_binding` | `PUT /locations/{location_id}/binding` | `holder::api::put_locations_location_id_binding` | db, secret_store |
+| `get_locations` | `GET /locations` | `holder::api::get_locations` | db, secret_store |
 
 ## Remaining handwritten boundaries
 
@@ -27,7 +28,6 @@ Routing and the listed checks/serialization are in `daemon/src/api/GeneratedRout
 
 | Operation | HTTP | Runtime handler in daemon/src/api | Remaining boundary work |
 | --- | --- | --- | --- |
-| `get_locations` | `GET /locations` | `LocationRead.cpp:get_locations` | query validation; list/preference serialization |
 | `delete_location_binding` | `DELETE /locations/{location_id}/binding` | `LocationWrite.cpp:delete_locations_location_id_binding` | dispatch and path validation; response uses the shared generated codec |
 | `test_location` | `POST /locations/{location_id}/test` | `LocationWrite.cpp:post_locations_location_id_test` | dispatch; path validation; response serialization |
 | `put_preferred_location` | `PUT /locations/preferred` | `LocationWrite.cpp:put_locations_preferred` | dispatch; decode_preferred_location; response uses the shared generated codec |

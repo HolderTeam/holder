@@ -3,6 +3,21 @@
 #include <cassert>
 
 namespace holder::api {
+StorageLocationListResponse get_locations(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore*,
+    std::string project_id
+) {
+  ++db.calls;
+  if (project_id == "empty") return {true, {}, std::nullopt};
+  holder::contract::ProjectStorageLocation location{};
+  location.location_id = "local";
+  location.project_id = std::move(project_id);
+  location.provider = holder::contract::ProjectStorageLocationProvider::LocalDirectory;
+  location.bound = true;
+  return {true, {std::move(location)}, std::string("local")};
+}
+
 LocationActionResponse put_locations_location_id_binding(
     holder::platform::Db& db,
     holder::privacy::SecretStore*,
@@ -67,4 +82,33 @@ int main() {
   assert(context.db.calls == previous_calls);
   assert(!daemon_http::dispatch("DELETE", "/locations/location/binding", "{}", context));
   assert(!daemon_http::dispatch("PUT", "/unrelated", "{}", context));
+
+  const auto list = [&](const char* target) {
+    const auto result = daemon_http::dispatch("GET", target, "", context);
+    assert(result);
+    return *result;
+  };
+  const auto locations = list("/locations?project_id=a%2Bb");
+  assert(locations.status == 200 && locations.body.at("ok") == true);
+  assert(locations.body.at("preferred_location_id") == "local");
+  const auto& location = locations.body.at("data").at(0);
+  assert(location.at("project_id") == "a+b");
+  assert(location.at("provider") == "local_directory" && location.at("bound") == true);
+  const auto empty = list("/locations?project_id=empty");
+  assert(empty.body.at("preferred_location_id").is_null());
+  assert(empty.body.at("data") == nlohmann::json::array());
+
+  const auto valid_calls = context.db.calls;
+  const auto missing = list("/locations");
+  assert(missing.status == 400);
+  assert(missing.body.at("error").at("message") == "missing query parameter: project_id");
+  for (const auto* path :
+       {"/locations?project_id=",
+        "/locations?project_id=p&project_id=q",
+        "/locations?project_id=p&extra=q",
+        "/locations?project_id=%ZZ"}) {
+    const auto bad = list(path);
+    assert(bad.status == 400 && bad.body.at("error").at("code") == "invalid_argument");
+  }
+  assert(context.db.calls == valid_calls);
 }

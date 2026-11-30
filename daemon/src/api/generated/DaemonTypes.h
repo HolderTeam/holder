@@ -4,9 +4,11 @@
 //
 // Complete daemon boundary records and handler signatures.
 #pragma once
+#include "api/Contract.h"
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace holder::platform {
 class Db;
@@ -32,11 +34,23 @@ struct LocationActionResponse {
   holder::api::LocationAction data{};
 };
 
+struct StorageLocationListResponse {
+  bool ok{};
+  std::vector<holder::contract::ProjectStorageLocation> data{};
+  std::optional<std::string> preferred_location_id{};
+};
+
 holder::api::LocationActionResponse put_locations_location_id_binding(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
     std::string location_id,
     holder::api::LocationBindingRequest request
+);
+
+holder::api::StorageLocationListResponse get_locations(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    std::string project_id
 );
 
 } // namespace holder::api
