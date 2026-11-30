@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Path, Query
 
 from authoring import Contract, Int32, McpTool, ProjectAuthority
+from authoring.routes import ResourceOperation
 
 from ..cards.models import Card
 from ..errors import NotFound
@@ -24,6 +25,7 @@ from .models import (
 def register(contract: Contract) -> None:
     @contract.route("GET", "/projects/{project_id}/history",
                     authority=ProjectAuthority("read"),
+                    resource_operation=ResourceOperation("Project", "project_id", "versioned", "list"),
                     mcp=McpTool(page_limit=50, page_default=20),
                     errors=[NotFound, HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable])
     def list_project_history(

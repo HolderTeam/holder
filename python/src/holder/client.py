@@ -15,11 +15,13 @@ import httpx
 
 from ._streams import atomic_binary_output, stream_failure, write_asset_chunks
 from ._workspace_adapters import (
+    PROJECT_HISTORY_LIMIT,
     ResourceCreateBody,
     ResourceUpdateBody,
     StorageLocationCreateBody,
     StorageLocationUpdateBody,
     read_card_attachments,
+    read_project_history,
     read_project_tags,
     read_resource,
     read_resource_backlinks,
@@ -75,7 +77,6 @@ from .generated.api.default import (
     get_projects,
     get_projects_project_id,
     get_projects_project_id_calendar,
-    get_projects_project_id_history,
     get_projects_project_id_milestones_days,
     get_projects_project_id_milestones_instants,
     get_projects_project_id_recovery_snapshot,
@@ -96,7 +97,6 @@ from .generated.models import (
     NewProject,
     PrivacyMode,
 )
-from .generated.models import HistoryObjectKind as HTTPHistoryObjectKind
 from .generated.models import ProjectUpdate as HTTPProjectUpdate
 from .generated.models import TrashItemType as HTTPTrashItemType
 from .generated.streams import StreamError
@@ -260,18 +260,12 @@ class Holder:
         self,
         project_id: str,
         *,
-        limit: int = 50,
+        limit: int = PROJECT_HISTORY_LIMIT,
         cursor: str | None = None,
         kind: HistoryObjectKind | None = None,
     ) -> ProjectHistoryPage:
         """List saved project activity, newest first, optionally filtered by object kind."""
-        result = self._call(
-            get_projects_project_id_history,
-            project_id,
-            limit=limit,
-            cursor=cursor,
-            kind=None if kind is None else HTTPHistoryObjectKind(kind),
-        )
+        result = read_project_history(self._call, project_id, limit=limit, cursor=cursor, kind=kind)
         return cast("ProjectHistoryPage", result.to_dict())
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:

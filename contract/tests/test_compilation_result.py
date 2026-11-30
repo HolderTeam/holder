@@ -185,6 +185,7 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         "create_storage_location": ("ProjectStorageLocation", "location_id", "standard", "create"),
         "update_storage_location": ("ProjectStorageLocation", "location_id", "standard", "update"),
         "delete_storage_location": ("ProjectStorageLocation", "location_id", "standard", "delete"),
+        "list_project_history": ("Project", "project_id", "versioned", "list"),
         "list_card_history": ("Card", "card_id", "versioned", "list"),
         "get_card_history_snapshot": ("Card", "card_id", "versioned", "snapshot"),
         "compare_card_history": ("Card", "card_id", "versioned", "compare"),

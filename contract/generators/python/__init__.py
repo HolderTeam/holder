@@ -55,6 +55,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
     adapters = {}
     for key, resource_name, identity, trait, role, query in (
         ("snapshot", "Card", "card_id", "versioned", "snapshot", ["oid"]),
+        ("project_history", "Project", "project_id", "versioned", "list", ["limit", "cursor", "kind"]),
         ("list", "Card", "card_id", "versioned", "list", ["limit", "cursor"]),
         ("compare", "Card", "card_id", "versioned", "compare", ["to_oid", "from_oid", "mode"]),
         ("card_history_restore", "Card", "card_id", "versioned", "restore", ["oid"]),
@@ -152,7 +153,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             if role in {"update", "delete"}:
                 path_parameters.append(resource.identity)
             expect_list = role in {"list", "delete"}
-        elif standard_collection or role == "tag_counts":
+        elif identity == "project_id" or standard_collection:
             path_parameters = ["project_id"]
         elif taggable:
             path_parameters.append("tag")
@@ -177,7 +178,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
-        if nested or standard_collection or storage or taggable or role in {"attach", "detach"}:
+        if identity == "project_id" or nested or standard_collection or storage or taggable or role in {"attach", "detach"}:
             adapter["path_parameters"] = path_parameters
         if storage_list:
             if result.name != "StorageLocationListResponse":
@@ -205,8 +206,14 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         if trait == "versioned" and role == "list":
             limit = operation.parameter("limit").default
             if type(limit) is not int or operation.parameter("cursor").default is not None:
-                raise Unsupported("Python Card history list needs an integer limit and nullable cursor defaults")
+                raise Unsupported(f"Python {subject} needs an integer limit and nullable cursor defaults")
             adapter["limit"] = limit
+        if key == "project_history":
+            kind = operation.parameter("kind")
+            kind_type, nullable = ir.resolve_type(kind.type)
+            if not isinstance(kind_type, LiteralType) or not nullable or kind.default is not None:
+                raise Unsupported("Python Project history needs a nullable object kind")
+            adapter["kinds"] = kind_type.values
         if role == "compare":
             mode = operation.parameter("mode")
             if (
