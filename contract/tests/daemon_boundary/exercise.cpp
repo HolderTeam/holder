@@ -307,6 +307,37 @@ AiMessageCaptureResponse post_ai_messages_capture(
   return {true, {uuid_v4(), "prompt", "response"}};
 }
 
+AiRunListResponse get_ai_runs(
+    holder::platform::Db&, std::optional<std::string> project_id, std::optional<std::string> thread_id
+) {
+  if (!project_id && !thread_id) throw AiRunsMissingScope{};
+  return {true, {{.run_id = thread_id.value_or(project_id.value_or(""))}}};
+}
+
+AiRunGetResponse get_ai_run(holder::platform::Db&, std::string run_id) {
+  if (run_id == "missing") throw AiRunNotFound{};
+  return {true, {.run_id = std::move(run_id)}};
+}
+
+api_runtime::host_value post_ai_runs(
+    holder::api::support::RequestSocket*, holder::platform::Db&, holder::index::FtsIndexer*,
+    holder::privacy::SecretStore*, holder::llm::RunnerRegistry*,
+    const std::function<std::string()>& uuid_v4, holder::api::support::EventService*, AiRunCreateRequest request
+) {
+  if (request.prompt == "busy") throw AiRunUnavailable("server_busy", "No stream available");
+  assert(request.mode && !*request.mode);
+  return {200, daemon_events::make_run_started({.run_id = uuid_v4()})};
+}
+
+api_runtime::host_value get_ai_runs_run_id_events(
+    holder::platform::Db&, holder::api::support::EventService*,
+    std::optional<std::string> cursor, std::string run_id
+) {
+  if (run_id == "missing") throw AiRunNotFound{};
+  if (cursor == "finished") return {204, {}};
+  return {200, daemon_events::make_done({.run_id = std::move(run_id)})};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -496,6 +527,7 @@ int main() {
     std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
     std::chrono::steady_clock::time_point started_at{};
     std::optional<std::string> host = "localhost:1234";
+    holder::api::support::RequestSocket* socket = nullptr;
   } context;
   const auto model_config = daemon_http::dispatch("GET", "/ai/local-models/config", "", context);
   assert(model_config && model_config->status == 200);
@@ -754,6 +786,29 @@ int main() {
   assert(message_route(
       "POST", "/ai/messages/capture", R"({"project_id":"demo","prompt":"hello","response":"hi","context":[]})"
   ).status == 400);
+
+  assert(message_route("GET", "/ai/runs").status == 400);
+  const auto runs = message_route("GET", "/ai/runs?project_id=demo&thread_id=thread");
+  assert(runs.status == 200 && runs.body["data"][0]["run_id"] == "thread");
+  assert(message_route("GET", "/ai/runs/probe-id").body["data"]["run_id"] == "probe-id");
+  assert(message_route("GET", "/ai/runs/missing").status == 404);
+  assert(message_route("POST", "/ai/runs", R"({"prompt":"hello","context":[]})").status == 400);
+  const auto busy = message_route("POST", "/ai/runs", R"({"prompt":"busy"})");
+  assert(busy.status == 503 && busy.body["error"]["code"] == "server_busy");
+  const auto started_run = message_route("POST", "/ai/runs", R"({"prompt":"hello","mode":null})");
+  const auto& run_started = std::any_cast<const api_runtime::event<nlohmann::json>&>(started_run.hosted);
+  assert(started_run.status == 200 && run_started.name == "run_started");
+  assert(run_started.data == nlohmann::json::object({{"run_id", "probe-id"}}));
+  const auto replay = message_route("GET", "/ai/runs/probe-id/events");
+  assert(replay.status == 200 && std::any_cast<api_runtime::event<nlohmann::json>>(replay.hosted).name == "done");
+  const auto finished = daemon_http::dispatch(
+      "GET", "/ai/runs/probe-id/events", "", context,
+      [](std::string_view name) -> std::optional<std::string> {
+        assert(name == "Last-Event-ID");
+        return "finished";
+      }
+  );
+  assert(finished && finished->status == 204 && !finished->hosted.has_value());
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

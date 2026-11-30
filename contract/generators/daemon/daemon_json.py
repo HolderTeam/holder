@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from compiler.ir import FieldView, ListType, LiteralType, MapType, NamedType, NullableType, RecordView, TypeRef
 
@@ -87,7 +88,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "namespace holder::platform { class Db; }",
         "namespace holder::privacy { class SecretStore; }",
         "",
-        "namespace holder::api::support { class EventService; }",
+        "namespace holder::api::support { class EventService; struct RequestSocket; }",
         "",
         "namespace holder::api {",
     ]
@@ -314,9 +315,14 @@ def generate_json(plan: BoundaryPlan) -> str:
     for record in records:
         lines += record_codec(plan, record, map_errors.get(record.name, "{field} values must be strings"))
     event_names: dict[str, list[str]] = {}
+    constructors = set()
     for route in plan.routes:
         for name, record in route.http.sse_events.items():
             event_names.setdefault(record.name, []).append(name)
+            if route.runtime.named_event_constructors:
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name):
+                    raise Unsupported(f"{name!r} cannot name a C++ event constructor")
+                constructors.add((record.name, name))
     for record_name, names in event_names.items():
         allowed = " && ".join(f"name != {json.dumps(name)}" for name in sorted(set(names)))
         lines += [
@@ -332,4 +338,12 @@ def generate_json(plan: BoundaryPlan) -> str:
         "} // namespace daemon_json",
         "",
     ]
+    lines += ["namespace daemon_events {"]
+    for record_name, name in sorted(constructors):
+        lines += [
+            f"inline auto make_{name}(const holder::api::{record_name}& data) {{",
+            f"    return daemon_json::encode_event({json.dumps(name)}, data);",
+            "}",
+        ]
+    lines += ["} // namespace daemon_events", ""]
     return "\n".join(lines)

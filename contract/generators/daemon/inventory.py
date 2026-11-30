@@ -1,24 +1,19 @@
-"""Every daemon-only boundary has a disposition; the remaining migration stays explicit."""
+"""Inventory of the generated daemon-only HTTP boundaries."""
 
 from __future__ import annotations
 
 from compiler.ir import ContractView
 
 from ..common import Unsupported
-from .bindings import bindings as ai_bindings
 from .boundary import bindings
 
 
 def generate_inventory(contract: ContractView) -> str:
     daemon = {operation.name for operation in contract.operations if operation.daemon_only}
     complete = bindings(contract)
-    partial = ai_bindings()
-    if complete.keys() & partial.keys():
-        raise Unsupported("daemon boundary inventory contains duplicate dispositions")
-    known = complete.keys() | partial.keys()
-    if daemon != known:
+    if daemon != complete.keys():
         raise Unsupported(
-            f"daemon boundary inventory differs: missing={sorted(daemon - known)}, stale={sorted(known - daemon)}"
+            f"daemon boundary inventory differs: missing={sorted(daemon - complete.keys())}, stale={sorted(complete.keys() - daemon)}"
         )
     http = {binding.operation: binding for binding in contract.http}
     if daemon - http.keys():
@@ -31,12 +26,7 @@ def generate_inventory(contract: ContractView) -> str:
         "`ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. "
         "Runtime authentication and connection ownership remain outside generated dispatch."),
         "",
-        (f"Current dispositions: {len(complete)} complete, {len(partial)} partially generated AI boundaries, "
-        "0 remaining handwritten boundaries."),
-        "",
-        ("Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated "
-        "core boundary. Desktop's full-sync behavior remains separate application/runtime work. "
-        "The remaining completion review for AI boundaries is tracked in #390."),
+        f"{len(complete)} complete daemon-only HTTP boundaries.",
         "",
         "## Complete boundaries",
         "",
@@ -52,19 +42,4 @@ def generate_inventory(contract: ContractView) -> str:
         lines.append(
             f"| `{name}` | `{binding.method} {binding.path}` | `{wiring.handler}` | {', '.join(wiring.services)} |"
         )
-    lines += [
-        "",
-        "## Partially generated AI boundaries",
-        "",
-        ("`AiRoutes.h` and `AiJson.h` generate dispatch and codecs, with handwritten runtime types in "
-        "`AiRuntime.h` and the handlers' headers. Unknown-field checking, schema constraints, response/status "
-        "conventions and runtime type agreement still need a per-operation completion review. "
-        "Existing generation is preserved in this slice."),
-        "",
-        "| Operation | HTTP | Runtime handler in holder::api | Services |",
-        "| --- | --- | --- | --- |",
-    ]
-    for name, wiring in partial.items():
-        binding = http[name]
-        lines.append(f"| `{name}` | `{binding.method} {binding.path}` | `{name}` | {', '.join(wiring.services)} |")
     return "\n".join([*lines, ""])

@@ -1,4 +1,4 @@
-#include "api/generated/AiJson.h"
+#include "api/generated/DaemonJson.h"
 #include "api/support/EventJournal.h"
 #include "api/support/RunEventStore.h"
 #include "api/support/SseStream.h"
@@ -49,9 +49,9 @@ TEST_CASE("Event journal bounds bytes and encodes one JSON data line", "[events]
 }
 
 TEST_CASE("A reused run ID starts a new event epoch", "[events]") {
-  const auto first = append_run_event("journal-reuse", ai_events::run_started, {}, false);
-  append_run_event("journal-reuse", ai_events::done, {}, true);
-  const auto next = append_run_event("journal-reuse", ai_events::run_started, {}, false);
+  const auto first = append_run_event("journal-reuse", daemon_events::make_run_started, {}, false);
+  append_run_event("journal-reuse", daemon_events::make_done, {}, true);
+  const auto next = append_run_event("journal-reuse", daemon_events::make_run_started, {}, false);
   REQUIRE(first.id != next.id);
   const auto batch = read_run_events("journal-reuse", "");
   REQUIRE(batch);
@@ -128,7 +128,7 @@ TEST_CASE("Run event retention evicts history when the run limit is exceeded", "
   std::vector<std::string> ids;
   for (int i = 0; i < 129; ++i) {
     ids.push_back("retention-test-" + std::to_string(i));
-    append_run_event(ids.back(), ai_events::done, {}, true);
+    append_run_event(ids.back(), daemon_events::make_done, {}, true);
   }
 
   std::size_t retained = 0;

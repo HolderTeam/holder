@@ -143,10 +143,18 @@ def test_unsupported_shapes_fail_generation(mutation, message):
         BoundaryPlan(ContractView.model_validate(raw))
 
 
+def test_named_event_constructors_require_a_cpp_identifier():
+    raw = contract().model_dump(exclude_unset=True)
+    run = next(binding for binding in raw["http"] if binding["operation"] == "post_ai_runs")
+    run["sse_events"]["run.started"] = run["sse_events"].pop("run_started")
+    with pytest.raises(Unsupported, match=r"cannot name a C\+\+ event constructor"):
+        generate_json(BoundaryPlan(ContractView.model_validate(raw)))
+
+
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "64 complete, 4 partially generated AI boundaries, 0 remaining handwritten" in inventory
+    assert "68 complete daemon-only HTTP boundaries" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
@@ -190,7 +198,7 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         shutil.copyfile(FIXTURES / name, tmp_path / "api" / name)
     for name in (
         "AssetImportRead.h", "AssetImportWrite.h", "EventCursor.h", "AiRuntimeTypes.h",
-        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h", "AiLocalModelConfig.h", "ProviderCredentials.h", "AiProviderCatalog.h", "AiNudges.h", "RunnerPull.h", "AiRunnerRead.h", "AiRunnerWrite.h", "AiThreadRead.h", "AiThreadWrite.h", "AiMessageWrite.h",
+        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h", "AiLocalModelConfig.h", "ProviderCredentials.h", "AiProviderCatalog.h", "AiNudges.h", "RunnerPull.h", "AiRunnerRead.h", "AiRunnerWrite.h", "AiThreadRead.h", "AiThreadWrite.h", "AiMessageWrite.h", "AiRuns.h",
     ):
         shutil.copyfile(ROOT / "daemon/src/api" / name, tmp_path / "api" / name)
     conflict_error = tmp_path / "model/ConflictError.h"

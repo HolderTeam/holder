@@ -1,7 +1,7 @@
 #include "ai/AiProviderCredentialRepo.h"
 #include "ai/AiRunRepo.h"
 #include "api/AiRuns.h"
-#include "api/generated/AiJson.h"
+#include "api/generated/DaemonJson.h"
 #include "api/routes/ai/runs/AiRunPostRoute.h"
 #include "api/routes/ai/runs/AiRunQueryRoutes.h"
 #include "api/support/RunEventStore.h"
@@ -99,6 +99,7 @@ TEST_CASE("HTTP ai run events streams terminal status", "[http]") {
   REQUIRE(res.body.find("\"runner_id\":\"auto-local\"") != std::string::npos);
   REQUIRE(res.body.find("\"model_ref\":\"auto-local::fake-echo\"") != std::string::npos);
   REQUIRE(res.body.find("\"model\":\"fake-echo\"") != std::string::npos);
+  CHECK(res.body.find("\"error\"") == std::string::npos);
 
   std::raise(SIGTERM);
   server_thread.join();
@@ -294,10 +295,10 @@ TEST_CASE("HTTP ai run events streams from in-memory event stream", "[http]") {
   run.updated_at = 2;
   repo.create(run);
 
-  holder::api::support::append_run_event(run.run_id, ai_events::run_started, {}, false);
+  holder::api::support::append_run_event(run.run_id, daemon_events::make_run_started, {}, false);
   holder::api::support::append_run_event(
       "run-stream-1",
-      ai_events::progress,
+      daemon_events::make_progress,
       {.message = "step 1"},
       false
   );
@@ -307,12 +308,12 @@ TEST_CASE("HTTP ai run events streams from in-memory event stream", "[http]") {
   SECTION("truncated history requests a resync") {
     truncated = true;
     for (int i = 0; i < 512; ++i)
-      holder::api::support::append_run_event(run.run_id, ai_events::progress, {}, false);
+      holder::api::support::append_run_event(run.run_id, daemon_events::make_progress, {}, false);
   }
 
   holder::api::support::append_run_event(
       "run-stream-1",
-      ai_events::done,
+      daemon_events::make_done,
       {.status = "completed"},
       true
   );
@@ -355,7 +356,7 @@ TEST_CASE("RunEventStore trims in-memory event stream to last 512 events", "[htt
   for (int i = 0; i < 520; ++i) {
     holder::api::support::append_run_event(
         run_id,
-        ai_events::progress,
+        daemon_events::make_progress,
         {.message = std::to_string(i)},
         i == 519
     );
@@ -385,9 +386,10 @@ TEST_CASE("Ai run events route tells a reconnect past a finished run to stop", "
   run.created_at = 1;
   run.updated_at = 2;
   holder::ai::AiRunRepo(db).create(run);
-  holder::api::support::append_run_event(run.run_id, ai_events::run_started, {}, false);
+  holder::api::support::append_run_event(run.run_id, daemon_events::make_run_started, {}, false);
   const auto started = holder::api::support::read_run_events(run.run_id, "")->cursor;
-  const auto done = holder::api::support::append_run_event(run.run_id, ai_events::done, {}, true);
+  const auto done =
+      holder::api::support::append_run_event(run.run_id, daemon_events::make_done, {}, true);
 
   boost::asio::io_context ioc;
   boost::asio::ip::tcp::socket socket(ioc);
@@ -465,7 +467,10 @@ TEST_CASE("HTTP AI run failures use the response path appropriate to their timin
       token,
       http::verb::post,
       "/ai/runs",
-      {{"project_id", "proj-1"}, {"thread_id", "thread-1"}, {"prompt", "Run a test"}}
+      {{"project_id", "proj-1"},
+       {"thread_id", "thread-1"},
+       {"prompt", "Run a test"},
+       {"mode", nullptr}}
   );
   guard.stop();
   const auto runs = holder::ai::AiRunRepo(db).list_by_thread("thread-1");
@@ -480,6 +485,7 @@ TEST_CASE("HTTP AI run failures use the response path appropriate to their timin
     CHECK(response.body.find("event: run_started") != std::string::npos);
     CHECK(response.body.find("event: done") == std::string::npos);
     REQUIRE(runs.size() == 1);
+    CHECK(runs.front().mode == "auto");
     if (persistence_fails) {
       CHECK(runs.front().status == "started");
       CHECK(response.body.find("event: failed") == std::string::npos);
@@ -547,15 +553,15 @@ TEST_CASE(
       tcp::socket peer(io);
       peer.connect(acceptor.local_endpoint());
       auto socket = acceptor.accept();
-      nlohmann::json body{
-          {"project_id", "project"},
-          {"thread_id", "thread"},
-          {"prompt", "Test admission"}
+      AiRunCreateRequest request{
+          .prompt = "Test admission",
+          .project_id = "project",
+          .thread_id = "thread",
       };
-      if (cloud) body["provider"] = "switchyard";
+      if (cloud) request.provider = "switchyard";
       try {
         routes::ai::runs::execute_ai_run(
-            body.dump(),
+            request,
             socket,
             db,
             nullptr,
@@ -582,29 +588,19 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "AI run direct entry rejects invalid JSON and a missing prompt",
+    "AI run HTTP boundary rejects invalid JSON and a missing prompt",
     "[http][ai-run-boundaries]"
 ) {
   const auto root = make_temp_dir();
   auto db = open_db_with_schema(root / "holder.db");
-  boost::asio::io_context io;
-  boost::asio::ip::tcp::socket socket(io);
   for (const std::string body : {"not-json", "{}"}) {
     CAPTURE(body);
-    CHECK_THROWS_AS(
-        holder::api::routes::ai::runs::execute_ai_run(
-            body,
-            socket,
-            db,
-            nullptr,
-            nullptr,
-            nullptr,
-            [] {
-              return std::string("unused");
-            }
-        ),
-        std::invalid_argument
-    );
+    http::request<http::string_body> req{http::verb::post, "/ai/runs", 11};
+    req.body() = body;
+    http::response<http::string_body> res;
+    REQUIRE(holder::api::dispatch_generated_routes(req, res, db));
+    CHECK(res.result() == http::status::bad_request);
+    CHECK(nlohmann::json::parse(res.body())["error"]["code"] == "bad_request");
   }
 }
 
@@ -627,10 +623,14 @@ TEST_CASE(
   bool reconnect = false;
   SECTION("a fresh subscription waits for the first event") {}
   SECTION("a reconnect requests resync when its history is absent") { reconnect = true; }
-  const auto cursor =
-      reconnect
-          ? support::append_run_event("cursor-" + run.run_id, ai_events::progress, {}, false).id
-          : "";
+  const auto cursor = reconnect ? support::append_run_event(
+                                      "cursor-" + run.run_id,
+                                      daemon_events::make_progress,
+                                      {},
+                                      false
+                                  )
+                                      .id
+                                : "";
   REQUIRE_FALSE(support::get_run_event_stream(run.run_id));
   auto streams = std::make_shared<support::SseRegistry>(1);
   auto result = routes::ai::runs::get_ai_runs_run_id_events_stream(db, streams, cursor, run.run_id);
@@ -648,7 +648,7 @@ TEST_CASE(
   io.run_for(std::chrono::milliseconds(100));
   if (!reconnect) {
     CHECK(streams->open_count() == 1);
-    support::append_run_event(run.run_id, ai_events::done, {}, true);
+    support::append_run_event(run.run_id, daemon_events::make_done, {}, true);
   }
   io.restart();
   io.run_for(std::chrono::seconds(3));

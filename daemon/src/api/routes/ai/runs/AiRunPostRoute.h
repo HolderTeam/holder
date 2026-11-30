@@ -1,5 +1,6 @@
 #pragma once
 
+#include "api/generated/DaemonTypes.h"
 #include "api/support/SseStream.h"
 
 #include "index/FtsIndexer.h"
@@ -24,11 +25,11 @@ struct RouteDispatchResult {
 
 namespace holder::api::routes::ai::runs {
 
-// Starts a run from a JSON request body and streams its events on the socket. Until the
+// Starts a run from a decoded request and streams its events on the socket. Until the
 // stream starts, a failure throws: std::invalid_argument for a bad request, or
 // AiRunUnavailable. The generated POST /ai/runs route calls it with the decoded body.
 RouteDispatchResult execute_ai_run(
-    const std::string& request_body,
+    const AiRunCreateRequest& request,
     boost::asio::ip::tcp::socket& socket,
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,

@@ -9,8 +9,6 @@
 #include "api/CoreErrors.h"
 #include "api/RecoverySnapshots.h"
 
-#include "api/AiRuntime.h"
-#include "api/generated/AiRoutes.h"
 #include "api/generated/ContractRoutes.h"
 #include "api/generated/DaemonRoutes.h"
 #include "api/support/HttpResponses.h"
@@ -309,56 +307,34 @@ bool dispatch_generated_routes(
       }
       return true;
     }
-    // AI handlers use the Python contract's generated daemon dispatcher and codec. Core backed
-    // operations use the generated core dispatcher.
-    auto generated = ai_http::dispatch(method, path, req.body(), context, header);
-    if (!generated) {
-      // The contract's operations run in core with this worker's services. An indexer only
-      // refers to its database, so a caller without one gets one on the same database.
-      std::optional<holder::index::FtsIndexer> own_fts;
-      holder_context core(db, fts != nullptr ? *fts : own_fts.emplace(db), git_ops);
-      core.secret_store = secret_store;
-      const auto paths = holder::core::Paths::resolve("holder");
-      core.projects_root = holder::core::default_projects_root();
-      core.registry_path = paths.project_registry_path();
-      if (const auto answered = contract_http::dispatch(method, path, req.body(), core)) {
-        res = support::json_response(static_cast<http::status>(answered->status), answered->body);
-        return true;
-      }
-    }
-    if (!generated) {
-      // A path only the contract serves, with another method.
-      const auto allow = allowed_methods(path);
-      if (allow.empty()) return false;
-      res = support::json_response(
-          http::status::method_not_allowed,
-          ai_json::encode(api_error_body(
-              std::type_identity<ErrorResponse>{},
-              405,
-              std::runtime_error("method not allowed")
-          ))
-      );
-      res.set(http::field::allow, allow);
+    // Core-backed operations use this worker's services.
+    std::optional<holder::index::FtsIndexer> own_fts;
+    holder_context core(db, fts != nullptr ? *fts : own_fts.emplace(db), git_ops);
+    core.secret_store = secret_store;
+    const auto paths = holder::core::Paths::resolve("holder");
+    core.projects_root = holder::core::default_projects_root();
+    core.registry_path = paths.project_registry_path();
+    if (const auto answered = contract_http::dispatch(method, path, req.body(), core)) {
+      res = support::json_response(static_cast<http::status>(answered->status), answered->body);
       return true;
     }
-    if (generated->host.has_value()) {
-      // A host-value route: the session serves the body with the route's StreamServer.
-      auto server = std::any_cast<support::StreamServer>(std::move(generated->host));
-      if (stream == nullptr) throw std::logic_error("no one to serve a host-written response");
-      *stream = std::move(server);
-      return true;
-    }
-    if (generated->status == 204) {
-      res = support::stream_finished_response();
-      return true;
-    }
-    res = support::json_response(static_cast<http::status>(generated->status), generated->body);
+    const auto allow = allowed_methods(path);
+    if (allow.empty()) return false;
+    res = support::json_response(
+        http::status::method_not_allowed,
+        daemon_json::encode(api_error_body(
+            std::type_identity<ErrorResponse>{},
+            405,
+            std::runtime_error("method not allowed")
+        ))
+    );
+    res.set(http::field::allow, allow);
   } catch (const std::exception& error) {
     // Operations' own failures are already 500s from the generated dispatcher.
     // This only keeps a failure outside them from escaping to the worker.
     res = support::json_response(
         http::status::internal_server_error,
-        ai_json::encode(api_error_body(std::type_identity<ErrorResponse>{}, 500, error))
+        daemon_json::encode(api_error_body(std::type_identity<ErrorResponse>{}, 500, error))
     );
   }
   return true;

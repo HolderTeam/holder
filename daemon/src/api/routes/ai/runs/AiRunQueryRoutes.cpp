@@ -2,7 +2,7 @@
 
 #include "ai/AiRunRepo.h"
 #include "api/AiRuns.h"
-#include "api/generated/AiJson.h"
+#include "api/generated/DaemonJson.h"
 #include "api/support/RunEventStore.h"
 #include "api/support/StreamServer.h"
 #include "api/support/Time.h"
@@ -45,7 +45,8 @@ api_runtime::host_value get_ai_runs_run_id_events_stream(
     return {204, {}};
   }
   if (!stored && (run->status == "completed" || run->status == "failed")) {
-    AiRunEventData terminal{.run_id = run_id, .error = run->error};
+    AiRunEventData terminal{.run_id = run_id};
+    if (run->error) terminal.error = *run->error;
     if (run->chosen_model) {
       terminal.model_ref = *run->chosen_model;
       const auto parsed = holder::llm::parse_runner_model_ref(*run->chosen_model);
@@ -54,8 +55,9 @@ api_runtime::host_value get_ai_runs_run_id_events_stream(
     }
     support::append_run_event(
         run_id,
-        run->status == "completed" ? static_cast<support::RunEventConstructor>(ai_events::done)
-                                   : static_cast<support::RunEventConstructor>(ai_events::failed),
+        run->status == "completed"
+            ? static_cast<support::RunEventConstructor>(daemon_events::make_done)
+            : static_cast<support::RunEventConstructor>(daemon_events::make_failed),
         std::move(terminal),
         true
     );
@@ -72,7 +74,7 @@ api_runtime::host_value get_ai_runs_run_id_events_stream(
       // The history no longer covers the cursor: the client fetches the run and reconnects.
       batch->events = {support::StreamEvent{
           batch->cursor,
-          ai_events::resync_required(AiStreamResyncData{"history_unavailable"})
+          daemon_events::make_resync_required(AiStreamResyncData{"history_unavailable"})
       }};
       batch->resync_required = false;
       batch->finished = true;

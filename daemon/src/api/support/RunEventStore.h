@@ -1,6 +1,6 @@
 #pragma once
 
-#include "api/Schemas.h"
+#include "api/generated/DaemonTypes.h"
 #include "api/support/EventJournal.h"
 
 #include <nlohmann/json.hpp>
@@ -23,7 +23,7 @@ struct RunEventStream {
   long long updated_at = 0;
 };
 
-// A generated constructor for one of the run events, such as ai_events::chunk.
+// A generated constructor for one of the run events, such as daemon_events::make_chunk.
 using RunEventConstructor = api_runtime::event<nlohmann::json> (*)(const AiRunEventData&);
 
 // Records a run event for replay; it carries run_id whatever data says.

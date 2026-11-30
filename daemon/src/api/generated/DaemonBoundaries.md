@@ -3,9 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 64 complete, 4 partially generated AI boundaries, 0 remaining handwritten boundaries.
-
-Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
+68 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -52,6 +50,10 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `post_ai_messages_capture` | `POST /ai/messages/capture` | `holder::api::post_ai_messages_capture` | db, fts, uuid_v4 |
 | `post_ai_messages_message_id_links` | `POST /ai/messages/{message_id}/links` | `holder::api::post_ai_messages_message_id_links` | db, fts |
 | `delete_ai_messages_message_id_links` | `DELETE /ai/messages/{message_id}/links` | `holder::api::delete_ai_messages_message_id_links` | db, fts |
+| `get_ai_runs` | `GET /ai/runs` | `holder::api::get_ai_runs` | db |
+| `get_ai_run` | `GET /ai/runs/{run_id}` | `holder::api::get_ai_run` | db |
+| `post_ai_runs` | `POST /ai/runs` | `holder::api::post_ai_runs` | socket, db, fts, secret_store, registry, uuid_v4, events |
+| `get_ai_runs_run_id_events` | `GET /ai/runs/{run_id}/events` | `holder::api::get_ai_runs_run_id_events` | db, events |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
@@ -77,14 +79,3 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `stream_changes` | `GET /events` | `holder::api::get_events` | db, events |
 | `start_asset_import` | `POST /imports` | `holder::api::post_imports` | db, secret_store, git_ops, uuid_v4 |
 | `get_asset_import_job` | `GET /imports/{job_id}` | `holder::api::get_import_job` |  |
-
-## Partially generated AI boundaries
-
-`AiRoutes.h` and `AiJson.h` generate dispatch and codecs, with handwritten runtime types in `AiRuntime.h` and the handlers' headers. Unknown-field checking, schema constraints, response/status conventions and runtime type agreement still need a per-operation completion review. Existing generation is preserved in this slice.
-
-| Operation | HTTP | Runtime handler in holder::api | Services |
-| --- | --- | --- | --- |
-| `get_ai_runs` | `GET /ai/runs` | `get_ai_runs` | db |
-| `get_ai_run` | `GET /ai/runs/{run_id}` | `get_ai_run` | db |
-| `get_ai_runs_run_id_events` | `GET /ai/runs/{run_id}/events` | `get_ai_runs_run_id_events` | db, events |
-| `post_ai_runs` | `POST /ai/runs` | `post_ai_runs` | socket, db, fts, secret_store, registry, uuid_v4, events |

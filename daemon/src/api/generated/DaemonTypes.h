@@ -33,7 +33,8 @@ class SecretStore;
 
 namespace holder::api::support {
 class EventService;
-}
+struct RequestSocket;
+} // namespace holder::api::support
 
 namespace holder::api {
 struct AiLocalModelConfigData {
@@ -565,6 +566,70 @@ struct CardLinkDeleteRequest {
   std::optional<std::optional<std::string>> kind{};
 };
 
+struct AiRunItem {
+  std::string run_id{};
+  std::optional<std::optional<std::string>> project_id{};
+  std::optional<std::optional<std::string>> thread_id{};
+  std::optional<std::optional<std::string>> message_id{};
+  std::string mode{};
+  std::string prompt{};
+  std::optional<std::optional<std::string>> context_json{};
+  std::optional<std::optional<std::string>> router_model{};
+  std::optional<std::optional<std::string>> router_runner_id{};
+  std::optional<std::optional<std::string>> ranked_json{};
+  std::optional<std::optional<std::string>> policy_trace_json{};
+  std::optional<std::optional<nlohmann::json>> policy_trace{};
+  std::optional<std::optional<std::string>> chosen_model{};
+  std::optional<std::optional<std::string>> chosen_runner_id{};
+  std::string status{};
+  std::optional<std::optional<std::string>> error{};
+  long long created_at{};
+  long long updated_at{};
+};
+
+struct AiRunListResponse {
+  bool ok{};
+  std::vector<holder::api::AiRunItem> data{};
+};
+
+struct AiRunGetResponse {
+  bool ok{};
+  holder::api::AiRunItem data{};
+};
+
+struct AiRunCreateRequest {
+  std::string prompt{};
+  std::optional<std::optional<std::string>> mode{};
+  std::optional<std::optional<std::string>> model{};
+  std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<std::string>> project_id{};
+  std::optional<std::optional<std::string>> thread_id{};
+  std::optional<std::optional<nlohmann::json>> context{};
+  std::optional<std::optional<std::string>> runner_id{};
+};
+
+struct AiRunEventData {
+  std::string run_id{};
+  std::optional<std::optional<std::string>> status{};
+  std::optional<std::optional<long long>> created_at{};
+  std::optional<std::optional<std::string>> delta{};
+  std::optional<std::optional<std::string>> message{};
+  std::optional<std::optional<std::string>> error{};
+  std::optional<std::optional<std::string>> runner_id{};
+  std::optional<std::optional<std::string>> model_ref{};
+  std::optional<std::optional<std::string>> model{};
+  std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<bool>> context_compacted{};
+  std::optional<std::optional<long long>> cooldown_until{};
+  std::optional<std::optional<std::string>> router_model{};
+  std::optional<std::optional<std::vector<std::string>>> ranked{};
+  std::optional<std::optional<bool>> partial{};
+};
+
+struct AiStreamResyncData {
+  std::string reason{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -887,6 +952,32 @@ holder::api::AiMessageCreateResponse delete_ai_messages_message_id_links(
     holder::index::FtsIndexer* fts,
     std::string message_id,
     holder::api::CardLinkDeleteRequest request
+);
+
+holder::api::AiRunListResponse get_ai_runs(
+    holder::platform::Db& db,
+    std::optional<std::string> project_id,
+    std::optional<std::string> thread_id
+);
+
+holder::api::AiRunGetResponse get_ai_run(holder::platform::Db& db, std::string run_id);
+
+api_runtime::host_value post_ai_runs(
+    holder::api::support::RequestSocket* socket,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::privacy::SecretStore* secret_store,
+    holder::llm::RunnerRegistry* registry,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::support::EventService* events,
+    holder::api::AiRunCreateRequest request
+);
+
+api_runtime::host_value get_ai_runs_run_id_events(
+    holder::platform::Db& db,
+    holder::api::support::EventService* events,
+    std::optional<std::string> last_event_id,
+    std::string run_id
 );
 
 std::string download_openapi_yaml();

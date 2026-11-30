@@ -21,7 +21,7 @@ def dispatched_routes(header):
 
 
 def test_ai_dispatcher_routes_match_contract():
-    actual = Counter(dispatched_routes("AiRoutes.h") + dispatched_routes("DaemonRoutes.h"))
+    actual = Counter(dispatched_routes("DaemonRoutes.h"))
     bindings = extract(ROOT / "contract", "interface")["http"]
     expected = Counter((binding["method"], route_pattern(binding["path"])[0])
                        for binding in bindings if binding["path"].startswith("/ai/"))

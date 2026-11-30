@@ -626,6 +626,30 @@ template <> struct codec<holder::api::CardLinkDeleteRequest> {
   static json encode(const holder::api::CardLinkDeleteRequest& value);
   static holder::api::CardLinkDeleteRequest decode(const json& value);
 };
+template <> struct codec<holder::api::AiRunItem> {
+  static json encode(const holder::api::AiRunItem& value);
+  static holder::api::AiRunItem decode(const json& value);
+};
+template <> struct codec<holder::api::AiRunListResponse> {
+  static json encode(const holder::api::AiRunListResponse& value);
+  static holder::api::AiRunListResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiRunGetResponse> {
+  static json encode(const holder::api::AiRunGetResponse& value);
+  static holder::api::AiRunGetResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiRunCreateRequest> {
+  static json encode(const holder::api::AiRunCreateRequest& value);
+  static holder::api::AiRunCreateRequest decode(const json& value);
+};
+template <> struct codec<holder::api::AiRunEventData> {
+  static json encode(const holder::api::AiRunEventData& value);
+  static holder::api::AiRunEventData decode(const json& value);
+};
+template <> struct codec<holder::api::AiStreamResyncData> {
+  static json encode(const holder::api::AiStreamResyncData& value);
+  static holder::api::AiStreamResyncData decode(const json& value);
+};
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
   static holder::api::AliveResponse decode(const json& value);
@@ -3895,6 +3919,515 @@ inline holder::api::CardLinkDeleteRequest codec<holder::api::CardLinkDeleteReque
   return result;
 }
 
+inline json codec<holder::api::AiRunItem>::encode(const holder::api::AiRunItem& value) {
+  json result = json::object();
+  result["run_id"] = codec<std::string>::encode(value.run_id);
+  if (value.project_id) {
+    result["project_id"] = *value.project_id ? codec<std::string>::encode(**value.project_id)
+                                             : json(nullptr);
+  }
+  if (value.thread_id) {
+    result["thread_id"] = *value.thread_id ? codec<std::string>::encode(**value.thread_id)
+                                           : json(nullptr);
+  }
+  if (value.message_id) {
+    result["message_id"] = *value.message_id ? codec<std::string>::encode(**value.message_id)
+                                             : json(nullptr);
+  }
+  result["mode"] = codec<std::string>::encode(value.mode);
+  result["prompt"] = codec<std::string>::encode(value.prompt);
+  if (value.context_json) {
+    result["context_json"] = *value.context_json ? codec<std::string>::encode(**value.context_json)
+                                                 : json(nullptr);
+  }
+  if (value.router_model) {
+    result["router_model"] = *value.router_model ? codec<std::string>::encode(**value.router_model)
+                                                 : json(nullptr);
+  }
+  if (value.router_runner_id) {
+    result["router_runner_id"] = *value.router_runner_id
+                                     ? codec<std::string>::encode(**value.router_runner_id)
+                                     : json(nullptr);
+  }
+  if (value.ranked_json) {
+    result["ranked_json"] = *value.ranked_json ? codec<std::string>::encode(**value.ranked_json)
+                                               : json(nullptr);
+  }
+  if (value.policy_trace_json) {
+    result["policy_trace_json"] = *value.policy_trace_json
+                                      ? codec<std::string>::encode(**value.policy_trace_json)
+                                      : json(nullptr);
+  }
+  if (value.policy_trace) {
+    result["policy_trace"] = *value.policy_trace
+                                 ? codec<nlohmann::json>::encode(**value.policy_trace)
+                                 : json(nullptr);
+  }
+  if (value.chosen_model) {
+    result["chosen_model"] = *value.chosen_model ? codec<std::string>::encode(**value.chosen_model)
+                                                 : json(nullptr);
+  }
+  if (value.chosen_runner_id) {
+    result["chosen_runner_id"] = *value.chosen_runner_id
+                                     ? codec<std::string>::encode(**value.chosen_runner_id)
+                                     : json(nullptr);
+  }
+  result["status"] = codec<std::string>::encode(value.status);
+  if (value.error) {
+    result["error"] = *value.error ? codec<std::string>::encode(**value.error) : json(nullptr);
+  }
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  result["updated_at"] = codec<long long>::encode(value.updated_at);
+  return result;
+}
+inline holder::api::AiRunItem codec<holder::api::AiRunItem>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiRunItem result{};
+  if (!value.contains("run_id")) throw std::invalid_argument("missing run_id");
+  if (value.contains("run_id")) {
+    result.run_id = decode_field<std::string>(value.at("run_id"), "run_id");
+  }
+  if (value.contains("project_id")) {
+    if (value.at("project_id").is_null()) {
+      result.project_id.emplace();
+    } else {
+      result.project_id = decode_field<std::string>(value.at("project_id"), "project_id");
+    }
+  }
+  if (value.contains("thread_id")) {
+    if (value.at("thread_id").is_null()) {
+      result.thread_id.emplace();
+    } else {
+      result.thread_id = decode_field<std::string>(value.at("thread_id"), "thread_id");
+    }
+  }
+  if (value.contains("message_id")) {
+    if (value.at("message_id").is_null()) {
+      result.message_id.emplace();
+    } else {
+      result.message_id = decode_field<std::string>(value.at("message_id"), "message_id");
+    }
+  }
+  if (!value.contains("mode")) throw std::invalid_argument("missing mode");
+  if (value.contains("mode")) {
+    result.mode = decode_field<std::string>(value.at("mode"), "mode");
+  }
+  if (!value.contains("prompt")) throw std::invalid_argument("missing prompt");
+  if (value.contains("prompt")) {
+    result.prompt = decode_field<std::string>(value.at("prompt"), "prompt");
+  }
+  if (value.contains("context_json")) {
+    if (value.at("context_json").is_null()) {
+      result.context_json.emplace();
+    } else {
+      result.context_json = decode_field<std::string>(value.at("context_json"), "context_json");
+    }
+  }
+  if (value.contains("router_model")) {
+    if (value.at("router_model").is_null()) {
+      result.router_model.emplace();
+    } else {
+      result.router_model = decode_field<std::string>(value.at("router_model"), "router_model");
+    }
+  }
+  if (value.contains("router_runner_id")) {
+    if (value.at("router_runner_id").is_null()) {
+      result.router_runner_id.emplace();
+    } else {
+      result.router_runner_id =
+          decode_field<std::string>(value.at("router_runner_id"), "router_runner_id");
+    }
+  }
+  if (value.contains("ranked_json")) {
+    if (value.at("ranked_json").is_null()) {
+      result.ranked_json.emplace();
+    } else {
+      result.ranked_json = decode_field<std::string>(value.at("ranked_json"), "ranked_json");
+    }
+  }
+  if (value.contains("policy_trace_json")) {
+    if (value.at("policy_trace_json").is_null()) {
+      result.policy_trace_json.emplace();
+    } else {
+      result.policy_trace_json =
+          decode_field<std::string>(value.at("policy_trace_json"), "policy_trace_json");
+    }
+  }
+  if (value.contains("policy_trace")) {
+    if (value.at("policy_trace").is_null()) {
+      result.policy_trace.emplace();
+    } else {
+      result.policy_trace = decode_json_object(value.at("policy_trace"), "policy_trace");
+    }
+  }
+  if (value.contains("chosen_model")) {
+    if (value.at("chosen_model").is_null()) {
+      result.chosen_model.emplace();
+    } else {
+      result.chosen_model = decode_field<std::string>(value.at("chosen_model"), "chosen_model");
+    }
+  }
+  if (value.contains("chosen_runner_id")) {
+    if (value.at("chosen_runner_id").is_null()) {
+      result.chosen_runner_id.emplace();
+    } else {
+      result.chosen_runner_id =
+          decode_field<std::string>(value.at("chosen_runner_id"), "chosen_runner_id");
+    }
+  }
+  if (!value.contains("status")) throw std::invalid_argument("missing status");
+  if (value.contains("status")) {
+    result.status = decode_field<std::string>(value.at("status"), "status");
+  }
+  if (value.contains("error")) {
+    if (value.at("error").is_null()) {
+      result.error.emplace();
+    } else {
+      result.error = decode_field<std::string>(value.at("error"), "error");
+    }
+  }
+  if (!value.contains("created_at")) throw std::invalid_argument("missing created_at");
+  if (value.contains("created_at")) {
+    result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+  }
+  if (!value.contains("updated_at")) throw std::invalid_argument("missing updated_at");
+  if (value.contains("updated_at")) {
+    result.updated_at = decode_field<long long>(value.at("updated_at"), "updated_at");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiRunListResponse>::encode(
+    const holder::api::AiRunListResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<std::vector<holder::api::AiRunItem>>::encode(value.data);
+  return result;
+}
+inline holder::api::AiRunListResponse codec<holder::api::AiRunListResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiRunListResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<std::vector<holder::api::AiRunItem>>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiRunGetResponse>::encode(const holder::api::AiRunGetResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiRunItem>::encode(value.data);
+  return result;
+}
+inline holder::api::AiRunGetResponse codec<holder::api::AiRunGetResponse>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiRunGetResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiRunItem>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiRunCreateRequest>::encode(
+    const holder::api::AiRunCreateRequest& value
+) {
+  json result = json::object();
+  result["prompt"] = codec<std::string>::encode(value.prompt);
+  if (value.mode) {
+    result["mode"] = *value.mode ? codec<std::string>::encode(**value.mode) : json(nullptr);
+  }
+  if (value.model) {
+    result["model"] = *value.model ? codec<std::string>::encode(**value.model) : json(nullptr);
+  }
+  if (value.provider) {
+    result["provider"] = *value.provider ? codec<std::string>::encode(**value.provider)
+                                         : json(nullptr);
+  }
+  if (value.project_id) {
+    result["project_id"] = *value.project_id ? codec<std::string>::encode(**value.project_id)
+                                             : json(nullptr);
+  }
+  if (value.thread_id) {
+    result["thread_id"] = *value.thread_id ? codec<std::string>::encode(**value.thread_id)
+                                           : json(nullptr);
+  }
+  if (value.context) {
+    result["context"] = *value.context ? codec<nlohmann::json>::encode(**value.context)
+                                       : json(nullptr);
+  }
+  if (value.runner_id) {
+    result["runner_id"] = *value.runner_id ? codec<std::string>::encode(**value.runner_id)
+                                           : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiRunCreateRequest result{};
+  if (!value.contains("prompt")) throw std::invalid_argument("missing prompt");
+  if (value.contains("prompt")) {
+    result.prompt = decode_field<std::string>(value.at("prompt"), "prompt");
+  }
+  if (value.contains("mode")) {
+    if (value.at("mode").is_null()) {
+      result.mode.emplace();
+    } else {
+      result.mode = decode_field<std::string>(value.at("mode"), "mode");
+    }
+  }
+  if (value.contains("model")) {
+    if (value.at("model").is_null()) {
+      result.model.emplace();
+    } else {
+      result.model = decode_field<std::string>(value.at("model"), "model");
+    }
+  }
+  if (value.contains("provider")) {
+    if (value.at("provider").is_null()) {
+      result.provider.emplace();
+    } else {
+      result.provider = decode_field<std::string>(value.at("provider"), "provider");
+    }
+  }
+  if (value.contains("project_id")) {
+    if (value.at("project_id").is_null()) {
+      result.project_id.emplace();
+    } else {
+      result.project_id = decode_field<std::string>(value.at("project_id"), "project_id");
+    }
+  }
+  if (value.contains("thread_id")) {
+    if (value.at("thread_id").is_null()) {
+      result.thread_id.emplace();
+    } else {
+      result.thread_id = decode_field<std::string>(value.at("thread_id"), "thread_id");
+    }
+  }
+  if (value.contains("context")) {
+    if (value.at("context").is_null()) {
+      result.context.emplace();
+    } else {
+      result.context = decode_json_object(value.at("context"), "context");
+    }
+  }
+  if (value.contains("runner_id")) {
+    if (value.at("runner_id").is_null()) {
+      result.runner_id.emplace();
+    } else {
+      result.runner_id = decode_field<std::string>(value.at("runner_id"), "runner_id");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiRunEventData>::encode(const holder::api::AiRunEventData& value) {
+  json result = json::object();
+  result["run_id"] = codec<std::string>::encode(value.run_id);
+  if (value.status) {
+    result["status"] = *value.status ? codec<std::string>::encode(**value.status) : json(nullptr);
+  }
+  if (value.created_at) {
+    result["created_at"] = *value.created_at ? codec<long long>::encode(**value.created_at)
+                                             : json(nullptr);
+  }
+  if (value.delta) {
+    result["delta"] = *value.delta ? codec<std::string>::encode(**value.delta) : json(nullptr);
+  }
+  if (value.message) {
+    result["message"] = *value.message ? codec<std::string>::encode(**value.message)
+                                       : json(nullptr);
+  }
+  if (value.error) {
+    result["error"] = *value.error ? codec<std::string>::encode(**value.error) : json(nullptr);
+  }
+  if (value.runner_id) {
+    result["runner_id"] = *value.runner_id ? codec<std::string>::encode(**value.runner_id)
+                                           : json(nullptr);
+  }
+  if (value.model_ref) {
+    result["model_ref"] = *value.model_ref ? codec<std::string>::encode(**value.model_ref)
+                                           : json(nullptr);
+  }
+  if (value.model) {
+    result["model"] = *value.model ? codec<std::string>::encode(**value.model) : json(nullptr);
+  }
+  if (value.provider) {
+    result["provider"] = *value.provider ? codec<std::string>::encode(**value.provider)
+                                         : json(nullptr);
+  }
+  if (value.context_compacted) {
+    result["context_compacted"] = *value.context_compacted
+                                      ? codec<bool>::encode(**value.context_compacted)
+                                      : json(nullptr);
+  }
+  if (value.cooldown_until) {
+    result["cooldown_until"] = *value.cooldown_until
+                                   ? codec<long long>::encode(**value.cooldown_until)
+                                   : json(nullptr);
+  }
+  if (value.router_model) {
+    result["router_model"] = *value.router_model ? codec<std::string>::encode(**value.router_model)
+                                                 : json(nullptr);
+  }
+  if (value.ranked) {
+    result["ranked"] = *value.ranked ? codec<std::vector<std::string>>::encode(**value.ranked)
+                                     : json(nullptr);
+  }
+  if (value.partial) {
+    result["partial"] = *value.partial ? codec<bool>::encode(**value.partial) : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiRunEventData codec<holder::api::AiRunEventData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiRunEventData result{};
+  if (!value.contains("run_id")) throw std::invalid_argument("missing run_id");
+  if (value.contains("run_id")) {
+    result.run_id = decode_field<std::string>(value.at("run_id"), "run_id");
+  }
+  if (value.contains("status")) {
+    if (value.at("status").is_null()) {
+      result.status.emplace();
+    } else {
+      result.status = decode_field<std::string>(value.at("status"), "status");
+    }
+  }
+  if (value.contains("created_at")) {
+    if (value.at("created_at").is_null()) {
+      result.created_at.emplace();
+    } else {
+      result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+    }
+  }
+  if (value.contains("delta")) {
+    if (value.at("delta").is_null()) {
+      result.delta.emplace();
+    } else {
+      result.delta = decode_field<std::string>(value.at("delta"), "delta");
+    }
+  }
+  if (value.contains("message")) {
+    if (value.at("message").is_null()) {
+      result.message.emplace();
+    } else {
+      result.message = decode_field<std::string>(value.at("message"), "message");
+    }
+  }
+  if (value.contains("error")) {
+    if (value.at("error").is_null()) {
+      result.error.emplace();
+    } else {
+      result.error = decode_field<std::string>(value.at("error"), "error");
+    }
+  }
+  if (value.contains("runner_id")) {
+    if (value.at("runner_id").is_null()) {
+      result.runner_id.emplace();
+    } else {
+      result.runner_id = decode_field<std::string>(value.at("runner_id"), "runner_id");
+    }
+  }
+  if (value.contains("model_ref")) {
+    if (value.at("model_ref").is_null()) {
+      result.model_ref.emplace();
+    } else {
+      result.model_ref = decode_field<std::string>(value.at("model_ref"), "model_ref");
+    }
+  }
+  if (value.contains("model")) {
+    if (value.at("model").is_null()) {
+      result.model.emplace();
+    } else {
+      result.model = decode_field<std::string>(value.at("model"), "model");
+    }
+  }
+  if (value.contains("provider")) {
+    if (value.at("provider").is_null()) {
+      result.provider.emplace();
+    } else {
+      result.provider = decode_field<std::string>(value.at("provider"), "provider");
+    }
+  }
+  if (value.contains("context_compacted")) {
+    if (value.at("context_compacted").is_null()) {
+      result.context_compacted.emplace();
+    } else {
+      result.context_compacted =
+          decode_field<bool>(value.at("context_compacted"), "context_compacted");
+    }
+  }
+  if (value.contains("cooldown_until")) {
+    if (value.at("cooldown_until").is_null()) {
+      result.cooldown_until.emplace();
+    } else {
+      result.cooldown_until = decode_field<long long>(value.at("cooldown_until"), "cooldown_until");
+    }
+  }
+  if (value.contains("router_model")) {
+    if (value.at("router_model").is_null()) {
+      result.router_model.emplace();
+    } else {
+      result.router_model = decode_field<std::string>(value.at("router_model"), "router_model");
+    }
+  }
+  if (value.contains("ranked")) {
+    if (value.at("ranked").is_null()) {
+      result.ranked.emplace();
+    } else {
+      result.ranked = decode_field<std::vector<std::string>>(value.at("ranked"), "ranked");
+    }
+  }
+  if (value.contains("partial")) {
+    if (value.at("partial").is_null()) {
+      result.partial.emplace();
+    } else {
+      result.partial = decode_field<bool>(value.at("partial"), "partial");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiStreamResyncData>::encode(
+    const holder::api::AiStreamResyncData& value
+) {
+  json result = json::object();
+  result["reason"] = codec<std::string>::encode(value.reason);
+  return result;
+}
+inline holder::api::AiStreamResyncData codec<holder::api::AiStreamResyncData>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiStreamResyncData result{};
+  if (!value.contains("reason")) throw std::invalid_argument("missing reason");
+  if (value.contains("reason")) {
+    result.reason = check_literal(
+        decode_field<std::string>(value.at("reason"), "reason"),
+        "reason",
+        {"history_unavailable"},
+        "invalid reason"
+    );
+  }
+  return result;
+}
+
 inline json codec<holder::api::AliveResponse>::encode(const holder::api::AliveResponse& value) {
   json result = json::object();
   result["ok"] = codec<bool>::encode(value.ok);
@@ -4707,6 +5240,24 @@ inline api_runtime::event<json> encode_event(
 
 inline api_runtime::event<json> encode_event(
     std::string name,
+    const holder::api::AiRunEventData& data
+) {
+  if (name != "chunk" && name != "done" && name != "failed" && name != "fallback" &&
+      name != "progress" && name != "router" && name != "router_result" && name != "run_started")
+    throw std::logic_error("unknown daemon event: " + name);
+  return {std::move(name), codec<holder::api::AiRunEventData>::encode(data)};
+}
+
+inline api_runtime::event<json> encode_event(
+    std::string name,
+    const holder::api::AiStreamResyncData& data
+) {
+  if (name != "resync_required") throw std::logic_error("unknown daemon event: " + name);
+  return {std::move(name), codec<holder::api::AiStreamResyncData>::encode(data)};
+}
+
+inline api_runtime::event<json> encode_event(
+    std::string name,
     const holder::api::EventCheckpoint& data
 ) {
   if (name != "ready") throw std::logic_error("unknown daemon event: " + name);
@@ -4735,3 +5286,33 @@ inline api_runtime::event<json> encode_event(
 template <typename T> json encode(const T& value) { return codec<T>::encode(value); }
 template <typename T> T decode(const json& value) { return codec<T>::decode(value); }
 } // namespace daemon_json
+
+namespace daemon_events {
+inline auto make_chunk(const holder::api::AiRunEventData& data) {
+  return daemon_json::encode_event("chunk", data);
+}
+inline auto make_done(const holder::api::AiRunEventData& data) {
+  return daemon_json::encode_event("done", data);
+}
+inline auto make_failed(const holder::api::AiRunEventData& data) {
+  return daemon_json::encode_event("failed", data);
+}
+inline auto make_fallback(const holder::api::AiRunEventData& data) {
+  return daemon_json::encode_event("fallback", data);
+}
+inline auto make_progress(const holder::api::AiRunEventData& data) {
+  return daemon_json::encode_event("progress", data);
+}
+inline auto make_router(const holder::api::AiRunEventData& data) {
+  return daemon_json::encode_event("router", data);
+}
+inline auto make_router_result(const holder::api::AiRunEventData& data) {
+  return daemon_json::encode_event("router_result", data);
+}
+inline auto make_run_started(const holder::api::AiRunEventData& data) {
+  return daemon_json::encode_event("run_started", data);
+}
+inline auto make_resync_required(const holder::api::AiStreamResyncData& data) {
+  return daemon_json::encode_event("resync_required", data);
+}
+} // namespace daemon_events
