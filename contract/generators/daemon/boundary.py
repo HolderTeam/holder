@@ -259,6 +259,20 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             exceptions={"holder::api::AiRunnerNotFound": 404, "holder::api::AiRunnerNotConfigured": 404},
             preserve_status_error_codes=True,
         ),
+        "get_ai_status": BoundaryBinding(
+            handler="holder::api::get_ai_status",
+            services=("db", "registry"),
+            arguments=(),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_capabilities": BoundaryBinding(
+            handler="holder::api::get_ai_capabilities",
+            services=("db", "registry"),
+            arguments=("runner_id",),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
         "get_openapi_yaml": BoundaryBinding(
             handler="holder::api::download_openapi_yaml",
             header="api/StaticFiles.h",

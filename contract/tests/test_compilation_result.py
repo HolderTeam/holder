@@ -301,7 +301,7 @@ def test_additional_responses_raw_bytes_and_event_only_models_survive_serializat
                             409: {"model": Notice, "description": "Retry.",
                                   "headers": {"Retry-After": {"schema": {"type": "integer"}}}}
                         })
-        def get_ai_status() -> Stream[str]:
+        def get_ai_runs_run_id_events() -> Stream[str]:
             """Watch notices."""
 
         @contract.route("GET", "/bytes", core=False, raw_media_type="image/png",
@@ -362,7 +362,7 @@ def test_unsupported_response_shapes_are_compiler_errors(tmp_path, options, retu
 def test_event_names_that_cannot_name_cpp_helpers_are_backend_errors(tmp_path):
     result = compile_example(tmp_path, '''
         @contract.route("GET", "/watch", core=False, sse_events={"notice.changed": Notice})
-        def get_ai_status() -> Stream[str]:
+        def get_ai_runs_run_id_events() -> Stream[str]:
             """Watch events."""
     ''')
     assert document(result)["paths"]["/watch"]["get"]["responses"]["200"]

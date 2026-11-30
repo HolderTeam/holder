@@ -154,6 +154,20 @@ AiRunnerResponse post_ai_runners_runner_id_retry(holder::llm::RunnerRegistry*, s
   throw AiRunnerNotConfigured{};
 }
 
+AiStatusResponse get_ai_status(holder::platform::Db&, holder::llm::RunnerRegistry*) {
+  return {true, {5000000000LL, 2, 0, {}, {{"example", true, "****", 11, 22}}, 1}};
+}
+
+RunnerCapabilitiesResponse get_ai_capabilities(
+    holder::platform::Db&, holder::llm::RunnerRegistry*, std::optional<std::string> runner_id
+) {
+  assert(runner_id == "runner+id");
+  RunnerCapabilitiesData data{};
+  data.caste.emplace(std::nullopt);
+  data.recommended_install.push_back({"tiny", std::nullopt, std::nullopt, std::nullopt, "mini", false});
+  return {true, std::move(data)};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -486,6 +500,18 @@ int main() {
   assert(runner_deleted && runner_deleted->body["data"]["runner_id"] == "local");
   const auto runner_retried = daemon_http::dispatch("POST", "/ai/runners/local/retry", "", context);
   assert(runner_retried && runner_retried->status == 404);
+
+  const auto ai_status = daemon_http::dispatch("GET", "/ai/status", "", context);
+  assert(ai_status && ai_status->status == 200);
+  assert(ai_status->body["data"]["checked_at"] == 5000000000LL);
+  assert(ai_status->body["data"]["cloud"][0]["api_key_preview"] == "****");
+  const auto capabilities = daemon_http::dispatch(
+      "GET", "/ai/capabilities?runner_id=runner%2Bid", "", context
+  );
+  assert(capabilities && capabilities->status == 200);
+  const auto& capability_data = capabilities->body["data"];
+  assert(capability_data.contains("caste") && capability_data["caste"].is_null());
+  assert(capability_data["recommended_install"][0]["required_caste"] == "mini");
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

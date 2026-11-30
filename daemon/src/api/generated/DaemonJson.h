@@ -498,6 +498,30 @@ template <> struct codec<holder::api::AiRunnerDeleteResponse> {
   static json encode(const holder::api::AiRunnerDeleteResponse& value);
   static holder::api::AiRunnerDeleteResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AiStatusData> {
+  static json encode(const holder::api::AiStatusData& value);
+  static holder::api::AiStatusData decode(const json& value);
+};
+template <> struct codec<holder::api::AiStatusResponse> {
+  static json encode(const holder::api::AiStatusResponse& value);
+  static holder::api::AiStatusResponse decode(const json& value);
+};
+template <> struct codec<holder::api::CasteInfo> {
+  static json encode(const holder::api::CasteInfo& value);
+  static holder::api::CasteInfo decode(const json& value);
+};
+template <> struct codec<holder::api::CasteRecommendedModel> {
+  static json encode(const holder::api::CasteRecommendedModel& value);
+  static holder::api::CasteRecommendedModel decode(const json& value);
+};
+template <> struct codec<holder::api::RunnerCapabilitiesData> {
+  static json encode(const holder::api::RunnerCapabilitiesData& value);
+  static holder::api::RunnerCapabilitiesData decode(const json& value);
+};
+template <> struct codec<holder::api::RunnerCapabilitiesResponse> {
+  static json encode(const holder::api::RunnerCapabilitiesResponse& value);
+  static holder::api::RunnerCapabilitiesResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
   static holder::api::AliveResponse decode(const json& value);
@@ -2402,6 +2426,252 @@ inline holder::api::AiRunnerDeleteResponse codec<holder::api::AiRunnerDeleteResp
   if (!value.contains("data")) throw std::invalid_argument("missing data");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::AiRunnerDeleteResponseData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiStatusData>::encode(const holder::api::AiStatusData& value) {
+  json result = json::object();
+  result["checked_at"] = codec<long long>::encode(value.checked_at);
+  result["active_runs"] = codec<long long>::encode(value.active_runs);
+  result["active_pull_jobs"] = codec<long long>::encode(value.active_pull_jobs);
+  result["runners"] = codec<std::vector<holder::api::AiRunner>>::encode(value.runners);
+  result["cloud"] = codec<std::vector<holder::api::AiProviderCredential>>::encode(value.cloud);
+  result["cloud_configured_providers"] = codec<long long>::encode(value.cloud_configured_providers);
+  return result;
+}
+inline holder::api::AiStatusData codec<holder::api::AiStatusData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiStatusData result{};
+  if (!value.contains("checked_at")) throw std::invalid_argument("missing checked_at");
+  if (value.contains("checked_at")) {
+    result.checked_at = decode_field<long long>(value.at("checked_at"), "checked_at");
+  }
+  if (!value.contains("active_runs")) throw std::invalid_argument("missing active_runs");
+  if (value.contains("active_runs")) {
+    result.active_runs = decode_field<long long>(value.at("active_runs"), "active_runs");
+  }
+  if (!value.contains("active_pull_jobs")) throw std::invalid_argument("missing active_pull_jobs");
+  if (value.contains("active_pull_jobs")) {
+    result.active_pull_jobs =
+        decode_field<long long>(value.at("active_pull_jobs"), "active_pull_jobs");
+  }
+  if (!value.contains("runners")) throw std::invalid_argument("missing runners");
+  if (value.contains("runners")) {
+    result.runners =
+        decode_field<std::vector<holder::api::AiRunner>>(value.at("runners"), "runners");
+  }
+  if (!value.contains("cloud")) throw std::invalid_argument("missing cloud");
+  if (value.contains("cloud")) {
+    result.cloud =
+        decode_field<std::vector<holder::api::AiProviderCredential>>(value.at("cloud"), "cloud");
+  }
+  if (!value.contains("cloud_configured_providers"))
+    throw std::invalid_argument("missing cloud_configured_providers");
+  if (value.contains("cloud_configured_providers")) {
+    result.cloud_configured_providers = decode_field<long long>(
+        value.at("cloud_configured_providers"),
+        "cloud_configured_providers"
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiStatusResponse>::encode(const holder::api::AiStatusResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiStatusData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiStatusResponse codec<holder::api::AiStatusResponse>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiStatusResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiStatusData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::CasteInfo>::encode(const holder::api::CasteInfo& value) {
+  json result = json::object();
+  result["name"] = codec<std::string>::encode(value.name);
+  result["reason"] = value.reason ? codec<std::string>::encode(*value.reason) : json(nullptr);
+  return result;
+}
+inline holder::api::CasteInfo codec<holder::api::CasteInfo>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::CasteInfo result{};
+  if (!value.contains("name")) throw std::invalid_argument("missing name");
+  if (value.contains("name")) {
+    result.name = check_literal(
+        decode_field<std::string>(value.at("name"), "name"),
+        "name",
+        {"mini", "user", "developer", "workstation", "rig"},
+        "invalid name"
+    );
+  }
+  if (!value.contains("reason")) throw std::invalid_argument("missing reason");
+  if (value.contains("reason")) {
+    if (value.at("reason").is_null()) {
+      result.reason.reset();
+    } else {
+      result.reason = decode_field<std::string>(value.at("reason"), "reason");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::CasteRecommendedModel>::encode(
+    const holder::api::CasteRecommendedModel& value
+) {
+  json result = json::object();
+  result["tag"] = codec<std::string>::encode(value.tag);
+  result["provider"] = value.provider ? codec<std::string>::encode(*value.provider) : json(nullptr);
+  result["engine"] = value.engine ? codec<std::string>::encode(*value.engine) : json(nullptr);
+  result["category"] = value.category ? codec<std::string>::encode(*value.category) : json(nullptr);
+  result["required_caste"] = codec<std::string>::encode(value.required_caste);
+  result["installed"] = codec<bool>::encode(value.installed);
+  return result;
+}
+inline holder::api::CasteRecommendedModel codec<holder::api::CasteRecommendedModel>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::CasteRecommendedModel result{};
+  if (!value.contains("tag")) throw std::invalid_argument("missing tag");
+  if (value.contains("tag")) {
+    result.tag = decode_field<std::string>(value.at("tag"), "tag");
+  }
+  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
+  if (value.contains("provider")) {
+    if (value.at("provider").is_null()) {
+      result.provider.reset();
+    } else {
+      result.provider = decode_field<std::string>(value.at("provider"), "provider");
+    }
+  }
+  if (!value.contains("engine")) throw std::invalid_argument("missing engine");
+  if (value.contains("engine")) {
+    if (value.at("engine").is_null()) {
+      result.engine.reset();
+    } else {
+      result.engine = decode_field<std::string>(value.at("engine"), "engine");
+    }
+  }
+  if (!value.contains("category")) throw std::invalid_argument("missing category");
+  if (value.contains("category")) {
+    if (value.at("category").is_null()) {
+      result.category.reset();
+    } else {
+      result.category = decode_field<std::string>(value.at("category"), "category");
+    }
+  }
+  if (!value.contains("required_caste")) throw std::invalid_argument("missing required_caste");
+  if (value.contains("required_caste")) {
+    result.required_caste = check_literal(
+        decode_field<std::string>(value.at("required_caste"), "required_caste"),
+        "required_caste",
+        {"mini", "user", "developer", "workstation", "rig"},
+        "invalid required_caste"
+    );
+  }
+  if (!value.contains("installed")) throw std::invalid_argument("missing installed");
+  if (value.contains("installed")) {
+    result.installed = decode_field<bool>(value.at("installed"), "installed");
+  }
+  return result;
+}
+
+inline json codec<holder::api::RunnerCapabilitiesData>::encode(
+    const holder::api::RunnerCapabilitiesData& value
+) {
+  json result = json::object();
+  result["local_model_config"] = codec<holder::api::AiLocalModelConfigData>::encode(
+      value.local_model_config
+  );
+  if (value.caste) {
+    result["caste"] = *value.caste ? codec<holder::api::CasteInfo>::encode(**value.caste)
+                                   : json(nullptr);
+  }
+  result["runners"] = codec<std::vector<holder::api::AiRunner>>::encode(value.runners);
+  result["recommended_models"] = codec<std::vector<holder::api::CasteRecommendedModel>>::encode(
+      value.recommended_models
+  );
+  result["recommended_install"] = codec<std::vector<holder::api::CasteRecommendedModel>>::encode(
+      value.recommended_install
+  );
+  return result;
+}
+inline holder::api::RunnerCapabilitiesData codec<holder::api::RunnerCapabilitiesData>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::RunnerCapabilitiesData result{};
+  if (!value.contains("local_model_config"))
+    throw std::invalid_argument("missing local_model_config");
+  if (value.contains("local_model_config")) {
+    result.local_model_config = decode_field<holder::api::AiLocalModelConfigData>(
+        value.at("local_model_config"),
+        "local_model_config"
+    );
+  }
+  if (value.contains("caste")) {
+    if (value.at("caste").is_null()) {
+      result.caste.emplace();
+    } else {
+      result.caste = decode_field<holder::api::CasteInfo>(value.at("caste"), "caste");
+    }
+  }
+  if (!value.contains("runners")) throw std::invalid_argument("missing runners");
+  if (value.contains("runners")) {
+    result.runners =
+        decode_field<std::vector<holder::api::AiRunner>>(value.at("runners"), "runners");
+  }
+  if (!value.contains("recommended_models"))
+    throw std::invalid_argument("missing recommended_models");
+  if (value.contains("recommended_models")) {
+    result.recommended_models = decode_field<std::vector<holder::api::CasteRecommendedModel>>(
+        value.at("recommended_models"),
+        "recommended_models"
+    );
+  }
+  if (!value.contains("recommended_install"))
+    throw std::invalid_argument("missing recommended_install");
+  if (value.contains("recommended_install")) {
+    result.recommended_install = decode_field<std::vector<holder::api::CasteRecommendedModel>>(
+        value.at("recommended_install"),
+        "recommended_install"
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::RunnerCapabilitiesResponse>::encode(
+    const holder::api::RunnerCapabilitiesResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::RunnerCapabilitiesData>::encode(value.data);
+  return result;
+}
+inline holder::api::RunnerCapabilitiesResponse codec<
+    holder::api::RunnerCapabilitiesResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::RunnerCapabilitiesResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::RunnerCapabilitiesData>(value.at("data"), "data");
   }
   return result;
 }

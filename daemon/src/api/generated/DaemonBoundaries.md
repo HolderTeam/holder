@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 46 complete, 22 partially generated AI boundaries, 0 remaining handwritten boundaries.
+Current dispositions: 48 complete, 20 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
@@ -34,6 +34,8 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `patch_ai_runners_runner_id` | `PATCH /ai/runners/{runner_id}` | `holder::api::patch_ai_runners_runner_id` | db, registry |
 | `delete_ai_runners_runner_id` | `DELETE /ai/runners/{runner_id}` | `holder::api::delete_ai_runners_runner_id` | db, registry |
 | `post_ai_runners_runner_id_retry` | `POST /ai/runners/{runner_id}/retry` | `holder::api::post_ai_runners_runner_id_retry` | registry |
+| `get_ai_status` | `GET /ai/status` | `holder::api::get_ai_status` | db, registry |
+| `get_ai_capabilities` | `GET /ai/capabilities` | `holder::api::get_ai_capabilities` | db, registry |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
@@ -77,8 +79,6 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `delete_ai_messages_message_id_links` | `DELETE /ai/messages/{message_id}/links` | `delete_ai_messages_message_id_links` | db, fts |
 | `post_ai_messages` | `POST /ai/messages` | `post_ai_messages` | db, fts, uuid_v4 |
 | `post_ai_messages_capture` | `POST /ai/messages/capture` | `post_ai_messages_capture` | db, fts, uuid_v4 |
-| `get_ai_capabilities` | `GET /ai/capabilities` | `get_ai_capabilities` | db, registry |
-| `get_ai_status` | `GET /ai/status` | `get_ai_status` | db, registry |
 | `get_ai_runs` | `GET /ai/runs` | `get_ai_runs` | db |
 | `get_ai_threads` | `GET /ai/threads` | `get_ai_threads` | db |
 | `get_ai_run` | `GET /ai/runs/{run_id}` | `get_ai_run` | db |

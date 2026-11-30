@@ -345,6 +345,47 @@ struct AiRunnerDeleteResponse {
   holder::api::AiRunnerDeleteResponseData data{};
 };
 
+struct AiStatusData {
+  long long checked_at{};
+  long long active_runs{};
+  long long active_pull_jobs{};
+  std::vector<holder::api::AiRunner> runners{};
+  std::vector<holder::api::AiProviderCredential> cloud{};
+  long long cloud_configured_providers{};
+};
+
+struct AiStatusResponse {
+  bool ok{};
+  holder::api::AiStatusData data{};
+};
+
+struct CasteInfo {
+  std::string name{};
+  std::optional<std::string> reason{};
+};
+
+struct CasteRecommendedModel {
+  std::string tag{};
+  std::optional<std::string> provider{};
+  std::optional<std::string> engine{};
+  std::optional<std::string> category{};
+  std::string required_caste{};
+  bool installed{};
+};
+
+struct RunnerCapabilitiesData {
+  holder::api::AiLocalModelConfigData local_model_config{};
+  std::optional<std::optional<holder::api::CasteInfo>> caste{};
+  std::vector<holder::api::AiRunner> runners{};
+  std::vector<holder::api::CasteRecommendedModel> recommended_models{};
+  std::vector<holder::api::CasteRecommendedModel> recommended_install{};
+};
+
+struct RunnerCapabilitiesResponse {
+  bool ok{};
+  holder::api::RunnerCapabilitiesData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -561,6 +602,17 @@ holder::api::AiRunnerDeleteResponse delete_ai_runners_runner_id(
 holder::api::AiRunnerResponse post_ai_runners_runner_id_retry(
     holder::llm::RunnerRegistry* registry,
     std::string runner_id
+);
+
+holder::api::AiStatusResponse get_ai_status(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry
+);
+
+holder::api::RunnerCapabilitiesResponse get_ai_capabilities(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    std::optional<std::string> runner_id
 );
 
 std::string download_openapi_yaml();
