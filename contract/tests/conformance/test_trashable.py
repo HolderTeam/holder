@@ -6,8 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from holder_capi import OperationError
-from holder_http import Http, shared_daemon
+from holder_http import Http, HttpOperationError, shared_daemon
 from test_support.contract import extract, load_contract
 
 CONTRACT = Path(__file__).resolve().parents[2]
@@ -24,12 +23,14 @@ def test_trashable_lifecycle(resource):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary:
         pytest.skip("set HOLDER_DAEMON to run Trashable conformance")
-    http = Http(IR, load_contract(CONTRACT, "interface"), shared_daemon(binary))
     operations = TRASHABLE[resource]
     identity = operations["trash"]["resource_operation"]["identity"]
     assert operations["restore"]["resource_operation"]["identity"] == identity
     trash = operations["trash"]["name"]
     restore = operations["restore"]["name"]
+    legacy_bad_request = (trash, restore) if resource == "AiMessage" else ()
+    http = Http(IR, load_contract(CONTRACT, "interface"), shared_daemon(binary),
+                legacy_bad_request_operations=legacy_bad_request)
     project = http.create_project(f"{resource} trash and restore")
     wrong_project = None
 
@@ -55,10 +56,12 @@ def test_trashable_lifecycle(resource):
 
     arguments = {identity: item, **scope}
 
-    def rejects(operation, kind, **overrides):
-        with pytest.raises(OperationError) as error:
+    def rejects(operation, kind, *, code=None, **overrides):
+        with pytest.raises(HttpOperationError) as error:
             http.call(operation, **(arguments | overrides))
         assert error.value.kind == kind
+        if code is not None:
+            assert error.value.code == code
 
     def visible_in_list():
         rows = http.call(list_items, **list_scope)
@@ -80,12 +83,13 @@ def test_trashable_lifecycle(resource):
     check_live()
 
     assert http.call(trash, **arguments)[identity] == item
-    rejects(trash, repeated_trash)
+    repeated_code = "bad_request" if legacy_bad_request else None
+    rejects(trash, repeated_trash, code=repeated_code)
     if wrong_project is not None:
         rejects(restore, "NotFound", project_id=wrong_project)
     rejects(read, "NotFound")
     assert not visible_in_list()
 
     assert http.call(restore, **arguments)[identity] == item
-    rejects(restore, repeated_restore)
+    rejects(restore, repeated_restore, code=repeated_code)
     check_live()

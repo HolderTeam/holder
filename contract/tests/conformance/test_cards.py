@@ -1560,6 +1560,7 @@ def test_a_response_its_route_declares_conforms(operation, status, media_type, b
      "not its CardResponse"),
     ("get_card", 404, "application/json", {"ok": False, "error": {"code": "not_found"}}, "not its ErrorResponse"),
     ("get_card", 409, "application/json", failure("conflict"), "not one of its error kinds"),
+    ("get_card", 400, "application/json", failure("bad_request"), "not one of its error kinds"),
     ("get_card", 404, "application/json", failure("key_missing"), "whose status is 409"),
 ], ids=lambda value: value if isinstance(value, str) and " " in value else None)
 def test_a_response_its_route_does_not_declare_is_nonconforming(operation, status, media_type, body, problem):
