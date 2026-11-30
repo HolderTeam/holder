@@ -131,6 +131,15 @@ template <> struct codec<holder::contract::TrashCardChildren> {
 
 } // namespace contract_json
 namespace holder::api::mcp {
+inline bool is_asset_tool(std::string_view name) {
+  (void)name;
+  return name == "import_attachment" || name == "get_attachment_import" ||
+         name == "download_attachment";
+}
+inline bool asset_tool_requires_write(std::string_view name) {
+  (void)name;
+  return name == "import_attachment";
+}
 inline std::span<const std::string_view> creation_receipt_fields(std::string_view name) {
   if (name == "add_card_milestone") {
     static constexpr std::string_view fields[] = {"card_id", "milestone_id"};

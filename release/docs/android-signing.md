@@ -6,6 +6,9 @@ copy of that key. Bundles uploaded to Play are signed with a separate upload
 key. Signing happens in the signing step; public CI builds the APK and bundle
 unsigned and never receives either key.
 
+`Staging / Android` builds the unsigned APK and bundle, checks them, and uploads
+them with `release-candidate.json` and `SHA256SUMS` as `Holder-android-staged`.
+
 The public certificates are in `release/keys/`:
 
 - `holder-android-app-signing.pem`: the app signing key

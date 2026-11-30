@@ -213,21 +213,6 @@ const std::regex& asset_content_path() {
   return pattern;
 }
 
-nlohmann::json import_job_data(const AssetImportJob& job) {
-  const auto optional_string = [](const std::optional<std::string>& value) -> nlohmann::json {
-    return value ? nlohmann::json(*value) : nlohmann::json(nullptr);
-  };
-  return {
-      {"job_id", job.job_id},
-      {"status", job.status},
-      {"resource_id", optional_string(job.resource_id)},
-      {"asset_id", optional_string(job.asset_id)},
-      {"duplicate_reused", job.duplicate_reused},
-      {"link_created", job.link_created},
-      {"error", optional_string(job.error)}
-  };
-}
-
 nlohmann::json daemon_json(const AliveResponse& value) { return {{"ok", value.ok}}; }
 nlohmann::json daemon_json(const ByeResponse& value) { return {{"ok", value.ok}}; }
 nlohmann::json daemon_json(const HealthResponse& value) {
@@ -351,7 +336,7 @@ bool dispatch_resource_contract_route(
       );
       res = support::json_response(
           http::status::accepted,
-          {{"ok", true}, {"data", import_job_data(result.data)}}
+          {{"ok", true}, {"data", asset_import_job_json(result.data)}}
       );
     } catch (const AssetImportLocationNotFound& error) {
       resource_error(res, 404, error);
@@ -376,7 +361,7 @@ bool dispatch_resource_contract_route(
       const auto result = get_import_job(job_id);
       res = support::json_response(
           http::status::ok,
-          {{"ok", true}, {"data", import_job_data(result.data)}}
+          {{"ok", true}, {"data", asset_import_job_json(result.data)}}
       );
     } catch (const AssetImportJobNotFound& error) {
       resource_error(res, 404, error);

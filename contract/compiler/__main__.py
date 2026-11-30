@@ -14,9 +14,10 @@ from generators.android.client import generate_android_client
 from generators.common import Unsupported
 from generators.core import CORE_PATHS, generate_core
 from generators.daemon import DAEMON_PATHS, OPENAPI_PATHS, api_documents, generate_daemon
+from generators.mcp import ASSET_POLICY_PATH as MCP_ASSET_POLICY_PATH
 from generators.mcp import BINDINGS_PATH as MCP_BINDINGS_PATH
 from generators.mcp import PATH as MCP_TOOLS_PATH
-from generators.mcp import generate_mcp_bindings, generate_mcp_tools
+from generators.mcp import generate_mcp_asset_policy, generate_mcp_bindings, generate_mcp_tools
 from generators.python import ADAPTER_SPEC_PATH as PYTHON_ADAPTER_SPEC_PATH
 from generators.python import PATH as PYTHON_WORKSPACE_PATH
 from generators.python import generate_python_adapter_spec, generate_python_workspace
@@ -46,6 +47,7 @@ def repository_files(ir: ContractView, files: dict[str, str]) -> dict[str, str]:
             PYTHON_ADAPTER_SPEC_PATH: generate_python_adapter_spec(ir),
             MCP_TOOLS_PATH: generate_mcp_tools(ir),
             MCP_BINDINGS_PATH: generate_mcp_bindings(ir),
+            MCP_ASSET_POLICY_PATH: generate_mcp_asset_policy(),
             **{DAEMON_PATHS[name]: daemon[name] for name in DAEMON_PATHS},
             **{OPENAPI_PATHS[name]: text for name, text in api_documents(ir, REPOSITORY).items()}}
 
@@ -115,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
                 files[Path(PYTHON_ADAPTER_SPEC_PATH).name] = generate_python_adapter_spec(ir)
                 files[Path(MCP_TOOLS_PATH).name] = generate_mcp_tools(ir)
                 files[Path(MCP_BINDINGS_PATH).name] = generate_mcp_bindings(ir)
+                files[Path(MCP_ASSET_POLICY_PATH).name] = generate_mcp_asset_policy()
         except (Unsupported, ValueError) as error:
             print(f"A generator does not support this yet: {error}", file=sys.stderr)
             return 1

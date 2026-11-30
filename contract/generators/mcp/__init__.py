@@ -16,8 +16,31 @@ from ..daemon.openapi import document
 
 PATH = "daemon/src/api/generated/McpTools.json"
 BINDINGS_PATH = "daemon/src/api/generated/McpBindings.h"
+ASSET_POLICY_PATH = "daemon/src/api/generated/McpAssetPolicy.h"
 COMPONENT_REF = "#/components/schemas/"
 PROJECT_DESCRIPTION = "Omit to use the project granted to this MCP token."
+UPLOAD_LIMIT = 32 * 1024
+DOWNLOAD_LIMIT = 128 * 1024
+FILENAME_LIMIT = 128
+
+
+ATTACHMENT_TOOLS = {
+    "import_attachment": (
+        (
+            f"Queue up to {UPLOAD_LIMIT // 1024} KiB of inline file bytes for import and attach the resulting "
+            "resource to a card. Poll get_attachment_import with the returned job ID."
+        ),
+        "AssetImportQueued", True,
+    ),
+    "get_attachment_import": (
+        "Check the status and result of an attachment import queued through MCP.",
+        "AssetImportJob", False,
+    ),
+    "download_attachment": (
+        f"Return up to {DOWNLOAD_LIMIT // 1024} KiB of verified attachment bytes as standard base64.",
+        "AssetDownload", False,
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -131,6 +154,108 @@ def assigned_id_error(operation: str) -> Unsupported:
     return Unsupported(f"{operation}: MCP server-assigned ID must name an optional string field in the request body")
 
 
+def encoded_size(byte_count: int) -> int:
+    return 4 * ((byte_count + 2) // 3)
+
+
+def attachment_outputs(components: dict[str, Any]) -> dict[str, Any]:
+    job = components["AssetImportJob"]
+    fields = job["properties"]
+    if not {"job_id", "status"} <= set(job["required"]) or "queued" not in fields["status"].get("enum", ()):
+        raise Unsupported("AssetImportJob must describe a job ID and queued status for MCP uploads")
+    queued = {
+        "type": "object",
+        "properties": {
+            "job_id": {**fields["job_id"], "minLength": 1},
+            "status": {**fields["status"], "const": "queued"},
+        },
+        "required": ["job_id", "status"],
+        "additionalProperties": False,
+    }
+    asset = components.get("ResourceAsset", {})
+    if not {"original_filename", "media_type", "byte_size"} <= set(asset.get("required", ())):
+        raise Unsupported("ResourceAsset must describe filename, media type and byte size for MCP downloads")
+    asset_fields = asset["properties"]
+    download = {
+        "type": "object",
+        "properties": {
+            "filename": asset_fields["original_filename"],
+            "media_type": asset_fields["media_type"],
+            "byte_size": {**asset_fields["byte_size"], "minimum": 0, "maximum": DOWNLOAD_LIMIT},
+            "content_base64": {"type": "string", "maxLength": encoded_size(DOWNLOAD_LIMIT)},
+        },
+        "required": ["filename", "media_type", "byte_size", "content_base64"],
+        "additionalProperties": False,
+    }
+    return {
+        name: standalone_schema({
+            "type": "object",
+            "properties": {"data": result},
+            "required": ["data"],
+            "additionalProperties": False,
+        }, components)
+        for name, result in (("AssetImportJob", job), ("AssetImportQueued", queued), ("AssetDownload", download))
+    }
+
+
+def attachment_inputs(schemas: dict[str, Any]) -> dict[str, Any]:
+    components = schemas["components"]["schemas"]
+    imports = components["AssetImportRequest"]["properties"]
+    job = components["AssetImportJob"]["properties"]
+    content = schemas["paths"]["/resources/{resource_id}/assets/{asset_id}/content"]["get"]
+    ids = {parameter["name"]: parameter["schema"] for parameter in content["parameters"]}
+
+    def nonempty(schema: dict[str, Any]) -> dict[str, Any]:
+        if schema.get("type") != "string":
+            raise Unsupported("MCP attachment IDs must be strings")
+        return {**schema, "minLength": max(1, schema.get("minLength", 0))}
+
+    fields = {
+        "import_attachment": {
+            "card_id": nonempty(imports["card_id"]),
+            "location_id": nonempty(imports["location_id"]),
+            "filename": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": FILENAME_LIMIT,
+                "description": "One ASCII filename with letters, digits, spaces, dots, hyphens or underscores.",
+            },
+            "content_base64": {"type": "string", "maxLength": encoded_size(UPLOAD_LIMIT)},
+        },
+        "get_attachment_import": {"job_id": nonempty(job["job_id"])},
+        "download_attachment": {
+            "resource_id": nonempty(ids["resource_id"]),
+            "asset_id": nonempty(ids["asset_id"]),
+            "placement_id": nonempty(components["AssetPlacement"]["properties"]["placement_id"]),
+        },
+    }
+    return {
+        name: {
+            "type": "object",
+            "properties": properties,
+            "required": [key for key in properties if key != "placement_id"],
+            "additionalProperties": False,
+        }
+        for name, properties in fields.items()
+    }
+
+
+def attachment_tools(schemas: dict[str, Any]) -> list[dict[str, Any]]:
+    inputs = attachment_inputs(schemas)
+    outputs = attachment_outputs(schemas["components"]["schemas"])
+    return [
+        {
+            "name": name,
+            "description": description,
+            "annotations": {"readOnlyHint": not writes, "destructiveHint": False,
+                            "idempotentHint": not writes, "openWorldHint": False},
+            "inputSchema": inputs[name],
+            "outputSchema": outputs[output],
+        }
+        for name, (description, output, writes) in ATTACHMENT_TOOLS.items()
+    ]
+
+
 def generate_mcp_tools(contract: ContractView) -> str:
     """Use the compiler's schema projection for the selected operations' JSON types."""
     schemas = document(contract)
@@ -237,7 +362,12 @@ def generate_mcp_tools(contract: ContractView) -> str:
             }, components),
             "outputSchema": standalone_schema(output, components),
         })
-    return json.dumps({"tools": tools}, ensure_ascii=False, indent=2) + "\n"
+    catalog = {"tools": tools}
+    if "AssetImportJob" in components:
+        if duplicate := policies.keys() & ATTACHMENT_TOOLS.keys():
+            raise Unsupported(f"Duplicate MCP attachment tools: {', '.join(sorted(duplicate))}")
+        catalog["attachmentTools"] = attachment_tools(schemas)
+    return json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
 
 
 def optional_string_choice(types: CoreTypes, operation: str, slot: Slot) -> list[str]:
@@ -299,6 +429,22 @@ def validate_project_scope(types: CoreTypes, slots: list[Slot], name: str, polic
         raise Unsupported(f"{name}: MCP needs a required project_id string")
 
 
+def generate_mcp_asset_policy() -> str:
+    """Generate the constants used by the daemon to enforce the advertised attachment caps."""
+    lines = header_lines(("generators/mcp/__init__.py",), "MCP inline attachment limits.", "cpp")
+    lines += [
+        "#pragma once",
+        "#include <cstddef>",
+        "namespace holder::api::mcp {",
+        f"inline constexpr std::size_t upload_limit = {UPLOAD_LIMIT};",
+        f"inline constexpr std::size_t download_limit = {DOWNLOAD_LIMIT};",
+        f"inline constexpr std::size_t filename_limit = {FILENAME_LIMIT};",
+        "} // namespace holder::api::mcp",
+        "",
+    ]
+    return clang_format("\n".join(lines), ASSET_POLICY_PATH)
+
+
 def generate_mcp_bindings(contract: ContractView) -> str:
     """Bind each allowed tool to its typed core operation and use the daemon JSON codec."""
     policies = tool_policies(contract)
@@ -328,6 +474,19 @@ def generate_mcp_bindings(contract: ContractView) -> str:
     lines += [
         "} // namespace contract_json",
         "namespace holder::api::mcp {",
+    ]
+    attachment_names = ATTACHMENT_TOOLS if any(record.name == "AssetImportJob" for record in contract.records) else {}
+    for function, names in (
+        ("is_asset_tool", attachment_names),
+        ("asset_tool_requires_write", [name for name, (_, _, writes) in attachment_names.items() if writes]),
+    ):
+        lines += [
+            f"inline bool {function}(std::string_view name) {{",
+            "  (void)name;",
+            "  return " + (" || ".join(f"name == {json.dumps(name)}" for name in names) or "false") + ";",
+            "}",
+        ]
+    lines += [
         "inline std::span<const std::string_view> creation_receipt_fields(std::string_view name) {",
     ]
     for name, policy in sorted(policies.items()):
