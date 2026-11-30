@@ -483,8 +483,7 @@ std::optional<ResourceHistoryMetadata> resource_metadata_at(
       throw HistoryKeyUnavailable("Encrypted project is missing its project key id");
     *raw = holder::privacy::decrypt_project_blob(project.project_id, *project.project_key_id, *raw);
   }
-  auto bundle = holder::resource::parse_resource_manifest(*raw);
-  auto& resource = bundle.resource;
+  auto resource = holder::resource::parse_resource_manifest_metadata(*raw);
   if (resource.resource_id != resource_id || resource.project_id != project.project_id)
     throw HistoryUnavailable("Historical resource manifest has a mismatched identity");
   return ResourceHistoryMetadata{

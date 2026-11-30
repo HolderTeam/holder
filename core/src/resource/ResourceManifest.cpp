@@ -89,6 +89,26 @@ holder::model::Asset parse_asset(const nlohmann::json& item, const std::string& 
   return asset;
 }
 
+holder::model::Resource parse_resource_fields(const nlohmann::json& body) {
+  if (!body.is_object() || body.at("format_version").get<int>() != kManifestVersion) {
+    throw std::runtime_error("unsupported resource manifest version");
+  }
+  const auto& item = body.at("resource");
+  holder::model::Resource resource;
+  resource.resource_id = item.at("resource_id").get<std::string>();
+  resource.project_id = item.at("project_id").get<std::string>();
+  resource.type = item.at("type").get<std::string>();
+  resource.label = item.at("label").get<std::string>();
+  resource.metadata = item.at("metadata").get<holder::model::ResourceMetadata>();
+  resource.created_at = item.at("created_at").get<long long>();
+  resource.updated_at = item.at("updated_at").get<long long>();
+  require_non_empty(resource.resource_id, "resource_id");
+  require_non_empty(resource.project_id, "project_id");
+  require_non_empty(resource.type, "type");
+  require_non_empty(resource.label, "label");
+  return resource;
+}
+
 } // namespace
 
 std::string render_resource_manifest(const holder::model::ResourceBundle& bundle) {
@@ -123,31 +143,20 @@ std::string render_resource_manifest(const holder::model::ResourceBundle& bundle
   return body.dump(2) + "\n";
 }
 
+holder::model::Resource parse_resource_manifest_metadata(const std::string& text) {
+  return parse_resource_fields(nlohmann::json::parse(text));
+}
+
 holder::model::ResourceBundle parse_resource_manifest(const std::string& text) {
   const auto body = nlohmann::json::parse(text);
-  if (!body.is_object() || body.at("format_version").get<int>() != kManifestVersion) {
-    throw std::runtime_error("unsupported resource manifest version");
-  }
-  const auto& item = body.at("resource");
   holder::model::ResourceBundle bundle;
-  auto& resource = bundle.resource;
-  resource.resource_id = item.at("resource_id").get<std::string>();
-  resource.project_id = item.at("project_id").get<std::string>();
-  resource.type = item.at("type").get<std::string>();
-  resource.label = item.at("label").get<std::string>();
-  resource.metadata = item.at("metadata").get<holder::model::ResourceMetadata>();
-  resource.created_at = item.at("created_at").get<long long>();
-  resource.updated_at = item.at("updated_at").get<long long>();
-  require_non_empty(resource.resource_id, "resource_id");
-  require_non_empty(resource.project_id, "project_id");
-  require_non_empty(resource.type, "type");
-  require_non_empty(resource.label, "label");
+  bundle.resource = parse_resource_fields(body);
 
   if (!body.at("assets").is_array()) {
     throw std::runtime_error("resource manifest assets must be an array");
   }
   for (const auto& asset : body.at("assets")) {
-    bundle.assets.push_back(parse_asset(asset, resource.resource_id));
+    bundle.assets.push_back(parse_asset(asset, bundle.resource.resource_id));
   }
   return bundle;
 }

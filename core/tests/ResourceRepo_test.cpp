@@ -313,6 +313,9 @@ TEST_CASE("Resource manifests reject malformed durable fields", "[resource]") {
 
   body = nlohmann::json::parse(holder::resource::render_resource_manifest(valid_bundle));
   body["assets"][0]["placements"][0]["stored_byte_size"] = -1;
+  const auto metadata = holder::resource::parse_resource_manifest_metadata(body.dump());
+  REQUIRE(metadata.metadata == valid_bundle.resource.metadata);
+  REQUIRE(metadata.resource_id == valid_bundle.resource.resource_id);
   REQUIRE_THROWS_WITH(
       holder::resource::parse_resource_manifest(body.dump()),
       Catch::Matchers::ContainsSubstring("resource manifest has negative stored_byte_size")
