@@ -116,10 +116,16 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         returns = operation.returns
         returns_list = isinstance(returns, ListType)
         result = returns.items if returns_list else returns
-        if message_backlinks and isinstance(result, NamedType):
-            data = ir.record(result.name).field("data").type
-            returns_list = isinstance(data, ListType)
-            result = data.items if returns_list else data
+        if message_backlinks:
+            expected = ListType(kind="list", items=NamedType(name="CardLink"))
+            if (
+                not isinstance(returns, NamedType)
+                or returns.arguments
+                or ir.record(returns.name).field("data").type != expected
+            ):
+                raise Unsupported(f"Python {subject} needs a response with data: list[CardLink]")
+            returns_list = True
+            result = expected.items
         authority = operation.authority
         move = role == "move"
         search = role == "search"

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from compiler.errors import ContractError
-from compiler.ir import ContractView, McpToolView
+from compiler.ir import ContractView, ListType, McpToolView, NamedType
 from compiler.pipeline import Compiler, ContractSource
 from generators.android.client import generate_android_client
 from generators.common import Unsupported
@@ -183,6 +183,21 @@ def test_mcp_attachment_inputs_reuse_contract_ids_and_hide_source_paths():
     download = inputs["download_attachment"]
     assert download["required"] == ["resource_id", "asset_id"]
     assert download["properties"]["placement_id"] == components["AssetPlacement"]["properties"]["placement_id"]
+
+
+def test_python_ai_message_backlinks_reject_a_different_row_type():
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    response = result.record("CardLinkListResponse")
+    data = response.field("data")
+    changed_data = data.model_copy(update={"type": ListType(kind="list", items=NamedType(name="Link"))})
+    changed = response.model_copy(update={
+        "fields": [changed_data if field is data else field for field in response.fields],
+    })
+    result = result.model_copy(update={
+        "records": [changed if record is response else record for record in result.records],
+    })
+    with pytest.raises(Unsupported, match=r"Python Linkable AiMessage backlinks needs a response with data: list\[CardLink\]"):
+        generate_python_adapter_spec(result)
 
 
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):
