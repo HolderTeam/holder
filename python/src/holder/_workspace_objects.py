@@ -33,6 +33,7 @@ from ._workspace_adapters import (
     CARD_TAG_REMOVE_NATIVE,
     CARD_TRASH_NATIVE,
     CARD_UPDATE_NATIVE,
+    PROJECT_TAGS_NATIVE,
     RESOURCE_BACKLINKS_NATIVE,
     RESOURCE_CREATE_NATIVE,
     RESOURCE_DELETE_NATIVE,
@@ -70,6 +71,7 @@ from ._workspace_adapters import (
     card_tag_remove_route,
     card_trash_route,
     card_update_route,
+    project_tags_route,
     resource_backlinks_route,
     resource_create_route,
     resource_delete_route,
@@ -137,10 +139,7 @@ _WORKSPACE_ROUTES = {
     routes.get_projects: ("_list_project_page", models.ProjectListItemListResponse),
     routes.get_projects_project_id: ("get_project", models.ProjectResponse),
     routes.patch_projects_project_id: ("update_project", models.ProjectResponse),
-    routes.get_projects_project_id_tags: (
-        "list_project_tags",
-        models.TagCountListResponse,
-    ),
+    project_tags_route: PROJECT_TAGS_NATIVE,
     routes.get_projects_project_id_history: (
         "list_project_history",
         models.ProjectHistoryPageResponse,

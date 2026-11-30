@@ -20,6 +20,7 @@ from ._workspace_adapters import (
     StorageLocationCreateBody,
     StorageLocationUpdateBody,
     read_card_attachments,
+    read_project_tags,
     read_resource,
     read_resource_backlinks,
     read_resources,
@@ -78,7 +79,6 @@ from .generated.api.default import (
     get_projects_project_id_milestones_days,
     get_projects_project_id_milestones_instants,
     get_projects_project_id_recovery_snapshot,
-    get_projects_project_id_tags,
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
     patch_projects_project_id,
@@ -624,7 +624,7 @@ class Holder:
 
     def list_project_tags(self, project_id: str) -> list[TagCount]:
         """List project tags and their live card counts."""
-        tags = self._call(get_projects_project_id_tags, project_id)
+        tags = read_project_tags(self._call, project_id)
         return [cast("TagCount", tag.to_dict()) for tag in tags]
 
     def list_link_kinds(self) -> list[LinkKindLabels]:

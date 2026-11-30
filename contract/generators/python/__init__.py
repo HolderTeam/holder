@@ -72,6 +72,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
         ("card_trash", "Card", "card_id", "trashable", "trash", ["children"]),
         ("card_restore", "Card", "card_id", "trashable", "restore", []),
+        ("project_tags", "Project", "project_id", "taggable", "tag_counts", []),
         ("card_tag_add", "Card", "card_id", "taggable", "add_tag", []),
         ("card_tag_remove", "Card", "card_id", "taggable", "remove_tag", []),
         ("card", "Card", "card_id", "standard", "read", []),
@@ -134,7 +135,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             "card_link_add": "link",
         }.get(key)
         expect_list = role in {
-            "links", "backlinks", "breadcrumbs", "search", "remove_link", "attachments", "attach", "detach",
+            "links", "backlinks", "breadcrumbs", "search", "remove_link", "attachments", "attach", "detach", "tag_counts",
         } or key == "resources"
         access = "read" if method == "GET" else "write"
         if (trait, role) == ("versioned", "restore") or key == "resource_delete":
@@ -151,7 +152,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             if role in {"update", "delete"}:
                 path_parameters.append(resource.identity)
             expect_list = role in {"list", "delete"}
-        elif standard_collection:
+        elif standard_collection or role == "tag_counts":
             path_parameters = ["project_id"]
         elif taggable:
             path_parameters.append("tag")

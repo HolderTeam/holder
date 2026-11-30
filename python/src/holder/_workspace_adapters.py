@@ -61,6 +61,7 @@ from .generated.api.default import (
 from .generated.api.default import (
     get_projects_project_id_resources_resource_id_backlinks as resource_backlinks_route,
 )
+from .generated.api.default import get_projects_project_id_tags as project_tags_route
 from .generated.api.default import get_search_cards as card_search_route
 from .generated.api.default import (
     patch_locations_location_id as storage_location_update_route,
@@ -167,6 +168,8 @@ from .generated.models.storage_location_list_response import StorageLocationList
 from .generated.models.storage_location_update import (
     StorageLocationUpdate as StorageLocationUpdateBody,
 )
+from .generated.models.tag_count import TagCount
+from .generated.models.tag_count_list_response import TagCountListResponse
 
 CARD_SNAPSHOT_OPERATION = "get_card_history_snapshot"
 CARD_SNAPSHOT_NATIVE = (CARD_SNAPSHOT_OPERATION, CardHistorySnapshotResponse)
@@ -420,6 +423,14 @@ CARD_RESTORE_NATIVE = (CARD_RESTORE_OPERATION, CardResponse)
 
 def write_card_restore(call: Callable[..., Any], project_id: str, card_id: str) -> Card:
     return call(card_restore_route, project_id, card_id, write=True)
+
+
+PROJECT_TAGS_OPERATION = "list_project_tags"
+PROJECT_TAGS_NATIVE = (PROJECT_TAGS_OPERATION, TagCountListResponse)
+
+
+def read_project_tags(call: Callable[..., Any], project_id: str) -> list[TagCount]:
+    return call(project_tags_route, project_id)
 
 
 CARD_TAG_ADD_OPERATION = "add_card_tag"
