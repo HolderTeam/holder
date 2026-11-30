@@ -23,9 +23,6 @@ class RuntimeBinding(BaseModel):
 # Operations with the same runtime dependencies share a binding declaration. The
 # operation names are checked against the contract before any route is emitted.
 GROUPS = {
-    ("db", "fts"): "patch_ai_messages_message_id delete_ai_messages_message_id "
-                   "post_ai_messages_message_id_restore",
-    ("db", "fts", "uuid_v4"): "post_ai_messages post_ai_messages_capture",
     ("db",): "get_ai_runs get_ai_run",
     ("db", "events"): "get_ai_runs_run_id_events",
     ("socket", "db", "fts", "secret_store", "registry", "uuid_v4", "events"): "post_ai_runs",
@@ -45,8 +42,8 @@ def bindings() -> dict[str, RuntimeBinding]:
 # The daemon's AI exception classes, in holder::api, by the HTTP status an AI route answers with.
 # std::invalid_argument is 400 and holder::model::ConflictError 409 before these; anything else is 500.
 ERROR_STATUSES = {
-    400: ("AiRunsMissingScope", "AiMessageWrongState"),
-    404: ("AiCaptureNotFound", "AiMessageNotFound", "AiRunNotFound"),
+    400: ("AiRunsMissingScope",),
+    404: ("AiRunNotFound",),
     503: ("AiRunUnavailable", "SecretStoreUnavailable"),
 }
 

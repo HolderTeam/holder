@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 59 complete, 9 partially generated AI boundaries, 0 remaining handwritten boundaries.
+Current dispositions: 64 complete, 4 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
@@ -45,6 +45,11 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_ai_message` | `GET /ai/messages/{message_id}` | `holder::api::get_ai_message` | db, fts |
 | `get_ai_message_links` | `GET /ai/messages/{message_id}/links` | `holder::api::get_ai_message_links` | db, fts |
 | `get_ai_message_backlinks` | `GET /ai/messages/{message_id}/backlinks` | `holder::api::get_ai_message_backlinks` | db, fts |
+| `post_ai_messages` | `POST /ai/messages` | `holder::api::post_ai_messages` | db, fts, uuid_v4 |
+| `patch_ai_messages_message_id` | `PATCH /ai/messages/{message_id}` | `holder::api::patch_ai_messages_message_id` | db, fts |
+| `delete_ai_messages_message_id` | `DELETE /ai/messages/{message_id}` | `holder::api::delete_ai_messages_message_id` | db, fts |
+| `post_ai_messages_message_id_restore` | `POST /ai/messages/{message_id}/restore` | `holder::api::post_ai_messages_message_id_restore` | db, fts |
+| `post_ai_messages_capture` | `POST /ai/messages/capture` | `holder::api::post_ai_messages_capture` | db, fts, uuid_v4 |
 | `post_ai_messages_message_id_links` | `POST /ai/messages/{message_id}/links` | `holder::api::post_ai_messages_message_id_links` | db, fts |
 | `delete_ai_messages_message_id_links` | `DELETE /ai/messages/{message_id}/links` | `holder::api::delete_ai_messages_message_id_links` | db, fts |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
@@ -79,11 +84,6 @@ Public record fields, handler parameter declarations, route/parameter validation
 
 | Operation | HTTP | Runtime handler in holder::api | Services |
 | --- | --- | --- | --- |
-| `patch_ai_messages_message_id` | `PATCH /ai/messages/{message_id}` | `patch_ai_messages_message_id` | db, fts |
-| `delete_ai_messages_message_id` | `DELETE /ai/messages/{message_id}` | `delete_ai_messages_message_id` | db, fts |
-| `post_ai_messages_message_id_restore` | `POST /ai/messages/{message_id}/restore` | `post_ai_messages_message_id_restore` | db, fts |
-| `post_ai_messages` | `POST /ai/messages` | `post_ai_messages` | db, fts, uuid_v4 |
-| `post_ai_messages_capture` | `POST /ai/messages/capture` | `post_ai_messages_capture` | db, fts, uuid_v4 |
 | `get_ai_runs` | `GET /ai/runs` | `get_ai_runs` | db |
 | `get_ai_run` | `GET /ai/runs/{run_id}` | `get_ai_run` | db |
 | `get_ai_runs_run_id_events` | `GET /ai/runs/{run_id}/events` | `get_ai_runs_run_id_events` | db, events |

@@ -55,7 +55,7 @@ AiMessageCreateResponse post_ai_messages(
     AiMessageCreateRequest request
 ) {
   holder::model::AiMessage message;
-  message.message_id = request.message_id.value_or("");
+  message.message_id = request.message_id.value_or(std::nullopt).value_or("");
   if (message.message_id.empty()) message.message_id = uuid_v4();
   message.thread_id = std::move(request.thread_id);
   message.role = std::move(request.role);
@@ -65,7 +65,7 @@ AiMessageCreateResponse post_ai_messages(
   message.model = request.model.value_or(std::nullopt);
   message.prompt_hash = request.prompt_hash.value_or(std::nullopt);
   message.meta_json = request.meta_json.value_or(std::nullopt);
-  message.created_at = request.created_at.value_or(0);
+  message.created_at = request.created_at.value_or(std::nullopt).value_or(0);
   if (message.created_at <= 0) message.created_at = support::now_epoch_seconds();
 
   if (!holder::ai::AiThreadRepo(db).get(message.thread_id)) throw AiMessageThreadNotFound{};
@@ -91,7 +91,7 @@ AiMessageUpdateResponse patch_ai_messages_message_id(
   patch(message.model, request.model);
   patch(message.prompt_hash, request.prompt_hash);
   patch(message.meta_json, request.meta_json);
-  if (request.created_at) message.created_at = *request.created_at;
+  if (auto created_at = request.created_at.value_or(std::nullopt)) message.created_at = *created_at;
   repo.update(message);
   return {true, {std::move(message_id)}};
 }

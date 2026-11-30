@@ -103,6 +103,17 @@ TEST_CASE("HTTP ai messages create/list/get", "[http]") {
   REQUIRE(fetched_after["data"]["content"] == "Updated");
   REQUIRE(fetched_after["data"]["provider"] == "Ollama");
 
+  const auto cleared = http_json_request(
+      bound.bind,
+      bound.port,
+      token,
+      boost::beast::http::verb::patch,
+      "/ai/messages/" + msg_id,
+      {{"provider", nullptr}, {"created_at", nullptr}},
+      boost::beast::http::status::ok
+  );
+  REQUIRE(cleared["ok"] == true);
+
   const auto listed = http_json_request(
       bound.bind,
       bound.port,
@@ -114,7 +125,10 @@ TEST_CASE("HTTP ai messages create/list/get", "[http]") {
   );
   REQUIRE(listed["ok"] == true);
   REQUIRE(listed["data"].is_array());
-  REQUIRE(listed["data"].size() >= 1);
+  REQUIRE(listed["data"].size() == 1);
+  REQUIRE(listed["data"][0]["provider"].is_null());
+  REQUIRE(listed["data"][0]["created_at"] == 20);
+  REQUIRE(listed["data"][0]["content"] == "Updated");
 
   const auto missing_thread = http_json_request(
       bound.bind,

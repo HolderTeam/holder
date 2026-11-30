@@ -578,6 +578,42 @@ template <> struct codec<holder::api::CardLinkListResponse> {
   static json encode(const holder::api::CardLinkListResponse& value);
   static holder::api::CardLinkListResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AiMessageCreateRequest> {
+  static json encode(const holder::api::AiMessageCreateRequest& value);
+  static holder::api::AiMessageCreateRequest decode(const json& value);
+};
+template <> struct codec<holder::api::AiMessageCreateResponseData> {
+  static json encode(const holder::api::AiMessageCreateResponseData& value);
+  static holder::api::AiMessageCreateResponseData decode(const json& value);
+};
+template <> struct codec<holder::api::AiMessageCreateResponse> {
+  static json encode(const holder::api::AiMessageCreateResponse& value);
+  static holder::api::AiMessageCreateResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiMessageUpdateRequest> {
+  static json encode(const holder::api::AiMessageUpdateRequest& value);
+  static holder::api::AiMessageUpdateRequest decode(const json& value);
+};
+template <> struct codec<holder::api::AiMessageUpdateResponseData> {
+  static json encode(const holder::api::AiMessageUpdateResponseData& value);
+  static holder::api::AiMessageUpdateResponseData decode(const json& value);
+};
+template <> struct codec<holder::api::AiMessageUpdateResponse> {
+  static json encode(const holder::api::AiMessageUpdateResponse& value);
+  static holder::api::AiMessageUpdateResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiMessageCaptureRequest> {
+  static json encode(const holder::api::AiMessageCaptureRequest& value);
+  static holder::api::AiMessageCaptureRequest decode(const json& value);
+};
+template <> struct codec<holder::api::AiMessageCaptureResponseData> {
+  static json encode(const holder::api::AiMessageCaptureResponseData& value);
+  static holder::api::AiMessageCaptureResponseData decode(const json& value);
+};
+template <> struct codec<holder::api::AiMessageCaptureResponse> {
+  static json encode(const holder::api::AiMessageCaptureResponse& value);
+  static holder::api::AiMessageCaptureResponse decode(const json& value);
+};
 template <> struct codec<holder::api::CardLinkCreateRequest> {
   static json encode(const holder::api::CardLinkCreateRequest& value);
   static holder::api::CardLinkCreateRequest decode(const json& value);
@@ -589,14 +625,6 @@ template <> struct codec<holder::api::CardLinkCreateResponse> {
 template <> struct codec<holder::api::CardLinkDeleteRequest> {
   static json encode(const holder::api::CardLinkDeleteRequest& value);
   static holder::api::CardLinkDeleteRequest decode(const json& value);
-};
-template <> struct codec<holder::api::AiMessageCreateResponseData> {
-  static json encode(const holder::api::AiMessageCreateResponseData& value);
-  static holder::api::AiMessageCreateResponseData decode(const json& value);
-};
-template <> struct codec<holder::api::AiMessageCreateResponse> {
-  static json encode(const holder::api::AiMessageCreateResponse& value);
-  static holder::api::AiMessageCreateResponse decode(const json& value);
 };
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
@@ -3270,6 +3298,446 @@ inline holder::api::CardLinkListResponse codec<holder::api::CardLinkListResponse
   return result;
 }
 
+inline json codec<holder::api::AiMessageCreateRequest>::encode(
+    const holder::api::AiMessageCreateRequest& value
+) {
+  json result = json::object();
+  if (value.message_id) {
+    result["message_id"] = *value.message_id ? codec<std::string>::encode(**value.message_id)
+                                             : json(nullptr);
+  }
+  result["thread_id"] = codec<std::string>::encode(value.thread_id);
+  result["role"] = codec<std::string>::encode(value.role);
+  result["source"] = codec<std::string>::encode(value.source);
+  if (value.provider) {
+    result["provider"] = *value.provider ? codec<std::string>::encode(**value.provider)
+                                         : json(nullptr);
+  }
+  if (value.model) {
+    result["model"] = *value.model ? codec<std::string>::encode(**value.model) : json(nullptr);
+  }
+  result["content"] = codec<std::string>::encode(value.content);
+  if (value.created_at) {
+    result["created_at"] = *value.created_at ? codec<long long>::encode(**value.created_at)
+                                             : json(nullptr);
+  }
+  if (value.prompt_hash) {
+    result["prompt_hash"] = *value.prompt_hash ? codec<std::string>::encode(**value.prompt_hash)
+                                               : json(nullptr);
+  }
+  if (value.meta_json) {
+    result["meta_json"] = *value.meta_json ? codec<std::string>::encode(**value.meta_json)
+                                           : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiMessageCreateRequest codec<holder::api::AiMessageCreateRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageCreateRequest result{};
+  if (value.contains("message_id")) {
+    if (value.at("message_id").is_null()) {
+      result.message_id.emplace();
+    } else {
+      result.message_id = decode_field<std::string>(value.at("message_id"), "message_id");
+    }
+  }
+  if (!value.contains("thread_id")) throw std::invalid_argument("missing thread_id");
+  if (value.contains("thread_id")) {
+    result.thread_id = decode_field<std::string>(value.at("thread_id"), "thread_id");
+  }
+  if (!value.contains("role")) throw std::invalid_argument("missing role");
+  if (value.contains("role")) {
+    result.role = decode_field<std::string>(value.at("role"), "role");
+  }
+  if (!value.contains("source")) throw std::invalid_argument("missing source");
+  if (value.contains("source")) {
+    result.source = decode_field<std::string>(value.at("source"), "source");
+  }
+  if (value.contains("provider")) {
+    if (value.at("provider").is_null()) {
+      result.provider.emplace();
+    } else {
+      result.provider = decode_field<std::string>(value.at("provider"), "provider");
+    }
+  }
+  if (value.contains("model")) {
+    if (value.at("model").is_null()) {
+      result.model.emplace();
+    } else {
+      result.model = decode_field<std::string>(value.at("model"), "model");
+    }
+  }
+  if (!value.contains("content")) throw std::invalid_argument("missing content");
+  if (value.contains("content")) {
+    result.content = decode_field<std::string>(value.at("content"), "content");
+  }
+  if (value.contains("created_at")) {
+    if (value.at("created_at").is_null()) {
+      result.created_at.emplace();
+    } else {
+      result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+    }
+  }
+  if (value.contains("prompt_hash")) {
+    if (value.at("prompt_hash").is_null()) {
+      result.prompt_hash.emplace();
+    } else {
+      result.prompt_hash = decode_field<std::string>(value.at("prompt_hash"), "prompt_hash");
+    }
+  }
+  if (value.contains("meta_json")) {
+    if (value.at("meta_json").is_null()) {
+      result.meta_json.emplace();
+    } else {
+      result.meta_json = decode_field<std::string>(value.at("meta_json"), "meta_json");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiMessageCreateResponseData>::encode(
+    const holder::api::AiMessageCreateResponseData& value
+) {
+  json result = json::object();
+  result["message_id"] = codec<std::string>::encode(value.message_id);
+  return result;
+}
+inline holder::api::AiMessageCreateResponseData codec<
+    holder::api::AiMessageCreateResponseData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageCreateResponseData result{};
+  if (!value.contains("message_id")) throw std::invalid_argument("missing message_id");
+  if (value.contains("message_id")) {
+    result.message_id = decode_field<std::string>(value.at("message_id"), "message_id");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiMessageCreateResponse>::encode(
+    const holder::api::AiMessageCreateResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiMessageCreateResponseData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiMessageCreateResponse codec<holder::api::AiMessageCreateResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageCreateResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiMessageCreateResponseData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiMessageUpdateRequest>::encode(
+    const holder::api::AiMessageUpdateRequest& value
+) {
+  json result = json::object();
+  if (value.role) {
+    result["role"] = *value.role ? codec<std::string>::encode(**value.role) : json(nullptr);
+  }
+  if (value.source) {
+    result["source"] = *value.source ? codec<std::string>::encode(**value.source) : json(nullptr);
+  }
+  if (value.provider) {
+    result["provider"] = *value.provider ? codec<std::string>::encode(**value.provider)
+                                         : json(nullptr);
+  }
+  if (value.model) {
+    result["model"] = *value.model ? codec<std::string>::encode(**value.model) : json(nullptr);
+  }
+  if (value.content) {
+    result["content"] = *value.content ? codec<std::string>::encode(**value.content)
+                                       : json(nullptr);
+  }
+  if (value.created_at) {
+    result["created_at"] = *value.created_at ? codec<long long>::encode(**value.created_at)
+                                             : json(nullptr);
+  }
+  if (value.prompt_hash) {
+    result["prompt_hash"] = *value.prompt_hash ? codec<std::string>::encode(**value.prompt_hash)
+                                               : json(nullptr);
+  }
+  if (value.meta_json) {
+    result["meta_json"] = *value.meta_json ? codec<std::string>::encode(**value.meta_json)
+                                           : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiMessageUpdateRequest codec<holder::api::AiMessageUpdateRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageUpdateRequest result{};
+  if (value.contains("role")) {
+    if (value.at("role").is_null()) {
+      result.role.emplace();
+    } else {
+      result.role = decode_field<std::string>(value.at("role"), "role");
+    }
+  }
+  if (value.contains("source")) {
+    if (value.at("source").is_null()) {
+      result.source.emplace();
+    } else {
+      result.source = decode_field<std::string>(value.at("source"), "source");
+    }
+  }
+  if (value.contains("provider")) {
+    if (value.at("provider").is_null()) {
+      result.provider.emplace();
+    } else {
+      result.provider = decode_field<std::string>(value.at("provider"), "provider");
+    }
+  }
+  if (value.contains("model")) {
+    if (value.at("model").is_null()) {
+      result.model.emplace();
+    } else {
+      result.model = decode_field<std::string>(value.at("model"), "model");
+    }
+  }
+  if (value.contains("content")) {
+    if (value.at("content").is_null()) {
+      result.content.emplace();
+    } else {
+      result.content = decode_field<std::string>(value.at("content"), "content");
+    }
+  }
+  if (value.contains("created_at")) {
+    if (value.at("created_at").is_null()) {
+      result.created_at.emplace();
+    } else {
+      result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+    }
+  }
+  if (value.contains("prompt_hash")) {
+    if (value.at("prompt_hash").is_null()) {
+      result.prompt_hash.emplace();
+    } else {
+      result.prompt_hash = decode_field<std::string>(value.at("prompt_hash"), "prompt_hash");
+    }
+  }
+  if (value.contains("meta_json")) {
+    if (value.at("meta_json").is_null()) {
+      result.meta_json.emplace();
+    } else {
+      result.meta_json = decode_field<std::string>(value.at("meta_json"), "meta_json");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiMessageUpdateResponseData>::encode(
+    const holder::api::AiMessageUpdateResponseData& value
+) {
+  json result = json::object();
+  result["message_id"] = codec<std::string>::encode(value.message_id);
+  return result;
+}
+inline holder::api::AiMessageUpdateResponseData codec<
+    holder::api::AiMessageUpdateResponseData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageUpdateResponseData result{};
+  if (!value.contains("message_id")) throw std::invalid_argument("missing message_id");
+  if (value.contains("message_id")) {
+    result.message_id = decode_field<std::string>(value.at("message_id"), "message_id");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiMessageUpdateResponse>::encode(
+    const holder::api::AiMessageUpdateResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiMessageUpdateResponseData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiMessageUpdateResponse codec<holder::api::AiMessageUpdateResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageUpdateResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiMessageUpdateResponseData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiMessageCaptureRequest>::encode(
+    const holder::api::AiMessageCaptureRequest& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  if (value.thread_id) {
+    result["thread_id"] = *value.thread_id ? codec<std::string>::encode(**value.thread_id)
+                                           : json(nullptr);
+  }
+  result["prompt"] = codec<std::string>::encode(value.prompt);
+  result["response"] = codec<std::string>::encode(value.response);
+  if (value.source) {
+    result["source"] = *value.source ? codec<std::string>::encode(**value.source) : json(nullptr);
+  }
+  if (value.provider) {
+    result["provider"] = *value.provider ? codec<std::string>::encode(**value.provider)
+                                         : json(nullptr);
+  }
+  if (value.model) {
+    result["model"] = *value.model ? codec<std::string>::encode(**value.model) : json(nullptr);
+  }
+  if (value.url) {
+    result["url"] = *value.url ? codec<std::string>::encode(**value.url) : json(nullptr);
+  }
+  if (value.context) {
+    result["context"] = *value.context ? codec<nlohmann::json>::encode(**value.context)
+                                       : json(nullptr);
+  }
+  if (value.created_at) {
+    result["created_at"] = *value.created_at ? codec<long long>::encode(**value.created_at)
+                                             : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiMessageCaptureRequest codec<holder::api::AiMessageCaptureRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageCaptureRequest result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("missing project_id");
+  if (value.contains("project_id")) {
+    result.project_id = decode_field<std::string>(value.at("project_id"), "project_id");
+  }
+  if (value.contains("thread_id")) {
+    if (value.at("thread_id").is_null()) {
+      result.thread_id.emplace();
+    } else {
+      result.thread_id = decode_field<std::string>(value.at("thread_id"), "thread_id");
+    }
+  }
+  if (!value.contains("prompt")) throw std::invalid_argument("missing prompt");
+  if (value.contains("prompt")) {
+    result.prompt = decode_field<std::string>(value.at("prompt"), "prompt");
+  }
+  if (!value.contains("response")) throw std::invalid_argument("missing response");
+  if (value.contains("response")) {
+    result.response = decode_field<std::string>(value.at("response"), "response");
+  }
+  if (value.contains("source")) {
+    if (value.at("source").is_null()) {
+      result.source.emplace();
+    } else {
+      result.source = decode_field<std::string>(value.at("source"), "source");
+    }
+  }
+  if (value.contains("provider")) {
+    if (value.at("provider").is_null()) {
+      result.provider.emplace();
+    } else {
+      result.provider = decode_field<std::string>(value.at("provider"), "provider");
+    }
+  }
+  if (value.contains("model")) {
+    if (value.at("model").is_null()) {
+      result.model.emplace();
+    } else {
+      result.model = decode_field<std::string>(value.at("model"), "model");
+    }
+  }
+  if (value.contains("url")) {
+    if (value.at("url").is_null()) {
+      result.url.emplace();
+    } else {
+      result.url = decode_field<std::string>(value.at("url"), "url");
+    }
+  }
+  if (value.contains("context")) {
+    if (value.at("context").is_null()) {
+      result.context.emplace();
+    } else {
+      result.context = decode_json_object(value.at("context"), "context");
+    }
+  }
+  if (value.contains("created_at")) {
+    if (value.at("created_at").is_null()) {
+      result.created_at.emplace();
+    } else {
+      result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiMessageCaptureResponseData>::encode(
+    const holder::api::AiMessageCaptureResponseData& value
+) {
+  json result = json::object();
+  result["thread_id"] = codec<std::string>::encode(value.thread_id);
+  result["user_message_id"] = codec<std::string>::encode(value.user_message_id);
+  result["assistant_message_id"] = codec<std::string>::encode(value.assistant_message_id);
+  return result;
+}
+inline holder::api::AiMessageCaptureResponseData codec<
+    holder::api::AiMessageCaptureResponseData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageCaptureResponseData result{};
+  if (!value.contains("thread_id")) throw std::invalid_argument("missing thread_id");
+  if (value.contains("thread_id")) {
+    result.thread_id = decode_field<std::string>(value.at("thread_id"), "thread_id");
+  }
+  if (!value.contains("user_message_id")) throw std::invalid_argument("missing user_message_id");
+  if (value.contains("user_message_id")) {
+    result.user_message_id =
+        decode_field<std::string>(value.at("user_message_id"), "user_message_id");
+  }
+  if (!value.contains("assistant_message_id"))
+    throw std::invalid_argument("missing assistant_message_id");
+  if (value.contains("assistant_message_id")) {
+    result.assistant_message_id =
+        decode_field<std::string>(value.at("assistant_message_id"), "assistant_message_id");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiMessageCaptureResponse>::encode(
+    const holder::api::AiMessageCaptureResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiMessageCaptureResponseData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiMessageCaptureResponse codec<holder::api::AiMessageCaptureResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageCaptureResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiMessageCaptureResponseData>(value.at("data"), "data");
+  }
+  return result;
+}
+
 inline json codec<holder::api::CardLinkCreateRequest>::encode(
     const holder::api::CardLinkCreateRequest& value
 ) {
@@ -3423,48 +3891,6 @@ inline holder::api::CardLinkDeleteRequest codec<holder::api::CardLinkDeleteReque
     } else {
       result.kind = decode_field<std::string>(value.at("kind"), "kind");
     }
-  }
-  return result;
-}
-
-inline json codec<holder::api::AiMessageCreateResponseData>::encode(
-    const holder::api::AiMessageCreateResponseData& value
-) {
-  json result = json::object();
-  result["message_id"] = codec<std::string>::encode(value.message_id);
-  return result;
-}
-inline holder::api::AiMessageCreateResponseData codec<
-    holder::api::AiMessageCreateResponseData>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
-  holder::api::AiMessageCreateResponseData result{};
-  if (!value.contains("message_id")) throw std::invalid_argument("missing message_id");
-  if (value.contains("message_id")) {
-    result.message_id = decode_field<std::string>(value.at("message_id"), "message_id");
-  }
-  return result;
-}
-
-inline json codec<holder::api::AiMessageCreateResponse>::encode(
-    const holder::api::AiMessageCreateResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<bool>::encode(value.ok);
-  result["data"] = codec<holder::api::AiMessageCreateResponseData>::encode(value.data);
-  return result;
-}
-inline holder::api::AiMessageCreateResponse codec<holder::api::AiMessageCreateResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
-  holder::api::AiMessageCreateResponse result{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  if (value.contains("ok")) {
-    result.ok = decode_field<bool>(value.at("ok"), "ok");
-  }
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  if (value.contains("data")) {
-    result.data = decode_field<holder::api::AiMessageCreateResponseData>(value.at("data"), "data");
   }
   return result;
 }

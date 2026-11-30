@@ -478,6 +478,72 @@ struct CardLinkListResponse {
   std::vector<holder::api::CardLink> data{};
 };
 
+struct AiMessageCreateRequest {
+  std::optional<std::optional<std::string>> message_id{};
+  std::string thread_id{};
+  std::string role{};
+  std::string source{};
+  std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<std::string>> model{};
+  std::string content{};
+  std::optional<std::optional<long long>> created_at{};
+  std::optional<std::optional<std::string>> prompt_hash{};
+  std::optional<std::optional<std::string>> meta_json{};
+};
+
+struct AiMessageCreateResponseData {
+  std::string message_id{};
+};
+
+struct AiMessageCreateResponse {
+  bool ok{};
+  holder::api::AiMessageCreateResponseData data{};
+};
+
+struct AiMessageUpdateRequest {
+  std::optional<std::optional<std::string>> role{};
+  std::optional<std::optional<std::string>> source{};
+  std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<std::string>> model{};
+  std::optional<std::optional<std::string>> content{};
+  std::optional<std::optional<long long>> created_at{};
+  std::optional<std::optional<std::string>> prompt_hash{};
+  std::optional<std::optional<std::string>> meta_json{};
+};
+
+struct AiMessageUpdateResponseData {
+  std::string message_id{};
+};
+
+struct AiMessageUpdateResponse {
+  bool ok{};
+  holder::api::AiMessageUpdateResponseData data{};
+};
+
+struct AiMessageCaptureRequest {
+  std::string project_id{};
+  std::optional<std::optional<std::string>> thread_id{};
+  std::string prompt{};
+  std::string response{};
+  std::optional<std::optional<std::string>> source{};
+  std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<std::string>> model{};
+  std::optional<std::optional<std::string>> url{};
+  std::optional<std::optional<nlohmann::json>> context{};
+  std::optional<std::optional<long long>> created_at{};
+};
+
+struct AiMessageCaptureResponseData {
+  std::string thread_id{};
+  std::string user_message_id{};
+  std::string assistant_message_id{};
+};
+
+struct AiMessageCaptureResponse {
+  bool ok{};
+  holder::api::AiMessageCaptureResponseData data{};
+};
+
 struct CardLinkCreateRequest {
   std::string to_card_id{};
   std::optional<std::optional<std::string>> target_project_id{};
@@ -497,15 +563,6 @@ struct CardLinkDeleteRequest {
   std::optional<std::optional<std::string>> target_project_id{};
   std::optional<std::optional<std::string>> to_type{};
   std::optional<std::optional<std::string>> kind{};
-};
-
-struct AiMessageCreateResponseData {
-  std::string message_id{};
-};
-
-struct AiMessageCreateResponse {
-  bool ok{};
-  holder::api::AiMessageCreateResponseData data{};
 };
 
 struct AliveResponse {
@@ -783,6 +840,39 @@ holder::api::CardLinkListResponse get_ai_message_backlinks(
     holder::index::FtsIndexer* fts,
     std::string message_id,
     std::optional<int> include_deleted
+);
+
+holder::api::AiMessageCreateResponse post_ai_messages(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::AiMessageCreateRequest request
+);
+
+holder::api::AiMessageUpdateResponse patch_ai_messages_message_id(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id,
+    holder::api::AiMessageUpdateRequest request
+);
+
+holder::api::AiMessageUpdateResponse delete_ai_messages_message_id(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id
+);
+
+holder::api::AiMessageUpdateResponse post_ai_messages_message_id_restore(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id
+);
+
+holder::api::AiMessageCaptureResponse post_ai_messages_capture(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::AiMessageCaptureRequest request
 );
 
 holder::api::CardLinkCreateResponse post_ai_messages_message_id_links(

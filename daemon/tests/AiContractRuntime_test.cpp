@@ -669,12 +669,12 @@ TEST_CASE("AI request codecs check context and carry their optional fields", "[g
   auto bad_context = capture;
   bad_context["context"] = nlohmann::json::array({"card-1"});
   CHECK_THROWS_WITH(
-      ai_json::decode<holder::api::AiMessageCaptureRequest>(bad_context),
+      daemon_json::decode<holder::api::AiMessageCaptureRequest>(bad_context),
       "context must be an object"
   );
 
   // An imported capture keeps the time it was made.
-  const auto captured = ai_json::decode<holder::api::AiMessageCaptureRequest>(capture);
+  const auto captured = daemon_json::decode<holder::api::AiMessageCaptureRequest>(capture);
   REQUIRE(captured.created_at.has_value());
   CHECK(*captured.created_at == std::optional<long long>{1700000000000LL});
 
