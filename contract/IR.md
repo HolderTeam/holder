@@ -51,8 +51,9 @@ Model declarations follow `DECLARATION_ORDER` in the declaration package, then s
   Optional `resource_operation` records the resource name, its identity field,
   and the trait and role that produced an operation. Versioned history uses
   the `list`, `snapshot`, `compare`, and optional `restore` roles. Linkable operations use
-  `links`, `backlinks`, `add_link`, and `remove_link`. Tree operations use the `breadcrumbs` and
-  `move` roles. Searchable operations use the `search` role. Trashable
+  `links`, `backlinks`, `add_link`, and `remove_link`. Card resource attachments use
+  the `attachments`, `attach`, and `detach` roles. Tree operations use the
+  `breadcrumbs` and `move` roles. Searchable operations use the `search` role. Trashable
   operations use the `trash` and `restore` roles. Resources declared with a
   parent use the `nested` trait for standard `list`, `create`, `update`, and
   `delete` operations. Taggable operations use `add_tag` and `remove_tag`.

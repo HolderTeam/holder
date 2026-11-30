@@ -62,6 +62,9 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_link_add", "Card", "card_id", "linkable", "add_link", []),
         ("card_link_remove", "Card", "card_id", "linkable", "remove_link",
          ["target_type", "target_id", "kind", "target_project_id"]),
+        ("card_attachments", "Card", "card_id", "linkable", "attachments", []),
+        ("card_attach", "Card", "card_id", "linkable", "attach", []),
+        ("card_detach", "Card", "card_id", "linkable", "detach", []),
         ("card_backlinks", "Card", "card_id", "linkable", "backlinks", ["scope", "include_deleted"]),
         ("resource_backlinks", "Resource", "resource_id", "linkable", "backlinks", ["include_deleted"]),
         ("card_breadcrumbs", "Card", "card_id", "tree", "breadcrumbs", []),
@@ -121,6 +124,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             "create": "POST", "update": "PATCH", "delete": "DELETE",
             "add_link": "POST", "remove_link": "DELETE",
             "add_tag": "PUT", "remove_tag": "DELETE",
+            "attach": "PUT", "detach": "DELETE",
         }.get(role, "GET")
         body_parameter = {
             "card_move": "move", "card_create": "card", "card_update": "update",
@@ -129,7 +133,9 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             "storage_location_create": "request", "storage_location_update": "request",
             "card_link_add": "link",
         }.get(key)
-        expect_list = role in {"links", "backlinks", "breadcrumbs", "search", "remove_link"} or key == "resources"
+        expect_list = role in {
+            "links", "backlinks", "breadcrumbs", "search", "remove_link", "attachments", "attach", "detach",
+        } or key == "resources"
         access = "read" if method == "GET" else "write"
         if (trait, role) == ("versioned", "restore") or key == "resource_delete":
             access = "full"
@@ -149,6 +155,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             path_parameters = ["project_id"]
         elif taggable:
             path_parameters.append("tag")
+        elif role in {"attach", "detach"}:
+            path_parameters.append("resource_id")
         if (
             binding.method != method
             or binding.response_mode != ("raw" if storage_list else "envelope")
@@ -168,7 +176,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
-        if nested or standard_collection or storage or taggable:
+        if nested or standard_collection or storage or taggable or role in {"attach", "detach"}:
             adapter["path_parameters"] = path_parameters
         if storage_list:
             if result.name != "StorageLocationListResponse":

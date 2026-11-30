@@ -7,10 +7,13 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 from ._workspace_adapters import (
+    CARD_ATTACH_NATIVE,
+    CARD_ATTACHMENTS_NATIVE,
     CARD_BACKLINKS_NATIVE,
     CARD_BREADCRUMBS_NATIVE,
     CARD_COMPARE_NATIVE,
     CARD_CREATE_NATIVE,
+    CARD_DETACH_NATIVE,
     CARD_HISTORY_RESTORE_NATIVE,
     CARD_LINK_ADD_NATIVE,
     CARD_LINK_REMOVE_NATIVE,
@@ -41,10 +44,13 @@ from ._workspace_adapters import (
     STORAGE_LOCATION_NATIVE,
     STORAGE_LOCATION_UPDATE_NATIVE,
     STORAGE_LOCATIONS_NATIVE,
+    card_attach_route,
+    card_attachments_route,
     card_backlinks_route,
     card_breadcrumbs_route,
     card_compare_route,
     card_create_route,
+    card_detach_route,
     card_history_restore_route,
     card_link_add_route,
     card_link_remove_route,
@@ -153,18 +159,9 @@ _WORKSPACE_ROUTES = {
     resource_create_route: RESOURCE_CREATE_NATIVE,
     resource_update_route: RESOURCE_UPDATE_NATIVE,
     resource_delete_route: RESOURCE_DELETE_NATIVE,
-    routes.get_projects_project_id_cards_card_id_resources: (
-        "list_card_resources",
-        models.ResourceListResponse,
-    ),
-    routes.put_projects_project_id_cards_card_id_resources_resource_id: (
-        "attach_card_resource",
-        models.ResourceListResponse,
-    ),
-    routes.delete_projects_project_id_cards_card_id_resources_resource_id: (
-        "detach_card_resource",
-        models.ResourceListResponse,
-    ),
+    card_attachments_route: CARD_ATTACHMENTS_NATIVE,
+    card_attach_route: CARD_ATTACH_NATIVE,
+    card_detach_route: CARD_DETACH_NATIVE,
 }
 
 

@@ -10,20 +10,18 @@ from typing import TYPE_CHECKING, Any, Self, override
 from .._workspace_adapters import (
     ResourceCreateBody,
     ResourceUpdateBody,
+    read_card_attachments,
     read_resource,
     read_resource_backlinks,
     read_resources,
+    write_card_attach,
+    write_card_detach,
     write_resource_create,
     write_resource_delete,
     write_resource_update,
 )
 from ..collections import Collection
 from ..exceptions import ProtocolError
-from ..generated.api.default import (
-    delete_projects_project_id_cards_card_id_resources_resource_id,
-    get_projects_project_id_cards_card_id_resources,
-    put_projects_project_id_cards_card_id_resources_resource_id,
-)
 from ..generated.models import ResourceMetadata
 from ..generated.types import UNSET, Unset
 from .link import CardLink
@@ -268,8 +266,8 @@ class CardAttachmentCollection(Collection[Resource]):
 
     @override
     def _fetch_page(self) -> tuple[list[Resource], None]:
-        data = self._holder._call(
-            get_projects_project_id_cards_card_id_resources,
+        data = read_card_attachments(
+            self._holder._call,
             self._card.project_id,
             self._card.id,
         )
@@ -286,22 +284,20 @@ class CardAttachmentCollection(Collection[Resource]):
 
     def attach(self, resource: Resource | str) -> None:
         """Attach a project resource; attaching one already attached changes nothing."""
-        self._holder._call(
-            put_projects_project_id_cards_card_id_resources_resource_id,
+        write_card_attach(
+            self._holder._call,
             self._card.project_id,
             self._card.id,
             self._id(resource),
-            write=True,
         )
         self.refresh()
 
     def detach(self, resource: Resource | str) -> None:
         """Detach a resource without deleting it; detaching one not attached changes nothing."""
-        self._holder._call(
-            delete_projects_project_id_cards_card_id_resources_resource_id,
+        write_card_detach(
+            self._holder._call,
             self._card.project_id,
             self._card.id,
             self._id(resource),
-            write=True,
         )
         self.refresh()

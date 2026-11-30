@@ -193,7 +193,7 @@ class ResourceOperationView(View):
     trait: Literal["versioned", "linkable", "tree", "searchable", "trashable", "nested", "standard", "taggable"]
     role: Literal["list", "snapshot", "compare", "links", "backlinks", "breadcrumbs", "move", "search",
                   "trash", "restore", "create", "update", "delete", "read", "add_link", "remove_link",
-                  "add_tag", "remove_tag"]
+                  "add_tag", "remove_tag", "attachments", "attach", "detach"]
 
 
 class OperationView(View):
