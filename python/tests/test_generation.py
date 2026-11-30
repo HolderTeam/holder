@@ -56,6 +56,8 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     config = yaml.load(ROOT / "openapi/generator.yaml")
     route = "/projects/{project_id}/history/cards/{card_id}/snapshot"
     spec["paths"][route]["get"]["operationId"] = "read_saved_card"
+    backlinks = "/ai/messages/{message_id}/backlinks"
+    spec["paths"][backlinks]["get"]["operationId"] = "read_message_references"
     tags = "/projects/{project_id}/cards/{card_id}/tags/{tag}"
     spec["paths"][tags]["put"]["operationId"] = "retag_card"
     config["class_overrides"] = {
@@ -107,6 +109,9 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "CARD_HISTORY_RESTORE_NATIVE = (CARD_HISTORY_RESTORE_OPERATION, RestoredCardResponse)" in adapter
     assert "from .generated.models.saved_mode import CompareSavedMode as HttpCompareMode" in adapter
     assert "import BacklinkScope as CardBacklinkScope" in adapter
+    assert "import read_message_references as ai_message_backlinks_route" in adapter
+    assert "import ReadMessageReferencesIncludeDeleted as MessageBacklinkIncludeDeleted" in adapter
+    assert "AI_MESSAGE_BACKLINKS_NATIVE" not in adapter
     assert "CARD_LINKS_NATIVE = (CARD_LINKS_OPERATION, SavedLinksResponse)" in adapter
     assert "import MakeLink as CardLinkBody" in adapter
     assert "import LinkTargetChoice as CardLinkTarget" in adapter

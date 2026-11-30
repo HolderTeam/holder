@@ -78,10 +78,14 @@ def test_mcp_local_link_target_rejects_invalid_paths(path):
         generate_mcp_bindings(result)
 
 
-def test_mcp_link_reads_get_local_policy_from_the_role():
+@pytest.mark.parametrize(("name", "fixed"), [
+    ("list_card_backlinks", {"scope": "local", "include_deleted": False}),
+    ("list_resource_backlinks", {"include_deleted": False}),
+])
+def test_mcp_link_reads_get_local_policy_from_the_role(name, fixed):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
-    operation = result.operation("list_card_backlinks")
-    renamed = "card_references_in"
+    operation = result.operation(name)
+    renamed = "references_in"
     result = result.model_copy(update={
         "operations": [
             candidate.model_copy(update={"name": renamed}) if candidate is operation else candidate
@@ -94,7 +98,7 @@ def test_mcp_link_reads_get_local_policy_from_the_role():
     })
     policy = tool_policies(result)[renamed]
     assert policy.local_links_only
-    assert policy.fixed == {"scope": "local", "include_deleted": False}
+    assert policy.fixed == fixed
 
 
 @pytest.mark.parametrize("fixed", [{"include_deleted": True}, {"scope": "external"}])

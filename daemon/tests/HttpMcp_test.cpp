@@ -204,6 +204,16 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   auto deleted_scope = selection;
   deleted_scope["include_deleted"] = true;
   CHECK(query_card("list_card_links", deleted_scope).at("isError") == true);
+  CHECK(query_card("list_card_backlinks", deleted_scope).at("isError") == true);
+  const auto resource_selection = json{{"project_id", "allowed"}, {"resource_id", "resource-1"}};
+  const auto resource_incoming =
+      query_card("list_resource_backlinks", resource_selection).at("structuredContent").at("data");
+  REQUIRE(resource_incoming.size() == 1);
+  CHECK(resource_incoming.at(0).at("source_id") == "card-3");
+  CHECK(resource_incoming.at(0).at("source_project_id") == "allowed");
+  auto deleted_resource_scope = resource_selection;
+  deleted_resource_scope["include_deleted"] = true;
+  CHECK(query_card("list_resource_backlinks", deleted_resource_scope).at("isError") == true);
   CHECK(
       query_card("list_card_links", {{"project_id", "other"}, {"card_id", "card-2"}})
           .at("isError") == true
@@ -249,6 +259,32 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
             .at("structuredContent")
             .at("data")
             .empty());
+
+  holder::test::http_json_request(
+      bound.bind,
+      bound.port,
+      "rest-test-token",
+      http::verb::delete_,
+      "/projects/allowed/cards/card-3",
+      nullptr,
+      http::status::ok
+  );
+  CHECK(query_card("list_card_links", selection).at("structuredContent").at("data").empty());
+  CHECK(query_card("list_card_backlinks", selection).at("structuredContent").at("data").empty());
+  CHECK(query_card("list_resource_backlinks", resource_selection)
+            .at("structuredContent")
+            .at("data")
+            .empty());
+  const auto rest_resource_incoming = holder::test::http_json_request(
+      bound.bind,
+      bound.port,
+      "rest-test-token",
+      http::verb::get,
+      "/projects/allowed/resources/resource-1/backlinks?include_deleted=true",
+      nullptr,
+      http::status::ok
+  );
+  CHECK(rest_resource_incoming.at("data") == resource_incoming);
 
   request.set(http::field::authorization, "Bearer rest-test-token");
   CHECK(exchange(bound.port, request).result() == http::status::unauthorized);

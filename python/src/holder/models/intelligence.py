@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, fields
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Self, override
 
+from .._workspace_adapters import read_ai_message_backlinks
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
 from ..generated.api.default import (
@@ -15,7 +16,6 @@ from ..generated.api.default import (
     delete_ai_threads_thread_id,
     get_ai_messages,
     get_ai_messages_message_id,
-    get_ai_messages_message_id_backlinks,
     get_ai_messages_message_id_links,
     get_ai_runs,
     get_ai_runs_run_id,
@@ -41,9 +41,6 @@ from ..generated.models import (
 )
 from ..generated.models.get_ai_messages_include_deleted import (
     GetAiMessagesIncludeDeleted,
-)
-from ..generated.models.get_ai_messages_message_id_backlinks_include_deleted import (
-    GetAiMessagesMessageIdBacklinksIncludeDeleted,
 )
 from ..generated.models.get_ai_messages_message_id_links_include_deleted import (
     GetAiMessagesMessageIdLinksIncludeDeleted,
@@ -482,12 +479,10 @@ class MessageBacklinkCollection(MessageLinkCollection):
     @override
     def _fetch_page(self) -> tuple[list[CardLink], None]:
         self._message._project.intelligence.message(self._message.id)
-        rows = self._holder._call(
-            get_ai_messages_message_id_backlinks,
+        rows = read_ai_message_backlinks(
+            self._holder._call,
             self._message.id,
-            include_deleted=GetAiMessagesMessageIdBacklinksIncludeDeleted(
-                int(self._include_deleted)
-            ),
+            include_deleted=self._include_deleted,
         )
         # The AI backlink route omits the source kind; use card here.
         return [
