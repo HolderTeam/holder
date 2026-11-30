@@ -19,7 +19,7 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "#pragma once",
         '#include "api/generated/DaemonJson.h"',
         '#include "api/generated/ContractRoutes.h"',
-        *[f'#include "{header}"' for header in sorted({route.runtime.header for route in plan.routes})],
+        *[f'#include "{header}"' for header in sorted({route.runtime.header for route in plan.routes if route.runtime.header is not None})],
         "#include <optional>",
         "#include <regex>",
         "#include <string>",
@@ -28,10 +28,10 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "#include <utility>",
         "",
         "namespace daemon_http {",
-        "struct response { int status; nlohmann::json body; std::any stream{}; std::optional<std::string> text{}; };",
+        "struct response { int status; nlohmann::json body; std::any hosted{}; std::optional<std::string> text{}; };",
         "using header_lookup = std::function<std::optional<std::string>(std::string_view)>;",
         "",
-        "inline response failure(int status, const std::exception& error, bool invalid_argument_code = true) {",
+        "inline response failure(int status, const std::exception& error, bool invalid_argument_code = true, const char* declared_code = nullptr) {",
         "    const auto type = std::type_identity<holder::api::ErrorResponse>{};",
         "    if (const auto* coded = dynamic_cast<const holder::api::CodedError*>(&error))",
         "        return {status, daemon_json::encode(holder::api::api_error_body(type, status, *coded))};",
@@ -39,6 +39,7 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "    auto result = holder::api::api_error_body(type, status, error);",
         '    if (status == 400 && invalid_argument_code) result.error.code = "invalid_argument";',
         '    if (status == 500) result.error.code = "internal_error";',
+        "    if (declared_code != nullptr) result.error.code = declared_code;",
         "    return {status, daemon_json::encode(result)};",
         "}",
         "",
@@ -84,6 +85,15 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 ]
             else:
                 ref = plan.resolve(parameter.type)
+                if ref.kind == "bool":
+                    name = json.dumps(parameter.name)
+                    default = "true" if parameter.default else "false"
+                    lines += [
+                        f"            const auto found_{parameter.name} = values.find({name});",
+                        f"            const bool arg_{parameter.name} = found_{parameter.name} == values.end()",
+                        f"                ? {default} : contract_http::decode_bool(found_{parameter.name}->second, {name});",
+                    ]
+                    continue
                 nullable = isinstance(ref, NullableType)
                 outer = ref
                 if nullable:
@@ -147,6 +157,8 @@ def generate_routes(plan: BoundaryPlan) -> str:
             lines.append(f"            return response{{{route.http.status}, {encoded}}};")
         for exception, status in route.runtime.exceptions.items():
             code_flag = ", false" if exception == "std::runtime_error" and status == 400 else ""
+            if code := route.runtime.exception_codes.get(exception):
+                code_flag = f", true, {json.dumps(code)}"
             lines += [
                 f"        }} catch (const {exception}& error) {{",
                 f"            return failure({status}, error{code_flag});",

@@ -126,7 +126,7 @@ def test_storage_list_binding_follows_the_standard_role():
             lambda raw: raw["openapi"]["paths"]["/resources/{resource_id}/assets/{asset_id}/content"]["get"][
                 "responses"
             ]["200"]["headers"].pop("Content-Disposition"),
-            "asset download needs string Content-Type and Content-Disposition",
+            "download response headers differ from the runtime binding",
         ),
     ],
 )
@@ -140,7 +140,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "16 complete, 43 partially generated AI boundaries, 9 remaining handwritten" in inventory
+    assert "17 complete, 43 partially generated AI boundaries, 8 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:

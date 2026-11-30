@@ -11,10 +11,6 @@ from .boundary import bindings
 # Runtime handler, handwritten boundary responsibilities. Public route names and
 # transport metadata are read from the compiler result, not repeated here.
 MANUAL = {
-    "download_recovery_snapshot": (
-        "GeneratedRoutes.cpp:dispatch_misc_contract_route",
-        "project ID and stream query validation; binary response or temporary-file transfer",
-    ),
     "get_openapi_yaml": ("StaticFiles.cpp:download_openapi_yaml", "dispatch; no-query check; raw response"),
     "get_openapi_json": ("StaticFiles.cpp:download_openapi_json", "dispatch; no-query check; raw response"),
     "get_ai_catalog_yaml": ("StaticFiles.cpp:download_ai_catalog_yaml", "dispatch; no-query check; raw response"),
@@ -51,11 +47,6 @@ def generate_inventory(contract: ContractView) -> str:
         "",
         (f"Current dispositions: {len(complete)} complete, {len(partial)} partially generated AI boundaries, "
         f"{len(MANUAL)} remaining handwritten boundaries."),
-        "",
-        "## Next bounded migrations for everyday Desktop use",
-        "",
-        ("1. Review recovery snapshot downloads and preserve the buffered and streaming modes. "
-         "The daemon handles the file transfer and cleanup."),
         "",
         ("Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated "
         "core boundary. Desktop's full-sync behavior remains separate application/runtime work. "

@@ -31,10 +31,11 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host"]
+Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts"]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
     "secret_store": "holder::privacy::SecretStore*",
+    "fts": "holder::index::FtsIndexer*",
     "host": "const std::optional<std::string>&",
     "started_at": "std::chrono::steady_clock::time_point",
     "events": "holder::api::support::EventService*",
@@ -49,10 +50,12 @@ class BoundaryBinding(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     handler: CppName
-    header: Header
+    header: Header | None = None
     services: tuple[Service, ...]
     arguments: tuple[str, ...]
     exceptions: dict[CppName, int]
+    exception_codes: dict[CppName, str] = {}
+    download_headers: tuple[str, ...] = ()
     media_type: Literal["application/json", "text/plain", "text/event-stream", "text/html", "application/octet-stream"] = "application/json"
     fallback_error_status: Literal[400, 500] = 500
     response_mode: Literal["raw", "envelope", "stream"] = "raw"
@@ -133,6 +136,26 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             },
             media_type="application/octet-stream",
             fallback_error_status=400,
+            download_headers=("Content-Type", "Content-Disposition"),
+        ),
+        "download_recovery_snapshot": BoundaryBinding(
+            handler="holder::api::download_recovery_snapshot",
+            services=("db", "fts", "secret_store", "git_ops", "uuid_v4"),
+            arguments=("project_id", "stream"),
+            exceptions={
+                "holder::contract::NotFound": 404,
+                "holder::contract::KeyMissing": 409,
+                "holder::contract::KeyringUnavailable": 503,
+                "holder::contract::DataCorrupted": 500,
+                "std::length_error": 413,
+            },
+            exception_codes={
+                "holder::contract::KeyMissing": "key_missing",
+                "holder::contract::KeyringUnavailable": "keyring_unavailable",
+                "holder::contract::DataCorrupted": "data_corrupted",
+                "std::length_error": "snapshot_too_large",
+            },
+            media_type="application/octet-stream",
         ),
         "put_location_binding": BoundaryBinding(
             handler="holder::api::put_locations_location_id_binding",
@@ -275,6 +298,8 @@ class BoundaryPlan:
                 raise Unsupported(f"{name}: runtime argument inventory differs from the declaration")
             if len(wiring.services) != len(set(wiring.services)):
                 raise Unsupported(f"{name}: duplicate runtime service")
+            if not wiring.exception_codes.keys() <= wiring.exceptions.keys():
+                raise Unsupported(f"{name}: a coded error requires a runtime exception binding")
             body_names = {binding.body} if binding.body else set()
             if set(parameter_names) != set(binding.path_parameters) | set(binding.query) | set(binding.headers) | body_names:
                 raise Unsupported(f"{name}: every parameter must be in the path, query, headers, or body")
@@ -307,6 +332,8 @@ class BoundaryPlan:
                     if any(getattr(ref, key) is not None for key in CONSTRAINTS if key not in {"min_length", "max_length"}):
                         raise Unsupported(f"{name}: unsupported nullable query constraint")
                     continue
+                elif parameter.name in binding.query and ref.kind == "bool" and type(parameter.default) is bool:
+                    pass
                 elif ref.kind != "string" or "default" in parameter.model_fields_set:
                     raise Unsupported(f"{name}: path and query parameters must be required strings")
                 self.reach(parameter.type)
@@ -349,10 +376,10 @@ class BoundaryPlan:
                     raise Unsupported(f"{name}: hosted {media_type} response schema differs from the declaration")
                 if binary:
                     headers = responses[str(binding.status)].get("headers", {})
-                    if headers.keys() != {"Content-Type", "Content-Disposition"} or any(
+                    if headers.keys() != set(wiring.download_headers) or any(
                         header.get("schema") != {"type": "string"} for header in headers.values()
                     ):
-                        raise Unsupported(f"{name}: asset download needs string Content-Type and Content-Disposition")
+                        raise Unsupported(f"{name}: download response headers differ from the runtime binding")
             elif text:
                 schema = success.get(media_type, {}).get("schema", {})
                 result = self.resolve(operation.returns)

@@ -10,7 +10,7 @@ template <typename Body> struct success {
   Body body;
 };
 
-// A response whose body is written by the daemon's stream server.
+// A response whose transport is handled by the daemon's connection writer.
 struct host_value {
   int status = 200;
   std::any value;

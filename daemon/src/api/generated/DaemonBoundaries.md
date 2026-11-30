@@ -3,11 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 16 complete, 43 partially generated AI boundaries, 9 remaining handwritten boundaries.
-
-## Next bounded migrations for everyday Desktop use
-
-1. Review recovery snapshot downloads and preserve the buffered and streaming modes. The daemon handles the file transfer and cleanup.
+Current dispositions: 17 complete, 43 partially generated AI boundaries, 8 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. AI, catalogs, documentation and unrelated domains remain under #390.
 
@@ -24,6 +20,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `authorize_google_drive_location` | `POST /locations/{location_id}/oauth/google-drive/authorize` | `holder::api::post_locations_location_id_oauth_google_drive_authorize` | db, host |
 | `finish_google_drive_location` | `GET /locations/{location_id}/oauth/google-drive/callback` | `holder::api::get_locations_location_id_oauth_google_drive_callback` | db, secret_store, git_ops, host |
 | `get_resource_asset_content` | `GET /resources/{resource_id}/assets/{asset_id}/content` | `holder::api::get_resources_resource_id_assets_asset_id_content` | db, secret_store, git_ops, uuid_v4 |
+| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` | `holder::api::download_recovery_snapshot` | db, fts, secret_store, git_ops, uuid_v4 |
 | `put_location_binding` | `PUT /locations/{location_id}/binding` | `holder::api::put_locations_location_id_binding` | db, secret_store |
 | `get_locations` | `GET /locations` | `holder::api::get_locations` | db, secret_store |
 | `put_preferred_location` | `PUT /locations/preferred` | `holder::api::put_locations_preferred` | db, secret_store |
@@ -40,7 +37,6 @@ Routing and the listed checks/serialization are in `daemon/src/api/GeneratedRout
 
 | Operation | HTTP | Runtime handler in daemon/src/api | Remaining boundary work |
 | --- | --- | --- | --- |
-| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` | `GeneratedRoutes.cpp:dispatch_misc_contract_route` | project ID and stream query validation; binary response or temporary-file transfer |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `StaticFiles.cpp:download_openapi_yaml` | dispatch; no-query check; raw response |
 | `get_openapi_json` | `GET /openapi.json` | `StaticFiles.cpp:download_openapi_json` | dispatch; no-query check; raw response |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `StaticFiles.cpp:download_ai_catalog_yaml` | dispatch; no-query check; raw response |

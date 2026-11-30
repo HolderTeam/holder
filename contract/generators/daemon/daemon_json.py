@@ -68,6 +68,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "#include <vector>",
         "",
         "namespace holder::git { class GitOps; }",
+        "namespace holder::index { class FtsIndexer; }",
         "namespace holder::platform { class Db; }",
         "namespace holder::privacy { class SecretStore; }",
         "",

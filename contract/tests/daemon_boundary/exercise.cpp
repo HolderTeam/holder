@@ -4,6 +4,14 @@
 
 namespace holder::api {
 
+api_runtime::host_value download_recovery_snapshot(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::privacy::SecretStore*,
+    holder::git::GitOps*, const std::function<std::string()>&, std::string project_id, bool stream
+) {
+  if (project_id == "large" && !stream) throw std::length_error("large snapshot");
+  return {200, std::string(stream ? "file" : "buffer")};
+}
+
 api_runtime::host_value get_resources_resource_id_assets_asset_id_content(
     holder::platform::Db&, holder::privacy::SecretStore*, holder::git::GitOps*,
     const std::function<std::string()>&, std::string resource_id, std::string asset_id,
@@ -170,15 +178,26 @@ int main() {
     holder::privacy::SecretStore* secret_store = nullptr;
     holder::api::support::EventService* events = nullptr;
     holder::git::GitOps* git_ops = nullptr;
+    holder::index::FtsIndexer* fts = nullptr;
     std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
     std::chrono::steady_clock::time_point started_at{};
     std::optional<std::string> host = "localhost:1234";
   } context;
+  const auto snapshot = daemon_http::dispatch("GET", "/projects/demo/recovery-snapshot", "", context);
+  assert(snapshot && std::any_cast<std::string>(snapshot->hosted) == "buffer");
+  const auto snapshot_file = daemon_http::dispatch(
+      "GET", "/projects/large/recovery-snapshot?stream=true", "", context
+  );
+  assert(snapshot_file && std::any_cast<std::string>(snapshot_file->hosted) == "file");
+  const auto snapshot_error = daemon_http::dispatch("GET", "/projects/large/recovery-snapshot", "", context);
+  assert(snapshot_error && snapshot_error->status == 413);
+  assert(snapshot_error->body["error"]["code"] == "snapshot_too_large");
+
   const auto download = daemon_http::dispatch(
       "GET", "/resources/resource%20id/assets/asset/content?placement_id=placement%2Bid", "", context
   );
   assert(download && download->status == 200);
-  assert(std::any_cast<std::string>(download->stream) == "asset stream");
+  assert(std::any_cast<std::string>(download->hosted) == "asset stream");
   const auto missing_asset = daemon_http::dispatch(
       "GET", "/resources/resource%20id/assets/missing/content", "", context
   );
@@ -198,7 +217,7 @@ int main() {
       "", context
   );
   assert(oauth_callback && oauth_callback->status == 400);
-  assert(std::any_cast<std::string>(oauth_callback->stream) == "HTML page");
+  assert(std::any_cast<std::string>(oauth_callback->hosted) == "HTML page");
   const auto ping = daemon_http::dispatch("GET", "/ping", "", context);
   assert(ping && ping->status == 200 && ping->text == "pong");
   const auto bad_ping = daemon_http::dispatch("GET", "/ping?unexpected=1", "", context);
@@ -221,7 +240,7 @@ int main() {
       }
   );
   assert(stream && stream->status == 200);
-  assert(std::any_cast<std::string>(stream->stream) == "stream");
+  assert(std::any_cast<std::string>(stream->hosted) == "stream");
   const auto bad_revision = daemon_http::dispatch("GET", "/events?last_revision=bad", "", context);
   assert(bad_revision && bad_revision->status == 400);
   const auto unknown_project = daemon_http::dispatch("GET", "/events?project_id=%00", "", context);

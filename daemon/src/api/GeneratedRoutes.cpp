@@ -31,7 +31,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
-#include <limits>
+#include <memory>
 #include <optional>
 #include <regex>
 #include <set>
@@ -209,16 +209,13 @@ bool dispatch_misc_contract_route(
     const std::string& method,
     const std::string& path,
     GeneratedResponse& res,
-    Context& context,
-    support::StreamServer* stream,
-    std::optional<GeneratedFileResponse>* file
+    support::StreamServer* stream
 ) {
   const auto split = path.find('?');
   const auto route_path = path.substr(0, split);
   const auto query_text = split == std::string::npos ? std::string_view{}
                                                      : std::string_view(path).substr(split + 1);
   static const std::regex docs_file("^/docs/([^/]+)$");
-  static const std::regex recovery_snapshot("^/projects/([^/]+)/recovery-snapshot$");
   std::smatch match;
   bool matched = false;
   const auto no_query = [&] {
@@ -239,64 +236,7 @@ bool dispatch_misc_contract_route(
     *stream = std::any_cast<support::StreamServer>(std::move(outcome.value));
   };
   try {
-    if (method == "GET" && std::regex_match(route_path, match, recovery_snapshot)) {
-      matched = true;
-      const auto values = contract_http::decode_query(query_text);
-      contract_http::check_query_names(values, {"stream"});
-      const auto stream_value = values.find("stream");
-      const bool use_stream = stream_value != values.end() &&
-                              contract_http::decode_bool(stream_value->second, "stream");
-      const auto project_id = contract_json::check_text(
-          path_text(1),
-          "project_id",
-          1,
-          std::numeric_limits<std::size_t>::max()
-      );
-      std::optional<holder::index::FtsIndexer> own_fts;
-      holder_context core(
-          context.db,
-          context.fts != nullptr ? *context.fts : own_fts.emplace(context.db),
-          context.git_ops
-      );
-      core.secret_store = context.secret_store;
-      try {
-        if (use_stream) {
-          if (file == nullptr) throw std::logic_error("no one to serve a file response");
-          file->emplace(holder::contract::with_contract_errors([&] {
-            return prepare_recovery_download(core, project_id, context.uuid_v4);
-          }));
-          return true;
-        }
-        constexpr std::size_t max_snapshot_bytes = 2 * 1024 * 1024;
-        auto snapshot = holder::contract::with_contract_errors([&] {
-          return holder::contract::capture_recovery_snapshot(core, project_id, max_snapshot_bytes);
-        });
-        raw(std::move(snapshot), "application/octet-stream");
-        res.set(http::field::cache_control, "no-store");
-      } catch (const holder::contract::NotFound& error) {
-        res = support::error_response(http::status::not_found, "not_found", error.what());
-      } catch (const holder::contract::KeyMissing& error) {
-        res = support::error_response(http::status::conflict, "key_missing", error.what());
-      } catch (const holder::contract::KeyringUnavailable& error) {
-        res = support::error_response(
-            http::status::service_unavailable,
-            "keyring_unavailable",
-            error.what()
-        );
-      } catch (const holder::contract::DataCorrupted& error) {
-        res = support::error_response(
-            http::status::internal_server_error,
-            "data_corrupted",
-            error.what()
-        );
-      } catch (const std::length_error& error) {
-        res = support::error_response(
-            http::status::payload_too_large,
-            "snapshot_too_large",
-            error.what()
-        );
-      }
-    } else if (method == "GET" && route_path == "/openapi.yaml") {
+    if (method == "GET" && route_path == "/openapi.yaml") {
       matched = true;
       no_query();
       raw(download_openapi_yaml(), "application/yaml");
@@ -372,6 +312,41 @@ std::string allowed_methods(const std::string& path) {
 
 } // namespace
 
+api_runtime::host_value download_recovery_snapshot(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::function<std::string()>& uuid_v4,
+    std::string project_id,
+    bool stream
+) {
+  std::optional<holder::index::FtsIndexer> own_fts;
+  holder_context core(db, fts != nullptr ? *fts : own_fts.emplace(db), git_ops);
+  core.secret_store = secret_store;
+
+  return holder::contract::with_contract_errors([&]() -> api_runtime::host_value {
+    if (stream) {
+      return {
+          200,
+          std::make_shared<GeneratedFileResponse>(
+              prepare_recovery_download(core, project_id, uuid_v4)
+          )
+      };
+    }
+    constexpr std::size_t max_snapshot_bytes = 2 * 1024 * 1024;
+    auto snapshot =
+        holder::contract::capture_recovery_snapshot(core, project_id, max_snapshot_bytes);
+    GeneratedResponse response{http::status::ok, 11};
+    response.body() = std::move(snapshot);
+    response.set(http::field::content_type, "application/octet-stream");
+    response.set(http::field::cache_control, "no-store");
+    response.keep_alive(false);
+    response.prepare_payload();
+    return {200, std::move(response)};
+  });
+}
+
 bool is_public_generated_route(const GeneratedRequest& req) {
   const auto target = req.target();
   const std::string method(req.method_string());
@@ -422,9 +397,15 @@ bool dispatch_generated_routes(
       return std::string(field->value());
     };
     if (auto answered = ::daemon_http::dispatch(method, path, req.body(), context, header)) {
-      if (answered->stream.has_value()) {
+      if (auto* download = std::any_cast<std::shared_ptr<GeneratedFileResponse>>(&answered->hosted
+          )) {
+        if (file == nullptr) throw std::logic_error("no one to serve a file response");
+        file->emplace(std::move(**download));
+      } else if (auto* buffered = std::any_cast<GeneratedResponse>(&answered->hosted)) {
+        res = std::move(*buffered);
+      } else if (answered->hosted.has_value()) {
         if (stream == nullptr) throw std::logic_error("no one to serve a host-written response");
-        *stream = std::any_cast<support::StreamServer>(std::move(answered->stream));
+        *stream = std::any_cast<support::StreamServer>(std::move(answered->hosted));
       } else if (answered->text) {
         res = {static_cast<http::status>(answered->status), 11};
         res.set(http::field::content_type, "text/plain");
@@ -436,7 +417,7 @@ bool dispatch_generated_routes(
       }
       return true;
     }
-    if (dispatch_misc_contract_route(method, path, res, context, stream, file)) return true;
+    if (dispatch_misc_contract_route(method, path, res, stream)) return true;
     // AI handlers use the Python contract's generated daemon dispatcher and codec. Core backed
     // operations use the generated core dispatcher.
     auto generated = ai_http::dispatch(method, path, req.body(), context, header);

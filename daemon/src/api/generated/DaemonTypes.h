@@ -17,6 +17,9 @@
 namespace holder::git {
 class GitOps;
 }
+namespace holder::index {
+class FtsIndexer;
+}
 namespace holder::platform {
 class Db;
 }
@@ -178,6 +181,16 @@ api_runtime::host_value get_resources_resource_id_assets_asset_id_content(
     std::string resource_id,
     std::string asset_id,
     std::optional<std::string> placement_id
+);
+
+api_runtime::host_value download_recovery_snapshot(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::function<std::string()>& uuid_v4,
+    std::string project_id,
+    bool stream
 );
 
 holder::api::LocationActionResponse put_locations_location_id_binding(
