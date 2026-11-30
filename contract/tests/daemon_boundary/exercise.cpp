@@ -113,6 +113,21 @@ RunnerPullStartResponse post_ai_runner_pull(holder::llm::RunnerRegistry*, PostAi
   return {true, {"fixture-job", std::nullopt, std::nullopt, std::move(request.model), "queued"}};
 }
 
+AiRunnerResponse get_ai_runner(holder::llm::RunnerRegistry*, std::string runner_id) {
+  if (runner_id == "missing") throw AiRunnerNotFound{};
+  AiRunner runner{};
+  runner.runner_id = std::move(runner_id);
+  LocalModel model{};
+  model.name = "tiny";
+  model.size.emplace(42);
+  runner.runtime.models.push_back(std::move(model));
+  return {true, std::move(runner)};
+}
+
+AiRunnerListResponse get_ai_runners(holder::llm::RunnerRegistry* registry) {
+  return {true, {{get_ai_runner(registry, "local").data}}};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -420,6 +435,17 @@ int main() {
   assert(pull_finished && pull_finished->status == 204 && !pull_finished->hosted.has_value());
   holder::api::RunnerPullJob job_event{};
   assert(daemon_json::encode_event("progress", job_event).name == "progress");
+
+  const auto runners = daemon_http::dispatch("GET", "/ai/runners", "", context);
+  assert(runners && runners->status == 200);
+  const auto& runner = runners->body["data"]["runners"][0];
+  assert(runner["runner_id"] == "local");
+  assert(runner["runtime"]["models"][0]["size"] == 42);
+  assert(!runner["runtime"]["models"][0].contains("digest"));
+  const auto detail = daemon_http::dispatch("GET", "/ai/runners/runner%20id", "", context);
+  assert(detail && detail->status == 200 && detail->body["data"]["runner_id"] == "runner id");
+  const auto missing_runner = daemon_http::dispatch("GET", "/ai/runners/missing", "", context);
+  assert(missing_runner && missing_runner->status == 404);
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

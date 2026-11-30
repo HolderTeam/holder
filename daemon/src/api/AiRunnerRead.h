@@ -1,7 +1,6 @@
 #pragma once
 
-#include "api/AiRuntimeTypes.h"
-#include "api/Schemas.h"
+#include "api/generated/DaemonTypes.h"
 
 #include <stdexcept>
 #include <string>
@@ -26,13 +25,9 @@ AiRunner runner_with_runtime(
 // registry.
 std::vector<AiRunner> runners_with_runtime(holder::llm::RunnerRegistry* registry);
 
-AiRunnerListResponse get_ai_runners(holder::llm::RunnerRegistry* registry);
-
 struct AiRunnerNotFound : std::runtime_error {
   AiRunnerNotFound()
       : std::runtime_error("Runner not found.") {}
 };
-
-AiRunnerResponse get_ai_runner(holder::llm::RunnerRegistry* registry, const std::string& runner_id);
 
 } // namespace holder::api

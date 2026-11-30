@@ -277,6 +277,52 @@ struct RunnerPullStartResponse {
   holder::api::RunnerPullStartResponseData data{};
 };
 
+struct LocalModel {
+  std::string name{};
+  std::optional<std::optional<std::string>> runner_id{};
+  std::optional<std::optional<std::string>> model_ref{};
+  std::optional<std::optional<std::string>> digest{};
+  std::optional<std::optional<long long>> size{};
+  std::optional<std::optional<std::string>> modified_at{};
+};
+
+struct AiRunnerRuntime {
+  bool configured{};
+  bool available{};
+  bool spawn_attempted{};
+  long long last_checked{};
+  std::optional<std::string> version{};
+  std::optional<std::string> error{};
+  std::vector<holder::api::LocalModel> models{};
+  std::vector<holder::api::RunnerPullJob> pulls{};
+};
+
+struct AiRunner {
+  std::string runner_id{};
+  std::string name{};
+  std::string kind{};
+  std::optional<std::string> base_url{};
+  std::string source{};
+  bool enabled{};
+  long long created_at{};
+  long long updated_at{};
+  holder::api::AiRunnerRuntime runtime{};
+};
+
+struct AiRunnerListResponseData {
+  std::vector<holder::api::AiRunner> runners{};
+};
+
+struct AiRunnerListResponse {
+  bool ok{};
+  holder::api::AiRunnerListResponseData data{};
+};
+
+struct AiRunnerResponse {
+  bool ok{};
+  holder::api::AiRunner data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -461,6 +507,13 @@ api_runtime::host_value get_ai_runner_pull_job_id_events(
     std::optional<std::string> runner_id,
     std::optional<std::string> last_event_id,
     std::string job_id
+);
+
+holder::api::AiRunnerListResponse get_ai_runners(holder::llm::RunnerRegistry* registry);
+
+holder::api::AiRunnerResponse get_ai_runner(
+    holder::llm::RunnerRegistry* registry,
+    std::string runner_id
 );
 
 std::string download_openapi_yaml();

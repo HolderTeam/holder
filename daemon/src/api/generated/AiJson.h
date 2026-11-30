@@ -457,10 +457,6 @@ template <> struct codec<holder::api::AiRunner> {
   static json encode(const holder::api::AiRunner& value);
   static holder::api::AiRunner decode(const json& value);
 };
-template <> struct codec<holder::api::AiRunnerListResponseData> {
-  static json encode(const holder::api::AiRunnerListResponseData& value);
-  static holder::api::AiRunnerListResponseData decode(const json& value);
-};
 template <> struct codec<holder::api::AiRunnerResponse> {
   static json encode(const holder::api::AiRunnerResponse& value);
   static holder::api::AiRunnerResponse decode(const json& value);
@@ -472,10 +468,6 @@ template <> struct codec<holder::api::RunnerCapabilitiesData> {
 template <> struct codec<holder::api::AiStatusData> {
   static json encode(const holder::api::AiStatusData& value);
   static holder::api::AiStatusData decode(const json& value);
-};
-template <> struct codec<holder::api::AiRunnerListResponse> {
-  static json encode(const holder::api::AiRunnerListResponse& value);
-  static holder::api::AiRunnerListResponse decode(const json& value);
 };
 template <> struct codec<holder::api::RunnerCapabilitiesResponse> {
   static json encode(const holder::api::RunnerCapabilitiesResponse& value);
@@ -2964,28 +2956,6 @@ inline holder::api::AiRunner codec<holder::api::AiRunner>::decode(const json& va
   return out;
 }
 
-inline json codec<holder::api::AiRunnerListResponseData>::encode(
-    const holder::api::AiRunnerListResponseData& value
-) {
-  json result = json::object();
-  result["runners"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerListResponseData>()
-                                             .runners)>>::encode(value.runners);
-  return result;
-}
-inline holder::api::AiRunnerListResponseData codec<holder::api::AiRunnerListResponseData>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiRunnerListResponseData");
-  holder::api::AiRunnerListResponseData out{};
-  if (!value.contains("runners")) throw std::invalid_argument("missing runners");
-  out.runners =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerListResponseData>()
-                                             .runners)>>::decode(value.at("runners"));
-  if (value.at("runners").is_null()) throw std::invalid_argument("runners must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiRunnerResponse>::encode(const holder::api::AiRunnerResponse& value
 ) {
   json result = json::object();
@@ -3131,32 +3101,6 @@ inline holder::api::AiStatusData codec<holder::api::AiStatusData>::decode(const 
       decode(value.at("cloud_configured_providers"));
   if (value.at("cloud_configured_providers").is_null())
     throw std::invalid_argument("cloud_configured_providers must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiRunnerListResponse>::encode(
-    const holder::api::AiRunnerListResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiRunnerListResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiRunnerListResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiRunnerListResponse codec<holder::api::AiRunnerListResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiRunnerListResponse");
-  holder::api::AiRunnerListResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerListResponse>().ok
-  )>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiRunnerListResponse>().data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }
 

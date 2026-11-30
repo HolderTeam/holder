@@ -1,5 +1,7 @@
 #include "api/AiRunnerRead.h"
 
+#include "api/RunnerPull.h"
+
 #include "llm/RunnerClient.h"
 #include "llm/RunnerModelRef.h"
 #include "llm/RunnerRegistry.h"
@@ -78,10 +80,7 @@ AiRunnerListResponse get_ai_runners(holder::llm::RunnerRegistry* registry) {
   return {true, {runners_with_runtime(registry)}};
 }
 
-AiRunnerResponse get_ai_runner(
-    holder::llm::RunnerRegistry* registry,
-    const std::string& runner_id
-) {
+AiRunnerResponse get_ai_runner(holder::llm::RunnerRegistry* registry, std::string runner_id) {
   if (registry == nullptr) throw AiRunnerNotFound{};
   const auto runner = registry->get_runner(runner_id);
   if (!runner) throw AiRunnerNotFound{};

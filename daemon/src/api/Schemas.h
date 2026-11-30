@@ -4,7 +4,7 @@
 #include "api/CardLinks.h"
 #include "api/HttpError.h"
 #include "api/ProviderCredentials.h"
-#include "api/RunnerPull.h"
+#include "api/generated/DaemonTypes.h"
 
 #include <nlohmann/json.hpp>
 
@@ -16,52 +16,6 @@
 namespace holder::api {
 
 // Schemas of the declared operations, shared across their path groups.
-
-struct LocalModel {
-  std::string name;
-  std::optional<std::string> runner_id;
-  std::optional<std::string> model_ref;
-  std::optional<std::string> digest;
-  std::optional<long long> size;
-  std::optional<std::string> modified_at;
-};
-
-struct AiRunnerRuntime {
-  bool configured;
-  bool available;
-  bool spawn_attempted;
-  long long last_checked;
-  std::optional<std::string> version;
-  std::optional<std::string> error;
-  std::vector<LocalModel> models;
-  std::vector<holder::api::RunnerPullJob> pulls;
-};
-
-struct AiRunner {
-  std::string runner_id;
-  std::string name;
-  std::string kind;
-  std::optional<std::string> base_url;
-  std::string source;
-  bool enabled;
-  long long created_at;
-  long long updated_at;
-  AiRunnerRuntime runtime;
-};
-
-struct AiRunnerListResponseData {
-  std::vector<AiRunner> runners;
-};
-
-struct AiRunnerListResponse {
-  bool ok;
-  AiRunnerListResponseData data;
-};
-
-struct AiRunnerResponse {
-  bool ok;
-  AiRunner data;
-};
 
 struct AiRunEventData {
   // support::append_run_event fills run_id, so producers name only their own fields.

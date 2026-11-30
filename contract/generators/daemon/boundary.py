@@ -210,6 +210,21 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             transport_statuses=(204, 503),
             preserve_status_error_codes=True,
         ),
+        "get_ai_runners": BoundaryBinding(
+            handler="holder::api::get_ai_runners",
+            services=("registry",),
+            arguments=(),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_runner": BoundaryBinding(
+            handler="holder::api::get_ai_runner",
+            header="api/AiRunnerRead.h",
+            services=("registry",),
+            arguments=("runner_id",),
+            exceptions={"holder::api::AiRunnerNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
         "get_openapi_yaml": BoundaryBinding(
             handler="holder::api::download_openapi_yaml",
             header="api/StaticFiles.h",
