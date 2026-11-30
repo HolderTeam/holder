@@ -28,7 +28,7 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "#include <utility>",
         "",
         "namespace daemon_http {",
-        "struct response { int status; nlohmann::json body; std::any stream{}; };",
+        "struct response { int status; nlohmann::json body; std::any stream{}; std::optional<std::string> text{}; };",
         "using header_lookup = std::function<std::optional<std::string>(std::string_view)>;",
         "",
         "inline response failure(int status, const std::exception& error) {",
@@ -133,11 +133,18 @@ def generate_routes(plan: BoundaryPlan) -> str:
         encoded = "daemon_json::encode(result)"
         if route.http.response_mode == "envelope":
             encoded = f'nlohmann::json{{{{"ok", true}}, {{"data", {encoded}}}}}'
-        lines += [
-            f"            auto result = {route.runtime.handler}({', '.join(arguments)});",
-            ("            return response{result.status, {}, std::move(result.value)};" if stream else
-             f"            return response{{{route.http.status}, {encoded}}};"),
-        ]
+        lines.append(f"            auto result = {route.runtime.handler}({', '.join(arguments)});")
+        if stream:
+            lines.append("            return response{result.status, {}, std::move(result.value)};")
+        elif route.http.response_media_type == "text/plain":
+            result = plan.resolve(route.operation.returns)
+            allowed = ", ".join(map(json.dumps, result.values))
+            lines += [
+                f'            result = daemon_json::check_literal(std::move(result), "response", {{{allowed}}});',
+                f'            return response{{{route.http.status}, {{}}, {{}}, std::move(result)}};',
+            ]
+        else:
+            lines.append(f"            return response{{{route.http.status}, {encoded}}};")
         for exception, status in route.runtime.exceptions.items():
             lines += [
                 f"        }} catch (const {exception}& error) {{",

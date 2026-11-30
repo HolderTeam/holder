@@ -31,10 +31,11 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events"]
+Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at"]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
     "secret_store": "holder::privacy::SecretStore*",
+    "started_at": "std::chrono::steady_clock::time_point",
     "events": "holder::api::support::EventService*",
     "git_ops": "holder::git::GitOps*",
     "uuid_v4": "const std::function<std::string()>&",
@@ -51,6 +52,7 @@ class BoundaryBinding(BaseModel):
     services: tuple[Service, ...]
     arguments: tuple[str, ...]
     exceptions: dict[CppName, int]
+    media_type: Literal["application/json", "text/plain", "text/event-stream"] = "application/json"
     response_mode: Literal["raw", "envelope", "stream"] = "raw"
     # Diagnostic wording is a backend convention; the field is supplied by the IR.
     map_value_error: str = "{field} values must be strings"
@@ -68,6 +70,35 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
     location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
     return {
+        "get_alive": BoundaryBinding(
+            handler="holder::api::check_alive",
+            header="api/Alive.h",
+            services=(),
+            arguments=(),
+            exceptions={},
+        ),
+        "get_ping": BoundaryBinding(
+            handler="holder::api::get_ping",
+            header="api/Ping.h",
+            services=(),
+            arguments=(),
+            exceptions={},
+            media_type="text/plain",
+        ),
+        "get_health": BoundaryBinding(
+            handler="holder::api::get_health",
+            header="api/Health.h",
+            services=("db", "started_at"),
+            arguments=(),
+            exceptions={},
+        ),
+        "post_bye": BoundaryBinding(
+            handler="holder::api::say_goodbye",
+            header="api/Bye.h",
+            services=(),
+            arguments=(),
+            exceptions={},
+        ),
         "put_location_binding": BoundaryBinding(
             handler="holder::api::put_locations_location_id_binding",
             header="api/LocationWrite.h",
@@ -130,6 +161,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             services=("db", "events"),
             arguments=("project_id", "last_revision", "last_event_id"),
             response_mode="stream",
+            media_type="text/event-stream",
             opaque_query="project_id",
             exceptions={
                 "holder::api::EventCursorProjectNotFound": 404,
@@ -191,7 +223,8 @@ class BoundaryPlan:
                 raise Unsupported(f"{name}: complete daemon boundary requires one daemon-only HTTP operation")
             operation, binding = operations[0], http[0]
             stream = wiring.response_mode == "stream"
-            media_type = "text/event-stream" if stream else "application/json"
+            media_type = wiring.media_type
+            text = media_type == "text/plain"
             if binding.response_mode != wiring.response_mode or binding.response_media_type != media_type:
                 raise Unsupported(f"{name}: complete daemon boundary requires a {wiring.response_mode} {media_type} response")
             if (
@@ -247,6 +280,11 @@ class BoundaryPlan:
                     raise Unsupported(f"{name}: streamed boundary needs one optional text header")
                 for event in binding.sse_events.values():
                     self.reach(NamedType(kind="named", name=event.name))
+            elif text:
+                result = self.resolve(operation.returns)
+                if not isinstance(result, LiteralType) or not result.values or wiring.response_mode != "raw":
+                    raise Unsupported(f"{name}: plain text boundary needs a raw string literal")
+                self.reach(result)
             else:
                 if not isinstance(self.resolve(operation.returns), NamedType):
                     raise Unsupported(f"{name}: response must be a named record")
@@ -265,6 +303,11 @@ class BoundaryPlan:
                     f"#/components/schemas/{event.name}" for event in binding.sse_events.values()
                 }:
                     raise Unsupported(f"{name}: stream event schema differs from the declaration")
+            elif text:
+                schema = success.get(media_type, {}).get("schema", {})
+                result = self.resolve(operation.returns)
+                if success.keys() != {media_type} or schema.get("type") != "string" or schema.get("enum") != result.values:
+                    raise Unsupported(f"{name}: plain text response schema differs from the declaration")
             else:
                 schema = dict(success.get("application/json", {}).get("schema", {}))
                 if schema.get("type") == "string" and "$ref" in schema:
@@ -381,7 +424,7 @@ class BoundaryPlan:
             self.reach(ref.items)
         elif isinstance(ref, LiteralType) and ref.values and all(isinstance(value, str) for value in ref.values):
             return
-        elif ref.kind not in {"string", "bool"}:
+        elif ref.kind not in {"string", "bool", "int32", "int64"}:
             raise Unsupported(f"{ref.kind}: unsupported daemon boundary type")
 
     def fields(self, record: RecordView) -> tuple[FieldView, ...]:

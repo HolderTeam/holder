@@ -3,6 +3,14 @@
 #include <cassert>
 
 namespace holder::api {
+ByeResponse say_goodbye() { return {true}; }
+
+HealthResponse get_health(holder::platform::Db&, std::chrono::steady_clock::time_point started_at) {
+  assert(started_at == std::chrono::steady_clock::time_point{});
+  return {true, {true, 5000000000LL, "1", "2", 42, {"example", true}}};
+}
+
+
 api_runtime::host_value get_events(
     holder::platform::Db&,
     holder::api::support::EventService*,
@@ -131,7 +139,19 @@ int main() {
     holder::api::support::EventService* events = nullptr;
     holder::git::GitOps* git_ops = nullptr;
     std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
+    std::chrono::steady_clock::time_point started_at{};
   } context;
+  const auto ping = daemon_http::dispatch("GET", "/ping", "", context);
+  assert(ping && ping->status == 200 && ping->text == "pong");
+  const auto bad_ping = daemon_http::dispatch("GET", "/ping?unexpected=1", "", context);
+  assert(bad_ping && bad_ping->status == 400 && !bad_ping->text);
+  const auto alive = daemon_http::dispatch("GET", "/alive", "", context);
+  assert(alive && alive->status == 200 && alive->body["ok"] == true);
+  const auto health = daemon_http::dispatch("GET", "/health", "", context);
+  assert(health && health->status == 200 && health->body["data"]["uptime_ms"] == 5000000000LL);
+  assert(health->body["data"]["privacy"]["project_mode_supported"] == true);
+  const auto bye = daemon_http::dispatch("POST", "/bye", "", context);
+  assert(bye && bye->status == 200 && bye->body["ok"] == true);
   const auto checkpoint = daemon_http::dispatch("GET", "/events/cursor?project_id=demo", "", context);
   assert(checkpoint && checkpoint->status == 200);
   assert(checkpoint->body["data"]["git_revisions"]["demo"].is_null());

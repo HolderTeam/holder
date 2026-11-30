@@ -27,10 +27,6 @@ MANUAL = {
         "GeneratedRoutes.cpp:dispatch_misc_contract_route",
         "project ID and stream query validation; binary response or temporary-file transfer",
     ),
-    "get_alive": ("Alive.h:check_alive", "dispatch; no-query check; response serialization"),
-    "get_ping": ("Ping.h:get_ping", "dispatch; no-query check; text response"),
-    "get_health": ("Health.cpp:get_health", "dispatch; no-query check; response serialization"),
-    "post_bye": ("HttpServer.cpp:say_goodbye", "dispatch; no-query check; response serialization"),
     "get_openapi_yaml": ("StaticFiles.cpp:download_openapi_yaml", "dispatch; no-query check; raw response"),
     "get_openapi_json": ("StaticFiles.cpp:download_openapi_json", "dispatch; no-query check; raw response"),
     "get_ai_catalog_yaml": ("StaticFiles.cpp:download_ai_catalog_yaml", "dispatch; no-query check; raw response"),
@@ -70,9 +66,7 @@ def generate_inventory(contract: ContractView) -> str:
         "",
         "## Next bounded migrations for everyday Desktop use",
         "",
-        ("1. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. "
-        "Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`."),
-        ("2. Review the OAuth and attachment boundaries when changing the storage UI. "
+        ("1. Review the OAuth and attachment boundaries when changing the storage UI. "
          "`services/api_client/resources.vala` consumes the location workflow."),
         "",
         ("Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated "

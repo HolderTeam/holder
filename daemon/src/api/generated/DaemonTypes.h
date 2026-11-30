@@ -6,6 +6,8 @@
 #pragma once
 #include "api/AiRuntimeTypes.h"
 #include "api/Contract.h"
+#include <chrono>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -27,6 +29,33 @@ class EventService;
 }
 
 namespace holder::api {
+struct AliveResponse {
+  bool ok{};
+};
+
+struct HealthPrivacy {
+  std::string backend{};
+  bool project_mode_supported{};
+};
+
+struct HealthData {
+  bool db_ok{};
+  long long uptime_ms{};
+  std::string api_version{};
+  std::string server_version{};
+  std::int32_t pid{};
+  holder::api::HealthPrivacy privacy{};
+};
+
+struct HealthResponse {
+  bool ok{};
+  holder::api::HealthData data{};
+};
+
+struct ByeResponse {
+  bool ok{};
+};
+
 struct LocationBindingRequest {
   std::map<std::string, std::string> values{};
   std::optional<std::string> preview{};
@@ -103,6 +132,17 @@ struct AssetImportJob {
   bool link_created{};
   std::optional<std::string> error{};
 };
+
+holder::api::AliveResponse check_alive();
+
+std::string get_ping();
+
+holder::api::HealthResponse get_health(
+    holder::platform::Db& db,
+    std::chrono::steady_clock::time_point started_at
+);
+
+holder::api::ByeResponse say_goodbye();
 
 holder::api::LocationActionResponse put_locations_location_id_binding(
     holder::platform::Db& db,

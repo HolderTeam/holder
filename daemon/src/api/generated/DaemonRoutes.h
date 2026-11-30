@@ -4,11 +4,15 @@
 //
 // Complete daemon request/response boundaries.
 #pragma once
+#include "api/Alive.h"
 #include "api/AssetImportRead.h"
 #include "api/AssetImportWrite.h"
+#include "api/Bye.h"
 #include "api/EventCursor.h"
+#include "api/Health.h"
 #include "api/LocationRead.h"
 #include "api/LocationWrite.h"
+#include "api/Ping.h"
 #include "api/generated/ContractRoutes.h"
 #include "api/generated/DaemonJson.h"
 #include <optional>
@@ -23,6 +27,7 @@ struct response {
   int status;
   nlohmann::json body;
   std::any stream{};
+  std::optional<std::string> text{};
 };
 using header_lookup = std::function<std::optional<std::string>(std::string_view)>;
 
@@ -51,8 +56,65 @@ std::optional<response> dispatch(
   const auto query = split == std::string::npos ? std::string_view{}
                                                 : std::string_view(path).substr(split + 1);
   std::smatch match;
-  static const std::regex route_0("^/locations/([^/]+)/binding$");
-  if (method == "PUT" && std::regex_match(route_path, match, route_0)) {
+  static const std::regex route_0("^/alive$");
+  if (method == "GET" && std::regex_match(route_path, match, route_0)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::check_alive();
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_1("^/ping$");
+  if (method == "GET" && std::regex_match(route_path, match, route_1)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::get_ping();
+      result = daemon_json::check_literal(std::move(result), "response", {"pong"});
+      return response{200, {}, {}, std::move(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_2("^/health$");
+  if (method == "GET" && std::regex_match(route_path, match, route_2)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::get_health(context.db, context.started_at);
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_3("^/bye$");
+  if (method == "POST" && std::regex_match(route_path, match, route_3)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::say_goodbye();
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_4("^/locations/([^/]+)/binding$");
+  if (method == "PUT" && std::regex_match(route_path, match, route_4)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_location_id = daemon_json::check_text(
@@ -83,8 +145,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_1("^/locations$");
-  if (method == "GET" && std::regex_match(route_path, match, route_1)) {
+  static const std::regex route_5("^/locations$");
+  if (method == "GET" && std::regex_match(route_path, match, route_5)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(values, {"project_id"});
@@ -108,8 +170,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_2("^/locations/preferred$");
-  if (method == "PUT" && std::regex_match(route_path, match, route_2)) {
+  static const std::regex route_6("^/locations/preferred$");
+  if (method == "PUT" && std::regex_match(route_path, match, route_6)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_request = daemon_json::decode<holder::api::PreferredLocationRequest>(
@@ -133,8 +195,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_3("^/locations/([^/]+)/binding$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_3)) {
+  static const std::regex route_7("^/locations/([^/]+)/binding$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_7)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_location_id = daemon_json::check_text(
@@ -161,8 +223,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_4("^/locations/([^/]+)/test$");
-  if (method == "POST" && std::regex_match(route_path, match, route_4)) {
+  static const std::regex route_8("^/locations/([^/]+)/test$");
+  if (method == "POST" && std::regex_match(route_path, match, route_8)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_location_id = daemon_json::check_text(
@@ -204,8 +266,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_5("^/events/cursor$");
-  if (method == "GET" && std::regex_match(route_path, match, route_5)) {
+  static const std::regex route_9("^/events/cursor$");
+  if (method == "GET" && std::regex_match(route_path, match, route_9)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(values, {"project_id"});
@@ -234,8 +296,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_6("^/events$");
-  if (method == "GET" && std::regex_match(route_path, match, route_6)) {
+  static const std::regex route_10("^/events$");
+  if (method == "GET" && std::regex_match(route_path, match, route_10)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(values, {"project_id", "last_revision"});
@@ -278,8 +340,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_7("^/imports$");
-  if (method == "POST" && std::regex_match(route_path, match, route_7)) {
+  static const std::regex route_11("^/imports$");
+  if (method == "POST" && std::regex_match(route_path, match, route_11)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_request = daemon_json::decode<holder::api::AssetImportRequest>(
@@ -309,8 +371,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_8("^/imports/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_8)) {
+  static const std::regex route_12("^/imports/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_12)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_job_id = daemon_json::check_text(

@@ -6,15 +6,11 @@
 
 #include "api/GeneratedRoutes.h"
 
-#include "api/Alive.h"
 #include "api/AssetContent.h"
-#include "api/Bye.h"
 #include "api/CoreErrors.h"
 #include "api/GoogleDriveOAuth.h"
-#include "api/Health.h"
 #include "api/LocationRead.h"
 #include "api/LocationWrite.h"
-#include "api/Ping.h"
 #include "api/RecoverySnapshots.h"
 #include "api/StaticFiles.h"
 
@@ -204,23 +200,6 @@ const std::regex& asset_content_path() {
   return pattern;
 }
 
-nlohmann::json daemon_json(const AliveResponse& value) { return {{"ok", value.ok}}; }
-nlohmann::json daemon_json(const ByeResponse& value) { return {{"ok", value.ok}}; }
-nlohmann::json daemon_json(const HealthResponse& value) {
-  const auto& data = value.data;
-  return {
-      {"ok", value.ok},
-      {"data",
-       {{"db_ok", data.db_ok},
-        {"uptime_ms", data.uptime_ms},
-        {"api_version", data.api_version},
-        {"server_version", data.server_version},
-        {"pid", data.pid},
-        {"privacy",
-         {{"backend", data.privacy.backend},
-          {"project_mode_supported", data.privacy.project_mode_supported}}}}}
-  };
-}
 nlohmann::json daemon_json(const GoogleDriveAuthorizeResponse& value) {
   return {{"ok", value.ok}, {"data", {{"authorization_url", value.data.authorization_url}}}};
 }
@@ -353,19 +332,7 @@ bool dispatch_misc_contract_route(
     *stream = std::any_cast<support::StreamServer>(std::move(outcome.value));
   };
   try {
-    if (method == "GET" && route_path == "/alive") {
-      matched = true;
-      no_query();
-      respond(check_alive());
-    } else if (method == "GET" && route_path == "/ping") {
-      matched = true;
-      no_query();
-      raw(get_ping(), "text/plain");
-    } else if (method == "GET" && route_path == "/health") {
-      matched = true;
-      no_query();
-      respond(get_health(context.db, context.started_at));
-    } else if (method == "GET" && std::regex_match(route_path, match, recovery_snapshot)) {
+    if (method == "GET" && std::regex_match(route_path, match, recovery_snapshot)) {
       matched = true;
       const auto values = contract_http::decode_query(query_text);
       contract_http::check_query_names(values, {"stream"});
@@ -422,10 +389,6 @@ bool dispatch_misc_contract_route(
             error.what()
         );
       }
-    } else if (method == "POST" && route_path == "/bye") {
-      matched = true;
-      no_query();
-      respond(say_goodbye());
     } else if (method == "POST" && std::regex_match(route_path, match, google_authorize)) {
       matched = true;
       authorize = true;
@@ -586,6 +549,12 @@ bool dispatch_generated_routes(
       if (answered->stream.has_value()) {
         if (stream == nullptr) throw std::logic_error("no one to serve a host-written response");
         *stream = std::any_cast<support::StreamServer>(std::move(answered->stream));
+      } else if (answered->text) {
+        res = {static_cast<http::status>(answered->status), 11};
+        res.set(http::field::content_type, "text/plain");
+        res.keep_alive(false);
+        res.body() = std::move(*answered->text);
+        res.prepare_payload();
       } else {
         res = support::json_response(static_cast<http::status>(answered->status), answered->body);
       }
