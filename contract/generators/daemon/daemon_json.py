@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
 
 from compiler.ir import FieldView, ListType, LiteralType, MapType, NamedType, NullableType, RecordView, TypeRef
 
 from ..common import Unsupported, contract_sources, header_lines
-from .boundary import CORE_RECORDS, SERVICE_TYPES, BoundaryPlan
+from .boundary import CORE_RECORDS, SERVICE_TYPES, BoundaryPlan, BoundaryRoute
 from .json_support import SUPPORT
 
 
@@ -57,6 +58,13 @@ def cpp_default(field: FieldView) -> str:
     )
 
 
+def argument_type(plan: BoundaryPlan, route: BoundaryRoute, name: str) -> str:
+    ref = route.operation.parameter(name).type
+    if name in route.http.query and isinstance(plan.resolve(ref), LiteralType):
+        return "std::optional<int>"
+    return cpp_type(plan, ref)
+
+
 def generate_types(plan: BoundaryPlan) -> str:
     lines = [
         *header_lines(
@@ -80,7 +88,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "namespace holder::platform { class Db; }",
         "namespace holder::privacy { class SecretStore; }",
         "",
-        "namespace holder::api::support { class EventService; }",
+        "namespace holder::api::support { class EventService; struct RequestSocket; }",
         "",
         "namespace holder::api {",
     ]
@@ -98,7 +106,7 @@ def generate_types(plan: BoundaryPlan) -> str:
             raise Unsupported("complete daemon handlers must be in holder::api")
         arguments = [f"{SERVICE_TYPES[service]} {service}" for service in route.runtime.services]
         arguments += [
-            f"{cpp_type(plan, route.operation.parameter(name).type)} {name}" for name in route.runtime.arguments
+            f"{argument_type(plan, route, name)} {name}" for name in route.runtime.arguments
         ]
         returns = "api_runtime::host_value" if route.http.response_media_type in {"text/event-stream", "text/html", "application/octet-stream", "*/*"} else cpp_type(plan, route.operation.returns)
         lines += [
@@ -307,9 +315,14 @@ def generate_json(plan: BoundaryPlan) -> str:
     for record in records:
         lines += record_codec(plan, record, map_errors.get(record.name, "{field} values must be strings"))
     event_names: dict[str, list[str]] = {}
+    constructors = set()
     for route in plan.routes:
         for name, record in route.http.sse_events.items():
             event_names.setdefault(record.name, []).append(name)
+            if route.runtime.named_event_constructors:
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name):
+                    raise Unsupported(f"{name!r} cannot name a C++ event constructor")
+                constructors.add((record.name, name))
     for record_name, names in event_names.items():
         allowed = " && ".join(f"name != {json.dumps(name)}" for name in sorted(set(names)))
         lines += [
@@ -325,4 +338,12 @@ def generate_json(plan: BoundaryPlan) -> str:
         "} // namespace daemon_json",
         "",
     ]
+    lines += ["namespace daemon_events {"]
+    for record_name, name in sorted(constructors):
+        lines += [
+            f"inline auto make_{name}(const holder::api::{record_name}& data) {{",
+            f"    return daemon_json::encode_event({json.dumps(name)}, data);",
+            "}",
+        ]
+    lines += ["} // namespace daemon_events", ""]
     return "\n".join(lines)

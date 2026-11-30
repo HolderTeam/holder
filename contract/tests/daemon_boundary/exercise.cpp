@@ -205,6 +205,139 @@ AiThreadPatchResponse delete_ai_threads_thread_id(holder::platform::Db&, std::st
   return {true, {std::move(thread_id)}};
 }
 
+AiMessageListResponse get_ai_messages(
+    holder::platform::Db&,
+    holder::index::FtsIndexer*,
+    std::string thread_id,
+    std::optional<int> include_deleted
+) {
+  AiMessage message{};
+  message.thread_id = std::move(thread_id);
+  message.created_at = 5000000000LL;
+  if (include_deleted == 1) message.deleted_at = 5000000001LL;
+  return {true, {std::move(message)}};
+}
+
+AiMessageGetResponse get_ai_message(
+    holder::platform::Db&,
+    holder::index::FtsIndexer*,
+    std::string message_id
+) {
+  if (message_id == "missing") throw AiMessageNotFound{};
+  AiMessage message{};
+  message.message_id = std::move(message_id);
+  return {true, std::move(message)};
+}
+
+CardLinkListResponse get_ai_message_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id,
+    std::optional<int> include_deleted
+) {
+  if (message_id == "missing") throw AiMessageNotFound{};
+  CardLink link{};
+  link.from_card_id = std::move(message_id);
+  link.target_project_id.emplace("external");
+  if (include_deleted == 1) link.label.emplace(std::nullopt);
+  return {true, {std::move(link)}};
+}
+
+CardLinkListResponse get_ai_message_backlinks(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id,
+    std::optional<int>
+) {
+  CardLink link{};
+  link.to_card_id = std::move(message_id);
+  link.source_project_id.emplace("source");
+  return {true, {std::move(link)}};
+}
+
+CardLinkCreateResponse post_ai_messages_message_id_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id, CardLinkCreateRequest request
+) {
+  CardLink link{};
+  link.from_card_id = std::move(message_id);
+  link.to_card_id = std::move(request.to_card_id);
+  link.label = std::move(request.label);
+  return {true, std::move(link)};
+}
+
+AiMessageCreateResponse delete_ai_messages_message_id_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id, CardLinkDeleteRequest
+) {
+  return {true, {std::move(message_id)}};
+}
+
+AiMessageCreateResponse post_ai_messages(
+    holder::platform::Db&, holder::index::FtsIndexer*, const std::function<std::string()>& uuid_v4,
+    AiMessageCreateRequest request
+) {
+  if (request.message_id && *request.message_id == "existing")
+    throw holder::model::ConflictError("ai message already exists");
+  return {true, {request.message_id.value_or(std::nullopt).value_or(uuid_v4())}};
+}
+
+AiMessageUpdateResponse patch_ai_messages_message_id(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id, AiMessageUpdateRequest request
+) {
+  assert(request.provider && !*request.provider);
+  assert(!request.model);
+  assert(request.created_at && !*request.created_at);
+  return {true, {std::move(message_id)}};
+}
+
+AiMessageUpdateResponse delete_ai_messages_message_id(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id
+) {
+  if (message_id == "missing") throw AiMessageNotFound{};
+  return {true, {std::move(message_id)}};
+}
+
+AiMessageUpdateResponse post_ai_messages_message_id_restore(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id
+) {
+  if (message_id == "active") throw AiMessageWrongState("AI message is not deleted.");
+  return {true, {std::move(message_id)}};
+}
+
+AiMessageCaptureResponse post_ai_messages_capture(
+    holder::platform::Db&, holder::index::FtsIndexer*, const std::function<std::string()>& uuid_v4,
+    AiMessageCaptureRequest request
+) {
+  if (request.project_id == "missing") throw AiCaptureNotFound("Project not found.");
+  return {true, {uuid_v4(), "prompt", "response"}};
+}
+
+AiRunListResponse get_ai_runs(
+    holder::platform::Db&, std::optional<std::string> project_id, std::optional<std::string> thread_id
+) {
+  if (!project_id && !thread_id) throw AiRunsMissingScope{};
+  return {true, {{.run_id = thread_id.value_or(project_id.value_or(""))}}};
+}
+
+AiRunGetResponse get_ai_run(holder::platform::Db&, std::string run_id) {
+  if (run_id == "missing") throw AiRunNotFound{};
+  return {true, {.run_id = std::move(run_id)}};
+}
+
+api_runtime::host_value post_ai_runs(
+    holder::api::support::RequestSocket*, holder::platform::Db&, holder::index::FtsIndexer*,
+    holder::privacy::SecretStore*, holder::llm::RunnerRegistry*,
+    const std::function<std::string()>& uuid_v4, holder::api::support::EventService*, AiRunCreateRequest request
+) {
+  if (request.prompt == "busy") throw AiRunUnavailable("server_busy", "No stream available");
+  assert(request.mode && !*request.mode);
+  return {200, daemon_events::make_run_started({.run_id = uuid_v4()})};
+}
+
+api_runtime::host_value get_ai_runs_run_id_events(
+    holder::platform::Db&, holder::api::support::EventService*,
+    std::optional<std::string> cursor, std::string run_id
+) {
+  if (run_id == "missing") throw AiRunNotFound{};
+  if (cursor == "finished") return {204, {}};
+  return {200, daemon_events::make_done({.run_id = std::move(run_id)})};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -394,6 +527,7 @@ int main() {
     std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
     std::chrono::steady_clock::time_point started_at{};
     std::optional<std::string> host = "localhost:1234";
+    holder::api::support::RequestSocket* socket = nullptr;
   } context;
   const auto model_config = daemon_http::dispatch("GET", "/ai/local-models/config", "", context);
   assert(model_config && model_config->status == 200);
@@ -576,6 +710,105 @@ int main() {
   assert(updated_thread && updated_thread->status == 200);
   const auto missing_thread = daemon_http::dispatch("DELETE", "/ai/threads/missing", "", context);
   assert(missing_thread && missing_thread->status == 404);
+
+  const auto list_messages = [&](const std::string& query) {
+    const auto result = daemon_http::dispatch("GET", "/ai/messages" + query, "", context);
+    assert(result);
+    return *result;
+  };
+  const auto messages = list_messages("?thread_id=thread%2Bid");
+  assert(messages.status == 200);
+  const auto& first_message = messages.body["data"][0];
+  assert(first_message["thread_id"] == "thread+id");
+  assert(first_message["created_at"] == 5000000000LL);
+  assert(first_message.contains("provider") && first_message["provider"].is_null());
+  assert(first_message.contains("deleted_at") && first_message["deleted_at"].is_null());
+  assert(list_messages("?thread_id=t&include_deleted=0").body["data"][0]["deleted_at"].is_null());
+  assert(
+      list_messages("?thread_id=t&include_deleted=1").body["data"][0]["deleted_at"] == 5000000001LL
+  );
+  const auto missing_thread_query = list_messages("");
+  assert(missing_thread_query.status == 400);
+  assert(missing_thread_query.body["error"]["message"] == "missing thread_id");
+  assert(list_messages("?thread_id=t&include_deleted=2").status == 400);
+  assert(list_messages("?thread_id=t&include_deleted=true").status == 400);
+  const auto message = daemon_http::dispatch("GET", "/ai/messages/message", "", context);
+  assert(message && message->status == 200 && message->body["data"]["message_id"] == "message");
+  const auto missing_message = daemon_http::dispatch("GET", "/ai/messages/missing", "", context);
+  assert(missing_message && missing_message->status == 404);
+
+  const auto message_route = [&](const char* method, const char* path, const char* body = "") {
+    const auto result = daemon_http::dispatch(method, path, body, context);
+    assert(result);
+    return *result;
+  };
+  const auto outgoing = message_route("GET", "/ai/messages/message/links?include_deleted=1");
+  assert(outgoing.status == 200 && outgoing.body["data"][0]["target_project_id"] == "external");
+  assert(outgoing.body["data"][0].contains("label") && outgoing.body["data"][0]["label"].is_null());
+  const auto backlinks = message_route("GET", "/ai/messages/message/backlinks");
+  assert(backlinks.status == 200 && backlinks.body["data"][0]["source_project_id"] == "source");
+  assert(!backlinks.body["data"][0].contains("target_project_id"));
+  assert(message_route("GET", "/ai/messages/missing/links").status == 404);
+  assert(message_route("GET", "/ai/messages/message/backlinks?include_deleted=2").status == 400);
+  const auto linked = message_route(
+      "POST", "/ai/messages/message/links", R"({"to_card_id":"card","label":null,"future":true})"
+  );
+  assert(linked.status == 201 && linked.body["data"]["to_card_id"] == "card");
+  assert(linked.body["data"].contains("label") && linked.body["data"]["label"].is_null());
+  const auto removed_links = message_route("DELETE", "/ai/messages/message/links");
+  assert(removed_links.status == 200 && removed_links.body["data"]["message_id"] == "message");
+  assert(message_route("DELETE", "/ai/messages/message/links", "{}").status == 200);
+  assert(message_route("DELETE", "/ai/messages/message/links", "null").status == 400);
+
+  const auto message_created = message_route(
+      "POST", "/ai/messages", R"({"message_id":null,"thread_id":"thread","role":"user","source":"manual","content":"hello","future":true})"
+  );
+  assert(message_created.status == 201 && message_created.body["data"]["message_id"] == "probe-id");
+  const auto message_conflict = message_route(
+      "POST", "/ai/messages", R"({"message_id":"existing","thread_id":"thread","role":"user","source":"manual","content":"hello"})"
+  );
+  assert(message_conflict.status == 409);
+  const auto message_updated = message_route(
+      "PATCH", "/ai/messages/message", R"({"provider":null,"created_at":null})"
+  );
+  assert(message_updated.status == 200 && message_updated.body["data"]["message_id"] == "message");
+  assert(message_route("DELETE", "/ai/messages/message").status == 200);
+  assert(message_route("DELETE", "/ai/messages/missing").status == 404);
+  assert(message_route("POST", "/ai/messages/message/restore").status == 200);
+  assert(message_route("POST", "/ai/messages/active/restore").status == 400);
+  const auto captured = message_route(
+      "POST", "/ai/messages/capture", R"({"project_id":"demo","prompt":"hello","response":"hi","context":{"notes":[1]}})"
+  );
+  assert(captured.status == 201 && captured.body["data"]["thread_id"] == "probe-id");
+  assert(message_route(
+      "POST", "/ai/messages/capture", R"({"project_id":"missing","prompt":"hello","response":"hi"})"
+  ).status == 404);
+  assert(message_route(
+      "POST", "/ai/messages/capture", R"({"project_id":"demo","prompt":"hello","response":"hi","context":[]})"
+  ).status == 400);
+
+  assert(message_route("GET", "/ai/runs").status == 400);
+  const auto runs = message_route("GET", "/ai/runs?project_id=demo&thread_id=thread");
+  assert(runs.status == 200 && runs.body["data"][0]["run_id"] == "thread");
+  assert(message_route("GET", "/ai/runs/probe-id").body["data"]["run_id"] == "probe-id");
+  assert(message_route("GET", "/ai/runs/missing").status == 404);
+  assert(message_route("POST", "/ai/runs", R"({"prompt":"hello","context":[]})").status == 400);
+  const auto busy = message_route("POST", "/ai/runs", R"({"prompt":"busy"})");
+  assert(busy.status == 503 && busy.body["error"]["code"] == "server_busy");
+  const auto started_run = message_route("POST", "/ai/runs", R"({"prompt":"hello","mode":null})");
+  const auto& run_started = std::any_cast<const api_runtime::event<nlohmann::json>&>(started_run.hosted);
+  assert(started_run.status == 200 && run_started.name == "run_started");
+  assert(run_started.data == nlohmann::json::object({{"run_id", "probe-id"}}));
+  const auto replay = message_route("GET", "/ai/runs/probe-id/events");
+  assert(replay.status == 200 && std::any_cast<api_runtime::event<nlohmann::json>>(replay.hosted).name == "done");
+  const auto finished = daemon_http::dispatch(
+      "GET", "/ai/runs/probe-id/events", "", context,
+      [](std::string_view name) -> std::optional<std::string> {
+        assert(name == "Last-Event-ID");
+        return "finished";
+      }
+  );
+  assert(finished && finished->status == 204 && !finished->hosted.has_value());
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

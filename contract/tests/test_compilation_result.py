@@ -15,7 +15,6 @@ from generators.android.client import generate_android_client
 from generators.common import Unsupported
 from generators.core import render_core
 from generators.daemon import render_daemon
-from generators.daemon.ai_json import generate_ai_codec
 from generators.daemon.openapi import document
 from generators.mcp import generate_mcp_bindings, generate_mcp_tools, tool_policies
 from generators.python import generate_python_adapter_spec
@@ -333,9 +332,6 @@ def test_additional_responses_raw_bytes_and_event_only_models_survive_serializat
     assert event["properties"]["data"]["contentSchema"] == {"$ref": "#/components/schemas/Notice"}
     assert paths["/bytes"]["get"]["responses"]["200"]["content"]["image/png"]["schema"] == raw_binding.raw_schema
     assert paths["/binary"]["get"]["responses"]["200"]["content"]["application/octet-stream"] == {}
-    codec = generate_ai_codec(result)
-    assert "codec<holder::api::Notice>" in codec
-    assert 'notice(const holder::api::Notice& data)' in codec
     # Normalization must not mutate the compiler's artifact or affect later runs.
     assert result.model_dump_json(exclude_unset=True) == compiled.model_dump_json(exclude_unset=True)
 
@@ -357,17 +353,6 @@ def test_unsupported_response_shapes_are_compiler_errors(tmp_path, options, retu
             def watch() -> {returns}:
                 """Watch events."""
         ''')
-
-
-def test_event_names_that_cannot_name_cpp_helpers_are_backend_errors(tmp_path):
-    result = compile_example(tmp_path, '''
-        @contract.route("GET", "/watch", core=False, sse_events={"notice.changed": Notice})
-        def get_ai_runs_run_id_events() -> Stream[str]:
-            """Watch events."""
-    ''')
-    assert document(result)["paths"]["/watch"]["get"]["responses"]["200"]
-    with pytest.raises(Unsupported, match="cannot name a C\\+\\+ event helper"):
-        generate_ai_codec(result)
 
 
 def test_binary_response_can_override_schema_without_an_explicit_media_type(tmp_path):

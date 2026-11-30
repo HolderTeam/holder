@@ -1,7 +1,6 @@
 #pragma once
 
 #include "api/AiRuntimeTypes.h"
-#include "api/Schemas.h"
 #include "api/generated/DaemonTypes.h"
 
 #include <stdexcept>

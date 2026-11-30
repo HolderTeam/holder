@@ -33,7 +33,8 @@ class SecretStore;
 
 namespace holder::api::support {
 class EventService;
-}
+struct RequestSocket;
+} // namespace holder::api::support
 
 namespace holder::api {
 struct AiLocalModelConfigData {
@@ -438,6 +439,197 @@ struct AiThreadPatchResponse {
   holder::api::AiThreadPatchResponseData data{};
 };
 
+struct AiMessage {
+  std::string message_id{};
+  std::string thread_id{};
+  std::string role{};
+  std::string source{};
+  std::optional<std::string> provider{};
+  std::optional<std::string> model{};
+  std::string content{};
+  long long created_at{};
+  std::optional<long long> deleted_at{};
+  std::optional<std::string> prompt_hash{};
+  std::optional<std::string> meta_json{};
+};
+
+struct AiMessageListResponse {
+  bool ok{};
+  std::vector<holder::api::AiMessage> data{};
+};
+
+struct AiMessageGetResponse {
+  bool ok{};
+  holder::api::AiMessage data{};
+};
+
+struct CardLink {
+  std::string from_card_id{};
+  std::string to_card_id{};
+  std::optional<std::optional<std::string>> target_project_id{};
+  std::optional<std::optional<std::string>> source_project_id{};
+  std::string to_type{};
+  std::string kind{};
+  std::optional<std::optional<std::string>> label{};
+  long long created_at{};
+};
+
+struct CardLinkListResponse {
+  bool ok{};
+  std::vector<holder::api::CardLink> data{};
+};
+
+struct AiMessageCreateRequest {
+  std::optional<std::optional<std::string>> message_id{};
+  std::string thread_id{};
+  std::string role{};
+  std::string source{};
+  std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<std::string>> model{};
+  std::string content{};
+  std::optional<std::optional<long long>> created_at{};
+  std::optional<std::optional<std::string>> prompt_hash{};
+  std::optional<std::optional<std::string>> meta_json{};
+};
+
+struct AiMessageCreateResponseData {
+  std::string message_id{};
+};
+
+struct AiMessageCreateResponse {
+  bool ok{};
+  holder::api::AiMessageCreateResponseData data{};
+};
+
+struct AiMessageUpdateRequest {
+  std::optional<std::optional<std::string>> role{};
+  std::optional<std::optional<std::string>> source{};
+  std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<std::string>> model{};
+  std::optional<std::optional<std::string>> content{};
+  std::optional<std::optional<long long>> created_at{};
+  std::optional<std::optional<std::string>> prompt_hash{};
+  std::optional<std::optional<std::string>> meta_json{};
+};
+
+struct AiMessageUpdateResponseData {
+  std::string message_id{};
+};
+
+struct AiMessageUpdateResponse {
+  bool ok{};
+  holder::api::AiMessageUpdateResponseData data{};
+};
+
+struct AiMessageCaptureRequest {
+  std::string project_id{};
+  std::optional<std::optional<std::string>> thread_id{};
+  std::string prompt{};
+  std::string response{};
+  std::optional<std::optional<std::string>> source{};
+  std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<std::string>> model{};
+  std::optional<std::optional<std::string>> url{};
+  std::optional<std::optional<nlohmann::json>> context{};
+  std::optional<std::optional<long long>> created_at{};
+};
+
+struct AiMessageCaptureResponseData {
+  std::string thread_id{};
+  std::string user_message_id{};
+  std::string assistant_message_id{};
+};
+
+struct AiMessageCaptureResponse {
+  bool ok{};
+  holder::api::AiMessageCaptureResponseData data{};
+};
+
+struct CardLinkCreateRequest {
+  std::string to_card_id{};
+  std::optional<std::optional<std::string>> target_project_id{};
+  std::optional<std::optional<std::string>> to_type{};
+  std::optional<std::optional<std::string>> kind{};
+  std::optional<std::optional<std::string>> label{};
+  std::optional<std::optional<long long>> created_at{};
+};
+
+struct CardLinkCreateResponse {
+  bool ok{};
+  holder::api::CardLink data{};
+};
+
+struct CardLinkDeleteRequest {
+  std::optional<std::optional<std::string>> to_card_id{};
+  std::optional<std::optional<std::string>> target_project_id{};
+  std::optional<std::optional<std::string>> to_type{};
+  std::optional<std::optional<std::string>> kind{};
+};
+
+struct AiRunItem {
+  std::string run_id{};
+  std::optional<std::optional<std::string>> project_id{};
+  std::optional<std::optional<std::string>> thread_id{};
+  std::optional<std::optional<std::string>> message_id{};
+  std::string mode{};
+  std::string prompt{};
+  std::optional<std::optional<std::string>> context_json{};
+  std::optional<std::optional<std::string>> router_model{};
+  std::optional<std::optional<std::string>> router_runner_id{};
+  std::optional<std::optional<std::string>> ranked_json{};
+  std::optional<std::optional<std::string>> policy_trace_json{};
+  std::optional<std::optional<nlohmann::json>> policy_trace{};
+  std::optional<std::optional<std::string>> chosen_model{};
+  std::optional<std::optional<std::string>> chosen_runner_id{};
+  std::string status{};
+  std::optional<std::optional<std::string>> error{};
+  long long created_at{};
+  long long updated_at{};
+};
+
+struct AiRunListResponse {
+  bool ok{};
+  std::vector<holder::api::AiRunItem> data{};
+};
+
+struct AiRunGetResponse {
+  bool ok{};
+  holder::api::AiRunItem data{};
+};
+
+struct AiRunCreateRequest {
+  std::string prompt{};
+  std::optional<std::optional<std::string>> mode{};
+  std::optional<std::optional<std::string>> model{};
+  std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<std::string>> project_id{};
+  std::optional<std::optional<std::string>> thread_id{};
+  std::optional<std::optional<nlohmann::json>> context{};
+  std::optional<std::optional<std::string>> runner_id{};
+};
+
+struct AiRunEventData {
+  std::string run_id{};
+  std::optional<std::optional<std::string>> status{};
+  std::optional<std::optional<long long>> created_at{};
+  std::optional<std::optional<std::string>> delta{};
+  std::optional<std::optional<std::string>> message{};
+  std::optional<std::optional<std::string>> error{};
+  std::optional<std::optional<std::string>> runner_id{};
+  std::optional<std::optional<std::string>> model_ref{};
+  std::optional<std::optional<std::string>> model{};
+  std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<bool>> context_compacted{};
+  std::optional<std::optional<long long>> cooldown_until{};
+  std::optional<std::optional<std::string>> router_model{};
+  std::optional<std::optional<std::vector<std::string>>> ranked{};
+  std::optional<std::optional<bool>> partial{};
+};
+
+struct AiStreamResyncData {
+  std::string reason{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -686,6 +878,106 @@ holder::api::AiThreadPatchResponse patch_ai_threads_thread_id(
 holder::api::AiThreadPatchResponse delete_ai_threads_thread_id(
     holder::platform::Db& db,
     std::string thread_id
+);
+
+holder::api::AiMessageListResponse get_ai_messages(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string thread_id,
+    std::optional<int> include_deleted
+);
+
+holder::api::AiMessageGetResponse get_ai_message(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id
+);
+
+holder::api::CardLinkListResponse get_ai_message_links(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id,
+    std::optional<int> include_deleted
+);
+
+holder::api::CardLinkListResponse get_ai_message_backlinks(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id,
+    std::optional<int> include_deleted
+);
+
+holder::api::AiMessageCreateResponse post_ai_messages(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::AiMessageCreateRequest request
+);
+
+holder::api::AiMessageUpdateResponse patch_ai_messages_message_id(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id,
+    holder::api::AiMessageUpdateRequest request
+);
+
+holder::api::AiMessageUpdateResponse delete_ai_messages_message_id(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id
+);
+
+holder::api::AiMessageUpdateResponse post_ai_messages_message_id_restore(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id
+);
+
+holder::api::AiMessageCaptureResponse post_ai_messages_capture(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::AiMessageCaptureRequest request
+);
+
+holder::api::CardLinkCreateResponse post_ai_messages_message_id_links(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id,
+    holder::api::CardLinkCreateRequest request
+);
+
+holder::api::AiMessageCreateResponse delete_ai_messages_message_id_links(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id,
+    holder::api::CardLinkDeleteRequest request
+);
+
+holder::api::AiRunListResponse get_ai_runs(
+    holder::platform::Db& db,
+    std::optional<std::string> project_id,
+    std::optional<std::string> thread_id
+);
+
+holder::api::AiRunGetResponse get_ai_run(holder::platform::Db& db, std::string run_id);
+
+api_runtime::host_value post_ai_runs(
+    holder::api::support::RequestSocket* socket,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::privacy::SecretStore* secret_store,
+    holder::llm::RunnerRegistry* registry,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::support::EventService* events,
+    holder::api::AiRunCreateRequest request
+);
+
+api_runtime::host_value get_ai_runs_run_id_events(
+    holder::platform::Db& db,
+    holder::api::support::EventService* events,
+    std::optional<std::string> last_event_id,
+    std::string run_id
 );
 
 std::string download_openapi_yaml();

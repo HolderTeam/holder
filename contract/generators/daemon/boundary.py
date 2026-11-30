@@ -31,7 +31,7 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry"]
+Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket"]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
     "secret_store": "holder::privacy::SecretStore*",
@@ -42,6 +42,7 @@ SERVICE_TYPES = {
     "events": "holder::api::support::EventService*",
     "git_ops": "holder::git::GitOps*",
     "uuid_v4": "const std::function<std::string()>&",
+    "socket": "holder::api::support::RequestSocket*",
 }
 CORE_RECORDS = frozenset({"ProjectStorageLocation"})
 CONSTRAINTS = ("min_length", "max_length", "pattern", "ge", "le", "gt", "lt", "format")
@@ -66,10 +67,12 @@ class BoundaryBinding(BaseModel):
     preserve_status_error_codes: bool = False
     fallback_error_status: Literal[400, 500] = 500
     response_mode: Literal["raw", "envelope", "stream"] = "raw"
+    named_event_constructors: bool = False
     # Diagnostic wording is a backend convention; the field is supplied by the IR.
     map_value_error: str = "{field} values must be strings"
     # Legacy lookups pass opaque, percent-decoded IDs through to the project store.
     opaque_query: str | None = None
+    missing_query_message: str | None = None
 
 
 def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
@@ -81,6 +84,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
     if len(storage_lists) != 1:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
     location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
+    message_errors = {"holder::api::AiMessageNotFound": 404}
     return {
         "get_local_model_config": BoundaryBinding(
             handler="holder::api::get_local_model_config",
@@ -312,6 +316,143 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             services=("db",),
             arguments=("thread_id",),
             exceptions={"holder::api::AiThreadNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_messages": BoundaryBinding(
+            handler="holder::api::get_ai_messages",
+            header="api/AiMessageRead.h",
+            services=("db", "fts"),
+            arguments=("thread_id", "include_deleted"),
+            exceptions={},
+            preserve_status_error_codes=True,
+            missing_query_message="missing thread_id",
+        ),
+        "get_ai_message": BoundaryBinding(
+            handler="holder::api::get_ai_message",
+            header="api/AiMessageRead.h",
+            services=("db", "fts"),
+            arguments=("message_id",),
+            exceptions=message_errors,
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_message_links": BoundaryBinding(
+            handler="holder::api::get_ai_message_links",
+            header="api/AiMessageRead.h",
+            services=("db", "fts"),
+            arguments=("message_id", "include_deleted"),
+            exceptions=message_errors,
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_message_backlinks": BoundaryBinding(
+            handler="holder::api::get_ai_message_backlinks",
+            header="api/AiMessageRead.h",
+            services=("db", "fts"),
+            arguments=("message_id", "include_deleted"),
+            exceptions=message_errors,
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_messages": BoundaryBinding(
+            handler="holder::api::post_ai_messages",
+            header="api/AiMessageWrite.h",
+            services=("db", "fts", "uuid_v4"),
+            arguments=("request",),
+            exceptions={"holder::model::ConflictError": 409},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "patch_ai_messages_message_id": BoundaryBinding(
+            handler="holder::api::patch_ai_messages_message_id",
+            header="api/AiMessageWrite.h",
+            services=("db", "fts"),
+            arguments=("message_id", "request"),
+            exceptions=message_errors,
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "delete_ai_messages_message_id": BoundaryBinding(
+            handler="holder::api::delete_ai_messages_message_id",
+            header="api/AiMessageWrite.h",
+            services=("db", "fts"),
+            arguments=("message_id",),
+            exceptions=message_errors,
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_messages_message_id_restore": BoundaryBinding(
+            handler="holder::api::post_ai_messages_message_id_restore",
+            header="api/AiMessageWrite.h",
+            services=("db", "fts"),
+            arguments=("message_id",),
+            exceptions=message_errors,
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_messages_capture": BoundaryBinding(
+            handler="holder::api::post_ai_messages_capture",
+            header="api/AiMessageWrite.h",
+            services=("db", "fts", "uuid_v4"),
+            arguments=("request",),
+            exceptions={"holder::api::AiCaptureNotFound": 404, "holder::model::ConflictError": 409},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_messages_message_id_links": BoundaryBinding(
+            handler="holder::api::post_ai_messages_message_id_links",
+            header="api/AiMessageWrite.h",
+            services=("db", "fts"),
+            arguments=("message_id", "request"),
+            exceptions=message_errors,
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "delete_ai_messages_message_id_links": BoundaryBinding(
+            handler="holder::api::delete_ai_messages_message_id_links",
+            header="api/AiMessageWrite.h",
+            services=("db", "fts"),
+            arguments=("message_id", "request"),
+            exceptions=message_errors,
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_runs": BoundaryBinding(
+            handler="holder::api::get_ai_runs",
+            header="api/AiRuns.h",
+            services=("db",),
+            arguments=("project_id", "thread_id"),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_run": BoundaryBinding(
+            handler="holder::api::get_ai_run",
+            header="api/AiRuns.h",
+            services=("db",),
+            arguments=("run_id",),
+            exceptions={"holder::api::AiRunNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_runs": BoundaryBinding(
+            handler="holder::api::post_ai_runs",
+            header="api/AiRuns.h",
+            services=("socket", "db", "fts", "secret_store", "registry", "uuid_v4", "events"),
+            arguments=("request",),
+            exceptions={
+                "holder::api::AiRunUnavailable": 503,
+                "holder::api::SecretStoreUnavailable": 503,
+            },
+            response_mode="stream",
+            media_type="text/event-stream",
+            named_event_constructors=True,
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_runs_run_id_events": BoundaryBinding(
+            handler="holder::api::get_ai_runs_run_id_events",
+            header="api/AiRuns.h",
+            services=("db", "events"),
+            arguments=("last_event_id", "run_id"),
+            exceptions={"holder::api::AiRunNotFound": 404},
+            response_mode="stream",
+            media_type="text/event-stream",
+            named_event_constructors=True,
+            transport_statuses=(204, 503),
             preserve_status_error_codes=True,
         ),
         "get_openapi_yaml": BoundaryBinding(
@@ -589,6 +730,8 @@ class BoundaryPlan:
             document = binding.raw_schema == {} and self.resolve(operation.returns).kind == document_kind
             if wiring.transport_statuses and not stream:
                 raise Unsupported(f"{name}: transport statuses require a streamed response")
+            if wiring.named_event_constructors and not stream:
+                raise Unsupported(f"{name}: named event constructors require a streamed response")
             if binding.response_mode != wiring.response_mode or binding.response_media_type != media_type:
                 raise Unsupported(f"{name}: complete daemon boundary requires a {wiring.response_mode} {media_type} response")
             if (
@@ -620,8 +763,13 @@ class BoundaryPlan:
                 ):
                     raise Unsupported(f"{name}: opaque lookup supports only optional non-empty text")
                 if parameter.name == binding.body:
-                    if not isinstance(ref, NamedType) or "default" in parameter.model_fields_set:
+                    if not isinstance(ref, NamedType):
                         raise Unsupported(f"{name}: body must be a required named record")
+                    if "default" in parameter.model_fields_set and not (
+                        parameter.default is None and wiring.preserve_ai_request_body
+                        and all(field.omittable for field in self.fields(self.contract.record(ref.name)))
+                    ):
+                        raise Unsupported(f"{name}: optional daemon body must have only omittable fields")
                 elif (
                     parameter.name in (*binding.query, *binding.headers) and isinstance(ref, NullableType)
                     and "default" in parameter.model_fields_set and parameter.default is None
@@ -640,6 +788,15 @@ class BoundaryPlan:
                     continue
                 elif parameter.name in binding.query and ref.kind == "bool" and type(parameter.default) is bool:
                     pass
+                elif (
+                    parameter.name in binding.query and isinstance(ref, LiteralType)
+                    and ref.values == [0, 1]
+                    and "default" in parameter.model_fields_set and parameter.default is None
+                ):
+                    # The legacy API uses optional integer flags, with distinct wire values 0 and 1.
+                    if any(getattr(ref, key) is not None for key in CONSTRAINTS):
+                        raise Unsupported(f"{name}: unsupported binary query flag constraint")
+                    continue
                 elif ref.kind != "string" or "default" in parameter.model_fields_set:
                     raise Unsupported(f"{name}: path and query parameters must be required strings")
                 self.reach(parameter.type)
@@ -649,10 +806,10 @@ class BoundaryPlan:
                 ):
                     raise Unsupported(f"{name}: open daemon request records need an explicit compatibility review")
             if stream:
-                if not isinstance(operation.returns, StreamType) or not binding.sse_events or binding.body:
-                    raise Unsupported(f"{name}: streamed boundary needs named events and no request body")
-                if len(binding.headers) != 1:
-                    raise Unsupported(f"{name}: streamed boundary needs one optional text header")
+                if not isinstance(operation.returns, StreamType) or not binding.sse_events:
+                    raise Unsupported(f"{name}: streamed boundary needs named events")
+                if len(binding.headers) > 1:
+                    raise Unsupported(f"{name}: streamed boundary supports at most one optional text header")
                 for event in binding.sse_events.values():
                     self.reach(NamedType(kind="named", name=event.name))
             elif document:
@@ -679,7 +836,7 @@ class BoundaryPlan:
             success = responses.get(str(binding.status), {}).get("content", {})
             if stream:
                 headers = [item for item in endpoint.get("parameters", ()) if item["in"] == "header"]
-                if len(headers) != 1 or headers[0].get("required") is not False:
+                if len(headers) != len(binding.headers) or any(header.get("required") is not False for header in headers):
                     raise Unsupported(f"{name}: missing optional stream header alias")
                 schema = success.get(media_type, {}).get("schema", {})
                 items = schema.get("anyOf", [schema])

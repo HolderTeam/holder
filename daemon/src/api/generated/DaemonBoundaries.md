@@ -3,9 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 53 complete, 15 partially generated AI boundaries, 0 remaining handwritten boundaries.
-
-Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
+68 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -41,6 +39,21 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `post_ai_threads` | `POST /ai/threads` | `holder::api::post_ai_threads` | db, uuid_v4 |
 | `patch_ai_threads_thread_id` | `PATCH /ai/threads/{thread_id}` | `holder::api::patch_ai_threads_thread_id` | db |
 | `delete_ai_threads_thread_id` | `DELETE /ai/threads/{thread_id}` | `holder::api::delete_ai_threads_thread_id` | db |
+| `get_ai_messages` | `GET /ai/messages` | `holder::api::get_ai_messages` | db, fts |
+| `get_ai_message` | `GET /ai/messages/{message_id}` | `holder::api::get_ai_message` | db, fts |
+| `get_ai_message_links` | `GET /ai/messages/{message_id}/links` | `holder::api::get_ai_message_links` | db, fts |
+| `get_ai_message_backlinks` | `GET /ai/messages/{message_id}/backlinks` | `holder::api::get_ai_message_backlinks` | db, fts |
+| `post_ai_messages` | `POST /ai/messages` | `holder::api::post_ai_messages` | db, fts, uuid_v4 |
+| `patch_ai_messages_message_id` | `PATCH /ai/messages/{message_id}` | `holder::api::patch_ai_messages_message_id` | db, fts |
+| `delete_ai_messages_message_id` | `DELETE /ai/messages/{message_id}` | `holder::api::delete_ai_messages_message_id` | db, fts |
+| `post_ai_messages_message_id_restore` | `POST /ai/messages/{message_id}/restore` | `holder::api::post_ai_messages_message_id_restore` | db, fts |
+| `post_ai_messages_capture` | `POST /ai/messages/capture` | `holder::api::post_ai_messages_capture` | db, fts, uuid_v4 |
+| `post_ai_messages_message_id_links` | `POST /ai/messages/{message_id}/links` | `holder::api::post_ai_messages_message_id_links` | db, fts |
+| `delete_ai_messages_message_id_links` | `DELETE /ai/messages/{message_id}/links` | `holder::api::delete_ai_messages_message_id_links` | db, fts |
+| `get_ai_runs` | `GET /ai/runs` | `holder::api::get_ai_runs` | db |
+| `get_ai_run` | `GET /ai/runs/{run_id}` | `holder::api::get_ai_run` | db |
+| `post_ai_runs` | `POST /ai/runs` | `holder::api::post_ai_runs` | socket, db, fts, secret_store, registry, uuid_v4, events |
+| `get_ai_runs_run_id_events` | `GET /ai/runs/{run_id}/events` | `holder::api::get_ai_runs_run_id_events` | db, events |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
@@ -66,25 +79,3 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `stream_changes` | `GET /events` | `holder::api::get_events` | db, events |
 | `start_asset_import` | `POST /imports` | `holder::api::post_imports` | db, secret_store, git_ops, uuid_v4 |
 | `get_asset_import_job` | `GET /imports/{job_id}` | `holder::api::get_import_job` |  |
-
-## Partially generated AI boundaries
-
-`AiRoutes.h` and `AiJson.h` generate dispatch and codecs, with handwritten runtime types in `AiRuntime.h` and the handlers' headers. Unknown-field checking, schema constraints, response/status conventions and runtime type agreement still need a per-operation completion review. Existing generation is preserved in this slice.
-
-| Operation | HTTP | Runtime handler in holder::api | Services |
-| --- | --- | --- | --- |
-| `get_ai_messages` | `GET /ai/messages` | `get_ai_messages` | db, fts |
-| `get_ai_message` | `GET /ai/messages/{message_id}` | `get_ai_message` | db, fts |
-| `get_ai_message_links` | `GET /ai/messages/{message_id}/links` | `get_ai_message_links` | db, fts |
-| `get_ai_message_backlinks` | `GET /ai/messages/{message_id}/backlinks` | `get_ai_message_backlinks` | db, fts |
-| `patch_ai_messages_message_id` | `PATCH /ai/messages/{message_id}` | `patch_ai_messages_message_id` | db, fts |
-| `delete_ai_messages_message_id` | `DELETE /ai/messages/{message_id}` | `delete_ai_messages_message_id` | db, fts |
-| `post_ai_messages_message_id_restore` | `POST /ai/messages/{message_id}/restore` | `post_ai_messages_message_id_restore` | db, fts |
-| `post_ai_messages_message_id_links` | `POST /ai/messages/{message_id}/links` | `post_ai_messages_message_id_links` | db, fts |
-| `delete_ai_messages_message_id_links` | `DELETE /ai/messages/{message_id}/links` | `delete_ai_messages_message_id_links` | db, fts |
-| `post_ai_messages` | `POST /ai/messages` | `post_ai_messages` | db, fts, uuid_v4 |
-| `post_ai_messages_capture` | `POST /ai/messages/capture` | `post_ai_messages_capture` | db, fts, uuid_v4 |
-| `get_ai_runs` | `GET /ai/runs` | `get_ai_runs` | db |
-| `get_ai_run` | `GET /ai/runs/{run_id}` | `get_ai_run` | db |
-| `get_ai_runs_run_id_events` | `GET /ai/runs/{run_id}/events` | `get_ai_runs_run_id_events` | db, events |
-| `post_ai_runs` | `POST /ai/runs` | `post_ai_runs` | socket, db, fts, secret_store, registry, uuid_v4, events |

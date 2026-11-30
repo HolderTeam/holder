@@ -9,8 +9,6 @@ from compiler.ir import ContractView
 
 from ..clang_format import clang_format
 from ..core.types import CoreTypes
-from .ai_json import generate_ai_codec
-from .ai_routes import generate_ai_routes
 from .boundary import BoundaryPlan
 from .contract_json import generate_codec
 from .contract_routes import generate_routes
@@ -25,8 +23,6 @@ CODEC_HEADER = "api/generated/ContractJson.h"
 # Where make -C contract update writes them, relative to the repository.
 DAEMON_PATHS = {"ContractJson.h": "daemon/src/api/generated/ContractJson.h",
                 "ContractRoutes.h": "daemon/src/api/generated/ContractRoutes.h",
-                "AiJson.h": "daemon/src/api/generated/AiJson.h",
-                "AiRoutes.h": "daemon/src/api/generated/AiRoutes.h",
                 "DaemonTypes.h": "daemon/src/api/generated/DaemonTypes.h",
                 "DaemonJson.h": "daemon/src/api/generated/DaemonJson.h",
                 "DaemonRoutes.h": "daemon/src/api/generated/DaemonRoutes.h",
@@ -45,8 +41,6 @@ def render_daemon(contract: ContractView) -> dict[str, str]:
     plan = BoundaryPlan(contract)
     return {"ContractJson.h": generate_codec(CoreTypes(contract), API_HEADER),
             "ContractRoutes.h": generate_routes(contract, CODEC_HEADER),
-            "AiJson.h": generate_ai_codec(contract),
-            "AiRoutes.h": generate_ai_routes(contract),
             "DaemonTypes.h": generate_types(plan),
             "DaemonJson.h": generate_json(plan),
             "DaemonRoutes.h": generate_daemon_routes(plan),

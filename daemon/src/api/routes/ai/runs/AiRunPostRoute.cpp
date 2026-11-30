@@ -7,7 +7,8 @@
 #include "ai/AiRunRepo.h"
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadRepo.h"
-#include "api/generated/AiJson.h"
+#include "api/AiRuns.h"
+#include "api/generated/DaemonJson.h"
 #include "api/support/CloudClient.h"
 #include "api/support/CloudConfig.h"
 #include "api/support/CloudQuota.h"
@@ -39,8 +40,8 @@ namespace {
 
 // done and failed end a run's stream.
 bool is_terminal(support::RunEventConstructor make) {
-  return make == static_cast<support::RunEventConstructor>(ai_events::done) ||
-         make == static_cast<support::RunEventConstructor>(ai_events::failed);
+  return make == static_cast<support::RunEventConstructor>(daemon_events::make_done) ||
+         make == static_cast<support::RunEventConstructor>(daemon_events::make_failed);
 }
 
 namespace http = boost::beast::http;
@@ -65,7 +66,9 @@ struct RunStreamCompletion {
             std::nullopt,
             support::now_epoch_seconds()
         );
-        channel->send(support::append_run_event(run_id, ai_events::failed, {.error = error}, true));
+        channel->send(
+            support::append_run_event(run_id, daemon_events::make_failed, {.error = error}, true)
+        );
       } catch (const std::exception& ex) {
         spdlog::warn("Cannot persist failed streaming run: {}", ex.what());
       }
@@ -279,45 +282,27 @@ void maybe_update_thread_title(
 }
 
 struct AiRunPostInput {
-  nlohmann::json body;
   std::string prompt;
   std::string mode = "auto";
   std::optional<std::string> project_id;
   std::optional<std::string> thread_id;
-  std::string context_json;
-  std::optional<std::string> context_card_id;
+  std::string context_json{};
+  std::optional<std::string> context_card_id{};
 };
 
-AiRunPostInput parse_ai_run_post_input(const std::string& body) {
-  AiRunPostInput input;
-  try {
-    input.body = nlohmann::json::parse(body);
-  } catch (const std::exception& ex) {
-    throw std::invalid_argument(ex.what());
+AiRunPostInput prepare_ai_run_post_input(const AiRunCreateRequest& request) {
+  AiRunPostInput input{
+      .prompt = request.prompt,
+      .mode = request.mode.value_or(std::nullopt).value_or("auto"),
+      .project_id = request.project_id.value_or(std::nullopt),
+      .thread_id = request.thread_id.value_or(std::nullopt),
+  };
+  if (const auto context = request.context.value_or(std::nullopt)) {
+    input.context_json = context->dump();
+    if (const auto card_id = context->find("card_id");
+        card_id != context->end() && !card_id->is_null())
+      input.context_card_id = card_id->get<std::string>();
   }
-
-  if (!input.body.contains("prompt")) {
-    throw std::invalid_argument("Missing prompt.");
-  }
-
-  input.prompt = input.body.at("prompt").get<std::string>();
-  if (input.body.contains("mode")) {
-    input.mode = input.body.at("mode").get<std::string>();
-  }
-  if (input.body.contains("project_id") && !input.body.at("project_id").is_null()) {
-    input.project_id = input.body.at("project_id").get<std::string>();
-  }
-  if (input.body.contains("thread_id") && !input.body.at("thread_id").is_null()) {
-    input.thread_id = input.body.at("thread_id").get<std::string>();
-  }
-  if (input.body.contains("context") && !input.body.at("context").is_null()) {
-    input.context_json = input.body.at("context").dump();
-    if (input.body.at("context").is_object() && input.body.at("context").contains("card_id") &&
-        !input.body.at("context").at("card_id").is_null()) {
-      input.context_card_id = input.body.at("context").at("card_id").get<std::string>();
-    }
-  }
-
   return input;
 }
 
@@ -373,7 +358,8 @@ std::pair<long long, long long> effective_cooldown_policy(
 }
 
 RouteDispatchResult execute_cloud_post_path(
-    const nlohmann::json& body,
+    const std::string& requested_provider,
+    const std::optional<std::string>& model,
     const std::string& prompt,
     std::string& mode,
     const std::optional<std::string>& project_id,
@@ -400,15 +386,8 @@ RouteDispatchResult execute_cloud_post_path(
     );
   }
 
-  std::string requested_provider;
-  if (body.contains("provider") && !body.at("provider").is_null()) {
-    requested_provider = support::normalize_provider_name(body.at("provider").get<std::string>());
-  }
-  std::string requested_model;
-  if (body.contains("model") && !body.at("model").is_null()) {
-    requested_model = body.at("model").get<std::string>();
-    mode = "model";
-  }
+  const auto requested_model = model.value_or("");
+  if (model) mode = "model";
 
   holder::ai::AiProviderCredentialRepo credential_repo(db);
   const auto credentials = credential_repo.list();
@@ -512,7 +491,7 @@ RouteDispatchResult execute_cloud_post_path(
       }
       const auto started_event = support::append_run_event(
           run.run_id,
-          ai_events::run_started,
+          daemon_events::make_run_started,
           {.status = "started", .created_at = run.created_at},
           false
       );
@@ -541,7 +520,7 @@ RouteDispatchResult execute_cloud_post_path(
       policy_trace["attempts"] = nlohmann::json::array();
 
       send_event(
-          ai_events::progress,
+          daemon_events::make_progress,
           {.message = "Using cloud provider", .provider = selected_provider->id}
       );
 
@@ -674,7 +653,7 @@ RouteDispatchResult execute_cloud_post_path(
 
               if (!quota_reject) {
                 send_event(
-                    ai_events::progress,
+                    daemon_events::make_progress,
                     {.message = "Refreshing rolling summary",
                      .model = compact_model->id,
                      .provider = selected_provider->id}
@@ -869,7 +848,7 @@ RouteDispatchResult execute_cloud_post_path(
         attempt["decision"] = "selected";
         policy_trace["attempts"].push_back(attempt);
         send_event(
-            ai_events::progress,
+            daemon_events::make_progress,
             {.message = "Trying cloud model",
              .model = candidate->id,
              .provider = selected_provider->id,
@@ -922,7 +901,7 @@ RouteDispatchResult execute_cloud_post_path(
           policy_trace["attempts"].back()["cooldown"] = attempt["cooldown"];
         }
         send_event(
-            ai_events::fallback,
+            daemon_events::make_fallback,
             {.error = final_error,
              .model = candidate->id,
              .provider = selected_provider->id,
@@ -949,7 +928,10 @@ RouteDispatchResult execute_cloud_post_path(
             std::optional<std::string>(policy_trace.dump()),
             updated_at
         );
-        send_event(ai_events::failed, {.error = final_error, .provider = selected_provider->id});
+        send_event(
+            daemon_events::make_failed,
+            {.error = final_error, .provider = selected_provider->id}
+        );
       } else {
         const long long response_tokens = support::estimate_tokens_from_text(output.value());
         if (thread_id.has_value() && !context_json.empty() && !summary_refreshed) {
@@ -974,8 +956,8 @@ RouteDispatchResult execute_cloud_post_path(
         };
 
         send_event(
-            ai_events::chunk,
-            {.delta = output, .model = chosen_model_id, .provider = selected_provider->id}
+            daemon_events::make_chunk,
+            {.delta = *output, .model = *chosen_model_id, .provider = selected_provider->id}
         );
 
         std::optional<std::string> message_id;
@@ -1015,7 +997,10 @@ RouteDispatchResult execute_cloud_post_path(
             std::optional<std::string>(policy_trace.dump()),
             updated_at
         );
-        send_event(ai_events::done, {.model = chosen_model_id, .provider = selected_provider->id});
+        send_event(
+            daemon_events::make_done,
+            {.model = *chosen_model_id, .provider = selected_provider->id}
+        );
       }
     }
   }
@@ -1062,7 +1047,7 @@ AiRunEventData with_local_runner_fields(
 }
 
 RouteDispatchResult execute_local_post_path(
-    const nlohmann::json& body,
+    const std::optional<std::string>& requested_model,
     const std::string& runner_id,
     const std::string& prompt,
     std::string& mode,
@@ -1083,9 +1068,8 @@ RouteDispatchResult execute_local_post_path(
   out.handled = true;
 
   std::string forced_model;
-  if (body.contains("model") && !body.at("model").is_null()) {
-    const auto parsed_model =
-        parse_requested_model_for_runner(body.at("model").get<std::string>(), runner_id);
+  if (requested_model) {
+    const auto parsed_model = parse_requested_model_for_runner(*requested_model, runner_id);
     if (!parsed_model.has_value()) {
       throw std::invalid_argument("Requested model runner is not available.");
     }
@@ -1216,7 +1200,7 @@ RouteDispatchResult execute_local_post_path(
   }
   const auto started_event = support::append_run_event(
       run.run_id,
-      ai_events::run_started,
+      daemon_events::make_run_started,
       {.status = "started", .created_at = run.created_at},
       false
   );
@@ -1249,10 +1233,10 @@ RouteDispatchResult execute_local_post_path(
   }
 
   if (!forced_model.empty()) {
-    send_event(ai_events::router, {.message = "routing skipped (forced model)"});
+    send_event(daemon_events::make_router, {.message = "routing skipped (forced model)"});
     candidates = {forced_model};
   } else if (candidates.size() == 1) {
-    send_event(ai_events::router, {.message = "routing skipped (single model)"});
+    send_event(daemon_events::make_router, {.message = "routing skipped (single model)"});
   } else {
     const size_t router_limit = 50000;
     std::string router_input = prompt;
@@ -1296,7 +1280,7 @@ RouteDispatchResult execute_local_post_path(
         router_options.dump(),
         [&](const std::string& chunk) {
           router_text += chunk;
-          send_event(ai_events::router, {.delta = chunk});
+          send_event(daemon_events::make_router, {.delta = chunk});
         },
         &router_error
     );
@@ -1322,12 +1306,12 @@ RouteDispatchResult execute_local_post_path(
       ranked_refs.push_back(local_model_ref(runner_id, ranked_model));
     }
     ranked_json = nlohmann::json(ranked_refs).dump();
-    send_event(
-        ai_events::router_result,
-        {.error = router_error.empty() ? std::nullopt : std::optional<std::string>(router_error),
-         .router_model = local_model_ref(runner_id, router_model),
-         .ranked = std::move(ranked_refs)}
-    );
+    AiRunEventData router_result{
+        .router_model = local_model_ref(runner_id, router_model),
+        .ranked = std::move(ranked_refs),
+    };
+    if (!router_error.empty()) router_result.error = std::move(router_error);
+    send_event(daemon_events::make_router_result, std::move(router_result));
     candidates = ranked;
   }
 
@@ -1335,7 +1319,7 @@ RouteDispatchResult execute_local_post_path(
   bool any_output = false;
   for (const auto& model : candidates) {
     send_event(
-        ai_events::progress,
+        daemon_events::make_progress,
         with_local_runner_fields({.message = "Trying model"}, runner_id, model)
     );
     std::string prompt_full = prompt;
@@ -1354,7 +1338,7 @@ RouteDispatchResult execute_local_post_path(
           any_output = true;
           assistant_text += chunk;
           send_event(
-              ai_events::chunk,
+              daemon_events::make_chunk,
               with_local_runner_fields({.delta = chunk}, runner_id, model)
           );
         },
@@ -1369,7 +1353,7 @@ RouteDispatchResult execute_local_post_path(
     auto fallback_event = with_local_runner_fields({}, runner_id, model);
     if (!model_error.empty()) fallback_event.error = model_error;
     if (got_output && !ok) fallback_event.partial = true;
-    send_event(ai_events::fallback, std::move(fallback_event));
+    send_event(daemon_events::make_fallback, std::move(fallback_event));
   }
 
   const long long updated_at = support::now_epoch_seconds();
@@ -1416,7 +1400,7 @@ RouteDispatchResult execute_local_post_path(
         std::nullopt,
         updated_at
     );
-    send_event(ai_events::done, std::move(done_event));
+    send_event(daemon_events::make_done, std::move(done_event));
   } else {
     spdlog::warn("AI run failed runner_id=" + runner_id + " reason=all_models_failed");
     run_repo.update_status(
@@ -1429,7 +1413,7 @@ RouteDispatchResult execute_local_post_path(
         std::nullopt,
         updated_at
     );
-    send_event(ai_events::failed, {.error = "All models failed.", .runner_id = runner_id});
+    send_event(daemon_events::make_failed, {.error = "All models failed.", .runner_id = runner_id});
   }
 
   return out;
@@ -1438,7 +1422,7 @@ RouteDispatchResult execute_local_post_path(
 } // namespace
 
 RouteDispatchResult execute_ai_run(
-    const std::string& request_body,
+    const AiRunCreateRequest& request,
     boost::asio::ip::tcp::socket& socket,
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
@@ -1451,21 +1435,17 @@ RouteDispatchResult execute_ai_run(
   out.handled = true;
   try {
     holder::llm::RunnerClient* runner = nullptr;
-    auto input = parse_ai_run_post_input(request_body);
-    const auto& body = input.body;
+    auto input = prepare_ai_run_post_input(request);
     const std::string& prompt = input.prompt;
     std::string& mode = input.mode;
     auto& project_id = input.project_id;
     auto& thread_id = input.thread_id;
     const std::string& context_json = input.context_json;
-    std::string selected_runner_id = holder::llm::RunnerRegistry::kAutoLocalRunnerId;
-    if (body.contains("runner_id") && !body.at("runner_id").is_null()) {
-      selected_runner_id = body.at("runner_id").get<std::string>();
-    }
-    if (body.contains("model") && !body.at("model").is_null()) {
-      const auto parsed_model_ref = holder::llm::parse_runner_model_ref(
-          body.at("model").get<std::string>()
-      );
+    auto selected_runner_id = request.runner_id.value_or(std::nullopt)
+                                  .value_or(holder::llm::RunnerRegistry::kAutoLocalRunnerId);
+    const auto model = request.model.value_or(std::nullopt);
+    if (model) {
+      const auto parsed_model_ref = holder::llm::parse_runner_model_ref(*model);
       if (parsed_model_ref.has_value()) {
         if (selected_runner_id != holder::llm::RunnerRegistry::kAutoLocalRunnerId &&
             selected_runner_id != parsed_model_ref->runner_id) {
@@ -1479,9 +1459,10 @@ RouteDispatchResult execute_ai_run(
         "AI run requested runner_id=" + selected_runner_id + " mode=" + mode +
         " thread_id=" + (thread_id.has_value() ? thread_id.value() : std::string("null"))
     );
-    const bool cloud_provider_requested =
-        body.contains("provider") && !body.at("provider").is_null() &&
-        !support::normalize_provider_name(body.at("provider").get<std::string>()).empty();
+    const auto requested_provider = support::normalize_provider_name(
+        request.provider.value_or(std::nullopt).value_or("")
+    );
+    const bool cloud_provider_requested = !requested_provider.empty();
 
     if (cloud_provider_requested &&
         selected_runner_id != holder::llm::RunnerRegistry::kAutoLocalRunnerId) {
@@ -1500,7 +1481,8 @@ RouteDispatchResult execute_ai_run(
 
     if (!local_runner_ready || cloud_provider_requested) {
       return execute_cloud_post_path(
-          body,
+          requested_provider,
+          model,
           prompt,
           mode,
           project_id,
@@ -1518,7 +1500,7 @@ RouteDispatchResult execute_ai_run(
       );
     }
     return execute_local_post_path(
-        body,
+        model,
         selected_runner_id,
         prompt,
         mode,

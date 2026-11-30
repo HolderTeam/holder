@@ -1,6 +1,6 @@
-#include "api/Streams.h"
+#include "api/AiRuns.h"
 
-#include "api/generated/AiJson.h"
+#include "api/EventCursor.h"
 #include "api/routes/ai/runner/AiRunnerPullEventRoutes.h"
 #include "api/routes/ai/runs/AiRunPostRoute.h"
 #include "api/routes/ai/runs/AiRunQueryRoutes.h"
@@ -25,13 +25,13 @@ api_runtime::host_value post_ai_runs(
     holder::llm::RunnerRegistry* registry,
     const std::function<std::string()>& uuid_v4,
     holder::api::support::EventService* events,
-    const AiRunCreateRequest& request
+    AiRunCreateRequest request
 ) {
   if (socket == nullptr) throw std::logic_error("POST /ai/runs needs the request's socket");
   // A run streams as it executes, in this worker, so it runs here: a failure before the
   // stream starts throws, and dispatch answers it with its declared status.
   if (!routes::ai::runs::execute_ai_run(
-           ai_json::encode(request).dump(),
+           request,
            socket->socket,
            db,
            fts,
@@ -59,8 +59,8 @@ api_runtime::host_value post_ai_runs(
 api_runtime::host_value get_ai_runs_run_id_events(
     holder::platform::Db& db,
     holder::api::support::EventService* events,
-    const std::optional<std::string>& last_event_id,
-    const std::string& run_id
+    std::optional<std::string> last_event_id,
+    std::string run_id
 ) {
   return routes::ai::runs::get_ai_runs_run_id_events_stream(
       db,

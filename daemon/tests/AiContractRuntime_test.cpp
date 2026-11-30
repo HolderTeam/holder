@@ -1,5 +1,3 @@
-#include "api/generated/AiJson.h"
-#include "api/generated/AiRoutes.h"
 #include "api/generated/DaemonJson.h"
 #include "api/generated/DaemonRoutes.h"
 
@@ -38,21 +36,21 @@ TEST_CASE("AI contract preserves omitted and explicit null update fields") {
 
 TEST_CASE("AI request body rejects negative int64 overflow without rejecting quoted text") {
   REQUIRE_THROWS_AS(
-      ai_http::check_negative_integer_tokens(R"({"updated_at":-9223372036854775809})"),
+      daemon_http::check_negative_integer_tokens(R"({"updated_at":-9223372036854775809})"),
       std::invalid_argument
   );
-  REQUIRE_NOTHROW(ai_http::check_negative_integer_tokens(
+  REQUIRE_NOTHROW(daemon_http::check_negative_integer_tokens(
       R"({"updated_at":-9223372036854775808.0,"note":"-9223372036854775809"})"
   ));
 }
 
 TEST_CASE("Generated codecs count Unicode characters and reject malformed UTF-8", "[generated]") {
   const std::string text = "\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80";
-  REQUIRE(ai_json::utf8_length(text) == 3);
+  REQUIRE(daemon_json::utf8_length(text) == 3);
   REQUIRE(contract_json::utf8_length(text) == 3);
-  CHECK(ai_json::check_text(text, "text", 3, 3) == text);
+  CHECK(daemon_json::check_text(text, "text", 3, 3) == text);
   CHECK(contract_json::check_text(text, "text", 3, 3) == text);
-  CHECK_THROWS_AS(ai_json::check_text(text, "text", 4, 8), std::invalid_argument);
+  CHECK_THROWS_AS(daemon_json::check_text(text, "text", 4, 8), std::invalid_argument);
   CHECK_THROWS_AS(contract_json::check_text(text, "text", 1, 2), std::invalid_argument);
   for (const std::string invalid : {
            "\x80",
@@ -66,15 +64,15 @@ TEST_CASE("Generated codecs count Unicode characters and reject malformed UTF-8"
            "\xFF",
        }) {
     CAPTURE(invalid.size());
-    CHECK_FALSE(ai_json::utf8_length(invalid));
+    CHECK_FALSE(daemon_json::utf8_length(invalid));
     CHECK_FALSE(contract_json::utf8_length(invalid));
-    CHECK_THROWS_AS(ai_json::check_text(invalid, "text", 0, 100), std::invalid_argument);
+    CHECK_THROWS_AS(daemon_json::check_text(invalid, "text", 0, 100), std::invalid_argument);
     CHECK_THROWS_AS(contract_json::check_text(invalid, "text", 0, 100), std::invalid_argument);
   }
   const std::string nul("a\0b", 3);
-  CHECK_THROWS_AS(ai_json::check_text(nul, "text", 0, 100), std::invalid_argument);
+  CHECK_THROWS_AS(daemon_json::check_text(nul, "text", 0, 100), std::invalid_argument);
   CHECK_THROWS_AS(contract_json::check_text(nul, "text", 0, 100), std::invalid_argument);
-  CHECK_THROWS_AS(ai_json::check_text("", "text", 1, 100), std::invalid_argument);
+  CHECK_THROWS_AS(daemon_json::check_text("", "text", 1, 100), std::invalid_argument);
   CHECK_THROWS_AS(contract_json::check_text("", "text", 1, 100), std::invalid_argument);
 }
 
@@ -84,9 +82,9 @@ TEST_CASE(
 ) {
   using json = nlohmann::json;
   for (const auto& value : {json(17), json(17U), json(17.0), json::parse("1.7e1")}) {
-    CHECK(ai_json::decode<std::int32_t>(value) == 17);
+    CHECK(daemon_json::decode<std::int32_t>(value) == 17);
     CHECK(contract_json::decode<std::int32_t>(value) == 17);
-    CHECK(ai_json::decode<long long>(value) == 17);
+    CHECK(daemon_json::decode<long long>(value) == 17);
     CHECK(contract_json::decode<long long>(value) == 17);
   }
   for (const auto& value : {
@@ -99,11 +97,11 @@ TEST_CASE(
            json(true),
            json(nullptr),
        }) {
-    CHECK_THROWS_AS(ai_json::decode<std::int32_t>(value), std::invalid_argument);
+    CHECK_THROWS_AS(daemon_json::decode<std::int32_t>(value), std::invalid_argument);
     CHECK_THROWS_AS(contract_json::decode<std::int32_t>(value), std::invalid_argument);
   }
   CHECK(
-      ai_json::decode<long long>(json::parse("-9223372036854775808")) ==
+      daemon_json::decode<long long>(json::parse("-9223372036854775808")) ==
       std::numeric_limits<long long>::min()
   );
   CHECK(
@@ -111,7 +109,7 @@ TEST_CASE(
       std::numeric_limits<long long>::max()
   );
   for (const auto& value : {json::parse("9223372036854775808"), json::parse("1e20")}) {
-    CHECK_THROWS_AS(ai_json::decode<long long>(value), std::invalid_argument);
+    CHECK_THROWS_AS(daemon_json::decode<long long>(value), std::invalid_argument);
     CHECK_THROWS_AS(contract_json::decode<long long>(value), std::invalid_argument);
   }
 }
@@ -126,27 +124,30 @@ TEST_CASE(
            -std::numeric_limits<double>::infinity(),
            std::numeric_limits<double>::quiet_NaN(),
        }) {
-    CHECK_THROWS_AS(ai_json::decode<double>(json(invalid)), std::invalid_argument);
+    CHECK_THROWS_AS(daemon_json::decode<double>(json(invalid)), std::invalid_argument);
     CHECK_THROWS_AS(contract_json::decode<double>(json(invalid)), std::invalid_argument);
-    CHECK_THROWS_AS(ai_json::check_finite(invalid, "number"), std::invalid_argument);
+    CHECK_THROWS_AS(daemon_json::check_finite(invalid, "number"), std::invalid_argument);
     CHECK_THROWS_AS(contract_json::check_finite(invalid, "number"), std::invalid_argument);
   }
-  CHECK_THROWS_AS(ai_json::decode<double>(json("1")), std::invalid_argument);
+  CHECK_THROWS_AS(daemon_json::decode<double>(json("1")), std::invalid_argument);
   CHECK_THROWS_AS(contract_json::decode<double>(json("1")), std::invalid_argument);
-  CHECK(ai_json::decode<double>(json(1)) == 1.0);
+  CHECK(daemon_json::decode<double>(json(1)) == 1.0);
   CHECK(contract_json::decode<double>(json(1)) == 1.0);
-  CHECK_THROWS_AS(ai_json::decode<std::vector<std::string>>(json::object()), std::invalid_argument);
+  CHECK_THROWS_AS(
+      daemon_json::decode<std::vector<std::string>>(json::object()),
+      std::invalid_argument
+  );
   CHECK_THROWS_AS(
       contract_json::decode<std::vector<std::string>>(json::object()),
       std::invalid_argument
   );
   using Metadata = std::map<std::string, std::vector<std::string>>;
-  CHECK_THROWS_AS(ai_json::decode<Metadata>(json::array()), std::invalid_argument);
+  CHECK_THROWS_AS(daemon_json::decode<Metadata>(json::array()), std::invalid_argument);
   CHECK_THROWS_AS(contract_json::decode<Metadata>(json::array()), std::invalid_argument);
-  CHECK_THROWS_AS(ai_json::decode<Metadata>(json{{"topic", 1}}), std::invalid_argument);
+  CHECK_THROWS_AS(daemon_json::decode<Metadata>(json{{"topic", 1}}), std::invalid_argument);
   CHECK_THROWS_AS(contract_json::decode<Metadata>(json{{"topic", 1}}), std::invalid_argument);
   const json valid{{"topic", {"work", "home"}}};
-  CHECK(ai_json::encode(ai_json::decode<Metadata>(valid)) == valid);
+  CHECK(daemon_json::encode(daemon_json::decode<Metadata>(valid)) == valid);
   CHECK(contract_json::encode(contract_json::decode<Metadata>(valid)) == valid);
 }
 
@@ -332,7 +333,7 @@ TEST_CASE("Generated query decoding preserves URI and query escaping semantics",
         std::invalid_argument
     );
   }
-  CHECK_NOTHROW(ai_http::check_negative_integer_tokens(
+  CHECK_NOTHROW(daemon_http::check_negative_integer_tokens(
       R"({"text":"quoted \"-9223372036854775809\"","number":-1e4})"
   ));
 }
@@ -517,14 +518,14 @@ TEST_CASE(
     "Generated scalar checks accept finite values and reject overlong Unicode text",
     "[generated]"
 ) {
-  CHECK(ai_json::check_finite(1.25, "number") == 1.25);
+  CHECK(daemon_json::check_finite(1.25, "number") == 1.25);
   CHECK(contract_json::check_finite(-1.25, "number") == -1.25);
   const std::string text = "\xC3\xA9\xC3\xA9";
-  CHECK(ai_json::check_text(text, "label", 0, 2) == text);
+  CHECK(daemon_json::check_text(text, "label", 0, 2) == text);
   CHECK(contract_json::check_text(text, "label", 0, 2) == text);
-  CHECK_THROWS_AS(ai_json::check_text(text, "label", 0, 1), std::invalid_argument);
+  CHECK_THROWS_AS(daemon_json::check_text(text, "label", 0, 1), std::invalid_argument);
   CHECK_THROWS_AS(contract_json::check_text(text, "label", 0, 1), std::invalid_argument);
-  CHECK_NOTHROW(ai_http::check_negative_integer_tokens(R"({"first":-12,"second":-34})"));
+  CHECK_NOTHROW(daemon_http::check_negative_integer_tokens(R"({"first":-12,"second":-34})"));
 }
 
 TEST_CASE(
@@ -655,7 +656,7 @@ TEST_CASE(
 TEST_CASE("AI request codecs check context and carry their optional fields", "[generated]") {
   // context is an object, or null; anything else is rejected before a run or capture starts.
   CHECK_THROWS_WITH(
-      ai_json::decode<holder::api::AiRunCreateRequest>(
+      daemon_json::decode<holder::api::AiRunCreateRequest>(
           nlohmann::json{{"prompt", "hello"}, {"thread_id", nullptr}, {"context", "card-1"}}
       ),
       "context must be an object"
@@ -669,12 +670,12 @@ TEST_CASE("AI request codecs check context and carry their optional fields", "[g
   auto bad_context = capture;
   bad_context["context"] = nlohmann::json::array({"card-1"});
   CHECK_THROWS_WITH(
-      ai_json::decode<holder::api::AiMessageCaptureRequest>(bad_context),
+      daemon_json::decode<holder::api::AiMessageCaptureRequest>(bad_context),
       "context must be an object"
   );
 
   // An imported capture keeps the time it was made.
-  const auto captured = ai_json::decode<holder::api::AiMessageCaptureRequest>(capture);
+  const auto captured = daemon_json::decode<holder::api::AiMessageCaptureRequest>(capture);
   REQUIRE(captured.created_at.has_value());
   CHECK(*captured.created_at == std::optional<long long>{1700000000000LL});
 
@@ -688,15 +689,15 @@ TEST_CASE("AI request codecs check context and carry their optional fields", "[g
   CHECK(runner.enabled == std::optional<bool>{false});
 
   // A backlink from another project names the project it comes from.
-  holder::api::routes::CardLink link{
+  holder::api::CardLink link{
       .from_card_id = "card-1",
       .to_card_id = "msg-1",
       .target_project_id = {},
-      .source_project_id = "project-2",
+      .source_project_id = std::optional<std::string>{"project-2"},
       .to_type = "ai_message",
       .kind = "ref",
       .label = {},
       .created_at = 0
   };
-  CHECK(ai_json::encode(link)["source_project_id"] == "project-2");
+  CHECK(daemon_json::encode(link)["source_project_id"] == "project-2");
 }
