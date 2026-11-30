@@ -181,6 +181,23 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             exceptions={"holder::api::AiNudgeNotFound": 404},
             preserve_status_error_codes=True,
         ),
+        "get_pull_status": BoundaryBinding(
+            handler="holder::api::get_pull_status",
+            header="api/RunnerPull.h",
+            services=("registry",),
+            arguments=("runner_id", "job_id"),
+            exceptions={"holder::api::RunnerNotConfigured": 404, "holder::api::PullJobNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_runner_pull": BoundaryBinding(
+            handler="holder::api::post_ai_runner_pull",
+            header="api/RunnerPull.h",
+            services=("registry",),
+            arguments=("request",),
+            exceptions={"holder::api::RunnerNotConfigured": 404, "holder::api::RunnerUnavailable": 503},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
         "get_openapi_yaml": BoundaryBinding(
             handler="holder::api::download_openapi_yaml",
             header="api/StaticFiles.h",
@@ -687,7 +704,7 @@ class BoundaryPlan:
             self.reach(ref.items)
         elif isinstance(ref, LiteralType) and ref.values and all(isinstance(value, str) for value in ref.values):
             return
-        elif ref.kind not in {"string", "bool", "int32", "int64", "json"}:
+        elif ref.kind not in {"string", "bool", "int32", "int64", "float64", "json"}:
             raise Unsupported(f"{ref.kind}: unsupported daemon boundary type")
 
     def fields(self, record: RecordView) -> tuple[FieldView, ...]:

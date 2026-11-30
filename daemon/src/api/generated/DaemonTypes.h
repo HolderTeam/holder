@@ -235,6 +235,48 @@ struct AiNudgeDismissResponse {
   holder::api::AiNudgeDismissData data{};
 };
 
+struct RunnerPullProgress {
+  long long completed{};
+  long long total{};
+  double percent{};
+  std::string stage{};
+};
+
+struct RunnerPullJob {
+  std::string job_id{};
+  std::optional<std::optional<std::string>> runner_id{};
+  std::optional<std::optional<std::string>> model_ref{};
+  std::string model{};
+  std::string status{};
+  bool active{};
+  long long updated_at{};
+  std::optional<std::optional<std::string>> error{};
+  holder::api::RunnerPullProgress progress{};
+};
+
+struct RunnerPullStatusResponse {
+  bool ok{};
+  holder::api::RunnerPullJob data{};
+};
+
+struct PostAiRunnerPullRequest {
+  std::string model{};
+  std::optional<std::optional<std::string>> runner_id{};
+};
+
+struct RunnerPullStartResponseData {
+  std::string job_id{};
+  std::optional<std::optional<std::string>> runner_id{};
+  std::optional<std::optional<std::string>> model_ref{};
+  std::string model{};
+  std::string status{};
+};
+
+struct RunnerPullStartResponse {
+  bool ok{};
+  holder::api::RunnerPullStartResponseData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -400,6 +442,17 @@ holder::api::AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
     holder::platform::Db& db,
     holder::llm::RunnerRegistry* registry,
     std::string nudge_id
+);
+
+holder::api::RunnerPullStatusResponse get_pull_status(
+    holder::llm::RunnerRegistry* registry,
+    std::optional<std::string> runner_id,
+    std::string job_id
+);
+
+holder::api::RunnerPullStartResponse post_ai_runner_pull(
+    holder::llm::RunnerRegistry* registry,
+    holder::api::PostAiRunnerPullRequest request
 );
 
 std::string download_openapi_yaml();

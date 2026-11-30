@@ -6,6 +6,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <optional>
 #include <string>
 
 namespace holder::api {
@@ -29,7 +30,7 @@ RunnerPullJob pull_job_status(const holder::llm::RunnerPullJob& job, const std::
 RunnerPullStatusResponse get_pull_status(
     holder::llm::RunnerRegistry* registry,
     std::optional<std::string> requested_runner_id,
-    const std::string& job_id
+    std::string job_id
 ) {
   const std::string runner_id = requested_runner_id.has_value() && !requested_runner_id->empty()
                                     ? *requested_runner_id
@@ -47,8 +48,9 @@ RunnerPullStartResponse post_ai_runner_pull(
     holder::llm::RunnerRegistry* registry,
     PostAiRunnerPullRequest request
 ) {
-  const std::string runner_id = request.runner_id && !request.runner_id->empty()
-                                    ? *request.runner_id
+  const auto requested_runner_id = request.runner_id.value_or(std::nullopt);
+  const std::string runner_id = requested_runner_id && !requested_runner_id->empty()
+                                    ? *requested_runner_id
                                     : holder::llm::RunnerRegistry::kAutoLocalRunnerId;
   auto* runner = registry ? registry->get_client(runner_id) : nullptr;
   if (!runner) throw RunnerNotConfigured{};

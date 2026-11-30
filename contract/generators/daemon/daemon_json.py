@@ -32,6 +32,8 @@ def cpp_type(plan: BoundaryPlan, ref: TypeRef) -> str:
         return "std::int32_t"
     if ref.kind == "int64":
         return "long long"
+    if ref.kind == "float64":
+        return "double"
     if ref.kind == "bool":
         return "bool"
     raise Unsupported(f"{ref.kind}: unsupported daemon boundary C++ type")
@@ -231,6 +233,7 @@ def record_codec(plan: BoundaryPlan, record: RecordView, map_error: str) -> list
                 if isinstance(inner, MapType | NamedType)
                 else "an array" if isinstance(inner, ListType)
                 else "an integer" if inner.kind in {"int32", "int64"}
+                else "a number" if inner.kind == "float64"
                 else ("a string" if inner.kind in {"string", "literal"} else "a boolean")
             )
             message = f"missing {field.name}" if record.open else f"{field.name} must be {kind}"

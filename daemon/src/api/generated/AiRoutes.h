@@ -120,8 +120,8 @@ inline std::optional<response> dispatch(
   (void)body;
   (void)context;
   (void)header;
-  static const std::regex route_2("^/ai/messages$");
-  if (method == "GET" && std::regex_match(route_path, match, route_2)) {
+  static const std::regex route_0("^/ai/messages$");
+  if (method == "GET" && std::regex_match(route_path, match, route_0)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {"thread_id", "include_deleted"});
@@ -156,8 +156,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_messages");
     }
   }
-  static const std::regex route_6("^/ai/messages$");
-  if (method == "POST" && std::regex_match(route_path, match, route_6)) {
+  static const std::regex route_4("^/ai/messages$");
+  if (method == "POST" && std::regex_match(route_path, match, route_4)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -176,8 +176,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_messages");
     }
   }
-  static const std::regex route_13("^/ai/runners$");
-  if (method == "GET" && std::regex_match(route_path, match, route_13)) {
+  static const std::regex route_11("^/ai/runners$");
+  if (method == "GET" && std::regex_match(route_path, match, route_11)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -190,8 +190,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_runners");
     }
   }
-  static const std::regex route_15("^/ai/runners$");
-  if (method == "POST" && std::regex_match(route_path, match, route_15)) {
+  static const std::regex route_13("^/ai/runners$");
+  if (method == "POST" && std::regex_match(route_path, match, route_13)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -210,8 +210,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_runners");
     }
   }
-  static const std::regex route_19("^/ai/runs$");
-  if (method == "GET" && std::regex_match(route_path, match, route_19)) {
+  static const std::regex route_17("^/ai/runs$");
+  if (method == "GET" && std::regex_match(route_path, match, route_17)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {"project_id", "thread_id"});
@@ -250,8 +250,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_runs");
     }
   }
-  static const std::regex route_21("^/ai/capabilities$");
-  if (method == "GET" && std::regex_match(route_path, match, route_21)) {
+  static const std::regex route_19("^/ai/capabilities$");
+  if (method == "GET" && std::regex_match(route_path, match, route_19)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {"runner_id"});
@@ -279,8 +279,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_capabilities");
     }
   }
-  static const std::regex route_22("^/ai/status$");
-  if (method == "GET" && std::regex_match(route_path, match, route_22)) {
+  static const std::regex route_20("^/ai/status$");
+  if (method == "GET" && std::regex_match(route_path, match, route_20)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -293,8 +293,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_status");
     }
   }
-  static const std::regex route_23("^/ai/threads$");
-  if (method == "GET" && std::regex_match(route_path, match, route_23)) {
+  static const std::regex route_21("^/ai/threads$");
+  if (method == "GET" && std::regex_match(route_path, match, route_21)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {"project_id"});
@@ -315,8 +315,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_threads");
     }
   }
-  static const std::regex route_25("^/ai/threads$");
-  if (method == "POST" && std::regex_match(route_path, match, route_25)) {
+  static const std::regex route_23("^/ai/threads$");
+  if (method == "POST" && std::regex_match(route_path, match, route_23)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -332,8 +332,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_threads");
     }
   }
-  static const std::regex route_28("^/ai/runs$");
-  if (method == "POST" && std::regex_match(route_path, match, route_28)) {
+  static const std::regex route_26("^/ai/runs$");
+  if (method == "POST" && std::regex_match(route_path, match, route_26)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -358,24 +358,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_runs");
     }
   }
-  static const std::regex route_1("^/ai/runner/pull$");
-  if (method == "POST" && std::regex_match(route_path, match, route_1)) {
-    try {
-      const auto query_values = contract_http::decode_query(query_string);
-      contract_http::check_query_names(query_values, {});
-      auto arg_request = decode_body<holder::api::PostAiRunnerPullRequest>(body);
-      return response{
-          200,
-          ai_json::encode(holder::api::post_ai_runner_pull(context.registry, std::move(arg_request))
-          ),
-          "post_ai_runner_pull"
-      };
-    } catch (const std::exception& error) {
-      return failure(error_status(error), error, "post_ai_runner_pull");
-    }
-  }
-  static const std::regex route_12("^/ai/messages/capture$");
-  if (method == "POST" && std::regex_match(route_path, match, route_12)) {
+  static const std::regex route_10("^/ai/messages/capture$");
+  if (method == "POST" && std::regex_match(route_path, match, route_10)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -394,43 +378,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_messages_capture");
     }
   }
-  static const std::regex route_0("^/ai/runner/pull/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_0)) {
-    try {
-      const auto query_values = contract_http::decode_query(query_string);
-      contract_http::check_query_names(query_values, {"runner_id"});
-      const auto query_runner_id = query_values.find("runner_id");
-      std::optional<std::string> arg_runner_id;
-      if (query_runner_id != query_values.end()) {
-        auto decoded_runner_id = ai_json::check_text(
-            query_runner_id->second,
-            "runner_id",
-            0,
-            std::numeric_limits<std::size_t>::max()
-        );
-        arg_runner_id = std::move(decoded_runner_id);
-      }
-      auto arg_job_id = ai_json::check_text(
-          contract_http::decode_uri_component(match[1].str(), false),
-          "job_id",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      return response{
-          200,
-          ai_json::encode(holder::api::get_pull_status(
-              context.registry,
-              std::move(arg_runner_id),
-              std::move(arg_job_id)
-          )),
-          "get_pull_status"
-      };
-    } catch (const std::exception& error) {
-      return failure(error_status(error), error, "get_pull_status");
-    }
-  }
-  static const std::regex route_30("^/ai/runner/pull/([^/]+)/events$");
-  if (method == "GET" && std::regex_match(route_path, match, route_30)) {
+  static const std::regex route_28("^/ai/runner/pull/([^/]+)/events$");
+  if (method == "GET" && std::regex_match(route_path, match, route_28)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {"runner_id"});
@@ -475,8 +424,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_runner_pull_job_id_events");
     }
   }
-  static const std::regex route_3("^/ai/messages/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_3)) {
+  static const std::regex route_1("^/ai/messages/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_1)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -497,8 +446,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_message");
     }
   }
-  static const std::regex route_7("^/ai/messages/([^/]+)$");
-  if (method == "PATCH" && std::regex_match(route_path, match, route_7)) {
+  static const std::regex route_5("^/ai/messages/([^/]+)$");
+  if (method == "PATCH" && std::regex_match(route_path, match, route_5)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -523,8 +472,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "patch_ai_messages_message_id");
     }
   }
-  static const std::regex route_8("^/ai/messages/([^/]+)$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_8)) {
+  static const std::regex route_6("^/ai/messages/([^/]+)$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_6)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -547,8 +496,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "delete_ai_messages_message_id");
     }
   }
-  static const std::regex route_14("^/ai/runners/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_14)) {
+  static const std::regex route_12("^/ai/runners/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_12)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -567,8 +516,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_runner");
     }
   }
-  static const std::regex route_16("^/ai/runners/([^/]+)$");
-  if (method == "PATCH" && std::regex_match(route_path, match, route_16)) {
+  static const std::regex route_14("^/ai/runners/([^/]+)$");
+  if (method == "PATCH" && std::regex_match(route_path, match, route_14)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -593,8 +542,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "patch_ai_runners_runner_id");
     }
   }
-  static const std::regex route_17("^/ai/runners/([^/]+)$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_17)) {
+  static const std::regex route_15("^/ai/runners/([^/]+)$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_15)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -617,8 +566,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "delete_ai_runners_runner_id");
     }
   }
-  static const std::regex route_20("^/ai/runs/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_20)) {
+  static const std::regex route_18("^/ai/runs/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_18)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -637,8 +586,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_run");
     }
   }
-  static const std::regex route_24("^/ai/threads/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_24)) {
+  static const std::regex route_22("^/ai/threads/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_22)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -657,8 +606,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_thread");
     }
   }
-  static const std::regex route_26("^/ai/threads/([^/]+)$");
-  if (method == "PATCH" && std::regex_match(route_path, match, route_26)) {
+  static const std::regex route_24("^/ai/threads/([^/]+)$");
+  if (method == "PATCH" && std::regex_match(route_path, match, route_24)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -682,8 +631,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "patch_ai_threads_thread_id");
     }
   }
-  static const std::regex route_27("^/ai/threads/([^/]+)$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_27)) {
+  static const std::regex route_25("^/ai/threads/([^/]+)$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_25)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -704,8 +653,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "delete_ai_threads_thread_id");
     }
   }
-  static const std::regex route_4("^/ai/messages/([^/]+)/links$");
-  if (method == "GET" && std::regex_match(route_path, match, route_4)) {
+  static const std::regex route_2("^/ai/messages/([^/]+)/links$");
+  if (method == "GET" && std::regex_match(route_path, match, route_2)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {"include_deleted"});
@@ -738,8 +687,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_message_links");
     }
   }
-  static const std::regex route_5("^/ai/messages/([^/]+)/backlinks$");
-  if (method == "GET" && std::regex_match(route_path, match, route_5)) {
+  static const std::regex route_3("^/ai/messages/([^/]+)/backlinks$");
+  if (method == "GET" && std::regex_match(route_path, match, route_3)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {"include_deleted"});
@@ -772,8 +721,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_message_backlinks");
     }
   }
-  static const std::regex route_9("^/ai/messages/([^/]+)/restore$");
-  if (method == "POST" && std::regex_match(route_path, match, route_9)) {
+  static const std::regex route_7("^/ai/messages/([^/]+)/restore$");
+  if (method == "POST" && std::regex_match(route_path, match, route_7)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -796,8 +745,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_messages_message_id_restore");
     }
   }
-  static const std::regex route_10("^/ai/messages/([^/]+)/links$");
-  if (method == "POST" && std::regex_match(route_path, match, route_10)) {
+  static const std::regex route_8("^/ai/messages/([^/]+)/links$");
+  if (method == "POST" && std::regex_match(route_path, match, route_8)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -822,8 +771,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_messages_message_id_links");
     }
   }
-  static const std::regex route_11("^/ai/messages/([^/]+)/links$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_11)) {
+  static const std::regex route_9("^/ai/messages/([^/]+)/links$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_9)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -849,8 +798,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "delete_ai_messages_message_id_links");
     }
   }
-  static const std::regex route_18("^/ai/runners/([^/]+)/retry$");
-  if (method == "POST" && std::regex_match(route_path, match, route_18)) {
+  static const std::regex route_16("^/ai/runners/([^/]+)/retry$");
+  if (method == "POST" && std::regex_match(route_path, match, route_16)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -872,8 +821,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_runners_runner_id_retry");
     }
   }
-  static const std::regex route_29("^/ai/runs/([^/]+)/events$");
-  if (method == "GET" && std::regex_match(route_path, match, route_29)) {
+  static const std::regex route_27("^/ai/runs/([^/]+)/events$");
+  if (method == "GET" && std::regex_match(route_path, match, route_27)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});

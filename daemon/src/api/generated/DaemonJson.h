@@ -433,6 +433,30 @@ template <> struct codec<holder::api::AiNudgeDismissResponse> {
   static json encode(const holder::api::AiNudgeDismissResponse& value);
   static holder::api::AiNudgeDismissResponse decode(const json& value);
 };
+template <> struct codec<holder::api::RunnerPullProgress> {
+  static json encode(const holder::api::RunnerPullProgress& value);
+  static holder::api::RunnerPullProgress decode(const json& value);
+};
+template <> struct codec<holder::api::RunnerPullJob> {
+  static json encode(const holder::api::RunnerPullJob& value);
+  static holder::api::RunnerPullJob decode(const json& value);
+};
+template <> struct codec<holder::api::RunnerPullStatusResponse> {
+  static json encode(const holder::api::RunnerPullStatusResponse& value);
+  static holder::api::RunnerPullStatusResponse decode(const json& value);
+};
+template <> struct codec<holder::api::PostAiRunnerPullRequest> {
+  static json encode(const holder::api::PostAiRunnerPullRequest& value);
+  static holder::api::PostAiRunnerPullRequest decode(const json& value);
+};
+template <> struct codec<holder::api::RunnerPullStartResponseData> {
+  static json encode(const holder::api::RunnerPullStartResponseData& value);
+  static holder::api::RunnerPullStartResponseData decode(const json& value);
+};
+template <> struct codec<holder::api::RunnerPullStartResponse> {
+  static json encode(const holder::api::RunnerPullStartResponse& value);
+  static holder::api::RunnerPullStartResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
   static holder::api::AliveResponse decode(const json& value);
@@ -1718,6 +1742,241 @@ inline holder::api::AiNudgeDismissResponse codec<holder::api::AiNudgeDismissResp
   if (!value.contains("data")) throw std::invalid_argument("missing data");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::AiNudgeDismissData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::RunnerPullProgress>::encode(
+    const holder::api::RunnerPullProgress& value
+) {
+  json result = json::object();
+  result["completed"] = codec<long long>::encode(value.completed);
+  result["total"] = codec<long long>::encode(value.total);
+  result["percent"] = codec<double>::encode(value.percent);
+  result["stage"] = codec<std::string>::encode(value.stage);
+  return result;
+}
+inline holder::api::RunnerPullProgress codec<holder::api::RunnerPullProgress>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::RunnerPullProgress result{};
+  if (!value.contains("completed")) throw std::invalid_argument("missing completed");
+  if (value.contains("completed")) {
+    result.completed = decode_field<long long>(value.at("completed"), "completed");
+  }
+  if (!value.contains("total")) throw std::invalid_argument("missing total");
+  if (value.contains("total")) {
+    result.total = decode_field<long long>(value.at("total"), "total");
+  }
+  if (!value.contains("percent")) throw std::invalid_argument("missing percent");
+  if (value.contains("percent")) {
+    result.percent = decode_field<double>(value.at("percent"), "percent");
+  }
+  if (!value.contains("stage")) throw std::invalid_argument("missing stage");
+  if (value.contains("stage")) {
+    result.stage = decode_field<std::string>(value.at("stage"), "stage");
+  }
+  return result;
+}
+
+inline json codec<holder::api::RunnerPullJob>::encode(const holder::api::RunnerPullJob& value) {
+  json result = json::object();
+  result["job_id"] = codec<std::string>::encode(value.job_id);
+  if (value.runner_id) {
+    result["runner_id"] = *value.runner_id ? codec<std::string>::encode(**value.runner_id)
+                                           : json(nullptr);
+  }
+  if (value.model_ref) {
+    result["model_ref"] = *value.model_ref ? codec<std::string>::encode(**value.model_ref)
+                                           : json(nullptr);
+  }
+  result["model"] = codec<std::string>::encode(value.model);
+  result["status"] = codec<std::string>::encode(value.status);
+  result["active"] = codec<bool>::encode(value.active);
+  result["updated_at"] = codec<long long>::encode(value.updated_at);
+  if (value.error) {
+    result["error"] = *value.error ? codec<std::string>::encode(**value.error) : json(nullptr);
+  }
+  result["progress"] = codec<holder::api::RunnerPullProgress>::encode(value.progress);
+  return result;
+}
+inline holder::api::RunnerPullJob codec<holder::api::RunnerPullJob>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::RunnerPullJob result{};
+  if (!value.contains("job_id")) throw std::invalid_argument("missing job_id");
+  if (value.contains("job_id")) {
+    result.job_id = decode_field<std::string>(value.at("job_id"), "job_id");
+  }
+  if (value.contains("runner_id")) {
+    if (value.at("runner_id").is_null()) {
+      result.runner_id.emplace();
+    } else {
+      result.runner_id = decode_field<std::string>(value.at("runner_id"), "runner_id");
+    }
+  }
+  if (value.contains("model_ref")) {
+    if (value.at("model_ref").is_null()) {
+      result.model_ref.emplace();
+    } else {
+      result.model_ref = decode_field<std::string>(value.at("model_ref"), "model_ref");
+    }
+  }
+  if (!value.contains("model")) throw std::invalid_argument("missing model");
+  if (value.contains("model")) {
+    result.model = decode_field<std::string>(value.at("model"), "model");
+  }
+  if (!value.contains("status")) throw std::invalid_argument("missing status");
+  if (value.contains("status")) {
+    result.status = decode_field<std::string>(value.at("status"), "status");
+  }
+  if (!value.contains("active")) throw std::invalid_argument("missing active");
+  if (value.contains("active")) {
+    result.active = decode_field<bool>(value.at("active"), "active");
+  }
+  if (!value.contains("updated_at")) throw std::invalid_argument("missing updated_at");
+  if (value.contains("updated_at")) {
+    result.updated_at = decode_field<long long>(value.at("updated_at"), "updated_at");
+  }
+  if (value.contains("error")) {
+    if (value.at("error").is_null()) {
+      result.error.emplace();
+    } else {
+      result.error = decode_field<std::string>(value.at("error"), "error");
+    }
+  }
+  if (!value.contains("progress")) throw std::invalid_argument("missing progress");
+  if (value.contains("progress")) {
+    result.progress =
+        decode_field<holder::api::RunnerPullProgress>(value.at("progress"), "progress");
+  }
+  return result;
+}
+
+inline json codec<holder::api::RunnerPullStatusResponse>::encode(
+    const holder::api::RunnerPullStatusResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::RunnerPullJob>::encode(value.data);
+  return result;
+}
+inline holder::api::RunnerPullStatusResponse codec<holder::api::RunnerPullStatusResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::RunnerPullStatusResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::RunnerPullJob>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::PostAiRunnerPullRequest>::encode(
+    const holder::api::PostAiRunnerPullRequest& value
+) {
+  json result = json::object();
+  result["model"] = codec<std::string>::encode(value.model);
+  if (value.runner_id) {
+    result["runner_id"] = *value.runner_id ? codec<std::string>::encode(**value.runner_id)
+                                           : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::PostAiRunnerPullRequest codec<holder::api::PostAiRunnerPullRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::PostAiRunnerPullRequest result{};
+  if (!value.contains("model")) throw std::invalid_argument("missing model");
+  if (value.contains("model")) {
+    result.model = decode_field<std::string>(value.at("model"), "model");
+  }
+  if (value.contains("runner_id")) {
+    if (value.at("runner_id").is_null()) {
+      result.runner_id.emplace();
+    } else {
+      result.runner_id = decode_field<std::string>(value.at("runner_id"), "runner_id");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::RunnerPullStartResponseData>::encode(
+    const holder::api::RunnerPullStartResponseData& value
+) {
+  json result = json::object();
+  result["job_id"] = codec<std::string>::encode(value.job_id);
+  if (value.runner_id) {
+    result["runner_id"] = *value.runner_id ? codec<std::string>::encode(**value.runner_id)
+                                           : json(nullptr);
+  }
+  if (value.model_ref) {
+    result["model_ref"] = *value.model_ref ? codec<std::string>::encode(**value.model_ref)
+                                           : json(nullptr);
+  }
+  result["model"] = codec<std::string>::encode(value.model);
+  result["status"] = codec<std::string>::encode(value.status);
+  return result;
+}
+inline holder::api::RunnerPullStartResponseData codec<
+    holder::api::RunnerPullStartResponseData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::RunnerPullStartResponseData result{};
+  if (!value.contains("job_id")) throw std::invalid_argument("missing job_id");
+  if (value.contains("job_id")) {
+    result.job_id = decode_field<std::string>(value.at("job_id"), "job_id");
+  }
+  if (value.contains("runner_id")) {
+    if (value.at("runner_id").is_null()) {
+      result.runner_id.emplace();
+    } else {
+      result.runner_id = decode_field<std::string>(value.at("runner_id"), "runner_id");
+    }
+  }
+  if (value.contains("model_ref")) {
+    if (value.at("model_ref").is_null()) {
+      result.model_ref.emplace();
+    } else {
+      result.model_ref = decode_field<std::string>(value.at("model_ref"), "model_ref");
+    }
+  }
+  if (!value.contains("model")) throw std::invalid_argument("missing model");
+  if (value.contains("model")) {
+    result.model = decode_field<std::string>(value.at("model"), "model");
+  }
+  if (!value.contains("status")) throw std::invalid_argument("missing status");
+  if (value.contains("status")) {
+    result.status = decode_field<std::string>(value.at("status"), "status");
+  }
+  return result;
+}
+
+inline json codec<holder::api::RunnerPullStartResponse>::encode(
+    const holder::api::RunnerPullStartResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::RunnerPullStartResponseData>::encode(value.data);
+  return result;
+}
+inline holder::api::RunnerPullStartResponse codec<holder::api::RunnerPullStartResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::RunnerPullStartResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::RunnerPullStartResponseData>(value.at("data"), "data");
   }
   return result;
 }

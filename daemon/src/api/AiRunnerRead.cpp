@@ -41,17 +41,7 @@ AiRunnerRuntime runtime(const std::string& runner_id, holder::llm::RunnerClient*
   }
   // The same shape as GET /ai/runner/pull/{job_id}.
   for (const auto& pull : client->list_pulls()) {
-    value.pulls.push_back({
-        pull.job_id,
-        runner_id,
-        holder::llm::make_runner_model_ref(runner_id, pull.model),
-        pull.model,
-        pull.status,
-        holder::llm::pull_job_active(pull),
-        pull.updated_at,
-        std::optional<std::optional<std::string>>{std::in_place, unless_empty(pull.error)},
-        {pull.progress.completed, pull.progress.total, pull.progress.percent, pull.progress.stage},
-    });
+    value.pulls.push_back(pull_job_status(pull, runner_id));
   }
   return value;
 }

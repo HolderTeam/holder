@@ -281,14 +281,6 @@ template <> struct codec<holder::api::RunnerPullProgress> {
   static json encode(const holder::api::RunnerPullProgress& value);
   static holder::api::RunnerPullProgress decode(const json& value);
 };
-template <> struct codec<holder::api::RunnerPullStartResponseData> {
-  static json encode(const holder::api::RunnerPullStartResponseData& value);
-  static holder::api::RunnerPullStartResponseData decode(const json& value);
-};
-template <> struct codec<holder::api::PostAiRunnerPullRequest> {
-  static json encode(const holder::api::PostAiRunnerPullRequest& value);
-  static holder::api::PostAiRunnerPullRequest decode(const json& value);
-};
 template <> struct codec<holder::api::AiProviderCredential> {
   static json encode(const holder::api::AiProviderCredential& value);
   static holder::api::AiProviderCredential decode(const json& value);
@@ -401,10 +393,6 @@ template <> struct codec<holder::api::RunnerPullJob> {
   static json encode(const holder::api::RunnerPullJob& value);
   static holder::api::RunnerPullJob decode(const json& value);
 };
-template <> struct codec<holder::api::RunnerPullStartResponse> {
-  static json encode(const holder::api::RunnerPullStartResponse& value);
-  static holder::api::RunnerPullStartResponse decode(const json& value);
-};
 template <> struct codec<holder::api::AiMessageListResponse> {
   static json encode(const holder::api::AiMessageListResponse& value);
   static holder::api::AiMessageListResponse decode(const json& value);
@@ -460,10 +448,6 @@ template <> struct codec<holder::api::routes::CardLinkListResponse> {
 template <> struct codec<holder::api::routes::CardLinkCreateResponse> {
   static json encode(const holder::api::routes::CardLinkCreateResponse& value);
   static holder::api::routes::CardLinkCreateResponse decode(const json& value);
-};
-template <> struct codec<holder::api::RunnerPullStatusResponse> {
-  static json encode(const holder::api::RunnerPullStatusResponse& value);
-  static holder::api::RunnerPullStatusResponse decode(const json& value);
 };
 template <> struct codec<holder::api::AiRunnerRuntime> {
   static json encode(const holder::api::AiRunnerRuntime& value);
@@ -545,107 +529,6 @@ inline holder::api::RunnerPullProgress codec<holder::api::RunnerPullProgress>::d
       std::numeric_limits<std::size_t>::max()
   );
   if (value.at("stage").is_null()) throw std::invalid_argument("stage must not be null");
-  return out;
-}
-
-inline json codec<holder::api::RunnerPullStartResponseData>::encode(
-    const holder::api::RunnerPullStartResponseData& value
-) {
-  json result = json::object();
-  result["job_id"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::RunnerPullStartResponseData>()
-                                             .job_id)>>::encode(value.job_id);
-  if (value.runner_id)
-    result["runner_id"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::RunnerPullStartResponseData>()
-                                               .runner_id)>>::encode(value.runner_id);
-  if (value.model_ref)
-    result["model_ref"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::RunnerPullStartResponseData>()
-                                               .model_ref)>>::encode(value.model_ref);
-  result["model"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::RunnerPullStartResponseData>().model)>>::encode(value.model
-  );
-  result["status"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::RunnerPullStartResponseData>()
-                                             .status)>>::encode(value.status);
-  return result;
-}
-inline holder::api::RunnerPullStartResponseData codec<
-    holder::api::RunnerPullStartResponseData>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected RunnerPullStartResponseData");
-  holder::api::RunnerPullStartResponseData out{};
-  if (!value.contains("job_id")) throw std::invalid_argument("missing job_id");
-  out.job_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::RunnerPullStartResponseData>()
-                                             .job_id)>>::decode(value.at("job_id")),
-      "job_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("job_id").is_null()) throw std::invalid_argument("job_id must not be null");
-  if (value.contains("runner_id"))
-    out.runner_id = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::RunnerPullStartResponseData>().runner_id)>>(
-        value.at("runner_id")
-    );
-  if (value.contains("model_ref"))
-    out.model_ref = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::RunnerPullStartResponseData>().model_ref)>>(
-        value.at("model_ref")
-    );
-  if (!value.contains("model")) throw std::invalid_argument("missing model");
-  out.model = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::RunnerPullStartResponseData>()
-                                             .model)>>::decode(value.at("model")),
-      "model",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("model").is_null()) throw std::invalid_argument("model must not be null");
-  if (!value.contains("status")) throw std::invalid_argument("missing status");
-  out.status = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::RunnerPullStartResponseData>()
-                                             .status)>>::decode(value.at("status")),
-      "status",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("status").is_null()) throw std::invalid_argument("status must not be null");
-  return out;
-}
-
-inline json codec<holder::api::PostAiRunnerPullRequest>::encode(
-    const holder::api::PostAiRunnerPullRequest& value
-) {
-  json result = json::object();
-  result["model"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::PostAiRunnerPullRequest>().model)>>::encode(value.model);
-  if (value.runner_id)
-    result["runner_id"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::PostAiRunnerPullRequest>()
-                                               .runner_id)>>::encode(value.runner_id);
-  return result;
-}
-inline holder::api::PostAiRunnerPullRequest codec<holder::api::PostAiRunnerPullRequest>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected PostAiRunnerPullRequest");
-  holder::api::PostAiRunnerPullRequest out{};
-  if (!value.contains("model")) throw std::invalid_argument("missing model");
-  out.model = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::PostAiRunnerPullRequest>().model
-      )>>::decode(value.at("model")),
-      "model",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("model").is_null()) throw std::invalid_argument("model must not be null");
-  if (value.contains("runner_id"))
-    out.runner_id = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::PostAiRunnerPullRequest>().runner_id)>>(
-        value.at("runner_id")
-    );
   return out;
 }
 
@@ -2538,33 +2421,6 @@ inline holder::api::RunnerPullJob codec<holder::api::RunnerPullJob>::decode(cons
   return out;
 }
 
-inline json codec<holder::api::RunnerPullStartResponse>::encode(
-    const holder::api::RunnerPullStartResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::RunnerPullStartResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::RunnerPullStartResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::RunnerPullStartResponse codec<holder::api::RunnerPullStartResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected RunnerPullStartResponse");
-  holder::api::RunnerPullStartResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::RunnerPullStartResponse>().ok)>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::RunnerPullStartResponse>().data)>>::decode(value.at("data")
-  );
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiMessageListResponse>::encode(
     const holder::api::AiMessageListResponse& value
 ) {
@@ -2932,33 +2788,6 @@ inline holder::api::routes::CardLinkCreateResponse codec<
   out.data =
       codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateResponse>()
                                              .data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::RunnerPullStatusResponse>::encode(
-    const holder::api::RunnerPullStatusResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::RunnerPullStatusResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::RunnerPullStatusResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::RunnerPullStatusResponse codec<holder::api::RunnerPullStatusResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected RunnerPullStatusResponse");
-  holder::api::RunnerPullStatusResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::RunnerPullStatusResponse>().ok)>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::RunnerPullStatusResponse>().data
-      )>>::decode(value.at("data"));
   if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }

@@ -85,6 +85,24 @@ AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
   return {true, {std::move(nudge_id), true}};
 }
 
+RunnerPullStatusResponse get_pull_status(
+    holder::llm::RunnerRegistry*, std::optional<std::string> runner_id, std::string job_id
+) {
+  if (job_id == "missing") throw PullJobNotFound{};
+  assert(job_id == "job id" && runner_id == "runner+id");
+  RunnerPullJob job{};
+  job.job_id = std::move(job_id);
+  job.runner_id.emplace(std::move(runner_id));
+  job.error.emplace(std::nullopt);
+  job.progress = {1, 8, 12.5, "downloading"};
+  return {true, std::move(job)};
+}
+
+RunnerPullStartResponse post_ai_runner_pull(holder::llm::RunnerRegistry*, PostAiRunnerPullRequest request) {
+  assert(request.runner_id && !*request.runner_id);
+  return {true, {"fixture-job", std::nullopt, std::nullopt, std::move(request.model), "queued"}};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -360,6 +378,22 @@ int main() {
   );
   assert(missing_nudge && missing_nudge->status == 404);
   assert(missing_nudge->body["error"]["code"] == "not_found");
+
+  const auto pull = daemon_http::dispatch(
+      "GET", "/ai/runner/pull/job%20id?runner_id=runner%2Bid", "", context
+  );
+  assert(pull && pull->status == 200);
+  assert(pull->body["data"]["progress"]["percent"] == 12.5);
+  assert(pull->body["data"]["runner_id"] == "runner+id");
+  assert(pull->body["data"]["error"].is_null());
+  const auto missing_pull = daemon_http::dispatch("GET", "/ai/runner/pull/missing", "", context);
+  assert(missing_pull && missing_pull->status == 404);
+  const auto started_pull = daemon_http::dispatch(
+      "POST", "/ai/runner/pull", R"({"model":"tiny","runner_id":null})", context
+  );
+  assert(started_pull && started_pull->status == 200);
+  assert(started_pull->body["data"]["job_id"] == "fixture-job");
+  assert(!started_pull->body["data"].contains("runner_id"));
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);
