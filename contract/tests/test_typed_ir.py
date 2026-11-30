@@ -11,7 +11,7 @@ from compiler.pipeline import Compiler, ContractSource
 from generators.android.client import JNI_PATH as CLIENT_JNI_PATH
 from generators.android.client import KOTLIN_DIR, generate_android_client
 from generators.core.abi import CAbi
-from generators.daemon.bindings import RuntimeBinding, bindings
+from generators.daemon.boundary import BoundaryBinding, bindings
 from test_support.contract import extract, generate, generate_daemon
 
 CONTRACT = Path(__file__).resolve().parents[1]
@@ -100,13 +100,16 @@ def test_daemon_only_record_flows_through_same_ir():
     status["fields"].append({"name": "proof_text", "type": {"kind": "string"}})
     common = ContractView.model_validate(raw).model_dump(exclude_unset=True)
     daemon = generate_daemon(common)
-    assert "proof_text" in daemon["AiJson.h"]
+    assert "std::string proof_text" in daemon["DaemonTypes.h"]
+    assert 'result["proof_text"]' in daemon["DaemonJson.h"]
 
 
 def test_daemon_runtime_binding_is_validated_data():
-    assert bindings()["get_ai_status"].services == ("db", "registry")
+    contract = ContractView.model_validate(extract(CONTRACT, "interface"))
+    binding = bindings(contract)["get_ai_status"]
+    assert binding.services == ("db", "registry")
     with pytest.raises(ValidationError):
-        RuntimeBinding(services=("unknown_service",))
+        BoundaryBinding.model_validate({**binding.model_dump(), "services": ("unknown_service",)})
 
 
 def test_a_constant_reaches_core_and_android_escaped():
