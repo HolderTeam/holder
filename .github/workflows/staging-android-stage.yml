@@ -1,0 +1,146 @@
+name: Staging / Android
+run-name: ${{ inputs.release_request || github.workflow }}
+
+# Builds the unsigned release APK and bundle for the signing step. Neither is signed here, and this
+# workflow has no signing material. See release/docs/android-signing.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_request:
+        description: Optional request identifier
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/mobile/android
+
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/.vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-binary-cache
+
+    steps:
+      - name: Check out holder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Restore vcpkg binary package cache
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .vcpkg-binary-cache
+          key: vcpkg-android-release-${{ runner.os }}-${{ hashFiles('core/vcpkg.json') }}
+          restore-keys: |
+            vcpkg-android-release-${{ runner.os }}-
+            vcpkg-android-arm64-${{ runner.os }}-
+
+      - name: Install vcpkg build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf autoconf-archive automake libtool
+
+      - name: Bootstrap vcpkg
+        run: |
+          git clone https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+
+      - name: Build the unsigned release APK and bundle
+        run: |
+          if env | grep -q '^HOLDER_UPLOAD_'; then echo "Upload key settings must not reach staging"; exit 1; fi
+          ./gradlew :app:assembleRelease :app:bundleRelease -Pholder.android.abis=arm64-v8a,x86_64
+
+      - name: Check and collect the candidate
+        env:
+          RELEASE_REQUEST: ${{ inputs.release_request }}
+        run: |
+          set -euo pipefail
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          version=$(tr -d '[:space:]' < ../../../VERSION)
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          aab=app/build/outputs/bundle/release/app-release.aab
+
+          python3 ../../../release/scripts/check-android-apk.py "$apk" --aapt "$build_tools/aapt"
+          "$build_tools/zipalign" -c -P 16 4 "$apk"
+          if "$build_tools/apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo "The staged APK must be unsigned"; exit 1
+          fi
+          if unzip -l "$aab" | grep -qE 'META-INF/[^/]+\.(RSA|EC|DSA)$'; then
+            echo "The staged bundle must be unsigned"; exit 1
+          fi
+
+          out="$GITHUB_WORKSPACE/out"
+          mkdir -p "$out"
+          cp "$apk" "$out/Holder-android-$version-unsigned.apk"
+          cp "$aab" "$out/Holder-android-$version-unsigned.aab"
+          cd "$out"
+          HOLDER_VERSION="$version" python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          from datetime import datetime, timezone
+
+          version = os.environ["HOLDER_VERSION"]
+          major, minor, patch = map(int, version.split("."))
+          files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                   for p in sorted(pathlib.Path(".").glob("Holder-android-*"))}
+          metadata = {
+              "platform": "android",
+              "application_id": "team.holder.android",
+              "version": version,
+              "version_code": major * 1_000_000 + minor * 1_000 + patch,
+              "abis": ["arm64-v8a", "x86_64"],
+              "created_utc": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+              "staging_repository": os.environ["GITHUB_REPOSITORY"],
+              "staging_sha": os.environ["GITHUB_SHA"],
+              "staging_ref": os.environ["GITHUB_REF"],
+              "staging_run_id": os.environ["GITHUB_RUN_ID"],
+              "staging_run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "release_request": os.environ.get("RELEASE_REQUEST", ""),
+              "files": files,
+          }
+          with open("release-candidate.json", "w", encoding="utf-8") as f:
+              json.dump(metadata, f, indent=2, sort_keys=True)
+              f.write("\n")
+          PY
+          sha256sum Holder-android-* release-candidate.json > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload the staged candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Holder-android-staged
+          path: out
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Save vcpkg binary package cache
+        if: success() && github.ref == 'refs/heads/main' && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .vcpkg-binary-cache
+          key: vcpkg-android-release-${{ runner.os }}-${{ hashFiles('core/vcpkg.json') }}
