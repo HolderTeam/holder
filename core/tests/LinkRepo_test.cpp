@@ -613,7 +613,10 @@ TEST_CASE("Link visibility hides missing or trashed local endpoints", "[linkrepo
     return value;
   };
   using holder::card::backlink_source_visible;
+  using holder::card::BacklinkSource;
+  using holder::card::BacklinkSourceScope;
   using holder::card::link_target_visible;
+  using holder::card::resolve_backlink_source;
 
   CHECK(link_target_visible(db, link("x", "card-live", "card")));
   CHECK_FALSE(link_target_visible(db, link("x", "card-trashed", "card")));
@@ -633,6 +636,23 @@ TEST_CASE("Link visibility hides missing or trashed local endpoints", "[linkrepo
   CHECK(backlink_source_visible(db, link("msg-live", "y", "ai_message")));
   CHECK_FALSE(backlink_source_visible(db, link("msg-trashed", "y", "ai_message")));
   CHECK_FALSE(backlink_source_visible(db, link("missing", "y", "card")));
+
+  auto card_source = link("card-live", "y", "card");
+  auto message_source = link("msg-trashed", "y", "card");
+  const auto card = resolve_backlink_source(db, card_source, BacklinkSourceScope::LinkProject);
+  REQUIRE(card);
+  CHECK(card->type == BacklinkSource::Type::Card);
+  CHECK_FALSE(card->deleted);
+  const auto message =
+      resolve_backlink_source(db, message_source, BacklinkSourceScope::LinkProject);
+  REQUIRE(message);
+  CHECK(message->type == BacklinkSource::Type::AiMessage);
+  CHECK(message->deleted);
+  card_source.project_id = "proj-2";
+  message_source.project_id = "proj-2";
+  CHECK_FALSE(resolve_backlink_source(db, card_source, BacklinkSourceScope::LinkProject));
+  CHECK_FALSE(resolve_backlink_source(db, message_source, BacklinkSourceScope::LinkProject));
+  CHECK(backlink_source_visible(db, card_source));
 }
 
 TEST_CASE(

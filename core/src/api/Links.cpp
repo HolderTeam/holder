@@ -7,7 +7,6 @@
 
 #include "ai/AiMessageRepo.h"
 #include "ai/AiThreadRepo.h"
-#include "card/CardRepo.h"
 #include "card/LinkKindCatalog.h"
 #include "card/LinkRepo.h"
 #include "card/LinkVisibility.h"
@@ -39,24 +38,6 @@ LinkTargetType target_type(const std::string& name) {
   const auto at = std::find(TARGET_TYPES.begin(), TARGET_TYPES.end(), name);
   if (at == TARGET_TYPES.end()) throw Error("a link has an unknown target type: " + name);
   return static_cast<LinkTargetType>(at - TARGET_TYPES.begin());
-}
-
-// A card's source, or an AI message's, in the link's own project; nothing for a source that is
-// gone.
-struct Source {
-  LinkSourceType type;
-  bool deleted;
-};
-
-std::optional<Source> source_of(holder_context& context, const holder::model::CardLink& link) {
-  if (const auto card = holder::card::CardRepo(context.db).get(link.from_card_id);
-      card && card->project_id == link.project_id)
-    return Source{LinkSourceType::Card, card->deleted_at.has_value()};
-  const auto message = holder::ai::AiMessageRepo(context.db, nullptr).get(link.from_card_id);
-  if (!message) return std::nullopt;
-  const auto thread = holder::ai::AiThreadRepo(context.db).get(message->thread_id);
-  if (!thread || thread->project_id != link.project_id) return std::nullopt;
-  return Source{LinkSourceType::AiMessage, message->deleted_at.has_value()};
 }
 
 Link to_link(const holder::model::CardLink& link, LinkSourceType source_type) {
@@ -107,8 +88,17 @@ std::vector<Link> with_sources(
   });
   std::vector<Link> out;
   for (const auto& link : links) {
-    const auto source = source_of(context, link);
-    if (source && (include_deleted || !source->deleted)) out.push_back(to_link(link, source->type));
+    const auto source = holder::card::resolve_backlink_source(
+        context.db,
+        link,
+        holder::card::BacklinkSourceScope::LinkProject
+    );
+    if (source && (include_deleted || !source->deleted)) {
+      const auto type = source->type == holder::card::BacklinkSource::Type::Card
+                            ? LinkSourceType::Card
+                            : LinkSourceType::AiMessage;
+      out.push_back(to_link(link, type));
+    }
   }
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body remains measured.

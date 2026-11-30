@@ -228,6 +228,7 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         "remove_card_link": ("Card", "card_id", "linkable", "remove_link"),
         "list_card_backlinks": ("Card", "card_id", "linkable", "backlinks"),
         "list_resource_backlinks": ("Resource", "resource_id", "linkable", "backlinks"),
+        "get_ai_message_backlinks": ("AiMessage", "message_id", "linkable", "backlinks"),
         "get_card_breadcrumbs": ("Card", "card_id", "tree", "breadcrumbs"),
         "move_card": ("Card", "card_id", "tree", "move"),
         "search_cards": ("Card", "card_id", "searchable", "search"),
