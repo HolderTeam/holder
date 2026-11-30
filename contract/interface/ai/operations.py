@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import Body, Header, Path, Query
 
 from authoring import Contract, Stream
-from authoring.routes import ErrorResponse
+from authoring.routes import ErrorResponse, ResourceOperation
 
 from .models import (
     AiLocalModelConfigResponse,
@@ -139,7 +139,9 @@ def register(contract: Contract) -> None:
         """List outgoing links for an AI message"""
 
 
-    @contract.route('GET', '/ai/messages/{message_id}/backlinks', core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+    @contract.route('GET', '/ai/messages/{message_id}/backlinks', core=False, raw_media_type="application/json",
+                    resource_operation=ResourceOperation("AiMessage", "message_id", "linkable", "backlinks"),
+                    responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def get_ai_message_backlinks(
         message_id: Annotated[str, Path()],
         include_deleted: Annotated[Literal[0, 1], Query(description='Include backlinks from deleted sources.')] = None,  # noqa: RUF013
