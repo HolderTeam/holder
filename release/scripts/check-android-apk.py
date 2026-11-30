@@ -30,8 +30,12 @@ def certificate_sha256(pem_text):
 
 
 def signer_sha256s(verify_output):
-    """The certificate SHA-256 of every signer `apksigner verify --print-certs` reports."""
-    return re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})$', verify_output, re.MULTILINE)
+    """The certificate SHA-256 of every signer `apksigner verify --print-certs` reports.
+
+    Build-tools 36 prints `Signer #1 ...`; 37 prints `V3.0 Signer: ...` or `V2 Signer #1: ...`.
+    """
+    return re.findall(r'^(?:Signer #\d+|V[\d.]+ Signer(?: #\d+)?:) certificate SHA-256 digest: ([0-9a-f]{64})$',
+                      verify_output, re.MULTILINE)
 
 
 def check_signer(apksigner, apk, pem):
