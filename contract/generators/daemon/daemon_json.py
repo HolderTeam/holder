@@ -7,7 +7,7 @@ import json
 from compiler.ir import FieldView, ListType, LiteralType, MapType, NamedType, NullableType, RecordView, TypeRef
 
 from ..common import Unsupported, contract_sources, header_lines
-from .boundary import CORE_RECORDS, SERVICE_TYPES, BoundaryPlan
+from .boundary import CORE_RECORDS, SERVICE_TYPES, BoundaryPlan, BoundaryRoute
 from .json_support import SUPPORT
 
 
@@ -57,6 +57,13 @@ def cpp_default(field: FieldView) -> str:
     )
 
 
+def argument_type(plan: BoundaryPlan, route: BoundaryRoute, name: str) -> str:
+    ref = route.operation.parameter(name).type
+    if name in route.http.query and isinstance(plan.resolve(ref), LiteralType):
+        return "std::optional<int>"
+    return cpp_type(plan, ref)
+
+
 def generate_types(plan: BoundaryPlan) -> str:
     lines = [
         *header_lines(
@@ -98,7 +105,7 @@ def generate_types(plan: BoundaryPlan) -> str:
             raise Unsupported("complete daemon handlers must be in holder::api")
         arguments = [f"{SERVICE_TYPES[service]} {service}" for service in route.runtime.services]
         arguments += [
-            f"{cpp_type(plan, route.operation.parameter(name).type)} {name}" for name in route.runtime.arguments
+            f"{argument_type(plan, route, name)} {name}" for name in route.runtime.arguments
         ]
         returns = "api_runtime::host_value" if route.http.response_media_type in {"text/event-stream", "text/html", "application/octet-stream", "*/*"} else cpp_type(plan, route.operation.returns)
         lines += [

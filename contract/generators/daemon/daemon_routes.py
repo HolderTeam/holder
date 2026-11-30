@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from compiler.ir import NullableType
+from compiler.ir import LiteralType, NullableType
 
 from ..common import contract_sources, header_lines
 from .boundary import BoundaryPlan
@@ -103,6 +103,18 @@ def generate_routes(plan: BoundaryPlan) -> str:
                     ]
             else:
                 ref = plan.resolve(parameter.type)
+                if isinstance(ref, LiteralType):
+                    name = json.dumps(parameter.name)
+                    valid = " && ".join(f"decoded != {value}" for value in ref.values)
+                    lines += [
+                        f"            std::optional<int> arg_{parameter.name};",
+                        f"            if (const auto found = values.find({name}); found != values.end()) {{",
+                        f"                const auto decoded = contract_http::decode_integer<int>(found->second, {name});",
+                        f'                if ({valid}) throw std::invalid_argument("invalid {parameter.name}");',
+                        f"                arg_{parameter.name} = decoded;",
+                        "            }",
+                    ]
+                    continue
                 if ref.kind == "bool":
                     name = json.dumps(parameter.name)
                     default = "true" if parameter.default else "false"
@@ -148,7 +160,9 @@ def generate_routes(plan: BoundaryPlan) -> str:
                     lines += [
                         f"            const auto found_{parameter.name} = values.find({name});",
                         f"            if (found_{parameter.name} == values.end())",
-                        f'                throw std::invalid_argument("missing query parameter: {parameter.name}");',
+                        "                throw std::invalid_argument(" + json.dumps(
+                            route.runtime.missing_query_message or f"missing query parameter: {parameter.name}"
+                        ) + ");",
                     ]
                     value = f"found_{parameter.name}->second"
                 else:

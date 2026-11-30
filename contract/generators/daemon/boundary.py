@@ -70,6 +70,7 @@ class BoundaryBinding(BaseModel):
     map_value_error: str = "{field} values must be strings"
     # Legacy lookups pass opaque, percent-decoded IDs through to the project store.
     opaque_query: str | None = None
+    missing_query_message: str | None = None
 
 
 def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
@@ -312,6 +313,23 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             services=("db",),
             arguments=("thread_id",),
             exceptions={"holder::api::AiThreadNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_messages": BoundaryBinding(
+            handler="holder::api::get_ai_messages",
+            header="api/AiMessageRead.h",
+            services=("db", "fts"),
+            arguments=("thread_id", "include_deleted"),
+            exceptions={},
+            preserve_status_error_codes=True,
+            missing_query_message="missing thread_id",
+        ),
+        "get_ai_message": BoundaryBinding(
+            handler="holder::api::get_ai_message",
+            header="api/AiMessageRead.h",
+            services=("db", "fts"),
+            arguments=("message_id",),
+            exceptions={"holder::api::AiMessageNotFound": 404},
             preserve_status_error_codes=True,
         ),
         "get_openapi_yaml": BoundaryBinding(
@@ -640,6 +658,15 @@ class BoundaryPlan:
                     continue
                 elif parameter.name in binding.query and ref.kind == "bool" and type(parameter.default) is bool:
                     pass
+                elif (
+                    parameter.name in binding.query and isinstance(ref, LiteralType)
+                    and ref.values == [0, 1]
+                    and "default" in parameter.model_fields_set and parameter.default is None
+                ):
+                    # The legacy API uses optional integer flags, with distinct wire values 0 and 1.
+                    if any(getattr(ref, key) is not None for key in CONSTRAINTS):
+                        raise Unsupported(f"{name}: unsupported binary query flag constraint")
+                    continue
                 elif ref.kind != "string" or "default" in parameter.model_fields_set:
                     raise Unsupported(f"{name}: path and query parameters must be required strings")
                 self.reach(parameter.type)

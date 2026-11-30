@@ -438,6 +438,30 @@ struct AiThreadPatchResponse {
   holder::api::AiThreadPatchResponseData data{};
 };
 
+struct AiMessage {
+  std::string message_id{};
+  std::string thread_id{};
+  std::string role{};
+  std::string source{};
+  std::optional<std::string> provider{};
+  std::optional<std::string> model{};
+  std::string content{};
+  long long created_at{};
+  std::optional<long long> deleted_at{};
+  std::optional<std::string> prompt_hash{};
+  std::optional<std::string> meta_json{};
+};
+
+struct AiMessageListResponse {
+  bool ok{};
+  std::vector<holder::api::AiMessage> data{};
+};
+
+struct AiMessageGetResponse {
+  bool ok{};
+  holder::api::AiMessage data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -686,6 +710,19 @@ holder::api::AiThreadPatchResponse patch_ai_threads_thread_id(
 holder::api::AiThreadPatchResponse delete_ai_threads_thread_id(
     holder::platform::Db& db,
     std::string thread_id
+);
+
+holder::api::AiMessageListResponse get_ai_messages(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string thread_id,
+    std::optional<int> include_deleted
+);
+
+holder::api::AiMessageGetResponse get_ai_message(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id
 );
 
 std::string download_openapi_yaml();

@@ -205,6 +205,30 @@ AiThreadPatchResponse delete_ai_threads_thread_id(holder::platform::Db&, std::st
   return {true, {std::move(thread_id)}};
 }
 
+AiMessageListResponse get_ai_messages(
+    holder::platform::Db&,
+    holder::index::FtsIndexer*,
+    std::string thread_id,
+    std::optional<int> include_deleted
+) {
+  AiMessage message{};
+  message.thread_id = std::move(thread_id);
+  message.created_at = 5000000000LL;
+  if (include_deleted == 1) message.deleted_at = 5000000001LL;
+  return {true, {std::move(message)}};
+}
+
+AiMessageGetResponse get_ai_message(
+    holder::platform::Db&,
+    holder::index::FtsIndexer*,
+    std::string message_id
+) {
+  if (message_id == "missing") throw AiMessageNotFound{};
+  AiMessage message{};
+  message.message_id = std::move(message_id);
+  return {true, std::move(message)};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -576,6 +600,32 @@ int main() {
   assert(updated_thread && updated_thread->status == 200);
   const auto missing_thread = daemon_http::dispatch("DELETE", "/ai/threads/missing", "", context);
   assert(missing_thread && missing_thread->status == 404);
+
+  const auto list_messages = [&](const std::string& query) {
+    const auto result = daemon_http::dispatch("GET", "/ai/messages" + query, "", context);
+    assert(result);
+    return *result;
+  };
+  const auto messages = list_messages("?thread_id=thread%2Bid");
+  assert(messages.status == 200);
+  const auto& first_message = messages.body["data"][0];
+  assert(first_message["thread_id"] == "thread+id");
+  assert(first_message["created_at"] == 5000000000LL);
+  assert(first_message.contains("provider") && first_message["provider"].is_null());
+  assert(first_message.contains("deleted_at") && first_message["deleted_at"].is_null());
+  assert(list_messages("?thread_id=t&include_deleted=0").body["data"][0]["deleted_at"].is_null());
+  assert(
+      list_messages("?thread_id=t&include_deleted=1").body["data"][0]["deleted_at"] == 5000000001LL
+  );
+  const auto missing_thread_query = list_messages("");
+  assert(missing_thread_query.status == 400);
+  assert(missing_thread_query.body["error"]["message"] == "missing thread_id");
+  assert(list_messages("?thread_id=t&include_deleted=2").status == 400);
+  assert(list_messages("?thread_id=t&include_deleted=true").status == 400);
+  const auto message = daemon_http::dispatch("GET", "/ai/messages/message", "", context);
+  assert(message && message->status == 200 && message->body["data"]["message_id"] == "message");
+  const auto missing_message = daemon_http::dispatch("GET", "/ai/messages/missing", "", context);
+  assert(missing_message && missing_message->status == 404);
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

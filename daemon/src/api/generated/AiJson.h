@@ -289,10 +289,6 @@ template <> struct codec<holder::api::AiRunCreateRequest> {
   static json encode(const holder::api::AiRunCreateRequest& value);
   static holder::api::AiRunCreateRequest decode(const json& value);
 };
-template <> struct codec<holder::api::AiMessage> {
-  static json encode(const holder::api::AiMessage& value);
-  static holder::api::AiMessage decode(const json& value);
-};
 template <> struct codec<holder::api::AiMessageCreateResponseData> {
   static json encode(const holder::api::AiMessageCreateResponseData& value);
   static holder::api::AiMessageCreateResponseData decode(const json& value);
@@ -332,14 +328,6 @@ template <> struct codec<holder::api::routes::CardLink> {
 template <> struct codec<holder::api::routes::CardLinkCreateRequest> {
   static json encode(const holder::api::routes::CardLinkCreateRequest& value);
   static holder::api::routes::CardLinkCreateRequest decode(const json& value);
-};
-template <> struct codec<holder::api::AiMessageListResponse> {
-  static json encode(const holder::api::AiMessageListResponse& value);
-  static holder::api::AiMessageListResponse decode(const json& value);
-};
-template <> struct codec<holder::api::AiMessageGetResponse> {
-  static json encode(const holder::api::AiMessageGetResponse& value);
-  static holder::api::AiMessageGetResponse decode(const json& value);
 };
 template <> struct codec<holder::api::AiMessageCreateResponse> {
   static json encode(const holder::api::AiMessageCreateResponse& value);
@@ -643,120 +631,6 @@ inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::d
         std::remove_cvref_t<decltype(std::declval<holder::api::AiRunCreateRequest>().runner_id)>>(
         value.at("runner_id")
     );
-  return out;
-}
-
-inline json codec<holder::api::AiMessage>::encode(const holder::api::AiMessage& value) {
-  json result = json::object();
-  result["message_id"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessage>().message_id)>>::encode(value.message_id);
-  result["thread_id"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessage>().thread_id)>>::encode(value.thread_id);
-  result["role"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().role)>>::encode(
-          value.role
-      );
-  result["source"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().source)>>::encode(
-          value.source
-      );
-  result["provider"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().provider)>>::encode(
-          value.provider
-      );
-  result["model"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().model)>>::encode(
-          value.model
-      );
-  result["content"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().content)>>::encode(
-          value.content
-      );
-  result["created_at"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessage>().created_at)>>::encode(value.created_at);
-  result["deleted_at"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessage>().deleted_at)>>::encode(value.deleted_at);
-  result["prompt_hash"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessage>().prompt_hash)>>::encode(value.prompt_hash);
-  result["meta_json"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessage>().meta_json)>>::encode(value.meta_json);
-  return result;
-}
-inline holder::api::AiMessage codec<holder::api::AiMessage>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiMessage");
-  holder::api::AiMessage out{};
-  if (!value.contains("message_id")) throw std::invalid_argument("missing message_id");
-  out.message_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().message_id)>>::
-          decode(value.at("message_id")),
-      "message_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("message_id").is_null()) throw std::invalid_argument("message_id must not be null");
-  if (!value.contains("thread_id")) throw std::invalid_argument("missing thread_id");
-  out.thread_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().thread_id)>>::
-          decode(value.at("thread_id")),
-      "thread_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("thread_id").is_null()) throw std::invalid_argument("thread_id must not be null");
-  if (!value.contains("role")) throw std::invalid_argument("missing role");
-  out.role = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().role)>>::decode(
-          value.at("role")
-      ),
-      "role",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("role").is_null()) throw std::invalid_argument("role must not be null");
-  if (!value.contains("source")) throw std::invalid_argument("missing source");
-  out.source = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().source)>>::decode(
-          value.at("source")
-      ),
-      "source",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("source").is_null()) throw std::invalid_argument("source must not be null");
-  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
-  out.provider =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().provider)>>::decode(
-          value.at("provider")
-      );
-  if (!value.contains("model")) throw std::invalid_argument("missing model");
-  out.model =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().model)>>::decode(
-          value.at("model")
-      );
-  if (!value.contains("content")) throw std::invalid_argument("missing content");
-  out.content = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().content)>>::decode(
-          value.at("content")
-      ),
-      "content",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("content").is_null()) throw std::invalid_argument("content must not be null");
-  if (!value.contains("created_at")) throw std::invalid_argument("missing created_at");
-  out.created_at = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessage>().created_at)>>::decode(value.at("created_at"));
-  if (value.at("created_at").is_null()) throw std::invalid_argument("created_at must not be null");
-  if (!value.contains("deleted_at")) throw std::invalid_argument("missing deleted_at");
-  out.deleted_at = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessage>().deleted_at)>>::decode(value.at("deleted_at"));
-  if (!value.contains("prompt_hash")) throw std::invalid_argument("missing prompt_hash");
-  out.prompt_hash =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessage>().prompt_hash)>>::
-          decode(value.at("prompt_hash"));
-  if (!value.contains("meta_json")) throw std::invalid_argument("missing meta_json");
-  out.meta_json = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessage>().meta_json)>>::decode(value.at("meta_json"));
   return out;
 }
 
@@ -1539,58 +1413,6 @@ inline holder::api::routes::CardLinkCreateRequest codec<
         decltype(std::declval<holder::api::routes::CardLinkCreateRequest>().created_at)>>(
         value.at("created_at")
     );
-  return out;
-}
-
-inline json codec<holder::api::AiMessageListResponse>::encode(
-    const holder::api::AiMessageListResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessageListResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessageListResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiMessageListResponse codec<holder::api::AiMessageListResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiMessageListResponse");
-  holder::api::AiMessageListResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessageListResponse>().ok
-  )>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessageListResponse>().data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiMessageGetResponse>::encode(
-    const holder::api::AiMessageGetResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessageGetResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessageGetResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiMessageGetResponse codec<holder::api::AiMessageGetResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiMessageGetResponse");
-  holder::api::AiMessageGetResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiMessageGetResponse>().ok
-  )>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiMessageGetResponse>().data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }
 

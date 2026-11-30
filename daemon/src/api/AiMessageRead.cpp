@@ -61,7 +61,7 @@ std::string message_project(
 AiMessageListResponse get_ai_messages(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
-    const std::string& thread_id,
+    std::string thread_id,
     std::optional<int> include_deleted
 ) {
   AiMessageListResponse response{true, {}};
@@ -75,7 +75,7 @@ AiMessageListResponse get_ai_messages(
 AiMessageGetResponse get_ai_message(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
-    const std::string& message_id
+    std::string message_id
 ) {
   const auto message = holder::ai::AiMessageRepo(db, fts).get(message_id);
   if (!message || message->deleted_at) throw AiMessageNotFound{};

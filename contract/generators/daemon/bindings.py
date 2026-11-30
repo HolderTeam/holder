@@ -23,7 +23,7 @@ class RuntimeBinding(BaseModel):
 # Operations with the same runtime dependencies share a binding declaration. The
 # operation names are checked against the contract before any route is emitted.
 GROUPS = {
-    ("db", "fts"): "get_ai_messages get_ai_message get_ai_message_links get_ai_message_backlinks "
+    ("db", "fts"): "get_ai_message_links get_ai_message_backlinks "
                    "patch_ai_messages_message_id delete_ai_messages_message_id "
                    "post_ai_messages_message_id_restore post_ai_messages_message_id_links "
                    "delete_ai_messages_message_id_links",

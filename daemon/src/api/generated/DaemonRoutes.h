@@ -5,6 +5,7 @@
 // Complete daemon request/response boundaries.
 #pragma once
 #include "api/AiLocalModelConfig.h"
+#include "api/AiMessageRead.h"
 #include "api/AiNudges.h"
 #include "api/AiProviderCatalog.h"
 #include "api/AiRunnerRead.h"
@@ -749,8 +750,64 @@ std::optional<response> dispatch(
       return failure(500, error, false);
     }
   }
-  static const std::regex route_28("^/openapi\\.yaml$");
+  static const std::regex route_28("^/ai/messages$");
   if (method == "GET" && std::regex_match(route_path, match, route_28)) {
+    try {
+      const auto values = contract_http::decode_query(query);
+      contract_http::check_query_names(values, {"thread_id", "include_deleted"});
+      const auto found_thread_id = values.find("thread_id");
+      if (found_thread_id == values.end()) throw std::invalid_argument("missing thread_id");
+      auto arg_thread_id = daemon_json::check_text(
+          found_thread_id->second,
+          "thread_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      std::optional<int> arg_include_deleted;
+      if (const auto found = values.find("include_deleted"); found != values.end()) {
+        const auto decoded = contract_http::decode_integer<int>(found->second, "include_deleted");
+        if (decoded != 0 && decoded != 1) throw std::invalid_argument("invalid include_deleted");
+        arg_include_deleted = decoded;
+      }
+      auto result = holder::api::get_ai_messages(
+          context.db,
+          context.fts,
+          std::move(arg_thread_id),
+          std::move(arg_include_deleted)
+      );
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error, false);
+    } catch (const std::out_of_range& error) {
+      return failure(500, error, false);
+    } catch (const std::exception& error) {
+      return failure(500, error, false);
+    }
+  }
+  static const std::regex route_29("^/ai/messages/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_29)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_message_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "message_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result = holder::api::get_ai_message(context.db, context.fts, std::move(arg_message_id));
+      return response{200, daemon_json::encode(result)};
+    } catch (const holder::api::AiMessageNotFound& error) {
+      return failure(404, error, false);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error, false);
+    } catch (const std::out_of_range& error) {
+      return failure(500, error, false);
+    } catch (const std::exception& error) {
+      return failure(500, error, false);
+    }
+  }
+  static const std::regex route_30("^/openapi\\.yaml$");
+  if (method == "GET" && std::regex_match(route_path, match, route_30)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::download_openapi_yaml();
@@ -763,8 +820,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_29("^/openapi\\.json$");
-  if (method == "GET" && std::regex_match(route_path, match, route_29)) {
+  static const std::regex route_31("^/openapi\\.json$");
+  if (method == "GET" && std::regex_match(route_path, match, route_31)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::download_openapi_json();
@@ -777,8 +834,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_30("^/ai_catalog\\.yaml$");
-  if (method == "GET" && std::regex_match(route_path, match, route_30)) {
+  static const std::regex route_32("^/ai_catalog\\.yaml$");
+  if (method == "GET" && std::regex_match(route_path, match, route_32)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::download_ai_catalog_yaml();
@@ -793,8 +850,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_31("^/ai_catalog\\.json$");
-  if (method == "GET" && std::regex_match(route_path, match, route_31)) {
+  static const std::regex route_33("^/ai_catalog\\.json$");
+  if (method == "GET" && std::regex_match(route_path, match, route_33)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::download_ai_catalog_json();
@@ -809,8 +866,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_32("^/git_providers\\.yaml$");
-  if (method == "GET" && std::regex_match(route_path, match, route_32)) {
+  static const std::regex route_34("^/git_providers\\.yaml$");
+  if (method == "GET" && std::regex_match(route_path, match, route_34)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::download_git_providers_yaml();
@@ -825,8 +882,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_33("^/git_providers\\.json$");
-  if (method == "GET" && std::regex_match(route_path, match, route_33)) {
+  static const std::regex route_35("^/git_providers\\.json$");
+  if (method == "GET" && std::regex_match(route_path, match, route_35)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::download_git_providers_json();
@@ -841,8 +898,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_34("^/docs$");
-  if (method == "GET" && std::regex_match(route_path, match, route_34)) {
+  static const std::regex route_36("^/docs$");
+  if (method == "GET" && std::regex_match(route_path, match, route_36)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::get_docs();
@@ -857,8 +914,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_35("^/docs/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_35)) {
+  static const std::regex route_37("^/docs/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_37)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_file = daemon_json::check_text(
@@ -879,8 +936,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_36("^/alive$");
-  if (method == "GET" && std::regex_match(route_path, match, route_36)) {
+  static const std::regex route_38("^/alive$");
+  if (method == "GET" && std::regex_match(route_path, match, route_38)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::check_alive();
@@ -893,8 +950,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_37("^/ping$");
-  if (method == "GET" && std::regex_match(route_path, match, route_37)) {
+  static const std::regex route_39("^/ping$");
+  if (method == "GET" && std::regex_match(route_path, match, route_39)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::get_ping();
@@ -908,8 +965,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_38("^/health$");
-  if (method == "GET" && std::regex_match(route_path, match, route_38)) {
+  static const std::regex route_40("^/health$");
+  if (method == "GET" && std::regex_match(route_path, match, route_40)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::get_health(context.db, context.started_at);
@@ -922,8 +979,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_39("^/bye$");
-  if (method == "POST" && std::regex_match(route_path, match, route_39)) {
+  static const std::regex route_41("^/bye$");
+  if (method == "POST" && std::regex_match(route_path, match, route_41)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::say_goodbye();
@@ -936,8 +993,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_40("^/locations/([^/]+)/oauth/google\\-drive/authorize$");
-  if (method == "POST" && std::regex_match(route_path, match, route_40)) {
+  static const std::regex route_42("^/locations/([^/]+)/oauth/google\\-drive/authorize$");
+  if (method == "POST" && std::regex_match(route_path, match, route_42)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_location_id = daemon_json::check_text(
@@ -962,8 +1019,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_41("^/locations/([^/]+)/oauth/google\\-drive/callback$");
-  if (method == "GET" && std::regex_match(route_path, match, route_41)) {
+  static const std::regex route_43("^/locations/([^/]+)/oauth/google\\-drive/callback$");
+  if (method == "GET" && std::regex_match(route_path, match, route_43)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(values, {"code", "state", "error"});
@@ -1016,8 +1073,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_42("^/resources/([^/]+)/assets/([^/]+)/content$");
-  if (method == "GET" && std::regex_match(route_path, match, route_42)) {
+  static const std::regex route_44("^/resources/([^/]+)/assets/([^/]+)/content$");
+  if (method == "GET" && std::regex_match(route_path, match, route_44)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(values, {"placement_id"});
@@ -1075,8 +1132,8 @@ std::optional<response> dispatch(
       return failure(400, error, false);
     }
   }
-  static const std::regex route_43("^/projects/([^/]+)/recovery\\-snapshot$");
-  if (method == "GET" && std::regex_match(route_path, match, route_43)) {
+  static const std::regex route_45("^/projects/([^/]+)/recovery\\-snapshot$");
+  if (method == "GET" && std::regex_match(route_path, match, route_45)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(values, {"stream"});
@@ -1118,8 +1175,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_44("^/locations/([^/]+)/binding$");
-  if (method == "PUT" && std::regex_match(route_path, match, route_44)) {
+  static const std::regex route_46("^/locations/([^/]+)/binding$");
+  if (method == "PUT" && std::regex_match(route_path, match, route_46)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_location_id = daemon_json::check_text(
@@ -1150,8 +1207,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_45("^/locations$");
-  if (method == "GET" && std::regex_match(route_path, match, route_45)) {
+  static const std::regex route_47("^/locations$");
+  if (method == "GET" && std::regex_match(route_path, match, route_47)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(values, {"project_id"});
@@ -1175,8 +1232,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_46("^/locations/preferred$");
-  if (method == "PUT" && std::regex_match(route_path, match, route_46)) {
+  static const std::regex route_48("^/locations/preferred$");
+  if (method == "PUT" && std::regex_match(route_path, match, route_48)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_request = daemon_json::decode<holder::api::PreferredLocationRequest>(
@@ -1200,8 +1257,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_47("^/locations/([^/]+)/binding$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_47)) {
+  static const std::regex route_49("^/locations/([^/]+)/binding$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_49)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_location_id = daemon_json::check_text(
@@ -1228,8 +1285,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_48("^/locations/([^/]+)/test$");
-  if (method == "POST" && std::regex_match(route_path, match, route_48)) {
+  static const std::regex route_50("^/locations/([^/]+)/test$");
+  if (method == "POST" && std::regex_match(route_path, match, route_50)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_location_id = daemon_json::check_text(
@@ -1271,8 +1328,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_49("^/events/cursor$");
-  if (method == "GET" && std::regex_match(route_path, match, route_49)) {
+  static const std::regex route_51("^/events/cursor$");
+  if (method == "GET" && std::regex_match(route_path, match, route_51)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(values, {"project_id"});
@@ -1301,8 +1358,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_50("^/events$");
-  if (method == "GET" && std::regex_match(route_path, match, route_50)) {
+  static const std::regex route_52("^/events$");
+  if (method == "GET" && std::regex_match(route_path, match, route_52)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(values, {"project_id", "last_revision"});
@@ -1345,8 +1402,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_51("^/imports$");
-  if (method == "POST" && std::regex_match(route_path, match, route_51)) {
+  static const std::regex route_53("^/imports$");
+  if (method == "POST" && std::regex_match(route_path, match, route_53)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_request = daemon_json::decode<holder::api::AssetImportRequest>(
@@ -1376,8 +1433,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_52("^/imports/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_52)) {
+  static const std::regex route_54("^/imports/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_54)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_job_id = daemon_json::check_text(

@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 53 complete, 15 partially generated AI boundaries, 0 remaining handwritten boundaries.
+Current dispositions: 55 complete, 13 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
@@ -41,6 +41,8 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `post_ai_threads` | `POST /ai/threads` | `holder::api::post_ai_threads` | db, uuid_v4 |
 | `patch_ai_threads_thread_id` | `PATCH /ai/threads/{thread_id}` | `holder::api::patch_ai_threads_thread_id` | db |
 | `delete_ai_threads_thread_id` | `DELETE /ai/threads/{thread_id}` | `holder::api::delete_ai_threads_thread_id` | db |
+| `get_ai_messages` | `GET /ai/messages` | `holder::api::get_ai_messages` | db, fts |
+| `get_ai_message` | `GET /ai/messages/{message_id}` | `holder::api::get_ai_message` | db, fts |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
@@ -73,8 +75,6 @@ Public record fields, handler parameter declarations, route/parameter validation
 
 | Operation | HTTP | Runtime handler in holder::api | Services |
 | --- | --- | --- | --- |
-| `get_ai_messages` | `GET /ai/messages` | `get_ai_messages` | db, fts |
-| `get_ai_message` | `GET /ai/messages/{message_id}` | `get_ai_message` | db, fts |
 | `get_ai_message_links` | `GET /ai/messages/{message_id}/links` | `get_ai_message_links` | db, fts |
 | `get_ai_message_backlinks` | `GET /ai/messages/{message_id}/backlinks` | `get_ai_message_backlinks` | db, fts |
 | `patch_ai_messages_message_id` | `PATCH /ai/messages/{message_id}` | `patch_ai_messages_message_id` | db, fts |
