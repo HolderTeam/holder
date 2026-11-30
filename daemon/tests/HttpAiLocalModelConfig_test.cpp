@@ -52,7 +52,8 @@ TEST_CASE("HTTP ai local model config get/put", "[http]") {
       nlohmann::json{
           {"fast_model", "qwen-fast"},
           {"strong_model", "qwen-strong"},
-          {"deep_model", "qwen-deep"}
+          {"deep_model", "qwen-deep"},
+          {"future_field", true}
       },
       boost::beast::http::status::ok
   );
@@ -137,6 +138,7 @@ TEST_CASE("HTTP ai local model config validates input and handles error branches
       "/ai/local-models/config"
   );
   REQUIRE(raw_bad_json.status == boost::beast::http::status::bad_request);
+  REQUIRE(nlohmann::json::parse(raw_bad_json.body)["error"]["code"] == "bad_request");
 
   db.exec("DROP TABLE ai_local_model_config;");
   auto get_fail = http_json_request(

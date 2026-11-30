@@ -45,6 +45,13 @@ struct AiLocalModelConfigResponse {
   holder::api::AiLocalModelConfigData data{};
 };
 
+struct AiLocalModelConfigUpdateRequest {
+  std::optional<std::optional<std::string>> fast_model{};
+  std::optional<std::optional<std::string>> strong_model{};
+  std::optional<std::optional<std::string>> deep_model{};
+  std::optional<std::optional<long long>> updated_at{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -159,6 +166,11 @@ struct AssetImportJob {
 };
 
 holder::api::AiLocalModelConfigResponse get_local_model_config(holder::platform::Db& db);
+
+holder::api::AiLocalModelConfigResponse put_local_model_config(
+    holder::platform::Db& db,
+    holder::api::AiLocalModelConfigUpdateRequest request
+);
 
 std::string download_openapi_yaml();
 

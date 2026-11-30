@@ -194,3 +194,35 @@ template <typename T> struct codec<std::map<std::string, T>> {
     }
 };
 """
+
+
+NEGATIVE_INTEGER_TOKENS = r"""
+// JSON's parser converts negative integers outside int64 to floating point. Check their raw
+// tokens first, so an underflow cannot round back into the contract's accepted range.
+inline void check_negative_integer_tokens(std::string_view body) {
+    bool quoted = false, escaped = false;
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        const char c = body[i];
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') quoted = false;
+            continue;
+        }
+        if (c == '"') { quoted = true; continue; }
+        if (c != '-' || i + 1 >= body.size() || body[i + 1] < '0' || body[i + 1] > '9') continue;
+        std::size_t end = i + 2;
+        while (end < body.size() && body[end] >= '0' && body[end] <= '9') ++end;
+        if (end < body.size() && (body[end] == '.' || body[end] == 'e' || body[end] == 'E')) {
+            i = end - 1;
+            continue;
+        }
+        long long number;
+        const auto [last, error] = std::from_chars(body.data() + i, body.data() + end, number);
+        if (error == std::errc::result_out_of_range)
+            throw std::invalid_argument("integer outside int64 range");
+        (void)last;
+        i = end - 1;
+    }
+}
+"""

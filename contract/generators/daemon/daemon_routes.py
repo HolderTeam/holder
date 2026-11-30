@@ -9,6 +9,7 @@ from compiler.ir import NullableType
 from ..common import contract_sources, header_lines
 from .boundary import BoundaryPlan
 from .daemon_json import cpp_type
+from .json_support import NEGATIVE_INTEGER_TOKENS
 from .paths import route_pattern, validate_routes
 
 
@@ -20,6 +21,7 @@ def generate_routes(plan: BoundaryPlan) -> str:
         '#include "api/generated/DaemonJson.h"',
         '#include "api/generated/ContractRoutes.h"',
         *[f'#include "{header}"' for header in sorted({route.runtime.header for route in plan.routes if route.runtime.header is not None})],
+        "#include <charconv>",
         "#include <optional>",
         "#include <regex>",
         "#include <string>",
@@ -30,6 +32,7 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "namespace daemon_http {",
         "struct text_body { const char* media_type; std::string value; };",
         "struct response { int status; nlohmann::json body; std::any hosted{}; std::optional<text_body> text{}; };",
+        NEGATIVE_INTEGER_TOKENS.rstrip(),
         "using header_lookup = std::function<std::optional<std::string>(std::string_view)>;",
         "",
         "inline response failure(int status, const std::exception& error, bool rewrite_error_codes = true, const char* declared_code = nullptr) {",
@@ -79,7 +82,11 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 continue
             if parameter.name == route.http.body:
                 record = plan.contract.record(plan.resolve(parameter.type).name)
-                optional = all(field.omittable or "default" in field.model_fields_set for field in record.fields)
+                optional = not route.runtime.preserve_ai_request_body and all(
+                    field.omittable or "default" in field.model_fields_set for field in plan.fields(record)
+                )
+                if route.runtime.preserve_ai_request_body:
+                    lines.append("            check_negative_integer_tokens(body);")
                 lines += [
                     f"            auto arg_{parameter.name} = daemon_json::decode<{cpp_type(plan, parameter.type)}>",
                     f"                (contract_http::decode_body(body{', true' if optional else ''}));",

@@ -136,13 +136,17 @@ std::map<std::string, T> decode_text_map(
 """
 
 
-def decode_expression(plan: BoundaryPlan, ref: TypeRef, expression: str, label: str, map_error: str) -> str:
+def decode_expression(
+    plan: BoundaryPlan, ref: TypeRef, expression: str, label: str, map_error: str, *, open_record: bool
+) -> str:
     ref = plan.resolve(ref)
     decoded = f"decode_field<{cpp_type(plan, ref)}>({expression}, {json.dumps(label)})"
     if isinstance(ref, LiteralType):
         values = ", ".join(map(json.dumps, ref.values))
         return f"check_literal({decoded}, {json.dumps(label)}, {{{values}}})"
     if ref.kind == "string":
+        if open_record and ref.min_length is None and ref.max_length is None:
+            return decoded
         low = 0 if ref.min_length is None else ref.min_length
         high = "std::numeric_limits<std::size_t>::max()" if ref.max_length is None else ref.max_length
         return f"check_text({decoded}, {json.dumps(label)}, {low}, {high})"
@@ -203,7 +207,9 @@ def record_codec(plan: BoundaryPlan, record: RecordView, map_error: str) -> list
         nullable = isinstance(ref, NullableType)
         inner = ref.value if nullable else ref
         error = map_error.format(field=field.name)
-        expression = decode_expression(plan, inner, f"value.at({key})", field.name, error)
+        expression = decode_expression(
+            plan, inner, f"value.at({key})", field.name, error, open_record=record.open,
+        )
         if not field.omittable and "default" not in field.model_fields_set:
             kind = (
                 "an object"

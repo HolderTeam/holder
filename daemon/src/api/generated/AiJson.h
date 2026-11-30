@@ -325,10 +325,6 @@ template <> struct codec<holder::api::AiThread> {
   static json encode(const holder::api::AiThread& value);
   static holder::api::AiThread decode(const json& value);
 };
-template <> struct codec<holder::api::AiLocalModelConfigUpdateRequest> {
-  static json encode(const holder::api::AiLocalModelConfigUpdateRequest& value);
-  static holder::api::AiLocalModelConfigUpdateRequest decode(const json& value);
-};
 template <> struct codec<holder::api::AiMessage> {
   static json encode(const holder::api::AiMessage& value);
   static holder::api::AiMessage decode(const json& value);
@@ -464,10 +460,6 @@ template <> struct codec<holder::api::AiProviderCredentialUpsertResponse> {
 template <> struct codec<holder::api::AiProviderCredentialDeleteResponse> {
   static json encode(const holder::api::AiProviderCredentialDeleteResponse& value);
   static holder::api::AiProviderCredentialDeleteResponse decode(const json& value);
-};
-template <> struct codec<holder::api::AiLocalModelConfigResponse> {
-  static json encode(const holder::api::AiLocalModelConfigResponse& value);
-  static holder::api::AiLocalModelConfigResponse decode(const json& value);
 };
 template <> struct codec<holder::api::AiMessageListResponse> {
   static json encode(const holder::api::AiMessageListResponse& value);
@@ -1359,55 +1351,6 @@ inline holder::api::AiThread codec<holder::api::AiThread>::decode(const json& va
   out.updated_at = codec<std::remove_cvref_t<
       decltype(std::declval<holder::api::AiThread>().updated_at)>>::decode(value.at("updated_at"));
   if (value.at("updated_at").is_null()) throw std::invalid_argument("updated_at must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiLocalModelConfigUpdateRequest>::encode(
-    const holder::api::AiLocalModelConfigUpdateRequest& value
-) {
-  json result = json::object();
-  if (value.fast_model)
-    result["fast_model"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiLocalModelConfigUpdateRequest>()
-                                         .fast_model)>>::encode(value.fast_model);
-  if (value.strong_model)
-    result["strong_model"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiLocalModelConfigUpdateRequest>()
-                                         .strong_model)>>::encode(value.strong_model);
-  if (value.deep_model)
-    result["deep_model"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiLocalModelConfigUpdateRequest>()
-                                         .deep_model)>>::encode(value.deep_model);
-  if (value.updated_at)
-    result["updated_at"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiLocalModelConfigUpdateRequest>()
-                                         .updated_at)>>::encode(value.updated_at);
-  return result;
-}
-inline holder::api::AiLocalModelConfigUpdateRequest codec<
-    holder::api::AiLocalModelConfigUpdateRequest>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiLocalModelConfigUpdateRequest");
-  holder::api::AiLocalModelConfigUpdateRequest out{};
-  if (value.contains("fast_model"))
-    out.fast_model = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiLocalModelConfigUpdateRequest>().fast_model)>>(
-        value.at("fast_model")
-    );
-  if (value.contains("strong_model"))
-    out.strong_model = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiLocalModelConfigUpdateRequest>().strong_model)>>(
-        value.at("strong_model")
-    );
-  if (value.contains("deep_model"))
-    out.deep_model = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiLocalModelConfigUpdateRequest>().deep_model)>>(
-        value.at("deep_model")
-    );
-  if (value.contains("updated_at"))
-    out.updated_at = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiLocalModelConfigUpdateRequest>().updated_at)>>(
-        value.at("updated_at")
-    );
   return out;
 }
 
@@ -3354,33 +3297,6 @@ inline holder::api::AiProviderCredentialDeleteResponse codec<
   out.data = codec<
       std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialDeleteResponse>()
                                        .data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiLocalModelConfigResponse>::encode(
-    const holder::api::AiLocalModelConfigResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiLocalModelConfigResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiLocalModelConfigResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiLocalModelConfigResponse codec<
-    holder::api::AiLocalModelConfigResponse>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiLocalModelConfigResponse");
-  holder::api::AiLocalModelConfigResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiLocalModelConfigResponse>().ok)>>::decode(value.at("ok")
-  );
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiLocalModelConfigResponse>()
-                                             .data)>>::decode(value.at("data"));
   if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }

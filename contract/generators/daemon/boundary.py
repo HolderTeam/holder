@@ -60,6 +60,7 @@ class BoundaryBinding(BaseModel):
         "application/json", "application/yaml", "text/plain", "text/event-stream",
         "text/html", "application/octet-stream", "*/*",
     ] = "application/json"
+    preserve_ai_request_body: bool = False
     preserve_status_error_codes: bool = False
     fallback_error_status: Literal[400, 500] = 500
     response_mode: Literal["raw", "envelope", "stream"] = "raw"
@@ -85,6 +86,15 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             services=("db",),
             arguments=(),
             exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "put_local_model_config": BoundaryBinding(
+            handler="holder::api::put_local_model_config",
+            header="api/AiLocalModelConfig.h",
+            services=("db",),
+            arguments=("request",),
+            exceptions={},
+            preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
         "get_openapi_yaml": BoundaryBinding(
@@ -375,6 +385,8 @@ class BoundaryPlan:
                 raise Unsupported(f"{name}: duplicate runtime service")
             if not wiring.exception_codes.keys() <= wiring.exceptions.keys():
                 raise Unsupported(f"{name}: a coded error requires a runtime exception binding")
+            if wiring.preserve_ai_request_body and binding.body is None:
+                raise Unsupported(f"{name}: AI request-body compatibility requires a request body")
             body_names = {binding.body} if binding.body else set()
             if set(parameter_names) != set(binding.path_parameters) | set(binding.query) | set(binding.headers) | body_names:
                 raise Unsupported(f"{name}: every parameter must be in the path, query, headers, or body")
@@ -412,7 +424,10 @@ class BoundaryPlan:
                 elif ref.kind != "string" or "default" in parameter.model_fields_set:
                     raise Unsupported(f"{name}: path and query parameters must be required strings")
                 self.reach(parameter.type)
-                if parameter.name == binding.body and self.contract.record(ref.name).open:
+                if (
+                    parameter.name == binding.body and self.contract.record(ref.name).open
+                    and not wiring.preserve_ai_request_body
+                ):
                     raise Unsupported(f"{name}: open daemon request records need an explicit compatibility review")
             if stream:
                 if not isinstance(operation.returns, StreamType) or not binding.sse_events or binding.body:

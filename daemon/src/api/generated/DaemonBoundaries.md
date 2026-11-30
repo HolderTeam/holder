@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 26 complete, 42 partially generated AI boundaries, 0 remaining handwritten boundaries.
+Current dispositions: 27 complete, 41 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
@@ -14,6 +14,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | Operation | HTTP | Runtime handler | Services |
 | --- | --- | --- | --- |
 | `get_local_model_config` | `GET /ai/local-models/config` | `holder::api::get_local_model_config` | db |
+| `put_local_model_config` | `PUT /ai/local-models/config` | `holder::api::put_local_model_config` | db |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
@@ -73,7 +74,6 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_ai_runs` | `GET /ai/runs` | `get_ai_runs` | db |
 | `get_ai_threads` | `GET /ai/threads` | `get_ai_threads` | db |
 | `list_provider_credentials` | `GET /ai/providers/credentials` | `list_provider_credentials` | db |
-| `put_local_model_config` | `PUT /ai/local-models/config` | `put_local_model_config` | db |
 | `get_ai_provider_catalog` | `GET /ai/providers/catalog` | `get_ai_provider_catalog` | db |
 | `list_provider_settings` | `GET /ai/providers/settings` | `list_provider_settings` | db |
 | `set_provider_setting` | `PUT /ai/providers/settings` | `set_provider_setting` | db |

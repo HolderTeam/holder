@@ -8,6 +8,15 @@ AiLocalModelConfigResponse get_local_model_config(holder::platform::Db&) {
   return {true, {"fast", std::nullopt, std::nullopt, 5000000000LL}};
 }
 
+AiLocalModelConfigResponse put_local_model_config(
+    holder::platform::Db&, AiLocalModelConfigUpdateRequest request
+) {
+  assert(request.fast_model && *request.fast_model == "fast");
+  assert(request.strong_model && !*request.strong_model);
+  assert(!request.deep_model);
+  return {true, {*request.fast_model, std::nullopt, std::nullopt, *request.updated_at}};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -202,6 +211,19 @@ int main() {
   assert(model_config->body["data"]["fast_model"] == "fast");
   assert(model_config->body["data"]["strong_model"].is_null());
   assert(model_config->body["data"]["updated_at"] == 5000000000LL);
+
+  const auto config_write = daemon_http::dispatch(
+      "PUT", "/ai/local-models/config",
+      R"({"fast_model":"fast","strong_model":null,"updated_at":42,"future_field":true})", context
+  );
+  assert(config_write && config_write->status == 200);
+  assert(config_write->body["data"]["updated_at"] == 42);
+  const auto empty_config = daemon_http::dispatch("PUT", "/ai/local-models/config", "", context);
+  assert(empty_config && empty_config->status == 400);
+  const auto invalid_timestamp = daemon_http::dispatch(
+      "PUT", "/ai/local-models/config", R"({"updated_at":-9223372036854775809})", context
+  );
+  assert(invalid_timestamp && invalid_timestamp->status == 400);
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

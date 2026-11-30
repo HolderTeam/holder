@@ -303,6 +303,10 @@ template <> struct codec<holder::api::AiLocalModelConfigResponse> {
   static json encode(const holder::api::AiLocalModelConfigResponse& value);
   static holder::api::AiLocalModelConfigResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AiLocalModelConfigUpdateRequest> {
+  static json encode(const holder::api::AiLocalModelConfigUpdateRequest& value);
+  static holder::api::AiLocalModelConfigUpdateRequest decode(const json& value);
+};
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
   static holder::api::AliveResponse decode(const json& value);
@@ -464,12 +468,7 @@ inline holder::api::AiLocalModelConfigData codec<holder::api::AiLocalModelConfig
     if (value.at("fast_model").is_null()) {
       result.fast_model.reset();
     } else {
-      result.fast_model = check_text(
-          decode_field<std::string>(value.at("fast_model"), "fast_model"),
-          "fast_model",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
+      result.fast_model = decode_field<std::string>(value.at("fast_model"), "fast_model");
     }
   }
   if (!value.contains("strong_model")) throw std::invalid_argument("strong_model must be a string");
@@ -477,12 +476,7 @@ inline holder::api::AiLocalModelConfigData codec<holder::api::AiLocalModelConfig
     if (value.at("strong_model").is_null()) {
       result.strong_model.reset();
     } else {
-      result.strong_model = check_text(
-          decode_field<std::string>(value.at("strong_model"), "strong_model"),
-          "strong_model",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
+      result.strong_model = decode_field<std::string>(value.at("strong_model"), "strong_model");
     }
   }
   if (!value.contains("deep_model")) throw std::invalid_argument("deep_model must be a string");
@@ -490,12 +484,7 @@ inline holder::api::AiLocalModelConfigData codec<holder::api::AiLocalModelConfig
     if (value.at("deep_model").is_null()) {
       result.deep_model.reset();
     } else {
-      result.deep_model = check_text(
-          decode_field<std::string>(value.at("deep_model"), "deep_model"),
-          "deep_model",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
+      result.deep_model = decode_field<std::string>(value.at("deep_model"), "deep_model");
     }
   }
   if (!value.contains("updated_at")) throw std::invalid_argument("updated_at must be an integer");
@@ -528,6 +517,63 @@ inline holder::api::AiLocalModelConfigResponse codec<
   if (!value.contains("data")) throw std::invalid_argument("data must be an object");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::AiLocalModelConfigData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiLocalModelConfigUpdateRequest>::encode(
+    const holder::api::AiLocalModelConfigUpdateRequest& value
+) {
+  json result = json::object();
+  if (value.fast_model) {
+    result["fast_model"] = *value.fast_model ? codec<std::string>::encode(**value.fast_model)
+                                             : json(nullptr);
+  }
+  if (value.strong_model) {
+    result["strong_model"] = *value.strong_model ? codec<std::string>::encode(**value.strong_model)
+                                                 : json(nullptr);
+  }
+  if (value.deep_model) {
+    result["deep_model"] = *value.deep_model ? codec<std::string>::encode(**value.deep_model)
+                                             : json(nullptr);
+  }
+  if (value.updated_at) {
+    result["updated_at"] = *value.updated_at ? codec<long long>::encode(**value.updated_at)
+                                             : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiLocalModelConfigUpdateRequest codec<
+    holder::api::AiLocalModelConfigUpdateRequest>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiLocalModelConfigUpdateRequest result{};
+  if (value.contains("fast_model")) {
+    if (value.at("fast_model").is_null()) {
+      result.fast_model.emplace();
+    } else {
+      result.fast_model = decode_field<std::string>(value.at("fast_model"), "fast_model");
+    }
+  }
+  if (value.contains("strong_model")) {
+    if (value.at("strong_model").is_null()) {
+      result.strong_model.emplace();
+    } else {
+      result.strong_model = decode_field<std::string>(value.at("strong_model"), "strong_model");
+    }
+  }
+  if (value.contains("deep_model")) {
+    if (value.at("deep_model").is_null()) {
+      result.deep_model.emplace();
+    } else {
+      result.deep_model = decode_field<std::string>(value.at("deep_model"), "deep_model");
+    }
+  }
+  if (value.contains("updated_at")) {
+    if (value.at("updated_at").is_null()) {
+      result.updated_at.emplace();
+    } else {
+      result.updated_at = decode_field<long long>(value.at("updated_at"), "updated_at");
+    }
   }
   return result;
 }
