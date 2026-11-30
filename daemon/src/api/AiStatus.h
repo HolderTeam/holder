@@ -3,6 +3,7 @@
 #include "api/AiRuntimeTypes.h"
 #include "api/ProviderCredentials.h"
 #include "api/Schemas.h"
+#include "api/generated/DaemonTypes.h"
 
 #include <optional>
 #include <string>

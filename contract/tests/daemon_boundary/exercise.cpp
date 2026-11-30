@@ -4,6 +4,10 @@
 
 namespace holder::api {
 
+AiLocalModelConfigResponse get_local_model_config(holder::platform::Db&) {
+  return {true, {"fast", std::nullopt, std::nullopt, 5000000000LL}};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -193,6 +197,12 @@ int main() {
     std::chrono::steady_clock::time_point started_at{};
     std::optional<std::string> host = "localhost:1234";
   } context;
+  const auto model_config = daemon_http::dispatch("GET", "/ai/local-models/config", "", context);
+  assert(model_config && model_config->status == 200);
+  assert(model_config->body["data"]["fast_model"] == "fast");
+  assert(model_config->body["data"]["strong_model"].is_null());
+  assert(model_config->body["data"]["updated_at"] == 5000000000LL);
+
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);
   assert(std::string_view(yaml->text->media_type) == "application/yaml");

@@ -17,13 +17,6 @@ namespace holder::api {
 
 // Schemas of the declared operations, shared across their path groups.
 
-struct AiLocalModelConfigData {
-  std::optional<std::string> fast_model;
-  std::optional<std::string> strong_model;
-  std::optional<std::string> deep_model;
-  std::optional<long long> updated_at;
-};
-
 struct LocalModel {
   std::string name;
   std::optional<std::string> runner_id;
@@ -68,11 +61,6 @@ struct AiRunnerListResponse {
 struct AiRunnerResponse {
   bool ok;
   AiRunner data;
-};
-
-struct AiLocalModelConfigResponse {
-  bool ok;
-  AiLocalModelConfigData data;
 };
 
 struct AiRunEventData {

@@ -14,6 +14,7 @@ from compiler.ir import ContractView, HttpBindingView, LiteralType, NullableType
 from ..common import Unsupported, contract_sources, header_lines
 from .bindings import ERROR_STATUSES, RuntimeBinding, cpp_name
 from .bindings import bindings as load_bindings
+from .boundary import bindings as complete_bindings
 from .paths import route_pattern, route_priority, validate_routes
 
 BODY_SUPPORT = r"""
@@ -141,7 +142,11 @@ def _argument_lines(op: OperationView, binding: HttpBindingView, captures: dict[
 def generate_ai_routes(contract: ContractView) -> str:
     runtime_bindings = load_bindings()
     operations = {op.name: op for op in contract.operations if op.daemon_only}
-    bindings = [b for b in contract.http if b.operation in operations and b.path.startswith("/ai/")]
+    complete = complete_bindings(contract)
+    bindings = [
+        b for b in contract.http
+        if b.operation in operations and b.path.startswith("/ai/") and b.operation not in complete
+    ]
     validate_routes(contract.http)
     declared = {b.operation for b in bindings}
     if declared != runtime_bindings.keys():

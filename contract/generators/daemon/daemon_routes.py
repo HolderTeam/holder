@@ -32,14 +32,14 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "struct response { int status; nlohmann::json body; std::any hosted{}; std::optional<text_body> text{}; };",
         "using header_lookup = std::function<std::optional<std::string>(std::string_view)>;",
         "",
-        "inline response failure(int status, const std::exception& error, bool invalid_argument_code = true, const char* declared_code = nullptr) {",
+        "inline response failure(int status, const std::exception& error, bool rewrite_error_codes = true, const char* declared_code = nullptr) {",
         "    const auto type = std::type_identity<holder::api::ErrorResponse>{};",
         "    if (const auto* coded = dynamic_cast<const holder::api::CodedError*>(&error))",
         "        return {status, daemon_json::encode(holder::api::api_error_body(type, status, *coded))};",
         # Preserve the existing resource-boundary diagnostic codes for generic failures.
         "    auto result = holder::api::api_error_body(type, status, error);",
-        '    if (status == 400 && invalid_argument_code) result.error.code = "invalid_argument";',
-        '    if (status == 500) result.error.code = "internal_error";',
+        '    if (status == 400 && rewrite_error_codes) result.error.code = "invalid_argument";',
+        '    if (status == 500 && rewrite_error_codes) result.error.code = "internal_error";',
         "    if (declared_code != nullptr) result.error.code = declared_code;",
         "    return {status, daemon_json::encode(result)};",
         "}",
@@ -164,8 +164,9 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 lines.append(f"            return response{{{route.http.status}, std::move(result)}};")
         else:
             lines.append(f"            return response{{{route.http.status}, {encoded}}};")
+        preserve_code = ", false" if route.runtime.preserve_status_error_codes else ""
         for exception, status in route.runtime.exceptions.items():
-            code_flag = ", false" if exception == "std::runtime_error" and status == 400 else ""
+            code_flag = ", false" if exception == "std::runtime_error" and status == 400 else preserve_code
             if code := route.runtime.exception_codes.get(exception):
                 code_flag = f", true, {json.dumps(code)}"
             lines += [
@@ -173,10 +174,10 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 f"            return failure({status}, error{code_flag});",
             ]
         fallback = route.runtime.fallback_error_status
-        code_flag = ", false" if fallback == 400 else ""
+        code_flag = ", false" if fallback == 400 else preserve_code
         lines += [
             "        } catch (const std::invalid_argument& error) {",
-            "            return failure(400, error);",
+            f"            return failure(400, error{preserve_code});",
             "        } catch (const std::out_of_range& error) {",
             f"            return failure(400, error{code_flag});",
             "        } catch (const std::exception& error) {",

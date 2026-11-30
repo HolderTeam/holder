@@ -90,7 +90,7 @@ def test_storage_list_binding_follows_the_standard_role():
         ),
         (
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest").update(open=True),
-            "open or generic",
+            "open daemon request records",
         ),
         (
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest")["fields"][0].update(
@@ -140,7 +140,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "25 complete, 43 partially generated AI boundaries, 0 remaining handwritten" in inventory
+    assert "26 complete, 42 partially generated AI boundaries, 0 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
@@ -184,7 +184,7 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         shutil.copyfile(FIXTURES / name, tmp_path / "api" / name)
     for name in (
         "AssetImportRead.h", "AssetImportWrite.h", "EventCursor.h", "AiRuntimeTypes.h",
-        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h",
+        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h", "AiLocalModelConfig.h",
     ):
         shutil.copyfile(ROOT / "daemon/src/api" / name, tmp_path / "api" / name)
     storage_errors = tmp_path / "api/support/StorageErrors.h"

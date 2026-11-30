@@ -149,6 +149,7 @@ TEST_CASE("HTTP ai local model config validates input and handles error branches
       boost::beast::http::status::internal_server_error
   );
   REQUIRE(get_fail["ok"] == false);
+  REQUIRE(get_fail["error"]["code"] == "error");
 
   std::raise(SIGTERM);
   server_thread.join();

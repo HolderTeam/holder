@@ -295,6 +295,14 @@ template <> struct codec<holder::api::ErrorResponse> {
   static json encode(const holder::api::ErrorResponse& value);
   static holder::api::ErrorResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AiLocalModelConfigData> {
+  static json encode(const holder::api::AiLocalModelConfigData& value);
+  static holder::api::AiLocalModelConfigData decode(const json& value);
+};
+template <> struct codec<holder::api::AiLocalModelConfigResponse> {
+  static json encode(const holder::api::AiLocalModelConfigResponse& value);
+  static holder::api::AiLocalModelConfigResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
   static holder::api::AliveResponse decode(const json& value);
@@ -428,6 +436,98 @@ inline holder::api::ErrorResponse codec<holder::api::ErrorResponse>::decode(cons
   if (!value.contains("error")) throw std::invalid_argument("error must be an object");
   if (value.contains("error")) {
     result.error = decode_field<holder::api::Error>(value.at("error"), "error");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiLocalModelConfigData>::encode(
+    const holder::api::AiLocalModelConfigData& value
+) {
+  json result = json::object();
+  result["fast_model"] = value.fast_model ? codec<std::string>::encode(*value.fast_model)
+                                          : json(nullptr);
+  result["strong_model"] = value.strong_model ? codec<std::string>::encode(*value.strong_model)
+                                              : json(nullptr);
+  result["deep_model"] = value.deep_model ? codec<std::string>::encode(*value.deep_model)
+                                          : json(nullptr);
+  result["updated_at"] = value.updated_at ? codec<long long>::encode(*value.updated_at)
+                                          : json(nullptr);
+  return result;
+}
+inline holder::api::AiLocalModelConfigData codec<holder::api::AiLocalModelConfigData>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiLocalModelConfigData result{};
+  if (!value.contains("fast_model")) throw std::invalid_argument("fast_model must be a string");
+  if (value.contains("fast_model")) {
+    if (value.at("fast_model").is_null()) {
+      result.fast_model.reset();
+    } else {
+      result.fast_model = check_text(
+          decode_field<std::string>(value.at("fast_model"), "fast_model"),
+          "fast_model",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("strong_model")) throw std::invalid_argument("strong_model must be a string");
+  if (value.contains("strong_model")) {
+    if (value.at("strong_model").is_null()) {
+      result.strong_model.reset();
+    } else {
+      result.strong_model = check_text(
+          decode_field<std::string>(value.at("strong_model"), "strong_model"),
+          "strong_model",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("deep_model")) throw std::invalid_argument("deep_model must be a string");
+  if (value.contains("deep_model")) {
+    if (value.at("deep_model").is_null()) {
+      result.deep_model.reset();
+    } else {
+      result.deep_model = check_text(
+          decode_field<std::string>(value.at("deep_model"), "deep_model"),
+          "deep_model",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("updated_at")) throw std::invalid_argument("updated_at must be an integer");
+  if (value.contains("updated_at")) {
+    if (value.at("updated_at").is_null()) {
+      result.updated_at.reset();
+    } else {
+      result.updated_at = decode_field<long long>(value.at("updated_at"), "updated_at");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiLocalModelConfigResponse>::encode(
+    const holder::api::AiLocalModelConfigResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiLocalModelConfigData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiLocalModelConfigResponse codec<
+    holder::api::AiLocalModelConfigResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiLocalModelConfigResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiLocalModelConfigData>(value.at("data"), "data");
   }
   return result;
 }
@@ -1026,7 +1126,8 @@ inline json codec<holder::api::EventResyncData>::encode(const holder::api::Event
 inline holder::api::EventResyncData codec<holder::api::EventResyncData>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "reason" && it.key() != "last_revision")
+    if (it.key() != "cursor" && it.key() != "git_revisions" && it.key() != "history_urls" &&
+        it.key() != "reason" && it.key() != "last_revision")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::EventResyncData result{};
   if (!value.contains("cursor")) throw std::invalid_argument("cursor must be a string");

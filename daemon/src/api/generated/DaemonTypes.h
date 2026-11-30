@@ -33,6 +33,18 @@ class EventService;
 }
 
 namespace holder::api {
+struct AiLocalModelConfigData {
+  std::optional<std::string> fast_model{};
+  std::optional<std::string> strong_model{};
+  std::optional<std::string> deep_model{};
+  std::optional<long long> updated_at{};
+};
+
+struct AiLocalModelConfigResponse {
+  bool ok{};
+  holder::api::AiLocalModelConfigData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -145,6 +157,8 @@ struct AssetImportJob {
   bool link_created{};
   std::optional<std::string> error{};
 };
+
+holder::api::AiLocalModelConfigResponse get_local_model_config(holder::platform::Db& db);
 
 std::string download_openapi_yaml();
 

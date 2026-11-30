@@ -60,6 +60,7 @@ class BoundaryBinding(BaseModel):
         "application/json", "application/yaml", "text/plain", "text/event-stream",
         "text/html", "application/octet-stream", "*/*",
     ] = "application/json"
+    preserve_status_error_codes: bool = False
     fallback_error_status: Literal[400, 500] = 500
     response_mode: Literal["raw", "envelope", "stream"] = "raw"
     # Diagnostic wording is a backend convention; the field is supplied by the IR.
@@ -78,6 +79,14 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
     location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
     return {
+        "get_local_model_config": BoundaryBinding(
+            handler="holder::api::get_local_model_config",
+            header="api/AiLocalModelConfig.h",
+            services=("db",),
+            arguments=(),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
         "get_openapi_yaml": BoundaryBinding(
             handler="holder::api::download_openapi_yaml",
             header="api/StaticFiles.h",
@@ -403,6 +412,8 @@ class BoundaryPlan:
                 elif ref.kind != "string" or "default" in parameter.model_fields_set:
                     raise Unsupported(f"{name}: path and query parameters must be required strings")
                 self.reach(parameter.type)
+                if parameter.name == binding.body and self.contract.record(ref.name).open:
+                    raise Unsupported(f"{name}: open daemon request records need an explicit compatibility review")
             if stream:
                 if not isinstance(operation.returns, StreamType) or not binding.sse_events or binding.body:
                     raise Unsupported(f"{name}: streamed boundary needs named events and no request body")
@@ -522,8 +533,8 @@ class BoundaryPlan:
                 raise Unsupported(f"{ref.name}: unknown daemon boundary record") from error
             if record.name in CORE_RECORDS:
                 return
-            if record.open or record.type_parameters:
-                raise Unsupported(f"{record.name}: open or generic daemon boundary record")
+            if record.type_parameters:
+                raise Unsupported(f"{record.name}: generic daemon boundary record")
             self._active.add(ref.name)
             if record.base:
                 self.reach(NamedType(kind="named", name=record.base))

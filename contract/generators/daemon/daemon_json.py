@@ -190,12 +190,13 @@ def record_codec(plan: BoundaryPlan, record: RecordView, map_error: str) -> list
         f"inline {qualified} codec<{qualified}>::decode(const json& value) {{",
         '    if (!value.is_object()) throw std::invalid_argument("the request body must be an object");',
     ]
-    known = " && ".join(f"it.key() != {json.dumps(field.name)}" for field in record.fields) or "true"
-    lines += [
-        "    for (auto it = value.begin(); it != value.end(); ++it)",
-        f'        if ({known}) throw std::invalid_argument("there is no field " + it.key());',
-        f"    {qualified} result{{}};",
-    ]
+    if not record.open:
+        known = " && ".join(f"it.key() != {json.dumps(field.name)}" for field in plan.fields(record)) or "true"
+        lines += [
+            "    for (auto it = value.begin(); it != value.end(); ++it)",
+            f'        if ({known}) throw std::invalid_argument("there is no field " + it.key());',
+        ]
+    lines.append(f"    {qualified} result{{}};")
     for field in plan.fields(record):
         key = json.dumps(field.name)
         ref = plan.resolve(field.type)

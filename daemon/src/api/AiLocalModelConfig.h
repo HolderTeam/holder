@@ -1,7 +1,7 @@
 #pragma once
 
 #include "api/AiRuntimeTypes.h"
-#include "api/Schemas.h"
+#include "api/generated/DaemonTypes.h"
 
 namespace holder::platform {
 class Db;
@@ -15,8 +15,6 @@ struct AiLocalModelConfigUpdateRequest {
   std::optional<std::optional<std::string>> deep_model;
   std::optional<std::optional<long long>> updated_at;
 };
-
-AiLocalModelConfigResponse get_local_model_config(holder::platform::Db& db);
 
 AiLocalModelConfigResponse put_local_model_config(
     holder::platform::Db& db,
