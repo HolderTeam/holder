@@ -186,10 +186,8 @@ nlohmann::json invoke_asset_tool(
       secret_store,
       git_ops,
       holder::identity::uuid_v4,
-      {std::string(project),
-       card_id,
-       location_id,
-       std::string(path_bytes.begin(), path_bytes.end())},
+      {std::string(project), card_id, location_id, std::string(path_bytes.begin(), path_bytes.end())
+      },
       source,
       std::move(finished)
   );
