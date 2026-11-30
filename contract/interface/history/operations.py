@@ -10,6 +10,7 @@ from authoring.routes import ResourceOperation
 from ..cards.models import Card
 from ..errors import NotFound
 from ..projects.ids import ProjectId
+from ..resources.models import Resource
 from .errors import HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable, RevisionAmbiguous
 from .models import (
     CardHistoryComparison,
@@ -18,6 +19,8 @@ from .models import (
     CardHistorySnapshot,
     HistoryObjectKind,
     ProjectHistoryPage,
+    ResourceHistoryPage,
+    ResourceHistorySnapshot,
     RevisionRef,
 )
 
@@ -53,4 +56,21 @@ def register(contract: Contract) -> None:
         ambiguous=RevisionAmbiguous,
         restore=CardHistoryRestoreResult,
         restore_errors=(HistoryKeyUnavailable, HistoryUnavailable),
+    )
+
+    contract.resource(
+        Resource,
+        "versioned",
+        page=ResourceHistoryPage,
+        snapshot=ResourceHistorySnapshot,
+        revision=RevisionRef,
+        not_found=NotFound,
+        errors=(HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable),
+        ambiguous=RevisionAmbiguous,
+        list_doc="""List saved metadata revisions for a resource.
+
+        Returns commits reachable from project HEAD whose first-parent change created or removed the resource
+        or changed its type, label or metadata. Asset and placement changes alone do not make a metadata revision.
+        The resource need not be present at HEAD. A page can be empty with a continuation cursor.
+        """,
     )

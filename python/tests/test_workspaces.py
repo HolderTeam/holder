@@ -47,6 +47,21 @@ def test_private_workspace_file_objects(embedded, tmp_path):
         destination = asset.download_to(tmp_path / "copy.txt")
         assert destination.read_bytes() == source.read_bytes()
 
+        resource = job.resource
+        (revision,) = resource.history
+        root = Path(project.root_path)
+        manifest_path = next(root.glob(f"resources/*/*/{resource.id}.json"))
+        manifest = json.loads(manifest_path.read_text())
+        manifest["assets"][0]["original_filename"] = "Updated asset name.txt"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        git(root, "add", str(manifest_path.relative_to(root)))
+        git(root, "-c", "user.name=Holder Test", "-c", "user.email=test@example.invalid",
+            "commit", "-m", "Update asset filename")
+        asset_change = git(root, "rev-parse", "HEAD")
+        assert asset_change != revision["oid"]
+        assert list(resource.history) == [revision]
+        assert resource.history.version(asset_change)["snapshot"] == resource.history.version(revision["oid"])["snapshot"]
+
 
 def git(path, *args):
     return (

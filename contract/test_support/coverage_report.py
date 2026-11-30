@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCATION_TEST = "test_location_binding"
 LOCATION_OPERATION = "put_location_binding"
 SCHEMA_TEST = "test_the_daemon_answers_as_its_document_says"
+RESOURCE_HISTORY = ("list_resource_history", "get_resource_history_snapshot")
 
 
 @dataclass(frozen=True)
@@ -91,7 +92,8 @@ class Row:
 def inventory(ir) -> list[Row]:
     operations = {op.name: op for op in ir.operations}
     http = {b.operation: b for b in ir.http}
-    groups = [*STATE_MACHINE, *NATIVE, LOCATION_OPERATION, *(name for names in GAPS.values() for name in names.split())]
+    groups = [*STATE_MACHINE, *NATIVE, LOCATION_OPERATION, *RESOURCE_HISTORY,
+              *(name for names in GAPS.values() for name in names.split())]
     duplicates = sorted(name for name, count in Counter(groups).items() if count > 1)
     missing = sorted(operations.keys() - set(groups))
     stale = sorted(set(groups) - operations.keys())
@@ -123,6 +125,14 @@ def inventory(ir) -> list[Row]:
                 behavior.append(
                     Evidence(source, "Independent state machine rules", suite, test, f"model-result:{name}")
                 )
+            if name in RESOURCE_HISTORY:
+                evidence = Evidence(
+                    "contract/tests/conformance/test_resource_history.py",
+                    "Saved metadata, pagination and project scope",
+                    "test_resource_history",
+                    f"test_resource_history_reads_saved_metadata[{transport}]",
+                )
+                behavior.append(evidence)
             if transport == "HTTP":
                 binding = http[name]
                 if name in STREAM_EXCLUSIONS:

@@ -58,6 +58,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("project_history", "Project", "project_id", "versioned", "list", ["limit", "cursor", "kind"]),
         ("list", "Card", "card_id", "versioned", "list", ["limit", "cursor"]),
         ("compare", "Card", "card_id", "versioned", "compare", ["to_oid", "from_oid", "mode"]),
+        ("resource_history_list", "Resource", "resource_id", "versioned", "list", ["limit", "cursor"]),
+        ("resource_history_snapshot", "Resource", "resource_id", "versioned", "snapshot", ["oid"]),
         ("card_history_restore", "Card", "card_id", "versioned", "restore", ["oid"]),
         ("card_links", "Card", "card_id", "linkable", "links", ["include_deleted"]),
         ("card_link_add", "Card", "card_id", "linkable", "add_link", []),
@@ -290,7 +292,7 @@ def generate_python_workspace(ir: ContractView) -> str:
         lines.append(f"{name} = {annotation(ir.alias(name))}")
     order = next(parameter.type for parameter in ir.operation("list_projects").parameters if parameter.name == "order")
     lines.append(f"ProjectListOrder = {annotation(order)}")
-    for name in ("CardMetadata", "CardBreadcrumb", "TagOccurrence", "CardListItem", "Card", "NewCard", "CardUpdate", "CardMove", "Page", "Project", "ProjectUpdate", "TrashItem", "TrashDeleteResult", "TagCount", "CardReferenceResolveRequest", "CardReferenceCandidate", "CardReferenceResolveData", "SearchCard", "Link", "NewLink", "LinkKindLabels", "MilestoneDate", "Milestone", "NewMilestone", "MilestoneUpdate", "CalendarMilestone", "Calendar", "AssetPlacement", "ResourceAsset", "Resource", "NewResource", "ResourceUpdate", "AssetImport", "ProjectStorageLocation", "HistoryAuthor", "CardHistorySave", "CardHistoryEntry", "CardHistoryPage", "CardHistoryVersion", "CardHistorySnapshot", "CardHistoryDiffLine", "CardHistoryComparison", "CardHistoryRestoreResult", "HistoryAffectedPath", "HistoryAffectedObject", "ProjectActivity", "ProjectHistoryPage"):
+    for name in ("CardMetadata", "CardBreadcrumb", "TagOccurrence", "CardListItem", "Card", "NewCard", "CardUpdate", "CardMove", "Page", "Project", "ProjectUpdate", "TrashItem", "TrashDeleteResult", "TagCount", "CardReferenceResolveRequest", "CardReferenceCandidate", "CardReferenceResolveData", "SearchCard", "Link", "NewLink", "LinkKindLabels", "MilestoneDate", "Milestone", "NewMilestone", "MilestoneUpdate", "CalendarMilestone", "Calendar", "AssetPlacement", "ResourceAsset", "Resource", "NewResource", "ResourceUpdate", "AssetImport", "ProjectStorageLocation", "HistoryAuthor", "CardHistorySave", "CardHistoryEntry", "CardHistoryPage", "CardHistoryVersion", "CardHistorySnapshot", "CardHistoryDiffLine", "CardHistoryComparison", "CardHistoryRestoreResult", "HistoryAffectedPath", "HistoryAffectedObject", "ProjectActivity", "ProjectHistoryPage", "ResourceHistoryRevision", "ResourceHistoryPage", "ResourceHistoryMetadata", "ResourceHistorySnapshot"):
         record = ir.record(name)
         base = record.base or "TypedDict"
         if record.type_parameters:

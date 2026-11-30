@@ -81,7 +81,7 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   auto request = mcp_request("server/discover");
   CHECK(result(exchange(bound.port, request)).at("supportedVersions").at(0) == version);
   const auto listed = result(exchange(bound.port, mcp_request("tools/list")));
-  CHECK(listed.at("tools").size() == 25);
+  CHECK(listed.at("tools").size() == 27);
   CHECK(listed.at("ttlMs") == 0);
   CHECK(listed.at("cacheScope") == "private");
 
@@ -183,6 +183,17 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
     );
   };
   const auto selection = json{{"project_id", "allowed"}, {"card_id", "card-1"}};
+  auto resource_revision = json{{"project_id", "allowed"}, {"resource_id", "resource-1"}};
+  const auto revision_page =
+      query_card("list_resource_history", resource_revision).at("structuredContent").at("data");
+  REQUIRE(revision_page.at("revisions").size() == 1);
+  resource_revision["oid"] = revision_page.at("revisions").at(0).at("oid");
+  const auto saved_resource = query_card("get_resource_history_snapshot", resource_revision)
+                                  .at("structuredContent")
+                                  .at("data");
+  CHECK(saved_resource.at("snapshot").at("label") == "A reference");
+  resource_revision["project_id"] = "other";
+  CHECK(query_card("get_resource_history_snapshot", resource_revision).at("isError") == true);
   CHECK(
       query_card("list_card_resources", {{"card_id", "card-3"}})
           .at("structuredContent")

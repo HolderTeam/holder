@@ -1239,6 +1239,40 @@ struct CardHistoryRestoreResult {
   std::optional<long long> deleted_at; ///< When the restored card is in Trash; null when live.
 };
 
+/// A commit that created, removed or changed resource metadata against its first parent.
+struct ResourceHistoryRevision {
+  std::string oid; ///< The full commit ID.
+  HistoryAuthor author; ///< The recorded author.
+  long long committed_at{}; ///< When the revision was committed.
+  std::string message; ///< The commit message.
+};
+
+/// A page of resource metadata revisions, newest first.
+struct ResourceHistoryPage {
+  std::optional<std::string> head_oid; ///< The project HEAD captured for this page.
+  std::vector<ResourceHistoryRevision> revisions; ///< Revisions changing the resource's type, label
+                                                  ///< or metadata, including creation and deletion.
+  std::optional<std::string>
+      next_cursor; ///< A cursor for another page. A page may be empty while more history remains.
+  bool scan_limited{}; ///< Whether the Git walk reached its scan limit.
+};
+
+/// A resource's saved descriptive metadata.
+struct ResourceHistoryMetadata {
+  std::string type; ///< The kind of resource at the selected commit.
+  std::string label; ///< The saved name of the resource.
+  std::map<std::string, std::vector<std::string>>
+      metadata; ///< Names and their ordered values at the selected commit.
+};
+
+/// A resource's descriptive metadata at one saved revision.
+struct ResourceHistorySnapshot {
+  std::string resource_id; ///< The resource being inspected.
+  std::string oid; ///< The full commit ID.
+  std::optional<ResourceHistoryMetadata> snapshot; ///< The saved type, label and metadata, or null
+                                                   ///< if the resource did not exist at the commit.
+};
+
 /// The kind of item.
 enum class TrashItemType { Card, AiMessage };
 
@@ -2218,6 +2252,32 @@ CardHistoryRestoreResult restore_card_history_snapshot(
     holder_context& context,
     std::string project_id,
     std::string card_id,
+    std::string oid
+);
+
+/// List saved metadata revisions for a resource.
+/// Returns commits reachable from project HEAD whose first-parent change created or removed the
+/// resource or changed its type, label or metadata. Asset and placement changes alone do not make a
+/// metadata revision. The resource need not be present at HEAD. A page can be empty with a
+/// continuation cursor.
+/// @param cursor A full commit ID from next_cursor.
+/// @throws NotFound, HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable
+ResourceHistoryPage list_resource_history(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+/// Read a resource snapshot at a selected revision, including an explicit absent state.
+/// @param oid The revision containing the resource snapshot.
+/// @throws NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryResponseTooLarge,
+/// HistoryUnavailable
+ResourceHistorySnapshot get_resource_history_snapshot(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
     std::string oid
 );
 

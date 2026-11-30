@@ -1218,6 +1218,22 @@ template <> struct codec<holder::contract::CardHistoryRestoreResult> {
   static json encode(const holder::contract::CardHistoryRestoreResult& value);
   static holder::contract::CardHistoryRestoreResult decode(const json& value);
 };
+template <> struct codec<holder::contract::ResourceHistoryRevision> {
+  static json encode(const holder::contract::ResourceHistoryRevision& value);
+  static holder::contract::ResourceHistoryRevision decode(const json& value);
+};
+template <> struct codec<holder::contract::ResourceHistoryPage> {
+  static json encode(const holder::contract::ResourceHistoryPage& value);
+  static holder::contract::ResourceHistoryPage decode(const json& value);
+};
+template <> struct codec<holder::contract::ResourceHistoryMetadata> {
+  static json encode(const holder::contract::ResourceHistoryMetadata& value);
+  static holder::contract::ResourceHistoryMetadata decode(const json& value);
+};
+template <> struct codec<holder::contract::ResourceHistorySnapshot> {
+  static json encode(const holder::contract::ResourceHistorySnapshot& value);
+  static holder::contract::ResourceHistorySnapshot decode(const json& value);
+};
 template <> struct codec<holder::contract::TrashItem> {
   static json encode(const holder::contract::TrashItem& value);
   static holder::contract::TrashItem decode(const json& value);
@@ -6362,6 +6378,216 @@ inline holder::contract::CardHistoryRestoreResult codec<
   if (value.contains("deleted_at") && !value.at("deleted_at").is_null()) {
     const auto& item = value.at("deleted_at");
     out.deleted_at = decode_field<long long>(item, "deleted_at");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ResourceHistoryRevision>::encode(
+    const holder::contract::ResourceHistoryRevision& value
+) {
+  json result = json::object();
+  result["oid"] = codec<std::string>::encode(value.oid);
+  result["author"] = codec<holder::contract::HistoryAuthor>::encode(value.author);
+  result["committed_at"] = codec<long long>::encode(value.committed_at);
+  result["message"] = codec<std::string>::encode(value.message);
+  return result;
+}
+inline holder::contract::ResourceHistoryRevision codec<
+    holder::contract::ResourceHistoryRevision>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ResourceHistoryRevision object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "oid" && it.key() != "author" && it.key() != "committed_at" &&
+        it.key() != "message")
+      throw std::invalid_argument("ResourceHistoryRevision has no field " + it.key());
+  holder::contract::ResourceHistoryRevision out;
+  if (value.contains("oid") && !value.at("oid").is_null()) {
+    const auto& item = value.at("oid");
+    out.oid = check_text(
+        decode_field<std::string>(item, "oid"),
+        "oid",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("oid is required and must not be null");
+  }
+  if (value.contains("author") && !value.at("author").is_null()) {
+    const auto& item = value.at("author");
+    out.author = codec<holder::contract::HistoryAuthor>::decode(item);
+  } else {
+    throw std::invalid_argument("author is required and must not be null");
+  }
+  if (value.contains("committed_at") && !value.at("committed_at").is_null()) {
+    const auto& item = value.at("committed_at");
+    out.committed_at = decode_field<long long>(item, "committed_at");
+  } else {
+    throw std::invalid_argument("committed_at is required and must not be null");
+  }
+  if (value.contains("message") && !value.at("message").is_null()) {
+    const auto& item = value.at("message");
+    out.message = check_text(
+        decode_field<std::string>(item, "message"),
+        "message",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("message is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ResourceHistoryPage>::encode(
+    const holder::contract::ResourceHistoryPage& value
+) {
+  json result = json::object();
+  result["head_oid"] = value.head_oid ? codec<std::string>::encode(*value.head_oid) : json(nullptr);
+  result["revisions"] = codec<std::vector<holder::contract::ResourceHistoryRevision>>::encode(
+      value.revisions
+  );
+  result["next_cursor"] = value.next_cursor ? codec<std::string>::encode(*value.next_cursor)
+                                            : json(nullptr);
+  result["scan_limited"] = codec<bool>::encode(value.scan_limited);
+  return result;
+}
+inline holder::contract::ResourceHistoryPage codec<holder::contract::ResourceHistoryPage>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ResourceHistoryPage object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "head_oid" && it.key() != "revisions" && it.key() != "next_cursor" &&
+        it.key() != "scan_limited")
+      throw std::invalid_argument("ResourceHistoryPage has no field " + it.key());
+  holder::contract::ResourceHistoryPage out;
+  if (value.contains("head_oid") && !value.at("head_oid").is_null()) {
+    const auto& item = value.at("head_oid");
+    out.head_oid = check_text(
+        decode_field<std::string>(item, "head_oid"),
+        "head_oid",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("revisions") && !value.at("revisions").is_null()) {
+    const auto& item = value.at("revisions");
+    out.revisions =
+        decode_field<std::vector<holder::contract::ResourceHistoryRevision>>(item, "revisions");
+  } else {
+    throw std::invalid_argument("revisions is required and must not be null");
+  }
+  if (value.contains("next_cursor") && !value.at("next_cursor").is_null()) {
+    const auto& item = value.at("next_cursor");
+    out.next_cursor = check_text(
+        decode_field<std::string>(item, "next_cursor"),
+        "next_cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("scan_limited") && !value.at("scan_limited").is_null()) {
+    const auto& item = value.at("scan_limited");
+    out.scan_limited = decode_field<bool>(item, "scan_limited");
+  } else {
+    throw std::invalid_argument("scan_limited is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ResourceHistoryMetadata>::encode(
+    const holder::contract::ResourceHistoryMetadata& value
+) {
+  json result = json::object();
+  result["type"] = codec<std::string>::encode(value.type);
+  result["label"] = codec<std::string>::encode(value.label);
+  result["metadata"] = codec<std::map<std::string, std::vector<std::string>>>::encode(value.metadata
+  );
+  return result;
+}
+inline holder::contract::ResourceHistoryMetadata codec<
+    holder::contract::ResourceHistoryMetadata>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ResourceHistoryMetadata object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "type" && it.key() != "label" && it.key() != "metadata")
+      throw std::invalid_argument("ResourceHistoryMetadata has no field " + it.key());
+  holder::contract::ResourceHistoryMetadata out;
+  if (value.contains("type") && !value.at("type").is_null()) {
+    const auto& item = value.at("type");
+    out.type = check_text(
+        decode_field<std::string>(item, "type"),
+        "type",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("type is required and must not be null");
+  }
+  if (value.contains("label") && !value.at("label").is_null()) {
+    const auto& item = value.at("label");
+    out.label = check_text(
+        decode_field<std::string>(item, "label"),
+        "label",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("label is required and must not be null");
+  }
+  if (value.contains("metadata") && !value.at("metadata").is_null()) {
+    const auto& item = value.at("metadata");
+    out.metadata = check_text_entries(
+        decode_field<std::map<std::string, std::vector<std::string>>>(item, "metadata"),
+        "metadata"
+    );
+  } else {
+    throw std::invalid_argument("metadata is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ResourceHistorySnapshot>::encode(
+    const holder::contract::ResourceHistorySnapshot& value
+) {
+  json result = json::object();
+  result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["oid"] = codec<std::string>::encode(value.oid);
+  result["snapshot"] = value.snapshot ? codec<holder::contract::ResourceHistoryMetadata>::encode(
+                                            *value.snapshot
+                                        )
+                                      : json(nullptr);
+  return result;
+}
+inline holder::contract::ResourceHistorySnapshot codec<
+    holder::contract::ResourceHistorySnapshot>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ResourceHistorySnapshot object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "resource_id" && it.key() != "oid" && it.key() != "snapshot")
+      throw std::invalid_argument("ResourceHistorySnapshot has no field " + it.key());
+  holder::contract::ResourceHistorySnapshot out;
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("oid") && !value.at("oid").is_null()) {
+    const auto& item = value.at("oid");
+    out.oid = check_text(
+        decode_field<std::string>(item, "oid"),
+        "oid",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("oid is required and must not be null");
+  }
+  if (value.contains("snapshot") && !value.at("snapshot").is_null()) {
+    const auto& item = value.at("snapshot");
+    out.snapshot = codec<holder::contract::ResourceHistoryMetadata>::decode(item);
   }
   return out;
 }

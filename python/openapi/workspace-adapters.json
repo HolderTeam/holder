@@ -45,6 +45,21 @@
     ],
     "mode_default": "since"
   },
+  "resource_history_list": {
+    "operation": "list_resource_history",
+    "method": "GET",
+    "path": "/projects/{project_id}/history/resources/{resource_id}",
+    "status": 200,
+    "identity": "resource_id",
+    "limit": 50
+  },
+  "resource_history_snapshot": {
+    "operation": "get_resource_history_snapshot",
+    "method": "GET",
+    "path": "/projects/{project_id}/history/resources/{resource_id}/snapshot",
+    "status": 200,
+    "identity": "resource_id"
+  },
   "card_history_restore": {
     "operation": "restore_card_history_snapshot",
     "method": "POST",

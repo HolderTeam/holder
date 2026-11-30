@@ -1772,6 +1772,46 @@ typedef struct holder_card_history_restore_result {
   const int64_t* deleted_at; /* When the restored card is in Trash; null when live. May be NULL. */
 } holder_card_history_restore_result;
 
+/* A commit that created, removed or changed resource metadata against its first parent. */
+typedef struct holder_resource_history_revision {
+  const char* oid; /* The full commit ID. */
+  holder_history_author author; /* The recorded author. */
+  int64_t committed_at; /* When the revision was committed. */
+  const char* message; /* The commit message. */
+} holder_resource_history_revision;
+
+typedef struct holder_resource_history_revision_list {
+  const holder_resource_history_revision* items;
+  size_t count;
+} holder_resource_history_revision_list;
+
+/* A page of resource metadata revisions, newest first. */
+typedef struct holder_resource_history_page {
+  const char* head_oid; /* The project HEAD captured for this page. May be NULL. */
+  holder_resource_history_revision_list
+      revisions; /* Revisions changing the resource's type, label or metadata, including creation
+                    and deletion. */
+  const char* next_cursor; /* A cursor for another page. A page may be empty while more history
+                              remains. May be NULL. */
+  bool scan_limited; /* Whether the Git walk reached its scan limit. */
+} holder_resource_history_page;
+
+/* A resource's saved descriptive metadata. */
+typedef struct holder_resource_history_metadata {
+  const char* type; /* The kind of resource at the selected commit. */
+  const char* label; /* The saved name of the resource. */
+  holder_resource_metadata metadata; /* Names and their ordered values at the selected commit. */
+} holder_resource_history_metadata;
+
+/* A resource's descriptive metadata at one saved revision. */
+typedef struct holder_resource_history_snapshot {
+  const char* resource_id; /* The resource being inspected. */
+  const char* oid; /* The full commit ID. */
+  const holder_resource_history_metadata*
+      snapshot; /* The saved type, label and metadata, or null if the resource did not exist at the
+                   commit. May be NULL. */
+} holder_resource_history_snapshot;
+
 /* The kind of item. */
 typedef enum holder_trash_item_type {
   HOLDER_TRASH_ITEM_TYPE_CARD = 1,
@@ -3184,6 +3224,41 @@ int holder_restore_card_history_snapshot(
     const char* oid,
     holder_arena* arena,
     const holder_card_history_restore_result** out_card_history_restore_result,
+    holder_error** out_error
+);
+
+/* List saved metadata revisions for a resource.
+ * Returns commits reachable from project HEAD whose first-parent change created or removed the
+ * resource or changed its type, label or metadata. Asset and placement changes alone do not make a
+ * metadata revision. The resource need not be present at HEAD. A page can be empty with a
+ * continuation cursor. limit: NULL for 50. cursor: A full commit ID from next_cursor. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE,
+ * HOLDER_ERROR_HISTORY_RESPONSE_TOO_LARGE, HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ */
+int holder_list_resource_history(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_resource_history_page** out_resource_history_page,
+    holder_error** out_error
+);
+
+/* Read a resource snapshot at a selected revision, including an explicit absent state.
+ * oid: The revision containing the resource snapshot.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REVISION_AMBIGUOUS,
+ * HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE, HOLDER_ERROR_HISTORY_RESPONSE_TOO_LARGE,
+ * HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ */
+int holder_get_resource_history_snapshot(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    const char* oid,
+    holder_arena* arena,
+    const holder_resource_history_snapshot** out_resource_history_snapshot,
     holder_error** out_error
 );
 

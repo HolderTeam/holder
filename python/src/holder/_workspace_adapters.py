@@ -58,6 +58,12 @@ from .generated.api.default import (
 from .generated.api.default import (
     get_projects_project_id_history_cards_card_id_snapshot as card_snapshot_route,
 )
+from .generated.api.default import (
+    get_projects_project_id_history_resources_resource_id as resource_history_list_route,
+)
+from .generated.api.default import (
+    get_projects_project_id_history_resources_resource_id_snapshot as resource_history_snapshot_route,
+)
 from .generated.api.default import get_projects_project_id_resources as resources_route
 from .generated.api.default import (
     get_projects_project_id_resources_resource_id as resource_route,
@@ -168,6 +174,12 @@ from .generated.models.project_storage_location_response import (
     ProjectStorageLocationResponse,
 )
 from .generated.models.resource import Resource
+from .generated.models.resource_history_page import ResourceHistoryPage
+from .generated.models.resource_history_page_response import ResourceHistoryPageResponse
+from .generated.models.resource_history_snapshot import ResourceHistorySnapshot
+from .generated.models.resource_history_snapshot_response import (
+    ResourceHistorySnapshotResponse,
+)
 from .generated.models.resource_list_response import ResourceListResponse
 from .generated.models.resource_response import ResourceResponse
 from .generated.models.resource_update import ResourceUpdate as ResourceUpdateBody
@@ -250,6 +262,39 @@ def read_card_history_compare(
         from_oid=from_oid,
         mode=HttpCompareMode(mode),
     )
+
+
+RESOURCE_HISTORY_LIST_OPERATION = "list_resource_history"
+RESOURCE_HISTORY_LIST_NATIVE = (
+    RESOURCE_HISTORY_LIST_OPERATION,
+    ResourceHistoryPageResponse,
+)
+
+
+def read_resource_history_list(
+    call: Callable[..., Any],
+    project_id: str,
+    resource_id: str,
+    *,
+    limit: int = 50,
+    cursor: str | None = None,
+) -> ResourceHistoryPage:
+    return call(
+        resource_history_list_route, project_id, resource_id, limit=limit, cursor=cursor
+    )
+
+
+RESOURCE_HISTORY_SNAPSHOT_OPERATION = "get_resource_history_snapshot"
+RESOURCE_HISTORY_SNAPSHOT_NATIVE = (
+    RESOURCE_HISTORY_SNAPSHOT_OPERATION,
+    ResourceHistorySnapshotResponse,
+)
+
+
+def read_resource_history_snapshot(
+    call: Callable[..., Any], project_id: str, resource_id: str, oid: str
+) -> ResourceHistorySnapshot:
+    return call(resource_history_snapshot_route, project_id, resource_id, oid=oid)
 
 
 CARD_HISTORY_RESTORE_OPERATION = "restore_card_history_snapshot"

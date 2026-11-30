@@ -24,6 +24,7 @@ from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.models import ResourceMetadata
 from ..generated.types import UNSET, Unset
+from .history import ResourceHistoryCollection
 from .link import CardLink
 
 if TYPE_CHECKING:
@@ -140,6 +141,11 @@ class Resource:
         """The links to this resource, of every kind, from its project's cards and AI messages."""
         return ResourceBacklinkCollection(self)
 
+    @property
+    def history(self) -> ResourceHistoryCollection:
+        """Saved descriptive metadata for this resource."""
+        return ResourceHistoryCollection(self._project, self.id)
+
     def refresh(self) -> Self:
         self._replace(self._project.resources.get(self.id))
         return self
@@ -191,6 +197,10 @@ class ResourceCollection(Collection[Resource]):
     def _fetch_page(self) -> tuple[list[Resource], None]:
         data = read_resources(self._holder._call, self._project.id)
         return [Resource._from(self._project, row) for row in data], None
+
+    def history(self, resource_id: str) -> ResourceHistoryCollection:
+        """Read metadata history by ID, including for a deleted resource."""
+        return ResourceHistoryCollection(self._project, resource_id)
 
     def get(self, resource_id: str) -> Resource:
         """Fetch a resource; one in another project is not found."""

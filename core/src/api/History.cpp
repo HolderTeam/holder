@@ -8,8 +8,10 @@
 #include "git/RevisionReferenceResolver.h"
 #include "history/CardHistory.h"
 #include "history/ProjectHistory.h"
-#include "privacy/PrivacyError.h"
+#include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
+#include "resource/ResourceManifest.h"
+#include "resource/ResourcePaths.h"
 
 #include <nlohmann/json.hpp>
 
@@ -19,6 +21,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace holder::contract {
@@ -209,7 +212,7 @@ ProjectHistoryPage list_project_history(
 
 namespace {
 
-template <class Operation> auto card_history_guard(Operation operation) {
+template <class Operation> auto object_history_guard(Operation operation) {
   try {
     return operation();
   } catch (const Error&) {
@@ -270,7 +273,7 @@ nlohmann::json history_json(const CardHistoryVersion& value) {
   };
 }
 
-void bound_card_history(const nlohmann::json& data) {
+void bound_object_history(const nlohmann::json& data) {
   if (nlohmann::json({{"ok", true}, {"data", data}}).dump().size() > max_history_response_bytes)
     throw HistoryResponseTooLarge("History response exceeds the 2 MiB limit.");
 }
@@ -284,7 +287,7 @@ CardHistoryPage list_card_history(
     std::int32_t limit,
     std::optional<std::string> cursor
 ) {
-  return card_history_guard([&] {
+  return object_history_guard([&] {
     const auto project = history_project(context, project_id);
     check_cursor(cursor);
     const auto page = holder::history::CardHistoryService().list(
@@ -339,7 +342,7 @@ CardHistoryPage list_card_history(
       );
       out.entries.push_back(std::move(item));
     }
-    bound_card_history(
+    bound_object_history(
         {{"head_oid", page.head_oid ? nlohmann::json(*page.head_oid) : nlohmann::json(nullptr)},
          {"entries", std::move(entries)},
          {"next_cursor",
@@ -358,7 +361,7 @@ CardHistoryComparison compare_card_history(
     std::optional<std::string> from_oid,
     CompareCardHistoryMode mode
 ) {
-  return card_history_guard([&] {
+  return object_history_guard([&] {
     const auto project = history_project(context, project_id);
     holder::history::CardHistoryService service;
     holder::history::CardHistoryComparison comparison;
@@ -398,7 +401,7 @@ CardHistoryComparison compare_card_history(
            {"new_line", new_line ? nlohmann::json(*new_line) : nlohmann::json(nullptr)}}
       );
     } // LCOV_EXCL_LINE - GCC unwind continuation only; body remains measured.
-    bound_card_history(
+    bound_object_history(
         {{"before", history_json(out.before)},
          {"after", history_json(out.after)},
          {"summary", out.summary},
@@ -415,13 +418,13 @@ CardHistorySnapshot get_card_history_snapshot(
     std::string card_id,
     std::string oid
 ) {
-  return card_history_guard([&] {
+  return object_history_guard([&] {
     const auto project = history_project(context, project_id);
     const auto resolved = history_revision(project, oid, "oid");
     const auto snapshot =
         holder::history::CardHistoryService().compare(project, card_id, std::nullopt, resolved).to;
     auto out = CardHistorySnapshot{card_id, history_version(snapshot)};
-    bound_card_history({{"card_id", out.card_id}, {"snapshot", history_json(out.snapshot)}});
+    bound_object_history({{"card_id", out.card_id}, {"snapshot", history_json(out.snapshot)}});
     return out;
   });
 }
@@ -432,7 +435,7 @@ CardHistoryRestoreResult restore_card_history_snapshot(
     std::string card_id,
     std::string oid
 ) {
-  return card_history_guard([&] {
+  return object_history_guard([&] {
     const auto project = history_project(context, project_id);
     const auto repo_mutex = holder::git::repo_mutex_for(project.root_path);
     const std::lock_guard<std::recursive_mutex> guard(*repo_mutex);
@@ -454,6 +457,143 @@ CardHistoryRestoreResult restore_card_history_snapshot(
         restored->updated_at,
         restored->deleted_at
     };
+  });
+}
+
+namespace {
+
+std::string resource_history_path(const std::string& resource_id) {
+  constexpr auto allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+  if (resource_id.size() < 4 || resource_id.find_first_not_of(allowed) != std::string::npos)
+    throw InvalidArgument("a resource ID must have at least four ASCII letters, digits, - or _");
+  return holder::resource::resource_rel_path(resource_id);
+}
+
+std::optional<ResourceHistoryMetadata> resource_metadata_at(
+    holder::git::GitRepo& repo,
+    const holder::model::Project& project,
+    const std::string& resource_id,
+    const std::string& path,
+    const std::string& oid
+) {
+  auto raw = repo.read_blob_at(oid, path);
+  if (!raw) return std::nullopt;
+  if (project.privacy_mode == "encrypted_git") {
+    if (!project.project_key_id || project.project_key_id->empty())
+      throw HistoryKeyUnavailable("Encrypted project is missing its project key id");
+    *raw = holder::privacy::decrypt_project_blob(project.project_id, *project.project_key_id, *raw);
+  }
+  auto bundle = holder::resource::parse_resource_manifest(*raw);
+  auto& resource = bundle.resource;
+  if (resource.resource_id != resource_id || resource.project_id != project.project_id)
+    throw HistoryUnavailable("Historical resource manifest has a mismatched identity");
+  return ResourceHistoryMetadata{
+      std::move(resource.type),
+      std::move(resource.label),
+      std::move(resource.metadata)
+  };
+}
+
+bool same_metadata(
+    const std::optional<ResourceHistoryMetadata>& before,
+    const std::optional<ResourceHistoryMetadata>& after
+) {
+  if (!before || !after) return before.has_value() == after.has_value();
+  return std::tie(before->type, before->label, before->metadata) ==
+         std::tie(after->type, after->label, after->metadata);
+}
+
+} // namespace
+
+ResourceHistoryPage list_resource_history(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  return object_history_guard([&] {
+    const auto project = history_project(context, project_id);
+    const auto path = resource_history_path(resource_id);
+    check_cursor(cursor);
+    if (cursor && cursor->empty()) cursor.reset();
+    if (limit < 1 || limit > 200) throw InvalidArgument("history limit must be between 1 and 200");
+
+    const auto repo_mutex = holder::git::repo_mutex_for(project.root_path);
+    const std::lock_guard<std::recursive_mutex> guard(*repo_mutex);
+    holder::git::GitRepo repo;
+    repo.open_existing(project.root_path);
+    ResourceHistoryPage page{repo.head_oid(), {}, std::nullopt, false};
+    // Asset-only commits consume scan work but do not take a slot on the returned page.
+    constexpr std::size_t max_candidates = 200;
+    const auto batch = repo.history_for_paths({path}, max_candidates, cursor);
+    if (batch.has_more) page.next_cursor = batch.commits.back().oid;
+    if (batch.scan_limited) {
+      page.scan_limited = true;
+      page.next_cursor = batch.scan_cursor;
+    }
+
+    nlohmann::json revisions = nlohmann::json::array();
+    for (const auto& commit : batch.commits) {
+      const auto after = resource_metadata_at(repo, project, resource_id, path, commit.oid);
+      const auto before =
+          commit.parent_oids.empty()
+              ? std::nullopt
+              : resource_metadata_at(repo, project, resource_id, path, commit.parent_oids.front());
+      if (same_metadata(before, after)) continue;
+      if (page.revisions.size() == static_cast<std::size_t>(limit)) {
+        page.next_cursor = page.revisions.back().oid;
+        page.scan_limited = false;
+        break;
+      }
+      page.revisions.push_back(
+          {commit.oid,
+           {commit.author_name, commit.author_email},
+           commit.committed_at,
+           commit.message}
+      );
+      revisions.push_back(
+          {{"oid", commit.oid},
+           {"author", {{"name", commit.author_name}, {"email", commit.author_email}}},
+           {"committed_at", commit.committed_at},
+           {"message", commit.message}}
+      );
+    }
+    bound_object_history(
+        {{"head_oid", page.head_oid ? nlohmann::json(*page.head_oid) : nlohmann::json(nullptr)},
+         {"revisions", std::move(revisions)},
+         {"next_cursor",
+          page.next_cursor ? nlohmann::json(*page.next_cursor) : nlohmann::json(nullptr)},
+         {"scan_limited", page.scan_limited}}
+    );
+    return page;
+  });
+}
+
+ResourceHistorySnapshot get_resource_history_snapshot(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    std::string oid
+) {
+  return object_history_guard([&] {
+    const auto project = history_project(context, project_id);
+    const auto path = resource_history_path(resource_id);
+    const auto resolved = history_revision(project, oid, "oid");
+    holder::git::GitRepo repo;
+    repo.open_existing(project.root_path);
+    auto snapshot = resource_metadata_at(repo, project, resource_id, path, resolved);
+    nlohmann::json data = nullptr;
+    if (snapshot)
+      data = {
+          {"type", snapshot->type},
+          {"label", snapshot->label},
+          {"metadata", snapshot->metadata}
+      };
+    bound_object_history(
+        {{"resource_id", resource_id}, {"oid", resolved}, {"snapshot", std::move(data)}}
+    );
+    return ResourceHistorySnapshot{std::move(resource_id), resolved, std::move(snapshot)};
   });
 }
 

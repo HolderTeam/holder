@@ -39,6 +39,8 @@ from ._workspace_adapters import (
     RESOURCE_BACKLINKS_OPERATION,
     RESOURCE_CREATE_OPERATION,
     RESOURCE_DELETE_OPERATION,
+    RESOURCE_HISTORY_LIST_OPERATION,
+    RESOURCE_HISTORY_SNAPSHOT_OPERATION,
     RESOURCE_OPERATION,
     RESOURCE_UPDATE_OPERATION,
     RESOURCES_OPERATION,
@@ -105,6 +107,8 @@ from ._workspace_contract import (
     ProjectHistoryPage,
     ProjectListOrder,
     ProjectUpdate,
+    ResourceHistoryPage,
+    ResourceHistorySnapshot,
     ResourceUpdate,
     SearchCard,
     TagCount,
@@ -557,6 +561,22 @@ class EmbeddedWorkspace:
             "ProjectHistoryPage",
             self._call(PROJECT_HISTORY_OPERATION, project_id, limit=limit, cursor=cursor, kind=kind),
         )
+
+    def list_resource_history(
+        self, project_id: str, resource_id: str, *, limit: int = 50, cursor: str | None = None
+    ) -> ResourceHistoryPage:
+        """Read one page of saved resource metadata revisions."""
+        result = self._call(
+            RESOURCE_HISTORY_LIST_OPERATION, project_id, resource_id, limit=limit, cursor=cursor
+        )
+        return cast("ResourceHistoryPage", result)
+
+    def get_resource_history_snapshot(
+        self, project_id: str, resource_id: str, oid: str
+    ) -> ResourceHistorySnapshot:
+        """Read saved resource metadata at a revision."""
+        result = self._call(RESOURCE_HISTORY_SNAPSHOT_OPERATION, project_id, resource_id, oid=oid)
+        return cast("ResourceHistorySnapshot", result)
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""

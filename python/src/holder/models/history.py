@@ -10,8 +10,11 @@ from .._workspace_adapters import (
     read_card_history_compare,
     read_card_history_list,
     read_card_history_snapshot,
+    read_resource_history_list,
+    read_resource_history_snapshot,
     write_card_history_restore,
 )
+from .._workspace_contract import ResourceHistoryRevision, ResourceHistorySnapshot
 from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.api.default import get_projects_project_id_history
@@ -372,6 +375,45 @@ class CardHistoryCollection(Collection[CardChange]):
             data.updated_at,
             data.deleted_at,
         )
+
+
+class ResourceHistoryCollection(Collection[ResourceHistoryRevision]):
+    """Saved descriptive metadata revisions for one resource."""
+
+    def __init__(self, project: Project, resource_id: str) -> None:
+        if not isinstance(resource_id, str):
+            raise TypeError("resource_id must be a string")
+        if not resource_id:
+            raise ValueError("resource_id must be nonempty")
+        self._project = project
+        self.resource_id = resource_id
+        super().__init__(project._holder)
+
+    @override
+    def _clone(self, query: dict[str, Any]) -> Self:
+        return type(self)(self._project, self.resource_id)
+
+    @override
+    def _fetch_page(self) -> tuple[list[ResourceHistoryRevision], str | None]:
+        cursor = cast("str | None", self._next)
+        while True:
+            page = read_resource_history_list(
+                self._holder._call, self._project.id, self.resource_id, cursor=cursor
+            )
+            _check_cursor(cursor, page.next_cursor)
+            if page.revisions or page.next_cursor is None:
+                revisions = [cast("ResourceHistoryRevision", row.to_dict()) for row in page.revisions]
+                return revisions, page.next_cursor
+            cursor = page.next_cursor
+
+    def version(self, revision: str) -> ResourceHistorySnapshot:
+        """Read saved metadata, with a null snapshot when the resource was absent."""
+        data = read_resource_history_snapshot(
+            self._holder._call, self._project.id, self.resource_id, _revision(revision)
+        )
+        if data.resource_id != self.resource_id:
+            raise ProtocolError("History returned a different resource")
+        return cast("ResourceHistorySnapshot", data.to_dict())
 
 
 def _check_cursor(previous: int | str | None, cursor: str | None) -> None:

@@ -1097,6 +1097,26 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         _ = parent.parent
 
 
+def test_resource_metadata_history_on_both_backends(shared_card_session):
+    with shared_card_session as holder:
+        project = holder.projects.create(name="Reading resource history", privacy_mode="plain")
+        resource = project.resources.create(
+            type="book", label="Field guide", metadata={"author": ["A", "B"]},
+        )
+        original = resource.history[0]["oid"]
+        resource.update(label="Revised guide", metadata={"topic": ["Birds"]})
+        latest, first = resource.history
+        assert first["oid"] == original
+        assert latest["oid"] == holder.list_resource_history(project.id, resource.id)["head_oid"]
+        assert resource.history.version(original)["snapshot"] == {
+            "type": "book", "label": "Field guide", "metadata": {"author": ["A", "B"]},
+        }
+        resource.delete()
+        history = project.resources.history(resource.id)
+        assert history.version(history[0]["oid"])["snapshot"] is None
+        assert history.version(original) == holder.get_resource_history_snapshot(project.id, resource.id, original)
+
+
 def test_shared_local_storage_import(shared_card_session, tmp_path):
     source_directory = tmp_path / "資料"
     source_directory.mkdir()

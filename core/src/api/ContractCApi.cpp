@@ -898,6 +898,23 @@ holder_card_history_restore_result to_c(
     holder_arena* arena,
     const contract::CardHistoryRestoreResult& value
 );
+holder_resource_history_revision to_c(
+    holder_arena* arena,
+    const contract::ResourceHistoryRevision& value
+);
+holder_resource_history_revision_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::ResourceHistoryRevision>& values
+);
+holder_resource_history_page to_c(holder_arena* arena, const contract::ResourceHistoryPage& value);
+holder_resource_history_metadata to_c(
+    holder_arena* arena,
+    const contract::ResourceHistoryMetadata& value
+);
+holder_resource_history_snapshot to_c(
+    holder_arena* arena,
+    const contract::ResourceHistorySnapshot& value
+);
 holder_trash_item to_c(holder_arena* arena, const contract::TrashItem& value);
 holder_trash_item_list to_c_list(
     holder_arena* arena,
@@ -2089,6 +2106,62 @@ holder_card_history_restore_result to_c(
   out.title = copy(arena, value.title);
   out.updated_at = value.updated_at;
   out.deleted_at = copy_value<int64_t>(arena, value.deleted_at);
+  return out;
+}
+
+holder_resource_history_revision to_c(
+    holder_arena* arena,
+    const contract::ResourceHistoryRevision& value
+) {
+  holder_resource_history_revision out{};
+  out.oid = copy(arena, value.oid);
+  out.author = to_c(arena, value.author);
+  out.committed_at = value.committed_at;
+  out.message = copy(arena, value.message);
+  return out;
+}
+
+holder_resource_history_revision_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::ResourceHistoryRevision>& values
+) {
+  auto* items = make<holder_resource_history_revision>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_resource_history_page to_c(holder_arena* arena, const contract::ResourceHistoryPage& value) {
+  holder_resource_history_page out{};
+  out.head_oid = copy_text(arena, value.head_oid);
+  out.revisions = to_c_list(arena, value.revisions);
+  out.next_cursor = copy_text(arena, value.next_cursor);
+  out.scan_limited = value.scan_limited;
+  return out;
+}
+
+holder_resource_history_metadata to_c(
+    holder_arena* arena,
+    const contract::ResourceHistoryMetadata& value
+) {
+  holder_resource_history_metadata out{};
+  out.type = copy(arena, value.type);
+  out.label = copy(arena, value.label);
+  out.metadata = to_c_resource_metadata(arena, value.metadata);
+  return out;
+}
+
+holder_resource_history_snapshot to_c(
+    holder_arena* arena,
+    const contract::ResourceHistorySnapshot& value
+) {
+  holder_resource_history_snapshot out{};
+  out.resource_id = copy(arena, value.resource_id);
+  out.oid = copy(arena, value.oid);
+  out.snapshot =
+      copy_optional<holder_resource_history_metadata>(arena, value.snapshot, [&](const auto& item) {
+        return to_c(arena, item);
+      });
   return out;
 }
 
@@ -4765,6 +4838,73 @@ int holder_restore_card_history_snapshot(
         )
     );
     *out_card_history_restore_result = out;
+  });
+}
+
+int holder_list_resource_history(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_resource_history_page** out_resource_history_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_resource_history_page != nullptr, "out_resource_history_page must not be null");
+    *out_resource_history_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto resource_id_value = text(resource_id, "resource_id", 4, SIZE_MAX);
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 200) : std::int32_t{50});
+    const auto cursor_value = optional_text(cursor, "cursor", 0, SIZE_MAX);
+    auto* out = make<holder_resource_history_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_resource_history(
+            *context,
+            project_id_value,
+            resource_id_value,
+            limit_value,
+            cursor_value
+        )
+    );
+    *out_resource_history_page = out;
+  });
+}
+
+int holder_get_resource_history_snapshot(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    const char* oid,
+    holder_arena* arena,
+    const holder_resource_history_snapshot** out_resource_history_snapshot,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(
+        out_resource_history_snapshot != nullptr,
+        "out_resource_history_snapshot must not be null"
+    );
+    *out_resource_history_snapshot = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto resource_id_value = text(resource_id, "resource_id", 4, SIZE_MAX);
+    const auto oid_value = text(oid, "oid", 8, 40);
+    auto* out = make<holder_resource_history_snapshot>(arena);
+    *out = to_c(
+        arena,
+        contract::get_resource_history_snapshot(
+            *context,
+            project_id_value,
+            resource_id_value,
+            oid_value
+        )
+    );
+    *out_resource_history_snapshot = out;
   });
 }
 
