@@ -27,6 +27,9 @@ from .generated.api.default import (
 from .generated.api.default import (
     delete_projects_project_id_resources_resource_id as resource_delete_route,
 )
+from .generated.api.default import (
+    get_ai_messages_message_id_backlinks as ai_message_backlinks_route,
+)
 from .generated.api.default import get_locations as storage_locations_route
 from .generated.api.default import get_locations_location_id as storage_location_route
 from .generated.api.default import get_projects_project_id_cards as card_page_route
@@ -126,6 +129,7 @@ from .generated.models.card_history_restore_result_response import (
 )
 from .generated.models.card_history_snapshot import CardHistorySnapshot
 from .generated.models.card_history_snapshot_response import CardHistorySnapshotResponse
+from .generated.models.card_link import CardLink
 from .generated.models.card_list_item_page import CardListItemPage
 from .generated.models.card_list_item_page_response import CardListItemPageResponse
 from .generated.models.card_move import CardMove as CardMoveBody
@@ -134,6 +138,9 @@ from .generated.models.card_response import CardResponse
 from .generated.models.card_update import CardUpdate as CardUpdateBody
 from .generated.models.delete_projects_project_id_cards_card_id_children import (
     DeleteProjectsProjectIdCardsCardIdChildren as CardTrashChildren,
+)
+from .generated.models.get_ai_messages_message_id_backlinks_include_deleted import (
+    GetAiMessagesMessageIdBacklinksIncludeDeleted as MessageBacklinkIncludeDeleted,
 )
 from .generated.models.get_projects_project_id_cards_card_id_backlinks_scope import (
     GetProjectsProjectIdCardsCardIdBacklinksScope as CardBacklinkScope,
@@ -431,6 +438,16 @@ def read_resource_backlinks(
         project_id,
         resource_id,
         include_deleted=include_deleted,
+    )
+
+
+def read_ai_message_backlinks(
+    call: Callable[..., Any], message_id: str, *, include_deleted: bool = False
+) -> list[CardLink]:
+    return call(
+        ai_message_backlinks_route,
+        message_id,
+        include_deleted=MessageBacklinkIncludeDeleted(int(include_deleted)),
     )
 
 

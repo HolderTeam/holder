@@ -7,6 +7,7 @@ from fastapi import Body, Header, Path, Query
 from authoring import Contract, Stream
 from authoring.routes import ErrorResponse, ResourceOperation
 
+from ..errors import NotFound
 from .models import (
     AiLocalModelConfigResponse,
     AiLocalModelConfigUpdateRequest,
@@ -122,7 +123,8 @@ def register(contract: Contract) -> None:
         """List AI messages by thread"""
 
 
-    @contract.route('GET', '/ai/messages/{message_id}', core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+    @contract.route('GET', '/ai/messages/{message_id}', core=False, raw_media_type="application/json",
+                    errors=[NotFound], responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def get_ai_message(
         message_id: Annotated[str, Path()],
     ) -> AiMessageGetResponse:
@@ -164,14 +166,18 @@ def register(contract: Contract) -> None:
         """Update an AI message"""
 
 
-    @contract.route('DELETE', '/ai/messages/{message_id}', core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+    @contract.route('DELETE', '/ai/messages/{message_id}', core=False, raw_media_type="application/json",
+                    resource_operation=ResourceOperation("AiMessage", "message_id", "trashable", "trash"),
+                    errors=[NotFound], responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def delete_ai_messages_message_id(
         message_id: Annotated[str, Path()],
     ) -> AiMessageUpdateResponse:
         """Move an AI message to trash"""
 
 
-    @contract.route('POST', '/ai/messages/{message_id}/restore', core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+    @contract.route('POST', '/ai/messages/{message_id}/restore', core=False, raw_media_type="application/json",
+                    resource_operation=ResourceOperation("AiMessage", "message_id", "trashable", "restore"),
+                    errors=[NotFound], responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def post_ai_messages_message_id_restore(
         message_id: Annotated[str, Path()],
     ) -> AiMessageUpdateResponse:

@@ -158,6 +158,22 @@
     "identity": "resource_id",
     "returns_list": true
   },
+  "ai_message_backlinks": {
+    "operation": "get_ai_message_backlinks",
+    "method": "GET",
+    "path": "/ai/messages/{message_id}/backlinks",
+    "status": 200,
+    "identity": "message_id",
+    "returns_list": true,
+    "path_parameters": [
+      "message_id"
+    ],
+    "daemon_only": true,
+    "include_deleted_values": [
+      0,
+      1
+    ]
+  },
   "card_breadcrumbs": {
     "operation": "get_card_breadcrumbs",
     "method": "GET",

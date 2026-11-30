@@ -130,6 +130,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         )
         returns_list = spec.get("returns_list", False)
         return_envelope = spec.get("return_envelope", False)
+        native_binding = not spec.get("daemon_only", False)
         if returns_list:
             if not isinstance(data, ListProperty):
                 raise TypeError(f"{operation}: expected a generated response data list")
@@ -158,10 +159,9 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         path_parameters = spec.get("path_parameters", ["project_id", spec["identity"]])
         target_parameters = ", ".join(f"{parameter}: str" for parameter in path_parameters)
         target_arguments = ", ".join(path_parameters)
-        imports.extend((
-            f"from .generated.api.{tag} import {module} as {route}",
-            f"from .generated.models.{envelope.module_name} import {envelope.name}",
-        ))
+        imports.append(f"from .generated.api.{tag} import {module} as {route}")
+        if native_binding or return_envelope:
+            imports.append(f"from .generated.models.{envelope.module_name} import {envelope.name}")
         if not return_envelope:
             imports.append(f"from .generated.models.{result.module_name} import {result.name}")
         if role in {"snapshot", "card_history_restore", "resource_history_snapshot"}:
@@ -187,15 +187,21 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
                 f'mode: Literal[{modes}] = {json.dumps(spec["mode_default"])}'
             )
             arguments = "to_oid=to_oid, from_oid=from_oid, mode=HttpCompareMode(mode)"
-        elif role == "card_backlinks":
-            imports.append(
-                enum_import(endpoint.query_parameters, operation, "scope", spec["scopes"], "CardBacklinkScope")
-            )
-            parameters = f'*, scope: str = {json.dumps(spec["scope_default"])}, include_deleted: bool = False'
-            arguments = "scope=CardBacklinkScope(scope), include_deleted=include_deleted"
-        elif role in {"card_links", "resource_backlinks"}:
+        elif role in {"card_links", "card_backlinks", "resource_backlinks", "ai_message_backlinks"}:
             parameters = "*, include_deleted: bool = False"
             arguments = "include_deleted=include_deleted"
+            if "scopes" in spec:
+                imports.append(
+                    enum_import(endpoint.query_parameters, operation, "scope", spec["scopes"], "CardBacklinkScope")
+                )
+                parameters = f'*, scope: str = {json.dumps(spec["scope_default"])}, include_deleted: bool = False'
+                arguments = f"scope=CardBacklinkScope(scope), {arguments}"
+            if "include_deleted_values" in spec:
+                imports.append(enum_import(
+                    endpoint.query_parameters, operation, "include_deleted",
+                    spec["include_deleted_values"], "MessageBacklinkIncludeDeleted",
+                ))
+                arguments = "include_deleted=MessageBacklinkIncludeDeleted(int(include_deleted))"
         elif role == "card_link_add":
             body = request_model(endpoint, operation)
             imports.extend((
@@ -278,11 +284,12 @@ def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
             arguments = ", ".join(filter(None, (arguments, "write=True")))
         signature = ", ".join(filter(None, ("call: Callable[..., Any]", target_parameters, parameters)))
         call_arguments = ", ".join(filter(None, (route, target_arguments, arguments)))
-        adapters.append(f'''
+        if native_binding:
+            adapters.append(f'''
 {prefix}_OPERATION = "{operation}"
 {prefix}_NATIVE = ({prefix}_OPERATION, {envelope.name})
-
-
+''')
+        adapters.append(f'''
 def {function}(
     {signature}
 ) -> {result_type}:

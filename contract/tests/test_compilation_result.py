@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from compiler.errors import ContractError
-from compiler.ir import ContractView, McpToolView
+from compiler.ir import ContractView, ListType, McpToolView, NamedType
 from compiler.pipeline import Compiler, ContractSource
 from generators.android.client import generate_android_client
 from generators.common import Unsupported
@@ -78,10 +78,14 @@ def test_mcp_local_link_target_rejects_invalid_paths(path):
         generate_mcp_bindings(result)
 
 
-def test_mcp_link_reads_get_local_policy_from_the_role():
+@pytest.mark.parametrize(("name", "fixed"), [
+    ("list_card_backlinks", {"scope": "local", "include_deleted": False}),
+    ("list_resource_backlinks", {"include_deleted": False}),
+])
+def test_mcp_link_reads_get_local_policy_from_the_role(name, fixed):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
-    operation = result.operation("list_card_backlinks")
-    renamed = "card_references_in"
+    operation = result.operation(name)
+    renamed = "references_in"
     result = result.model_copy(update={
         "operations": [
             candidate.model_copy(update={"name": renamed}) if candidate is operation else candidate
@@ -94,7 +98,7 @@ def test_mcp_link_reads_get_local_policy_from_the_role():
     })
     policy = tool_policies(result)[renamed]
     assert policy.local_links_only
-    assert policy.fixed == {"scope": "local", "include_deleted": False}
+    assert policy.fixed == fixed
 
 
 @pytest.mark.parametrize("fixed", [{"include_deleted": True}, {"scope": "external"}])
@@ -181,6 +185,21 @@ def test_mcp_attachment_inputs_reuse_contract_ids_and_hide_source_paths():
     assert download["properties"]["placement_id"] == components["AssetPlacement"]["properties"]["placement_id"]
 
 
+def test_python_ai_message_backlinks_reject_a_different_row_type():
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    response = result.record("CardLinkListResponse")
+    data = response.field("data")
+    changed_data = data.model_copy(update={"type": ListType(kind="list", items=NamedType(name="Link"))})
+    changed = response.model_copy(update={
+        "fields": [changed_data if field is data else field for field in response.fields],
+    })
+    result = result.model_copy(update={
+        "records": [changed if record is response else record for record in result.records],
+    })
+    with pytest.raises(Unsupported, match=r"Python Linkable AiMessage backlinks needs a response with data: list\[CardLink\]"):
+        generate_python_adapter_spec(result)
+
+
 def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp_path):
     result = Compiler().compile(ContractSource(CONTRACT, "interface"))
     assert result.operation("create_card").mcp.receipt_fields == ("card_id",)
@@ -236,6 +255,8 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         "search_cards": ("Card", "card_id", "searchable", "search"),
         "trash_card": ("Card", "card_id", "trashable", "trash"),
         "restore_card": ("Card", "card_id", "trashable", "restore"),
+        "delete_ai_messages_message_id": ("AiMessage", "message_id", "trashable", "trash"),
+        "post_ai_messages_message_id_restore": ("AiMessage", "message_id", "trashable", "restore"),
         "list_project_tags": ("Project", "project_id", "taggable", "tag_counts"),
         "add_card_tag": ("Card", "card_id", "taggable", "add_tag"),
         "remove_card_tag": ("Card", "card_id", "taggable", "remove_tag"),

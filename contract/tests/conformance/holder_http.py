@@ -34,13 +34,19 @@ from authoring.routes import Contract, ErrorResponse
 from generators.core.abi import snake
 from holder_capi import OperationError, Unrepresentable
 
-# The codes contract_http::failure writes that are not error kinds, and their statuses.
+# HTTP error codes without a corresponding declared error kind and their statuses.
 CODES = {"invalid_argument": "InvalidArgument", "internal_error": "Runtime"}
 STATUSES = {"InvalidArgument": 400, "Runtime": 500}
 
 
 class Nonconforming(AssertionError):
     """A response its route does not declare."""
+
+
+class HttpOperationError(OperationError):
+    def __init__(self, kind: str, message: str, code: str):
+        super().__init__(kind, message)
+        self.code = code
 
 
 def validate_target_rejection(target: str, media_type: str, raw: bytes) -> str:
@@ -160,8 +166,10 @@ def text(value: Any) -> str:
 
 
 class Http:
-    def __init__(self, ir: dict[str, Any], contract: Contract, daemon: Daemon):
+    def __init__(self, ir: dict[str, Any], contract: Contract, daemon: Daemon, *,
+                 legacy_bad_request_operations: tuple[str, ...] = ()):
         self.daemon = daemon
+        self.legacy_bad_request_operations = legacy_bad_request_operations
         self.bindings = {b["operation"]: b for b in ir["http"]}
         self.kinds = {**CODES, **{snake(e["name"]): e["name"] for e in ir["errors"]}}
         self.routes = {r.endpoint.__name__: r for r in contract.router.routes if isinstance(r, APIRoute)}
@@ -172,11 +180,17 @@ class Http:
     def close(self) -> None:
         """The daemon outlives each run; Daemon.close stops it."""
 
-    def expect(self, status: int, payload: Any) -> Any:
+    def error_kind(self, operation: str | None, code: str) -> str | None:
+        if code == "bad_request" and operation in self.legacy_bad_request_operations:
+            return "InvalidArgument"
+        return self.kinds.get(code)
+
+    def expect(self, status: int, payload: Any, *, operation: str | None = None) -> Any:
         if 200 <= status < 300 and payload.get("ok") is True:
             return payload["data"]
         code = payload.get("error", {}).get("code", f"status {status}")
-        raise OperationError(self.kinds.get(code, code), payload.get("error", {}).get("message", ""))
+        raise HttpOperationError(self.error_kind(operation, code) or code,
+                                 payload.get("error", {}).get("message", ""), code)
 
     def create_project(self, name: str) -> str:
         body = json.dumps({"name": name, "privacy_mode": "plain"}).encode()
@@ -210,7 +224,7 @@ class Http:
         status, media_type, raw = self.daemon.exchange(binding["method"], target, body)
         if status == 414:
             raise Unrepresentable(validate_target_rejection(target, media_type, raw))
-        return self.expect(status, self.conforming(operation, status, media_type, raw))
+        return self.expect(status, self.conforming(operation, status, media_type, raw), operation=operation)
 
     def conforming(self, operation: str, status: int, media_type: str, raw: bytes) -> Any:
         """The response's JSON, after checking it is one the operation's route declares."""
@@ -229,7 +243,7 @@ class Http:
         payload = json.loads(raw)
         if success:
             return payload
-        kind = self.kinds.get(payload["error"]["code"])
+        kind = self.error_kind(operation, payload["error"]["code"])
         if kind not in self.errors[operation]:
             raise Nonconforming(f"{where} with {payload['error']['code']}, not one of its error kinds")
         if status != self.statuses[kind]:
