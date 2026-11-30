@@ -47,13 +47,4 @@ struct AiRunCreateRequest {
   std::optional<std::optional<std::string>> runner_id;
 };
 
-struct AiThread {
-  std::string thread_id;
-  std::string project_id;
-  std::optional<std::optional<std::string>> card_id;
-  std::string title;
-  long long created_at;
-  long long updated_at;
-};
-
 } // namespace holder::api

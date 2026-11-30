@@ -289,10 +289,6 @@ template <> struct codec<holder::api::AiRunCreateRequest> {
   static json encode(const holder::api::AiRunCreateRequest& value);
   static holder::api::AiRunCreateRequest decode(const json& value);
 };
-template <> struct codec<holder::api::AiThread> {
-  static json encode(const holder::api::AiThread& value);
-  static holder::api::AiThread decode(const json& value);
-};
 template <> struct codec<holder::api::AiMessage> {
   static json encode(const holder::api::AiMessage& value);
   static holder::api::AiMessage decode(const json& value);
@@ -380,14 +376,6 @@ template <> struct codec<holder::api::AiRunListResponse> {
 template <> struct codec<holder::api::AiRunGetResponse> {
   static json encode(const holder::api::AiRunGetResponse& value);
   static holder::api::AiRunGetResponse decode(const json& value);
-};
-template <> struct codec<holder::api::AiThreadListResponse> {
-  static json encode(const holder::api::AiThreadListResponse& value);
-  static holder::api::AiThreadListResponse decode(const json& value);
-};
-template <> struct codec<holder::api::AiThreadGetResponse> {
-  static json encode(const holder::api::AiThreadGetResponse& value);
-  static holder::api::AiThreadGetResponse decode(const json& value);
 };
 template <> struct codec<holder::api::AiThreadCreateResponse> {
   static json encode(const holder::api::AiThreadCreateResponse& value);
@@ -679,77 +667,6 @@ inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::d
         std::remove_cvref_t<decltype(std::declval<holder::api::AiRunCreateRequest>().runner_id)>>(
         value.at("runner_id")
     );
-  return out;
-}
-
-inline json codec<holder::api::AiThread>::encode(const holder::api::AiThread& value) {
-  json result = json::object();
-  result["thread_id"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiThread>().thread_id)>>::encode(
-          value.thread_id
-      );
-  result["project_id"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThread>().project_id)>>::encode(value.project_id);
-  if (value.card_id)
-    result["card_id"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiThread>().card_id)>>::encode(
-            value.card_id
-        );
-  result["title"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiThread>().title)>>::encode(
-          value.title
-      );
-  result["created_at"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThread>().created_at)>>::encode(value.created_at);
-  result["updated_at"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThread>().updated_at)>>::encode(value.updated_at);
-  return result;
-}
-inline holder::api::AiThread codec<holder::api::AiThread>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiThread");
-  holder::api::AiThread out{};
-  if (!value.contains("thread_id")) throw std::invalid_argument("missing thread_id");
-  out.thread_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiThread>().thread_id)>>::decode(
-          value.at("thread_id")
-      ),
-      "thread_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("thread_id").is_null()) throw std::invalid_argument("thread_id must not be null");
-  if (!value.contains("project_id")) throw std::invalid_argument("missing project_id");
-  out.project_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiThread>().project_id)>>::
-          decode(value.at("project_id")),
-      "project_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("project_id").is_null()) throw std::invalid_argument("project_id must not be null");
-  if (value.contains("card_id"))
-    out.card_id = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiThread>().card_id)>>(
-        value.at("card_id")
-    );
-  if (!value.contains("title")) throw std::invalid_argument("missing title");
-  out.title = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiThread>().title)>>::decode(
-          value.at("title")
-      ),
-      "title",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("title").is_null()) throw std::invalid_argument("title must not be null");
-  if (!value.contains("created_at")) throw std::invalid_argument("missing created_at");
-  out.created_at = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThread>().created_at)>>::decode(value.at("created_at"));
-  if (value.at("created_at").is_null()) throw std::invalid_argument("created_at must not be null");
-  if (!value.contains("updated_at")) throw std::invalid_argument("missing updated_at");
-  out.updated_at = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThread>().updated_at)>>::decode(value.at("updated_at"));
-  if (value.at("updated_at").is_null()) throw std::invalid_argument("updated_at must not be null");
   return out;
 }
 
@@ -1991,58 +1908,6 @@ inline holder::api::AiRunGetResponse codec<holder::api::AiRunGetResponse>::decod
   if (!value.contains("data")) throw std::invalid_argument("missing data");
   out.data = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunGetResponse>().data
   )>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiThreadListResponse>::encode(
-    const holder::api::AiThreadListResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThreadListResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThreadListResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiThreadListResponse codec<holder::api::AiThreadListResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiThreadListResponse");
-  holder::api::AiThreadListResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiThreadListResponse>().ok
-  )>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThreadListResponse>().data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiThreadGetResponse>::encode(
-    const holder::api::AiThreadGetResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThreadGetResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThreadGetResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiThreadGetResponse codec<holder::api::AiThreadGetResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiThreadGetResponse");
-  holder::api::AiThreadGetResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiThreadGetResponse>().ok
-  )>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiThreadGetResponse>().data)>>::decode(value.at("data"));
   if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }

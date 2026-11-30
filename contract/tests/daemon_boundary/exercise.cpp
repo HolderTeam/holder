@@ -168,6 +168,20 @@ RunnerCapabilitiesResponse get_ai_capabilities(
   return {true, std::move(data)};
 }
 
+AiThreadListResponse get_ai_threads(holder::platform::Db&, std::string project_id) {
+  assert(project_id == "project+id");
+  AiThread thread{};
+  thread.thread_id = "thread";
+  thread.project_id = std::move(project_id);
+  thread.card_id.emplace(std::nullopt);
+  return {true, {std::move(thread)}};
+}
+
+AiThreadGetResponse get_ai_thread(holder::platform::Db&, std::string thread_id) {
+  if (thread_id == "missing") throw AiThreadNotFound{};
+  return {true, {std::move(thread_id), "project+id", std::string("card"), "Title", 1, 2}};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -512,6 +526,18 @@ int main() {
   const auto& capability_data = capabilities->body["data"];
   assert(capability_data.contains("caste") && capability_data["caste"].is_null());
   assert(capability_data["recommended_install"][0]["required_caste"] == "mini");
+
+  const auto threads = daemon_http::dispatch("GET", "/ai/threads?project_id=project%2Bid", "", context);
+  assert(threads && threads->status == 200 && threads->body["data"].is_array());
+  const auto& first_thread = threads->body["data"][0];
+  assert(first_thread["project_id"] == "project+id");
+  assert(first_thread.contains("card_id") && first_thread["card_id"].is_null());
+  const auto thread = daemon_http::dispatch("GET", "/ai/threads/thread", "", context);
+  assert(thread && thread->status == 200 && thread->body["data"]["card_id"] == "card");
+  const auto no_thread = daemon_http::dispatch("GET", "/ai/threads/missing", "", context);
+  assert(no_thread && no_thread->status == 404);
+  const auto missing_scope = daemon_http::dispatch("GET", "/ai/threads", "", context);
+  assert(missing_scope && missing_scope->status == 400);
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

@@ -28,8 +28,7 @@ GROUPS = {
                    "post_ai_messages_message_id_restore post_ai_messages_message_id_links "
                    "delete_ai_messages_message_id_links",
     ("db", "fts", "uuid_v4"): "post_ai_messages post_ai_messages_capture",
-    ("db",): "get_ai_runs get_ai_threads "
-             "get_ai_run get_ai_thread "
+    ("db",): "get_ai_runs get_ai_run "
              "patch_ai_threads_thread_id delete_ai_threads_thread_id",
     ("db", "uuid_v4"): "post_ai_threads",
     ("db", "events"): "get_ai_runs_run_id_events",

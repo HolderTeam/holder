@@ -273,6 +273,21 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             exceptions={},
             preserve_status_error_codes=True,
         ),
+        "get_ai_threads": BoundaryBinding(
+            handler="holder::api::get_ai_threads",
+            services=("db",),
+            arguments=("project_id",),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_thread": BoundaryBinding(
+            handler="holder::api::get_ai_thread",
+            header="api/AiThreadRead.h",
+            services=("db",),
+            arguments=("thread_id",),
+            exceptions={"holder::api::AiThreadNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
         "get_openapi_yaml": BoundaryBinding(
             handler="holder::api::download_openapi_yaml",
             header="api/StaticFiles.h",

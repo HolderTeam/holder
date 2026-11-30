@@ -386,6 +386,25 @@ struct RunnerCapabilitiesResponse {
   holder::api::RunnerCapabilitiesData data{};
 };
 
+struct AiThread {
+  std::string thread_id{};
+  std::string project_id{};
+  std::optional<std::optional<std::string>> card_id{};
+  std::string title{};
+  long long created_at{};
+  long long updated_at{};
+};
+
+struct AiThreadListResponse {
+  bool ok{};
+  std::vector<holder::api::AiThread> data{};
+};
+
+struct AiThreadGetResponse {
+  bool ok{};
+  holder::api::AiThread data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -614,6 +633,10 @@ holder::api::RunnerCapabilitiesResponse get_ai_capabilities(
     holder::llm::RunnerRegistry* registry,
     std::optional<std::string> runner_id
 );
+
+holder::api::AiThreadListResponse get_ai_threads(holder::platform::Db& db, std::string project_id);
+
+holder::api::AiThreadGetResponse get_ai_thread(holder::platform::Db& db, std::string thread_id);
 
 std::string download_openapi_yaml();
 
