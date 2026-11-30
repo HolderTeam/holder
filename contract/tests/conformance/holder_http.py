@@ -34,8 +34,8 @@ from authoring.routes import Contract, ErrorResponse
 from generators.core.abi import snake
 from holder_capi import OperationError, Unrepresentable
 
-# The codes contract_http::failure writes that are not error kinds, and their statuses.
-CODES = {"invalid_argument": "InvalidArgument", "internal_error": "Runtime"}
+# HTTP error codes without a corresponding declared error kind and their statuses.
+CODES = {"invalid_argument": "InvalidArgument", "bad_request": "InvalidArgument", "internal_error": "Runtime"}
 STATUSES = {"InvalidArgument": 400, "Runtime": 500}
 
 
