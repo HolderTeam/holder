@@ -20,6 +20,7 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "#pragma once",
         '#include "api/generated/DaemonJson.h"',
         '#include "api/generated/ContractRoutes.h"',
+        '#include "privacy/PrivacyError.h"',
         *[f'#include "{header}"' for header in sorted({route.runtime.header for route in plan.routes if route.runtime.header is not None})],
         "#include <charconv>",
         "#include <optional>",
@@ -37,6 +38,8 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "",
         "inline response failure(int status, const std::exception& error, bool rewrite_error_codes = true, const char* declared_code = nullptr) {",
         "    const auto type = std::type_identity<holder::api::ErrorResponse>{};",
+        "    if (const auto* privacy = dynamic_cast<const holder::privacy::PrivacyError*>(&error))",
+        "        return {status, daemon_json::encode(holder::api::api_error_body(type, status, *privacy))};",
         "    if (const auto* coded = dynamic_cast<const holder::api::CodedError*>(&error))",
         "        return {status, daemon_json::encode(holder::api::api_error_body(type, status, *coded))};",
         # Preserve the existing resource-boundary diagnostic codes for generic failures.
@@ -182,11 +185,12 @@ def generate_routes(plan: BoundaryPlan) -> str:
             ]
         fallback = route.runtime.fallback_error_status
         code_flag = ", false" if fallback == 400 else preserve_code
+        out_of_range_status = fallback if route.runtime.preserve_status_error_codes else 400
         lines += [
             "        } catch (const std::invalid_argument& error) {",
             f"            return failure(400, error{preserve_code});",
             "        } catch (const std::out_of_range& error) {",
-            f"            return failure(400, error{code_flag});",
+            f"            return failure({out_of_range_status}, error{code_flag});",
             "        } catch (const std::exception& error) {",
             f"            return failure({fallback}, error{code_flag});",
             "        }",

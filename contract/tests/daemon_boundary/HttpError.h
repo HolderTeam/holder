@@ -1,4 +1,6 @@
 #pragma once
+#include "privacy/PrivacyError.h"
+
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -18,6 +20,13 @@ struct CodedError : std::runtime_error {
       : std::runtime_error(message),
         code(code) {}
 };
+inline ErrorResponse api_error_body(
+    std::type_identity<ErrorResponse>,
+    int,
+    const holder::privacy::PrivacyError& error
+) {
+  return {false, {holder::privacy::privacy_error_code_name(error.code()), error.what()}};
+}
 inline ErrorResponse api_error_body(
     std::type_identity<ErrorResponse>,
     int status,

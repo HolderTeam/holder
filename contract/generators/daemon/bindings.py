@@ -34,12 +34,11 @@ GROUPS = {
     ("registry",): "get_ai_runners get_ai_runner post_ai_runner_pull get_pull_status "
                    "post_ai_runners_runner_id_retry",
     ("db", "registry", "uuid_v4"): "post_ai_runners",
-    ("db",): "get_ai_runs get_ai_threads list_provider_credentials "
+    ("db",): "get_ai_runs get_ai_threads "
              "get_ai_provider_catalog "
              "get_ai_run get_ai_thread "
              "patch_ai_threads_thread_id delete_ai_threads_thread_id",
     ("db", "uuid_v4"): "post_ai_threads",
-    ("db", "secret_store"): "upsert_provider_credential delete_provider_credential",
     ("registry", "events"): "get_ai_runner_pull_job_id_events",
     ("db", "events"): "get_ai_runs_run_id_events",
     ("socket", "db", "fts", "secret_store", "registry", "uuid_v4", "events"): "post_ai_runs",
@@ -72,7 +71,7 @@ ERROR_STATUSES = {
     400: ("AiProviderCatalogMissing", "AiRunsMissingScope", "AiMessageWrongState"),
     404: ("AiCaptureNotFound", "AiMessageNotFound", "AiNudgeNotFound", "AiRunNotFound", "AiRunnerNotConfigured",
           "AiRunnerNotFound", "AiThreadNotFound", "PullJobNotFound", "RunnerNotConfigured"),
-    503: ("AiRunUnavailable", "ProviderCredentialSecretFailure", "RunnerUnavailable", "SecretStoreUnavailable"),
+    503: ("AiRunUnavailable", "RunnerUnavailable", "SecretStoreUnavailable"),
 }
 
 

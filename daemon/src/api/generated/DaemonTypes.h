@@ -87,6 +87,43 @@ struct AiProviderSettingDeleteResponse {
   holder::api::AiProviderSettingDeleteData data{};
 };
 
+struct AiProviderCredential {
+  std::string provider{};
+  bool configured{};
+  std::string api_key_preview{};
+  long long created_at{};
+  long long updated_at{};
+};
+
+struct AiProviderCredentialsListData {
+  std::vector<holder::api::AiProviderCredential> providers{};
+};
+
+struct AiProviderCredentialsListResponse {
+  bool ok{};
+  holder::api::AiProviderCredentialsListData data{};
+};
+
+struct AiProviderCredentialUpsertRequest {
+  std::string provider{};
+  std::string api_key{};
+  std::optional<std::optional<long long>> updated_at{};
+};
+
+struct AiProviderCredentialUpsertResponse {
+  bool ok{};
+  holder::api::AiProviderCredential data{};
+};
+
+struct AiProviderCredentialDeleteResponseData {
+  std::string provider{};
+};
+
+struct AiProviderCredentialDeleteResponse {
+  bool ok{};
+  holder::api::AiProviderCredentialDeleteResponseData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -216,6 +253,20 @@ holder::api::AiProviderSettingResponse set_provider_setting(
 
 holder::api::AiProviderSettingDeleteResponse delete_provider_setting(
     holder::platform::Db& db,
+    std::string provider
+);
+
+holder::api::AiProviderCredentialsListResponse list_provider_credentials(holder::platform::Db& db);
+
+holder::api::AiProviderCredentialUpsertResponse upsert_provider_credential(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::api::AiProviderCredentialUpsertRequest request
+);
+
+holder::api::AiProviderCredentialDeleteResponse delete_provider_credential(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
     std::string provider
 );
 

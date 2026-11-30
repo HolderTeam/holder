@@ -30,6 +30,25 @@ AiProviderSettingDeleteResponse delete_provider_setting(holder::platform::Db&, s
   return {true, {std::move(provider)}};
 }
 
+AiProviderCredentialsListResponse list_provider_credentials(holder::platform::Db&) {
+  return {true, {{{"example", true, "****", 11, 22}}}};
+}
+
+AiProviderCredentialUpsertResponse upsert_provider_credential(
+    holder::platform::Db&, holder::privacy::SecretStore*, AiProviderCredentialUpsertRequest request
+) {
+  assert(request.api_key == "fixture-key");
+  return {true, {std::move(request.provider), true, "****", 11, 22}};
+}
+
+AiProviderCredentialDeleteResponse delete_provider_credential(
+    holder::platform::Db&, holder::privacy::SecretStore*, std::string
+) {
+  throw ProviderCredentialSecretFailure(
+      holder::privacy::PrivacyErrorCode::KeyringUnavailable, "fixture unavailable"
+  );
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -251,6 +270,21 @@ int main() {
   const auto removed = daemon_http::dispatch("DELETE", "/ai/providers/settings/example", "", context);
   assert(removed && removed->status == 200);
   assert(removed->body["data"]["provider"] == "example");
+
+  const auto saved_key = daemon_http::dispatch(
+      "PUT", "/ai/providers/credentials", R"({"provider":"example","api_key":"fixture-key"})", context
+  );
+  assert(saved_key && saved_key->status == 200);
+  assert(saved_key->body["data"]["api_key_preview"] == "****");
+  assert(!saved_key->body["data"].contains("api_key"));
+  const auto keys = daemon_http::dispatch("GET", "/ai/providers/credentials", "", context);
+  assert(keys && keys->body["data"]["providers"].size() == 1);
+  assert(!keys->body["data"]["providers"][0].contains("api_key"));
+  const auto key_failure = daemon_http::dispatch(
+      "DELETE", "/ai/providers/credentials/example", "", context
+  );
+  assert(key_failure && key_failure->status == 503);
+  assert(key_failure->body["error"]["code"] == "privacy_keyring_unavailable");
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

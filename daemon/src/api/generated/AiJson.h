@@ -293,14 +293,6 @@ template <> struct codec<holder::api::AiProviderCredential> {
   static json encode(const holder::api::AiProviderCredential& value);
   static holder::api::AiProviderCredential decode(const json& value);
 };
-template <> struct codec<holder::api::AiProviderCredentialUpsertRequest> {
-  static json encode(const holder::api::AiProviderCredentialUpsertRequest& value);
-  static holder::api::AiProviderCredentialUpsertRequest decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderCredentialDeleteResponseData> {
-  static json encode(const holder::api::AiProviderCredentialDeleteResponseData& value);
-  static holder::api::AiProviderCredentialDeleteResponseData decode(const json& value);
-};
 template <> struct codec<holder::api::CardLinkDeleteRequest> {
   static json encode(const holder::api::CardLinkDeleteRequest& value);
   static holder::api::CardLinkDeleteRequest decode(const json& value);
@@ -437,18 +429,6 @@ template <> struct codec<holder::api::RunnerPullStartResponse> {
   static json encode(const holder::api::RunnerPullStartResponse& value);
   static holder::api::RunnerPullStartResponse decode(const json& value);
 };
-template <> struct codec<holder::api::AiProviderCredentialsListData> {
-  static json encode(const holder::api::AiProviderCredentialsListData& value);
-  static holder::api::AiProviderCredentialsListData decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderCredentialUpsertResponse> {
-  static json encode(const holder::api::AiProviderCredentialUpsertResponse& value);
-  static holder::api::AiProviderCredentialUpsertResponse decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderCredentialDeleteResponse> {
-  static json encode(const holder::api::AiProviderCredentialDeleteResponse& value);
-  static holder::api::AiProviderCredentialDeleteResponse decode(const json& value);
-};
 template <> struct codec<holder::api::AiMessageListResponse> {
   static json encode(const holder::api::AiMessageListResponse& value);
   static holder::api::AiMessageListResponse decode(const json& value);
@@ -524,10 +504,6 @@ template <> struct codec<holder::api::routes::CardLinkCreateResponse> {
 template <> struct codec<holder::api::RunnerPullStatusResponse> {
   static json encode(const holder::api::RunnerPullStatusResponse& value);
   static holder::api::RunnerPullStatusResponse decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderCredentialsListResponse> {
-  static json encode(const holder::api::AiProviderCredentialsListResponse& value);
-  static holder::api::AiProviderCredentialsListResponse decode(const json& value);
 };
 template <> struct codec<holder::api::AiRunnerRuntime> {
   static json encode(const holder::api::AiRunnerRuntime& value);
@@ -794,81 +770,6 @@ inline holder::api::AiProviderCredential codec<holder::api::AiProviderCredential
       codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredential>()
                                              .updated_at)>>::decode(value.at("updated_at"));
   if (value.at("updated_at").is_null()) throw std::invalid_argument("updated_at must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiProviderCredentialUpsertRequest>::encode(
-    const holder::api::AiProviderCredentialUpsertRequest& value
-) {
-  json result = json::object();
-  result["provider"] = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialUpsertRequest>()
-                                       .provider)>>::encode(value.provider);
-  result["api_key"] = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialUpsertRequest>()
-                                       .api_key)>>::encode(value.api_key);
-  if (value.updated_at)
-    result["updated_at"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialUpsertRequest>()
-                                         .updated_at)>>::encode(value.updated_at);
-  return result;
-}
-inline holder::api::AiProviderCredentialUpsertRequest codec<
-    holder::api::AiProviderCredentialUpsertRequest>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderCredentialUpsertRequest");
-  holder::api::AiProviderCredentialUpsertRequest out{};
-  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
-  out.provider = ai_json::check_text(
-      codec<std::remove_cvref_t<
-          decltype(std::declval<holder::api::AiProviderCredentialUpsertRequest>().provider)>>::
-          decode(value.at("provider")),
-      "provider",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("provider").is_null()) throw std::invalid_argument("provider must not be null");
-  if (!value.contains("api_key")) throw std::invalid_argument("missing api_key");
-  out.api_key = ai_json::check_text(
-      codec<std::remove_cvref_t<
-          decltype(std::declval<holder::api::AiProviderCredentialUpsertRequest>().api_key)>>::
-          decode(value.at("api_key")),
-      "api_key",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("api_key").is_null()) throw std::invalid_argument("api_key must not be null");
-  if (value.contains("updated_at"))
-    out.updated_at = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiProviderCredentialUpsertRequest>().updated_at)>>(
-        value.at("updated_at")
-    );
-  return out;
-}
-
-inline json codec<holder::api::AiProviderCredentialDeleteResponseData>::encode(
-    const holder::api::AiProviderCredentialDeleteResponseData& value
-) {
-  json result = json::object();
-  result["provider"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCredentialDeleteResponseData>().provider)>>::
-      encode(value.provider);
-  return result;
-}
-inline holder::api::AiProviderCredentialDeleteResponseData codec<
-    holder::api::AiProviderCredentialDeleteResponseData>::decode(const json& value) {
-  if (!value.is_object())
-    throw std::invalid_argument("expected AiProviderCredentialDeleteResponseData");
-  holder::api::AiProviderCredentialDeleteResponseData out{};
-  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
-  out.provider = ai_json::check_text(
-      codec<std::remove_cvref_t<
-          decltype(std::declval<holder::api::AiProviderCredentialDeleteResponseData>().provider)>>::
-          decode(value.at("provider")),
-      "provider",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("provider").is_null()) throw std::invalid_argument("provider must not be null");
   return out;
 }
 
@@ -3083,89 +2984,6 @@ inline holder::api::RunnerPullStartResponse codec<holder::api::RunnerPullStartRe
   return out;
 }
 
-inline json codec<holder::api::AiProviderCredentialsListData>::encode(
-    const holder::api::AiProviderCredentialsListData& value
-) {
-  json result = json::object();
-  result["providers"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialsListData>()
-                                             .providers)>>::encode(value.providers);
-  return result;
-}
-inline holder::api::AiProviderCredentialsListData codec<
-    holder::api::AiProviderCredentialsListData>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderCredentialsListData");
-  holder::api::AiProviderCredentialsListData out{};
-  if (!value.contains("providers")) throw std::invalid_argument("missing providers");
-  out.providers =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialsListData>()
-                                             .providers)>>::decode(value.at("providers"));
-  if (value.at("providers").is_null()) throw std::invalid_argument("providers must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiProviderCredentialUpsertResponse>::encode(
-    const holder::api::AiProviderCredentialUpsertResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCredentialUpsertResponse>().ok)>>::encode(value
-                                                                                                 .ok
-  );
-  result["data"] = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialUpsertResponse>()
-                                       .data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiProviderCredentialUpsertResponse codec<
-    holder::api::AiProviderCredentialUpsertResponse>::decode(const json& value) {
-  if (!value.is_object())
-    throw std::invalid_argument("expected AiProviderCredentialUpsertResponse");
-  holder::api::AiProviderCredentialUpsertResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialUpsertResponse>()
-                                       .ok)>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialUpsertResponse>()
-                                       .data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiProviderCredentialDeleteResponse>::encode(
-    const holder::api::AiProviderCredentialDeleteResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCredentialDeleteResponse>().ok)>>::encode(value
-                                                                                                 .ok
-  );
-  result["data"] = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialDeleteResponse>()
-                                       .data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiProviderCredentialDeleteResponse codec<
-    holder::api::AiProviderCredentialDeleteResponse>::decode(const json& value) {
-  if (!value.is_object())
-    throw std::invalid_argument("expected AiProviderCredentialDeleteResponse");
-  holder::api::AiProviderCredentialDeleteResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialDeleteResponse>()
-                                       .ok)>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialDeleteResponse>()
-                                       .data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiMessageListResponse>::encode(
     const holder::api::AiMessageListResponse& value
 ) {
@@ -3727,35 +3545,6 @@ inline holder::api::RunnerPullStatusResponse codec<holder::api::RunnerPullStatus
   out.data =
       codec<std::remove_cvref_t<decltype(std::declval<holder::api::RunnerPullStatusResponse>().data
       )>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiProviderCredentialsListResponse>::encode(
-    const holder::api::AiProviderCredentialsListResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCredentialsListResponse>().ok)>>::encode(value.ok
-  );
-  result["data"] = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialsListResponse>()
-                                       .data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiProviderCredentialsListResponse codec<
-    holder::api::AiProviderCredentialsListResponse>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderCredentialsListResponse");
-  holder::api::AiProviderCredentialsListResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialsListResponse>().ok
-      )>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCredentialsListResponse>()
-                                       .data)>>::decode(value.at("data"));
   if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }

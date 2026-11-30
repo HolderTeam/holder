@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 30 complete, 38 partially generated AI boundaries, 0 remaining handwritten boundaries.
+Current dispositions: 33 complete, 35 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
@@ -18,6 +18,9 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `list_provider_settings` | `GET /ai/providers/settings` | `holder::api::list_provider_settings` | db |
 | `set_provider_setting` | `PUT /ai/providers/settings` | `holder::api::set_provider_setting` | db |
 | `delete_provider_setting` | `DELETE /ai/providers/settings/{provider}` | `holder::api::delete_provider_setting` | db |
+| `list_provider_credentials` | `GET /ai/providers/credentials` | `holder::api::list_provider_credentials` | db |
+| `upsert_provider_credential` | `PUT /ai/providers/credentials` | `holder::api::upsert_provider_credential` | db, secret_store |
+| `delete_provider_credential` | `DELETE /ai/providers/credentials/{provider}` | `holder::api::delete_provider_credential` | db, secret_store |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
@@ -76,15 +79,12 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `post_ai_runners` | `POST /ai/runners` | `post_ai_runners` | db, registry, uuid_v4 |
 | `get_ai_runs` | `GET /ai/runs` | `get_ai_runs` | db |
 | `get_ai_threads` | `GET /ai/threads` | `get_ai_threads` | db |
-| `list_provider_credentials` | `GET /ai/providers/credentials` | `list_provider_credentials` | db |
 | `get_ai_provider_catalog` | `GET /ai/providers/catalog` | `get_ai_provider_catalog` | db |
 | `get_ai_run` | `GET /ai/runs/{run_id}` | `get_ai_run` | db |
 | `get_ai_thread` | `GET /ai/threads/{thread_id}` | `get_ai_thread` | db |
 | `patch_ai_threads_thread_id` | `PATCH /ai/threads/{thread_id}` | `patch_ai_threads_thread_id` | db |
 | `delete_ai_threads_thread_id` | `DELETE /ai/threads/{thread_id}` | `delete_ai_threads_thread_id` | db |
 | `post_ai_threads` | `POST /ai/threads` | `post_ai_threads` | db, uuid_v4 |
-| `upsert_provider_credential` | `PUT /ai/providers/credentials` | `upsert_provider_credential` | db, secret_store |
-| `delete_provider_credential` | `DELETE /ai/providers/credentials/{provider}` | `delete_provider_credential` | db, secret_store |
 | `get_ai_runner_pull_job_id_events` | `GET /ai/runner/pull/{job_id}/events` | `get_ai_runner_pull_job_id_events` | registry, events |
 | `get_ai_runs_run_id_events` | `GET /ai/runs/{run_id}/events` | `get_ai_runs_run_id_events` | db, events |
 | `post_ai_runs` | `POST /ai/runs` | `post_ai_runs` | socket, db, fts, secret_store, registry, uuid_v4, events |

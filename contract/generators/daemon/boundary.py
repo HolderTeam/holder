@@ -119,6 +119,36 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             exceptions={},
             preserve_status_error_codes=True,
         ),
+        "list_provider_credentials": BoundaryBinding(
+            handler="holder::api::list_provider_credentials",
+            services=("db",),
+            arguments=(),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "upsert_provider_credential": BoundaryBinding(
+            handler="holder::api::upsert_provider_credential",
+            services=("db", "secret_store"),
+            arguments=("request",),
+            header="api/ProviderCredentials.h",
+            exceptions={
+                "holder::api::ProviderCredentialSecretFailure": 503,
+                "holder::api::SecretStoreUnavailable": 503,
+            },
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "delete_provider_credential": BoundaryBinding(
+            handler="holder::api::delete_provider_credential",
+            services=("db", "secret_store"),
+            arguments=("provider",),
+            header="api/ProviderCredentials.h",
+            exceptions={
+                "holder::api::ProviderCredentialSecretFailure": 503,
+                "holder::api::SecretStoreUnavailable": 503,
+            },
+            preserve_status_error_codes=True,
+        ),
         "get_openapi_yaml": BoundaryBinding(
             handler="holder::api::download_openapi_yaml",
             header="api/StaticFiles.h",

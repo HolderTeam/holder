@@ -218,8 +218,9 @@ def record_codec(plan: BoundaryPlan, record: RecordView, map_error: str) -> list
                 else "an integer" if inner.kind in {"int32", "int64"}
                 else ("a string" if inner.kind in {"string", "literal"} else "a boolean")
             )
+            message = f"missing {field.name}" if record.open else f"{field.name} must be {kind}"
             lines += [
-                f"    if (!value.contains({key})) throw std::invalid_argument({json.dumps(field.name + ' must be ' + kind)});"
+                f"    if (!value.contains({key})) throw std::invalid_argument({json.dumps(message)});"
             ]
         lines.append(f"    if (value.contains({key})) {{")
         if nullable:

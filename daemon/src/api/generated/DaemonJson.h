@@ -335,6 +335,34 @@ template <> struct codec<holder::api::AiProviderSettingDeleteResponse> {
   static json encode(const holder::api::AiProviderSettingDeleteResponse& value);
   static holder::api::AiProviderSettingDeleteResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AiProviderCredential> {
+  static json encode(const holder::api::AiProviderCredential& value);
+  static holder::api::AiProviderCredential decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCredentialsListData> {
+  static json encode(const holder::api::AiProviderCredentialsListData& value);
+  static holder::api::AiProviderCredentialsListData decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCredentialsListResponse> {
+  static json encode(const holder::api::AiProviderCredentialsListResponse& value);
+  static holder::api::AiProviderCredentialsListResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCredentialUpsertRequest> {
+  static json encode(const holder::api::AiProviderCredentialUpsertRequest& value);
+  static holder::api::AiProviderCredentialUpsertRequest decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCredentialUpsertResponse> {
+  static json encode(const holder::api::AiProviderCredentialUpsertResponse& value);
+  static holder::api::AiProviderCredentialUpsertResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCredentialDeleteResponseData> {
+  static json encode(const holder::api::AiProviderCredentialDeleteResponseData& value);
+  static holder::api::AiProviderCredentialDeleteResponseData decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCredentialDeleteResponse> {
+  static json encode(const holder::api::AiProviderCredentialDeleteResponse& value);
+  static holder::api::AiProviderCredentialDeleteResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
   static holder::api::AliveResponse decode(const json& value);
@@ -491,7 +519,7 @@ inline holder::api::AiLocalModelConfigData codec<holder::api::AiLocalModelConfig
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   holder::api::AiLocalModelConfigData result{};
-  if (!value.contains("fast_model")) throw std::invalid_argument("fast_model must be a string");
+  if (!value.contains("fast_model")) throw std::invalid_argument("missing fast_model");
   if (value.contains("fast_model")) {
     if (value.at("fast_model").is_null()) {
       result.fast_model.reset();
@@ -499,7 +527,7 @@ inline holder::api::AiLocalModelConfigData codec<holder::api::AiLocalModelConfig
       result.fast_model = decode_field<std::string>(value.at("fast_model"), "fast_model");
     }
   }
-  if (!value.contains("strong_model")) throw std::invalid_argument("strong_model must be a string");
+  if (!value.contains("strong_model")) throw std::invalid_argument("missing strong_model");
   if (value.contains("strong_model")) {
     if (value.at("strong_model").is_null()) {
       result.strong_model.reset();
@@ -507,7 +535,7 @@ inline holder::api::AiLocalModelConfigData codec<holder::api::AiLocalModelConfig
       result.strong_model = decode_field<std::string>(value.at("strong_model"), "strong_model");
     }
   }
-  if (!value.contains("deep_model")) throw std::invalid_argument("deep_model must be a string");
+  if (!value.contains("deep_model")) throw std::invalid_argument("missing deep_model");
   if (value.contains("deep_model")) {
     if (value.at("deep_model").is_null()) {
       result.deep_model.reset();
@@ -515,7 +543,7 @@ inline holder::api::AiLocalModelConfigData codec<holder::api::AiLocalModelConfig
       result.deep_model = decode_field<std::string>(value.at("deep_model"), "deep_model");
     }
   }
-  if (!value.contains("updated_at")) throw std::invalid_argument("updated_at must be an integer");
+  if (!value.contains("updated_at")) throw std::invalid_argument("missing updated_at");
   if (value.contains("updated_at")) {
     if (value.at("updated_at").is_null()) {
       result.updated_at.reset();
@@ -538,11 +566,11 @@ inline holder::api::AiLocalModelConfigResponse codec<
     holder::api::AiLocalModelConfigResponse>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   holder::api::AiLocalModelConfigResponse result{};
-  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
   if (value.contains("ok")) {
     result.ok = decode_field<bool>(value.at("ok"), "ok");
   }
-  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::AiLocalModelConfigData>(value.at("data"), "data");
   }
@@ -620,15 +648,15 @@ inline holder::api::AiProviderSetting codec<holder::api::AiProviderSetting>::dec
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   holder::api::AiProviderSetting result{};
-  if (!value.contains("provider")) throw std::invalid_argument("provider must be a string");
+  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
   if (value.contains("provider")) {
     result.provider = decode_field<std::string>(value.at("provider"), "provider");
   }
-  if (!value.contains("enabled")) throw std::invalid_argument("enabled must be a boolean");
+  if (!value.contains("enabled")) throw std::invalid_argument("missing enabled");
   if (value.contains("enabled")) {
     result.enabled = decode_field<bool>(value.at("enabled"), "enabled");
   }
-  if (!value.contains("updated_at")) throw std::invalid_argument("updated_at must be an integer");
+  if (!value.contains("updated_at")) throw std::invalid_argument("missing updated_at");
   if (value.contains("updated_at")) {
     result.updated_at = decode_field<long long>(value.at("updated_at"), "updated_at");
   }
@@ -647,7 +675,7 @@ inline holder::api::AiProviderSettingsData codec<holder::api::AiProviderSettings
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   holder::api::AiProviderSettingsData result{};
-  if (!value.contains("providers")) throw std::invalid_argument("providers must be an array");
+  if (!value.contains("providers")) throw std::invalid_argument("missing providers");
   if (value.contains("providers")) {
     result.providers = decode_field<std::vector<holder::api::AiProviderSetting>>(
         value.at("providers"),
@@ -669,11 +697,11 @@ inline holder::api::AiProviderSettingsResponse codec<
     holder::api::AiProviderSettingsResponse>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   holder::api::AiProviderSettingsResponse result{};
-  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
   if (value.contains("ok")) {
     result.ok = decode_field<bool>(value.at("ok"), "ok");
   }
-  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::AiProviderSettingsData>(value.at("data"), "data");
   }
@@ -696,11 +724,11 @@ inline holder::api::AiProviderSettingUpdateRequest codec<
     holder::api::AiProviderSettingUpdateRequest>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   holder::api::AiProviderSettingUpdateRequest result{};
-  if (!value.contains("provider")) throw std::invalid_argument("provider must be a string");
+  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
   if (value.contains("provider")) {
     result.provider = decode_field<std::string>(value.at("provider"), "provider");
   }
-  if (!value.contains("enabled")) throw std::invalid_argument("enabled must be a boolean");
+  if (!value.contains("enabled")) throw std::invalid_argument("missing enabled");
   if (value.contains("enabled")) {
     result.enabled = decode_field<bool>(value.at("enabled"), "enabled");
   }
@@ -727,11 +755,11 @@ inline holder::api::AiProviderSettingResponse codec<holder::api::AiProviderSetti
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   holder::api::AiProviderSettingResponse result{};
-  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
   if (value.contains("ok")) {
     result.ok = decode_field<bool>(value.at("ok"), "ok");
   }
-  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::AiProviderSetting>(value.at("data"), "data");
   }
@@ -749,7 +777,7 @@ inline holder::api::AiProviderSettingDeleteData codec<
     holder::api::AiProviderSettingDeleteData>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   holder::api::AiProviderSettingDeleteData result{};
-  if (!value.contains("provider")) throw std::invalid_argument("provider must be a string");
+  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
   if (value.contains("provider")) {
     result.provider = decode_field<std::string>(value.at("provider"), "provider");
   }
@@ -768,13 +796,199 @@ inline holder::api::AiProviderSettingDeleteResponse codec<
     holder::api::AiProviderSettingDeleteResponse>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   holder::api::AiProviderSettingDeleteResponse result{};
-  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
   if (value.contains("ok")) {
     result.ok = decode_field<bool>(value.at("ok"), "ok");
   }
-  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::AiProviderSettingDeleteData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCredential>::encode(
+    const holder::api::AiProviderCredential& value
+) {
+  json result = json::object();
+  result["provider"] = codec<std::string>::encode(value.provider);
+  result["configured"] = codec<bool>::encode(value.configured);
+  result["api_key_preview"] = codec<std::string>::encode(value.api_key_preview);
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  result["updated_at"] = codec<long long>::encode(value.updated_at);
+  return result;
+}
+inline holder::api::AiProviderCredential codec<holder::api::AiProviderCredential>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCredential result{};
+  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
+  if (value.contains("provider")) {
+    result.provider = decode_field<std::string>(value.at("provider"), "provider");
+  }
+  if (!value.contains("configured")) throw std::invalid_argument("missing configured");
+  if (value.contains("configured")) {
+    result.configured = decode_field<bool>(value.at("configured"), "configured");
+  }
+  if (!value.contains("api_key_preview")) throw std::invalid_argument("missing api_key_preview");
+  if (value.contains("api_key_preview")) {
+    result.api_key_preview =
+        decode_field<std::string>(value.at("api_key_preview"), "api_key_preview");
+  }
+  if (!value.contains("created_at")) throw std::invalid_argument("missing created_at");
+  if (value.contains("created_at")) {
+    result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+  }
+  if (!value.contains("updated_at")) throw std::invalid_argument("missing updated_at");
+  if (value.contains("updated_at")) {
+    result.updated_at = decode_field<long long>(value.at("updated_at"), "updated_at");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCredentialsListData>::encode(
+    const holder::api::AiProviderCredentialsListData& value
+) {
+  json result = json::object();
+  result["providers"] = codec<std::vector<holder::api::AiProviderCredential>>::encode(
+      value.providers
+  );
+  return result;
+}
+inline holder::api::AiProviderCredentialsListData codec<
+    holder::api::AiProviderCredentialsListData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCredentialsListData result{};
+  if (!value.contains("providers")) throw std::invalid_argument("missing providers");
+  if (value.contains("providers")) {
+    result.providers = decode_field<std::vector<holder::api::AiProviderCredential>>(
+        value.at("providers"),
+        "providers"
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCredentialsListResponse>::encode(
+    const holder::api::AiProviderCredentialsListResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiProviderCredentialsListData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiProviderCredentialsListResponse codec<
+    holder::api::AiProviderCredentialsListResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCredentialsListResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data =
+        decode_field<holder::api::AiProviderCredentialsListData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCredentialUpsertRequest>::encode(
+    const holder::api::AiProviderCredentialUpsertRequest& value
+) {
+  json result = json::object();
+  result["provider"] = codec<std::string>::encode(value.provider);
+  result["api_key"] = codec<std::string>::encode(value.api_key);
+  if (value.updated_at) {
+    result["updated_at"] = *value.updated_at ? codec<long long>::encode(**value.updated_at)
+                                             : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiProviderCredentialUpsertRequest codec<
+    holder::api::AiProviderCredentialUpsertRequest>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCredentialUpsertRequest result{};
+  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
+  if (value.contains("provider")) {
+    result.provider = decode_field<std::string>(value.at("provider"), "provider");
+  }
+  if (!value.contains("api_key")) throw std::invalid_argument("missing api_key");
+  if (value.contains("api_key")) {
+    result.api_key = decode_field<std::string>(value.at("api_key"), "api_key");
+  }
+  if (value.contains("updated_at")) {
+    if (value.at("updated_at").is_null()) {
+      result.updated_at.emplace();
+    } else {
+      result.updated_at = decode_field<long long>(value.at("updated_at"), "updated_at");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCredentialUpsertResponse>::encode(
+    const holder::api::AiProviderCredentialUpsertResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiProviderCredential>::encode(value.data);
+  return result;
+}
+inline holder::api::AiProviderCredentialUpsertResponse codec<
+    holder::api::AiProviderCredentialUpsertResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCredentialUpsertResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiProviderCredential>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCredentialDeleteResponseData>::encode(
+    const holder::api::AiProviderCredentialDeleteResponseData& value
+) {
+  json result = json::object();
+  result["provider"] = codec<std::string>::encode(value.provider);
+  return result;
+}
+inline holder::api::AiProviderCredentialDeleteResponseData codec<
+    holder::api::AiProviderCredentialDeleteResponseData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCredentialDeleteResponseData result{};
+  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
+  if (value.contains("provider")) {
+    result.provider = decode_field<std::string>(value.at("provider"), "provider");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCredentialDeleteResponse>::encode(
+    const holder::api::AiProviderCredentialDeleteResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiProviderCredentialDeleteResponseData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiProviderCredentialDeleteResponse codec<
+    holder::api::AiProviderCredentialDeleteResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCredentialDeleteResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data =
+        decode_field<holder::api::AiProviderCredentialDeleteResponseData>(value.at("data"), "data");
   }
   return result;
 }

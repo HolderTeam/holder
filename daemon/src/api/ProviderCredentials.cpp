@@ -2,6 +2,7 @@
 
 #include "ai/AiProviderCredentialRepo.h"
 #include "ai/AiProviderSettingRepo.h"
+#include "api/HttpError.h"
 #include "api/support/ProviderUtils.h"
 #include "api/support/Time.h"
 #include "platform/DeviceConfigStore.h"
