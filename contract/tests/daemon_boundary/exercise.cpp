@@ -17,6 +17,19 @@ AiLocalModelConfigResponse put_local_model_config(
   return {true, {*request.fast_model, std::nullopt, std::nullopt, *request.updated_at}};
 }
 
+AiProviderSettingsResponse list_provider_settings(holder::platform::Db&) {
+  return {true, {{{"example", false, 21}, {"other", true, 42}}}};
+}
+
+AiProviderSettingResponse set_provider_setting(holder::platform::Db&, AiProviderSettingUpdateRequest request) {
+  assert(request.updated_at && !*request.updated_at);
+  return {true, {std::move(request.provider), request.enabled, 42}};
+}
+
+AiProviderSettingDeleteResponse delete_provider_setting(holder::platform::Db&, std::string provider) {
+  return {true, {std::move(provider)}};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -224,6 +237,20 @@ int main() {
       "PUT", "/ai/local-models/config", R"({"updated_at":-9223372036854775809})", context
   );
   assert(invalid_timestamp && invalid_timestamp->status == 400);
+
+  const auto providers = daemon_http::dispatch("GET", "/ai/providers/settings", "", context);
+  assert(providers && providers->status == 200);
+  assert(providers->body["data"]["providers"].size() == 2);
+  assert(providers->body["data"]["providers"][0]["enabled"] == false);
+  const auto override = daemon_http::dispatch(
+      "PUT", "/ai/providers/settings",
+      R"({"provider":"example","enabled":true,"updated_at":null,"extra":true})", context
+  );
+  assert(override && override->status == 200);
+  assert(override->body["data"]["updated_at"] == 42);
+  const auto removed = daemon_http::dispatch("DELETE", "/ai/providers/settings/example", "", context);
+  assert(removed && removed->status == 200);
+  assert(removed->body["data"]["provider"] == "example");
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

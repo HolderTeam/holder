@@ -52,6 +52,41 @@ struct AiLocalModelConfigUpdateRequest {
   std::optional<std::optional<long long>> updated_at{};
 };
 
+struct AiProviderSetting {
+  std::string provider{};
+  bool enabled{};
+  long long updated_at{};
+};
+
+struct AiProviderSettingsData {
+  std::vector<holder::api::AiProviderSetting> providers{};
+};
+
+struct AiProviderSettingsResponse {
+  bool ok{};
+  holder::api::AiProviderSettingsData data{};
+};
+
+struct AiProviderSettingUpdateRequest {
+  std::string provider{};
+  bool enabled{};
+  std::optional<std::optional<long long>> updated_at{};
+};
+
+struct AiProviderSettingResponse {
+  bool ok{};
+  holder::api::AiProviderSetting data{};
+};
+
+struct AiProviderSettingDeleteData {
+  std::string provider{};
+};
+
+struct AiProviderSettingDeleteResponse {
+  bool ok{};
+  holder::api::AiProviderSettingDeleteData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -170,6 +205,18 @@ holder::api::AiLocalModelConfigResponse get_local_model_config(holder::platform:
 holder::api::AiLocalModelConfigResponse put_local_model_config(
     holder::platform::Db& db,
     holder::api::AiLocalModelConfigUpdateRequest request
+);
+
+holder::api::AiProviderSettingsResponse list_provider_settings(holder::platform::Db& db);
+
+holder::api::AiProviderSettingResponse set_provider_setting(
+    holder::platform::Db& db,
+    holder::api::AiProviderSettingUpdateRequest request
+);
+
+holder::api::AiProviderSettingDeleteResponse delete_provider_setting(
+    holder::platform::Db& db,
+    std::string provider
 );
 
 std::string download_openapi_yaml();

@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 27 complete, 41 partially generated AI boundaries, 0 remaining handwritten boundaries.
+Current dispositions: 30 complete, 38 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
@@ -15,6 +15,9 @@ Public record fields, handler parameter declarations, route/parameter validation
 | --- | --- | --- | --- |
 | `get_local_model_config` | `GET /ai/local-models/config` | `holder::api::get_local_model_config` | db |
 | `put_local_model_config` | `PUT /ai/local-models/config` | `holder::api::put_local_model_config` | db |
+| `list_provider_settings` | `GET /ai/providers/settings` | `holder::api::list_provider_settings` | db |
+| `set_provider_setting` | `PUT /ai/providers/settings` | `holder::api::set_provider_setting` | db |
+| `delete_provider_setting` | `DELETE /ai/providers/settings/{provider}` | `holder::api::delete_provider_setting` | db |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
@@ -75,9 +78,6 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_ai_threads` | `GET /ai/threads` | `get_ai_threads` | db |
 | `list_provider_credentials` | `GET /ai/providers/credentials` | `list_provider_credentials` | db |
 | `get_ai_provider_catalog` | `GET /ai/providers/catalog` | `get_ai_provider_catalog` | db |
-| `list_provider_settings` | `GET /ai/providers/settings` | `list_provider_settings` | db |
-| `set_provider_setting` | `PUT /ai/providers/settings` | `set_provider_setting` | db |
-| `delete_provider_setting` | `DELETE /ai/providers/settings/{provider}` | `delete_provider_setting` | db |
 | `get_ai_run` | `GET /ai/runs/{run_id}` | `get_ai_run` | db |
 | `get_ai_thread` | `GET /ai/threads/{thread_id}` | `get_ai_thread` | db |
 | `patch_ai_threads_thread_id` | `PATCH /ai/threads/{thread_id}` | `patch_ai_threads_thread_id` | db |

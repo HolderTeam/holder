@@ -97,6 +97,28 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
+        "list_provider_settings": BoundaryBinding(
+            handler="holder::api::list_provider_settings",
+            services=("db",),
+            arguments=(),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "set_provider_setting": BoundaryBinding(
+            handler="holder::api::set_provider_setting",
+            services=("db",),
+            arguments=("request",),
+            exceptions={},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "delete_provider_setting": BoundaryBinding(
+            handler="holder::api::delete_provider_setting",
+            services=("db",),
+            arguments=("provider",),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
         "get_openapi_yaml": BoundaryBinding(
             handler="holder::api::download_openapi_yaml",
             header="api/StaticFiles.h",
@@ -593,7 +615,7 @@ class BoundaryPlan:
             if values.kind != "string":
                 raise Unsupported("daemon boundary maps require string values")
             self.reach(ref.values)
-        elif isinstance(ref, ListType) and isinstance(ref.items, NamedType) and ref.items.name in CORE_RECORDS:
+        elif isinstance(ref, ListType) and isinstance(ref.items, NamedType):
             self.reach(ref.items)
         elif isinstance(ref, LiteralType) and ref.values and all(isinstance(value, str) for value in ref.values):
             return

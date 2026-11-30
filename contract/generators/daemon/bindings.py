@@ -35,8 +35,8 @@ GROUPS = {
                    "post_ai_runners_runner_id_retry",
     ("db", "registry", "uuid_v4"): "post_ai_runners",
     ("db",): "get_ai_runs get_ai_threads list_provider_credentials "
-             "get_ai_provider_catalog list_provider_settings "
-             "set_provider_setting delete_provider_setting get_ai_run get_ai_thread "
+             "get_ai_provider_catalog "
+             "get_ai_run get_ai_thread "
              "patch_ai_threads_thread_id delete_ai_threads_thread_id",
     ("db", "uuid_v4"): "post_ai_threads",
     ("db", "secret_store"): "upsert_provider_credential delete_provider_credential",

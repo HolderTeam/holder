@@ -417,18 +417,6 @@ template <> struct codec<holder::api::AiThreadUpdateRequest> {
   static json encode(const holder::api::AiThreadUpdateRequest& value);
   static holder::api::AiThreadUpdateRequest decode(const json& value);
 };
-template <> struct codec<holder::api::AiProviderSetting> {
-  static json encode(const holder::api::AiProviderSetting& value);
-  static holder::api::AiProviderSetting decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderSettingUpdateRequest> {
-  static json encode(const holder::api::AiProviderSettingUpdateRequest& value);
-  static holder::api::AiProviderSettingUpdateRequest decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderSettingDeleteData> {
-  static json encode(const holder::api::AiProviderSettingDeleteData& value);
-  static holder::api::AiProviderSettingDeleteData decode(const json& value);
-};
 template <> struct codec<holder::api::AiStreamResyncData> {
   static json encode(const holder::api::AiStreamResyncData& value);
   static holder::api::AiStreamResyncData decode(const json& value);
@@ -525,18 +513,6 @@ template <> struct codec<holder::api::AiThreadPatchResponse> {
   static json encode(const holder::api::AiThreadPatchResponse& value);
   static holder::api::AiThreadPatchResponse decode(const json& value);
 };
-template <> struct codec<holder::api::AiProviderSettingResponse> {
-  static json encode(const holder::api::AiProviderSettingResponse& value);
-  static holder::api::AiProviderSettingResponse decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderSettingsData> {
-  static json encode(const holder::api::AiProviderSettingsData& value);
-  static holder::api::AiProviderSettingsData decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderSettingDeleteResponse> {
-  static json encode(const holder::api::AiProviderSettingDeleteResponse& value);
-  static holder::api::AiProviderSettingDeleteResponse decode(const json& value);
-};
 template <> struct codec<holder::api::routes::CardLinkListResponse> {
   static json encode(const holder::api::routes::CardLinkListResponse& value);
   static holder::api::routes::CardLinkListResponse decode(const json& value);
@@ -568,10 +544,6 @@ template <> struct codec<holder::api::AiNudgeEvaluateResponse> {
 template <> struct codec<holder::api::AiProviderCatalogProvider> {
   static json encode(const holder::api::AiProviderCatalogProvider& value);
   static holder::api::AiProviderCatalogProvider decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderSettingsResponse> {
-  static json encode(const holder::api::AiProviderSettingsResponse& value);
-  static holder::api::AiProviderSettingsResponse decode(const json& value);
 };
 template <> struct codec<holder::api::AiRunner> {
   static json encode(const holder::api::AiRunner& value);
@@ -2809,113 +2781,6 @@ inline holder::api::AiThreadUpdateRequest codec<holder::api::AiThreadUpdateReque
   return out;
 }
 
-inline json codec<holder::api::AiProviderSetting>::encode(
-    const holder::api::AiProviderSetting& value
-) {
-  json result = json::object();
-  result["provider"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderSetting>().provider)>>::encode(value.provider);
-  result["enabled"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderSetting>().enabled)>>::encode(value.enabled);
-  result["updated_at"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderSetting>().updated_at)>>::encode(value.updated_at
-  );
-  return result;
-}
-inline holder::api::AiProviderSetting codec<holder::api::AiProviderSetting>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderSetting");
-  holder::api::AiProviderSetting out{};
-  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
-  out.provider = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSetting>().provider
-      )>>::decode(value.at("provider")),
-      "provider",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("provider").is_null()) throw std::invalid_argument("provider must not be null");
-  if (!value.contains("enabled")) throw std::invalid_argument("missing enabled");
-  out.enabled =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSetting>().enabled)>>::
-          decode(value.at("enabled"));
-  if (value.at("enabled").is_null()) throw std::invalid_argument("enabled must not be null");
-  if (!value.contains("updated_at")) throw std::invalid_argument("missing updated_at");
-  out.updated_at =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSetting>().updated_at
-      )>>::decode(value.at("updated_at"));
-  if (value.at("updated_at").is_null()) throw std::invalid_argument("updated_at must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiProviderSettingUpdateRequest>::encode(
-    const holder::api::AiProviderSettingUpdateRequest& value
-) {
-  json result = json::object();
-  result["provider"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingUpdateRequest>()
-                                             .provider)>>::encode(value.provider);
-  result["enabled"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingUpdateRequest>()
-                                             .enabled)>>::encode(value.enabled);
-  if (value.updated_at)
-    result["updated_at"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingUpdateRequest>()
-                                         .updated_at)>>::encode(value.updated_at);
-  return result;
-}
-inline holder::api::AiProviderSettingUpdateRequest codec<
-    holder::api::AiProviderSettingUpdateRequest>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderSettingUpdateRequest");
-  holder::api::AiProviderSettingUpdateRequest out{};
-  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
-  out.provider = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingUpdateRequest>()
-                                             .provider)>>::decode(value.at("provider")),
-      "provider",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("provider").is_null()) throw std::invalid_argument("provider must not be null");
-  if (!value.contains("enabled")) throw std::invalid_argument("missing enabled");
-  out.enabled =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingUpdateRequest>()
-                                             .enabled)>>::decode(value.at("enabled"));
-  if (value.at("enabled").is_null()) throw std::invalid_argument("enabled must not be null");
-  if (value.contains("updated_at"))
-    out.updated_at = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiProviderSettingUpdateRequest>().updated_at)>>(
-        value.at("updated_at")
-    );
-  return out;
-}
-
-inline json codec<holder::api::AiProviderSettingDeleteData>::encode(
-    const holder::api::AiProviderSettingDeleteData& value
-) {
-  json result = json::object();
-  result["provider"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingDeleteData>()
-                                             .provider)>>::encode(value.provider);
-  return result;
-}
-inline holder::api::AiProviderSettingDeleteData codec<
-    holder::api::AiProviderSettingDeleteData>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderSettingDeleteData");
-  holder::api::AiProviderSettingDeleteData out{};
-  if (!value.contains("provider")) throw std::invalid_argument("missing provider");
-  out.provider = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingDeleteData>()
-                                             .provider)>>::decode(value.at("provider")),
-      "provider",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("provider").is_null()) throw std::invalid_argument("provider must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiStreamResyncData>::encode(
     const holder::api::AiStreamResyncData& value
 ) {
@@ -3783,83 +3648,6 @@ inline holder::api::AiThreadPatchResponse codec<holder::api::AiThreadPatchRespon
   return out;
 }
 
-inline json codec<holder::api::AiProviderSettingResponse>::encode(
-    const holder::api::AiProviderSettingResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderSettingResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderSettingResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiProviderSettingResponse codec<holder::api::AiProviderSettingResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderSettingResponse");
-  holder::api::AiProviderSettingResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderSettingResponse>().ok)>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingResponse>().data
-      )>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiProviderSettingsData>::encode(
-    const holder::api::AiProviderSettingsData& value
-) {
-  json result = json::object();
-  result["providers"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingsData>()
-                                             .providers)>>::encode(value.providers);
-  return result;
-}
-inline holder::api::AiProviderSettingsData codec<holder::api::AiProviderSettingsData>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderSettingsData");
-  holder::api::AiProviderSettingsData out{};
-  if (!value.contains("providers")) throw std::invalid_argument("missing providers");
-  out.providers =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingsData>()
-                                             .providers)>>::decode(value.at("providers"));
-  if (value.at("providers").is_null()) throw std::invalid_argument("providers must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiProviderSettingDeleteResponse>::encode(
-    const holder::api::AiProviderSettingDeleteResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderSettingDeleteResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingDeleteResponse>().data
-      )>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiProviderSettingDeleteResponse codec<
-    holder::api::AiProviderSettingDeleteResponse>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderSettingDeleteResponse");
-  holder::api::AiProviderSettingDeleteResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingDeleteResponse>().ok
-      )>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingDeleteResponse>().data
-      )>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
 inline json codec<holder::api::routes::CardLinkListResponse>::encode(
     const holder::api::routes::CardLinkListResponse& value
 ) {
@@ -4198,33 +3986,6 @@ inline holder::api::AiProviderCatalogProvider codec<holder::api::AiProviderCatal
       codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
                                              .models)>>::decode(value.at("models"));
   if (value.at("models").is_null()) throw std::invalid_argument("models must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiProviderSettingsResponse>::encode(
-    const holder::api::AiProviderSettingsResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderSettingsResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderSettingsResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiProviderSettingsResponse codec<
-    holder::api::AiProviderSettingsResponse>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderSettingsResponse");
-  holder::api::AiProviderSettingsResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderSettingsResponse>().ok)>>::decode(value.at("ok")
-  );
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderSettingsResponse>()
-                                             .data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }
 

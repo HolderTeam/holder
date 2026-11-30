@@ -373,8 +373,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_threads");
     }
   }
-  static const std::regex route_38("^/ai/runs$");
-  if (method == "POST" && std::regex_match(route_path, match, route_38)) {
+  static const std::regex route_35("^/ai/runs$");
+  if (method == "POST" && std::regex_match(route_path, match, route_35)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -501,35 +501,6 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_provider_catalog");
     }
   }
-  static const std::regex route_35("^/ai/providers/settings$");
-  if (method == "GET" && std::regex_match(route_path, match, route_35)) {
-    try {
-      const auto query_values = contract_http::decode_query(query_string);
-      contract_http::check_query_names(query_values, {});
-      return response{
-          200,
-          ai_json::encode(holder::api::list_provider_settings(context.db)),
-          "list_provider_settings"
-      };
-    } catch (const std::exception& error) {
-      return failure(error_status(error), error, "list_provider_settings");
-    }
-  }
-  static const std::regex route_36("^/ai/providers/settings$");
-  if (method == "PUT" && std::regex_match(route_path, match, route_36)) {
-    try {
-      const auto query_values = contract_http::decode_query(query_string);
-      contract_http::check_query_names(query_values, {});
-      auto arg_request = decode_body<holder::api::AiProviderSettingUpdateRequest>(body);
-      return response{
-          200,
-          ai_json::encode(holder::api::set_provider_setting(context.db, std::move(arg_request))),
-          "set_provider_setting"
-      };
-    } catch (const std::exception& error) {
-      return failure(error_status(error), error, "set_provider_setting");
-    }
-  }
   static const std::regex route_0("^/ai/runner/pull/([^/]+)$");
   if (method == "GET" && std::regex_match(route_path, match, route_0)) {
     try {
@@ -589,29 +560,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "delete_provider_credential");
     }
   }
-  static const std::regex route_37("^/ai/providers/settings/([^/]+)$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_37)) {
-    try {
-      const auto query_values = contract_http::decode_query(query_string);
-      contract_http::check_query_names(query_values, {});
-      auto arg_provider = ai_json::check_text(
-          contract_http::decode_uri_component(match[1].str(), false),
-          "provider",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      return response{
-          200,
-          ai_json::encode(holder::api::delete_provider_setting(context.db, std::move(arg_provider))
-          ),
-          "delete_provider_setting"
-      };
-    } catch (const std::exception& error) {
-      return failure(error_status(error), error, "delete_provider_setting");
-    }
-  }
-  static const std::regex route_40("^/ai/runner/pull/([^/]+)/events$");
-  if (method == "GET" && std::regex_match(route_path, match, route_40)) {
+  static const std::regex route_37("^/ai/runner/pull/([^/]+)/events$");
+  if (method == "GET" && std::regex_match(route_path, match, route_37)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {"runner_id"});
@@ -1077,8 +1027,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_runners_runner_id_retry");
     }
   }
-  static const std::regex route_39("^/ai/runs/([^/]+)/events$");
-  if (method == "GET" && std::regex_match(route_path, match, route_39)) {
+  static const std::regex route_36("^/ai/runs/([^/]+)/events$");
+  if (method == "GET" && std::regex_match(route_path, match, route_36)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
