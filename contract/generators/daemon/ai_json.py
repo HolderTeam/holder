@@ -204,7 +204,8 @@ def generate_ai_codec(contract: ContractView) -> str:
     lines += ["template <typename T> json encode(const T& value) { return codec<T>::encode(value); }",
               "template <typename T> T decode(const json& value) { return codec<T>::decode(value); }",
               "} // namespace ai_json", "", "namespace ai_events {"]
-    events = {(name, record.name) for binding in contract.http
+    bound = load_bindings().keys()
+    events = {(name, record.name) for binding in contract.http if binding.operation in bound
               for name, record in binding.sse_events.items()}
     for name, record in sorted(events):
         if record not in names:

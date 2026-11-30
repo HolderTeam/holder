@@ -20,7 +20,7 @@ AiNudge to_api(const holder::ai::Nudge& nudge) {
       std::nullopt,
   };
   if (nudge.meta_json.is_object() && nudge.meta_json.contains("suggestions")) {
-    item.suggestions = nudge.meta_json["suggestions"].get<std::vector<std::string>>();
+    item.suggestions.emplace(nudge.meta_json["suggestions"].get<std::vector<std::string>>());
   }
   return item;
 }
@@ -30,7 +30,7 @@ AiNudge to_api(const holder::ai::Nudge& nudge) {
 AiNudgeListResponse get_ai_nudges(
     holder::platform::Db& db,
     holder::llm::RunnerRegistry* registry,
-    const std::string& project_id,
+    std::string project_id,
     std::optional<std::string> card_id
 ) {
   if (card_id.has_value() && card_id->empty()) card_id.reset();
@@ -55,16 +55,17 @@ AiNudgeEvaluateResponse post_ai_nudges_evaluate(
     holder::llm::RunnerRegistry* registry,
     AiNudgeCandidate candidate
 ) {
-  const auto decision = holder::ai::NudgeService(db, registry)
-                            .evaluate_and_record({
-                                .kind = candidate.kind,
-                                .project_id = std::move(candidate.project_id),
-                                .card_id = std::move(candidate.card_id),
-                                .created_at = candidate.created_at,
-                                .basis_fingerprint = std::move(candidate.basis_fingerprint),
-                                .basis_commit = std::move(candidate.basis_commit),
-                                .facts = std::move(candidate.facts),
-                            });
+  const auto decision =
+      holder::ai::NudgeService(db, registry)
+          .evaluate_and_record({
+              .kind = candidate.kind,
+              .project_id = std::move(candidate.project_id),
+              .card_id = std::move(candidate.card_id).value_or(std::nullopt),
+              .created_at = candidate.created_at,
+              .basis_fingerprint = std::move(candidate.basis_fingerprint).value_or(std::nullopt),
+              .basis_commit = std::move(candidate.basis_commit).value_or(std::nullopt),
+              .facts = std::move(candidate.facts),
+          });
   return {
       true,
       {std::move(candidate.kind),

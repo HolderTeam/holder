@@ -9,6 +9,7 @@ from compiler.ir import NullableType
 from ..common import contract_sources, header_lines
 from .boundary import BoundaryPlan
 from .daemon_json import cpp_type
+from .json_support import NEGATIVE_INTEGER_TOKENS
 from .paths import route_pattern, validate_routes
 
 
@@ -19,7 +20,9 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "#pragma once",
         '#include "api/generated/DaemonJson.h"',
         '#include "api/generated/ContractRoutes.h"',
+        '#include "privacy/PrivacyError.h"',
         *[f'#include "{header}"' for header in sorted({route.runtime.header for route in plan.routes if route.runtime.header is not None})],
+        "#include <charconv>",
         "#include <optional>",
         "#include <regex>",
         "#include <string>",
@@ -28,17 +31,26 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "#include <utility>",
         "",
         "namespace daemon_http {",
-        "struct response { int status; nlohmann::json body; std::any hosted{}; std::optional<std::string> text{}; };",
+        "struct text_body { const char* media_type; std::string value; };",
+        "struct response { int status; nlohmann::json body; std::any hosted{}; std::optional<text_body> text{}; };",
+        NEGATIVE_INTEGER_TOKENS.rstrip(),
+        "",
+        "template <typename T> T decode_required_ai_body(const std::string& body) {",
+        "    check_negative_integer_tokens(body);",
+        "    return daemon_json::decode<T>(contract_http::decode_body(body));",
+        "}",
         "using header_lookup = std::function<std::optional<std::string>(std::string_view)>;",
         "",
-        "inline response failure(int status, const std::exception& error, bool invalid_argument_code = true, const char* declared_code = nullptr) {",
+        "inline response failure(int status, const std::exception& error, bool rewrite_error_codes = true, const char* declared_code = nullptr) {",
         "    const auto type = std::type_identity<holder::api::ErrorResponse>{};",
+        "    if (const auto* privacy = dynamic_cast<const holder::privacy::PrivacyError*>(&error))",
+        "        return {status, daemon_json::encode(holder::api::api_error_body(type, status, *privacy))};",
         "    if (const auto* coded = dynamic_cast<const holder::api::CodedError*>(&error))",
         "        return {status, daemon_json::encode(holder::api::api_error_body(type, status, *coded))};",
         # Preserve the existing resource-boundary diagnostic codes for generic failures.
         "    auto result = holder::api::api_error_body(type, status, error);",
-        '    if (status == 400 && invalid_argument_code) result.error.code = "invalid_argument";',
-        '    if (status == 500) result.error.code = "internal_error";',
+        '    if (status == 400 && rewrite_error_codes) result.error.code = "invalid_argument";',
+        '    if (status == 500 && rewrite_error_codes) result.error.code = "internal_error";',
         "    if (declared_code != nullptr) result.error.code = declared_code;",
         "    return {status, daemon_json::encode(result)};",
         "}",
@@ -78,11 +90,17 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 continue
             if parameter.name == route.http.body:
                 record = plan.contract.record(plan.resolve(parameter.type).name)
-                optional = all(field.omittable or "default" in field.model_fields_set for field in record.fields)
-                lines += [
-                    f"            auto arg_{parameter.name} = daemon_json::decode<{cpp_type(plan, parameter.type)}>",
-                    f"                (contract_http::decode_body(body{', true' if optional else ''}));",
-                ]
+                cpp = cpp_type(plan, parameter.type)
+                if route.runtime.preserve_ai_request_body:
+                    lines.append(f"            auto arg_{parameter.name} = decode_required_ai_body<{cpp}>(body);")
+                else:
+                    optional = all(
+                        field.omittable or "default" in field.model_fields_set for field in plan.fields(record)
+                    )
+                    lines += [
+                        f"            auto arg_{parameter.name} = daemon_json::decode<{cpp}>",
+                        f"                (contract_http::decode_body(body{', true' if optional else ''}));",
+                    ]
             else:
                 ref = plan.resolve(parameter.type)
                 if ref.kind == "bool":
@@ -144,19 +162,28 @@ def generate_routes(plan: BoundaryPlan) -> str:
         if route.http.response_mode == "envelope":
             encoded = f'nlohmann::json{{{{"ok", true}}, {{"data", {encoded}}}}}'
         lines.append(f"            auto result = {route.runtime.handler}({', '.join(arguments)});")
-        if stream or route.http.response_media_type in {"text/html", "application/octet-stream"}:
+        if stream or route.http.response_media_type in {"text/html", "application/octet-stream", "*/*"}:
             lines.append("            return response{result.status, {}, std::move(result.value)};")
         elif route.http.response_media_type == "text/plain":
             result = plan.resolve(route.operation.returns)
             allowed = ", ".join(map(json.dumps, result.values))
             lines += [
                 f'            result = daemon_json::check_literal(std::move(result), "response", {{{allowed}}});',
-                f'            return response{{{route.http.status}, {{}}, {{}}, std::move(result)}};',
+                f'            return response{{{route.http.status}, {{}}, {{}}, text_body{{"text/plain", std::move(result)}}}};',
             ]
+        elif route.http.raw_schema == {}:
+            if route.http.response_media_type == "application/yaml":
+                lines.append(
+                    f'            return response{{{route.http.status}, {{}}, {{}}, '
+                    'text_body{"application/yaml", std::move(result)}};'
+                )
+            else:
+                lines.append(f"            return response{{{route.http.status}, std::move(result)}};")
         else:
             lines.append(f"            return response{{{route.http.status}, {encoded}}};")
+        preserve_code = ", false" if route.runtime.preserve_status_error_codes else ""
         for exception, status in route.runtime.exceptions.items():
-            code_flag = ", false" if exception == "std::runtime_error" and status == 400 else ""
+            code_flag = ", false" if exception == "std::runtime_error" and status == 400 else preserve_code
             if code := route.runtime.exception_codes.get(exception):
                 code_flag = f", true, {json.dumps(code)}"
             lines += [
@@ -164,12 +191,13 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 f"            return failure({status}, error{code_flag});",
             ]
         fallback = route.runtime.fallback_error_status
-        code_flag = ", false" if fallback == 400 else ""
+        code_flag = ", false" if fallback == 400 else preserve_code
+        out_of_range_status = fallback if route.runtime.preserve_status_error_codes else 400
         lines += [
             "        } catch (const std::invalid_argument& error) {",
-            "            return failure(400, error);",
+            f"            return failure(400, error{preserve_code});",
             "        } catch (const std::out_of_range& error) {",
-            f"            return failure(400, error{code_flag});",
+            f"            return failure({out_of_range_status}, error{code_flag});",
             "        } catch (const std::exception& error) {",
             f"            return failure({fallback}, error{code_flag});",
             "        }",

@@ -21,13 +21,19 @@ def cpp_type(plan: BoundaryPlan, ref: TypeRef) -> str:
     if isinstance(ref, ListType):
         return f"std::vector<{cpp_type(plan, ref.items)}>"
     if isinstance(ref, MapType):
+        if plan.resolve(ref.values).kind == "json":
+            return "nlohmann::json"
         return f"std::map<std::string, {cpp_type(plan, ref.values)}>"
     if ref.kind in {"string", "literal"}:
         return "std::string"
+    if ref.kind == "json":
+        return "nlohmann::json"
     if ref.kind == "int32":
         return "std::int32_t"
     if ref.kind == "int64":
         return "long long"
+    if ref.kind == "float64":
+        return "double"
     if ref.kind == "bool":
         return "bool"
     raise Unsupported(f"{ref.kind}: unsupported daemon boundary C++ type")
@@ -59,6 +65,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "#pragma once",
         '#include "api/Contract.h"',
         '#include "api/AiRuntimeTypes.h"',
+        "#include <nlohmann/json.hpp>",
         "#include <chrono>",
         "#include <cstdint>",
         "#include <functional>",
@@ -69,6 +76,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "",
         "namespace holder::git { class GitOps; }",
         "namespace holder::index { class FtsIndexer; }",
+        "namespace holder::llm { class RunnerRegistry; }",
         "namespace holder::platform { class Db; }",
         "namespace holder::privacy { class SecretStore; }",
         "",
@@ -92,7 +100,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         arguments += [
             f"{cpp_type(plan, route.operation.parameter(name).type)} {name}" for name in route.runtime.arguments
         ]
-        returns = "api_runtime::host_value" if route.http.response_media_type in {"text/event-stream", "text/html", "application/octet-stream"} else cpp_type(plan, route.operation.returns)
+        returns = "api_runtime::host_value" if route.http.response_media_type in {"text/event-stream", "text/html", "application/octet-stream", "*/*"} else cpp_type(plan, route.operation.returns)
         lines += [
             f"{returns} {route.runtime.handler.removeprefix('holder::api::')}",
             f"    ({', '.join(arguments)});",
@@ -103,6 +111,16 @@ def generate_types(plan: BoundaryPlan) -> str:
 
 
 MAP_SUPPORT = r"""
+template <> struct codec<json> {
+    static json encode(const json& value) { return value; }
+    static json decode(const json& value) { return value; }
+};
+
+inline json decode_json_object(const json& value, const char* name) {
+    if (!value.is_object()) throw std::invalid_argument(std::string(name) + " must be an object");
+    return value;
+}
+
 template <typename T>
 struct codec<std::optional<T>> {
     static json encode(const std::optional<T>& value) {
@@ -133,18 +151,25 @@ std::map<std::string, T> decode_text_map(
 """
 
 
-def decode_expression(plan: BoundaryPlan, ref: TypeRef, expression: str, label: str, map_error: str) -> str:
+def decode_expression(
+    plan: BoundaryPlan, ref: TypeRef, expression: str, label: str, map_error: str, *, open_record: bool
+) -> str:
     ref = plan.resolve(ref)
     decoded = f"decode_field<{cpp_type(plan, ref)}>({expression}, {json.dumps(label)})"
     if isinstance(ref, LiteralType):
         values = ", ".join(map(json.dumps, ref.values))
-        return f"check_literal({decoded}, {json.dumps(label)}, {{{values}}})"
+        error = f", {json.dumps('invalid ' + label)}" if open_record else ""
+        return f"check_literal({decoded}, {json.dumps(label)}, {{{values}}}{error})"
     if ref.kind == "string":
+        if open_record and ref.min_length is None and ref.max_length is None:
+            return decoded
         low = 0 if ref.min_length is None else ref.min_length
         high = "std::numeric_limits<std::size_t>::max()" if ref.max_length is None else ref.max_length
         return f"check_text({decoded}, {json.dumps(label)}, {low}, {high})"
     if isinstance(ref, MapType):
         values = plan.resolve(ref.values)
+        if values.kind == "json":
+            return f"decode_json_object({expression}, {json.dumps(label)})"
         nullable = isinstance(values, NullableType)
         if nullable:
             values = plan.resolve(values.value)
@@ -187,29 +212,34 @@ def record_codec(plan: BoundaryPlan, record: RecordView, map_error: str) -> list
         f"inline {qualified} codec<{qualified}>::decode(const json& value) {{",
         '    if (!value.is_object()) throw std::invalid_argument("the request body must be an object");',
     ]
-    known = " && ".join(f"it.key() != {json.dumps(field.name)}" for field in record.fields) or "true"
-    lines += [
-        "    for (auto it = value.begin(); it != value.end(); ++it)",
-        f'        if ({known}) throw std::invalid_argument("there is no field " + it.key());',
-        f"    {qualified} result{{}};",
-    ]
+    if not record.open:
+        known = " && ".join(f"it.key() != {json.dumps(field.name)}" for field in plan.fields(record)) or "true"
+        lines += [
+            "    for (auto it = value.begin(); it != value.end(); ++it)",
+            f'        if ({known}) throw std::invalid_argument("there is no field " + it.key());',
+        ]
+    lines.append(f"    {qualified} result{{}};")
     for field in plan.fields(record):
         key = json.dumps(field.name)
         ref = plan.resolve(field.type)
         nullable = isinstance(ref, NullableType)
         inner = ref.value if nullable else ref
         error = map_error.format(field=field.name)
-        expression = decode_expression(plan, inner, f"value.at({key})", field.name, error)
+        expression = decode_expression(
+            plan, inner, f"value.at({key})", field.name, error, open_record=record.open,
+        )
         if not field.omittable and "default" not in field.model_fields_set:
             kind = (
                 "an object"
                 if isinstance(inner, MapType | NamedType)
                 else "an array" if isinstance(inner, ListType)
                 else "an integer" if inner.kind in {"int32", "int64"}
+                else "a number" if inner.kind == "float64"
                 else ("a string" if inner.kind in {"string", "literal"} else "a boolean")
             )
+            message = f"missing {field.name}" if record.open else f"{field.name} must be {kind}"
             lines += [
-                f"    if (!value.contains({key})) throw std::invalid_argument({json.dumps(field.name + ' must be ' + kind)});"
+                f"    if (!value.contains({key})) throw std::invalid_argument({json.dumps(message)});"
             ]
         lines.append(f"    if (value.contains({key})) {{")
         if nullable:
@@ -251,9 +281,9 @@ def generate_json(plan: BoundaryPlan) -> str:
         MAP_SUPPORT.rstrip(),
         "",
         "inline std::string check_literal(std::string value, const char* name,",
-        "                                 std::initializer_list<std::string_view> allowed) {",
+        "                                 std::initializer_list<std::string_view> allowed, const char* error = nullptr) {",
         "    if (std::find(allowed.begin(), allowed.end(), value) == allowed.end())",
-        '        throw std::invalid_argument(std::string(name) + " has an unknown value");',
+        '        throw std::invalid_argument(error ? error : std::string(name) + " has an unknown value");',
         "    return value;",
         "}",
         "",

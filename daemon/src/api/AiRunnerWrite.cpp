@@ -1,6 +1,7 @@
 #include "api/AiRunnerWrite.h"
 
 #include "ai/AiRunnerRepo.h"
+#include "api/AiRunnerRead.h"
 #include "api/support/LocalModelRouting.h"
 #include "api/support/Time.h"
 #include "llm/RunnerRegistry.h"
@@ -8,6 +9,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <optional>
 #include <utility>
 
 namespace holder::api {
@@ -56,7 +58,7 @@ AiRunnerResponse post_ai_runners(
   runner.runner_id = "manual-" + uuid_v4();
   runner.kind = std::move(request.kind);
   runner.source = "manual";
-  runner.enabled = request.enabled.value_or(true);
+  runner.enabled = request.enabled.value_or(std::nullopt).value_or(true);
   runner.created_at = now;
   runner.updated_at = now;
   holder::ai::AiRunnerRepo(db).upsert(runner);
@@ -67,15 +69,15 @@ AiRunnerResponse post_ai_runners(
 AiRunnerResponse patch_ai_runners_runner_id(
     holder::platform::Db& db,
     holder::llm::RunnerRegistry* registry,
-    const std::string& runner_id,
+    std::string runner_id,
     AiRunnerUpdateRequest request
 ) {
   require_editable(runner_id, "editable");
   holder::ai::AiRunnerRepo repo(db);
   auto runner = repo.get(runner_id);
   if (!runner) throw AiRunnerNotFound{};
-  if (request.name) runner->name = runner_name(*request.name);
-  if (request.enabled) runner->enabled = *request.enabled;
+  if (const auto name = request.name.value_or(std::nullopt)) runner->name = runner_name(*name);
+  if (const auto enabled = request.enabled.value_or(std::nullopt)) runner->enabled = *enabled;
   if (request.base_url) {
     runner->base_url = *request.base_url ? std::optional(runner_base_url(**request.base_url))
                                          : std::nullopt;
@@ -101,7 +103,7 @@ AiRunnerDeleteResponse delete_ai_runners_runner_id(
 
 AiRunnerResponse post_ai_runners_runner_id_retry(
     holder::llm::RunnerRegistry* registry,
-    const std::string& runner_id
+    std::string runner_id
 ) {
   if (registry == nullptr) throw AiRunnerNotFound{};
   auto* client = registry->get_client(runner_id);

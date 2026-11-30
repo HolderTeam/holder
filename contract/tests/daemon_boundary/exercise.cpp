@@ -4,6 +4,217 @@
 
 namespace holder::api {
 
+AiLocalModelConfigResponse get_local_model_config(holder::platform::Db&) {
+  return {true, {"fast", std::nullopt, std::nullopt, 5000000000LL}};
+}
+
+AiLocalModelConfigResponse put_local_model_config(
+    holder::platform::Db&, AiLocalModelConfigUpdateRequest request
+) {
+  assert(request.fast_model && *request.fast_model == "fast");
+  assert(request.strong_model && !*request.strong_model);
+  assert(!request.deep_model);
+  return {true, {*request.fast_model, std::nullopt, std::nullopt, *request.updated_at}};
+}
+
+AiProviderSettingsResponse list_provider_settings(holder::platform::Db&) {
+  return {true, {{{"example", false, 21}, {"other", true, 42}}}};
+}
+
+AiProviderSettingResponse set_provider_setting(holder::platform::Db&, AiProviderSettingUpdateRequest request) {
+  assert(request.updated_at && !*request.updated_at);
+  return {true, {std::move(request.provider), request.enabled, 42}};
+}
+
+AiProviderSettingDeleteResponse delete_provider_setting(holder::platform::Db&, std::string provider) {
+  return {true, {std::move(provider)}};
+}
+
+AiProviderCredentialsListResponse list_provider_credentials(holder::platform::Db&) {
+  return {true, {{{"example", true, "****", 11, 22}}}};
+}
+
+AiProviderCredentialUpsertResponse upsert_provider_credential(
+    holder::platform::Db&, holder::privacy::SecretStore*, AiProviderCredentialUpsertRequest request
+) {
+  assert(request.api_key == "fixture-key");
+  return {true, {std::move(request.provider), true, "****", 11, 22}};
+}
+
+AiProviderCredentialDeleteResponse delete_provider_credential(
+    holder::platform::Db&, holder::privacy::SecretStore*, std::string
+) {
+  throw ProviderCredentialSecretFailure(
+      holder::privacy::PrivacyErrorCode::KeyringUnavailable, "fixture unavailable"
+  );
+}
+
+AiProviderCatalogResponse get_ai_provider_catalog(holder::platform::Db&) {
+  AiProviderCatalogProvider provider{};
+  provider.id = "example";
+  provider.enabled = true;
+  provider.models.push_back({"tiny", "/v1/chat", std::nullopt, std::nullopt, false, {1, 2, 3}});
+  return {true, {std::nullopt, {std::move(provider)}}};
+}
+
+AiNudgeListResponse get_ai_nudges(
+    holder::platform::Db&, holder::llm::RunnerRegistry*, std::string project_id,
+    std::optional<std::string> card_id
+) {
+  assert(project_id == "project" && card_id == "card+id");
+  AiNudge nudge{};
+  nudge.nudge_id = "nudge";
+  nudge.meta_json = {{"evidence", {{"count", 3}}}};
+  nudge.suggestions.emplace(std::vector<std::string>{"First", "Second"});
+  return {true, {{std::move(nudge)}}};
+}
+
+AiNudgeEvaluateResponse post_ai_nudges_evaluate(
+    holder::platform::Db&, holder::llm::RunnerRegistry*, AiNudgeCandidate candidate
+) {
+  assert(candidate.card_id && !*candidate.card_id);
+  assert(!candidate.basis_commit);
+  assert(candidate.facts["nested"]["count"] == 3);
+  return {true, {std::move(candidate.kind), true, false, "no_nudge", std::nullopt}};
+}
+
+AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
+    holder::platform::Db&, holder::llm::RunnerRegistry*, std::string nudge_id
+) {
+  if (nudge_id == "missing") throw AiNudgeNotFound{};
+  return {true, {std::move(nudge_id), true}};
+}
+
+api_runtime::host_value get_ai_runner_pull_job_id_events(
+    holder::llm::RunnerRegistry*, holder::api::support::EventService*,
+    std::optional<std::string> runner_id, std::optional<std::string> last_event_id,
+    std::string job_id
+) {
+  assert(job_id == "job id" && runner_id == "runner+id");
+  if (last_event_id == "finished") return {204, {}};
+  return {200, std::string("pull events")};
+}
+
+RunnerPullStatusResponse get_pull_status(
+    holder::llm::RunnerRegistry*, std::optional<std::string> runner_id, std::string job_id
+) {
+  if (job_id == "missing") throw PullJobNotFound{};
+  assert(job_id == "job id" && runner_id == "runner+id");
+  RunnerPullJob job{};
+  job.job_id = std::move(job_id);
+  job.runner_id.emplace(std::move(runner_id));
+  job.error.emplace(std::nullopt);
+  job.progress = {1, 8, 12.5, "downloading"};
+  return {true, std::move(job)};
+}
+
+RunnerPullStartResponse post_ai_runner_pull(holder::llm::RunnerRegistry*, PostAiRunnerPullRequest request) {
+  assert(request.runner_id && !*request.runner_id);
+  return {true, {"fixture-job", std::nullopt, std::nullopt, std::move(request.model), "queued"}};
+}
+
+AiRunnerResponse get_ai_runner(holder::llm::RunnerRegistry*, std::string runner_id) {
+  if (runner_id == "missing") throw AiRunnerNotFound{};
+  AiRunner runner{};
+  runner.runner_id = std::move(runner_id);
+  LocalModel model{};
+  model.name = "tiny";
+  model.size.emplace(42);
+  runner.runtime.models.push_back(std::move(model));
+  return {true, std::move(runner)};
+}
+
+AiRunnerListResponse get_ai_runners(holder::llm::RunnerRegistry* registry) {
+  return {true, {{get_ai_runner(registry, "local").data}}};
+}
+
+AiRunnerResponse post_ai_runners(
+    holder::platform::Db&, holder::llm::RunnerRegistry* registry,
+    const std::function<std::string()>& uuid, AiRunnerCreateRequest request
+) {
+  assert(request.kind == "ollama" && request.enabled == std::optional<bool>(false));
+  return get_ai_runner(registry, uuid());
+}
+
+AiRunnerResponse patch_ai_runners_runner_id(
+    holder::platform::Db&, holder::llm::RunnerRegistry* registry,
+    std::string runner_id, AiRunnerUpdateRequest request
+) {
+  assert(!request.name && request.base_url && !*request.base_url);
+  return get_ai_runner(registry, std::move(runner_id));
+}
+
+AiRunnerDeleteResponse delete_ai_runners_runner_id(
+    holder::platform::Db&, holder::llm::RunnerRegistry*, std::string runner_id
+) {
+  return {true, {std::move(runner_id)}};
+}
+
+AiRunnerResponse post_ai_runners_runner_id_retry(holder::llm::RunnerRegistry*, std::string) {
+  throw AiRunnerNotConfigured{};
+}
+
+AiStatusResponse get_ai_status(holder::platform::Db&, holder::llm::RunnerRegistry*) {
+  return {true, {5000000000LL, 2, 0, {}, {{"example", true, "****", 11, 22}}, 1}};
+}
+
+RunnerCapabilitiesResponse get_ai_capabilities(
+    holder::platform::Db&, holder::llm::RunnerRegistry*, std::optional<std::string> runner_id
+) {
+  assert(runner_id == "runner+id");
+  RunnerCapabilitiesData data{};
+  data.caste.emplace(std::nullopt);
+  data.recommended_install.push_back({"tiny", std::nullopt, std::nullopt, std::nullopt, "mini", false});
+  return {true, std::move(data)};
+}
+
+AiThreadListResponse get_ai_threads(holder::platform::Db&, std::string project_id) {
+  assert(project_id == "project+id");
+  AiThread thread{};
+  thread.thread_id = "thread";
+  thread.project_id = std::move(project_id);
+  thread.card_id.emplace(std::nullopt);
+  return {true, {std::move(thread)}};
+}
+
+AiThreadGetResponse get_ai_thread(holder::platform::Db&, std::string thread_id) {
+  if (thread_id == "missing") throw AiThreadNotFound{};
+  return {true, {std::move(thread_id), "project+id", std::string("card"), "Title", 1, 2}};
+}
+
+AiThreadCreateResponse post_ai_threads(
+    holder::platform::Db&, const std::function<std::string()>& uuid, AiThreadCreateRequest request
+) {
+  if (request.thread_id == std::optional<std::string>("duplicate")) {
+    throw holder::model::ConflictError("ai thread already exists");
+  }
+  assert(!request.thread_id && request.card_id && !*request.card_id);
+  return {true, {uuid()}};
+}
+
+AiThreadPatchResponse patch_ai_threads_thread_id(
+    holder::platform::Db&, std::string thread_id, AiThreadUpdateRequest request
+) {
+  assert(!request.title && request.card_id && !*request.card_id);
+  assert(request.updated_at == 42);
+  return {true, {std::move(thread_id)}};
+}
+
+AiThreadPatchResponse delete_ai_threads_thread_id(holder::platform::Db&, std::string thread_id) {
+  if (thread_id == "missing") throw AiThreadNotFound{};
+  return {true, {std::move(thread_id)}};
+}
+
+std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
+nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
+std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
+nlohmann::json download_ai_catalog_json() { return nlohmann::json::object(); }
+std::string download_git_providers_yaml() { return "providers: []"; }
+nlohmann::json download_git_providers_json() { return {{"providers", nlohmann::json::array()}}; }
+api_runtime::host_value get_docs() { return {200, std::string("index")}; }
+api_runtime::host_value get_docs_file(std::string file) { return {200, std::move(file)}; }
+
+
 api_runtime::host_value download_recovery_snapshot(
     holder::platform::Db&, holder::index::FtsIndexer*, holder::privacy::SecretStore*,
     holder::git::GitOps*, const std::function<std::string()>&, std::string project_id, bool stream
@@ -179,10 +390,206 @@ int main() {
     holder::api::support::EventService* events = nullptr;
     holder::git::GitOps* git_ops = nullptr;
     holder::index::FtsIndexer* fts = nullptr;
+    holder::llm::RunnerRegistry* registry = nullptr;
     std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
     std::chrono::steady_clock::time_point started_at{};
     std::optional<std::string> host = "localhost:1234";
   } context;
+  const auto model_config = daemon_http::dispatch("GET", "/ai/local-models/config", "", context);
+  assert(model_config && model_config->status == 200);
+  assert(model_config->body["data"]["fast_model"] == "fast");
+  assert(model_config->body["data"]["strong_model"].is_null());
+  assert(model_config->body["data"]["updated_at"] == 5000000000LL);
+
+  const auto config_write = daemon_http::dispatch(
+      "PUT", "/ai/local-models/config",
+      R"({"fast_model":"fast","strong_model":null,"updated_at":42,"future_field":true})", context
+  );
+  assert(config_write && config_write->status == 200);
+  assert(config_write->body["data"]["updated_at"] == 42);
+  const auto empty_config = daemon_http::dispatch("PUT", "/ai/local-models/config", "", context);
+  assert(empty_config && empty_config->status == 400);
+  const auto invalid_timestamp = daemon_http::dispatch(
+      "PUT", "/ai/local-models/config", R"({"updated_at":-9223372036854775809})", context
+  );
+  assert(invalid_timestamp && invalid_timestamp->status == 400);
+
+  const auto providers = daemon_http::dispatch("GET", "/ai/providers/settings", "", context);
+  assert(providers && providers->status == 200);
+  assert(providers->body["data"]["providers"].size() == 2);
+  assert(providers->body["data"]["providers"][0]["enabled"] == false);
+  const auto override = daemon_http::dispatch(
+      "PUT", "/ai/providers/settings",
+      R"({"provider":"example","enabled":true,"updated_at":null,"extra":true})", context
+  );
+  assert(override && override->status == 200);
+  assert(override->body["data"]["updated_at"] == 42);
+  const auto removed = daemon_http::dispatch("DELETE", "/ai/providers/settings/example", "", context);
+  assert(removed && removed->status == 200);
+  assert(removed->body["data"]["provider"] == "example");
+
+  const auto saved_key = daemon_http::dispatch(
+      "PUT", "/ai/providers/credentials", R"({"provider":"example","api_key":"fixture-key"})", context
+  );
+  assert(saved_key && saved_key->status == 200);
+  assert(saved_key->body["data"]["api_key_preview"] == "****");
+  assert(!saved_key->body["data"].contains("api_key"));
+  const auto keys = daemon_http::dispatch("GET", "/ai/providers/credentials", "", context);
+  assert(keys && keys->body["data"]["providers"].size() == 1);
+  assert(!keys->body["data"]["providers"][0].contains("api_key"));
+  const auto key_failure = daemon_http::dispatch(
+      "DELETE", "/ai/providers/credentials/example", "", context
+  );
+  assert(key_failure && key_failure->status == 503);
+  assert(key_failure->body["error"]["code"] == "privacy_keyring_unavailable");
+
+  const auto catalog = daemon_http::dispatch("GET", "/ai/providers/catalog", "", context);
+  assert(catalog && catalog->status == 200);
+  const auto& provider = catalog->body["data"]["providers"][0];
+  assert(provider["api"].empty() && provider["auth"].empty());
+  assert(provider["cost_tier"].is_null());
+  assert(provider["models"][0]["limits"]["tpm"] == 2);
+
+  const auto nudges = daemon_http::dispatch(
+      "GET", "/ai/nudges?project_id=project&card_id=card%2Bid", "", context
+  );
+  assert(nudges && nudges->status == 200);
+  const auto& nudge = nudges->body["data"]["nudges"][0];
+  assert(nudge["meta_json"]["evidence"]["count"] == 3);
+  assert(nudge["suggestions"][1] == "Second");
+  const auto evaluated = daemon_http::dispatch(
+      "POST", "/ai/nudges/evaluate",
+      R"({"kind":"example","project_id":"project","card_id":null,"created_at":42,"facts":{"nested":{"count":3}}})",
+      context
+  );
+  assert(evaluated && evaluated->status == 200 && evaluated->body["data"]["nudge"].is_null());
+  const auto invalid_facts = daemon_http::dispatch(
+      "POST", "/ai/nudges/evaluate",
+      R"({"kind":"example","project_id":"project","created_at":42,"facts":[]})", context
+  );
+  assert(invalid_facts && invalid_facts->status == 400);
+
+  const auto dismissed = daemon_http::dispatch(
+      "POST", "/ai/nudges/nudge%20id/dismiss", "", context
+  );
+  assert(dismissed && dismissed->status == 200);
+  assert(dismissed->body["data"]["nudge_id"] == "nudge id");
+  assert(dismissed->body["data"]["dismissed"] == true);
+  const auto missing_nudge = daemon_http::dispatch(
+      "POST", "/ai/nudges/missing/dismiss", "", context
+  );
+  assert(missing_nudge && missing_nudge->status == 404);
+  assert(missing_nudge->body["error"]["code"] == "not_found");
+
+  const auto pull = daemon_http::dispatch(
+      "GET", "/ai/runner/pull/job%20id?runner_id=runner%2Bid", "", context
+  );
+  assert(pull && pull->status == 200);
+  assert(pull->body["data"]["progress"]["percent"] == 12.5);
+  assert(pull->body["data"]["runner_id"] == "runner+id");
+  assert(pull->body["data"]["error"].is_null());
+  const auto missing_pull = daemon_http::dispatch("GET", "/ai/runner/pull/missing", "", context);
+  assert(missing_pull && missing_pull->status == 404);
+  const auto started_pull = daemon_http::dispatch(
+      "POST", "/ai/runner/pull", R"({"model":"tiny","runner_id":null})", context
+  );
+  assert(started_pull && started_pull->status == 200);
+  assert(started_pull->body["data"]["job_id"] == "fixture-job");
+  assert(!started_pull->body["data"].contains("runner_id"));
+
+  const auto pull_events = daemon_http::dispatch(
+      "GET", "/ai/runner/pull/job%20id/events?runner_id=runner%2Bid", "", context
+  );
+  assert(pull_events && pull_events->status == 200);
+  assert(std::any_cast<std::string>(pull_events->hosted) == "pull events");
+  const auto pull_finished = daemon_http::dispatch(
+      "GET", "/ai/runner/pull/job%20id/events?runner_id=runner%2Bid", "", context,
+      [](std::string_view name) -> std::optional<std::string> {
+        assert(name == "Last-Event-ID");
+        return "finished";
+      }
+  );
+  assert(pull_finished && pull_finished->status == 204 && !pull_finished->hosted.has_value());
+  holder::api::RunnerPullJob job_event{};
+  assert(daemon_json::encode_event("progress", job_event).name == "progress");
+
+  const auto runners = daemon_http::dispatch("GET", "/ai/runners", "", context);
+  assert(runners && runners->status == 200);
+  const auto& runner = runners->body["data"]["runners"][0];
+  assert(runner["runner_id"] == "local");
+  assert(runner["runtime"]["models"][0]["size"] == 42);
+  assert(!runner["runtime"]["models"][0].contains("digest"));
+  const auto detail = daemon_http::dispatch("GET", "/ai/runners/runner%20id", "", context);
+  assert(detail && detail->status == 200 && detail->body["data"]["runner_id"] == "runner id");
+  const auto missing_runner = daemon_http::dispatch("GET", "/ai/runners/missing", "", context);
+  assert(missing_runner && missing_runner->status == 404);
+
+  const auto runner_created = daemon_http::dispatch(
+      "POST", "/ai/runners",
+      R"({"name":"Runner","kind":"ollama","base_url":"http://localhost:1234","enabled":false})", context
+  );
+  assert(runner_created && runner_created->status == 201);
+  const auto runner_updated = daemon_http::dispatch(
+      "PATCH", "/ai/runners/runner%20id", R"({"base_url":null})", context
+  );
+  assert(runner_updated && runner_updated->status == 200);
+  const auto runner_deleted = daemon_http::dispatch("DELETE", "/ai/runners/local", "", context);
+  assert(runner_deleted && runner_deleted->body["data"]["runner_id"] == "local");
+  const auto runner_retried = daemon_http::dispatch("POST", "/ai/runners/local/retry", "", context);
+  assert(runner_retried && runner_retried->status == 404);
+
+  const auto ai_status = daemon_http::dispatch("GET", "/ai/status", "", context);
+  assert(ai_status && ai_status->status == 200);
+  assert(ai_status->body["data"]["checked_at"] == 5000000000LL);
+  assert(ai_status->body["data"]["cloud"][0]["api_key_preview"] == "****");
+  const auto capabilities = daemon_http::dispatch(
+      "GET", "/ai/capabilities?runner_id=runner%2Bid", "", context
+  );
+  assert(capabilities && capabilities->status == 200);
+  const auto& capability_data = capabilities->body["data"];
+  assert(capability_data.contains("caste") && capability_data["caste"].is_null());
+  assert(capability_data["recommended_install"][0]["required_caste"] == "mini");
+
+  const auto threads = daemon_http::dispatch("GET", "/ai/threads?project_id=project%2Bid", "", context);
+  assert(threads && threads->status == 200 && threads->body["data"].is_array());
+  const auto& first_thread = threads->body["data"][0];
+  assert(first_thread["project_id"] == "project+id");
+  assert(first_thread.contains("card_id") && first_thread["card_id"].is_null());
+  const auto thread = daemon_http::dispatch("GET", "/ai/threads/thread", "", context);
+  assert(thread && thread->status == 200 && thread->body["data"]["card_id"] == "card");
+  const auto no_thread = daemon_http::dispatch("GET", "/ai/threads/missing", "", context);
+  assert(no_thread && no_thread->status == 404);
+  const auto missing_scope = daemon_http::dispatch("GET", "/ai/threads", "", context);
+  assert(missing_scope && missing_scope->status == 400);
+
+  const auto new_thread = daemon_http::dispatch(
+      "POST", "/ai/threads", R"({"project_id":"project","title":"Title","card_id":null})", context
+  );
+  assert(new_thread && new_thread->status == 201);
+  const auto conflict = daemon_http::dispatch(
+      "POST", "/ai/threads", R"({"thread_id":"duplicate","project_id":"project","title":"Title"})", context
+  );
+  assert(conflict && conflict->status == 409);
+  const auto updated_thread = daemon_http::dispatch(
+      "PATCH", "/ai/threads/thread", R"({"card_id":null,"updated_at":42})", context
+  );
+  assert(updated_thread && updated_thread->status == 200);
+  const auto missing_thread = daemon_http::dispatch("DELETE", "/ai/threads/missing", "", context);
+  assert(missing_thread && missing_thread->status == 404);
+
+  const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
+  assert(yaml && yaml->status == 200 && yaml->text);
+  assert(std::string_view(yaml->text->media_type) == "application/yaml");
+  assert(yaml->text->value == "openapi: 3.2.0");
+  const auto json = daemon_http::dispatch("GET", "/openapi.json", "", context);
+  assert(json && json->body["openapi"] == "3.2.0");
+  const auto doc = daemon_http::dispatch("GET", "/docs/file%20name", "", context);
+  assert(doc && std::any_cast<std::string>(doc->hosted) == "file name");
+  const auto missing_catalog = daemon_http::dispatch("GET", "/ai_catalog.yaml", "", context);
+  assert(missing_catalog && missing_catalog->status == 404);
+  const auto bad_doc = daemon_http::dispatch("GET", "/docs?unexpected=x", "", context);
+  assert(bad_doc && bad_doc->status == 400);
+
   const auto snapshot = daemon_http::dispatch("GET", "/projects/demo/recovery-snapshot", "", context);
   assert(snapshot && std::any_cast<std::string>(snapshot->hosted) == "buffer");
   const auto snapshot_file = daemon_http::dispatch(
@@ -219,7 +626,7 @@ int main() {
   assert(oauth_callback && oauth_callback->status == 400);
   assert(std::any_cast<std::string>(oauth_callback->hosted) == "HTML page");
   const auto ping = daemon_http::dispatch("GET", "/ping", "", context);
-  assert(ping && ping->status == 200 && ping->text == "pong");
+  assert(ping && ping->status == 200 && ping->text && ping->text->value == "pong");
   const auto bad_ping = daemon_http::dispatch("GET", "/ping?unexpected=1", "", context);
   assert(bad_ping && bad_ping->status == 400 && !bad_ping->text);
   const auto alive = daemon_http::dispatch("GET", "/alive", "", context);

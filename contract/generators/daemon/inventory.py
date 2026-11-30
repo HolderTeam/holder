@@ -8,28 +8,14 @@ from ..common import Unsupported
 from .bindings import bindings as ai_bindings
 from .boundary import bindings
 
-# Runtime handler, handwritten boundary responsibilities. Public route names and
-# transport metadata are read from the compiler result, not repeated here.
-MANUAL = {
-    "get_openapi_yaml": ("StaticFiles.cpp:download_openapi_yaml", "dispatch; no-query check; raw response"),
-    "get_openapi_json": ("StaticFiles.cpp:download_openapi_json", "dispatch; no-query check; raw response"),
-    "get_ai_catalog_yaml": ("StaticFiles.cpp:download_ai_catalog_yaml", "dispatch; no-query check; raw response"),
-    "get_ai_catalog_json": ("StaticFiles.cpp:download_ai_catalog_json", "dispatch; no-query check; raw response"),
-    "get_git_providers_yaml": ("StaticFiles.cpp:download_git_providers_yaml", "dispatch; no-query check; raw response"),
-    "get_git_providers_json": ("StaticFiles.cpp:download_git_providers_json", "dispatch; no-query check; raw response"),
-    "get_docs": ("StaticFiles.cpp:get_docs", "dispatch; no-query check; hosted response"),
-    "get_docs_file": ("StaticFiles.cpp:get_docs_file", "dispatch; path validation; hosted response"),
-}
-
 
 def generate_inventory(contract: ContractView) -> str:
     daemon = {operation.name for operation in contract.operations if operation.daemon_only}
     complete = bindings(contract)
     partial = ai_bindings()
-    groups = [set(complete), set(MANUAL), set(partial)]
-    if any(groups[a] & groups[b] for a in range(len(groups)) for b in range(a + 1, len(groups))):
+    if complete.keys() & partial.keys():
         raise Unsupported("daemon boundary inventory contains duplicate dispositions")
-    known = set.union(*groups)
+    known = complete.keys() | partial.keys()
     if daemon != known:
         raise Unsupported(
             f"daemon boundary inventory differs: missing={sorted(daemon - known)}, stale={sorted(known - daemon)}"
@@ -46,11 +32,11 @@ def generate_inventory(contract: ContractView) -> str:
         "Runtime authentication and connection ownership remain outside generated dispatch."),
         "",
         (f"Current dispositions: {len(complete)} complete, {len(partial)} partially generated AI boundaries, "
-        f"{len(MANUAL)} remaining handwritten boundaries."),
+        "0 remaining handwritten boundaries."),
         "",
         ("Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated "
         "core boundary. Desktop's full-sync behavior remains separate application/runtime work. "
-        "AI, catalogs, documentation and unrelated domains remain under #390."),
+        "The remaining completion review for AI boundaries is tracked in #390."),
         "",
         "## Complete boundaries",
         "",
@@ -66,20 +52,6 @@ def generate_inventory(contract: ContractView) -> str:
         lines.append(
             f"| `{name}` | `{binding.method} {binding.path}` | `{wiring.handler}` | {', '.join(wiring.services)} |"
         )
-    lines += [
-        "",
-        "## Remaining handwritten boundaries",
-        "",
-        ("Routing and the listed checks/serialization are in `daemon/src/api/GeneratedRoutes.cpp`; "
-        "the handler column identifies the runtime implementation. Error mapping is still shared/handwritten "
-        "for these operations. This explicit list does not claim they are covered by the complete generator."),
-        "",
-        "| Operation | HTTP | Runtime handler in daemon/src/api | Remaining boundary work |",
-        "| --- | --- | --- | --- |",
-    ]
-    for name, (handler, remaining) in MANUAL.items():
-        binding = http[name]
-        lines.append(f"| `{name}` | `{binding.method} {binding.path}` | `{handler}` | {remaining} |")
     lines += [
         "",
         "## Partially generated AI boundaries",

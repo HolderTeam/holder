@@ -16,6 +16,11 @@ std::optional<std::string> unless_empty(const std::string& value) {
   return value.empty() ? std::nullopt : std::optional<std::string>(value);
 }
 
+std::optional<std::optional<std::string>> omit_empty(const std::string& value) {
+  if (value.empty()) return std::nullopt;
+  return std::optional<std::optional<std::string>>(std::in_place, value);
+}
+
 AiProviderCatalogModel catalog_model(const support::CloudModelConfig& model) {
   return {
       model.id,
@@ -55,11 +60,11 @@ AiProviderCatalogResponse get_ai_provider_catalog(holder::platform::Db& db) {
         unless_empty(provider.docs_url),
         unless_empty(provider.api_key_label),
         unless_empty(provider.api_key_hint),
-        {unless_empty(provider.base_url), unless_empty(provider.kind)},
-        {unless_empty(provider.auth_type),
-         unless_empty(provider.key_param),
-         unless_empty(provider.header_name),
-         unless_empty(provider.bearer_prefix)},
+        {omit_empty(provider.base_url), omit_empty(provider.kind)},
+        {omit_empty(provider.auth_type),
+         omit_empty(provider.key_param),
+         omit_empty(provider.header_name),
+         omit_empty(provider.bearer_prefix)},
         {},
     };
     for (const auto& model : provider.models)

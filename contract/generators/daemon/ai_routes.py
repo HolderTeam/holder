@@ -14,37 +14,11 @@ from compiler.ir import ContractView, HttpBindingView, LiteralType, NullableType
 from ..common import Unsupported, contract_sources, header_lines
 from .bindings import ERROR_STATUSES, RuntimeBinding, cpp_name
 from .bindings import bindings as load_bindings
+from .boundary import bindings as complete_bindings
+from .json_support import NEGATIVE_INTEGER_TOKENS
 from .paths import route_pattern, route_priority, validate_routes
 
-BODY_SUPPORT = r"""
-// JSON's parser converts negative integers outside int64 to floating point. Check their raw
-// tokens first, so an underflow cannot round back into the contract's accepted range.
-inline void check_negative_integer_tokens(std::string_view body) {
-    bool quoted = false, escaped = false;
-    for (std::size_t i = 0; i < body.size(); ++i) {
-        const char c = body[i];
-        if (quoted) {
-            if (escaped) escaped = false;
-            else if (c == '\\') escaped = true;
-            else if (c == '"') quoted = false;
-            continue;
-        }
-        if (c == '"') { quoted = true; continue; }
-        if (c != '-' || i + 1 >= body.size() || body[i + 1] < '0' || body[i + 1] > '9') continue;
-        std::size_t end = i + 2;
-        while (end < body.size() && body[end] >= '0' && body[end] <= '9') ++end;
-        if (end < body.size() && (body[end] == '.' || body[end] == 'e' || body[end] == 'E')) {
-            i = end - 1;
-            continue;
-        }
-        long long number;
-        const auto [last, error] = std::from_chars(body.data() + i, body.data() + end, number);
-        if (error == std::errc::result_out_of_range)
-            throw std::invalid_argument("integer outside int64 range");
-        (void)last;
-        i = end - 1;
-    }
-}
+BODY_SUPPORT = NEGATIVE_INTEGER_TOKENS + r"""
 template <typename T> T decode_body(const std::string& body) {
     check_negative_integer_tokens(body);
     return ai_json::decode<T>(contract_http::decode_body(body));
@@ -141,7 +115,11 @@ def _argument_lines(op: OperationView, binding: HttpBindingView, captures: dict[
 def generate_ai_routes(contract: ContractView) -> str:
     runtime_bindings = load_bindings()
     operations = {op.name: op for op in contract.operations if op.daemon_only}
-    bindings = [b for b in contract.http if b.operation in operations and b.path.startswith("/ai/")]
+    complete = complete_bindings(contract)
+    bindings = [
+        b for b in contract.http
+        if b.operation in operations and b.path.startswith("/ai/") and b.operation not in complete
+    ]
     validate_routes(contract.http)
     declared = {b.operation for b in bindings}
     if declared != runtime_bindings.keys():

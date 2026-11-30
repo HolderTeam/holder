@@ -31,10 +31,11 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts"]
+Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry"]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
     "secret_store": "holder::privacy::SecretStore*",
+    "registry": "holder::llm::RunnerRegistry*",
     "fts": "holder::index::FtsIndexer*",
     "host": "const std::optional<std::string>&",
     "started_at": "std::chrono::steady_clock::time_point",
@@ -55,8 +56,14 @@ class BoundaryBinding(BaseModel):
     arguments: tuple[str, ...]
     exceptions: dict[CppName, int]
     exception_codes: dict[CppName, str] = {}
+    transport_statuses: tuple[Literal[204, 503], ...] = ()
     download_headers: tuple[str, ...] = ()
-    media_type: Literal["application/json", "text/plain", "text/event-stream", "text/html", "application/octet-stream"] = "application/json"
+    media_type: Literal[
+        "application/json", "application/yaml", "text/plain", "text/event-stream",
+        "text/html", "application/octet-stream", "*/*",
+    ] = "application/json"
+    preserve_ai_request_body: bool = False
+    preserve_status_error_codes: bool = False
     fallback_error_status: Literal[400, 500] = 500
     response_mode: Literal["raw", "envelope", "stream"] = "raw"
     # Diagnostic wording is a backend convention; the field is supplied by the IR.
@@ -75,6 +82,299 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
     location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
     return {
+        "get_local_model_config": BoundaryBinding(
+            handler="holder::api::get_local_model_config",
+            header="api/AiLocalModelConfig.h",
+            services=("db",),
+            arguments=(),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "put_local_model_config": BoundaryBinding(
+            handler="holder::api::put_local_model_config",
+            header="api/AiLocalModelConfig.h",
+            services=("db",),
+            arguments=("request",),
+            exceptions={},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "list_provider_settings": BoundaryBinding(
+            handler="holder::api::list_provider_settings",
+            services=("db",),
+            arguments=(),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "set_provider_setting": BoundaryBinding(
+            handler="holder::api::set_provider_setting",
+            services=("db",),
+            arguments=("request",),
+            exceptions={},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "delete_provider_setting": BoundaryBinding(
+            handler="holder::api::delete_provider_setting",
+            services=("db",),
+            arguments=("provider",),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "list_provider_credentials": BoundaryBinding(
+            handler="holder::api::list_provider_credentials",
+            services=("db",),
+            arguments=(),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "upsert_provider_credential": BoundaryBinding(
+            handler="holder::api::upsert_provider_credential",
+            services=("db", "secret_store"),
+            arguments=("request",),
+            header="api/ProviderCredentials.h",
+            exceptions={
+                "holder::api::ProviderCredentialSecretFailure": 503,
+                "holder::api::SecretStoreUnavailable": 503,
+            },
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "delete_provider_credential": BoundaryBinding(
+            handler="holder::api::delete_provider_credential",
+            services=("db", "secret_store"),
+            arguments=("provider",),
+            header="api/ProviderCredentials.h",
+            exceptions={
+                "holder::api::ProviderCredentialSecretFailure": 503,
+                "holder::api::SecretStoreUnavailable": 503,
+            },
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_provider_catalog": BoundaryBinding(
+            handler="holder::api::get_ai_provider_catalog",
+            header="api/AiProviderCatalog.h",
+            services=("db",),
+            arguments=(),
+            exceptions={"holder::api::AiProviderCatalogMissing": 400},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_nudges": BoundaryBinding(
+            handler="holder::api::get_ai_nudges",
+            services=("db", "registry"),
+            arguments=("project_id", "card_id"),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_nudges_evaluate": BoundaryBinding(
+            handler="holder::api::post_ai_nudges_evaluate",
+            services=("db", "registry"),
+            arguments=("candidate",),
+            exceptions={},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_nudges_nudge_id_dismiss": BoundaryBinding(
+            handler="holder::api::post_ai_nudges_nudge_id_dismiss",
+            header="api/AiNudges.h",
+            services=("db", "registry"),
+            arguments=("nudge_id",),
+            exceptions={"holder::api::AiNudgeNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
+        "get_pull_status": BoundaryBinding(
+            handler="holder::api::get_pull_status",
+            header="api/RunnerPull.h",
+            services=("registry",),
+            arguments=("runner_id", "job_id"),
+            exceptions={"holder::api::RunnerNotConfigured": 404, "holder::api::PullJobNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_runner_pull": BoundaryBinding(
+            handler="holder::api::post_ai_runner_pull",
+            header="api/RunnerPull.h",
+            services=("registry",),
+            arguments=("request",),
+            exceptions={"holder::api::RunnerNotConfigured": 404, "holder::api::RunnerUnavailable": 503},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_runner_pull_job_id_events": BoundaryBinding(
+            handler="holder::api::get_ai_runner_pull_job_id_events",
+            header="api/RunnerPull.h",
+            services=("registry", "events"),
+            arguments=("runner_id", "last_event_id", "job_id"),
+            exceptions={"holder::api::RunnerNotConfigured": 404, "holder::api::PullJobNotFound": 404},
+            response_mode="stream",
+            media_type="text/event-stream",
+            transport_statuses=(204, 503),
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_runners": BoundaryBinding(
+            handler="holder::api::get_ai_runners",
+            services=("registry",),
+            arguments=(),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_runner": BoundaryBinding(
+            handler="holder::api::get_ai_runner",
+            header="api/AiRunnerRead.h",
+            services=("registry",),
+            arguments=("runner_id",),
+            exceptions={"holder::api::AiRunnerNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_runners": BoundaryBinding(
+            handler="holder::api::post_ai_runners",
+            header="api/AiRunnerWrite.h",
+            services=("db", "registry", "uuid_v4"),
+            arguments=("request",),
+            exceptions={},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "patch_ai_runners_runner_id": BoundaryBinding(
+            handler="holder::api::patch_ai_runners_runner_id",
+            header="api/AiRunnerWrite.h",
+            services=("db", "registry"),
+            arguments=("runner_id", "request"),
+            exceptions={"holder::api::AiRunnerNotFound": 404},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "delete_ai_runners_runner_id": BoundaryBinding(
+            handler="holder::api::delete_ai_runners_runner_id",
+            header="api/AiRunnerWrite.h",
+            services=("db", "registry"),
+            arguments=("runner_id",),
+            exceptions={"holder::api::AiRunnerNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_runners_runner_id_retry": BoundaryBinding(
+            handler="holder::api::post_ai_runners_runner_id_retry",
+            header="api/AiRunnerWrite.h",
+            services=("registry",),
+            arguments=("runner_id",),
+            exceptions={"holder::api::AiRunnerNotFound": 404, "holder::api::AiRunnerNotConfigured": 404},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_status": BoundaryBinding(
+            handler="holder::api::get_ai_status",
+            services=("db", "registry"),
+            arguments=(),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_capabilities": BoundaryBinding(
+            handler="holder::api::get_ai_capabilities",
+            services=("db", "registry"),
+            arguments=("runner_id",),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_threads": BoundaryBinding(
+            handler="holder::api::get_ai_threads",
+            services=("db",),
+            arguments=("project_id",),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_thread": BoundaryBinding(
+            handler="holder::api::get_ai_thread",
+            header="api/AiThreadRead.h",
+            services=("db",),
+            arguments=("thread_id",),
+            exceptions={"holder::api::AiThreadNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_threads": BoundaryBinding(
+            handler="holder::api::post_ai_threads",
+            header="api/AiThreadWrite.h",
+            services=("db", "uuid_v4"),
+            arguments=("request",),
+            exceptions={"holder::model::ConflictError": 409},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "patch_ai_threads_thread_id": BoundaryBinding(
+            handler="holder::api::patch_ai_threads_thread_id",
+            header="api/AiThreadRead.h",
+            services=("db",),
+            arguments=("thread_id", "request"),
+            exceptions={"holder::api::AiThreadNotFound": 404},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "delete_ai_threads_thread_id": BoundaryBinding(
+            handler="holder::api::delete_ai_threads_thread_id",
+            header="api/AiThreadRead.h",
+            services=("db",),
+            arguments=("thread_id",),
+            exceptions={"holder::api::AiThreadNotFound": 404},
+            preserve_status_error_codes=True,
+        ),
+        "get_openapi_yaml": BoundaryBinding(
+            handler="holder::api::download_openapi_yaml",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={},
+            media_type="application/yaml",
+        ),
+        "get_openapi_json": BoundaryBinding(
+            handler="holder::api::download_openapi_json",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={},
+        ),
+        "get_ai_catalog_yaml": BoundaryBinding(
+            handler="holder::api::download_ai_catalog_yaml",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+            media_type="application/yaml",
+        ),
+        "get_ai_catalog_json": BoundaryBinding(
+            handler="holder::api::download_ai_catalog_json",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+        ),
+        "get_git_providers_yaml": BoundaryBinding(
+            handler="holder::api::download_git_providers_yaml",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+            media_type="application/yaml",
+        ),
+        "get_git_providers_json": BoundaryBinding(
+            handler="holder::api::download_git_providers_json",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+        ),
+        "get_docs": BoundaryBinding(
+            handler="holder::api::get_docs",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+            media_type="text/html",
+        ),
+        "get_docs_file": BoundaryBinding(
+            handler="holder::api::get_docs_file",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=("file",),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+            media_type="*/*",
+        ),
         "get_alive": BoundaryBinding(
             handler="holder::api::check_alive",
             header="api/Alive.h",
@@ -284,13 +584,17 @@ class BoundaryPlan:
             media_type = wiring.media_type
             text = media_type == "text/plain"
             html = media_type == "text/html"
-            binary = media_type == "application/octet-stream"
+            binary = media_type in {"application/octet-stream", "*/*"}
+            document_kind = {"application/json": "json", "application/yaml": "string"}.get(media_type)
+            document = binding.raw_schema == {} and self.resolve(operation.returns).kind == document_kind
+            if wiring.transport_statuses and not stream:
+                raise Unsupported(f"{name}: transport statuses require a streamed response")
             if binding.response_mode != wiring.response_mode or binding.response_media_type != media_type:
                 raise Unsupported(f"{name}: complete daemon boundary requires a {wiring.response_mode} {media_type} response")
             if (
                 (not stream and (binding.headers or binding.sse_events))
                 or binding.created_when
-                or binding.raw_schema is not None
+                or (binding.raw_schema is not None and not document)
             ):
                 raise Unsupported(f"{name}: unsupported daemon boundary HTTP metadata")
             parameter_names = [parameter.name for parameter in operation.parameters]
@@ -300,6 +604,8 @@ class BoundaryPlan:
                 raise Unsupported(f"{name}: duplicate runtime service")
             if not wiring.exception_codes.keys() <= wiring.exceptions.keys():
                 raise Unsupported(f"{name}: a coded error requires a runtime exception binding")
+            if wiring.preserve_ai_request_body and binding.body is None:
+                raise Unsupported(f"{name}: AI request-body compatibility requires a request body")
             body_names = {binding.body} if binding.body else set()
             if set(parameter_names) != set(binding.path_parameters) | set(binding.query) | set(binding.headers) | body_names:
                 raise Unsupported(f"{name}: every parameter must be in the path, query, headers, or body")
@@ -337,6 +643,11 @@ class BoundaryPlan:
                 elif ref.kind != "string" or "default" in parameter.model_fields_set:
                     raise Unsupported(f"{name}: path and query parameters must be required strings")
                 self.reach(parameter.type)
+                if (
+                    parameter.name == binding.body and self.contract.record(ref.name).open
+                    and not wiring.preserve_ai_request_body
+                ):
+                    raise Unsupported(f"{name}: open daemon request records need an explicit compatibility review")
             if stream:
                 if not isinstance(operation.returns, StreamType) or not binding.sse_events or binding.body:
                     raise Unsupported(f"{name}: streamed boundary needs named events and no request body")
@@ -344,6 +655,10 @@ class BoundaryPlan:
                     raise Unsupported(f"{name}: streamed boundary needs one optional text header")
                 for event in binding.sse_events.values():
                     self.reach(NamedType(kind="named", name=event.name))
+            elif document:
+                expected_kind = "string" if media_type == "application/yaml" else "json"
+                if self.resolve(operation.returns).kind != expected_kind or wiring.response_mode != "raw":
+                    raise Unsupported(f"{name}: document boundary needs a raw {expected_kind} response")
             elif html or binary:
                 expected_kind = "bytes" if binary else "string"
                 if self.resolve(operation.returns).kind != expected_kind or wiring.response_mode != "raw":
@@ -366,14 +681,15 @@ class BoundaryPlan:
                 headers = [item for item in endpoint.get("parameters", ()) if item["in"] == "header"]
                 if len(headers) != 1 or headers[0].get("required") is not False:
                     raise Unsupported(f"{name}: missing optional stream header alias")
-                items = success.get(media_type, {}).get("schema", {}).get("anyOf", [])
+                schema = success.get(media_type, {}).get("schema", {})
+                items = schema.get("anyOf", [schema])
                 if success.keys() != {media_type} or {item.get("$ref") for item in items} != {
                     f"#/components/schemas/{event.name}" for event in binding.sse_events.values()
                 }:
                     raise Unsupported(f"{name}: stream event schema differs from the declaration")
-            elif html or binary:
+            elif html or binary or document:
                 if success != {media_type: {"schema": {"type": "string"}}}:
-                    raise Unsupported(f"{name}: hosted {media_type} response schema differs from the declaration")
+                    raise Unsupported(f"{name}: raw {media_type} response schema differs from the declaration")
                 if binary:
                     headers = responses[str(binding.status)].get("headers", {})
                     if headers.keys() != set(wiring.download_headers) or any(
@@ -406,14 +722,19 @@ class BoundaryPlan:
                     matches_response = schema == data_schema
                 if success.keys() != {"application/json"} or not matches_response:
                     raise Unsupported(f"{name}: success schema differs from the declared response record")
-            supported = {str(status) for status in (binding.status, 400, 500, *wiring.exceptions.values())}
+            if 204 in wiring.transport_statuses:
+                response = responses.get("204")
+                if response is None or response.get("content"):
+                    raise Unsupported(f"{name}: stream completion needs a declared empty 204 response")
+            error_statuses = {400, 500, *wiring.exceptions.values(), *wiring.transport_statuses} - {204}
+            supported = {str(status) for status in (binding.status, *error_statuses, *wiring.transport_statuses)}
             for status, response in responses.items():
                 schema = response.get("content", {}).get("application/json", {}).get("schema", {})
                 if status == "422" and schema == {"$ref": "#/components/schemas/HTTPValidationError"}:
                     continue  # The daemon answers malformed requests with its declared 400.
                 if status not in supported:
                     raise Unsupported(f"{name}: response status {status} has no runtime binding")
-            for status in (400, 500, *wiring.exceptions.values()):
+            for status in sorted(error_statuses):
                 if str(status) not in responses:
                     raise Unsupported(f"{name}: exception status {status} is not declared")
                 content = responses[str(status)].get("content", {})
@@ -452,8 +773,8 @@ class BoundaryPlan:
                 raise Unsupported(f"{ref.name}: unknown daemon boundary record") from error
             if record.name in CORE_RECORDS:
                 return
-            if record.open or record.type_parameters:
-                raise Unsupported(f"{record.name}: open or generic daemon boundary record")
+            if record.type_parameters:
+                raise Unsupported(f"{record.name}: generic daemon boundary record")
             self._active.add(ref.name)
             if record.base:
                 self.reach(NamedType(kind="named", name=record.base))
@@ -492,16 +813,22 @@ class BoundaryPlan:
             self.reach(ref.value)
         elif isinstance(ref, MapType):
             values = self.resolve(ref.values)
-            if isinstance(values, NullableType):
+            nullable = isinstance(values, NullableType)
+            if nullable:
                 values = self.resolve(values.value)
-            if values.kind != "string":
-                raise Unsupported("daemon boundary maps require string values")
+            if values.kind != "string" and (nullable or values.kind != "json"):
+                raise Unsupported("daemon boundary maps require string or JSON values")
             self.reach(ref.values)
-        elif isinstance(ref, ListType) and isinstance(ref.items, NamedType) and ref.items.name in CORE_RECORDS:
+        elif isinstance(ref, ListType):
+            items = self.resolve(ref.items)
+            if not isinstance(items, NamedType) and (
+                items.kind != "string" or any(getattr(items, key) is not None for key in CONSTRAINTS)
+            ):
+                raise Unsupported(f"{items.kind}: unsupported daemon boundary list item type")
             self.reach(ref.items)
         elif isinstance(ref, LiteralType) and ref.values and all(isinstance(value, str) for value in ref.values):
             return
-        elif ref.kind not in {"string", "bool", "int32", "int64"}:
+        elif ref.kind not in {"string", "bool", "int32", "int64", "float64", "json"}:
             raise Unsupported(f"{ref.kind}: unsupported daemon boundary type")
 
     def fields(self, record: RecordView) -> tuple[FieldView, ...]:

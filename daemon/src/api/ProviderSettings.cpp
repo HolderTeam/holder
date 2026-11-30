@@ -5,7 +5,8 @@
 #include "api/support/Time.h"
 #include "platform/DeviceConfigStore.h"
 
-#include <exception>
+#include <optional>
+#include <stdexcept>
 #include <utility>
 
 namespace holder::api {
@@ -26,7 +27,8 @@ AiProviderSettingResponse set_provider_setting(
   if (provider.empty()) {
     throw std::invalid_argument("provider must be alphanumeric and may include '-', '_' or '.'.");
   }
-  const long long updated_at = request.updated_at.value_or(support::now_epoch_seconds());
+  const long long updated_at =
+      request.updated_at.value_or(std::nullopt).value_or(support::now_epoch_seconds());
   holder::ai::AiProviderSettingRepo(db).upsert(provider, request.enabled, updated_at);
   holder::core::persist_device_config(db);
   return {true, {std::move(provider), request.enabled, updated_at}};

@@ -18,7 +18,7 @@ from generators.daemon.contract_json import generate_codec
 from generators.daemon.contract_routes import generate_routes
 from generators.daemon.daemon_json import generate_json, generate_types
 from generators.daemon.daemon_routes import generate_routes as generate_boundary_routes
-from generators.daemon.inventory import MANUAL, generate_inventory
+from generators.daemon.inventory import generate_inventory
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "daemon_boundary"
@@ -90,19 +90,19 @@ def test_storage_list_binding_follows_the_standard_role():
         ),
         (
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest").update(open=True),
-            "open or generic",
+            "open daemon request records",
         ),
         (
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest")["fields"][0].update(
                 type={"kind": "map", "values": {"kind": "int32"}}
             ),
-            "maps require string values",
+            "maps require string or JSON values",
         ),
         (
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest")["fields"][1].update(
-                type={"kind": "list", "items": {"kind": "string"}}
+                type={"kind": "list", "items": {"kind": "int32"}}
             ),
-            "unsupported daemon boundary type",
+            "unsupported daemon boundary list item type",
         ),
         (
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest")["fields"][1].update(
@@ -128,6 +128,12 @@ def test_storage_list_binding_follows_the_standard_role():
             ]["200"]["headers"].pop("Content-Disposition"),
             "download response headers differ from the runtime binding",
         ),
+        (
+            lambda raw: raw["openapi"]["paths"]["/ai/runner/pull/{job_id}/events"]["get"][
+                "responses"
+            ].pop("204"),
+            "stream completion needs a declared empty 204 response",
+        ),
     ],
 )
 def test_unsupported_shapes_fail_generation(mutation, message):
@@ -140,7 +146,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "17 complete, 43 partially generated AI boundaries, 8 remaining handwritten" in inventory
+    assert "53 complete, 15 partially generated AI boundaries, 0 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
@@ -154,9 +160,6 @@ def test_inventory_requires_a_disposition_for_every_daemon_operation():
     raw["operations"] = [op for op in raw["operations"] if op["name"] != "get_openapi_yaml"]
     with pytest.raises(Unsupported, match="stale=.*get_openapi_yaml"):
         generate_inventory(ContractView.model_validate(raw))
-    for handler, _ in MANUAL.values():
-        filename, name = handler.split(":")
-        assert name + "(" in (ROOT / "daemon/src/api" / filename).read_text()
 
 
 @pytest.mark.skipif(
@@ -187,9 +190,15 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         shutil.copyfile(FIXTURES / name, tmp_path / "api" / name)
     for name in (
         "AssetImportRead.h", "AssetImportWrite.h", "EventCursor.h", "AiRuntimeTypes.h",
-        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h",
+        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h", "AiLocalModelConfig.h", "ProviderCredentials.h", "AiProviderCatalog.h", "AiNudges.h", "RunnerPull.h", "AiRunnerRead.h", "AiRunnerWrite.h", "AiThreadRead.h", "AiThreadWrite.h",
     ):
         shutil.copyfile(ROOT / "daemon/src/api" / name, tmp_path / "api" / name)
+    conflict_error = tmp_path / "model/ConflictError.h"
+    conflict_error.parent.mkdir()
+    shutil.copyfile(ROOT / "core/src/model/ConflictError.h", conflict_error)
+    privacy_error = tmp_path / "privacy/PrivacyError.h"
+    privacy_error.parent.mkdir()
+    shutil.copyfile(ROOT / "core/src/privacy/PrivacyError.h", privacy_error)
     storage_errors = tmp_path / "api/support/StorageErrors.h"
     storage_errors.parent.mkdir()
     shutil.copyfile(ROOT / "daemon/src/api/support/StorageErrors.h", storage_errors)

@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <vector>
@@ -19,6 +20,9 @@ class GitOps;
 }
 namespace holder::index {
 class FtsIndexer;
+}
+namespace holder::llm {
+class RunnerRegistry;
 }
 namespace holder::platform {
 class Db;
@@ -32,6 +36,408 @@ class EventService;
 }
 
 namespace holder::api {
+struct AiLocalModelConfigData {
+  std::optional<std::string> fast_model{};
+  std::optional<std::string> strong_model{};
+  std::optional<std::string> deep_model{};
+  std::optional<long long> updated_at{};
+};
+
+struct AiLocalModelConfigResponse {
+  bool ok{};
+  holder::api::AiLocalModelConfigData data{};
+};
+
+struct AiLocalModelConfigUpdateRequest {
+  std::optional<std::optional<std::string>> fast_model{};
+  std::optional<std::optional<std::string>> strong_model{};
+  std::optional<std::optional<std::string>> deep_model{};
+  std::optional<std::optional<long long>> updated_at{};
+};
+
+struct AiProviderSetting {
+  std::string provider{};
+  bool enabled{};
+  long long updated_at{};
+};
+
+struct AiProviderSettingsData {
+  std::vector<holder::api::AiProviderSetting> providers{};
+};
+
+struct AiProviderSettingsResponse {
+  bool ok{};
+  holder::api::AiProviderSettingsData data{};
+};
+
+struct AiProviderSettingUpdateRequest {
+  std::string provider{};
+  bool enabled{};
+  std::optional<std::optional<long long>> updated_at{};
+};
+
+struct AiProviderSettingResponse {
+  bool ok{};
+  holder::api::AiProviderSetting data{};
+};
+
+struct AiProviderSettingDeleteData {
+  std::string provider{};
+};
+
+struct AiProviderSettingDeleteResponse {
+  bool ok{};
+  holder::api::AiProviderSettingDeleteData data{};
+};
+
+struct AiProviderCredential {
+  std::string provider{};
+  bool configured{};
+  std::string api_key_preview{};
+  long long created_at{};
+  long long updated_at{};
+};
+
+struct AiProviderCredentialsListData {
+  std::vector<holder::api::AiProviderCredential> providers{};
+};
+
+struct AiProviderCredentialsListResponse {
+  bool ok{};
+  holder::api::AiProviderCredentialsListData data{};
+};
+
+struct AiProviderCredentialUpsertRequest {
+  std::string provider{};
+  std::string api_key{};
+  std::optional<std::optional<long long>> updated_at{};
+};
+
+struct AiProviderCredentialUpsertResponse {
+  bool ok{};
+  holder::api::AiProviderCredential data{};
+};
+
+struct AiProviderCredentialDeleteResponseData {
+  std::string provider{};
+};
+
+struct AiProviderCredentialDeleteResponse {
+  bool ok{};
+  holder::api::AiProviderCredentialDeleteResponseData data{};
+};
+
+struct AiProviderCatalogApi {
+  std::optional<std::optional<std::string>> base_url{};
+  std::optional<std::optional<std::string>> kind{};
+};
+
+struct AiProviderCatalogAuth {
+  std::optional<std::optional<std::string>> type{};
+  std::optional<std::optional<std::string>> key_param{};
+  std::optional<std::optional<std::string>> header_name{};
+  std::optional<std::optional<std::string>> bearer_prefix{};
+};
+
+struct AiProviderCatalogModelLimits {
+  long long rpm{};
+  long long tpm{};
+  long long rpd{};
+};
+
+struct AiProviderCatalogModel {
+  std::string id{};
+  std::string endpoint{};
+  std::optional<std::string> role{};
+  std::optional<std::string> cost_tier{};
+  bool default_for_low_budget{};
+  holder::api::AiProviderCatalogModelLimits limits{};
+};
+
+struct AiProviderCatalogProvider {
+  std::string id{};
+  std::string display_name{};
+  bool enabled{};
+  bool configured{};
+  std::optional<std::string> cost_tier{};
+  std::optional<std::string> setup_url{};
+  std::optional<std::string> docs_url{};
+  std::optional<std::string> api_key_label{};
+  std::optional<std::string> api_key_hint{};
+  holder::api::AiProviderCatalogApi api{};
+  holder::api::AiProviderCatalogAuth auth{};
+  std::vector<holder::api::AiProviderCatalogModel> models{};
+};
+
+struct AiProviderCatalogResponseData {
+  std::optional<std::string> default_provider{};
+  std::vector<holder::api::AiProviderCatalogProvider> providers{};
+};
+
+struct AiProviderCatalogResponse {
+  bool ok{};
+  holder::api::AiProviderCatalogResponseData data{};
+};
+
+struct AiNudge {
+  std::string nudge_id{};
+  std::string kind{};
+  std::string project_id{};
+  std::optional<std::string> card_id{};
+  std::string title{};
+  std::string body{};
+  nlohmann::json meta_json{};
+  std::optional<std::string> basis_fingerprint{};
+  std::optional<std::string> basis_commit{};
+  long long created_at{};
+  std::optional<std::optional<std::vector<std::string>>> suggestions{};
+};
+
+struct AiNudgeListData {
+  std::vector<holder::api::AiNudge> nudges{};
+};
+
+struct AiNudgeListResponse {
+  bool ok{};
+  holder::api::AiNudgeListData data{};
+};
+
+struct AiNudgeCandidate {
+  std::string kind{};
+  std::string project_id{};
+  std::optional<std::optional<std::string>> card_id{};
+  long long created_at{};
+  std::optional<std::optional<std::string>> basis_fingerprint{};
+  std::optional<std::optional<std::string>> basis_commit{};
+  nlohmann::json facts{};
+};
+
+struct AiNudgeEvaluateData {
+  std::string kind{};
+  bool accepted{};
+  bool should_nudge{};
+  std::string reason{};
+  std::optional<holder::api::AiNudge> nudge{};
+};
+
+struct AiNudgeEvaluateResponse {
+  bool ok{};
+  holder::api::AiNudgeEvaluateData data{};
+};
+
+struct AiNudgeDismissData {
+  std::string nudge_id{};
+  bool dismissed{};
+};
+
+struct AiNudgeDismissResponse {
+  bool ok{};
+  holder::api::AiNudgeDismissData data{};
+};
+
+struct RunnerPullProgress {
+  long long completed{};
+  long long total{};
+  double percent{};
+  std::string stage{};
+};
+
+struct RunnerPullJob {
+  std::string job_id{};
+  std::optional<std::optional<std::string>> runner_id{};
+  std::optional<std::optional<std::string>> model_ref{};
+  std::string model{};
+  std::string status{};
+  bool active{};
+  long long updated_at{};
+  std::optional<std::optional<std::string>> error{};
+  holder::api::RunnerPullProgress progress{};
+};
+
+struct RunnerPullStatusResponse {
+  bool ok{};
+  holder::api::RunnerPullJob data{};
+};
+
+struct PostAiRunnerPullRequest {
+  std::string model{};
+  std::optional<std::optional<std::string>> runner_id{};
+};
+
+struct RunnerPullStartResponseData {
+  std::string job_id{};
+  std::optional<std::optional<std::string>> runner_id{};
+  std::optional<std::optional<std::string>> model_ref{};
+  std::string model{};
+  std::string status{};
+};
+
+struct RunnerPullStartResponse {
+  bool ok{};
+  holder::api::RunnerPullStartResponseData data{};
+};
+
+struct LocalModel {
+  std::string name{};
+  std::optional<std::optional<std::string>> runner_id{};
+  std::optional<std::optional<std::string>> model_ref{};
+  std::optional<std::optional<std::string>> digest{};
+  std::optional<std::optional<long long>> size{};
+  std::optional<std::optional<std::string>> modified_at{};
+};
+
+struct AiRunnerRuntime {
+  bool configured{};
+  bool available{};
+  bool spawn_attempted{};
+  long long last_checked{};
+  std::optional<std::string> version{};
+  std::optional<std::string> error{};
+  std::vector<holder::api::LocalModel> models{};
+  std::vector<holder::api::RunnerPullJob> pulls{};
+};
+
+struct AiRunner {
+  std::string runner_id{};
+  std::string name{};
+  std::string kind{};
+  std::optional<std::string> base_url{};
+  std::string source{};
+  bool enabled{};
+  long long created_at{};
+  long long updated_at{};
+  holder::api::AiRunnerRuntime runtime{};
+};
+
+struct AiRunnerListResponseData {
+  std::vector<holder::api::AiRunner> runners{};
+};
+
+struct AiRunnerListResponse {
+  bool ok{};
+  holder::api::AiRunnerListResponseData data{};
+};
+
+struct AiRunnerResponse {
+  bool ok{};
+  holder::api::AiRunner data{};
+};
+
+struct AiRunnerCreateRequest {
+  std::string name{};
+  std::string kind{};
+  std::string base_url{};
+  std::optional<std::optional<bool>> enabled{};
+};
+
+struct AiRunnerUpdateRequest {
+  std::optional<std::optional<std::string>> name{};
+  std::optional<std::optional<std::string>> base_url{};
+  std::optional<std::optional<bool>> enabled{};
+};
+
+struct AiRunnerDeleteResponseData {
+  std::string runner_id{};
+};
+
+struct AiRunnerDeleteResponse {
+  bool ok{};
+  holder::api::AiRunnerDeleteResponseData data{};
+};
+
+struct AiStatusData {
+  long long checked_at{};
+  long long active_runs{};
+  long long active_pull_jobs{};
+  std::vector<holder::api::AiRunner> runners{};
+  std::vector<holder::api::AiProviderCredential> cloud{};
+  long long cloud_configured_providers{};
+};
+
+struct AiStatusResponse {
+  bool ok{};
+  holder::api::AiStatusData data{};
+};
+
+struct CasteInfo {
+  std::string name{};
+  std::optional<std::string> reason{};
+};
+
+struct CasteRecommendedModel {
+  std::string tag{};
+  std::optional<std::string> provider{};
+  std::optional<std::string> engine{};
+  std::optional<std::string> category{};
+  std::string required_caste{};
+  bool installed{};
+};
+
+struct RunnerCapabilitiesData {
+  holder::api::AiLocalModelConfigData local_model_config{};
+  std::optional<std::optional<holder::api::CasteInfo>> caste{};
+  std::vector<holder::api::AiRunner> runners{};
+  std::vector<holder::api::CasteRecommendedModel> recommended_models{};
+  std::vector<holder::api::CasteRecommendedModel> recommended_install{};
+};
+
+struct RunnerCapabilitiesResponse {
+  bool ok{};
+  holder::api::RunnerCapabilitiesData data{};
+};
+
+struct AiThread {
+  std::string thread_id{};
+  std::string project_id{};
+  std::optional<std::optional<std::string>> card_id{};
+  std::string title{};
+  long long created_at{};
+  long long updated_at{};
+};
+
+struct AiThreadListResponse {
+  bool ok{};
+  std::vector<holder::api::AiThread> data{};
+};
+
+struct AiThreadGetResponse {
+  bool ok{};
+  holder::api::AiThread data{};
+};
+
+struct AiThreadCreateRequest {
+  std::optional<std::optional<std::string>> thread_id{};
+  std::string project_id{};
+  std::string title{};
+  std::optional<std::optional<std::string>> card_id{};
+  std::optional<std::optional<long long>> created_at{};
+  std::optional<std::optional<long long>> updated_at{};
+};
+
+struct AiThreadCreateResponseData {
+  std::string thread_id{};
+};
+
+struct AiThreadCreateResponse {
+  bool ok{};
+  holder::api::AiThreadCreateResponseData data{};
+};
+
+struct AiThreadUpdateRequest {
+  std::optional<std::optional<std::string>> title{};
+  std::optional<std::optional<std::string>> card_id{};
+  long long updated_at{};
+};
+
+struct AiThreadPatchResponseData {
+  std::string thread_id{};
+};
+
+struct AiThreadPatchResponse {
+  bool ok{};
+  holder::api::AiThreadPatchResponseData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -144,6 +550,159 @@ struct AssetImportJob {
   bool link_created{};
   std::optional<std::string> error{};
 };
+
+holder::api::AiLocalModelConfigResponse get_local_model_config(holder::platform::Db& db);
+
+holder::api::AiLocalModelConfigResponse put_local_model_config(
+    holder::platform::Db& db,
+    holder::api::AiLocalModelConfigUpdateRequest request
+);
+
+holder::api::AiProviderSettingsResponse list_provider_settings(holder::platform::Db& db);
+
+holder::api::AiProviderSettingResponse set_provider_setting(
+    holder::platform::Db& db,
+    holder::api::AiProviderSettingUpdateRequest request
+);
+
+holder::api::AiProviderSettingDeleteResponse delete_provider_setting(
+    holder::platform::Db& db,
+    std::string provider
+);
+
+holder::api::AiProviderCredentialsListResponse list_provider_credentials(holder::platform::Db& db);
+
+holder::api::AiProviderCredentialUpsertResponse upsert_provider_credential(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::api::AiProviderCredentialUpsertRequest request
+);
+
+holder::api::AiProviderCredentialDeleteResponse delete_provider_credential(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    std::string provider
+);
+
+holder::api::AiProviderCatalogResponse get_ai_provider_catalog(holder::platform::Db& db);
+
+holder::api::AiNudgeListResponse get_ai_nudges(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    std::string project_id,
+    std::optional<std::string> card_id
+);
+
+holder::api::AiNudgeEvaluateResponse post_ai_nudges_evaluate(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    holder::api::AiNudgeCandidate candidate
+);
+
+holder::api::AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    std::string nudge_id
+);
+
+holder::api::RunnerPullStatusResponse get_pull_status(
+    holder::llm::RunnerRegistry* registry,
+    std::optional<std::string> runner_id,
+    std::string job_id
+);
+
+holder::api::RunnerPullStartResponse post_ai_runner_pull(
+    holder::llm::RunnerRegistry* registry,
+    holder::api::PostAiRunnerPullRequest request
+);
+
+api_runtime::host_value get_ai_runner_pull_job_id_events(
+    holder::llm::RunnerRegistry* registry,
+    holder::api::support::EventService* events,
+    std::optional<std::string> runner_id,
+    std::optional<std::string> last_event_id,
+    std::string job_id
+);
+
+holder::api::AiRunnerListResponse get_ai_runners(holder::llm::RunnerRegistry* registry);
+
+holder::api::AiRunnerResponse get_ai_runner(
+    holder::llm::RunnerRegistry* registry,
+    std::string runner_id
+);
+
+holder::api::AiRunnerResponse post_ai_runners(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::AiRunnerCreateRequest request
+);
+
+holder::api::AiRunnerResponse patch_ai_runners_runner_id(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    std::string runner_id,
+    holder::api::AiRunnerUpdateRequest request
+);
+
+holder::api::AiRunnerDeleteResponse delete_ai_runners_runner_id(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    std::string runner_id
+);
+
+holder::api::AiRunnerResponse post_ai_runners_runner_id_retry(
+    holder::llm::RunnerRegistry* registry,
+    std::string runner_id
+);
+
+holder::api::AiStatusResponse get_ai_status(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry
+);
+
+holder::api::RunnerCapabilitiesResponse get_ai_capabilities(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    std::optional<std::string> runner_id
+);
+
+holder::api::AiThreadListResponse get_ai_threads(holder::platform::Db& db, std::string project_id);
+
+holder::api::AiThreadGetResponse get_ai_thread(holder::platform::Db& db, std::string thread_id);
+
+holder::api::AiThreadCreateResponse post_ai_threads(
+    holder::platform::Db& db,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::AiThreadCreateRequest request
+);
+
+holder::api::AiThreadPatchResponse patch_ai_threads_thread_id(
+    holder::platform::Db& db,
+    std::string thread_id,
+    holder::api::AiThreadUpdateRequest request
+);
+
+holder::api::AiThreadPatchResponse delete_ai_threads_thread_id(
+    holder::platform::Db& db,
+    std::string thread_id
+);
+
+std::string download_openapi_yaml();
+
+nlohmann::json download_openapi_json();
+
+std::string download_ai_catalog_yaml();
+
+nlohmann::json download_ai_catalog_json();
+
+std::string download_git_providers_yaml();
+
+nlohmann::json download_git_providers_json();
+
+api_runtime::host_value get_docs();
+
+api_runtime::host_value get_docs_file(std::string file);
 
 holder::api::AliveResponse check_alive();
 

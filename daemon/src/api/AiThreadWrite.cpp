@@ -2,6 +2,7 @@
 
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadRepo.h"
+#include "api/AiThreadRead.h"
 #include "api/support/Time.h"
 #include "card/CardRepo.h"
 #include "project/ProjectRepo.h"
@@ -34,14 +35,14 @@ AiThreadCreateResponse post_ai_threads(
     AiThreadCreateRequest request
 ) {
   holder::model::AiThread thread;
-  thread.thread_id = request.thread_id.value_or("");
+  thread.thread_id = request.thread_id.value_or(std::nullopt).value_or("");
   if (thread.thread_id.empty()) thread.thread_id = uuid_v4();
   thread.project_id = std::move(request.project_id);
   thread.title = std::move(request.title);
   thread.card_id = request.card_id.value_or(std::nullopt);
-  thread.created_at = request.created_at.value_or(0);
+  thread.created_at = request.created_at.value_or(std::nullopt).value_or(0);
   if (thread.created_at <= 0) thread.created_at = support::now_epoch_seconds();
-  thread.updated_at = request.updated_at.value_or(0);
+  thread.updated_at = request.updated_at.value_or(std::nullopt).value_or(0);
   if (thread.updated_at <= 0) thread.updated_at = thread.created_at;
 
   if (!holder::project::ProjectRepo(db).get(thread.project_id))
