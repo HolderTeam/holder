@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from compiler.errors import ContractError
-from compiler.ir import ContractView
+from compiler.ir import ContractView, McpToolView
 from compiler.pipeline import Compiler, ContractSource
 from generators.android.client import generate_android_client
 from generators.common import Unsupported
@@ -17,7 +17,7 @@ from generators.core import render_core
 from generators.daemon import render_daemon
 from generators.daemon.ai_json import generate_ai_codec
 from generators.daemon.openapi import document
-from generators.mcp import generate_mcp_bindings, generate_mcp_tools
+from generators.mcp import generate_mcp_bindings, generate_mcp_tools, tool_policies
 from generators.python import generate_python_adapter_spec
 
 CONTRACT = Path(__file__).resolve().parents[1]
@@ -77,6 +77,37 @@ def test_mcp_local_link_target_rejects_invalid_paths(path):
     })
     with pytest.raises(Unsupported, match="MCP local link target must name an optional project string"):
         generate_mcp_bindings(result)
+
+
+def test_mcp_link_reads_get_local_policy_from_the_role():
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("list_card_backlinks")
+    renamed = "card_references_in"
+    result = result.model_copy(update={
+        "operations": [
+            candidate.model_copy(update={"name": renamed}) if candidate is operation else candidate
+            for candidate in result.operations
+        ],
+        "http": [
+            binding.model_copy(update={"operation": renamed}) if binding.operation == operation.name else binding
+            for binding in result.http
+        ],
+    })
+    policy = tool_policies(result)[renamed]
+    assert policy.local_links_only
+    assert policy.fixed == {"scope": "local", "include_deleted": False}
+
+
+@pytest.mark.parametrize("fixed", [{"include_deleted": True}, {"scope": "external"}])
+def test_mcp_link_reads_reject_fixed_values_that_widen_scope(fixed):
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("list_card_backlinks")
+    changed = operation.model_copy(update={"mcp": McpToolView(fixed=fixed)})
+    result = result.model_copy(update={
+        "operations": [changed if candidate is operation else candidate for candidate in result.operations],
+    })
+    with pytest.raises(Unsupported, match="must stay local and exclude Trash"):
+        generate_mcp_tools(result)
 
 
 @pytest.mark.parametrize("generate", [generate_mcp_tools, generate_mcp_bindings])

@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import Query
 
 from .resources import Parameter, Resource, register_resource_operation
-from .routes import McpTool, ProjectAuthority, ResourceOperation
+from .routes import ProjectAuthority, ResourceOperation
 from .vocabulary import HolderError, Record
 
 
@@ -27,7 +27,7 @@ def register_link_read(
     source_file: str,
     source_line: int,
 ) -> None:
-    """Keep MCP link reads local even when HTTP can expose external links."""
+    """Declare the link read and the options available to HTTP callers."""
     if not isinstance(resource, type) or not issubclass(resource, Resource) or not issubclass(resource, Linkable):
         raise TypeError(f"{action} requires a Linkable resource")
     collection, identity = resource._collection, resource._identity
@@ -35,7 +35,6 @@ def register_link_read(
         raise ValueError(f"{resource.__name__}: {action} requires a collection and a named identity")
     subject = identity.removesuffix("_id")
     parameters = []
-    fixed: dict[str, str | bool] = {"include_deleted": False}
     if cross_project:
         if action != "backlinks":
             raise ValueError(f"{resource.__name__}: only backlinks support a scope filter")
@@ -47,7 +46,6 @@ def register_link_read(
             )],
             default="local",
         ))
-        fixed["scope"] = "local"
     if deleted_description is None:
         deleted_description = ("Include links from cards and AI messages in the trash." if action == "backlinks"
                                else "Include links to targets in the trash.")
@@ -65,7 +63,6 @@ def register_link_read(
         parameters=tuple(parameters),
         errors=[not_found],
         authority=ProjectAuthority("read"),
-        mcp=McpTool(fixed=fixed, local_links_only=True),
         resource_operation=ResourceOperation(resource.__name__, identity, "linkable", action),
         source_module=source_module,
         source_file=source_file,

@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from compiler.ir import ContractView, NamedType
+from compiler.ir import ContractView, HttpBindingView, ListType, LiteralType, NamedType, OperationView
 
 from ..clang_format import clang_format
 from ..common import Unsupported, header_lines
@@ -67,6 +67,53 @@ class ToolPolicy:
         return self.access != "read"
 
 
+def apply_linkable_policy(
+    operation: OperationView, binding: HttpBindingView, choices: dict[str, Any], access: str
+) -> None:
+    resource = operation.resource_operation
+    if resource is None or resource.trait != "linkable":
+        return
+    role = resource.role
+    reads = role in {"links", "backlinks"}
+    if not reads and role not in {"add_link", "remove_link"}:
+        return
+
+    if reads:
+        if access != "read" or binding.method != "GET" or "include_deleted" not in binding.query:
+            raise Unsupported(f"{operation.name}: MCP Linkable reads need read access and include_deleted")
+        if operation.parameter("include_deleted").type.kind != "bool":
+            raise Unsupported(f"{operation.name}: include_deleted must be a boolean")
+        fixed: dict[str, str | bool] = {"include_deleted": False}
+        if "scope" in binding.query:
+            scope = operation.parameter("scope").type
+            if not isinstance(scope, LiteralType) or "local" not in scope.values:
+                raise Unsupported(f"{operation.name}: MCP backlinks need a local scope")
+            fixed["scope"] = "local"
+        declared = choices.get("fixed", {})
+        if any(name in declared and declared[name] != value for name, value in fixed.items()):
+            raise Unsupported(f"{operation.name}: MCP Linkable reads must stay local and exclude Trash")
+        choices["fixed"] = {**declared, **fixed}
+    else:
+        if (role == "add_link" and (binding.method != "POST" or binding.body is None)
+                or role == "remove_link" and (binding.method != "DELETE" or "target_project_id" not in binding.query)):
+            raise Unsupported(f"{operation.name}: unsupported HTTP binding for MCP Linkable write")
+        expected_target = (
+            (binding.body, "target_project_id") if role == "add_link"
+            else ("target_project_id",)
+        )
+        if access == "read" or choices.get("local_link_target") != expected_target:
+            raise Unsupported(
+                f"{operation.name}: MCP local link target must name an optional project string at "
+                f"{'.'.join(expected_target)} on a write"
+            )
+
+    if reads or role == "remove_link":
+        returns = operation.returns
+        if not isinstance(returns, ListType) or not isinstance(returns.items, NamedType) or returns.items.name != "Link":
+            raise Unsupported(f"{operation.name}: MCP local link results need a list of Link records")
+        choices["local_links_only"] = True
+
+
 def tool_policies(contract: ContractView) -> dict[str, ToolPolicy]:
     policies: dict[str, ToolPolicy] = {}
     for operation in contract.operations:
@@ -86,6 +133,7 @@ def tool_policies(contract: ContractView) -> dict[str, ToolPolicy]:
         ):
             raise Unsupported(f"{operation.name}: MCP needs a project_id argument or a read project_id in the request body")
         choices = operation.mcp.model_dump() if operation.mcp is not None else {}
+        apply_linkable_policy(operation, binding, choices, authority.access)
         if project_in_body and choices.get("receipt_fields"):
             raise Unsupported(f"{operation.name}: request-body project access cannot use MCP creation receipts")
         policies[operation.name] = ToolPolicy(

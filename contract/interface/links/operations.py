@@ -78,7 +78,7 @@ def register(contract: Contract) -> None:
                     authority=ProjectAuthority("write"),
                     resource_operation=ResourceOperation("Card", "card_id", "linkable", "remove_link"),
                     mcp=McpTool(
-                        destructive=True, idempotent=True, local_links_only=True,
+                        destructive=True, idempotent=True,
                         local_link_target=("target_project_id",),
                     ),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
