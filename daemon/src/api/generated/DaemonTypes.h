@@ -124,6 +124,58 @@ struct AiProviderCredentialDeleteResponse {
   holder::api::AiProviderCredentialDeleteResponseData data{};
 };
 
+struct AiProviderCatalogApi {
+  std::optional<std::optional<std::string>> base_url{};
+  std::optional<std::optional<std::string>> kind{};
+};
+
+struct AiProviderCatalogAuth {
+  std::optional<std::optional<std::string>> type{};
+  std::optional<std::optional<std::string>> key_param{};
+  std::optional<std::optional<std::string>> header_name{};
+  std::optional<std::optional<std::string>> bearer_prefix{};
+};
+
+struct AiProviderCatalogModelLimits {
+  long long rpm{};
+  long long tpm{};
+  long long rpd{};
+};
+
+struct AiProviderCatalogModel {
+  std::string id{};
+  std::string endpoint{};
+  std::optional<std::string> role{};
+  std::optional<std::string> cost_tier{};
+  bool default_for_low_budget{};
+  holder::api::AiProviderCatalogModelLimits limits{};
+};
+
+struct AiProviderCatalogProvider {
+  std::string id{};
+  std::string display_name{};
+  bool enabled{};
+  bool configured{};
+  std::optional<std::string> cost_tier{};
+  std::optional<std::string> setup_url{};
+  std::optional<std::string> docs_url{};
+  std::optional<std::string> api_key_label{};
+  std::optional<std::string> api_key_hint{};
+  holder::api::AiProviderCatalogApi api{};
+  holder::api::AiProviderCatalogAuth auth{};
+  std::vector<holder::api::AiProviderCatalogModel> models{};
+};
+
+struct AiProviderCatalogResponseData {
+  std::optional<std::string> default_provider{};
+  std::vector<holder::api::AiProviderCatalogProvider> providers{};
+};
+
+struct AiProviderCatalogResponse {
+  bool ok{};
+  holder::api::AiProviderCatalogResponseData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -269,6 +321,8 @@ holder::api::AiProviderCredentialDeleteResponse delete_provider_credential(
     holder::privacy::SecretStore* secret_store,
     std::string provider
 );
+
+holder::api::AiProviderCatalogResponse get_ai_provider_catalog(holder::platform::Db& db);
 
 std::string download_openapi_yaml();
 

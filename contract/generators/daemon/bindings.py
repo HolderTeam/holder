@@ -35,7 +35,6 @@ GROUPS = {
                    "post_ai_runners_runner_id_retry",
     ("db", "registry", "uuid_v4"): "post_ai_runners",
     ("db",): "get_ai_runs get_ai_threads "
-             "get_ai_provider_catalog "
              "get_ai_run get_ai_thread "
              "patch_ai_threads_thread_id delete_ai_threads_thread_id",
     ("db", "uuid_v4"): "post_ai_threads",
@@ -68,7 +67,7 @@ ROUTES_NAMESPACE = frozenset({"CardLink", "CardLinkCreateRequest", "CardLinkCrea
 # The daemon's AI exception classes, in holder::api, by the HTTP status an AI route answers with.
 # std::invalid_argument is 400 and holder::model::ConflictError 409 before these; anything else is 500.
 ERROR_STATUSES = {
-    400: ("AiProviderCatalogMissing", "AiRunsMissingScope", "AiMessageWrongState"),
+    400: ("AiRunsMissingScope", "AiMessageWrongState"),
     404: ("AiCaptureNotFound", "AiMessageNotFound", "AiNudgeNotFound", "AiRunNotFound", "AiRunnerNotConfigured",
           "AiRunnerNotFound", "AiThreadNotFound", "PullJobNotFound", "RunnerNotConfigured"),
     503: ("AiRunUnavailable", "RunnerUnavailable", "SecretStoreUnavailable"),

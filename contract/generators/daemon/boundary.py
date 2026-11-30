@@ -149,6 +149,14 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             },
             preserve_status_error_codes=True,
         ),
+        "get_ai_provider_catalog": BoundaryBinding(
+            handler="holder::api::get_ai_provider_catalog",
+            header="api/AiProviderCatalog.h",
+            services=("db",),
+            arguments=(),
+            exceptions={"holder::api::AiProviderCatalogMissing": 400},
+            preserve_status_error_codes=True,
+        ),
         "get_openapi_yaml": BoundaryBinding(
             handler="holder::api::download_openapi_yaml",
             header="api/StaticFiles.h",

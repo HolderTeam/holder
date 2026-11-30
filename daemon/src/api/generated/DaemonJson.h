@@ -363,6 +363,34 @@ template <> struct codec<holder::api::AiProviderCredentialDeleteResponse> {
   static json encode(const holder::api::AiProviderCredentialDeleteResponse& value);
   static holder::api::AiProviderCredentialDeleteResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AiProviderCatalogApi> {
+  static json encode(const holder::api::AiProviderCatalogApi& value);
+  static holder::api::AiProviderCatalogApi decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCatalogAuth> {
+  static json encode(const holder::api::AiProviderCatalogAuth& value);
+  static holder::api::AiProviderCatalogAuth decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCatalogModelLimits> {
+  static json encode(const holder::api::AiProviderCatalogModelLimits& value);
+  static holder::api::AiProviderCatalogModelLimits decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCatalogModel> {
+  static json encode(const holder::api::AiProviderCatalogModel& value);
+  static holder::api::AiProviderCatalogModel decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCatalogProvider> {
+  static json encode(const holder::api::AiProviderCatalogProvider& value);
+  static holder::api::AiProviderCatalogProvider decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCatalogResponseData> {
+  static json encode(const holder::api::AiProviderCatalogResponseData& value);
+  static holder::api::AiProviderCatalogResponseData decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderCatalogResponse> {
+  static json encode(const holder::api::AiProviderCatalogResponse& value);
+  static holder::api::AiProviderCatalogResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
   static holder::api::AliveResponse decode(const json& value);
@@ -989,6 +1017,344 @@ inline holder::api::AiProviderCredentialDeleteResponse codec<
   if (value.contains("data")) {
     result.data =
         decode_field<holder::api::AiProviderCredentialDeleteResponseData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCatalogApi>::encode(
+    const holder::api::AiProviderCatalogApi& value
+) {
+  json result = json::object();
+  if (value.base_url) {
+    result["base_url"] = *value.base_url ? codec<std::string>::encode(**value.base_url)
+                                         : json(nullptr);
+  }
+  if (value.kind) {
+    result["kind"] = *value.kind ? codec<std::string>::encode(**value.kind) : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiProviderCatalogApi codec<holder::api::AiProviderCatalogApi>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCatalogApi result{};
+  if (value.contains("base_url")) {
+    if (value.at("base_url").is_null()) {
+      result.base_url.emplace();
+    } else {
+      result.base_url = decode_field<std::string>(value.at("base_url"), "base_url");
+    }
+  }
+  if (value.contains("kind")) {
+    if (value.at("kind").is_null()) {
+      result.kind.emplace();
+    } else {
+      result.kind = decode_field<std::string>(value.at("kind"), "kind");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCatalogAuth>::encode(
+    const holder::api::AiProviderCatalogAuth& value
+) {
+  json result = json::object();
+  if (value.type) {
+    result["type"] = *value.type ? codec<std::string>::encode(**value.type) : json(nullptr);
+  }
+  if (value.key_param) {
+    result["key_param"] = *value.key_param ? codec<std::string>::encode(**value.key_param)
+                                           : json(nullptr);
+  }
+  if (value.header_name) {
+    result["header_name"] = *value.header_name ? codec<std::string>::encode(**value.header_name)
+                                               : json(nullptr);
+  }
+  if (value.bearer_prefix) {
+    result["bearer_prefix"] = *value.bearer_prefix
+                                  ? codec<std::string>::encode(**value.bearer_prefix)
+                                  : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiProviderCatalogAuth codec<holder::api::AiProviderCatalogAuth>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCatalogAuth result{};
+  if (value.contains("type")) {
+    if (value.at("type").is_null()) {
+      result.type.emplace();
+    } else {
+      result.type = decode_field<std::string>(value.at("type"), "type");
+    }
+  }
+  if (value.contains("key_param")) {
+    if (value.at("key_param").is_null()) {
+      result.key_param.emplace();
+    } else {
+      result.key_param = decode_field<std::string>(value.at("key_param"), "key_param");
+    }
+  }
+  if (value.contains("header_name")) {
+    if (value.at("header_name").is_null()) {
+      result.header_name.emplace();
+    } else {
+      result.header_name = decode_field<std::string>(value.at("header_name"), "header_name");
+    }
+  }
+  if (value.contains("bearer_prefix")) {
+    if (value.at("bearer_prefix").is_null()) {
+      result.bearer_prefix.emplace();
+    } else {
+      result.bearer_prefix = decode_field<std::string>(value.at("bearer_prefix"), "bearer_prefix");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCatalogModelLimits>::encode(
+    const holder::api::AiProviderCatalogModelLimits& value
+) {
+  json result = json::object();
+  result["rpm"] = codec<long long>::encode(value.rpm);
+  result["tpm"] = codec<long long>::encode(value.tpm);
+  result["rpd"] = codec<long long>::encode(value.rpd);
+  return result;
+}
+inline holder::api::AiProviderCatalogModelLimits codec<
+    holder::api::AiProviderCatalogModelLimits>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCatalogModelLimits result{};
+  if (!value.contains("rpm")) throw std::invalid_argument("missing rpm");
+  if (value.contains("rpm")) {
+    result.rpm = decode_field<long long>(value.at("rpm"), "rpm");
+  }
+  if (!value.contains("tpm")) throw std::invalid_argument("missing tpm");
+  if (value.contains("tpm")) {
+    result.tpm = decode_field<long long>(value.at("tpm"), "tpm");
+  }
+  if (!value.contains("rpd")) throw std::invalid_argument("missing rpd");
+  if (value.contains("rpd")) {
+    result.rpd = decode_field<long long>(value.at("rpd"), "rpd");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCatalogModel>::encode(
+    const holder::api::AiProviderCatalogModel& value
+) {
+  json result = json::object();
+  result["id"] = codec<std::string>::encode(value.id);
+  result["endpoint"] = codec<std::string>::encode(value.endpoint);
+  result["role"] = value.role ? codec<std::string>::encode(*value.role) : json(nullptr);
+  result["cost_tier"] = value.cost_tier ? codec<std::string>::encode(*value.cost_tier)
+                                        : json(nullptr);
+  result["default_for_low_budget"] = codec<bool>::encode(value.default_for_low_budget);
+  result["limits"] = codec<holder::api::AiProviderCatalogModelLimits>::encode(value.limits);
+  return result;
+}
+inline holder::api::AiProviderCatalogModel codec<holder::api::AiProviderCatalogModel>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCatalogModel result{};
+  if (!value.contains("id")) throw std::invalid_argument("missing id");
+  if (value.contains("id")) {
+    result.id = decode_field<std::string>(value.at("id"), "id");
+  }
+  if (!value.contains("endpoint")) throw std::invalid_argument("missing endpoint");
+  if (value.contains("endpoint")) {
+    result.endpoint = decode_field<std::string>(value.at("endpoint"), "endpoint");
+  }
+  if (!value.contains("role")) throw std::invalid_argument("missing role");
+  if (value.contains("role")) {
+    if (value.at("role").is_null()) {
+      result.role.reset();
+    } else {
+      result.role = decode_field<std::string>(value.at("role"), "role");
+    }
+  }
+  if (!value.contains("cost_tier")) throw std::invalid_argument("missing cost_tier");
+  if (value.contains("cost_tier")) {
+    if (value.at("cost_tier").is_null()) {
+      result.cost_tier.reset();
+    } else {
+      result.cost_tier = decode_field<std::string>(value.at("cost_tier"), "cost_tier");
+    }
+  }
+  if (!value.contains("default_for_low_budget"))
+    throw std::invalid_argument("missing default_for_low_budget");
+  if (value.contains("default_for_low_budget")) {
+    result.default_for_low_budget =
+        decode_field<bool>(value.at("default_for_low_budget"), "default_for_low_budget");
+  }
+  if (!value.contains("limits")) throw std::invalid_argument("missing limits");
+  if (value.contains("limits")) {
+    result.limits =
+        decode_field<holder::api::AiProviderCatalogModelLimits>(value.at("limits"), "limits");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCatalogProvider>::encode(
+    const holder::api::AiProviderCatalogProvider& value
+) {
+  json result = json::object();
+  result["id"] = codec<std::string>::encode(value.id);
+  result["display_name"] = codec<std::string>::encode(value.display_name);
+  result["enabled"] = codec<bool>::encode(value.enabled);
+  result["configured"] = codec<bool>::encode(value.configured);
+  result["cost_tier"] = value.cost_tier ? codec<std::string>::encode(*value.cost_tier)
+                                        : json(nullptr);
+  result["setup_url"] = value.setup_url ? codec<std::string>::encode(*value.setup_url)
+                                        : json(nullptr);
+  result["docs_url"] = value.docs_url ? codec<std::string>::encode(*value.docs_url) : json(nullptr);
+  result["api_key_label"] = value.api_key_label ? codec<std::string>::encode(*value.api_key_label)
+                                                : json(nullptr);
+  result["api_key_hint"] = value.api_key_hint ? codec<std::string>::encode(*value.api_key_hint)
+                                              : json(nullptr);
+  result["api"] = codec<holder::api::AiProviderCatalogApi>::encode(value.api);
+  result["auth"] = codec<holder::api::AiProviderCatalogAuth>::encode(value.auth);
+  result["models"] = codec<std::vector<holder::api::AiProviderCatalogModel>>::encode(value.models);
+  return result;
+}
+inline holder::api::AiProviderCatalogProvider codec<holder::api::AiProviderCatalogProvider>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCatalogProvider result{};
+  if (!value.contains("id")) throw std::invalid_argument("missing id");
+  if (value.contains("id")) {
+    result.id = decode_field<std::string>(value.at("id"), "id");
+  }
+  if (!value.contains("display_name")) throw std::invalid_argument("missing display_name");
+  if (value.contains("display_name")) {
+    result.display_name = decode_field<std::string>(value.at("display_name"), "display_name");
+  }
+  if (!value.contains("enabled")) throw std::invalid_argument("missing enabled");
+  if (value.contains("enabled")) {
+    result.enabled = decode_field<bool>(value.at("enabled"), "enabled");
+  }
+  if (!value.contains("configured")) throw std::invalid_argument("missing configured");
+  if (value.contains("configured")) {
+    result.configured = decode_field<bool>(value.at("configured"), "configured");
+  }
+  if (!value.contains("cost_tier")) throw std::invalid_argument("missing cost_tier");
+  if (value.contains("cost_tier")) {
+    if (value.at("cost_tier").is_null()) {
+      result.cost_tier.reset();
+    } else {
+      result.cost_tier = decode_field<std::string>(value.at("cost_tier"), "cost_tier");
+    }
+  }
+  if (!value.contains("setup_url")) throw std::invalid_argument("missing setup_url");
+  if (value.contains("setup_url")) {
+    if (value.at("setup_url").is_null()) {
+      result.setup_url.reset();
+    } else {
+      result.setup_url = decode_field<std::string>(value.at("setup_url"), "setup_url");
+    }
+  }
+  if (!value.contains("docs_url")) throw std::invalid_argument("missing docs_url");
+  if (value.contains("docs_url")) {
+    if (value.at("docs_url").is_null()) {
+      result.docs_url.reset();
+    } else {
+      result.docs_url = decode_field<std::string>(value.at("docs_url"), "docs_url");
+    }
+  }
+  if (!value.contains("api_key_label")) throw std::invalid_argument("missing api_key_label");
+  if (value.contains("api_key_label")) {
+    if (value.at("api_key_label").is_null()) {
+      result.api_key_label.reset();
+    } else {
+      result.api_key_label = decode_field<std::string>(value.at("api_key_label"), "api_key_label");
+    }
+  }
+  if (!value.contains("api_key_hint")) throw std::invalid_argument("missing api_key_hint");
+  if (value.contains("api_key_hint")) {
+    if (value.at("api_key_hint").is_null()) {
+      result.api_key_hint.reset();
+    } else {
+      result.api_key_hint = decode_field<std::string>(value.at("api_key_hint"), "api_key_hint");
+    }
+  }
+  if (!value.contains("api")) throw std::invalid_argument("missing api");
+  if (value.contains("api")) {
+    result.api = decode_field<holder::api::AiProviderCatalogApi>(value.at("api"), "api");
+  }
+  if (!value.contains("auth")) throw std::invalid_argument("missing auth");
+  if (value.contains("auth")) {
+    result.auth = decode_field<holder::api::AiProviderCatalogAuth>(value.at("auth"), "auth");
+  }
+  if (!value.contains("models")) throw std::invalid_argument("missing models");
+  if (value.contains("models")) {
+    result.models = decode_field<std::vector<holder::api::AiProviderCatalogModel>>(
+        value.at("models"),
+        "models"
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCatalogResponseData>::encode(
+    const holder::api::AiProviderCatalogResponseData& value
+) {
+  json result = json::object();
+  result["default_provider"] = value.default_provider
+                                   ? codec<std::string>::encode(*value.default_provider)
+                                   : json(nullptr);
+  result["providers"] = codec<std::vector<holder::api::AiProviderCatalogProvider>>::encode(
+      value.providers
+  );
+  return result;
+}
+inline holder::api::AiProviderCatalogResponseData codec<
+    holder::api::AiProviderCatalogResponseData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCatalogResponseData result{};
+  if (!value.contains("default_provider")) throw std::invalid_argument("missing default_provider");
+  if (value.contains("default_provider")) {
+    if (value.at("default_provider").is_null()) {
+      result.default_provider.reset();
+    } else {
+      result.default_provider =
+          decode_field<std::string>(value.at("default_provider"), "default_provider");
+    }
+  }
+  if (!value.contains("providers")) throw std::invalid_argument("missing providers");
+  if (value.contains("providers")) {
+    result.providers = decode_field<std::vector<holder::api::AiProviderCatalogProvider>>(
+        value.at("providers"),
+        "providers"
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderCatalogResponse>::encode(
+    const holder::api::AiProviderCatalogResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiProviderCatalogResponseData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiProviderCatalogResponse codec<holder::api::AiProviderCatalogResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderCatalogResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data =
+        decode_field<holder::api::AiProviderCatalogResponseData>(value.at("data"), "data");
   }
   return result;
 }

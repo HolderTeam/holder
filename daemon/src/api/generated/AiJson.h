@@ -357,18 +357,6 @@ template <> struct codec<holder::api::AiNudgeCandidate> {
   static json encode(const holder::api::AiNudgeCandidate& value);
   static holder::api::AiNudgeCandidate decode(const json& value);
 };
-template <> struct codec<holder::api::AiProviderCatalogModelLimits> {
-  static json encode(const holder::api::AiProviderCatalogModelLimits& value);
-  static holder::api::AiProviderCatalogModelLimits decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderCatalogApi> {
-  static json encode(const holder::api::AiProviderCatalogApi& value);
-  static holder::api::AiProviderCatalogApi decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderCatalogAuth> {
-  static json encode(const holder::api::AiProviderCatalogAuth& value);
-  static holder::api::AiProviderCatalogAuth decode(const json& value);
-};
 template <> struct codec<holder::api::AiRunnerCreateRequest> {
   static json encode(const holder::api::AiRunnerCreateRequest& value);
   static holder::api::AiRunnerCreateRequest decode(const json& value);
@@ -461,10 +449,6 @@ template <> struct codec<holder::api::AiNudgeEvaluateData> {
   static json encode(const holder::api::AiNudgeEvaluateData& value);
   static holder::api::AiNudgeEvaluateData decode(const json& value);
 };
-template <> struct codec<holder::api::AiProviderCatalogModel> {
-  static json encode(const holder::api::AiProviderCatalogModel& value);
-  static holder::api::AiProviderCatalogModel decode(const json& value);
-};
 template <> struct codec<holder::api::AiRunnerDeleteResponse> {
   static json encode(const holder::api::AiRunnerDeleteResponse& value);
   static holder::api::AiRunnerDeleteResponse decode(const json& value);
@@ -517,17 +501,9 @@ template <> struct codec<holder::api::AiNudgeEvaluateResponse> {
   static json encode(const holder::api::AiNudgeEvaluateResponse& value);
   static holder::api::AiNudgeEvaluateResponse decode(const json& value);
 };
-template <> struct codec<holder::api::AiProviderCatalogProvider> {
-  static json encode(const holder::api::AiProviderCatalogProvider& value);
-  static holder::api::AiProviderCatalogProvider decode(const json& value);
-};
 template <> struct codec<holder::api::AiRunner> {
   static json encode(const holder::api::AiRunner& value);
   static holder::api::AiRunner decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderCatalogResponseData> {
-  static json encode(const holder::api::AiProviderCatalogResponseData& value);
-  static holder::api::AiProviderCatalogResponseData decode(const json& value);
 };
 template <> struct codec<holder::api::AiRunnerListResponseData> {
   static json encode(const holder::api::AiRunnerListResponseData& value);
@@ -536,10 +512,6 @@ template <> struct codec<holder::api::AiRunnerListResponseData> {
 template <> struct codec<holder::api::AiRunnerResponse> {
   static json encode(const holder::api::AiRunnerResponse& value);
   static holder::api::AiRunnerResponse decode(const json& value);
-};
-template <> struct codec<holder::api::AiProviderCatalogResponse> {
-  static json encode(const holder::api::AiProviderCatalogResponse& value);
-  static holder::api::AiProviderCatalogResponse decode(const json& value);
 };
 template <> struct codec<holder::api::RunnerCapabilitiesData> {
   static json encode(const holder::api::RunnerCapabilitiesData& value);
@@ -1997,120 +1969,6 @@ inline holder::api::AiNudgeCandidate codec<holder::api::AiNudgeCandidate>::decod
   return out;
 }
 
-inline json codec<holder::api::AiProviderCatalogModelLimits>::encode(
-    const holder::api::AiProviderCatalogModelLimits& value
-) {
-  json result = json::object();
-  result["rpm"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogModelLimits>().rpm)>>::encode(value.rpm);
-  result["tpm"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogModelLimits>().tpm)>>::encode(value.tpm);
-  result["rpd"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogModelLimits>().rpd)>>::encode(value.rpd);
-  return result;
-}
-inline holder::api::AiProviderCatalogModelLimits codec<
-    holder::api::AiProviderCatalogModelLimits>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderCatalogModelLimits");
-  holder::api::AiProviderCatalogModelLimits out{};
-  if (!value.contains("rpm")) throw std::invalid_argument("missing rpm");
-  out.rpm =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogModelLimits>()
-                                             .rpm)>>::decode(value.at("rpm"));
-  if (value.at("rpm").is_null()) throw std::invalid_argument("rpm must not be null");
-  if (!value.contains("tpm")) throw std::invalid_argument("missing tpm");
-  out.tpm =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogModelLimits>()
-                                             .tpm)>>::decode(value.at("tpm"));
-  if (value.at("tpm").is_null()) throw std::invalid_argument("tpm must not be null");
-  if (!value.contains("rpd")) throw std::invalid_argument("missing rpd");
-  out.rpd =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogModelLimits>()
-                                             .rpd)>>::decode(value.at("rpd"));
-  if (value.at("rpd").is_null()) throw std::invalid_argument("rpd must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiProviderCatalogApi>::encode(
-    const holder::api::AiProviderCatalogApi& value
-) {
-  json result = json::object();
-  if (value.base_url)
-    result["base_url"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogApi>()
-                                               .base_url)>>::encode(value.base_url);
-  if (value.kind)
-    result["kind"] = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiProviderCatalogApi>().kind)>>::encode(value.kind);
-  return result;
-}
-inline holder::api::AiProviderCatalogApi codec<holder::api::AiProviderCatalogApi>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderCatalogApi");
-  holder::api::AiProviderCatalogApi out{};
-  if (value.contains("base_url"))
-    out.base_url = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogApi>().base_url)>>(
-        value.at("base_url")
-    );
-  if (value.contains("kind"))
-    out.kind = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogApi>().kind)>>(
-        value.at("kind")
-    );
-  return out;
-}
-
-inline json codec<holder::api::AiProviderCatalogAuth>::encode(
-    const holder::api::AiProviderCatalogAuth& value
-) {
-  json result = json::object();
-  if (value.type)
-    result["type"] = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiProviderCatalogAuth>().type)>>::encode(value.type);
-  if (value.key_param)
-    result["key_param"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogAuth>()
-                                               .key_param)>>::encode(value.key_param);
-  if (value.header_name)
-    result["header_name"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogAuth>()
-                                               .header_name)>>::encode(value.header_name);
-  if (value.bearer_prefix)
-    result["bearer_prefix"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogAuth>()
-                                               .bearer_prefix)>>::encode(value.bearer_prefix);
-  return result;
-}
-inline holder::api::AiProviderCatalogAuth codec<holder::api::AiProviderCatalogAuth>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderCatalogAuth");
-  holder::api::AiProviderCatalogAuth out{};
-  if (value.contains("type"))
-    out.type = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogAuth>().type)>>(
-        value.at("type")
-    );
-  if (value.contains("key_param"))
-    out.key_param = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiProviderCatalogAuth>().key_param)>>(
-        value.at("key_param")
-    );
-  if (value.contains("header_name"))
-    out.header_name = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiProviderCatalogAuth>().header_name)>>(
-        value.at("header_name")
-    );
-  if (value.contains("bearer_prefix"))
-    out.bearer_prefix = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiProviderCatalogAuth>().bearer_prefix)>>(
-        value.at("bearer_prefix")
-    );
-  return out;
-}
-
 inline json codec<holder::api::AiRunnerCreateRequest>::encode(
     const holder::api::AiRunnerCreateRequest& value
 ) {
@@ -3217,73 +3075,6 @@ inline holder::api::AiNudgeEvaluateData codec<holder::api::AiNudgeEvaluateData>:
   return out;
 }
 
-inline json codec<holder::api::AiProviderCatalogModel>::encode(
-    const holder::api::AiProviderCatalogModel& value
-) {
-  json result = json::object();
-  result["id"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogModel>().id)>>::encode(value.id);
-  result["endpoint"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogModel>()
-                                             .endpoint)>>::encode(value.endpoint);
-  result["role"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogModel>().role)>>::encode(value.role);
-  result["cost_tier"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogModel>()
-                                             .cost_tier)>>::encode(value.cost_tier);
-  result["default_for_low_budget"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogModel>().default_for_low_budget)>>::
-      encode(value.default_for_low_budget);
-  result["limits"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogModel>().limits)>>::encode(value.limits);
-  return result;
-}
-inline holder::api::AiProviderCatalogModel codec<holder::api::AiProviderCatalogModel>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderCatalogModel");
-  holder::api::AiProviderCatalogModel out{};
-  if (!value.contains("id")) throw std::invalid_argument("missing id");
-  out.id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogModel>().id)>>::
-          decode(value.at("id")),
-      "id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("id").is_null()) throw std::invalid_argument("id must not be null");
-  if (!value.contains("endpoint")) throw std::invalid_argument("missing endpoint");
-  out.endpoint = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogModel>()
-                                             .endpoint)>>::decode(value.at("endpoint")),
-      "endpoint",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("endpoint").is_null()) throw std::invalid_argument("endpoint must not be null");
-  if (!value.contains("role")) throw std::invalid_argument("missing role");
-  out.role = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogModel>().role)>>::decode(value.at("role")
-  );
-  if (!value.contains("cost_tier")) throw std::invalid_argument("missing cost_tier");
-  out.cost_tier =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogModel>()
-                                             .cost_tier)>>::decode(value.at("cost_tier"));
-  if (!value.contains("default_for_low_budget"))
-    throw std::invalid_argument("missing default_for_low_budget");
-  out.default_for_low_budget = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogModel>().default_for_low_budget)>>::
-      decode(value.at("default_for_low_budget"));
-  if (value.at("default_for_low_budget").is_null())
-    throw std::invalid_argument("default_for_low_budget must not be null");
-  if (!value.contains("limits")) throw std::invalid_argument("missing limits");
-  out.limits =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogModel>().limits
-      )>>::decode(value.at("limits"));
-  if (value.at("limits").is_null()) throw std::invalid_argument("limits must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiRunnerDeleteResponse>::encode(
     const holder::api::AiRunnerDeleteResponse& value
 ) {
@@ -3667,117 +3458,6 @@ inline holder::api::AiNudgeEvaluateResponse codec<holder::api::AiNudgeEvaluateRe
   return out;
 }
 
-inline json codec<holder::api::AiProviderCatalogProvider>::encode(
-    const holder::api::AiProviderCatalogProvider& value
-) {
-  json result = json::object();
-  result["id"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogProvider>().id)>>::encode(value.id);
-  result["display_name"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .display_name)>>::encode(value.display_name);
-  result["enabled"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .enabled)>>::encode(value.enabled);
-  result["configured"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .configured)>>::encode(value.configured);
-  result["cost_tier"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .cost_tier)>>::encode(value.cost_tier);
-  result["setup_url"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .setup_url)>>::encode(value.setup_url);
-  result["docs_url"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .docs_url)>>::encode(value.docs_url);
-  result["api_key_label"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .api_key_label)>>::encode(value.api_key_label);
-  result["api_key_hint"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .api_key_hint)>>::encode(value.api_key_hint);
-  result["api"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogProvider>().api)>>::encode(value.api);
-  result["auth"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogProvider>().auth)>>::encode(value.auth);
-  result["models"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogProvider>().models)>>::encode(value.models
-  );
-  return result;
-}
-inline holder::api::AiProviderCatalogProvider codec<holder::api::AiProviderCatalogProvider>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderCatalogProvider");
-  holder::api::AiProviderCatalogProvider out{};
-  if (!value.contains("id")) throw std::invalid_argument("missing id");
-  out.id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>().id
-      )>>::decode(value.at("id")),
-      "id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("id").is_null()) throw std::invalid_argument("id must not be null");
-  if (!value.contains("display_name")) throw std::invalid_argument("missing display_name");
-  out.display_name = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .display_name)>>::decode(value.at("display_name")),
-      "display_name",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("display_name").is_null())
-    throw std::invalid_argument("display_name must not be null");
-  if (!value.contains("enabled")) throw std::invalid_argument("missing enabled");
-  out.enabled =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .enabled)>>::decode(value.at("enabled"));
-  if (value.at("enabled").is_null()) throw std::invalid_argument("enabled must not be null");
-  if (!value.contains("configured")) throw std::invalid_argument("missing configured");
-  out.configured =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .configured)>>::decode(value.at("configured"));
-  if (value.at("configured").is_null()) throw std::invalid_argument("configured must not be null");
-  if (!value.contains("cost_tier")) throw std::invalid_argument("missing cost_tier");
-  out.cost_tier =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .cost_tier)>>::decode(value.at("cost_tier"));
-  if (!value.contains("setup_url")) throw std::invalid_argument("missing setup_url");
-  out.setup_url =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .setup_url)>>::decode(value.at("setup_url"));
-  if (!value.contains("docs_url")) throw std::invalid_argument("missing docs_url");
-  out.docs_url =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .docs_url)>>::decode(value.at("docs_url"));
-  if (!value.contains("api_key_label")) throw std::invalid_argument("missing api_key_label");
-  out.api_key_label =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .api_key_label)>>::decode(value.at("api_key_label"));
-  if (!value.contains("api_key_hint")) throw std::invalid_argument("missing api_key_hint");
-  out.api_key_hint =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .api_key_hint)>>::decode(value.at("api_key_hint"));
-  if (!value.contains("api")) throw std::invalid_argument("missing api");
-  out.api = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogProvider>().api)>>::decode(value.at("api")
-  );
-  if (value.at("api").is_null()) throw std::invalid_argument("api must not be null");
-  if (!value.contains("auth")) throw std::invalid_argument("missing auth");
-  out.auth =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>().auth
-      )>>::decode(value.at("auth"));
-  if (value.at("auth").is_null()) throw std::invalid_argument("auth must not be null");
-  if (!value.contains("models")) throw std::invalid_argument("missing models");
-  out.models =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogProvider>()
-                                             .models)>>::decode(value.at("models"));
-  if (value.at("models").is_null()) throw std::invalid_argument("models must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiRunner>::encode(const holder::api::AiRunner& value) {
   json result = json::object();
   result["runner_id"] =
@@ -3885,34 +3565,6 @@ inline holder::api::AiRunner codec<holder::api::AiRunner>::decode(const json& va
   return out;
 }
 
-inline json codec<holder::api::AiProviderCatalogResponseData>::encode(
-    const holder::api::AiProviderCatalogResponseData& value
-) {
-  json result = json::object();
-  result["default_provider"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogResponseData>()
-                                             .default_provider)>>::encode(value.default_provider);
-  result["providers"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogResponseData>()
-                                             .providers)>>::encode(value.providers);
-  return result;
-}
-inline holder::api::AiProviderCatalogResponseData codec<
-    holder::api::AiProviderCatalogResponseData>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderCatalogResponseData");
-  holder::api::AiProviderCatalogResponseData out{};
-  if (!value.contains("default_provider")) throw std::invalid_argument("missing default_provider");
-  out.default_provider = codec<
-      std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogResponseData>()
-                                       .default_provider)>>::decode(value.at("default_provider"));
-  if (!value.contains("providers")) throw std::invalid_argument("missing providers");
-  out.providers =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogResponseData>()
-                                             .providers)>>::decode(value.at("providers"));
-  if (value.at("providers").is_null()) throw std::invalid_argument("providers must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiRunnerListResponseData>::encode(
     const holder::api::AiRunnerListResponseData& value
 ) {
@@ -3955,33 +3607,6 @@ inline holder::api::AiRunnerResponse codec<holder::api::AiRunnerResponse>::decod
   if (!value.contains("data")) throw std::invalid_argument("missing data");
   out.data = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerResponse>().data
   )>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiProviderCatalogResponse>::encode(
-    const holder::api::AiProviderCatalogResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiProviderCatalogResponse codec<holder::api::AiProviderCatalogResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiProviderCatalogResponse");
-  holder::api::AiProviderCatalogResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiProviderCatalogResponse>().ok)>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiProviderCatalogResponse>().data
-      )>>::decode(value.at("data"));
   if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }

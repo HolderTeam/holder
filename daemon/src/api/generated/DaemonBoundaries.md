@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 33 complete, 35 partially generated AI boundaries, 0 remaining handwritten boundaries.
+Current dispositions: 34 complete, 34 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
@@ -21,6 +21,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `list_provider_credentials` | `GET /ai/providers/credentials` | `holder::api::list_provider_credentials` | db |
 | `upsert_provider_credential` | `PUT /ai/providers/credentials` | `holder::api::upsert_provider_credential` | db, secret_store |
 | `delete_provider_credential` | `DELETE /ai/providers/credentials/{provider}` | `holder::api::delete_provider_credential` | db, secret_store |
+| `get_ai_provider_catalog` | `GET /ai/providers/catalog` | `holder::api::get_ai_provider_catalog` | db |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
@@ -79,7 +80,6 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `post_ai_runners` | `POST /ai/runners` | `post_ai_runners` | db, registry, uuid_v4 |
 | `get_ai_runs` | `GET /ai/runs` | `get_ai_runs` | db |
 | `get_ai_threads` | `GET /ai/threads` | `get_ai_threads` | db |
-| `get_ai_provider_catalog` | `GET /ai/providers/catalog` | `get_ai_provider_catalog` | db |
 | `get_ai_run` | `GET /ai/runs/{run_id}` | `get_ai_run` | db |
 | `get_ai_thread` | `GET /ai/threads/{thread_id}` | `get_ai_thread` | db |
 | `patch_ai_threads_thread_id` | `PATCH /ai/threads/{thread_id}` | `patch_ai_threads_thread_id` | db |

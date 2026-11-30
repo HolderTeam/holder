@@ -49,6 +49,14 @@ AiProviderCredentialDeleteResponse delete_provider_credential(
   );
 }
 
+AiProviderCatalogResponse get_ai_provider_catalog(holder::platform::Db&) {
+  AiProviderCatalogProvider provider{};
+  provider.id = "example";
+  provider.enabled = true;
+  provider.models.push_back({"tiny", "/v1/chat", std::nullopt, std::nullopt, false, {1, 2, 3}});
+  return {true, {std::nullopt, {std::move(provider)}}};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -285,6 +293,13 @@ int main() {
   );
   assert(key_failure && key_failure->status == 503);
   assert(key_failure->body["error"]["code"] == "privacy_keyring_unavailable");
+
+  const auto catalog = daemon_http::dispatch("GET", "/ai/providers/catalog", "", context);
+  assert(catalog && catalog->status == 200);
+  const auto& provider = catalog->body["data"]["providers"][0];
+  assert(provider["api"].empty() && provider["auth"].empty());
+  assert(provider["cost_tier"].is_null());
+  assert(provider["models"][0]["limits"]["tpm"] == 2);
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);
