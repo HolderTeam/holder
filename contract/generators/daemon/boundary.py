@@ -71,6 +71,13 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             arguments=("project_id",),
             exceptions={},
         ),
+        "put_preferred_location": BoundaryBinding(
+            handler="holder::api::put_locations_preferred",
+            header="api/LocationWrite.h",
+            services=("db", "secret_store"),
+            arguments=("request",),
+            exceptions={"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503},
+        ),
     }
 
 

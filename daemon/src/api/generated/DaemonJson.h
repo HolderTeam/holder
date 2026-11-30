@@ -284,6 +284,10 @@ template <> struct codec<holder::api::StorageLocationListResponse> {
   static json encode(const holder::api::StorageLocationListResponse& value);
   static holder::api::StorageLocationListResponse decode(const json& value);
 };
+template <> struct codec<holder::api::PreferredLocationRequest> {
+  static json encode(const holder::api::PreferredLocationRequest& value);
+  static holder::api::PreferredLocationRequest decode(const json& value);
+};
 inline json codec<holder::api::Error>::encode(const holder::api::Error& value) {
   json result = json::object();
   result["code"] = codec<std::string>::encode(value.code);
@@ -495,6 +499,43 @@ inline holder::api::StorageLocationListResponse codec<
           std::numeric_limits<std::size_t>::max()
       );
     }
+  }
+  return result;
+}
+
+inline json codec<holder::api::PreferredLocationRequest>::encode(
+    const holder::api::PreferredLocationRequest& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["location_id"] = codec<std::string>::encode(value.location_id);
+  return result;
+}
+inline holder::api::PreferredLocationRequest codec<holder::api::PreferredLocationRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "location_id")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::PreferredLocationRequest result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("location_id")) throw std::invalid_argument("location_id must be a string");
+  if (value.contains("location_id")) {
+    result.location_id = check_text(
+        decode_field<std::string>(value.at("location_id"), "location_id"),
+        "location_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return result;
 }

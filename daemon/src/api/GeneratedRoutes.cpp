@@ -252,16 +252,6 @@ nlohmann::json daemon_json(const EventCheckpointResponse& value) {
   };
 }
 
-std::string import_field(const nlohmann::json& body, const char* name);
-
-PutLocationsPreferredRequest decode_preferred_location(const nlohmann::json& body) {
-  if (!body.is_object()) throw std::invalid_argument("the request body must be an object");
-  for (const auto& [name, value] : body.items())
-    if (name != "project_id" && name != "location_id")
-      throw std::invalid_argument("there is no field " + name);
-  return {import_field(body, "project_id"), import_field(body, "location_id")};
-}
-
 void resource_error(GeneratedResponse& res, int status, const std::exception& error) {
   const auto* coded = dynamic_cast<const CodedError*>(&error);
   const std::string code = coded                                                ? coded->code
@@ -543,13 +533,6 @@ bool dispatch_misc_contract_route(
       matched = true;
       no_query();
       respond(say_goodbye());
-    } else if (method == "PUT" && route_path == "/locations/preferred") {
-      matched = true;
-      no_query();
-      const auto body = contract_http::decode_body(req.body());
-      respond(
-          put_locations_preferred(context.db, context.secret_store, decode_preferred_location(body))
-      );
     } else if (method == "DELETE" && std::regex_match(route_path, match, location_binding)) {
       matched = true;
       no_query();

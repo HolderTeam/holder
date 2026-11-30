@@ -19,10 +19,6 @@ MANUAL = {
         "LocationWrite.cpp:post_locations_location_id_test",
         "dispatch; path validation; response serialization",
     ),
-    "put_preferred_location": (
-        "LocationWrite.cpp:put_locations_preferred",
-        "dispatch; decode_preferred_location; response uses the shared generated codec",
-    ),
     "authorize_google_drive_location": (
         "GoogleDriveOAuth.cpp:post_locations_location_id_oauth_google_drive_authorize",
         "dispatch; path/Host handling; response serialization",
@@ -94,7 +90,7 @@ def generate_inventory(contract: ContractView) -> str:
         "preserve replay/cursor and named-event semantics."),
         ("2. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. "
         "Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`."),
-        ("3. Finish the preference write and delete-binding boundaries when changing the storage UI, reusing "
+        ("3. Finish the delete-binding boundary when changing the storage UI, reusing "
         "the proven record codecs. `services/api_client/resources.vala` consumes the location workflow; "
         "provider probes and OAuth stay in runtime services. Attachment import/download follows when needed."),
         "",

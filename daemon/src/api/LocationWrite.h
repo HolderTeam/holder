@@ -34,11 +34,6 @@ struct LocationTestResponse {
   LocationTestResponseData data;
 };
 
-struct PutLocationsPreferredRequest {
-  std::string project_id;
-  std::string location_id;
-};
-
 LocationActionResponse delete_locations_location_id_binding(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
@@ -50,12 +45,6 @@ LocationTestResponse post_locations_location_id_test(
     holder::privacy::SecretStore* secret_store,
     const std::function<std::string()>& uuid_v4,
     const std::string& location_id
-);
-
-LocationActionResponse put_locations_preferred(
-    holder::platform::Db& db,
-    holder::privacy::SecretStore* secret_store,
-    PutLocationsPreferredRequest request
 );
 
 } // namespace holder::api

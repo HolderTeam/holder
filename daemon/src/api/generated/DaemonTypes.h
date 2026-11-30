@@ -40,6 +40,11 @@ struct StorageLocationListResponse {
   std::optional<std::string> preferred_location_id{};
 };
 
+struct PreferredLocationRequest {
+  std::string project_id{};
+  std::string location_id{};
+};
+
 holder::api::LocationActionResponse put_locations_location_id_binding(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
@@ -51,6 +56,12 @@ holder::api::StorageLocationListResponse get_locations(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
     std::string project_id
+);
+
+holder::api::LocationActionResponse put_locations_preferred(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::api::PreferredLocationRequest request
 );
 
 } // namespace holder::api

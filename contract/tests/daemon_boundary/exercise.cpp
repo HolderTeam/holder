@@ -36,6 +36,17 @@ LocationActionResponse put_locations_location_id_binding(
   if (id == "omitted") result.data.binding_preview.reset();
   return result;
 }
+
+LocationActionResponse put_locations_preferred(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore*,
+    PreferredLocationRequest request
+) {
+  ++db.calls;
+  if (request.project_id == "unavailable") throw SecretStoreUnavailable{};
+  if (request.project_id != "p" || request.location_id != "local") throw LocationNotFound{};
+  return {true, {std::move(request.location_id), std::nullopt, std::nullopt, std::nullopt}};
+}
 } // namespace holder::api
 
 int main() {
@@ -111,4 +122,29 @@ int main() {
     assert(bad.status == 400 && bad.body.at("error").at("code") == "invalid_argument");
   }
   assert(context.db.calls == valid_calls);
+
+  const auto prefer = [&](const char* body) {
+    const auto result = daemon_http::dispatch("PUT", "/locations/preferred", body, context);
+    assert(result);
+    return *result;
+  };
+  const auto preferred = prefer(R"({"project_id":"p","location_id":"local"})");
+  assert(preferred.status == 200 && preferred.body.at("ok") == true);
+  assert(preferred.body.at("data") == nlohmann::json({{"location_id", "local"}}));
+  const auto wrong_project = prefer(R"({"project_id":"other","location_id":"local"})");
+  assert(wrong_project.status == 404 && wrong_project.body.at("error").at("code") == "not_found");
+  const auto unavailable_preference = prefer(R"({"project_id":"unavailable","location_id":"local"})"
+  );
+  assert(unavailable_preference.status == 503);
+  assert(unavailable_preference.body.at("error").at("code") == "secret_store_unavailable");
+
+  const auto preference_calls = context.db.calls;
+  for (const auto* body :
+       {R"({})",
+        R"({"project_id":"p","location_id":null})",
+        R"({"project_id":"p","location_id":"local","extra":true})"}) {
+    const auto invalid = prefer(body);
+    assert(invalid.status == 400 && invalid.body.at("error").at("code") == "invalid_argument");
+  }
+  assert(context.db.calls == preference_calls);
 }

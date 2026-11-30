@@ -116,7 +116,7 @@ LocationTestResponse post_locations_location_id_test(
 LocationActionResponse put_locations_preferred(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
-    PutLocationsPreferredRequest request
+    PreferredLocationRequest request
 ) {
   auto bindings = require_bindings(secret_store);
   const auto location = holder::resource::LocationRepo(db).get(request.location_id);

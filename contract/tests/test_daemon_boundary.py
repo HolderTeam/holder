@@ -56,8 +56,8 @@ def test_storage_list_binding_follows_the_standard_role():
     binding = next(item for item in raw["http"] if item["operation"] == "get_locations")
     operation["name"] = binding["operation"] = "list_device_locations"
     plan = BoundaryPlan(ContractView.model_validate(raw))
-    assert plan.routes[-1].operation.name == "list_device_locations"
-    assert plan.routes[-1].runtime.handler == "holder::api::get_locations"
+    route = next(route for route in plan.routes if route.operation.name == "list_device_locations")
+    assert route.runtime.handler == "holder::api::get_locations"
     del operation["resource_operation"]
     with pytest.raises(Unsupported, match="exactly one standard storage location list"):
         BoundaryPlan(ContractView.model_validate(raw))
@@ -134,7 +134,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "2 complete, 43 partially generated AI boundaries, 23 remaining handwritten" in inventory
+    assert "3 complete, 43 partially generated AI boundaries, 22 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
