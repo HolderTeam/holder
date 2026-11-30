@@ -6,6 +6,25 @@
     "status": 200,
     "identity": "card_id"
   },
+  "project_history": {
+    "operation": "list_project_history",
+    "method": "GET",
+    "path": "/projects/{project_id}/history",
+    "status": 200,
+    "identity": "project_id",
+    "path_parameters": [
+      "project_id"
+    ],
+    "limit": 50,
+    "kinds": [
+      "card",
+      "resource",
+      "location",
+      "ai_data",
+      "project_settings",
+      "unknown"
+    ]
+  },
   "list": {
     "operation": "list_card_history",
     "method": "GET",
@@ -177,6 +196,17 @@
     "path": "/projects/{project_id}/cards/{card_id}/restore",
     "status": 200,
     "identity": "card_id"
+  },
+  "project_tags": {
+    "operation": "list_project_tags",
+    "method": "GET",
+    "path": "/projects/{project_id}/tags",
+    "status": 200,
+    "identity": "project_id",
+    "returns_list": true,
+    "path_parameters": [
+      "project_id"
+    ]
   },
   "card_tag_add": {
     "operation": "add_card_tag",

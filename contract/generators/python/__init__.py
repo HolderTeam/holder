@@ -55,6 +55,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
     adapters = {}
     for key, resource_name, identity, trait, role, query in (
         ("snapshot", "Card", "card_id", "versioned", "snapshot", ["oid"]),
+        ("project_history", "Project", "project_id", "versioned", "list", ["limit", "cursor", "kind"]),
         ("list", "Card", "card_id", "versioned", "list", ["limit", "cursor"]),
         ("compare", "Card", "card_id", "versioned", "compare", ["to_oid", "from_oid", "mode"]),
         ("card_history_restore", "Card", "card_id", "versioned", "restore", ["oid"]),
@@ -72,6 +73,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
         ("card_trash", "Card", "card_id", "trashable", "trash", ["children"]),
         ("card_restore", "Card", "card_id", "trashable", "restore", []),
+        ("project_tags", "Project", "project_id", "taggable", "tag_counts", []),
         ("card_tag_add", "Card", "card_id", "taggable", "add_tag", []),
         ("card_tag_remove", "Card", "card_id", "taggable", "remove_tag", []),
         ("card", "Card", "card_id", "standard", "read", []),
@@ -134,7 +136,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             "card_link_add": "link",
         }.get(key)
         expect_list = role in {
-            "links", "backlinks", "breadcrumbs", "search", "remove_link", "attachments", "attach", "detach",
+            "links", "backlinks", "breadcrumbs", "search", "remove_link", "attachments", "attach", "detach", "tag_counts",
         } or key == "resources"
         access = "read" if method == "GET" else "write"
         if (trait, role) == ("versioned", "restore") or key == "resource_delete":
@@ -151,7 +153,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             if role in {"update", "delete"}:
                 path_parameters.append(resource.identity)
             expect_list = role in {"list", "delete"}
-        elif standard_collection:
+        elif identity == "project_id" or standard_collection:
             path_parameters = ["project_id"]
         elif taggable:
             path_parameters.append("tag")
@@ -176,7 +178,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
-        if nested or standard_collection or storage or taggable or role in {"attach", "detach"}:
+        if identity == "project_id" or nested or standard_collection or storage or taggable or role in {"attach", "detach"}:
             adapter["path_parameters"] = path_parameters
         if storage_list:
             if result.name != "StorageLocationListResponse":
@@ -204,8 +206,14 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         if trait == "versioned" and role == "list":
             limit = operation.parameter("limit").default
             if type(limit) is not int or operation.parameter("cursor").default is not None:
-                raise Unsupported("Python Card history list needs an integer limit and nullable cursor defaults")
+                raise Unsupported(f"Python {subject} needs an integer limit and nullable cursor defaults")
             adapter["limit"] = limit
+        if key == "project_history":
+            kind = operation.parameter("kind")
+            kind_type, nullable = ir.resolve_type(kind.type)
+            if not isinstance(kind_type, LiteralType) or not nullable or kind.default is not None:
+                raise Unsupported("Python Project history needs a nullable object kind")
+            adapter["kinds"] = kind_type.values
         if role == "compare":
             mode = operation.parameter("mode")
             if (

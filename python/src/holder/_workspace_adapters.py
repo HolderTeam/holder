@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from ._workspace_contract import CardMove as CardMoveRecord
+from ._workspace_contract import HistoryObjectKind
 from ._workspace_contract import NewLink as NewLinkRecord
 from .generated.api.default import (
     delete_locations_location_id as storage_location_delete_route,
@@ -46,6 +47,9 @@ from .generated.api.default import (
     get_projects_project_id_cards_card_id_resources as card_attachments_route,
 )
 from .generated.api.default import (
+    get_projects_project_id_history as project_history_route,
+)
+from .generated.api.default import (
     get_projects_project_id_history_cards_card_id as card_list_route,
 )
 from .generated.api.default import (
@@ -61,6 +65,7 @@ from .generated.api.default import (
 from .generated.api.default import (
     get_projects_project_id_resources_resource_id_backlinks as resource_backlinks_route,
 )
+from .generated.api.default import get_projects_project_id_tags as project_tags_route
 from .generated.api.default import get_search_cards as card_search_route
 from .generated.api.default import (
     patch_locations_location_id as storage_location_update_route,
@@ -133,6 +138,9 @@ from .generated.models.get_projects_project_id_cards_order import (
 from .generated.models.get_projects_project_id_history_cards_card_id_compare_mode import (
     GetProjectsProjectIdHistoryCardsCardIdCompareMode as HttpCompareMode,
 )
+from .generated.models.history_object_kind import (
+    HistoryObjectKind as HttpHistoryObjectKind,
+)
 from .generated.models.link import Link
 from .generated.models.link_list_response import LinkListResponse
 from .generated.models.link_response import LinkResponse
@@ -153,6 +161,8 @@ from .generated.models.new_resource import NewResource as ResourceCreateBody
 from .generated.models.new_storage_location import (
     NewStorageLocation as StorageLocationCreateBody,
 )
+from .generated.models.project_history_page import ProjectHistoryPage
+from .generated.models.project_history_page_response import ProjectHistoryPageResponse
 from .generated.models.project_storage_location import ProjectStorageLocation
 from .generated.models.project_storage_location_response import (
     ProjectStorageLocationResponse,
@@ -167,6 +177,8 @@ from .generated.models.storage_location_list_response import StorageLocationList
 from .generated.models.storage_location_update import (
     StorageLocationUpdate as StorageLocationUpdateBody,
 )
+from .generated.models.tag_count import TagCount
+from .generated.models.tag_count_list_response import TagCountListResponse
 
 CARD_SNAPSHOT_OPERATION = "get_card_history_snapshot"
 CARD_SNAPSHOT_NATIVE = (CARD_SNAPSHOT_OPERATION, CardHistorySnapshotResponse)
@@ -176,6 +188,30 @@ def read_card_history_snapshot(
     call: Callable[..., Any], project_id: str, card_id: str, oid: str
 ) -> CardHistorySnapshot:
     return call(card_snapshot_route, project_id, card_id, oid=oid)
+
+
+PROJECT_HISTORY_LIMIT = 50
+
+
+PROJECT_HISTORY_OPERATION = "list_project_history"
+PROJECT_HISTORY_NATIVE = (PROJECT_HISTORY_OPERATION, ProjectHistoryPageResponse)
+
+
+def read_project_history(
+    call: Callable[..., Any],
+    project_id: str,
+    *,
+    limit: int = PROJECT_HISTORY_LIMIT,
+    cursor: str | None = None,
+    kind: HistoryObjectKind | None = None,
+) -> ProjectHistoryPage:
+    return call(
+        project_history_route,
+        project_id,
+        limit=limit,
+        cursor=cursor,
+        kind=None if kind is None else HttpHistoryObjectKind(kind),
+    )
 
 
 CARD_LIST_OPERATION = "list_card_history"
@@ -420,6 +456,14 @@ CARD_RESTORE_NATIVE = (CARD_RESTORE_OPERATION, CardResponse)
 
 def write_card_restore(call: Callable[..., Any], project_id: str, card_id: str) -> Card:
     return call(card_restore_route, project_id, card_id, write=True)
+
+
+PROJECT_TAGS_OPERATION = "list_project_tags"
+PROJECT_TAGS_NATIVE = (PROJECT_TAGS_OPERATION, TagCountListResponse)
+
+
+def read_project_tags(call: Callable[..., Any], project_id: str) -> list[TagCount]:
+    return call(project_tags_route, project_id)
 
 
 CARD_TAG_ADD_OPERATION = "add_card_tag"

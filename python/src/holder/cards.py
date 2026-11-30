@@ -34,6 +34,8 @@ from ._workspace_adapters import (
     CARD_SNAPSHOT_OPERATION,
     CARD_TAG_ADD_OPERATION,
     CARD_TAG_REMOVE_OPERATION,
+    PROJECT_HISTORY_LIMIT,
+    PROJECT_HISTORY_OPERATION,
     RESOURCE_BACKLINKS_OPERATION,
     RESOURCE_CREATE_OPERATION,
     RESOURCE_DELETE_OPERATION,
@@ -546,14 +548,14 @@ class EmbeddedWorkspace:
         self,
         project_id: str,
         *,
-        limit: int = 50,
+        limit: int = PROJECT_HISTORY_LIMIT,
         cursor: str | None = None,
         kind: HistoryObjectKind | None = None,
     ) -> ProjectHistoryPage:
         """List saved project activity, newest first, optionally filtered by object kind."""
         return cast(
             "ProjectHistoryPage",
-            self._call("list_project_history", project_id, limit=limit, cursor=cursor, kind=kind),
+            self._call(PROJECT_HISTORY_OPERATION, project_id, limit=limit, cursor=cursor, kind=kind),
         )
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:

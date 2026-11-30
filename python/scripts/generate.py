@@ -54,6 +54,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         EnumProperty,
         ListProperty,
         ModelProperty,
+        UnionProperty,
     )
     from openapi_python_client.strings import PythonIdentifier
     from ruamel.yaml import YAML
@@ -74,6 +75,8 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             (item for item in properties if item.name.get_untrusted_value() == parameter),
             None,
         )
+        if isinstance(prop, UnionProperty):
+            (prop,) = (member for member in prop.inner_properties if isinstance(member, EnumProperty))
         if not isinstance(prop, EnumProperty) or set(prop.values.values()) != set(values):
             raise TypeError(f"{operation}: expected the generated {parameter} enum")
         model = prop.class_info
@@ -166,6 +169,14 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         elif role == "list":
             parameters = f'*, limit: int = {spec["limit"]}, cursor: str | None = None'
             arguments = "limit=limit, cursor=cursor"
+        elif role == "project_history":
+            imports.extend((
+                "from ._workspace_contract import HistoryObjectKind",
+                enum_import(endpoint.query_parameters, operation, "kind", spec["kinds"], "HttpHistoryObjectKind"),
+            ))
+            adapters.append(f'PROJECT_HISTORY_LIMIT = {spec["limit"]}\n')
+            parameters = "*, limit: int = PROJECT_HISTORY_LIMIT, cursor: str | None = None, kind: HistoryObjectKind | None = None"
+            arguments = "limit=limit, cursor=cursor, kind=None if kind is None else HttpHistoryObjectKind(kind)"
         elif role == "compare":
             imports.append(
                 enum_import(endpoint.query_parameters, operation, "mode", spec["modes"], "HttpCompareMode")
@@ -211,7 +222,7 @@ def build_card_link_body(link: NewLinkRecord) -> CardLinkBody:
             "card", "card_breadcrumbs", "card_restore", "card_milestones", "card_milestone_delete",
             "resource", "resources", "resource_delete",
             "storage_location", "storage_location_delete",
-            "card_tag_add", "card_tag_remove", "card_attachments", "card_attach", "card_detach",
+            "project_tags", "card_tag_add", "card_tag_remove", "card_attachments", "card_attach", "card_detach",
         }:
             parameters = arguments = ""
         elif role == "card_move":
