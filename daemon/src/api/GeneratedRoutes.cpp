@@ -8,7 +8,6 @@
 
 #include "api/AssetContent.h"
 #include "api/CoreErrors.h"
-#include "api/GoogleDriveOAuth.h"
 #include "api/LocationRead.h"
 #include "api/LocationWrite.h"
 #include "api/RecoverySnapshots.h"
@@ -200,9 +199,6 @@ const std::regex& asset_content_path() {
   return pattern;
 }
 
-nlohmann::json daemon_json(const GoogleDriveAuthorizeResponse& value) {
-  return {{"ok", value.ok}, {"data", {{"authorization_url", value.data.authorization_url}}}};
-}
 void resource_error(GeneratedResponse& res, int status, const std::exception& error) {
   const auto* coded = dynamic_cast<const CodedError*>(&error);
   const std::string code = coded                                                ? coded->code
@@ -304,21 +300,15 @@ bool dispatch_misc_contract_route(
   const auto route_path = path.substr(0, split);
   const auto query_text = split == std::string::npos ? std::string_view{}
                                                      : std::string_view(path).substr(split + 1);
-  static const std::regex google_authorize("^/locations/([^/]+)/oauth/google-drive/authorize$");
-  static const std::regex google_callback("^/locations/([^/]+)/oauth/google-drive/callback$");
   static const std::regex docs_file("^/docs/([^/]+)$");
   static const std::regex recovery_snapshot("^/projects/([^/]+)/recovery-snapshot$");
   std::smatch match;
   bool matched = false;
-  bool authorize = false;
   const auto no_query = [&] {
     contract_http::check_query_names(contract_http::decode_query(query_text), {});
   };
   const auto path_text = [&](std::size_t index) {
     return contract_http::decode_uri_component(match[index].str(), false);
-  };
-  const auto respond = [&](const auto& value) {
-    res = support::json_response(http::status::ok, daemon_json(value));
   };
   const auto raw = [&](std::string content, const char* media_type) {
     res = {http::status::ok, 11};
@@ -389,33 +379,6 @@ bool dispatch_misc_contract_route(
             error.what()
         );
       }
-    } else if (method == "POST" && std::regex_match(route_path, match, google_authorize)) {
-      matched = true;
-      authorize = true;
-      no_query();
-      respond(post_locations_location_id_oauth_google_drive_authorize(
-          context.db,
-          context.host,
-          path_text(1)
-      ));
-    } else if (method == "GET" && std::regex_match(route_path, match, google_callback)) {
-      matched = true;
-      const auto values = contract_http::decode_query(query_text);
-      contract_http::check_query_names(values, {"code", "state", "error"});
-      const auto optional = [&](const char* name) -> std::optional<std::string> {
-        const auto found = values.find(name);
-        return found == values.end() ? std::nullopt : std::optional<std::string>(found->second);
-      };
-      hosted(get_locations_location_id_oauth_google_drive_callback(
-          context.db,
-          context.secret_store,
-          context.git_ops,
-          context.host,
-          path_text(1),
-          optional("code"),
-          optional("state"),
-          optional("error")
-      ));
     } else if (method == "GET" && route_path == "/openapi.yaml") {
       matched = true;
       no_query();
@@ -470,7 +433,7 @@ bool dispatch_misc_contract_route(
     else if (dynamic_cast<const support::StorageUnavailable*>(&error) ||
              dynamic_cast<const SecretStoreUnavailable*>(&error))
       status = 503;
-    else if (authorize || dynamic_cast<const support::StorageBadRequest*>(&error) ||
+    else if (dynamic_cast<const support::StorageBadRequest*>(&error) ||
              dynamic_cast<const std::invalid_argument*>(&error) ||
              dynamic_cast<const std::out_of_range*>(&error))
       status = 400;

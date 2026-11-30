@@ -31,10 +31,11 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at"]
+Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host"]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
     "secret_store": "holder::privacy::SecretStore*",
+    "host": "const std::optional<std::string>&",
     "started_at": "std::chrono::steady_clock::time_point",
     "events": "holder::api::support::EventService*",
     "git_ops": "holder::git::GitOps*",
@@ -52,7 +53,7 @@ class BoundaryBinding(BaseModel):
     services: tuple[Service, ...]
     arguments: tuple[str, ...]
     exceptions: dict[CppName, int]
-    media_type: Literal["application/json", "text/plain", "text/event-stream"] = "application/json"
+    media_type: Literal["application/json", "text/plain", "text/event-stream", "text/html"] = "application/json"
     response_mode: Literal["raw", "envelope", "stream"] = "raw"
     # Diagnostic wording is a backend convention; the field is supplied by the IR.
     map_value_error: str = "{field} values must be strings"
@@ -98,6 +99,21 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             services=(),
             arguments=(),
             exceptions={},
+        ),
+        "authorize_google_drive_location": BoundaryBinding(
+            handler="holder::api::post_locations_location_id_oauth_google_drive_authorize",
+            header="api/GoogleDriveOAuth.h",
+            services=("db", "host"),
+            arguments=("location_id",),
+            exceptions={"std::runtime_error": 400},
+        ),
+        "finish_google_drive_location": BoundaryBinding(
+            handler="holder::api::get_locations_location_id_oauth_google_drive_callback",
+            header="api/GoogleDriveOAuth.h",
+            services=("db", "secret_store", "git_ops", "host"),
+            arguments=("location_id", "code", "state", "error"),
+            exceptions={},
+            media_type="text/html",
         ),
         "put_location_binding": BoundaryBinding(
             handler="holder::api::put_locations_location_id_binding",
@@ -225,6 +241,7 @@ class BoundaryPlan:
             stream = wiring.response_mode == "stream"
             media_type = wiring.media_type
             text = media_type == "text/plain"
+            html = media_type == "text/html"
             if binding.response_mode != wiring.response_mode or binding.response_media_type != media_type:
                 raise Unsupported(f"{name}: complete daemon boundary requires a {wiring.response_mode} {media_type} response")
             if (
@@ -280,6 +297,10 @@ class BoundaryPlan:
                     raise Unsupported(f"{name}: streamed boundary needs one optional text header")
                 for event in binding.sse_events.values():
                     self.reach(NamedType(kind="named", name=event.name))
+            elif html:
+                if self.resolve(operation.returns).kind != "string" or wiring.response_mode != "raw":
+                    raise Unsupported(f"{name}: hosted HTML boundary needs a raw string response")
+                self.reach(operation.returns)
             elif text:
                 result = self.resolve(operation.returns)
                 if not isinstance(result, LiteralType) or not result.values or wiring.response_mode != "raw":
@@ -303,6 +324,9 @@ class BoundaryPlan:
                     f"#/components/schemas/{event.name}" for event in binding.sse_events.values()
                 }:
                     raise Unsupported(f"{name}: stream event schema differs from the declaration")
+            elif html:
+                if success != {media_type: {"schema": {"type": "string"}}}:
+                    raise Unsupported(f"{name}: hosted HTML response schema differs from the declaration")
             elif text:
                 schema = success.get(media_type, {}).get("schema", {})
                 result = self.resolve(operation.returns)

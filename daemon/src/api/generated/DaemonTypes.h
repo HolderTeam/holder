@@ -56,6 +56,15 @@ struct ByeResponse {
   bool ok{};
 };
 
+struct GoogleDriveAuthorization {
+  std::string authorization_url{};
+};
+
+struct GoogleDriveAuthorizeResponse {
+  bool ok{};
+  holder::api::GoogleDriveAuthorization data{};
+};
+
 struct LocationBindingRequest {
   std::map<std::string, std::string> values{};
   std::optional<std::string> preview{};
@@ -143,6 +152,23 @@ holder::api::HealthResponse get_health(
 );
 
 holder::api::ByeResponse say_goodbye();
+
+holder::api::GoogleDriveAuthorizeResponse post_locations_location_id_oauth_google_drive_authorize(
+    holder::platform::Db& db,
+    const std::optional<std::string>& host,
+    std::string location_id
+);
+
+api_runtime::host_value get_locations_location_id_oauth_google_drive_callback(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::optional<std::string>& host,
+    std::string location_id,
+    std::optional<std::string> code,
+    std::optional<std::string> state,
+    std::optional<std::string> error
+);
 
 holder::api::LocationActionResponse put_locations_location_id_binding(
     holder::platform::Db& db,

@@ -134,7 +134,7 @@ def generate_routes(plan: BoundaryPlan) -> str:
         if route.http.response_mode == "envelope":
             encoded = f'nlohmann::json{{{{"ok", true}}, {{"data", {encoded}}}}}'
         lines.append(f"            auto result = {route.runtime.handler}({', '.join(arguments)});")
-        if stream:
+        if stream or route.http.response_media_type == "text/html":
             lines.append("            return response{result.status, {}, std::move(result.value)};")
         elif route.http.response_media_type == "text/plain":
             result = plan.resolve(route.operation.returns)

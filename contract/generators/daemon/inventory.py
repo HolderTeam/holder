@@ -11,14 +11,6 @@ from .boundary import bindings
 # Runtime handler, handwritten boundary responsibilities. Public route names and
 # transport metadata are read from the compiler result, not repeated here.
 MANUAL = {
-    "authorize_google_drive_location": (
-        "GoogleDriveOAuth.cpp:post_locations_location_id_oauth_google_drive_authorize",
-        "dispatch; path/Host handling; response serialization",
-    ),
-    "finish_google_drive_location": (
-        "GoogleDriveOAuth.cpp:get_locations_location_id_oauth_google_drive_callback",
-        "dispatch; query/state handling; hosted HTML response",
-    ),
     "get_resource_asset_content": (
         "AssetContent.cpp:get_resources_resource_id_assets_asset_id_content",
         "dispatch; IDs/placement query; download headers/stream",
@@ -66,7 +58,7 @@ def generate_inventory(contract: ContractView) -> str:
         "",
         "## Next bounded migrations for everyday Desktop use",
         "",
-        ("1. Review the OAuth and attachment boundaries when changing the storage UI. "
+        ("1. Review the asset download boundary when changing the storage UI. "
          "`services/api_client/resources.vala` consumes the location workflow."),
         "",
         ("Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated "

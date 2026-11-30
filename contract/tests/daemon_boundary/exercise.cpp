@@ -3,6 +3,27 @@
 #include <cassert>
 
 namespace holder::api {
+
+GoogleDriveAuthorizeResponse post_locations_location_id_oauth_google_drive_authorize(
+    holder::platform::Db&, const std::optional<std::string>& host, std::string location_id
+) {
+  assert(host == "localhost:1234");
+  if (location_id == "missing") throw std::runtime_error("location not found");
+  assert(location_id == "drive one");
+  return {true, {"https://example.test/authorize"}};
+}
+
+api_runtime::host_value get_locations_location_id_oauth_google_drive_callback(
+    holder::platform::Db&, holder::privacy::SecretStore*, holder::git::GitOps*,
+    const std::optional<std::string>& host, std::string location_id,
+    std::optional<std::string> code, std::optional<std::string> state,
+    std::optional<std::string> error
+) {
+  assert(host == "localhost:1234");
+  assert(location_id == "drive one" && state == "one+two" && !code && error == "access_denied");
+  return {400, std::string("HTML page")};
+}
+
 ByeResponse say_goodbye() { return {true}; }
 
 HealthResponse get_health(holder::platform::Db&, std::chrono::steady_clock::time_point started_at) {
@@ -140,7 +161,23 @@ int main() {
     holder::git::GitOps* git_ops = nullptr;
     std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
     std::chrono::steady_clock::time_point started_at{};
+    std::optional<std::string> host = "localhost:1234";
   } context;
+  const auto oauth_start = daemon_http::dispatch(
+      "POST", "/locations/drive%20one/oauth/google-drive/authorize", "", context
+  );
+  assert(oauth_start && oauth_start->status == 200);
+  assert(oauth_start->body["data"]["authorization_url"] == "https://example.test/authorize");
+  const auto oauth_missing = daemon_http::dispatch(
+      "POST", "/locations/missing/oauth/google-drive/authorize", "", context
+  );
+  assert(oauth_missing && oauth_missing->status == 400);
+  const auto oauth_callback = daemon_http::dispatch(
+      "GET", "/locations/drive%20one/oauth/google-drive/callback?state=one%2Btwo&error=access_denied",
+      "", context
+  );
+  assert(oauth_callback && oauth_callback->status == 400);
+  assert(std::any_cast<std::string>(oauth_callback->stream) == "HTML page");
   const auto ping = daemon_http::dispatch("GET", "/ping", "", context);
   assert(ping && ping->status == 200 && ping->text == "pong");
   const auto bad_ping = daemon_http::dispatch("GET", "/ping?unexpected=1", "", context);

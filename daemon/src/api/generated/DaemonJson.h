@@ -315,6 +315,14 @@ template <> struct codec<holder::api::ByeResponse> {
   static json encode(const holder::api::ByeResponse& value);
   static holder::api::ByeResponse decode(const json& value);
 };
+template <> struct codec<holder::api::GoogleDriveAuthorization> {
+  static json encode(const holder::api::GoogleDriveAuthorization& value);
+  static holder::api::GoogleDriveAuthorization decode(const json& value);
+};
+template <> struct codec<holder::api::GoogleDriveAuthorizeResponse> {
+  static json encode(const holder::api::GoogleDriveAuthorizeResponse& value);
+  static holder::api::GoogleDriveAuthorizeResponse decode(const json& value);
+};
 template <> struct codec<holder::api::LocationBindingRequest> {
   static json encode(const holder::api::LocationBindingRequest& value);
   static holder::api::LocationBindingRequest decode(const json& value);
@@ -562,6 +570,60 @@ inline holder::api::ByeResponse codec<holder::api::ByeResponse>::decode(const js
   if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
   if (value.contains("ok")) {
     result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  return result;
+}
+
+inline json codec<holder::api::GoogleDriveAuthorization>::encode(
+    const holder::api::GoogleDriveAuthorization& value
+) {
+  json result = json::object();
+  result["authorization_url"] = codec<std::string>::encode(value.authorization_url);
+  return result;
+}
+inline holder::api::GoogleDriveAuthorization codec<holder::api::GoogleDriveAuthorization>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "authorization_url")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GoogleDriveAuthorization result{};
+  if (!value.contains("authorization_url"))
+    throw std::invalid_argument("authorization_url must be a string");
+  if (value.contains("authorization_url")) {
+    result.authorization_url = check_text(
+        decode_field<std::string>(value.at("authorization_url"), "authorization_url"),
+        "authorization_url",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::GoogleDriveAuthorizeResponse>::encode(
+    const holder::api::GoogleDriveAuthorizeResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::GoogleDriveAuthorization>::encode(value.data);
+  return result;
+}
+inline holder::api::GoogleDriveAuthorizeResponse codec<
+    holder::api::GoogleDriveAuthorizeResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GoogleDriveAuthorizeResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::GoogleDriveAuthorization>(value.at("data"), "data");
   }
   return result;
 }
