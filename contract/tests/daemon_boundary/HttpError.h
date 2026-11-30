@@ -14,7 +14,7 @@ struct ErrorResponse {
 };
 struct CodedError : std::runtime_error {
   std::string code;
-  CodedError(const char* code, const char* message)
+  CodedError(const char* code, const std::string& message)
       : std::runtime_error(message),
         code(code) {}
 };

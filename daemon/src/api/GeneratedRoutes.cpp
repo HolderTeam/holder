@@ -230,9 +230,6 @@ nlohmann::json daemon_json(const HealthResponse& value) {
           {"project_mode_supported", data.privacy.project_mode_supported}}}}}
   };
 }
-nlohmann::json daemon_json(const LocationTestResponse& value) {
-  return {{"ok", value.ok}, {"data", {{"available", value.data.available}}}};
-}
 nlohmann::json daemon_json(const GoogleDriveAuthorizeResponse& value) {
   return {{"ok", value.ok}, {"data", {{"authorization_url", value.data.authorization_url}}}};
 }
@@ -427,7 +424,6 @@ bool dispatch_misc_contract_route(
   const auto route_path = path.substr(0, split);
   const auto query_text = split == std::string::npos ? std::string_view{}
                                                      : std::string_view(path).substr(split + 1);
-  static const std::regex location_test("^/locations/([^/]+)/test$");
   static const std::regex google_authorize("^/locations/([^/]+)/oauth/google-drive/authorize$");
   static const std::regex google_callback("^/locations/([^/]+)/oauth/google-drive/callback$");
   static const std::regex docs_file("^/docs/([^/]+)$");
@@ -529,15 +525,6 @@ bool dispatch_misc_contract_route(
       matched = true;
       no_query();
       respond(say_goodbye());
-    } else if (method == "POST" && std::regex_match(route_path, match, location_test)) {
-      matched = true;
-      no_query();
-      respond(post_locations_location_id_test(
-          context.db,
-          context.secret_store,
-          context.uuid_v4,
-          path_text(1)
-      ));
     } else if (method == "POST" && std::regex_match(route_path, match, google_authorize)) {
       matched = true;
       authorize = true;

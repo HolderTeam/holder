@@ -29,8 +29,12 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store"]
-SERVICE_TYPES = {"db": "holder::platform::Db&", "secret_store": "holder::privacy::SecretStore*"}
+Service = Literal["db", "secret_store", "uuid_v4"]
+SERVICE_TYPES = {
+    "db": "holder::platform::Db&",
+    "secret_store": "holder::privacy::SecretStore*",
+    "uuid_v4": "const std::function<std::string()>&",
+}
 CORE_RECORDS = frozenset({"ProjectStorageLocation"})
 CONSTRAINTS = ("min_length", "max_length", "pattern", "ge", "le", "gt", "lt", "format")
 
@@ -55,13 +59,14 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
     ]
     if len(storage_lists) != 1:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
+    location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
     return {
         "put_location_binding": BoundaryBinding(
             handler="holder::api::put_locations_location_id_binding",
             header="api/LocationWrite.h",
             services=("db", "secret_store"),
             arguments=("location_id", "request"),
-            exceptions={"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503},
+            exceptions=location_errors,
             map_value_error="binding {field} must be strings",
         ),
         storage_lists[0]: BoundaryBinding(
@@ -76,14 +81,30 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/LocationWrite.h",
             services=("db", "secret_store"),
             arguments=("request",),
-            exceptions={"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503},
+            exceptions=location_errors,
         ),
         "delete_location_binding": BoundaryBinding(
             handler="holder::api::delete_locations_location_id_binding",
             header="api/LocationWrite.h",
             services=("db", "secret_store"),
             arguments=("location_id",),
-            exceptions={"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503},
+            exceptions=location_errors,
+        ),
+        "test_location": BoundaryBinding(
+            handler="holder::api::post_locations_location_id_test",
+            header="api/LocationWrite.h",
+            services=("db", "secret_store", "uuid_v4"),
+            arguments=("location_id",),
+            exceptions={
+                **location_errors,
+                "holder::api::support::StorageBadRequest": 400,
+                "holder::api::support::StorageConflict": 409,
+                "holder::api::support::StorageBindingRequired": 409,
+                "holder::api::support::StorageIntegrityFailed": 422,
+                "holder::api::support::StorageGatewayFailure": 502,
+                "holder::api::support::StorageUnavailable": 503,
+                "holder::api::support::StorageCapacityExceeded": 507,
+            },
         ),
     }
 

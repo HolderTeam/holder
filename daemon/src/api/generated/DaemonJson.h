@@ -288,6 +288,14 @@ template <> struct codec<holder::api::PreferredLocationRequest> {
   static json encode(const holder::api::PreferredLocationRequest& value);
   static holder::api::PreferredLocationRequest decode(const json& value);
 };
+template <> struct codec<holder::api::LocationTest> {
+  static json encode(const holder::api::LocationTest& value);
+  static holder::api::LocationTest decode(const json& value);
+};
+template <> struct codec<holder::api::LocationTestResponse> {
+  static json encode(const holder::api::LocationTestResponse& value);
+  static holder::api::LocationTestResponse decode(const json& value);
+};
 inline json codec<holder::api::Error>::encode(const holder::api::Error& value) {
   json result = json::object();
   result["code"] = codec<std::string>::encode(value.code);
@@ -536,6 +544,50 @@ inline holder::api::PreferredLocationRequest codec<holder::api::PreferredLocatio
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  }
+  return result;
+}
+
+inline json codec<holder::api::LocationTest>::encode(const holder::api::LocationTest& value) {
+  json result = json::object();
+  result["available"] = codec<bool>::encode(value.available);
+  return result;
+}
+inline holder::api::LocationTest codec<holder::api::LocationTest>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "available") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::LocationTest result{};
+  if (!value.contains("available")) throw std::invalid_argument("available must be a boolean");
+  if (value.contains("available")) {
+    result.available = decode_field<bool>(value.at("available"), "available");
+  }
+  return result;
+}
+
+inline json codec<holder::api::LocationTestResponse>::encode(
+    const holder::api::LocationTestResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::LocationTest>::encode(value.data);
+  return result;
+}
+inline holder::api::LocationTestResponse codec<holder::api::LocationTestResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::LocationTestResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::LocationTest>(value.at("data"), "data");
   }
   return result;
 }

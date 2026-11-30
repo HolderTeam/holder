@@ -1191,7 +1191,11 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
             "location_id"
         ]
         if isinstance(session, Holder):
-            session.bind_local_storage_location(project_id, second_id, tmp_path / "second-store")
+            store = tmp_path / "second-store"
+            session.bind_local_storage_location(project_id, second_id, store)
+            assert locations.get(second_id).test() is True
+            assert not any(path.is_file() for path in (store / ".holder-probes").glob("*"))
+            assert not list((tmp_path / "cache").rglob("*.probe"))
         second_source = tmp_path / "second-notes.txt"
         second_source.write_bytes(b"Notes for the second folder")
         with pytest.raises(ValueError, match="Supply location_id"):
@@ -1213,6 +1217,9 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
             assert locations.preferred_id == second_id
             assert not locations.get(second_id).unbind().bound
             assert locations.preferred_id is None
+            with pytest.raises(APIError) as unbound:
+                locations.get(second_id).test()
+            assert (unbound.value.status, unbound.value.code) == (409, "storage_binding_required")
 
 
 def test_shared_project_filters(shared_card_session):

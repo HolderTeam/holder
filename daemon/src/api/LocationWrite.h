@@ -25,20 +25,4 @@ namespace holder::api {
 // Preserve the runtime's existing nested-type spelling; its fields are generated.
 using LocationActionResponseData = LocationAction;
 
-struct LocationTestResponseData {
-  bool available;
-};
-
-struct LocationTestResponse {
-  bool ok;
-  LocationTestResponseData data;
-};
-
-LocationTestResponse post_locations_location_id_test(
-    holder::platform::Db& db,
-    holder::privacy::SecretStore* secret_store,
-    const std::function<std::string()>& uuid_v4,
-    const std::string& location_id
-);
-
 } // namespace holder::api

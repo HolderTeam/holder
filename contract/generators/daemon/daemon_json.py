@@ -54,6 +54,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         ),
         "#pragma once",
         '#include "api/Contract.h"',
+        "#include <functional>",
         "#include <map>",
         "#include <optional>",
         "#include <string>",

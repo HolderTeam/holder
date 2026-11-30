@@ -5,6 +5,7 @@
 // Complete daemon boundary records and handler signatures.
 #pragma once
 #include "api/Contract.h"
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -45,6 +46,15 @@ struct PreferredLocationRequest {
   std::string location_id{};
 };
 
+struct LocationTest {
+  bool available{};
+};
+
+struct LocationTestResponse {
+  bool ok{};
+  holder::api::LocationTest data{};
+};
+
 holder::api::LocationActionResponse put_locations_location_id_binding(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
@@ -67,6 +77,13 @@ holder::api::LocationActionResponse put_locations_preferred(
 holder::api::LocationActionResponse delete_locations_location_id_binding(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
+    std::string location_id
+);
+
+holder::api::LocationTestResponse post_locations_location_id_test(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    const std::function<std::string()>& uuid_v4,
     std::string location_id
 );
 

@@ -3,13 +3,13 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 4 complete, 43 partially generated AI boundaries, 21 remaining handwritten boundaries.
+Current dispositions: 5 complete, 43 partially generated AI boundaries, 20 remaining handwritten boundaries.
 
 ## Next bounded migrations for everyday Desktop use
 
 1. Generate the project checkpoint/change-stream boundary (`get_event_cursor`, `stream_changes`) when changing remote card refresh. Desktop's `services/presence_stream.vala` consumes `/events`; preserve replay/cursor and named-event semantics.
 2. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`.
-3. Generate the provider probe boundary when changing the storage UI. `services/api_client/resources.vala` consumes the location workflow. Provider probes and OAuth stay in runtime services. Attachment import/download follows when needed.
+3. Review the OAuth and attachment boundaries when changing the storage UI. `services/api_client/resources.vala` consumes the location workflow.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. AI, catalogs, documentation and unrelated domains remain under #390.
 
@@ -23,6 +23,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_locations` | `GET /locations` | `holder::api::get_locations` | db, secret_store |
 | `put_preferred_location` | `PUT /locations/preferred` | `holder::api::put_locations_preferred` | db, secret_store |
 | `delete_location_binding` | `DELETE /locations/{location_id}/binding` | `holder::api::delete_locations_location_id_binding` | db, secret_store |
+| `test_location` | `POST /locations/{location_id}/test` | `holder::api::post_locations_location_id_test` | db, secret_store, uuid_v4 |
 
 ## Remaining handwritten boundaries
 
@@ -30,7 +31,6 @@ Routing and the listed checks/serialization are in `daemon/src/api/GeneratedRout
 
 | Operation | HTTP | Runtime handler in daemon/src/api | Remaining boundary work |
 | --- | --- | --- | --- |
-| `test_location` | `POST /locations/{location_id}/test` | `LocationWrite.cpp:post_locations_location_id_test` | dispatch; path validation; response serialization |
 | `authorize_google_drive_location` | `POST /locations/{location_id}/oauth/google-drive/authorize` | `GoogleDriveOAuth.cpp:post_locations_location_id_oauth_google_drive_authorize` | dispatch; path/Host handling; response serialization |
 | `finish_google_drive_location` | `GET /locations/{location_id}/oauth/google-drive/callback` | `GoogleDriveOAuth.cpp:get_locations_location_id_oauth_google_drive_callback` | dispatch; query/state handling; hosted HTML response |
 | `start_asset_import` | `POST /imports` | `AssetImportWrite.cpp:post_imports` | dispatch; request fields; job response serialization |

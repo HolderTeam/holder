@@ -58,12 +58,33 @@ LocationActionResponse delete_locations_location_id_binding(
   if (location_id == "missing") throw LocationNotFound{};
   return {true, {std::move(location_id), std::nullopt, std::nullopt, std::nullopt}};
 }
+
+LocationTestResponse post_locations_location_id_test(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore*,
+    const std::function<std::string()>& uuid_v4,
+    std::string location_id
+) {
+  ++db.calls;
+  if (location_id == "missing") throw LocationNotFound{};
+  if (location_id == "keystore") throw SecretStoreUnavailable{};
+  if (location_id == "unbound") throw support::StorageBindingRequired("no binding");
+  if (location_id == "bad-provider") throw support::StorageBadRequest("configuration", "bad");
+  if (location_id == "conflict") throw support::StorageConflict("conflict", "conflict");
+  if (location_id == "integrity") throw support::StorageIntegrityFailed("integrity", "integrity");
+  if (location_id == "gateway") throw support::StorageGatewayFailure("gateway", "gateway");
+  if (location_id == "offline") throw support::StorageUnavailable("offline", "offline");
+  if (location_id == "full") throw support::StorageCapacityExceeded("capacity", "full");
+  assert(uuid_v4() == "probe-id");
+  return {true, {location_id == "local"}};
+}
 } // namespace holder::api
 
 int main() {
   struct Context {
     holder::platform::Db db;
     holder::privacy::SecretStore* secret_store = nullptr;
+    std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
   } context;
   const auto call = [&](std::string id, std::string body) {
     const auto result =
@@ -180,4 +201,36 @@ int main() {
   assert(unbind("/locations/%FF/binding").status == 400);
   assert(unbind("/locations/%00/binding").status == 400);
   assert(context.db.calls == binding_calls);
+
+  const auto probe = [&](const char* path) {
+    const auto result = daemon_http::dispatch("POST", path, "", context);
+    assert(result);
+    return *result;
+  };
+  const auto available = probe("/locations/local/test");
+  assert(available.status == 200 && available.body.at("ok") == true);
+  assert(available.body.at("data") == nlohmann::json({{"available", true}}));
+  struct ProbeError {
+    const char* id;
+    int status;
+    const char* code;
+  };
+  for (const auto& [id, status, code] : std::vector<ProbeError>{
+           {"missing", 404, "not_found"},
+           {"keystore", 503, "secret_store_unavailable"},
+           {"unbound", 409, "storage_binding_required"},
+           {"bad-provider", 400, "configuration"},
+           {"conflict", 409, "conflict"},
+           {"integrity", 422, "integrity"},
+           {"gateway", 502, "gateway"},
+           {"offline", 503, "offline"},
+           {"full", 507, "capacity"},
+       }) {
+    const auto path = std::string("/locations/") + id + "/test";
+    const auto failed = probe(path.c_str());
+    assert(failed.status == status && failed.body.at("error").at("code") == code);
+  }
+  const auto probe_calls = context.db.calls;
+  assert(probe("/locations/local/test?extra=true").status == 400);
+  assert(context.db.calls == probe_calls);
 }
