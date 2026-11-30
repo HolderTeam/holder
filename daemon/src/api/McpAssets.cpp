@@ -181,7 +181,7 @@ nlohmann::json invoke_asset_tool(
   output.close();
   if (!output) throw std::runtime_error("Could not stage the attachment.");
   const auto path_bytes = path.u8string();
-  const auto job = post_imports(
+  const auto job = queue_asset_import(
       db,
       secret_store,
       git_ops,
@@ -191,7 +191,7 @@ nlohmann::json invoke_asset_tool(
       source,
       std::move(finished)
   );
-  return {{"data", {{"job_id", job.data.job_id}, {"status", job.data.status}}}};
+  return {{"data", {{"job_id", job.job_id}, {"status", job.status}}}};
 }
 
 } // namespace holder::api::mcp

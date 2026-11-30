@@ -114,28 +114,4 @@ struct AiThread {
   long long updated_at;
 };
 
-struct EventCheckpoint {
-  std::string cursor;
-  std::map<std::string, std::optional<std::string>> git_revisions;
-  std::map<std::string, std::string> history_urls;
-};
-
-struct EventCheckpointResponse {
-  bool ok;
-  EventCheckpoint data;
-};
-
-struct ChangeEventData {
-  std::string entity;
-  std::string entity_id;
-  std::optional<std::string> project_id;
-  bool deleted;
-  std::optional<std::string> git_revision;
-};
-
-struct EventResyncData : EventCheckpoint {
-  std::string reason;
-  std::optional<std::string> last_revision;
-};
-
 } // namespace holder::api

@@ -3,6 +3,45 @@
 #include <cassert>
 
 namespace holder::api {
+api_runtime::host_value get_events(
+    holder::platform::Db&,
+    holder::api::support::EventService*,
+    std::optional<std::string> project_id,
+    std::optional<std::string> last_revision,
+    std::optional<std::string> last_event_id
+) {
+  if (project_id == std::string(1, '\0')) throw EventCursorProjectNotFound{};
+  assert(project_id == "demo");
+  assert(last_revision == std::string(40, 'a'));
+  assert(last_event_id == "resume");
+  return {200, std::string("stream")};
+}
+
+EventCheckpointResponse get_events_cursor(
+    holder::platform::Db&,
+    holder::api::support::EventService*,
+    std::optional<std::string> project_id
+) {
+  if (project_id == "missing") throw EventCursorProjectNotFound{};
+  return {true, {"checkpoint", {{project_id.value_or("project"), std::nullopt}}, {}}};
+}
+
+AssetImportJob post_imports(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore*,
+    holder::git::GitOps*,
+    const std::function<std::string()>& uuid_v4,
+    AssetImportRequest request
+) {
+  ++db.calls;
+  assert(request.project_id == "project");
+  assert(request.card_id == "card");
+  assert(request.source_path == "source.txt");
+  if (request.location_id == "missing")
+    throw AssetImportLocationNotFound{};
+  return {uuid_v4(), "queued", std::nullopt, std::nullopt, false, false, std::nullopt};
+}
+
 AssetImportJob get_import_job(std::string job_id) {
   if (job_id == "missing") throw AssetImportJobNotFound{};
   return {std::move(job_id), "queued", std::nullopt, std::nullopt, false, false, std::nullopt};
@@ -89,8 +128,52 @@ int main() {
   struct Context {
     holder::platform::Db db;
     holder::privacy::SecretStore* secret_store = nullptr;
+    holder::api::support::EventService* events = nullptr;
+    holder::git::GitOps* git_ops = nullptr;
     std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
   } context;
+  const auto checkpoint = daemon_http::dispatch("GET", "/events/cursor?project_id=demo", "", context);
+  assert(checkpoint && checkpoint->status == 200);
+  assert(checkpoint->body["data"]["git_revisions"]["demo"].is_null());
+  const auto stream = daemon_http::dispatch(
+      "GET", "/events?project_id=demo&last_revision=" + std::string(40, 'a'), "", context,
+      [](std::string_view name) -> std::optional<std::string> {
+        assert(name == "Last-Event-ID");
+        return "resume";
+      }
+  );
+  assert(stream && stream->status == 200);
+  assert(std::any_cast<std::string>(stream->stream) == "stream");
+  const auto bad_revision = daemon_http::dispatch("GET", "/events?last_revision=bad", "", context);
+  assert(bad_revision && bad_revision->status == 400);
+  const auto unknown_project = daemon_http::dispatch("GET", "/events?project_id=%00", "", context);
+  assert(unknown_project && unknown_project->status == 404);
+  const auto empty_project = daemon_http::dispatch("GET", "/events?project_id=", "", context);
+  assert(empty_project && empty_project->status == 400);
+  const auto ready = daemon_json::encode_event("ready", holder::api::EventCheckpoint{});
+  assert(ready.name == "ready" && ready.data["git_revisions"].is_object());
+  const auto import = [&](const std::string &body) {
+    const auto result =
+        daemon_http::dispatch("POST", "/imports", body, context);
+    assert(result);
+    return *result;
+  };
+  const auto started = import(
+      R"({"project_id":"project","card_id":"card","location_id":"local","source_path":"source.txt"})");
+  assert(started.status == 202 && started.body["ok"] == true);
+  assert(started.body["data"]["job_id"] == "probe-id");
+  assert(started.body["data"]["status"] == "queued");
+  assert(
+      import(
+          R"({"project_id":"project","card_id":"card","location_id":"missing","source_path":"source.txt"})")
+          .status == 404);
+  assert(
+      import(
+          R"({"project_id":"project","card_id":"card","location_id":"local"})")
+          .status == 400);
+  assert(context.db.calls == 2);
+  context.db.calls = 0;
+
   const auto call = [&](std::string id, std::string body) {
     const auto result =
         daemon_http::dispatch("PUT", "/locations/" + id + "/binding", body, context);

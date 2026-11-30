@@ -89,7 +89,17 @@ void wait_for_asset_import_jobs() {
   }
 }
 
-AssetImportJobResponse post_imports(
+AssetImportJob post_imports(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::function<std::string()>& uuid_v4,
+    AssetImportRequest request
+) {
+  return queue_asset_import(db, secret_store, git_ops, uuid_v4, std::move(request), {}, {});
+}
+
+AssetImportJob queue_asset_import(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
     holder::git::GitOps* git_ops,
@@ -158,7 +168,7 @@ AssetImportJobResponse post_imports(
     std::lock_guard<std::mutex> lock(import_threads_mutex);
     import_threads.push_back(std::move(import_thread));
   }
-  return {true, {job_id, queued.status, std::nullopt, std::nullopt, false, false, std::nullopt}};
+  return {job_id, queued.status, std::nullopt, std::nullopt, false, false, std::nullopt};
 }
 
 } // namespace holder::api

@@ -8,10 +8,8 @@
 
 #include "api/Alive.h"
 #include "api/AssetContent.h"
-#include "api/AssetImportWrite.h"
 #include "api/Bye.h"
 #include "api/CoreErrors.h"
-#include "api/EventCursor.h"
 #include "api/GoogleDriveOAuth.h"
 #include "api/Health.h"
 #include "api/LocationRead.h"
@@ -19,7 +17,6 @@
 #include "api/Ping.h"
 #include "api/RecoverySnapshots.h"
 #include "api/StaticFiles.h"
-#include "api/Streams.h"
 
 #include "api/AiRuntime.h"
 #include "api/generated/AiRoutes.h"
@@ -227,19 +224,6 @@ nlohmann::json daemon_json(const HealthResponse& value) {
 nlohmann::json daemon_json(const GoogleDriveAuthorizeResponse& value) {
   return {{"ok", value.ok}, {"data", {{"authorization_url", value.data.authorization_url}}}};
 }
-nlohmann::json daemon_json(const EventCheckpointResponse& value) {
-  nlohmann::json revisions = nlohmann::json::object();
-  for (const auto& [project, revision] : value.data.git_revisions)
-    revisions[project] = revision ? nlohmann::json(*revision) : nlohmann::json(nullptr);
-  return {
-      {"ok", value.ok},
-      {"data",
-       {{"cursor", value.data.cursor},
-        {"git_revisions", std::move(revisions)},
-        {"history_urls", value.data.history_urls}}}
-  };
-}
-
 void resource_error(GeneratedResponse& res, int status, const std::exception& error) {
   const auto* coded = dynamic_cast<const CodedError*>(&error);
   const std::string code = coded                                                ? coded->code
@@ -252,21 +236,9 @@ void resource_error(GeneratedResponse& res, int status, const std::exception& er
   );
 }
 
-std::string import_field(const nlohmann::json& body, const char* name) {
-  if (!body.contains(name) || !body[name].is_string())
-    throw std::invalid_argument(std::string(name) + " must be a string");
-  return contract_json::check_text(
-      body[name].get<std::string>(),
-      name,
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-}
-
 bool dispatch_resource_contract_route(
     const std::string& method,
     const std::string& path,
-    const GeneratedRequest& req,
     GeneratedResponse& res,
     Context& context,
     support::StreamServer* stream
@@ -277,48 +249,6 @@ bool dispatch_resource_contract_route(
                          ? std::string_view{}
                          : std::string_view(path).substr(query_start + 1);
   std::smatch match;
-  if (method == "POST" && route_path == "/imports") {
-    try {
-      contract_http::check_query_names(contract_http::decode_query(query), {});
-      const auto body = contract_http::decode_body(req.body());
-      if (!body.is_object()) throw std::invalid_argument("the request body must be an object");
-      for (const auto& [name, value] : body.items()) {
-        if (name != "project_id" && name != "card_id" && name != "location_id" &&
-            name != "source_path")
-          throw std::invalid_argument("there is no field " + name);
-      }
-      AssetImportRequest request{
-          import_field(body, "project_id"),
-          import_field(body, "card_id"),
-          import_field(body, "location_id"),
-          import_field(body, "source_path")
-      };
-      const auto result = post_imports(
-          context.db,
-          context.secret_store,
-          context.git_ops,
-          context.uuid_v4,
-          std::move(request)
-      );
-      res = support::json_response(
-          http::status::accepted,
-          {{"ok", true}, {"data", ::daemon_json::encode(result.data)}}
-      );
-    } catch (const AssetImportLocationNotFound& error) {
-      resource_error(res, 404, error);
-    } catch (const support::StorageBindingRequired& error) {
-      resource_error(res, 409, error);
-    } catch (const AssetImportUnavailable& error) {
-      resource_error(res, 501, error);
-    } catch (const SecretStoreUnavailable& error) {
-      resource_error(res, 503, error);
-    } catch (const std::invalid_argument& error) {
-      resource_error(res, 400, error);
-    } catch (const std::exception& error) {
-      resource_error(res, 500, error);
-    }
-    return true;
-  }
   if (method == "GET" && std::regex_match(route_path, match, asset_content_path())) {
     try {
       const auto values = contract_http::decode_query(query);
@@ -386,7 +316,6 @@ bool dispatch_resource_contract_route(
 bool dispatch_misc_contract_route(
     const std::string& method,
     const std::string& path,
-    const GeneratedRequest& req,
     GeneratedResponse& res,
     Context& context,
     support::StreamServer* stream,
@@ -524,41 +453,6 @@ bool dispatch_misc_contract_route(
           optional("state"),
           optional("error")
       ));
-    } else if (method == "GET" && route_path == "/events/cursor") {
-      matched = true;
-      const auto values = contract_http::decode_query(query_text);
-      contract_http::check_query_names(values, {"project_id"});
-      std::optional<std::string> project_id;
-      if (const auto found = values.find("project_id"); found != values.end()) {
-        contract_json::validate_text(
-            found->second,
-            "project_id",
-            1,
-            std::numeric_limits<std::size_t>::max()
-        );
-        project_id = found->second;
-      }
-      respond(get_events_cursor(context.db, context.events, project_id));
-    } else if (method == "GET" && route_path == "/events") {
-      matched = true;
-      const auto values = contract_http::decode_query(query_text);
-      contract_http::check_query_names(values, {"project_id", "last_revision"});
-      std::optional<std::string> project_id;
-      std::optional<std::string> last_revision;
-      if (const auto found = values.find("project_id"); found != values.end()) {
-        project_id = found->second;
-      }
-      if (const auto found = values.find("last_revision"); found != values.end()) {
-        static const std::regex revision("^[0-9a-f]{40}$");
-        if (!std::regex_match(found->second, revision))
-          throw std::invalid_argument("invalid last_revision");
-        last_revision = found->second;
-      }
-      const auto header = req.find("Last-Event-ID");
-      const std::optional<std::string> last_event_id =
-          header == req.end() ? std::nullopt
-                              : std::optional<std::string>(std::string(header->value()));
-      hosted(get_events(context.db, context.events, project_id, last_revision, last_event_id));
     } else if (method == "GET" && route_path == "/openapi.yaml") {
       matched = true;
       no_query();
@@ -597,7 +491,6 @@ bool dispatch_misc_contract_route(
   } catch (const std::exception& error) {
     int status = 500;
     if (dynamic_cast<const LocationNotFound*>(&error) ||
-        dynamic_cast<const EventCursorProjectNotFound*>(&error) ||
         dynamic_cast<const StaticFileNotFound*>(&error))
       status = 404;
     else if (dynamic_cast<const support::StorageConflict*>(&error) ||
@@ -612,9 +505,7 @@ bool dispatch_misc_contract_route(
       status = 507;
     // LCOV_EXCL_STOP
     else if (dynamic_cast<const support::StorageUnavailable*>(&error) ||
-             dynamic_cast<const SecretStoreUnavailable*>(&error) ||
-             dynamic_cast<const ChangeFeedUnavailable*>(&error) ||
-             dynamic_cast<const ProjectUnavailable*>(&error))
+             dynamic_cast<const SecretStoreUnavailable*>(&error))
       status = 503;
     else if (authorize || dynamic_cast<const support::StorageBadRequest*>(&error) ||
              dynamic_cast<const std::invalid_argument*>(&error) ||
@@ -686,26 +577,26 @@ bool dispatch_generated_routes(
   const std::string method(req.method_string());
   const std::string path(target.data(), target.size());
   try {
-    if (const auto answered = ::daemon_http::dispatch(method, path, req.body(), context)) {
-      res = support::json_response(static_cast<http::status>(answered->status), answered->body);
+    const auto header = [&req](std::string_view name) -> std::optional<std::string> {
+      const auto field = req.find(boost::beast::string_view(name.data(), name.size()));
+      if (field == req.end()) return std::nullopt;
+      return std::string(field->value());
+    };
+    if (auto answered = ::daemon_http::dispatch(method, path, req.body(), context, header)) {
+      if (answered->stream.has_value()) {
+        if (stream == nullptr) throw std::logic_error("no one to serve a host-written response");
+        *stream = std::any_cast<support::StreamServer>(std::move(answered->stream));
+      } else {
+        res = support::json_response(static_cast<http::status>(answered->status), answered->body);
+      }
       return true;
     }
-    if (dispatch_resource_contract_route(method, path, req, res, context, stream) ||
-        dispatch_misc_contract_route(method, path, req, res, context, stream, file))
+    if (dispatch_resource_contract_route(method, path, res, context, stream) ||
+        dispatch_misc_contract_route(method, path, res, context, stream, file))
       return true;
     // AI handlers use the Python contract's generated daemon dispatcher and codec. Core backed
     // operations use the generated core dispatcher.
-    auto generated = ai_http::dispatch(
-        method,
-        path,
-        req.body(),
-        context,
-        [&req](std::string_view name) -> std::optional<std::string> {
-          const auto field = req.find(boost::beast::string_view(name.data(), name.size()));
-          if (field == req.end()) return std::nullopt;
-          return std::string(field->value());
-        }
-    );
+    auto generated = ai_http::dispatch(method, path, req.body(), context, header);
     if (!generated) {
       // The contract's operations run in core with this worker's services. An indexer only
       // refers to its database, so a caller without one gets one on the same database.

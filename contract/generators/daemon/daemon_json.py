@@ -54,19 +54,24 @@ def generate_types(plan: BoundaryPlan) -> str:
         ),
         "#pragma once",
         '#include "api/Contract.h"',
+        '#include "api/AiRuntimeTypes.h"',
         "#include <functional>",
         "#include <map>",
         "#include <optional>",
         "#include <string>",
         "#include <vector>",
         "",
+        "namespace holder::git { class GitOps; }",
         "namespace holder::platform { class Db; }",
         "namespace holder::privacy { class SecretStore; }",
+        "",
+        "namespace holder::api::support { class EventService; }",
         "",
         "namespace holder::api {",
     ]
     for record in plan.records:
-        lines.append(f"struct {record.name} {{")
+        base = f" : {record.base}" if record.base else ""
+        lines.append(f"struct {record.name}{base} {{")
         for field in record.fields:
             type_name = cpp_type(plan, field.type)
             if field.omittable:
@@ -80,8 +85,9 @@ def generate_types(plan: BoundaryPlan) -> str:
         arguments += [
             f"{cpp_type(plan, route.operation.parameter(name).type)} {name}" for name in route.runtime.arguments
         ]
+        returns = "api_runtime::host_value" if route.http.response_mode == "stream" else cpp_type(plan, route.operation.returns)
         lines += [
-            f"{cpp_type(plan, route.operation.returns)} {route.runtime.handler.removeprefix('holder::api::')}",
+            f"{returns} {route.runtime.handler.removeprefix('holder::api::')}",
             f"    ({', '.join(arguments)});",
             "",
         ]
@@ -90,14 +96,29 @@ def generate_types(plan: BoundaryPlan) -> str:
 
 
 MAP_SUPPORT = r"""
-inline std::map<std::string, std::string> decode_text_map(
+template <typename T>
+struct codec<std::optional<T>> {
+    static json encode(const std::optional<T>& value) {
+        return value ? codec<T>::encode(*value) : json(nullptr);
+    }
+};
+
+template <typename T = std::string>
+std::map<std::string, T> decode_text_map(
     const json& value, const char* name, const char* value_error, std::size_t minimum, std::size_t maximum) {
     if (!value.is_object()) throw std::invalid_argument(std::string(name) + " must be an object");
-    std::map<std::string, std::string> result;
+    std::map<std::string, T> result;
     for (auto it = value.begin(); it != value.end(); ++it) {
-        if (!it.value().is_string()) throw std::invalid_argument(value_error);
+
         const auto key_name = std::string(name) + " key";
         const auto key = check_text(it.key(), key_name.c_str(), 0, std::numeric_limits<std::size_t>::max());
+        if constexpr (std::is_same_v<T, std::optional<std::string>>) {
+            if (it.value().is_null()) {
+                result.emplace(key, std::nullopt);
+                continue;
+            }
+        }
+        if (!it.value().is_string()) throw std::invalid_argument(value_error);
         result.emplace(key, check_text(it.value().get_ref<const std::string&>(), name, minimum, maximum));
     }
     return result;
@@ -117,9 +138,13 @@ def decode_expression(plan: BoundaryPlan, ref: TypeRef, expression: str, label: 
         return f"check_text({decoded}, {json.dumps(label)}, {low}, {high})"
     if isinstance(ref, MapType):
         values = plan.resolve(ref.values)
+        nullable = isinstance(values, NullableType)
+        if nullable:
+            values = plan.resolve(values.value)
         low = 0 if values.min_length is None else values.min_length
         high = "std::numeric_limits<std::size_t>::max()" if values.max_length is None else values.max_length
-        return f"decode_text_map({expression}, {json.dumps(label)}, {json.dumps(map_error)}, {low}, {high})"
+        template = "<std::optional<std::string>>" if nullable else ""
+        return f"decode_text_map{template}({expression}, {json.dumps(label)}, {json.dumps(map_error)}, {low}, {high})"
     return decoded
 
 
@@ -129,9 +154,9 @@ def record_codec(plan: BoundaryPlan, record: RecordView, map_error: str) -> list
         f"inline json codec<{qualified}>::encode(const {qualified}& value) {{",
         "    json result = json::object();",
     ]
-    if not record.fields:
+    if not plan.fields(record):
         lines.append("    (void)value;")
-    for field in record.fields:
+    for field in plan.fields(record):
         key = json.dumps(field.name)
         expression = f"value.{field.name}"
         ref = plan.resolve(field.type)
@@ -161,7 +186,7 @@ def record_codec(plan: BoundaryPlan, record: RecordView, map_error: str) -> list
         f'        if ({known}) throw std::invalid_argument("there is no field " + it.key());',
         f"    {qualified} result{{}};",
     ]
-    for field in record.fields:
+    for field in plan.fields(record):
         key = json.dumps(field.name)
         ref = plan.resolve(field.type)
         nullable = isinstance(ref, NullableType)
@@ -212,6 +237,7 @@ def generate_json(plan: BoundaryPlan) -> str:
         "#include <stdexcept>",
         "#include <string>",
         "#include <string_view>",
+        "#include <type_traits>",
         "#include <vector>",
         SUPPORT.replace("contract_json", "daemon_json").rstrip(),
         MAP_SUPPORT.rstrip(),
@@ -242,6 +268,19 @@ def generate_json(plan: BoundaryPlan) -> str:
     }
     for record in records:
         lines += record_codec(plan, record, map_errors.get(record.name, "{field} values must be strings"))
+    event_names: dict[str, list[str]] = {}
+    for route in plan.routes:
+        for name, record in route.http.sse_events.items():
+            event_names.setdefault(record.name, []).append(name)
+    for record_name, names in event_names.items():
+        allowed = " && ".join(f"name != {json.dumps(name)}" for name in sorted(set(names)))
+        lines += [
+            f"inline api_runtime::event<json> encode_event(std::string name, const holder::api::{record_name}& data) {{",
+            f'    if ({allowed}) throw std::logic_error("unknown daemon event: " + name);',
+            f"    return {{std::move(name), codec<holder::api::{record_name}>::encode(data)}};",
+            "}",
+            "",
+        ]
     lines += [
         "template <typename T> json encode(const T& value) { return codec<T>::encode(value); }",
         "template <typename T> T decode(const json& value) { return codec<T>::decode(value); }",

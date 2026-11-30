@@ -90,8 +90,8 @@ api_runtime::host_value get_events(
     holder::platform::Db& db,
     holder::api::support::EventService* events,
     std::optional<std::string> project_id,
-    const std::optional<std::string>& last_revision,
-    const std::optional<std::string>& last_event_id
+    std::optional<std::string> last_revision,
+    std::optional<std::string> last_event_id
 ) {
   if (project_id.has_value()) require_change_feed_project(db, *project_id);
   if (events == nullptr) throw ChangeFeedUnavailable();

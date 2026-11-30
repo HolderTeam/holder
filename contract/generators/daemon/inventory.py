@@ -19,7 +19,6 @@ MANUAL = {
         "GoogleDriveOAuth.cpp:get_locations_location_id_oauth_google_drive_callback",
         "dispatch; query/state handling; hosted HTML response",
     ),
-    "start_asset_import": ("AssetImportWrite.cpp:post_imports", "dispatch; request fields; job response serialization"),
     "get_resource_asset_content": (
         "AssetContent.cpp:get_resources_resource_id_assets_asset_id_content",
         "dispatch; IDs/placement query; download headers/stream",
@@ -32,8 +31,6 @@ MANUAL = {
     "get_ping": ("Ping.h:get_ping", "dispatch; no-query check; text response"),
     "get_health": ("Health.cpp:get_health", "dispatch; no-query check; response serialization"),
     "post_bye": ("HttpServer.cpp:say_goodbye", "dispatch; no-query check; response serialization"),
-    "get_event_cursor": ("EventCursor.cpp:get_events_cursor", "dispatch; project query; checkpoint serialization"),
-    "stream_changes": ("Streams.cpp:get_events", "dispatch; query/header validation; hosted named SSE response"),
     "get_openapi_yaml": ("StaticFiles.cpp:download_openapi_yaml", "dispatch; no-query check; raw response"),
     "get_openapi_json": ("StaticFiles.cpp:download_openapi_json", "dispatch; no-query check; raw response"),
     "get_ai_catalog_yaml": ("StaticFiles.cpp:download_ai_catalog_yaml", "dispatch; no-query check; raw response"),
@@ -73,12 +70,9 @@ def generate_inventory(contract: ContractView) -> str:
         "",
         "## Next bounded migrations for everyday Desktop use",
         "",
-        ("1. Generate the project checkpoint/change-stream boundary (`get_event_cursor`, `stream_changes`) "
-        "when changing remote card refresh. Desktop's `services/presence_stream.vala` consumes `/events`; "
-        "preserve replay/cursor and named-event semantics."),
-        ("2. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. "
+        ("1. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. "
         "Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`."),
-        ("3. Review the OAuth and attachment boundaries when changing the storage UI. "
+        ("2. Review the OAuth and attachment boundaries when changing the storage UI. "
          "`services/api_client/resources.vala` consumes the location workflow."),
         "",
         ("Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated "

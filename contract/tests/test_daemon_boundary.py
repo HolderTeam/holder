@@ -76,13 +76,13 @@ def test_storage_list_binding_follows_the_standard_role():
             lambda raw: next(b for b in raw["http"] if b["operation"] == "put_location_binding").update(
                 response_mode="envelope"
             ),
-            "requires a raw JSON response",
+            "requires a raw application/json response",
         ),
         (
             lambda raw: next(b for b in raw["http"] if b["operation"] == "put_location_binding").update(
                 query=["extra"]
             ),
-            "every parameter must be in the path, query, or body",
+            "every parameter must be in the path, query, headers, or body",
         ),
         (
             lambda raw: next(b for b in raw["http"] if b["operation"] == "put_location_binding").update(raw_schema={}),
@@ -90,7 +90,7 @@ def test_storage_list_binding_follows_the_standard_role():
         ),
         (
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest").update(open=True),
-            "inherited, open or generic",
+            "open or generic",
         ),
         (
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest")["fields"][0].update(
@@ -134,7 +134,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "6 complete, 43 partially generated AI boundaries, 19 remaining handwritten" in inventory
+    assert "9 complete, 43 partially generated AI boundaries, 16 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
@@ -179,7 +179,8 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         (generated / name).write_text(text)
     for name in ("LocationRead.h", "LocationWrite.h", "HttpError.h"):
         shutil.copyfile(FIXTURES / name, tmp_path / "api" / name)
-    shutil.copyfile(ROOT / "daemon/src/api/AssetImportRead.h", tmp_path / "api/AssetImportRead.h")
+    for name in ("AssetImportRead.h", "AssetImportWrite.h", "EventCursor.h", "AiRuntimeTypes.h"):
+        shutil.copyfile(ROOT / "daemon/src/api" / name, tmp_path / "api" / name)
     storage_errors = tmp_path / "api/support/StorageErrors.h"
     storage_errors.parent.mkdir()
     shutil.copyfile(ROOT / "daemon/src/api/support/StorageErrors.h", storage_errors)

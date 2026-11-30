@@ -5,6 +5,8 @@
 // Complete daemon request/response boundaries.
 #pragma once
 #include "api/AssetImportRead.h"
+#include "api/AssetImportWrite.h"
+#include "api/EventCursor.h"
 #include "api/LocationRead.h"
 #include "api/LocationWrite.h"
 #include "api/generated/ContractRoutes.h"
@@ -20,7 +22,9 @@ namespace daemon_http {
 struct response {
   int status;
   nlohmann::json body;
+  std::any stream{};
 };
+using header_lookup = std::function<std::optional<std::string>(std::string_view)>;
 
 inline response failure(int status, const std::exception& error) {
   const auto type = std::type_identity<holder::api::ErrorResponse>{};
@@ -39,7 +43,8 @@ std::optional<response> dispatch(
     const std::string& method,
     const std::string& path,
     const std::string& body,
-    Context& context
+    Context& context,
+    const header_lookup& header = {}
 ) {
   const auto split = path.find('?');
   const auto route_path = path.substr(0, split);
@@ -59,7 +64,7 @@ std::optional<response> dispatch(
       auto arg_request = daemon_json::decode<holder::api::LocationBindingRequest>(
           contract_http::decode_body(body)
       );
-      const auto result = holder::api::put_locations_location_id_binding(
+      auto result = holder::api::put_locations_location_id_binding(
           context.db,
           context.secret_store,
           std::move(arg_location_id),
@@ -92,7 +97,7 @@ std::optional<response> dispatch(
           1,
           std::numeric_limits<std::size_t>::max()
       );
-      const auto result =
+      auto result =
           holder::api::get_locations(context.db, context.secret_store, std::move(arg_project_id));
       return response{200, daemon_json::encode(result)};
     } catch (const std::invalid_argument& error) {
@@ -110,7 +115,7 @@ std::optional<response> dispatch(
       auto arg_request = daemon_json::decode<holder::api::PreferredLocationRequest>(
           contract_http::decode_body(body)
       );
-      const auto result = holder::api::put_locations_preferred(
+      auto result = holder::api::put_locations_preferred(
           context.db,
           context.secret_store,
           std::move(arg_request)
@@ -138,7 +143,7 @@ std::optional<response> dispatch(
           0,
           std::numeric_limits<std::size_t>::max()
       );
-      const auto result = holder::api::delete_locations_location_id_binding(
+      auto result = holder::api::delete_locations_location_id_binding(
           context.db,
           context.secret_store,
           std::move(arg_location_id)
@@ -166,7 +171,7 @@ std::optional<response> dispatch(
           0,
           std::numeric_limits<std::size_t>::max()
       );
-      const auto result = holder::api::post_locations_location_id_test(
+      auto result = holder::api::post_locations_location_id_test(
           context.db,
           context.secret_store,
           context.uuid_v4,
@@ -199,8 +204,113 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_5("^/imports/([^/]+)$");
+  static const std::regex route_5("^/events/cursor$");
   if (method == "GET" && std::regex_match(route_path, match, route_5)) {
+    try {
+      const auto values = contract_http::decode_query(query);
+      contract_http::check_query_names(values, {"project_id"});
+      std::optional<std::string> arg_project_id;
+      if (const auto found = values.find("project_id"); found != values.end())
+        arg_project_id = daemon_json::check_text(
+            found->second,
+            "project_id",
+            1,
+            std::numeric_limits<std::size_t>::max()
+        );
+      auto result =
+          holder::api::get_events_cursor(context.db, context.events, std::move(arg_project_id));
+      return response{200, daemon_json::encode(result)};
+    } catch (const holder::api::EventCursorProjectNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::ChangeFeedUnavailable& error) {
+      return failure(503, error);
+    } catch (const holder::api::ProjectUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_6("^/events$");
+  if (method == "GET" && std::regex_match(route_path, match, route_6)) {
+    try {
+      const auto values = contract_http::decode_query(query);
+      contract_http::check_query_names(values, {"project_id", "last_revision"});
+      std::optional<std::string> arg_project_id;
+      if (const auto found = values.find("project_id"); found != values.end()) {
+        if (found->second.empty()) throw std::invalid_argument("project_id must not be empty");
+        arg_project_id = found->second;
+      }
+      std::optional<std::string> arg_last_revision;
+      if (const auto found = values.find("last_revision"); found != values.end())
+        arg_last_revision = daemon_json::check_text(
+            found->second,
+            "last_revision",
+            0,
+            std::numeric_limits<std::size_t>::max()
+        );
+      static const std::regex pattern_last_revision("^[0-9a-f]{40}$");
+      if (arg_last_revision && !std::regex_match(*arg_last_revision, pattern_last_revision))
+        throw std::invalid_argument("invalid last_revision");
+      auto arg_last_event_id = header ? header("Last-Event-ID") : std::nullopt;
+      auto result = holder::api::get_events(
+          context.db,
+          context.events,
+          std::move(arg_project_id),
+          std::move(arg_last_revision),
+          std::move(arg_last_event_id)
+      );
+      return response{result.status, {}, std::move(result.value)};
+    } catch (const holder::api::EventCursorProjectNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::ChangeFeedUnavailable& error) {
+      return failure(503, error);
+    } catch (const holder::api::ProjectUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_7("^/imports$");
+  if (method == "POST" && std::regex_match(route_path, match, route_7)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_request = daemon_json::decode<holder::api::AssetImportRequest>(
+          contract_http::decode_body(body)
+      );
+      auto result = holder::api::post_imports(
+          context.db,
+          context.secret_store,
+          context.git_ops,
+          context.uuid_v4,
+          std::move(arg_request)
+      );
+      return response{202, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::AssetImportLocationNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::support::StorageBindingRequired& error) {
+      return failure(409, error);
+    } catch (const holder::api::AssetImportUnavailable& error) {
+      return failure(501, error);
+    } catch (const holder::api::SecretStoreUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_8("^/imports/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_8)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_job_id = daemon_json::check_text(
@@ -209,7 +319,7 @@ std::optional<response> dispatch(
           0,
           std::numeric_limits<std::size_t>::max()
       );
-      const auto result = holder::api::get_import_job(std::move(arg_job_id));
+      auto result = holder::api::get_import_job(std::move(arg_job_id));
       return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
     } catch (const holder::api::AssetImportJobNotFound& error) {
       return failure(404, error);
