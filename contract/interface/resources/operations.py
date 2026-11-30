@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import Body, Path, Query
 
 from authoring import Bytes, Contract, Field, McpTool, ProjectAuthority
-from authoring.routes import ErrorResponse
+from authoring.routes import ErrorResponse, ResourceOperation
 
 from ..cards.models import CardId
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
@@ -130,6 +130,7 @@ def register(contract: Contract) -> None:
 
     @contract.route("GET", "/projects/{project_id}/cards/{card_id}/resources",
                     authority=ProjectAuthority("read"),
+                    resource_operation=ResourceOperation("Card", "card_id", "linkable", "attachments"),
                     errors=[NotFound])
     def list_card_resources(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> list[Resource]:
         """List the resources attached to a card.
@@ -140,6 +141,7 @@ def register(contract: Contract) -> None:
 
     @contract.route("PUT", "/projects/{project_id}/cards/{card_id}/resources/{resource_id}",
                     authority=ProjectAuthority("write"),
+                    resource_operation=ResourceOperation("Card", "card_id", "linkable", "attach"),
                     mcp=McpTool(idempotent=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def attach_card_resource(
@@ -157,6 +159,7 @@ def register(contract: Contract) -> None:
 
     @contract.route("DELETE", "/projects/{project_id}/cards/{card_id}/resources/{resource_id}",
                     authority=ProjectAuthority("write"),
+                    resource_operation=ResourceOperation("Card", "card_id", "linkable", "detach"),
                     mcp=McpTool(destructive=True, idempotent=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def detach_card_resource(

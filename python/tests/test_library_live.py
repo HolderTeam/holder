@@ -1445,6 +1445,14 @@ def test_shared_resource_lifecycle(shared_card_session):
             resource
         ]
 
+        attachments = session.projects.get(project_id).cards.get(card_id).attachments
+        assert [item.id for item in attachments] == ["field-guide"]
+        attachments.detach("field-guide")
+        assert list(attachments) == []
+        assert session.get_resource(project_id, "field-guide") == resource
+        attachments.attach("field-guide")
+        assert [item.id for item in attachments] == ["field-guide"]
+
         with pytest.raises(APIError) as conflict:
             session.create_resource(
                 other_id,

@@ -18,6 +18,9 @@ from .generated.api.default import (
     delete_projects_project_id_cards_card_id_milestones_milestone_id as card_milestone_delete_route,
 )
 from .generated.api.default import (
+    delete_projects_project_id_cards_card_id_resources_resource_id as card_detach_route,
+)
+from .generated.api.default import (
     delete_projects_project_id_cards_card_id_tags_tag as card_tag_remove_route,
 )
 from .generated.api.default import (
@@ -38,6 +41,9 @@ from .generated.api.default import (
 )
 from .generated.api.default import (
     get_projects_project_id_cards_card_id_milestones as card_milestones_route,
+)
+from .generated.api.default import (
+    get_projects_project_id_cards_card_id_resources as card_attachments_route,
 )
 from .generated.api.default import (
     get_projects_project_id_history_cards_card_id as card_list_route,
@@ -87,6 +93,9 @@ from .generated.api.default import (
 )
 from .generated.api.default import (
     post_projects_project_id_resources as resource_create_route,
+)
+from .generated.api.default import (
+    put_projects_project_id_cards_card_id_resources_resource_id as card_attach_route,
 )
 from .generated.api.default import (
     put_projects_project_id_cards_card_id_tags_tag as card_tag_add_route,
@@ -272,6 +281,36 @@ def write_card_link_remove(
         target_project_id=target_project_id,
         write=True,
     )
+
+
+CARD_ATTACHMENTS_OPERATION = "list_card_resources"
+CARD_ATTACHMENTS_NATIVE = (CARD_ATTACHMENTS_OPERATION, ResourceListResponse)
+
+
+def read_card_attachments(
+    call: Callable[..., Any], project_id: str, card_id: str
+) -> list[Resource]:
+    return call(card_attachments_route, project_id, card_id)
+
+
+CARD_ATTACH_OPERATION = "attach_card_resource"
+CARD_ATTACH_NATIVE = (CARD_ATTACH_OPERATION, ResourceListResponse)
+
+
+def write_card_attach(
+    call: Callable[..., Any], project_id: str, card_id: str, resource_id: str
+) -> list[Resource]:
+    return call(card_attach_route, project_id, card_id, resource_id, write=True)
+
+
+CARD_DETACH_OPERATION = "detach_card_resource"
+CARD_DETACH_NATIVE = (CARD_DETACH_OPERATION, ResourceListResponse)
+
+
+def write_card_detach(
+    call: Callable[..., Any], project_id: str, card_id: str, resource_id: str
+) -> list[Resource]:
+    return call(card_detach_route, project_id, card_id, resource_id, write=True)
 
 
 CARD_BACKLINKS_OPERATION = "list_card_backlinks"

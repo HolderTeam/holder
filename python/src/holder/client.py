@@ -19,11 +19,14 @@ from ._workspace_adapters import (
     ResourceUpdateBody,
     StorageLocationCreateBody,
     StorageLocationUpdateBody,
+    read_card_attachments,
     read_resource,
     read_resource_backlinks,
     read_resources,
     read_storage_location,
     read_storage_locations,
+    write_card_attach,
+    write_card_detach,
     write_resource_create,
     write_resource_delete,
     write_resource_update,
@@ -65,14 +68,12 @@ from .exceptions import (
 from .exports import ProjectRecords, _export_project_records
 from .generated import AuthenticatedClient
 from .generated.api.default import (
-    delete_projects_project_id_cards_card_id_resources_resource_id,
     delete_projects_project_id_trash_type_id,
     get_imports_job_id,
     get_link_kinds,
     get_projects,
     get_projects_project_id,
     get_projects_project_id_calendar,
-    get_projects_project_id_cards_card_id_resources,
     get_projects_project_id_history,
     get_projects_project_id_milestones_days,
     get_projects_project_id_milestones_instants,
@@ -84,7 +85,6 @@ from .generated.api.default import (
     post_imports,
     post_projects,
     put_locations_location_id_binding,
-    put_projects_project_id_cards_card_id_resources_resource_id,
 )
 from .generated.models import (
     AssetImportRequest,
@@ -321,21 +321,18 @@ class Holder:
         self, project_id: str, card_id: str
     ) -> list[ResourceRecord]:
         """List the resources attached to a live card."""
-        resources = self._call(
-            get_projects_project_id_cards_card_id_resources, project_id, card_id
-        )
+        resources = read_card_attachments(self._call, project_id, card_id)
         return [cast("ResourceRecord", resource.to_dict()) for resource in resources]
 
     def attach_card_resource(
         self, project_id: str, card_id: str, resource_id: str
     ) -> list[ResourceRecord]:
         """Attach a project resource and return the card's current attachments."""
-        resources = self._call(
-            put_projects_project_id_cards_card_id_resources_resource_id,
+        resources = write_card_attach(
+            self._call,
             project_id,
             card_id,
             resource_id,
-            write=True,
         )
         return [cast("ResourceRecord", resource.to_dict()) for resource in resources]
 
@@ -343,12 +340,11 @@ class Holder:
         self, project_id: str, card_id: str, resource_id: str
     ) -> list[ResourceRecord]:
         """Detach a resource, keeping it in the project, and return the remaining attachments."""
-        resources = self._call(
-            delete_projects_project_id_cards_card_id_resources_resource_id,
+        resources = write_card_detach(
+            self._call,
             project_id,
             card_id,
             resource_id,
-            write=True,
         )
         return [cast("ResourceRecord", resource.to_dict()) for resource in resources]
 

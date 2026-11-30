@@ -68,6 +68,40 @@
       "resource"
     ]
   },
+  "card_attachments": {
+    "operation": "list_card_resources",
+    "method": "GET",
+    "path": "/projects/{project_id}/cards/{card_id}/resources",
+    "status": 200,
+    "identity": "card_id",
+    "returns_list": true
+  },
+  "card_attach": {
+    "operation": "attach_card_resource",
+    "method": "PUT",
+    "path": "/projects/{project_id}/cards/{card_id}/resources/{resource_id}",
+    "status": 200,
+    "identity": "card_id",
+    "returns_list": true,
+    "path_parameters": [
+      "project_id",
+      "card_id",
+      "resource_id"
+    ]
+  },
+  "card_detach": {
+    "operation": "detach_card_resource",
+    "method": "DELETE",
+    "path": "/projects/{project_id}/cards/{card_id}/resources/{resource_id}",
+    "status": 200,
+    "identity": "card_id",
+    "returns_list": true,
+    "path_parameters": [
+      "project_id",
+      "card_id",
+      "resource_id"
+    ]
+  },
   "card_backlinks": {
     "operation": "list_card_backlinks",
     "method": "GET",
