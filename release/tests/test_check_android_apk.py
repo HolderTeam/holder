@@ -45,6 +45,12 @@ class CertificateTests(unittest.TestCase):
     def test_public_key_digests_are_not_signers(self):
         self.assertEqual(tool.signer_sha256s(verify_output(EXPECTED)), [EXPECTED])
 
+    def test_build_tools_37_signer_labels(self):
+        one = f'V3.0 Signer: certificate SHA-256 digest: {EXPECTED}\nV3.0 Signer: public key SHA-256 digest: {"0" * 64}\n'
+        self.assertEqual(tool.signer_sha256s(one), [EXPECTED])
+        two = f'V2 Signer #1: certificate SHA-256 digest: {EXPECTED}\nV2 Signer #2: certificate SHA-256 digest: {"1" * 64}\n'
+        self.assertEqual(tool.signer_sha256s(two), [EXPECTED, '1' * 64])
+
 
 class SignerTests(unittest.TestCase):
     def setUp(self):
