@@ -56,7 +56,10 @@ class BoundaryBinding(BaseModel):
     exceptions: dict[CppName, int]
     exception_codes: dict[CppName, str] = {}
     download_headers: tuple[str, ...] = ()
-    media_type: Literal["application/json", "text/plain", "text/event-stream", "text/html", "application/octet-stream"] = "application/json"
+    media_type: Literal[
+        "application/json", "application/yaml", "text/plain", "text/event-stream",
+        "text/html", "application/octet-stream", "*/*",
+    ] = "application/json"
     fallback_error_status: Literal[400, 500] = 500
     response_mode: Literal["raw", "envelope", "stream"] = "raw"
     # Diagnostic wording is a backend convention; the field is supplied by the IR.
@@ -75,6 +78,67 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
     location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
     return {
+        "get_openapi_yaml": BoundaryBinding(
+            handler="holder::api::download_openapi_yaml",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={},
+            media_type="application/yaml",
+        ),
+        "get_openapi_json": BoundaryBinding(
+            handler="holder::api::download_openapi_json",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={},
+        ),
+        "get_ai_catalog_yaml": BoundaryBinding(
+            handler="holder::api::download_ai_catalog_yaml",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+            media_type="application/yaml",
+        ),
+        "get_ai_catalog_json": BoundaryBinding(
+            handler="holder::api::download_ai_catalog_json",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+        ),
+        "get_git_providers_yaml": BoundaryBinding(
+            handler="holder::api::download_git_providers_yaml",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+            media_type="application/yaml",
+        ),
+        "get_git_providers_json": BoundaryBinding(
+            handler="holder::api::download_git_providers_json",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+        ),
+        "get_docs": BoundaryBinding(
+            handler="holder::api::get_docs",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=(),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+            media_type="text/html",
+        ),
+        "get_docs_file": BoundaryBinding(
+            handler="holder::api::get_docs_file",
+            header="api/StaticFiles.h",
+            services=(),
+            arguments=("file",),
+            exceptions={"holder::api::StaticFileNotFound": 404},
+            media_type="*/*",
+        ),
         "get_alive": BoundaryBinding(
             handler="holder::api::check_alive",
             header="api/Alive.h",
@@ -284,13 +348,15 @@ class BoundaryPlan:
             media_type = wiring.media_type
             text = media_type == "text/plain"
             html = media_type == "text/html"
-            binary = media_type == "application/octet-stream"
+            binary = media_type in {"application/octet-stream", "*/*"}
+            document_kind = {"application/json": "json", "application/yaml": "string"}.get(media_type)
+            document = binding.raw_schema == {} and self.resolve(operation.returns).kind == document_kind
             if binding.response_mode != wiring.response_mode or binding.response_media_type != media_type:
                 raise Unsupported(f"{name}: complete daemon boundary requires a {wiring.response_mode} {media_type} response")
             if (
                 (not stream and (binding.headers or binding.sse_events))
                 or binding.created_when
-                or binding.raw_schema is not None
+                or (binding.raw_schema is not None and not document)
             ):
                 raise Unsupported(f"{name}: unsupported daemon boundary HTTP metadata")
             parameter_names = [parameter.name for parameter in operation.parameters]
@@ -344,6 +410,10 @@ class BoundaryPlan:
                     raise Unsupported(f"{name}: streamed boundary needs one optional text header")
                 for event in binding.sse_events.values():
                     self.reach(NamedType(kind="named", name=event.name))
+            elif document:
+                expected_kind = "string" if media_type == "application/yaml" else "json"
+                if self.resolve(operation.returns).kind != expected_kind or wiring.response_mode != "raw":
+                    raise Unsupported(f"{name}: document boundary needs a raw {expected_kind} response")
             elif html or binary:
                 expected_kind = "bytes" if binary else "string"
                 if self.resolve(operation.returns).kind != expected_kind or wiring.response_mode != "raw":
@@ -371,9 +441,9 @@ class BoundaryPlan:
                     f"#/components/schemas/{event.name}" for event in binding.sse_events.values()
                 }:
                     raise Unsupported(f"{name}: stream event schema differs from the declaration")
-            elif html or binary:
+            elif html or binary or document:
                 if success != {media_type: {"schema": {"type": "string"}}}:
-                    raise Unsupported(f"{name}: hosted {media_type} response schema differs from the declaration")
+                    raise Unsupported(f"{name}: raw {media_type} response schema differs from the declaration")
                 if binary:
                     headers = responses[str(binding.status)].get("headers", {})
                     if headers.keys() != set(wiring.download_headers) or any(

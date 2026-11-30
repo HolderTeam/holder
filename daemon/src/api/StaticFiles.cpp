@@ -6,6 +6,7 @@
 #include "api/support/StreamServer.h"
 
 #include <boost/beast/http.hpp>
+#include <nlohmann/json.hpp>
 #include <yaml-cpp/yaml.h>
 
 #include <cstdlib>
@@ -99,7 +100,9 @@ std::string download_git_providers_yaml() {
 }
 
 nlohmann::json download_ai_catalog_json() {
-  return yaml_to_json(YAML::Load(download_ai_catalog_yaml()));
+  auto catalog = yaml_to_json(YAML::Load(download_ai_catalog_yaml()));
+  if (!catalog.is_object()) throw std::runtime_error("ai_catalog.yaml must contain an object");
+  return catalog;
 }
 
 nlohmann::json download_git_providers_json() {
@@ -108,6 +111,6 @@ nlohmann::json download_git_providers_json() {
 
 api_runtime::host_value get_docs() { return serve_docs_file("index.html"); }
 
-api_runtime::host_value get_docs_file(const std::string& file) { return serve_docs_file(file); }
+api_runtime::host_value get_docs_file(std::string file) { return serve_docs_file(file); }
 
 } // namespace holder::api

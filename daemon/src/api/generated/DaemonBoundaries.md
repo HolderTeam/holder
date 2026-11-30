@@ -3,9 +3,9 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 17 complete, 43 partially generated AI boundaries, 8 remaining handwritten boundaries.
+Current dispositions: 25 complete, 43 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
-Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. AI, catalogs, documentation and unrelated domains remain under #390.
+Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
 ## Complete boundaries
 
@@ -13,6 +13,14 @@ Public record fields, handler parameter declarations, route/parameter validation
 
 | Operation | HTTP | Runtime handler | Services |
 | --- | --- | --- | --- |
+| `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
+| `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
+| `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
+| `get_ai_catalog_json` | `GET /ai_catalog.json` | `holder::api::download_ai_catalog_json` |  |
+| `get_git_providers_yaml` | `GET /git_providers.yaml` | `holder::api::download_git_providers_yaml` |  |
+| `get_git_providers_json` | `GET /git_providers.json` | `holder::api::download_git_providers_json` |  |
+| `get_docs` | `GET /docs` | `holder::api::get_docs` |  |
+| `get_docs_file` | `GET /docs/{file}` | `holder::api::get_docs_file` |  |
 | `get_alive` | `GET /alive` | `holder::api::check_alive` |  |
 | `get_ping` | `GET /ping` | `holder::api::get_ping` |  |
 | `get_health` | `GET /health` | `holder::api::get_health` | db, started_at |
@@ -30,21 +38,6 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `stream_changes` | `GET /events` | `holder::api::get_events` | db, events |
 | `start_asset_import` | `POST /imports` | `holder::api::post_imports` | db, secret_store, git_ops, uuid_v4 |
 | `get_asset_import_job` | `GET /imports/{job_id}` | `holder::api::get_import_job` |  |
-
-## Remaining handwritten boundaries
-
-Routing and the listed checks/serialization are in `daemon/src/api/GeneratedRoutes.cpp`; the handler column identifies the runtime implementation. Error mapping is still shared/handwritten for these operations. This explicit list does not claim they are covered by the complete generator.
-
-| Operation | HTTP | Runtime handler in daemon/src/api | Remaining boundary work |
-| --- | --- | --- | --- |
-| `get_openapi_yaml` | `GET /openapi.yaml` | `StaticFiles.cpp:download_openapi_yaml` | dispatch; no-query check; raw response |
-| `get_openapi_json` | `GET /openapi.json` | `StaticFiles.cpp:download_openapi_json` | dispatch; no-query check; raw response |
-| `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `StaticFiles.cpp:download_ai_catalog_yaml` | dispatch; no-query check; raw response |
-| `get_ai_catalog_json` | `GET /ai_catalog.json` | `StaticFiles.cpp:download_ai_catalog_json` | dispatch; no-query check; raw response |
-| `get_git_providers_yaml` | `GET /git_providers.yaml` | `StaticFiles.cpp:download_git_providers_yaml` | dispatch; no-query check; raw response |
-| `get_git_providers_json` | `GET /git_providers.json` | `StaticFiles.cpp:download_git_providers_json` | dispatch; no-query check; raw response |
-| `get_docs` | `GET /docs` | `StaticFiles.cpp:get_docs` | dispatch; no-query check; hosted response |
-| `get_docs_file` | `GET /docs/{file}` | `StaticFiles.cpp:get_docs_file` | dispatch; path validation; hosted response |
 
 ## Partially generated AI boundaries
 

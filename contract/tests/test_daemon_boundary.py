@@ -18,7 +18,7 @@ from generators.daemon.contract_json import generate_codec
 from generators.daemon.contract_routes import generate_routes
 from generators.daemon.daemon_json import generate_json, generate_types
 from generators.daemon.daemon_routes import generate_routes as generate_boundary_routes
-from generators.daemon.inventory import MANUAL, generate_inventory
+from generators.daemon.inventory import generate_inventory
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "daemon_boundary"
@@ -140,7 +140,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "17 complete, 43 partially generated AI boundaries, 8 remaining handwritten" in inventory
+    assert "25 complete, 43 partially generated AI boundaries, 0 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
@@ -154,9 +154,6 @@ def test_inventory_requires_a_disposition_for_every_daemon_operation():
     raw["operations"] = [op for op in raw["operations"] if op["name"] != "get_openapi_yaml"]
     with pytest.raises(Unsupported, match="stale=.*get_openapi_yaml"):
         generate_inventory(ContractView.model_validate(raw))
-    for handler, _ in MANUAL.values():
-        filename, name = handler.split(":")
-        assert name + "(" in (ROOT / "daemon/src/api" / filename).read_text()
 
 
 @pytest.mark.skipif(
@@ -187,7 +184,7 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         shutil.copyfile(FIXTURES / name, tmp_path / "api" / name)
     for name in (
         "AssetImportRead.h", "AssetImportWrite.h", "EventCursor.h", "AiRuntimeTypes.h",
-        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h",
+        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h",
     ):
         shutil.copyfile(ROOT / "daemon/src/api" / name, tmp_path / "api" / name)
     storage_errors = tmp_path / "api/support/StorageErrors.h"

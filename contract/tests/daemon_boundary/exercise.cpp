@@ -4,6 +4,16 @@
 
 namespace holder::api {
 
+std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
+nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
+std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
+nlohmann::json download_ai_catalog_json() { return nlohmann::json::object(); }
+std::string download_git_providers_yaml() { return "providers: []"; }
+nlohmann::json download_git_providers_json() { return {{"providers", nlohmann::json::array()}}; }
+api_runtime::host_value get_docs() { return {200, std::string("index")}; }
+api_runtime::host_value get_docs_file(std::string file) { return {200, std::move(file)}; }
+
+
 api_runtime::host_value download_recovery_snapshot(
     holder::platform::Db&, holder::index::FtsIndexer*, holder::privacy::SecretStore*,
     holder::git::GitOps*, const std::function<std::string()>&, std::string project_id, bool stream
@@ -183,6 +193,19 @@ int main() {
     std::chrono::steady_clock::time_point started_at{};
     std::optional<std::string> host = "localhost:1234";
   } context;
+  const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
+  assert(yaml && yaml->status == 200 && yaml->text);
+  assert(std::string_view(yaml->text->media_type) == "application/yaml");
+  assert(yaml->text->value == "openapi: 3.2.0");
+  const auto json = daemon_http::dispatch("GET", "/openapi.json", "", context);
+  assert(json && json->body["openapi"] == "3.2.0");
+  const auto doc = daemon_http::dispatch("GET", "/docs/file%20name", "", context);
+  assert(doc && std::any_cast<std::string>(doc->hosted) == "file name");
+  const auto missing_catalog = daemon_http::dispatch("GET", "/ai_catalog.yaml", "", context);
+  assert(missing_catalog && missing_catalog->status == 404);
+  const auto bad_doc = daemon_http::dispatch("GET", "/docs?unexpected=x", "", context);
+  assert(bad_doc && bad_doc->status == 400);
+
   const auto snapshot = daemon_http::dispatch("GET", "/projects/demo/recovery-snapshot", "", context);
   assert(snapshot && std::any_cast<std::string>(snapshot->hosted) == "buffer");
   const auto snapshot_file = daemon_http::dispatch(
@@ -219,7 +242,7 @@ int main() {
   assert(oauth_callback && oauth_callback->status == 400);
   assert(std::any_cast<std::string>(oauth_callback->hosted) == "HTML page");
   const auto ping = daemon_http::dispatch("GET", "/ping", "", context);
-  assert(ping && ping->status == 200 && ping->text == "pong");
+  assert(ping && ping->status == 200 && ping->text && ping->text->value == "pong");
   const auto bad_ping = daemon_http::dispatch("GET", "/ping?unexpected=1", "", context);
   assert(bad_ping && bad_ping->status == 400 && !bad_ping->text);
   const auto alive = daemon_http::dispatch("GET", "/alive", "", context);

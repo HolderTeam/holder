@@ -7,10 +7,7 @@
 #include "api/GeneratedRoutes.h"
 
 #include "api/CoreErrors.h"
-#include "api/LocationRead.h"
-#include "api/LocationWrite.h"
 #include "api/RecoverySnapshots.h"
-#include "api/StaticFiles.h"
 
 #include "api/AiRuntime.h"
 #include "api/generated/AiRoutes.h"
@@ -33,7 +30,6 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
-#include <regex>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -193,112 +189,6 @@ namespace {
 
 // Daemon-only contract routes use the same URL and JSON checks as core-backed routes.
 // Their implementations need daemon services or a live socket, so they are dispatched here.
-void resource_error(GeneratedResponse& res, int status, const std::exception& error) {
-  const auto* coded = dynamic_cast<const CodedError*>(&error);
-  const std::string code = coded                                                ? coded->code
-                           : dynamic_cast<const std::invalid_argument*>(&error) ? "invalid_argument"
-                           : status == 500                                      ? "internal_error"
-                                           : error_code(status);
-  res = support::json_response(
-      static_cast<http::status>(status),
-      {{"ok", false}, {"error", {{"code", code}, {"message", utf8_message(error.what())}}}}
-  );
-}
-
-bool dispatch_misc_contract_route(
-    const std::string& method,
-    const std::string& path,
-    GeneratedResponse& res,
-    support::StreamServer* stream
-) {
-  const auto split = path.find('?');
-  const auto route_path = path.substr(0, split);
-  const auto query_text = split == std::string::npos ? std::string_view{}
-                                                     : std::string_view(path).substr(split + 1);
-  static const std::regex docs_file("^/docs/([^/]+)$");
-  std::smatch match;
-  bool matched = false;
-  const auto no_query = [&] {
-    contract_http::check_query_names(contract_http::decode_query(query_text), {});
-  };
-  const auto path_text = [&](std::size_t index) {
-    return contract_http::decode_uri_component(match[index].str(), false);
-  };
-  const auto raw = [&](std::string content, const char* media_type) {
-    res = {http::status::ok, 11};
-    res.set(http::field::content_type, media_type);
-    res.keep_alive(false);
-    res.body() = std::move(content);
-    res.prepare_payload();
-  };
-  const auto hosted = [&](api_runtime::host_value outcome) {
-    if (stream == nullptr) throw std::logic_error("no one to serve a host-written response");
-    *stream = std::any_cast<support::StreamServer>(std::move(outcome.value));
-  };
-  try {
-    if (method == "GET" && route_path == "/openapi.yaml") {
-      matched = true;
-      no_query();
-      raw(download_openapi_yaml(), "application/yaml");
-    } else if (method == "GET" && route_path == "/openapi.json") {
-      matched = true;
-      no_query();
-      res = support::json_response(http::status::ok, download_openapi_json());
-    } else if (method == "GET" && route_path == "/ai_catalog.yaml") {
-      matched = true;
-      no_query();
-      raw(download_ai_catalog_yaml(), "application/yaml");
-    } else if (method == "GET" && route_path == "/ai_catalog.json") {
-      matched = true;
-      no_query();
-      auto catalog = download_ai_catalog_json();
-      if (!catalog.is_object()) throw std::runtime_error("ai_catalog.yaml must contain an object");
-      res = support::json_response(http::status::ok, catalog);
-    } else if (method == "GET" && route_path == "/git_providers.yaml") {
-      matched = true;
-      no_query();
-      raw(download_git_providers_yaml(), "application/yaml");
-    } else if (method == "GET" && route_path == "/git_providers.json") {
-      matched = true;
-      no_query();
-      res = support::json_response(http::status::ok, download_git_providers_json());
-    } else if (method == "GET" && route_path == "/docs") {
-      matched = true;
-      no_query();
-      hosted(get_docs());
-    } else if (method == "GET" && std::regex_match(route_path, match, docs_file)) {
-      matched = true;
-      no_query();
-      hosted(get_docs_file(path_text(1)));
-    }
-  } catch (const std::exception& error) {
-    int status = 500;
-    if (dynamic_cast<const LocationNotFound*>(&error) ||
-        dynamic_cast<const StaticFileNotFound*>(&error))
-      status = 404;
-    else if (dynamic_cast<const support::StorageConflict*>(&error) ||
-             dynamic_cast<const support::StorageBindingRequired*>(&error))
-      status = 409;
-    else if (dynamic_cast<const support::StorageIntegrityFailed*>(&error))
-      status = 422;
-    else if (dynamic_cast<const support::StorageGatewayFailure*>(&error))
-      status = 502;
-    else if (dynamic_cast<const support::StorageCapacityExceeded*>(&error))
-      // LCOV_EXCL_START - only a local directory reports capacity, on a mid-copy device failure.
-      status = 507;
-    // LCOV_EXCL_STOP
-    else if (dynamic_cast<const support::StorageUnavailable*>(&error) ||
-             dynamic_cast<const SecretStoreUnavailable*>(&error))
-      status = 503;
-    else if (dynamic_cast<const support::StorageBadRequest*>(&error) ||
-             dynamic_cast<const std::invalid_argument*>(&error) ||
-             dynamic_cast<const std::out_of_range*>(&error))
-      status = 400;
-    resource_error(res, status, error);
-  }
-  return matched;
-}
-
 // Methods declared by the contract or served directly by the daemon, for a 405's Allow header.
 std::string allowed_methods(const std::string& path) {
   std::set<std::string> methods;
@@ -408,16 +298,15 @@ bool dispatch_generated_routes(
         *stream = std::any_cast<support::StreamServer>(std::move(answered->hosted));
       } else if (answered->text) {
         res = {static_cast<http::status>(answered->status), 11};
-        res.set(http::field::content_type, "text/plain");
+        res.set(http::field::content_type, answered->text->media_type);
         res.keep_alive(false);
-        res.body() = std::move(*answered->text);
+        res.body() = std::move(answered->text->value);
         res.prepare_payload();
       } else {
         res = support::json_response(static_cast<http::status>(answered->status), answered->body);
       }
       return true;
     }
-    if (dispatch_misc_contract_route(method, path, res, stream)) return true;
     // AI handlers use the Python contract's generated daemon dispatcher and codec. Core backed
     // operations use the generated core dispatcher.
     auto generated = ai_http::dispatch(method, path, req.body(), context, header);

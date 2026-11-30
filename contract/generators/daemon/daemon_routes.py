@@ -28,7 +28,8 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "#include <utility>",
         "",
         "namespace daemon_http {",
-        "struct response { int status; nlohmann::json body; std::any hosted{}; std::optional<std::string> text{}; };",
+        "struct text_body { const char* media_type; std::string value; };",
+        "struct response { int status; nlohmann::json body; std::any hosted{}; std::optional<text_body> text{}; };",
         "using header_lookup = std::function<std::optional<std::string>(std::string_view)>;",
         "",
         "inline response failure(int status, const std::exception& error, bool invalid_argument_code = true, const char* declared_code = nullptr) {",
@@ -144,15 +145,23 @@ def generate_routes(plan: BoundaryPlan) -> str:
         if route.http.response_mode == "envelope":
             encoded = f'nlohmann::json{{{{"ok", true}}, {{"data", {encoded}}}}}'
         lines.append(f"            auto result = {route.runtime.handler}({', '.join(arguments)});")
-        if stream or route.http.response_media_type in {"text/html", "application/octet-stream"}:
+        if stream or route.http.response_media_type in {"text/html", "application/octet-stream", "*/*"}:
             lines.append("            return response{result.status, {}, std::move(result.value)};")
         elif route.http.response_media_type == "text/plain":
             result = plan.resolve(route.operation.returns)
             allowed = ", ".join(map(json.dumps, result.values))
             lines += [
                 f'            result = daemon_json::check_literal(std::move(result), "response", {{{allowed}}});',
-                f'            return response{{{route.http.status}, {{}}, {{}}, std::move(result)}};',
+                f'            return response{{{route.http.status}, {{}}, {{}}, text_body{{"text/plain", std::move(result)}}}};',
             ]
+        elif route.http.raw_schema == {}:
+            if route.http.response_media_type == "application/yaml":
+                lines.append(
+                    f'            return response{{{route.http.status}, {{}}, {{}}, '
+                    'text_body{"application/yaml", std::move(result)}};'
+                )
+            else:
+                lines.append(f"            return response{{{route.http.status}, std::move(result)}};")
         else:
             lines.append(f"            return response{{{route.http.status}, {encoded}}};")
         for exception, status in route.runtime.exceptions.items():

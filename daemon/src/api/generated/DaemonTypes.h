@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <string>
 #include <vector>
@@ -144,6 +145,22 @@ struct AssetImportJob {
   bool link_created{};
   std::optional<std::string> error{};
 };
+
+std::string download_openapi_yaml();
+
+nlohmann::json download_openapi_json();
+
+std::string download_ai_catalog_yaml();
+
+nlohmann::json download_ai_catalog_json();
+
+std::string download_git_providers_yaml();
+
+nlohmann::json download_git_providers_json();
+
+api_runtime::host_value get_docs();
+
+api_runtime::host_value get_docs_file(std::string file);
 
 holder::api::AliveResponse check_alive();
 

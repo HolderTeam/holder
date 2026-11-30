@@ -24,6 +24,8 @@ def cpp_type(plan: BoundaryPlan, ref: TypeRef) -> str:
         return f"std::map<std::string, {cpp_type(plan, ref.values)}>"
     if ref.kind in {"string", "literal"}:
         return "std::string"
+    if ref.kind == "json":
+        return "nlohmann::json"
     if ref.kind == "int32":
         return "std::int32_t"
     if ref.kind == "int64":
@@ -59,6 +61,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "#pragma once",
         '#include "api/Contract.h"',
         '#include "api/AiRuntimeTypes.h"',
+        "#include <nlohmann/json_fwd.hpp>",
         "#include <chrono>",
         "#include <cstdint>",
         "#include <functional>",
@@ -92,7 +95,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         arguments += [
             f"{cpp_type(plan, route.operation.parameter(name).type)} {name}" for name in route.runtime.arguments
         ]
-        returns = "api_runtime::host_value" if route.http.response_media_type in {"text/event-stream", "text/html", "application/octet-stream"} else cpp_type(plan, route.operation.returns)
+        returns = "api_runtime::host_value" if route.http.response_media_type in {"text/event-stream", "text/html", "application/octet-stream", "*/*"} else cpp_type(plan, route.operation.returns)
         lines += [
             f"{returns} {route.runtime.handler.removeprefix('holder::api::')}",
             f"    ({', '.join(arguments)});",
