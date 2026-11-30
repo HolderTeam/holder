@@ -20,7 +20,6 @@
 #include <chrono>
 #include <csignal>
 #include <optional>
-#include <stop_token>
 #include <thread>
 
 namespace {
@@ -881,22 +880,28 @@ TEST_CASE("sync work that is due does count as activity", "[sync][worker][activi
   using Clock = holder::core::ActivityTracker::Clock;
   activity.touch();
   const auto started = Clock::now();
-  std::jthread thread([&worker, &signals](std::stop_token stop) {
-    std::stop_callback request_stop(stop, [&signals] {
-      signals.request_stop();
-    });
+  std::thread thread([&worker, &signals] {
     worker.run(signals);
   });
+  const auto stop_and_join = [&signals, &thread] {
+    signals.request_stop();
+    thread.join();
+  };
 
   // Startup can take longer than a poll interval. Wait for a recorded push before stopping.
   const auto deadline = started + std::chrono::seconds(20);
-  auto state = sync.get("proj-busy");
-  while ((!state || !state->last_push_status) && Clock::now() < deadline) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  std::optional<holder::model::ProjectSyncState> state;
+  try {
     state = sync.get("proj-busy");
+    while ((!state || !state->last_push_status) && Clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      state = sync.get("proj-busy");
+    }
+  } catch (...) {
+    stop_and_join();
+    throw;
   }
-  thread.request_stop();
-  thread.join();
+  stop_and_join();
 
   REQUIRE(state);
   REQUIRE(state->last_push_status == std::optional<std::string>("pushed"));
