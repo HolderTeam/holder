@@ -1,7 +1,7 @@
 #pragma once
 
 #include "api/HttpError.h"
-#include "api/Schemas.h"
+#include "api/generated/DaemonTypes.h"
 #include "api/support/StorageErrors.h"
 
 #include <functional>
@@ -20,6 +20,11 @@ class GitOps;
 }
 
 namespace holder::api {
+
+struct AssetImportJobResponse {
+  bool ok;
+  AssetImportJob data;
+};
 
 namespace support {
 struct ImportJob;

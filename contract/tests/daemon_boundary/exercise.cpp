@@ -3,6 +3,11 @@
 #include <cassert>
 
 namespace holder::api {
+AssetImportJob get_import_job(std::string job_id) {
+  if (job_id == "missing") throw AssetImportJobNotFound{};
+  return {std::move(job_id), "queued", std::nullopt, std::nullopt, false, false, std::nullopt};
+}
+
 StorageLocationListResponse get_locations(
     holder::platform::Db& db,
     holder::privacy::SecretStore*,
@@ -233,4 +238,22 @@ int main() {
   const auto probe_calls = context.db.calls;
   assert(probe("/locations/local/test?extra=true").status == 400);
   assert(context.db.calls == probe_calls);
+
+  const auto poll = [&](const char* path) {
+    const auto result = daemon_http::dispatch("GET", path, "", context);
+    assert(result);
+    return *result;
+  };
+  const auto queued = poll("/imports/pending%20job");
+  assert(queued.status == 200 && queued.body.at("ok") == true);
+  const auto& job = queued.body.at("data");
+  assert(job.at("job_id") == "pending job" && job.at("status") == "queued");
+  assert(job.at("resource_id").is_null() && job.at("asset_id").is_null());
+  assert(job.at("error").is_null());
+  assert(job.at("duplicate_reused") == false && job.at("link_created") == false);
+  const auto missing_job = poll("/imports/missing");
+  assert(missing_job.status == 404 && missing_job.body.at("error").at("code") == "not_found");
+  assert(poll("/imports/%ZZ").status == 400);
+  assert(poll("/imports/pending?unknown=true").status == 400);
+  assert(contract_http::allowed_methods("/imports/pending") == std::set<std::string_view>{"GET"});
 }

@@ -8,7 +8,6 @@
 
 #include "api/Alive.h"
 #include "api/AssetContent.h"
-#include "api/AssetImportRead.h"
 #include "api/AssetImportWrite.h"
 #include "api/Bye.h"
 #include "api/CoreErrors.h"
@@ -203,11 +202,6 @@ namespace {
 
 // Daemon-only contract routes use the same URL and JSON checks as core-backed routes.
 // Their implementations need daemon services or a live socket, so they are dispatched here.
-const std::regex& import_job_path() {
-  static const std::regex pattern("^/imports/([^/]+)$");
-  return pattern;
-}
-
 const std::regex& asset_content_path() {
   static const std::regex pattern("^/resources/([^/]+)/assets/([^/]+)/content$");
   return pattern;
@@ -308,7 +302,7 @@ bool dispatch_resource_contract_route(
       );
       res = support::json_response(
           http::status::accepted,
-          {{"ok", true}, {"data", asset_import_job_json(result.data)}}
+          {{"ok", true}, {"data", ::daemon_json::encode(result.data)}}
       );
     } catch (const AssetImportLocationNotFound& error) {
       resource_error(res, 404, error);
@@ -322,28 +316,6 @@ bool dispatch_resource_contract_route(
       resource_error(res, 400, error);
     } catch (const std::exception& error) {
       resource_error(res, 500, error);
-    }
-    return true;
-  }
-  if (method == "GET" && std::regex_match(route_path, match, import_job_path())) {
-    try {
-      contract_http::check_query_names(contract_http::decode_query(query), {});
-      const auto job_id = contract_http::decode_uri_component(match[1].str(), false);
-      contract_json::validate_text(job_id, "job_id", 0, std::numeric_limits<std::size_t>::max());
-      const auto result = get_import_job(job_id);
-      res = support::json_response(
-          http::status::ok,
-          {{"ok", true}, {"data", asset_import_job_json(result.data)}}
-      );
-    } catch (const AssetImportJobNotFound& error) {
-      resource_error(res, 404, error);
-    } catch (const std::invalid_argument& error) {
-      resource_error(res, 400, error);
-    } catch (const std::exception& error) {
-      // LCOV_EXCL_START - job lookup only throws the handled not-found error; other failures
-      // require allocation failure.
-      resource_error(res, 500, error);
-      // LCOV_EXCL_STOP
     }
     return true;
   }
@@ -661,9 +633,7 @@ std::string allowed_methods(const std::string& path) {
   const auto route_path = path.substr(0, path.find('?'));
   if (route_path == "/imports") methods.emplace("POST");
   std::smatch match;
-  if (std::regex_match(route_path, match, import_job_path()) ||
-      std::regex_match(route_path, match, asset_content_path()))
-    methods.emplace("GET");
+  if (std::regex_match(route_path, match, asset_content_path())) methods.emplace("GET");
   std::string allow;
   for (const auto& method : methods)
     allow += (allow.empty() ? "" : ", ") + method;

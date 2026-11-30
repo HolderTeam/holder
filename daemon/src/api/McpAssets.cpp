@@ -4,6 +4,7 @@
 #include "api/AssetImportRead.h"
 #include "api/AssetImportWrite.h"
 #include "api/Contract.h"
+#include "api/generated/DaemonJson.h"
 #include "api/generated/McpAssetPolicy.h"
 #include "identity/Uuid.h"
 #include "platform/Paths.h"
@@ -123,7 +124,7 @@ nlohmann::json invoke_asset_tool(
   if (name == status_tool) {
     try {
       const auto job = get_import_job(text(arguments, "job_id"), project);
-      return {{"data", asset_import_job_json(job.data)}};
+      return {{"data", ::daemon_json::encode(job)}};
     } catch (const AssetImportJobNotFound&) {
       throw holder::contract::NotFound("MCP import not found");
     }

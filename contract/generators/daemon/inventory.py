@@ -20,10 +20,6 @@ MANUAL = {
         "dispatch; query/state handling; hosted HTML response",
     ),
     "start_asset_import": ("AssetImportWrite.cpp:post_imports", "dispatch; request fields; job response serialization"),
-    "get_asset_import_job": (
-        "AssetImportRead.cpp:get_import_job",
-        "dispatch; job ID validation; job response serialization",
-    ),
     "get_resource_asset_content": (
         "AssetContent.cpp:get_resources_resource_id_assets_asset_id_content",
         "dispatch; IDs/placement query; download headers/stream",

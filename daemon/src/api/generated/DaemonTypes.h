@@ -55,6 +55,16 @@ struct LocationTestResponse {
   holder::api::LocationTest data{};
 };
 
+struct AssetImportJob {
+  std::string job_id{};
+  std::string status{};
+  std::optional<std::string> resource_id{};
+  std::optional<std::string> asset_id{};
+  bool duplicate_reused{};
+  bool link_created{};
+  std::optional<std::string> error{};
+};
+
 holder::api::LocationActionResponse put_locations_location_id_binding(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
@@ -86,5 +96,7 @@ holder::api::LocationTestResponse post_locations_location_id_test(
     const std::function<std::string()>& uuid_v4,
     std::string location_id
 );
+
+holder::api::AssetImportJob get_import_job(std::string job_id);
 
 } // namespace holder::api

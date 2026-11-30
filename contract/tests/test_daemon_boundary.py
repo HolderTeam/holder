@@ -134,7 +134,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "5 complete, 43 partially generated AI boundaries, 20 remaining handwritten" in inventory
+    assert "6 complete, 43 partially generated AI boundaries, 19 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
@@ -179,6 +179,7 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         (generated / name).write_text(text)
     for name in ("LocationRead.h", "LocationWrite.h", "HttpError.h"):
         shutil.copyfile(FIXTURES / name, tmp_path / "api" / name)
+    shutil.copyfile(ROOT / "daemon/src/api/AssetImportRead.h", tmp_path / "api/AssetImportRead.h")
     storage_errors = tmp_path / "api/support/StorageErrors.h"
     storage_errors.parent.mkdir()
     shutil.copyfile(ROOT / "daemon/src/api/support/StorageErrors.h", storage_errors)

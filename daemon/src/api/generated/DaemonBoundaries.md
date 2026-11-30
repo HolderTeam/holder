@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 5 complete, 43 partially generated AI boundaries, 20 remaining handwritten boundaries.
+Current dispositions: 6 complete, 43 partially generated AI boundaries, 19 remaining handwritten boundaries.
 
 ## Next bounded migrations for everyday Desktop use
 
@@ -24,6 +24,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `put_preferred_location` | `PUT /locations/preferred` | `holder::api::put_locations_preferred` | db, secret_store |
 | `delete_location_binding` | `DELETE /locations/{location_id}/binding` | `holder::api::delete_locations_location_id_binding` | db, secret_store |
 | `test_location` | `POST /locations/{location_id}/test` | `holder::api::post_locations_location_id_test` | db, secret_store, uuid_v4 |
+| `get_asset_import_job` | `GET /imports/{job_id}` | `holder::api::get_import_job` |  |
 
 ## Remaining handwritten boundaries
 
@@ -34,7 +35,6 @@ Routing and the listed checks/serialization are in `daemon/src/api/GeneratedRout
 | `authorize_google_drive_location` | `POST /locations/{location_id}/oauth/google-drive/authorize` | `GoogleDriveOAuth.cpp:post_locations_location_id_oauth_google_drive_authorize` | dispatch; path/Host handling; response serialization |
 | `finish_google_drive_location` | `GET /locations/{location_id}/oauth/google-drive/callback` | `GoogleDriveOAuth.cpp:get_locations_location_id_oauth_google_drive_callback` | dispatch; query/state handling; hosted HTML response |
 | `start_asset_import` | `POST /imports` | `AssetImportWrite.cpp:post_imports` | dispatch; request fields; job response serialization |
-| `get_asset_import_job` | `GET /imports/{job_id}` | `AssetImportRead.cpp:get_import_job` | dispatch; job ID validation; job response serialization |
 | `get_resource_asset_content` | `GET /resources/{resource_id}/assets/{asset_id}/content` | `AssetContent.cpp:get_resources_resource_id_assets_asset_id_content` | dispatch; IDs/placement query; download headers/stream |
 | `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` | `GeneratedRoutes.cpp:dispatch_misc_contract_route` | project ID and stream query validation; binary response or temporary-file transfer |
 | `get_alive` | `GET /alive` | `Alive.h:check_alive` | dispatch; no-query check; response serialization |
