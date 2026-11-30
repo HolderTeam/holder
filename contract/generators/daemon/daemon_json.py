@@ -72,6 +72,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "",
         "namespace holder::git { class GitOps; }",
         "namespace holder::index { class FtsIndexer; }",
+        "namespace holder::llm { class RunnerRegistry; }",
         "namespace holder::platform { class Db; }",
         "namespace holder::privacy { class SecretStore; }",
         "",

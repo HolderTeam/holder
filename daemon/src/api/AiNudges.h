@@ -2,6 +2,7 @@
 
 #include "api/AiRuntimeTypes.h"
 #include "api/HttpError.h"
+#include "api/generated/DaemonTypes.h"
 
 #include <nlohmann/json.hpp>
 
@@ -47,16 +48,6 @@ struct AiNudgeListResponse {
   AiNudgeListData data;
 };
 
-struct AiNudgeDismissData {
-  std::string nudge_id;
-  bool dismissed;
-};
-
-struct AiNudgeDismissResponse {
-  bool ok;
-  AiNudgeDismissData data;
-};
-
 struct AiNudgeCandidate {
   std::string kind;
   std::string project_id;
@@ -85,12 +76,6 @@ AiNudgeListResponse get_ai_nudges(
     holder::llm::RunnerRegistry* registry,
     const std::string& project_id,
     std::optional<std::string> card_id
-);
-
-AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
-    holder::platform::Db& db,
-    holder::llm::RunnerRegistry* registry,
-    std::string nudge_id
 );
 
 AiNudgeEvaluateResponse post_ai_nudges_evaluate(

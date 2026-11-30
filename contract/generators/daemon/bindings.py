@@ -29,8 +29,7 @@ GROUPS = {
                    "delete_ai_messages_message_id_links",
     ("db", "fts", "uuid_v4"): "post_ai_messages post_ai_messages_capture",
     ("db", "registry"): "get_ai_nudges post_ai_nudges_evaluate get_ai_capabilities get_ai_status "
-                        "patch_ai_runners_runner_id delete_ai_runners_runner_id "
-                        "post_ai_nudges_nudge_id_dismiss",
+                        "patch_ai_runners_runner_id delete_ai_runners_runner_id",
     ("registry",): "get_ai_runners get_ai_runner post_ai_runner_pull get_pull_status "
                    "post_ai_runners_runner_id_retry",
     ("db", "registry", "uuid_v4"): "post_ai_runners",
@@ -68,7 +67,7 @@ ROUTES_NAMESPACE = frozenset({"CardLink", "CardLinkCreateRequest", "CardLinkCrea
 # std::invalid_argument is 400 and holder::model::ConflictError 409 before these; anything else is 500.
 ERROR_STATUSES = {
     400: ("AiRunsMissingScope", "AiMessageWrongState"),
-    404: ("AiCaptureNotFound", "AiMessageNotFound", "AiNudgeNotFound", "AiRunNotFound", "AiRunnerNotConfigured",
+    404: ("AiCaptureNotFound", "AiMessageNotFound", "AiRunNotFound", "AiRunnerNotConfigured",
           "AiRunnerNotFound", "AiThreadNotFound", "PullJobNotFound", "RunnerNotConfigured"),
     503: ("AiRunUnavailable", "RunnerUnavailable", "SecretStoreUnavailable"),
 }

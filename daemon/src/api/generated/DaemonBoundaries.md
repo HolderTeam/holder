@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 34 complete, 34 partially generated AI boundaries, 0 remaining handwritten boundaries.
+Current dispositions: 35 complete, 33 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
@@ -22,6 +22,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `upsert_provider_credential` | `PUT /ai/providers/credentials` | `holder::api::upsert_provider_credential` | db, secret_store |
 | `delete_provider_credential` | `DELETE /ai/providers/credentials/{provider}` | `holder::api::delete_provider_credential` | db, secret_store |
 | `get_ai_provider_catalog` | `GET /ai/providers/catalog` | `holder::api::get_ai_provider_catalog` | db |
+| `post_ai_nudges_nudge_id_dismiss` | `POST /ai/nudges/{nudge_id}/dismiss` | `holder::api::post_ai_nudges_nudge_id_dismiss` | db, registry |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
@@ -71,7 +72,6 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_ai_status` | `GET /ai/status` | `get_ai_status` | db, registry |
 | `patch_ai_runners_runner_id` | `PATCH /ai/runners/{runner_id}` | `patch_ai_runners_runner_id` | db, registry |
 | `delete_ai_runners_runner_id` | `DELETE /ai/runners/{runner_id}` | `delete_ai_runners_runner_id` | db, registry |
-| `post_ai_nudges_nudge_id_dismiss` | `POST /ai/nudges/{nudge_id}/dismiss` | `post_ai_nudges_nudge_id_dismiss` | db, registry |
 | `get_ai_runners` | `GET /ai/runners` | `get_ai_runners` | registry |
 | `get_ai_runner` | `GET /ai/runners/{runner_id}` | `get_ai_runner` | registry |
 | `post_ai_runner_pull` | `POST /ai/runner/pull` | `post_ai_runner_pull` | registry |

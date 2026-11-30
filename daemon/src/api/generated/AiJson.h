@@ -349,10 +349,6 @@ template <> struct codec<holder::api::AiNudge> {
   static json encode(const holder::api::AiNudge& value);
   static holder::api::AiNudge decode(const json& value);
 };
-template <> struct codec<holder::api::AiNudgeDismissData> {
-  static json encode(const holder::api::AiNudgeDismissData& value);
-  static holder::api::AiNudgeDismissData decode(const json& value);
-};
 template <> struct codec<holder::api::AiNudgeCandidate> {
   static json encode(const holder::api::AiNudgeCandidate& value);
   static holder::api::AiNudgeCandidate decode(const json& value);
@@ -440,10 +436,6 @@ template <> struct codec<holder::api::AiMessageCaptureResponse> {
 template <> struct codec<holder::api::AiNudgeListData> {
   static json encode(const holder::api::AiNudgeListData& value);
   static holder::api::AiNudgeListData decode(const json& value);
-};
-template <> struct codec<holder::api::AiNudgeDismissResponse> {
-  static json encode(const holder::api::AiNudgeDismissResponse& value);
-  static holder::api::AiNudgeDismissResponse decode(const json& value);
 };
 template <> struct codec<holder::api::AiNudgeEvaluateData> {
   static json encode(const holder::api::AiNudgeEvaluateData& value);
@@ -1858,39 +1850,6 @@ inline holder::api::AiNudge codec<holder::api::AiNudge>::decode(const json& valu
   return out;
 }
 
-inline json codec<holder::api::AiNudgeDismissData>::encode(
-    const holder::api::AiNudgeDismissData& value
-) {
-  json result = json::object();
-  result["nudge_id"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeDismissData>().nudge_id)>>::encode(value.nudge_id);
-  result["dismissed"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeDismissData>().dismissed)>>::encode(value.dismissed
-  );
-  return result;
-}
-inline holder::api::AiNudgeDismissData codec<holder::api::AiNudgeDismissData>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiNudgeDismissData");
-  holder::api::AiNudgeDismissData out{};
-  if (!value.contains("nudge_id")) throw std::invalid_argument("missing nudge_id");
-  out.nudge_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeDismissData>().nudge_id
-      )>>::decode(value.at("nudge_id")),
-      "nudge_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("nudge_id").is_null()) throw std::invalid_argument("nudge_id must not be null");
-  if (!value.contains("dismissed")) throw std::invalid_argument("missing dismissed");
-  out.dismissed =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeDismissData>().dismissed
-      )>>::decode(value.at("dismissed"));
-  if (value.at("dismissed").is_null()) throw std::invalid_argument("dismissed must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiNudgeCandidate>::encode(const holder::api::AiNudgeCandidate& value
 ) {
   json result = json::object();
@@ -2988,33 +2947,6 @@ inline holder::api::AiNudgeListData codec<holder::api::AiNudgeListData>::decode(
   out.nudges = codec<std::remove_cvref_t<
       decltype(std::declval<holder::api::AiNudgeListData>().nudges)>>::decode(value.at("nudges"));
   if (value.at("nudges").is_null()) throw std::invalid_argument("nudges must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiNudgeDismissResponse>::encode(
-    const holder::api::AiNudgeDismissResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeDismissResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeDismissResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiNudgeDismissResponse codec<holder::api::AiNudgeDismissResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiNudgeDismissResponse");
-  holder::api::AiNudgeDismissResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeDismissResponse>().ok
-  )>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeDismissResponse>().data)>>::decode(value.at("data")
-  );
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }
 

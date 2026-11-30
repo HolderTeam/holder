@@ -21,6 +21,9 @@ class GitOps;
 namespace holder::index {
 class FtsIndexer;
 }
+namespace holder::llm {
+class RunnerRegistry;
+}
 namespace holder::platform {
 class Db;
 }
@@ -176,6 +179,16 @@ struct AiProviderCatalogResponse {
   holder::api::AiProviderCatalogResponseData data{};
 };
 
+struct AiNudgeDismissData {
+  std::string nudge_id{};
+  bool dismissed{};
+};
+
+struct AiNudgeDismissResponse {
+  bool ok{};
+  holder::api::AiNudgeDismissData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -323,6 +336,12 @@ holder::api::AiProviderCredentialDeleteResponse delete_provider_credential(
 );
 
 holder::api::AiProviderCatalogResponse get_ai_provider_catalog(holder::platform::Db& db);
+
+holder::api::AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    std::string nudge_id
+);
 
 std::string download_openapi_yaml();
 

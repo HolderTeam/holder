@@ -57,6 +57,13 @@ AiProviderCatalogResponse get_ai_provider_catalog(holder::platform::Db&) {
   return {true, {std::nullopt, {std::move(provider)}}};
 }
 
+AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
+    holder::platform::Db&, holder::llm::RunnerRegistry*, std::string nudge_id
+) {
+  if (nudge_id == "missing") throw AiNudgeNotFound{};
+  return {true, {std::move(nudge_id), true}};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -242,6 +249,7 @@ int main() {
     holder::api::support::EventService* events = nullptr;
     holder::git::GitOps* git_ops = nullptr;
     holder::index::FtsIndexer* fts = nullptr;
+    holder::llm::RunnerRegistry* registry = nullptr;
     std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
     std::chrono::steady_clock::time_point started_at{};
     std::optional<std::string> host = "localhost:1234";
@@ -300,6 +308,18 @@ int main() {
   assert(provider["api"].empty() && provider["auth"].empty());
   assert(provider["cost_tier"].is_null());
   assert(provider["models"][0]["limits"]["tpm"] == 2);
+
+  const auto dismissed = daemon_http::dispatch(
+      "POST", "/ai/nudges/nudge%20id/dismiss", "", context
+  );
+  assert(dismissed && dismissed->status == 200);
+  assert(dismissed->body["data"]["nudge_id"] == "nudge id");
+  assert(dismissed->body["data"]["dismissed"] == true);
+  const auto missing_nudge = daemon_http::dispatch(
+      "POST", "/ai/nudges/missing/dismiss", "", context
+  );
+  assert(missing_nudge && missing_nudge->status == 404);
+  assert(missing_nudge->body["error"]["code"] == "not_found");
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

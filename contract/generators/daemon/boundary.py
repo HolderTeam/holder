@@ -31,10 +31,11 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts"]
+Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry"]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
     "secret_store": "holder::privacy::SecretStore*",
+    "registry": "holder::llm::RunnerRegistry*",
     "fts": "holder::index::FtsIndexer*",
     "host": "const std::optional<std::string>&",
     "started_at": "std::chrono::steady_clock::time_point",
@@ -155,6 +156,14 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             services=("db",),
             arguments=(),
             exceptions={"holder::api::AiProviderCatalogMissing": 400},
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_nudges_nudge_id_dismiss": BoundaryBinding(
+            handler="holder::api::post_ai_nudges_nudge_id_dismiss",
+            header="api/AiNudges.h",
+            services=("db", "registry"),
+            arguments=("nudge_id",),
+            exceptions={"holder::api::AiNudgeNotFound": 404},
             preserve_status_error_codes=True,
         ),
         "get_openapi_yaml": BoundaryBinding(

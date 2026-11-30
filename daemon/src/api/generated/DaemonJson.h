@@ -391,6 +391,14 @@ template <> struct codec<holder::api::AiProviderCatalogResponse> {
   static json encode(const holder::api::AiProviderCatalogResponse& value);
   static holder::api::AiProviderCatalogResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AiNudgeDismissData> {
+  static json encode(const holder::api::AiNudgeDismissData& value);
+  static holder::api::AiNudgeDismissData decode(const json& value);
+};
+template <> struct codec<holder::api::AiNudgeDismissResponse> {
+  static json encode(const holder::api::AiNudgeDismissResponse& value);
+  static holder::api::AiNudgeDismissResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
   static holder::api::AliveResponse decode(const json& value);
@@ -1355,6 +1363,54 @@ inline holder::api::AiProviderCatalogResponse codec<holder::api::AiProviderCatal
   if (value.contains("data")) {
     result.data =
         decode_field<holder::api::AiProviderCatalogResponseData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiNudgeDismissData>::encode(
+    const holder::api::AiNudgeDismissData& value
+) {
+  json result = json::object();
+  result["nudge_id"] = codec<std::string>::encode(value.nudge_id);
+  result["dismissed"] = codec<bool>::encode(value.dismissed);
+  return result;
+}
+inline holder::api::AiNudgeDismissData codec<holder::api::AiNudgeDismissData>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiNudgeDismissData result{};
+  if (!value.contains("nudge_id")) throw std::invalid_argument("missing nudge_id");
+  if (value.contains("nudge_id")) {
+    result.nudge_id = decode_field<std::string>(value.at("nudge_id"), "nudge_id");
+  }
+  if (!value.contains("dismissed")) throw std::invalid_argument("missing dismissed");
+  if (value.contains("dismissed")) {
+    result.dismissed = decode_field<bool>(value.at("dismissed"), "dismissed");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiNudgeDismissResponse>::encode(
+    const holder::api::AiNudgeDismissResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiNudgeDismissData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiNudgeDismissResponse codec<holder::api::AiNudgeDismissResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiNudgeDismissResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiNudgeDismissData>(value.at("data"), "data");
   }
   return result;
 }
