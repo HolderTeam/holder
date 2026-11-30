@@ -2,7 +2,6 @@
 
 #include "api/AiMessageRead.h"
 #include "api/AiRuntimeTypes.h"
-#include "api/CardLinks.h"
 #include "api/HttpError.h"
 #include "api/Schemas.h"
 #include "model/ConflictError.h"
@@ -20,15 +19,6 @@ class FtsIndexer;
 }
 
 namespace holder::api {
-
-struct AiMessageCreateResponseData {
-  std::string message_id;
-};
-
-struct AiMessageCreateResponse {
-  bool ok;
-  AiMessageCreateResponseData data;
-};
 
 struct AiMessageCreateRequest {
   std::optional<std::string> message_id;
@@ -126,20 +116,6 @@ AiMessageUpdateResponse post_ai_messages_message_id_restore(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     std::string message_id
-);
-
-routes::CardLinkCreateResponse post_ai_messages_message_id_links(
-    holder::platform::Db& db,
-    holder::index::FtsIndexer* fts,
-    const std::string& message_id,
-    routes::CardLinkCreateRequest request
-);
-
-AiMessageCreateResponse delete_ai_messages_message_id_links(
-    holder::platform::Db& db,
-    holder::index::FtsIndexer* fts,
-    std::string message_id,
-    const std::optional<CardLinkDeleteRequest>& request
 );
 
 AiMessageCaptureResponse post_ai_messages_capture(

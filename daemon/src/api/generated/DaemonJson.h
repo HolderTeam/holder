@@ -570,6 +570,34 @@ template <> struct codec<holder::api::AiMessageGetResponse> {
   static json encode(const holder::api::AiMessageGetResponse& value);
   static holder::api::AiMessageGetResponse decode(const json& value);
 };
+template <> struct codec<holder::api::CardLink> {
+  static json encode(const holder::api::CardLink& value);
+  static holder::api::CardLink decode(const json& value);
+};
+template <> struct codec<holder::api::CardLinkListResponse> {
+  static json encode(const holder::api::CardLinkListResponse& value);
+  static holder::api::CardLinkListResponse decode(const json& value);
+};
+template <> struct codec<holder::api::CardLinkCreateRequest> {
+  static json encode(const holder::api::CardLinkCreateRequest& value);
+  static holder::api::CardLinkCreateRequest decode(const json& value);
+};
+template <> struct codec<holder::api::CardLinkCreateResponse> {
+  static json encode(const holder::api::CardLinkCreateResponse& value);
+  static holder::api::CardLinkCreateResponse decode(const json& value);
+};
+template <> struct codec<holder::api::CardLinkDeleteRequest> {
+  static json encode(const holder::api::CardLinkDeleteRequest& value);
+  static holder::api::CardLinkDeleteRequest decode(const json& value);
+};
+template <> struct codec<holder::api::AiMessageCreateResponseData> {
+  static json encode(const holder::api::AiMessageCreateResponseData& value);
+  static holder::api::AiMessageCreateResponseData decode(const json& value);
+};
+template <> struct codec<holder::api::AiMessageCreateResponse> {
+  static json encode(const holder::api::AiMessageCreateResponse& value);
+  static holder::api::AiMessageCreateResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
   static holder::api::AliveResponse decode(const json& value);
@@ -3143,6 +3171,300 @@ inline holder::api::AiMessageGetResponse codec<holder::api::AiMessageGetResponse
   if (!value.contains("data")) throw std::invalid_argument("missing data");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::AiMessage>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::CardLink>::encode(const holder::api::CardLink& value) {
+  json result = json::object();
+  result["from_card_id"] = codec<std::string>::encode(value.from_card_id);
+  result["to_card_id"] = codec<std::string>::encode(value.to_card_id);
+  if (value.target_project_id) {
+    result["target_project_id"] = *value.target_project_id
+                                      ? codec<std::string>::encode(**value.target_project_id)
+                                      : json(nullptr);
+  }
+  if (value.source_project_id) {
+    result["source_project_id"] = *value.source_project_id
+                                      ? codec<std::string>::encode(**value.source_project_id)
+                                      : json(nullptr);
+  }
+  result["to_type"] = codec<std::string>::encode(value.to_type);
+  result["kind"] = codec<std::string>::encode(value.kind);
+  if (value.label) {
+    result["label"] = *value.label ? codec<std::string>::encode(**value.label) : json(nullptr);
+  }
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  return result;
+}
+inline holder::api::CardLink codec<holder::api::CardLink>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::CardLink result{};
+  if (!value.contains("from_card_id")) throw std::invalid_argument("missing from_card_id");
+  if (value.contains("from_card_id")) {
+    result.from_card_id = decode_field<std::string>(value.at("from_card_id"), "from_card_id");
+  }
+  if (!value.contains("to_card_id")) throw std::invalid_argument("missing to_card_id");
+  if (value.contains("to_card_id")) {
+    result.to_card_id = decode_field<std::string>(value.at("to_card_id"), "to_card_id");
+  }
+  if (value.contains("target_project_id")) {
+    if (value.at("target_project_id").is_null()) {
+      result.target_project_id.emplace();
+    } else {
+      result.target_project_id =
+          decode_field<std::string>(value.at("target_project_id"), "target_project_id");
+    }
+  }
+  if (value.contains("source_project_id")) {
+    if (value.at("source_project_id").is_null()) {
+      result.source_project_id.emplace();
+    } else {
+      result.source_project_id =
+          decode_field<std::string>(value.at("source_project_id"), "source_project_id");
+    }
+  }
+  if (!value.contains("to_type")) throw std::invalid_argument("missing to_type");
+  if (value.contains("to_type")) {
+    result.to_type = decode_field<std::string>(value.at("to_type"), "to_type");
+  }
+  if (!value.contains("kind")) throw std::invalid_argument("missing kind");
+  if (value.contains("kind")) {
+    result.kind = decode_field<std::string>(value.at("kind"), "kind");
+  }
+  if (value.contains("label")) {
+    if (value.at("label").is_null()) {
+      result.label.emplace();
+    } else {
+      result.label = decode_field<std::string>(value.at("label"), "label");
+    }
+  }
+  if (!value.contains("created_at")) throw std::invalid_argument("missing created_at");
+  if (value.contains("created_at")) {
+    result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+  }
+  return result;
+}
+
+inline json codec<holder::api::CardLinkListResponse>::encode(
+    const holder::api::CardLinkListResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<std::vector<holder::api::CardLink>>::encode(value.data);
+  return result;
+}
+inline holder::api::CardLinkListResponse codec<holder::api::CardLinkListResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::CardLinkListResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<std::vector<holder::api::CardLink>>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::CardLinkCreateRequest>::encode(
+    const holder::api::CardLinkCreateRequest& value
+) {
+  json result = json::object();
+  result["to_card_id"] = codec<std::string>::encode(value.to_card_id);
+  if (value.target_project_id) {
+    result["target_project_id"] = *value.target_project_id
+                                      ? codec<std::string>::encode(**value.target_project_id)
+                                      : json(nullptr);
+  }
+  if (value.to_type) {
+    result["to_type"] = *value.to_type ? codec<std::string>::encode(**value.to_type)
+                                       : json(nullptr);
+  }
+  if (value.kind) {
+    result["kind"] = *value.kind ? codec<std::string>::encode(**value.kind) : json(nullptr);
+  }
+  if (value.label) {
+    result["label"] = *value.label ? codec<std::string>::encode(**value.label) : json(nullptr);
+  }
+  if (value.created_at) {
+    result["created_at"] = *value.created_at ? codec<long long>::encode(**value.created_at)
+                                             : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::CardLinkCreateRequest codec<holder::api::CardLinkCreateRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::CardLinkCreateRequest result{};
+  if (!value.contains("to_card_id")) throw std::invalid_argument("missing to_card_id");
+  if (value.contains("to_card_id")) {
+    result.to_card_id = decode_field<std::string>(value.at("to_card_id"), "to_card_id");
+  }
+  if (value.contains("target_project_id")) {
+    if (value.at("target_project_id").is_null()) {
+      result.target_project_id.emplace();
+    } else {
+      result.target_project_id =
+          decode_field<std::string>(value.at("target_project_id"), "target_project_id");
+    }
+  }
+  if (value.contains("to_type")) {
+    if (value.at("to_type").is_null()) {
+      result.to_type.emplace();
+    } else {
+      result.to_type = decode_field<std::string>(value.at("to_type"), "to_type");
+    }
+  }
+  if (value.contains("kind")) {
+    if (value.at("kind").is_null()) {
+      result.kind.emplace();
+    } else {
+      result.kind = decode_field<std::string>(value.at("kind"), "kind");
+    }
+  }
+  if (value.contains("label")) {
+    if (value.at("label").is_null()) {
+      result.label.emplace();
+    } else {
+      result.label = decode_field<std::string>(value.at("label"), "label");
+    }
+  }
+  if (value.contains("created_at")) {
+    if (value.at("created_at").is_null()) {
+      result.created_at.emplace();
+    } else {
+      result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::CardLinkCreateResponse>::encode(
+    const holder::api::CardLinkCreateResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::CardLink>::encode(value.data);
+  return result;
+}
+inline holder::api::CardLinkCreateResponse codec<holder::api::CardLinkCreateResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::CardLinkCreateResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::CardLink>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::CardLinkDeleteRequest>::encode(
+    const holder::api::CardLinkDeleteRequest& value
+) {
+  json result = json::object();
+  if (value.to_card_id) {
+    result["to_card_id"] = *value.to_card_id ? codec<std::string>::encode(**value.to_card_id)
+                                             : json(nullptr);
+  }
+  if (value.target_project_id) {
+    result["target_project_id"] = *value.target_project_id
+                                      ? codec<std::string>::encode(**value.target_project_id)
+                                      : json(nullptr);
+  }
+  if (value.to_type) {
+    result["to_type"] = *value.to_type ? codec<std::string>::encode(**value.to_type)
+                                       : json(nullptr);
+  }
+  if (value.kind) {
+    result["kind"] = *value.kind ? codec<std::string>::encode(**value.kind) : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::CardLinkDeleteRequest codec<holder::api::CardLinkDeleteRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::CardLinkDeleteRequest result{};
+  if (value.contains("to_card_id")) {
+    if (value.at("to_card_id").is_null()) {
+      result.to_card_id.emplace();
+    } else {
+      result.to_card_id = decode_field<std::string>(value.at("to_card_id"), "to_card_id");
+    }
+  }
+  if (value.contains("target_project_id")) {
+    if (value.at("target_project_id").is_null()) {
+      result.target_project_id.emplace();
+    } else {
+      result.target_project_id =
+          decode_field<std::string>(value.at("target_project_id"), "target_project_id");
+    }
+  }
+  if (value.contains("to_type")) {
+    if (value.at("to_type").is_null()) {
+      result.to_type.emplace();
+    } else {
+      result.to_type = decode_field<std::string>(value.at("to_type"), "to_type");
+    }
+  }
+  if (value.contains("kind")) {
+    if (value.at("kind").is_null()) {
+      result.kind.emplace();
+    } else {
+      result.kind = decode_field<std::string>(value.at("kind"), "kind");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiMessageCreateResponseData>::encode(
+    const holder::api::AiMessageCreateResponseData& value
+) {
+  json result = json::object();
+  result["message_id"] = codec<std::string>::encode(value.message_id);
+  return result;
+}
+inline holder::api::AiMessageCreateResponseData codec<
+    holder::api::AiMessageCreateResponseData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageCreateResponseData result{};
+  if (!value.contains("message_id")) throw std::invalid_argument("missing message_id");
+  if (value.contains("message_id")) {
+    result.message_id = decode_field<std::string>(value.at("message_id"), "message_id");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiMessageCreateResponse>::encode(
+    const holder::api::AiMessageCreateResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiMessageCreateResponseData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiMessageCreateResponse codec<holder::api::AiMessageCreateResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiMessageCreateResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiMessageCreateResponseData>(value.at("data"), "data");
   }
   return result;
 }

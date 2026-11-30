@@ -82,6 +82,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
     if len(storage_lists) != 1:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
     location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
+    message_errors = {"holder::api::AiMessageNotFound": 404}
     return {
         "get_local_model_config": BoundaryBinding(
             handler="holder::api::get_local_model_config",
@@ -329,7 +330,41 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiMessageRead.h",
             services=("db", "fts"),
             arguments=("message_id",),
-            exceptions={"holder::api::AiMessageNotFound": 404},
+            exceptions=message_errors,
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_message_links": BoundaryBinding(
+            handler="holder::api::get_ai_message_links",
+            header="api/AiMessageRead.h",
+            services=("db", "fts"),
+            arguments=("message_id", "include_deleted"),
+            exceptions=message_errors,
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_message_backlinks": BoundaryBinding(
+            handler="holder::api::get_ai_message_backlinks",
+            header="api/AiMessageRead.h",
+            services=("db", "fts"),
+            arguments=("message_id", "include_deleted"),
+            exceptions=message_errors,
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_messages_message_id_links": BoundaryBinding(
+            handler="holder::api::post_ai_messages_message_id_links",
+            header="api/AiMessageRead.h",
+            services=("db", "fts"),
+            arguments=("message_id", "request"),
+            exceptions=message_errors,
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "delete_ai_messages_message_id_links": BoundaryBinding(
+            handler="holder::api::delete_ai_messages_message_id_links",
+            header="api/AiMessageRead.h",
+            services=("db", "fts"),
+            arguments=("message_id", "request"),
+            exceptions=message_errors,
+            preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
         "get_openapi_yaml": BoundaryBinding(
@@ -638,8 +673,13 @@ class BoundaryPlan:
                 ):
                     raise Unsupported(f"{name}: opaque lookup supports only optional non-empty text")
                 if parameter.name == binding.body:
-                    if not isinstance(ref, NamedType) or "default" in parameter.model_fields_set:
+                    if not isinstance(ref, NamedType):
                         raise Unsupported(f"{name}: body must be a required named record")
+                    if "default" in parameter.model_fields_set and not (
+                        parameter.default is None and wiring.preserve_ai_request_body
+                        and all(field.omittable for field in self.fields(self.contract.record(ref.name)))
+                    ):
+                        raise Unsupported(f"{name}: optional daemon body must have only omittable fields")
                 elif (
                     parameter.name in (*binding.query, *binding.headers) and isinstance(ref, NullableType)
                     and "default" in parameter.model_fields_set and parameter.default is None

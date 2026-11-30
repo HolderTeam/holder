@@ -114,8 +114,8 @@ inline std::optional<response> dispatch(
   (void)body;
   (void)context;
   (void)header;
-  static const std::regex route_2("^/ai/messages$");
-  if (method == "POST" && std::regex_match(route_path, match, route_2)) {
+  static const std::regex route_0("^/ai/messages$");
+  if (method == "POST" && std::regex_match(route_path, match, route_0)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -134,8 +134,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_messages");
     }
   }
-  static const std::regex route_9("^/ai/runs$");
-  if (method == "GET" && std::regex_match(route_path, match, route_9)) {
+  static const std::regex route_5("^/ai/runs$");
+  if (method == "GET" && std::regex_match(route_path, match, route_5)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {"project_id", "thread_id"});
@@ -174,8 +174,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_runs");
     }
   }
-  static const std::regex route_11("^/ai/runs$");
-  if (method == "POST" && std::regex_match(route_path, match, route_11)) {
+  static const std::regex route_7("^/ai/runs$");
+  if (method == "POST" && std::regex_match(route_path, match, route_7)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -200,8 +200,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_runs");
     }
   }
-  static const std::regex route_8("^/ai/messages/capture$");
-  if (method == "POST" && std::regex_match(route_path, match, route_8)) {
+  static const std::regex route_4("^/ai/messages/capture$");
+  if (method == "POST" && std::regex_match(route_path, match, route_4)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -220,8 +220,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_messages_capture");
     }
   }
-  static const std::regex route_3("^/ai/messages/([^/]+)$");
-  if (method == "PATCH" && std::regex_match(route_path, match, route_3)) {
+  static const std::regex route_1("^/ai/messages/([^/]+)$");
+  if (method == "PATCH" && std::regex_match(route_path, match, route_1)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -246,8 +246,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "patch_ai_messages_message_id");
     }
   }
-  static const std::regex route_4("^/ai/messages/([^/]+)$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_4)) {
+  static const std::regex route_2("^/ai/messages/([^/]+)$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_2)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -270,8 +270,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "delete_ai_messages_message_id");
     }
   }
-  static const std::regex route_10("^/ai/runs/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_10)) {
+  static const std::regex route_6("^/ai/runs/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_6)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -290,76 +290,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "get_ai_run");
     }
   }
-  static const std::regex route_0("^/ai/messages/([^/]+)/links$");
-  if (method == "GET" && std::regex_match(route_path, match, route_0)) {
-    try {
-      const auto query_values = contract_http::decode_query(query_string);
-      contract_http::check_query_names(query_values, {"include_deleted"});
-      const auto query_include_deleted = query_values.find("include_deleted");
-      std::optional<int> arg_include_deleted;
-      if (query_include_deleted != query_values.end()) {
-        auto decoded_include_deleted =
-            contract_http::decode_integer<int>(query_include_deleted->second, "include_deleted");
-        if (decoded_include_deleted != 0 && decoded_include_deleted != 1)
-          throw std::invalid_argument("invalid include_deleted");
-        arg_include_deleted = decoded_include_deleted;
-      }
-      auto arg_message_id = ai_json::check_text(
-          contract_http::decode_uri_component(match[1].str(), false),
-          "message_id",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      return response{
-          200,
-          ai_json::encode(holder::api::get_ai_message_links(
-              context.db,
-              context.fts,
-              std::move(arg_message_id),
-              arg_include_deleted
-          )),
-          "get_ai_message_links"
-      };
-    } catch (const std::exception& error) {
-      return failure(error_status(error), error, "get_ai_message_links");
-    }
-  }
-  static const std::regex route_1("^/ai/messages/([^/]+)/backlinks$");
-  if (method == "GET" && std::regex_match(route_path, match, route_1)) {
-    try {
-      const auto query_values = contract_http::decode_query(query_string);
-      contract_http::check_query_names(query_values, {"include_deleted"});
-      const auto query_include_deleted = query_values.find("include_deleted");
-      std::optional<int> arg_include_deleted;
-      if (query_include_deleted != query_values.end()) {
-        auto decoded_include_deleted =
-            contract_http::decode_integer<int>(query_include_deleted->second, "include_deleted");
-        if (decoded_include_deleted != 0 && decoded_include_deleted != 1)
-          throw std::invalid_argument("invalid include_deleted");
-        arg_include_deleted = decoded_include_deleted;
-      }
-      auto arg_message_id = ai_json::check_text(
-          contract_http::decode_uri_component(match[1].str(), false),
-          "message_id",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      return response{
-          200,
-          ai_json::encode(holder::api::get_ai_message_backlinks(
-              context.db,
-              context.fts,
-              std::move(arg_message_id),
-              arg_include_deleted
-          )),
-          "get_ai_message_backlinks"
-      };
-    } catch (const std::exception& error) {
-      return failure(error_status(error), error, "get_ai_message_backlinks");
-    }
-  }
-  static const std::regex route_5("^/ai/messages/([^/]+)/restore$");
-  if (method == "POST" && std::regex_match(route_path, match, route_5)) {
+  static const std::regex route_3("^/ai/messages/([^/]+)/restore$");
+  if (method == "POST" && std::regex_match(route_path, match, route_3)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});
@@ -382,61 +314,8 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_messages_message_id_restore");
     }
   }
-  static const std::regex route_6("^/ai/messages/([^/]+)/links$");
-  if (method == "POST" && std::regex_match(route_path, match, route_6)) {
-    try {
-      const auto query_values = contract_http::decode_query(query_string);
-      contract_http::check_query_names(query_values, {});
-      auto arg_message_id = ai_json::check_text(
-          contract_http::decode_uri_component(match[1].str(), false),
-          "message_id",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      auto arg_request = decode_body<holder::api::routes::CardLinkCreateRequest>(body);
-      return response{
-          201,
-          ai_json::encode(holder::api::post_ai_messages_message_id_links(
-              context.db,
-              context.fts,
-              std::move(arg_message_id),
-              std::move(arg_request)
-          )),
-          "post_ai_messages_message_id_links"
-      };
-    } catch (const std::exception& error) {
-      return failure(error_status(error), error, "post_ai_messages_message_id_links");
-    }
-  }
-  static const std::regex route_7("^/ai/messages/([^/]+)/links$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_7)) {
-    try {
-      const auto query_values = contract_http::decode_query(query_string);
-      contract_http::check_query_names(query_values, {});
-      auto arg_message_id = ai_json::check_text(
-          contract_http::decode_uri_component(match[1].str(), false),
-          "message_id",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      std::optional<holder::api::CardLinkDeleteRequest> arg_request;
-      if (!body.empty()) arg_request = decode_body<holder::api::CardLinkDeleteRequest>(body);
-      return response{
-          200,
-          ai_json::encode(holder::api::delete_ai_messages_message_id_links(
-              context.db,
-              context.fts,
-              std::move(arg_message_id),
-              std::move(arg_request)
-          )),
-          "delete_ai_messages_message_id_links"
-      };
-    } catch (const std::exception& error) {
-      return failure(error_status(error), error, "delete_ai_messages_message_id_links");
-    }
-  }
-  static const std::regex route_12("^/ai/runs/([^/]+)/events$");
-  if (method == "GET" && std::regex_match(route_path, match, route_12)) {
+  static const std::regex route_8("^/ai/runs/([^/]+)/events$");
+  if (method == "GET" && std::regex_match(route_path, match, route_8)) {
     try {
       const auto query_values = contract_http::decode_query(query_string);
       contract_http::check_query_names(query_values, {});

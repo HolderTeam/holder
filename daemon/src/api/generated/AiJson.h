@@ -277,10 +277,6 @@ template <> struct codec<holder::api::ErrorResponse> {
   }
 };
 
-template <> struct codec<holder::api::CardLinkDeleteRequest> {
-  static json encode(const holder::api::CardLinkDeleteRequest& value);
-  static holder::api::CardLinkDeleteRequest decode(const json& value);
-};
 template <> struct codec<holder::api::AiRunEventData> {
   static json encode(const holder::api::AiRunEventData& value);
   static holder::api::AiRunEventData decode(const json& value);
@@ -321,14 +317,6 @@ template <> struct codec<holder::api::AiStreamResyncData> {
   static json encode(const holder::api::AiStreamResyncData& value);
   static holder::api::AiStreamResyncData decode(const json& value);
 };
-template <> struct codec<holder::api::routes::CardLink> {
-  static json encode(const holder::api::routes::CardLink& value);
-  static holder::api::routes::CardLink decode(const json& value);
-};
-template <> struct codec<holder::api::routes::CardLinkCreateRequest> {
-  static json encode(const holder::api::routes::CardLinkCreateRequest& value);
-  static holder::api::routes::CardLinkCreateRequest decode(const json& value);
-};
 template <> struct codec<holder::api::AiMessageCreateResponse> {
   static json encode(const holder::api::AiMessageCreateResponse& value);
   static holder::api::AiMessageCreateResponse decode(const json& value);
@@ -349,64 +337,6 @@ template <> struct codec<holder::api::AiRunGetResponse> {
   static json encode(const holder::api::AiRunGetResponse& value);
   static holder::api::AiRunGetResponse decode(const json& value);
 };
-template <> struct codec<holder::api::routes::CardLinkListResponse> {
-  static json encode(const holder::api::routes::CardLinkListResponse& value);
-  static holder::api::routes::CardLinkListResponse decode(const json& value);
-};
-template <> struct codec<holder::api::routes::CardLinkCreateResponse> {
-  static json encode(const holder::api::routes::CardLinkCreateResponse& value);
-  static holder::api::routes::CardLinkCreateResponse decode(const json& value);
-};
-
-inline json codec<holder::api::CardLinkDeleteRequest>::encode(
-    const holder::api::CardLinkDeleteRequest& value
-) {
-  json result = json::object();
-  if (value.to_card_id)
-    result["to_card_id"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::CardLinkDeleteRequest>()
-                                               .to_card_id)>>::encode(value.to_card_id);
-  if (value.target_project_id)
-    result["target_project_id"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::CardLinkDeleteRequest>()
-                                               .target_project_id)>>::encode(value.target_project_id
-        );
-  if (value.to_type)
-    result["to_type"] = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::CardLinkDeleteRequest>().to_type)>>::encode(value.to_type
-    );
-  if (value.kind)
-    result["kind"] = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::CardLinkDeleteRequest>().kind)>>::encode(value.kind);
-  return result;
-}
-inline holder::api::CardLinkDeleteRequest codec<holder::api::CardLinkDeleteRequest>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected CardLinkDeleteRequest");
-  holder::api::CardLinkDeleteRequest out{};
-  if (value.contains("to_card_id"))
-    out.to_card_id = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::CardLinkDeleteRequest>().to_card_id)>>(
-        value.at("to_card_id")
-    );
-  if (value.contains("target_project_id"))
-    out.target_project_id = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::CardLinkDeleteRequest>().target_project_id)>>(
-        value.at("target_project_id")
-    );
-  if (value.contains("to_type"))
-    out.to_type = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::CardLinkDeleteRequest>().to_type)>>(
-        value.at("to_type")
-    );
-  if (value.contains("kind"))
-    out.kind = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::CardLinkDeleteRequest>().kind)>>(
-        value.at("kind")
-    );
-  return out;
-}
 
 inline json codec<holder::api::AiRunEventData>::encode(const holder::api::AiRunEventData& value) {
   json result = json::object();
@@ -1252,170 +1182,6 @@ inline holder::api::AiStreamResyncData codec<holder::api::AiStreamResyncData>::d
   return out;
 }
 
-inline json codec<holder::api::routes::CardLink>::encode(const holder::api::routes::CardLink& value
-) {
-  json result = json::object();
-  result["from_card_id"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLink>().from_card_id
-      )>>::encode(value.from_card_id);
-  result["to_card_id"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::routes::CardLink>().to_card_id)>>::encode(value.to_card_id
-  );
-  if (value.target_project_id)
-    result["target_project_id"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLink>()
-                                               .target_project_id)>>::encode(value.target_project_id
-        );
-  if (value.source_project_id)
-    result["source_project_id"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLink>()
-                                               .source_project_id)>>::encode(value.source_project_id
-        );
-  result["to_type"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::routes::CardLink>().to_type)>>::encode(value.to_type);
-  result["kind"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::routes::CardLink>().kind)>>::encode(value.kind);
-  if (value.label)
-    result["label"] = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::routes::CardLink>().label)>>::encode(value.label);
-  result["created_at"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::routes::CardLink>().created_at)>>::encode(value.created_at
-  );
-  return result;
-}
-inline holder::api::routes::CardLink codec<holder::api::routes::CardLink>::decode(const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected CardLink");
-  holder::api::routes::CardLink out{};
-  if (!value.contains("from_card_id")) throw std::invalid_argument("missing from_card_id");
-  out.from_card_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLink>().from_card_id
-      )>>::decode(value.at("from_card_id")),
-      "from_card_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("from_card_id").is_null())
-    throw std::invalid_argument("from_card_id must not be null");
-  if (!value.contains("to_card_id")) throw std::invalid_argument("missing to_card_id");
-  out.to_card_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLink>().to_card_id
-      )>>::decode(value.at("to_card_id")),
-      "to_card_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("to_card_id").is_null()) throw std::invalid_argument("to_card_id must not be null");
-  if (value.contains("target_project_id"))
-    out.target_project_id = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::routes::CardLink>().target_project_id)>>(
-        value.at("target_project_id")
-    );
-  if (value.contains("source_project_id"))
-    out.source_project_id = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::routes::CardLink>().source_project_id)>>(
-        value.at("source_project_id")
-    );
-  if (!value.contains("to_type")) throw std::invalid_argument("missing to_type");
-  out.to_type = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLink>().to_type)>>::
-          decode(value.at("to_type")),
-      "to_type",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("to_type").is_null()) throw std::invalid_argument("to_type must not be null");
-  if (!value.contains("kind")) throw std::invalid_argument("missing kind");
-  out.kind = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLink>().kind)>>::
-          decode(value.at("kind")),
-      "kind",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("kind").is_null()) throw std::invalid_argument("kind must not be null");
-  if (value.contains("label"))
-    out.label = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLink>().label)>>(
-        value.at("label")
-    );
-  if (!value.contains("created_at")) throw std::invalid_argument("missing created_at");
-  out.created_at =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLink>().created_at
-      )>>::decode(value.at("created_at"));
-  if (value.at("created_at").is_null()) throw std::invalid_argument("created_at must not be null");
-  return out;
-}
-
-inline json codec<holder::api::routes::CardLinkCreateRequest>::encode(
-    const holder::api::routes::CardLinkCreateRequest& value
-) {
-  json result = json::object();
-  result["to_card_id"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateRequest>()
-                                             .to_card_id)>>::encode(value.to_card_id);
-  if (value.target_project_id)
-    result["target_project_id"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateRequest>()
-                                         .target_project_id)>>::encode(value.target_project_id);
-  if (value.to_type)
-    result["to_type"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateRequest>()
-                                         .to_type)>>::encode(value.to_type);
-  if (value.kind)
-    result["kind"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateRequest>().kind
-        )>>::encode(value.kind);
-  if (value.label)
-    result["label"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateRequest>()
-                                         .label)>>::encode(value.label);
-  if (value.created_at)
-    result["created_at"] = codec<
-        std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateRequest>()
-                                         .created_at)>>::encode(value.created_at);
-  return result;
-}
-inline holder::api::routes::CardLinkCreateRequest codec<
-    holder::api::routes::CardLinkCreateRequest>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected CardLinkCreateRequest");
-  holder::api::routes::CardLinkCreateRequest out{};
-  if (!value.contains("to_card_id")) throw std::invalid_argument("missing to_card_id");
-  out.to_card_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateRequest>()
-                                             .to_card_id)>>::decode(value.at("to_card_id")),
-      "to_card_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("to_card_id").is_null()) throw std::invalid_argument("to_card_id must not be null");
-  if (value.contains("target_project_id"))
-    out.target_project_id = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::routes::CardLinkCreateRequest>().target_project_id)>>(
-        value.at("target_project_id")
-    );
-  if (value.contains("to_type"))
-    out.to_type = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::routes::CardLinkCreateRequest>().to_type)>>(
-        value.at("to_type")
-    );
-  if (value.contains("kind"))
-    out.kind = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::routes::CardLinkCreateRequest>().kind)>>(value.at("kind")
-    );
-  if (value.contains("label"))
-    out.label = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::routes::CardLinkCreateRequest>().label)>>(
-        value.at("label")
-    );
-  if (value.contains("created_at"))
-    out.created_at = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::routes::CardLinkCreateRequest>().created_at)>>(
-        value.at("created_at")
-    );
-  return out;
-}
-
 inline json codec<holder::api::AiMessageCreateResponse>::encode(
     const holder::api::AiMessageCreateResponse& value
 ) {
@@ -1543,62 +1309,6 @@ inline holder::api::AiRunGetResponse codec<holder::api::AiRunGetResponse>::decod
   if (!value.contains("data")) throw std::invalid_argument("missing data");
   out.data = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunGetResponse>().data
   )>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::routes::CardLinkListResponse>::encode(
-    const holder::api::routes::CardLinkListResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::routes::CardLinkListResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::routes::CardLinkListResponse>().data)>>::encode(value.data
-  );
-  return result;
-}
-inline holder::api::routes::CardLinkListResponse codec<
-    holder::api::routes::CardLinkListResponse>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected CardLinkListResponse");
-  holder::api::routes::CardLinkListResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::routes::CardLinkListResponse>().ok)>>::decode(value.at("ok"
-  ));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkListResponse>()
-                                             .data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::routes::CardLinkCreateResponse>::encode(
-    const holder::api::routes::CardLinkCreateResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::routes::CardLinkCreateResponse>().ok)>>::encode(value.ok);
-  result["data"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateResponse>()
-                                             .data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::routes::CardLinkCreateResponse codec<
-    holder::api::routes::CardLinkCreateResponse>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected CardLinkCreateResponse");
-  holder::api::routes::CardLinkCreateResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateResponse>()
-                                             .ok)>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::routes::CardLinkCreateResponse>()
-                                             .data)>>::decode(value.at("data"));
   if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }

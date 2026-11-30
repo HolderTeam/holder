@@ -92,7 +92,10 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 record = plan.contract.record(plan.resolve(parameter.type).name)
                 cpp = cpp_type(plan, parameter.type)
                 if route.runtime.preserve_ai_request_body:
-                    lines.append(f"            auto arg_{parameter.name} = decode_required_ai_body<{cpp}>(body);")
+                    decoded = f"decode_required_ai_body<{cpp}>(body)"
+                    if "default" in parameter.model_fields_set:
+                        decoded = f"body.empty() ? {cpp}{{}} : {decoded}"
+                    lines.append(f"            auto arg_{parameter.name} = {decoded};")
                 else:
                     optional = all(
                         field.omittable or "default" in field.model_fields_set for field in plan.fields(record)

@@ -29,17 +29,19 @@ AiMessage message_item(const holder::model::AiMessage& message) {
   };
 }
 
-routes::CardLink link_item(const holder::model::CardLink& link) {
-  return {
+CardLink link_item(const holder::model::CardLink& link) {
+  CardLink item{
       link.from_card_id,
       link.to_card_id,
-      link.target_project_id,
+      std::nullopt,
       std::nullopt,
       link.to_type,
       link.kind,
       std::optional<std::optional<std::string>>{std::in_place, link.label},
       link.created_at,
   };
+  if (link.target_project_id) item.target_project_id.emplace(*link.target_project_id);
+  return item;
 }
 
 // The project that owns a message's links: its thread's project.
@@ -82,14 +84,14 @@ AiMessageGetResponse get_ai_message(
   return {true, message_item(*message)};
 }
 
-routes::CardLinkListResponse get_ai_message_links(
+CardLinkListResponse get_ai_message_links(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
-    const std::string& message_id,
+    std::string message_id,
     std::optional<int> include_deleted
 ) {
   const auto project_id = message_project(db, fts, message_id);
-  routes::CardLinkListResponse response{true, {}};
+  CardLinkListResponse response{true, {}};
   for (const auto& link : holder::card::LinkRepo(db).list_outgoing(project_id, message_id)) {
     if (include_deleted.value_or(0) != 1 && !holder::card::link_target_visible(db, link)) continue;
     response.data.push_back(link_item(link));
@@ -97,14 +99,14 @@ routes::CardLinkListResponse get_ai_message_links(
   return response;
 }
 
-routes::CardLinkListResponse get_ai_message_backlinks(
+CardLinkListResponse get_ai_message_backlinks(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
-    const std::string& message_id,
+    std::string message_id,
     std::optional<int> include_deleted
 ) {
   const auto project_id = message_project(db, fts, message_id);
-  routes::CardLinkListResponse response{true, {}};
+  CardLinkListResponse response{true, {}};
   for (const auto& link :
        holder::card::LinkRepo(db).list_backlinks_typed(project_id, message_id, "ai_message")) {
     if (include_deleted.value_or(0) != 1 && !holder::card::backlink_source_visible(db, link)) {

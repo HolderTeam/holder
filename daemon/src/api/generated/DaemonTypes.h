@@ -462,6 +462,52 @@ struct AiMessageGetResponse {
   holder::api::AiMessage data{};
 };
 
+struct CardLink {
+  std::string from_card_id{};
+  std::string to_card_id{};
+  std::optional<std::optional<std::string>> target_project_id{};
+  std::optional<std::optional<std::string>> source_project_id{};
+  std::string to_type{};
+  std::string kind{};
+  std::optional<std::optional<std::string>> label{};
+  long long created_at{};
+};
+
+struct CardLinkListResponse {
+  bool ok{};
+  std::vector<holder::api::CardLink> data{};
+};
+
+struct CardLinkCreateRequest {
+  std::string to_card_id{};
+  std::optional<std::optional<std::string>> target_project_id{};
+  std::optional<std::optional<std::string>> to_type{};
+  std::optional<std::optional<std::string>> kind{};
+  std::optional<std::optional<std::string>> label{};
+  std::optional<std::optional<long long>> created_at{};
+};
+
+struct CardLinkCreateResponse {
+  bool ok{};
+  holder::api::CardLink data{};
+};
+
+struct CardLinkDeleteRequest {
+  std::optional<std::optional<std::string>> to_card_id{};
+  std::optional<std::optional<std::string>> target_project_id{};
+  std::optional<std::optional<std::string>> to_type{};
+  std::optional<std::optional<std::string>> kind{};
+};
+
+struct AiMessageCreateResponseData {
+  std::string message_id{};
+};
+
+struct AiMessageCreateResponse {
+  bool ok{};
+  holder::api::AiMessageCreateResponseData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -723,6 +769,34 @@ holder::api::AiMessageGetResponse get_ai_message(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     std::string message_id
+);
+
+holder::api::CardLinkListResponse get_ai_message_links(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id,
+    std::optional<int> include_deleted
+);
+
+holder::api::CardLinkListResponse get_ai_message_backlinks(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id,
+    std::optional<int> include_deleted
+);
+
+holder::api::CardLinkCreateResponse post_ai_messages_message_id_links(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id,
+    holder::api::CardLinkCreateRequest request
+);
+
+holder::api::AiMessageCreateResponse delete_ai_messages_message_id_links(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string message_id,
+    holder::api::CardLinkDeleteRequest request
 );
 
 std::string download_openapi_yaml();

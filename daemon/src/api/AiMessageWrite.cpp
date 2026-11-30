@@ -120,11 +120,11 @@ AiMessageUpdateResponse post_ai_messages_message_id_restore(
   return {true, {std::move(message_id)}};
 }
 
-routes::CardLinkCreateResponse post_ai_messages_message_id_links(
+CardLinkCreateResponse post_ai_messages_message_id_links(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
-    const std::string& message_id,
-    routes::CardLinkCreateRequest request
+    std::string message_id,
+    CardLinkCreateRequest request
 ) {
   holder::ai::AiMessageRepo messages(db, fts);
   const auto project_id = message_project(db, find_message(messages, message_id));
@@ -133,14 +133,15 @@ routes::CardLinkCreateResponse post_ai_messages_message_id_links(
   link.project_id = project_id;
   link.from_card_id = message_id;
   link.to_card_id = std::move(request.to_card_id);
-  link.to_type = request.to_type.value_or("");
+  link.to_type = request.to_type.value_or(std::nullopt).value_or("");
   if (link.to_type.empty()) link.to_type = "card";
-  link.kind = request.kind.value_or("");
+  link.kind = request.kind.value_or(std::nullopt).value_or("");
   if (link.kind.empty()) link.kind = "ref";
   link.label = request.label.value_or(std::nullopt);
-  if (request.target_project_id && *request.target_project_id != project_id)
-    link.target_project_id = std::move(request.target_project_id);
-  link.created_at = request.created_at.value_or(0);
+  if (auto target_project = request.target_project_id.value_or(std::nullopt);
+      target_project && *target_project != project_id)
+    link.target_project_id = std::move(target_project);
+  link.created_at = request.created_at.value_or(std::nullopt).value_or(0);
   if (link.created_at <= 0) link.created_at = support::now_epoch_seconds();
 
   holder::card::validate_link_target(
@@ -153,29 +154,32 @@ routes::CardLinkCreateResponse post_ai_messages_message_id_links(
   holder::card::LinkRepo(db).upsert_links(project_id, message_id, {link});
   messages.update_links(message_id);
 
-  return {
-      true,
-      {link.from_card_id,
-       link.to_card_id,
-       link.target_project_id,
-       std::nullopt,
-       link.to_type,
-       link.kind,
-       std::optional<std::optional<std::string>>(link.label),
-       link.created_at}
+  CardLink result{
+      link.from_card_id,
+      link.to_card_id,
+      std::nullopt,
+      std::nullopt,
+      link.to_type,
+      link.kind,
+      std::optional<std::optional<std::string>>{std::in_place, link.label},
+      link.created_at
   };
+  if (link.target_project_id) result.target_project_id.emplace(*link.target_project_id);
+  return {true, std::move(result)};
 }
 
 AiMessageCreateResponse delete_ai_messages_message_id_links(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     std::string message_id,
-    const std::optional<CardLinkDeleteRequest>& request
+    CardLinkDeleteRequest request
 ) {
   holder::ai::AiMessageRepo messages(db, fts);
   const auto project_id = message_project(db, find_message(messages, message_id));
-  const auto selector = request.value_or(CardLinkDeleteRequest{});
-  const auto& [to_card_id, target_project_id, to_type, kind] = selector;
+  const auto to_card_id = request.to_card_id.value_or(std::nullopt);
+  const auto target_project_id = request.target_project_id.value_or(std::nullopt);
+  const auto to_type = request.to_type.value_or(std::nullopt);
+  const auto kind = request.kind.value_or(std::nullopt);
 
   holder::card::LinkRepo links(db);
   if (target_project_id) {

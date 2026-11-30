@@ -688,15 +688,15 @@ TEST_CASE("AI request codecs check context and carry their optional fields", "[g
   CHECK(runner.enabled == std::optional<bool>{false});
 
   // A backlink from another project names the project it comes from.
-  holder::api::routes::CardLink link{
+  holder::api::CardLink link{
       .from_card_id = "card-1",
       .to_card_id = "msg-1",
       .target_project_id = {},
-      .source_project_id = "project-2",
+      .source_project_id = std::optional<std::string>{"project-2"},
       .to_type = "ai_message",
       .kind = "ref",
       .label = {},
       .created_at = 0
   };
-  CHECK(ai_json::encode(link)["source_project_id"] == "project-2");
+  CHECK(daemon_json::encode(link)["source_project_id"] == "project-2");
 }

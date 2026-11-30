@@ -229,6 +229,44 @@ AiMessageGetResponse get_ai_message(
   return {true, std::move(message)};
 }
 
+CardLinkListResponse get_ai_message_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id,
+    std::optional<int> include_deleted
+) {
+  if (message_id == "missing") throw AiMessageNotFound{};
+  CardLink link{};
+  link.from_card_id = std::move(message_id);
+  link.target_project_id.emplace("external");
+  if (include_deleted == 1) link.label.emplace(std::nullopt);
+  return {true, {std::move(link)}};
+}
+
+CardLinkListResponse get_ai_message_backlinks(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id,
+    std::optional<int>
+) {
+  CardLink link{};
+  link.to_card_id = std::move(message_id);
+  link.source_project_id.emplace("source");
+  return {true, {std::move(link)}};
+}
+
+CardLinkCreateResponse post_ai_messages_message_id_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id, CardLinkCreateRequest request
+) {
+  CardLink link{};
+  link.from_card_id = std::move(message_id);
+  link.to_card_id = std::move(request.to_card_id);
+  link.label = std::move(request.label);
+  return {true, std::move(link)};
+}
+
+AiMessageCreateResponse delete_ai_messages_message_id_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, std::string message_id, CardLinkDeleteRequest
+) {
+  return {true, {std::move(message_id)}};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -626,6 +664,29 @@ int main() {
   assert(message && message->status == 200 && message->body["data"]["message_id"] == "message");
   const auto missing_message = daemon_http::dispatch("GET", "/ai/messages/missing", "", context);
   assert(missing_message && missing_message->status == 404);
+
+  const auto link_route = [&](const char* method, const char* path, const char* body = "") {
+    const auto result = daemon_http::dispatch(method, path, body, context);
+    assert(result);
+    return *result;
+  };
+  const auto outgoing = link_route("GET", "/ai/messages/message/links?include_deleted=1");
+  assert(outgoing.status == 200 && outgoing.body["data"][0]["target_project_id"] == "external");
+  assert(outgoing.body["data"][0].contains("label") && outgoing.body["data"][0]["label"].is_null());
+  const auto backlinks = link_route("GET", "/ai/messages/message/backlinks");
+  assert(backlinks.status == 200 && backlinks.body["data"][0]["source_project_id"] == "source");
+  assert(!backlinks.body["data"][0].contains("target_project_id"));
+  assert(link_route("GET", "/ai/messages/missing/links").status == 404);
+  assert(link_route("GET", "/ai/messages/message/backlinks?include_deleted=2").status == 400);
+  const auto linked = link_route(
+      "POST", "/ai/messages/message/links", R"({"to_card_id":"card","label":null,"future":true})"
+  );
+  assert(linked.status == 201 && linked.body["data"]["to_card_id"] == "card");
+  assert(linked.body["data"].contains("label") && linked.body["data"]["label"].is_null());
+  const auto removed_links = link_route("DELETE", "/ai/messages/message/links");
+  assert(removed_links.status == 200 && removed_links.body["data"]["message_id"] == "message");
+  assert(link_route("DELETE", "/ai/messages/message/links", "{}").status == 200);
+  assert(link_route("DELETE", "/ai/messages/message/links", "null").status == 400);
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);
