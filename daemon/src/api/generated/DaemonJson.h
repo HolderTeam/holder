@@ -295,6 +295,34 @@ template <> struct codec<holder::api::ErrorResponse> {
   static json encode(const holder::api::ErrorResponse& value);
   static holder::api::ErrorResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AliveResponse> {
+  static json encode(const holder::api::AliveResponse& value);
+  static holder::api::AliveResponse decode(const json& value);
+};
+template <> struct codec<holder::api::HealthPrivacy> {
+  static json encode(const holder::api::HealthPrivacy& value);
+  static holder::api::HealthPrivacy decode(const json& value);
+};
+template <> struct codec<holder::api::HealthData> {
+  static json encode(const holder::api::HealthData& value);
+  static holder::api::HealthData decode(const json& value);
+};
+template <> struct codec<holder::api::HealthResponse> {
+  static json encode(const holder::api::HealthResponse& value);
+  static holder::api::HealthResponse decode(const json& value);
+};
+template <> struct codec<holder::api::ByeResponse> {
+  static json encode(const holder::api::ByeResponse& value);
+  static holder::api::ByeResponse decode(const json& value);
+};
+template <> struct codec<holder::api::GoogleDriveAuthorization> {
+  static json encode(const holder::api::GoogleDriveAuthorization& value);
+  static holder::api::GoogleDriveAuthorization decode(const json& value);
+};
+template <> struct codec<holder::api::GoogleDriveAuthorizeResponse> {
+  static json encode(const holder::api::GoogleDriveAuthorizeResponse& value);
+  static holder::api::GoogleDriveAuthorizeResponse decode(const json& value);
+};
 template <> struct codec<holder::api::LocationBindingRequest> {
   static json encode(const holder::api::LocationBindingRequest& value);
   static holder::api::LocationBindingRequest decode(const json& value);
@@ -400,6 +428,202 @@ inline holder::api::ErrorResponse codec<holder::api::ErrorResponse>::decode(cons
   if (!value.contains("error")) throw std::invalid_argument("error must be an object");
   if (value.contains("error")) {
     result.error = decode_field<holder::api::Error>(value.at("error"), "error");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AliveResponse>::encode(const holder::api::AliveResponse& value) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  return result;
+}
+inline holder::api::AliveResponse codec<holder::api::AliveResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AliveResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  return result;
+}
+
+inline json codec<holder::api::HealthPrivacy>::encode(const holder::api::HealthPrivacy& value) {
+  json result = json::object();
+  result["backend"] = codec<std::string>::encode(value.backend);
+  result["project_mode_supported"] = codec<bool>::encode(value.project_mode_supported);
+  return result;
+}
+inline holder::api::HealthPrivacy codec<holder::api::HealthPrivacy>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "backend" && it.key() != "project_mode_supported")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::HealthPrivacy result{};
+  if (!value.contains("backend")) throw std::invalid_argument("backend must be a string");
+  if (value.contains("backend")) {
+    result.backend = check_text(
+        decode_field<std::string>(value.at("backend"), "backend"),
+        "backend",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("project_mode_supported"))
+    throw std::invalid_argument("project_mode_supported must be a boolean");
+  if (value.contains("project_mode_supported")) {
+    result.project_mode_supported =
+        decode_field<bool>(value.at("project_mode_supported"), "project_mode_supported");
+  }
+  return result;
+}
+
+inline json codec<holder::api::HealthData>::encode(const holder::api::HealthData& value) {
+  json result = json::object();
+  result["db_ok"] = codec<bool>::encode(value.db_ok);
+  result["uptime_ms"] = codec<long long>::encode(value.uptime_ms);
+  result["api_version"] = codec<std::string>::encode(value.api_version);
+  result["server_version"] = codec<std::string>::encode(value.server_version);
+  result["pid"] = codec<std::int32_t>::encode(value.pid);
+  result["privacy"] = codec<holder::api::HealthPrivacy>::encode(value.privacy);
+  return result;
+}
+inline holder::api::HealthData codec<holder::api::HealthData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "db_ok" && it.key() != "uptime_ms" && it.key() != "api_version" &&
+        it.key() != "server_version" && it.key() != "pid" && it.key() != "privacy")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::HealthData result{};
+  if (!value.contains("db_ok")) throw std::invalid_argument("db_ok must be a boolean");
+  if (value.contains("db_ok")) {
+    result.db_ok = decode_field<bool>(value.at("db_ok"), "db_ok");
+  }
+  if (!value.contains("uptime_ms")) throw std::invalid_argument("uptime_ms must be an integer");
+  if (value.contains("uptime_ms")) {
+    result.uptime_ms = decode_field<long long>(value.at("uptime_ms"), "uptime_ms");
+  }
+  if (!value.contains("api_version")) throw std::invalid_argument("api_version must be a string");
+  if (value.contains("api_version")) {
+    result.api_version = check_text(
+        decode_field<std::string>(value.at("api_version"), "api_version"),
+        "api_version",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("server_version"))
+    throw std::invalid_argument("server_version must be a string");
+  if (value.contains("server_version")) {
+    result.server_version = check_text(
+        decode_field<std::string>(value.at("server_version"), "server_version"),
+        "server_version",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("pid")) throw std::invalid_argument("pid must be an integer");
+  if (value.contains("pid")) {
+    result.pid = decode_field<std::int32_t>(value.at("pid"), "pid");
+  }
+  if (!value.contains("privacy")) throw std::invalid_argument("privacy must be an object");
+  if (value.contains("privacy")) {
+    result.privacy = decode_field<holder::api::HealthPrivacy>(value.at("privacy"), "privacy");
+  }
+  return result;
+}
+
+inline json codec<holder::api::HealthResponse>::encode(const holder::api::HealthResponse& value) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::HealthData>::encode(value.data);
+  return result;
+}
+inline holder::api::HealthResponse codec<holder::api::HealthResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::HealthResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::HealthData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::ByeResponse>::encode(const holder::api::ByeResponse& value) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  return result;
+}
+inline holder::api::ByeResponse codec<holder::api::ByeResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ByeResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  return result;
+}
+
+inline json codec<holder::api::GoogleDriveAuthorization>::encode(
+    const holder::api::GoogleDriveAuthorization& value
+) {
+  json result = json::object();
+  result["authorization_url"] = codec<std::string>::encode(value.authorization_url);
+  return result;
+}
+inline holder::api::GoogleDriveAuthorization codec<holder::api::GoogleDriveAuthorization>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "authorization_url")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GoogleDriveAuthorization result{};
+  if (!value.contains("authorization_url"))
+    throw std::invalid_argument("authorization_url must be a string");
+  if (value.contains("authorization_url")) {
+    result.authorization_url = check_text(
+        decode_field<std::string>(value.at("authorization_url"), "authorization_url"),
+        "authorization_url",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::GoogleDriveAuthorizeResponse>::encode(
+    const holder::api::GoogleDriveAuthorizeResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::GoogleDriveAuthorization>::encode(value.data);
+  return result;
+}
+inline holder::api::GoogleDriveAuthorizeResponse codec<
+    holder::api::GoogleDriveAuthorizeResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GoogleDriveAuthorizeResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::GoogleDriveAuthorization>(value.at("data"), "data");
   }
   return result;
 }

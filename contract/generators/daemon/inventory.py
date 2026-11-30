@@ -11,26 +11,6 @@ from .boundary import bindings
 # Runtime handler, handwritten boundary responsibilities. Public route names and
 # transport metadata are read from the compiler result, not repeated here.
 MANUAL = {
-    "authorize_google_drive_location": (
-        "GoogleDriveOAuth.cpp:post_locations_location_id_oauth_google_drive_authorize",
-        "dispatch; path/Host handling; response serialization",
-    ),
-    "finish_google_drive_location": (
-        "GoogleDriveOAuth.cpp:get_locations_location_id_oauth_google_drive_callback",
-        "dispatch; query/state handling; hosted HTML response",
-    ),
-    "get_resource_asset_content": (
-        "AssetContent.cpp:get_resources_resource_id_assets_asset_id_content",
-        "dispatch; IDs/placement query; download headers/stream",
-    ),
-    "download_recovery_snapshot": (
-        "GeneratedRoutes.cpp:dispatch_misc_contract_route",
-        "project ID and stream query validation; binary response or temporary-file transfer",
-    ),
-    "get_alive": ("Alive.h:check_alive", "dispatch; no-query check; response serialization"),
-    "get_ping": ("Ping.h:get_ping", "dispatch; no-query check; text response"),
-    "get_health": ("Health.cpp:get_health", "dispatch; no-query check; response serialization"),
-    "post_bye": ("HttpServer.cpp:say_goodbye", "dispatch; no-query check; response serialization"),
     "get_openapi_yaml": ("StaticFiles.cpp:download_openapi_yaml", "dispatch; no-query check; raw response"),
     "get_openapi_json": ("StaticFiles.cpp:download_openapi_json", "dispatch; no-query check; raw response"),
     "get_ai_catalog_yaml": ("StaticFiles.cpp:download_ai_catalog_yaml", "dispatch; no-query check; raw response"),
@@ -67,13 +47,6 @@ def generate_inventory(contract: ContractView) -> str:
         "",
         (f"Current dispositions: {len(complete)} complete, {len(partial)} partially generated AI boundaries, "
         f"{len(MANUAL)} remaining handwritten boundaries."),
-        "",
-        "## Next bounded migrations for everyday Desktop use",
-        "",
-        ("1. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. "
-        "Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`."),
-        ("2. Review the OAuth and attachment boundaries when changing the storage UI. "
-         "`services/api_client/resources.vala` consumes the location workflow."),
         "",
         ("Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated "
         "core boundary. Desktop's full-sync behavior remains separate application/runtime work. "

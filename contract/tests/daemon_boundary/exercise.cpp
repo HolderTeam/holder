@@ -3,6 +3,54 @@
 #include <cassert>
 
 namespace holder::api {
+
+api_runtime::host_value download_recovery_snapshot(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::privacy::SecretStore*,
+    holder::git::GitOps*, const std::function<std::string()>&, std::string project_id, bool stream
+) {
+  if (project_id == "large" && !stream) throw std::length_error("large snapshot");
+  return {200, std::string(stream ? "file" : "buffer")};
+}
+
+api_runtime::host_value get_resources_resource_id_assets_asset_id_content(
+    holder::platform::Db&, holder::privacy::SecretStore*, holder::git::GitOps*,
+    const std::function<std::string()>&, std::string resource_id, std::string asset_id,
+    std::optional<std::string> placement_id
+) {
+  assert(resource_id == "resource id");
+  if (asset_id == "missing") throw AssetContentNotFound("asset not found");
+  assert(asset_id == "asset" && placement_id == "placement+id");
+  return {200, std::string("asset stream")};
+}
+
+GoogleDriveAuthorizeResponse post_locations_location_id_oauth_google_drive_authorize(
+    holder::platform::Db&, const std::optional<std::string>& host, std::string location_id
+) {
+  assert(host == "localhost:1234");
+  if (location_id == "missing") throw std::runtime_error("location not found");
+  assert(location_id == "drive one");
+  return {true, {"https://example.test/authorize"}};
+}
+
+api_runtime::host_value get_locations_location_id_oauth_google_drive_callback(
+    holder::platform::Db&, holder::privacy::SecretStore*, holder::git::GitOps*,
+    const std::optional<std::string>& host, std::string location_id,
+    std::optional<std::string> code, std::optional<std::string> state,
+    std::optional<std::string> error
+) {
+  assert(host == "localhost:1234");
+  assert(location_id == "drive one" && state == "one+two" && !code && error == "access_denied");
+  return {400, std::string("HTML page")};
+}
+
+ByeResponse say_goodbye() { return {true}; }
+
+HealthResponse get_health(holder::platform::Db&, std::chrono::steady_clock::time_point started_at) {
+  assert(started_at == std::chrono::steady_clock::time_point{});
+  return {true, {true, 5000000000LL, "1", "2", 42, {"example", true}}};
+}
+
+
 api_runtime::host_value get_events(
     holder::platform::Db&,
     holder::api::support::EventService*,
@@ -130,8 +178,57 @@ int main() {
     holder::privacy::SecretStore* secret_store = nullptr;
     holder::api::support::EventService* events = nullptr;
     holder::git::GitOps* git_ops = nullptr;
+    holder::index::FtsIndexer* fts = nullptr;
     std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
+    std::chrono::steady_clock::time_point started_at{};
+    std::optional<std::string> host = "localhost:1234";
   } context;
+  const auto snapshot = daemon_http::dispatch("GET", "/projects/demo/recovery-snapshot", "", context);
+  assert(snapshot && std::any_cast<std::string>(snapshot->hosted) == "buffer");
+  const auto snapshot_file = daemon_http::dispatch(
+      "GET", "/projects/large/recovery-snapshot?stream=true", "", context
+  );
+  assert(snapshot_file && std::any_cast<std::string>(snapshot_file->hosted) == "file");
+  const auto snapshot_error = daemon_http::dispatch("GET", "/projects/large/recovery-snapshot", "", context);
+  assert(snapshot_error && snapshot_error->status == 413);
+  assert(snapshot_error->body["error"]["code"] == "snapshot_too_large");
+
+  const auto download = daemon_http::dispatch(
+      "GET", "/resources/resource%20id/assets/asset/content?placement_id=placement%2Bid", "", context
+  );
+  assert(download && download->status == 200);
+  assert(std::any_cast<std::string>(download->hosted) == "asset stream");
+  const auto missing_asset = daemon_http::dispatch(
+      "GET", "/resources/resource%20id/assets/missing/content", "", context
+  );
+  assert(missing_asset && missing_asset->status == 404);
+
+  const auto oauth_start = daemon_http::dispatch(
+      "POST", "/locations/drive%20one/oauth/google-drive/authorize", "", context
+  );
+  assert(oauth_start && oauth_start->status == 200);
+  assert(oauth_start->body["data"]["authorization_url"] == "https://example.test/authorize");
+  const auto oauth_missing = daemon_http::dispatch(
+      "POST", "/locations/missing/oauth/google-drive/authorize", "", context
+  );
+  assert(oauth_missing && oauth_missing->status == 400);
+  const auto oauth_callback = daemon_http::dispatch(
+      "GET", "/locations/drive%20one/oauth/google-drive/callback?state=one%2Btwo&error=access_denied",
+      "", context
+  );
+  assert(oauth_callback && oauth_callback->status == 400);
+  assert(std::any_cast<std::string>(oauth_callback->hosted) == "HTML page");
+  const auto ping = daemon_http::dispatch("GET", "/ping", "", context);
+  assert(ping && ping->status == 200 && ping->text == "pong");
+  const auto bad_ping = daemon_http::dispatch("GET", "/ping?unexpected=1", "", context);
+  assert(bad_ping && bad_ping->status == 400 && !bad_ping->text);
+  const auto alive = daemon_http::dispatch("GET", "/alive", "", context);
+  assert(alive && alive->status == 200 && alive->body["ok"] == true);
+  const auto health = daemon_http::dispatch("GET", "/health", "", context);
+  assert(health && health->status == 200 && health->body["data"]["uptime_ms"] == 5000000000LL);
+  assert(health->body["data"]["privacy"]["project_mode_supported"] == true);
+  const auto bye = daemon_http::dispatch("POST", "/bye", "", context);
+  assert(bye && bye->status == 200 && bye->body["ok"] == true);
   const auto checkpoint = daemon_http::dispatch("GET", "/events/cursor?project_id=demo", "", context);
   assert(checkpoint && checkpoint->status == 200);
   assert(checkpoint->body["data"]["git_revisions"]["demo"].is_null());
@@ -143,7 +240,7 @@ int main() {
       }
   );
   assert(stream && stream->status == 200);
-  assert(std::any_cast<std::string>(stream->stream) == "stream");
+  assert(std::any_cast<std::string>(stream->hosted) == "stream");
   const auto bad_revision = daemon_http::dispatch("GET", "/events?last_revision=bad", "", context);
   assert(bad_revision && bad_revision->status == 400);
   const auto unknown_project = daemon_http::dispatch("GET", "/events?project_id=%00", "", context);

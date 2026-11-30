@@ -3,12 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 9 complete, 43 partially generated AI boundaries, 16 remaining handwritten boundaries.
-
-## Next bounded migrations for everyday Desktop use
-
-1. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`.
-2. Review the OAuth and attachment boundaries when changing the storage UI. `services/api_client/resources.vala` consumes the location workflow.
+Current dispositions: 17 complete, 43 partially generated AI boundaries, 8 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. AI, catalogs, documentation and unrelated domains remain under #390.
 
@@ -18,6 +13,14 @@ Public record fields, handler parameter declarations, route/parameter validation
 
 | Operation | HTTP | Runtime handler | Services |
 | --- | --- | --- | --- |
+| `get_alive` | `GET /alive` | `holder::api::check_alive` |  |
+| `get_ping` | `GET /ping` | `holder::api::get_ping` |  |
+| `get_health` | `GET /health` | `holder::api::get_health` | db, started_at |
+| `post_bye` | `POST /bye` | `holder::api::say_goodbye` |  |
+| `authorize_google_drive_location` | `POST /locations/{location_id}/oauth/google-drive/authorize` | `holder::api::post_locations_location_id_oauth_google_drive_authorize` | db, host |
+| `finish_google_drive_location` | `GET /locations/{location_id}/oauth/google-drive/callback` | `holder::api::get_locations_location_id_oauth_google_drive_callback` | db, secret_store, git_ops, host |
+| `get_resource_asset_content` | `GET /resources/{resource_id}/assets/{asset_id}/content` | `holder::api::get_resources_resource_id_assets_asset_id_content` | db, secret_store, git_ops, uuid_v4 |
+| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` | `holder::api::download_recovery_snapshot` | db, fts, secret_store, git_ops, uuid_v4 |
 | `put_location_binding` | `PUT /locations/{location_id}/binding` | `holder::api::put_locations_location_id_binding` | db, secret_store |
 | `get_locations` | `GET /locations` | `holder::api::get_locations` | db, secret_store |
 | `put_preferred_location` | `PUT /locations/preferred` | `holder::api::put_locations_preferred` | db, secret_store |
@@ -34,14 +37,6 @@ Routing and the listed checks/serialization are in `daemon/src/api/GeneratedRout
 
 | Operation | HTTP | Runtime handler in daemon/src/api | Remaining boundary work |
 | --- | --- | --- | --- |
-| `authorize_google_drive_location` | `POST /locations/{location_id}/oauth/google-drive/authorize` | `GoogleDriveOAuth.cpp:post_locations_location_id_oauth_google_drive_authorize` | dispatch; path/Host handling; response serialization |
-| `finish_google_drive_location` | `GET /locations/{location_id}/oauth/google-drive/callback` | `GoogleDriveOAuth.cpp:get_locations_location_id_oauth_google_drive_callback` | dispatch; query/state handling; hosted HTML response |
-| `get_resource_asset_content` | `GET /resources/{resource_id}/assets/{asset_id}/content` | `AssetContent.cpp:get_resources_resource_id_assets_asset_id_content` | dispatch; IDs/placement query; download headers/stream |
-| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` | `GeneratedRoutes.cpp:dispatch_misc_contract_route` | project ID and stream query validation; binary response or temporary-file transfer |
-| `get_alive` | `GET /alive` | `Alive.h:check_alive` | dispatch; no-query check; response serialization |
-| `get_ping` | `GET /ping` | `Ping.h:get_ping` | dispatch; no-query check; text response |
-| `get_health` | `GET /health` | `Health.cpp:get_health` | dispatch; no-query check; response serialization |
-| `post_bye` | `POST /bye` | `HttpServer.cpp:say_goodbye` | dispatch; no-query check; response serialization |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `StaticFiles.cpp:download_openapi_yaml` | dispatch; no-query check; raw response |
 | `get_openapi_json` | `GET /openapi.json` | `StaticFiles.cpp:download_openapi_json` | dispatch; no-query check; raw response |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `StaticFiles.cpp:download_ai_catalog_yaml` | dispatch; no-query check; raw response |

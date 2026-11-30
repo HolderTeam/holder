@@ -1,13 +1,8 @@
 #pragma once
 
-#include "api/AiRuntimeTypes.h"
-#include "api/ApiService.h"
+#include "api/generated/DaemonTypes.h"
 
 namespace holder::api {
-
-struct AliveResponse {
-  bool ok;
-};
 
 inline AliveResponse check_alive() { return {true}; }
 

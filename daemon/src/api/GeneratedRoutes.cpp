@@ -6,15 +6,9 @@
 
 #include "api/GeneratedRoutes.h"
 
-#include "api/Alive.h"
-#include "api/AssetContent.h"
-#include "api/Bye.h"
 #include "api/CoreErrors.h"
-#include "api/GoogleDriveOAuth.h"
-#include "api/Health.h"
 #include "api/LocationRead.h"
 #include "api/LocationWrite.h"
-#include "api/Ping.h"
 #include "api/RecoverySnapshots.h"
 #include "api/StaticFiles.h"
 
@@ -37,7 +31,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
-#include <limits>
+#include <memory>
 #include <optional>
 #include <regex>
 #include <set>
@@ -199,31 +193,6 @@ namespace {
 
 // Daemon-only contract routes use the same URL and JSON checks as core-backed routes.
 // Their implementations need daemon services or a live socket, so they are dispatched here.
-const std::regex& asset_content_path() {
-  static const std::regex pattern("^/resources/([^/]+)/assets/([^/]+)/content$");
-  return pattern;
-}
-
-nlohmann::json daemon_json(const AliveResponse& value) { return {{"ok", value.ok}}; }
-nlohmann::json daemon_json(const ByeResponse& value) { return {{"ok", value.ok}}; }
-nlohmann::json daemon_json(const HealthResponse& value) {
-  const auto& data = value.data;
-  return {
-      {"ok", value.ok},
-      {"data",
-       {{"db_ok", data.db_ok},
-        {"uptime_ms", data.uptime_ms},
-        {"api_version", data.api_version},
-        {"server_version", data.server_version},
-        {"pid", data.pid},
-        {"privacy",
-         {{"backend", data.privacy.backend},
-          {"project_mode_supported", data.privacy.project_mode_supported}}}}}
-  };
-}
-nlohmann::json daemon_json(const GoogleDriveAuthorizeResponse& value) {
-  return {{"ok", value.ok}, {"data", {{"authorization_url", value.data.authorization_url}}}};
-}
 void resource_error(GeneratedResponse& res, int status, const std::exception& error) {
   const auto* coded = dynamic_cast<const CodedError*>(&error);
   const std::string code = coded                                                ? coded->code
@@ -236,110 +205,24 @@ void resource_error(GeneratedResponse& res, int status, const std::exception& er
   );
 }
 
-bool dispatch_resource_contract_route(
-    const std::string& method,
-    const std::string& path,
-    GeneratedResponse& res,
-    Context& context,
-    support::StreamServer* stream
-) {
-  const auto query_start = path.find('?');
-  const auto route_path = path.substr(0, query_start);
-  const auto query = query_start == std::string::npos
-                         ? std::string_view{}
-                         : std::string_view(path).substr(query_start + 1);
-  std::smatch match;
-  if (method == "GET" && std::regex_match(route_path, match, asset_content_path())) {
-    try {
-      const auto values = contract_http::decode_query(query);
-      contract_http::check_query_names(values, {"placement_id"});
-      const auto resource_id = contract_http::decode_uri_component(match[1].str(), false);
-      const auto asset_id = contract_http::decode_uri_component(match[2].str(), false);
-      contract_json::validate_text(
-          resource_id,
-          "resource_id",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      contract_json::validate_text(
-          asset_id,
-          "asset_id",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      std::optional<std::string> placement_id;
-      if (const auto found = values.find("placement_id"); found != values.end())
-        placement_id = contract_json::check_text(
-            found->second,
-            "placement_id",
-            0,
-            std::numeric_limits<std::size_t>::max()
-        );
-      auto outcome = get_resources_resource_id_assets_asset_id_content(
-          context.db,
-          context.secret_store,
-          context.git_ops,
-          context.uuid_v4,
-          resource_id,
-          asset_id,
-          placement_id
-      );
-      if (stream == nullptr) throw std::logic_error("no one to serve a host-written response");
-      *stream = std::move(outcome.second);
-    } catch (const support::StorageConflict& error) {
-      resource_error(res, 409, error); // LCOV_EXCL_LINE: current providers report conflicts on
-                                       // writes, not retrieval; retain the defensive mapping.
-    } catch (const support::StorageBindingRequired& error) {
-      resource_error(res, 409, error);
-    } catch (const support::StorageIntegrityFailed& error) {
-      resource_error(res, 422, error);
-    } catch (const support::StorageGatewayFailure& error) {
-      resource_error(res, 502, error);
-    } catch (const support::StorageUnavailable& error) {
-      resource_error(res, 503, error);
-    } catch (const support::StorageCapacityExceeded& error) {
-      // LCOV_EXCL_START - retrieval capacity errors require a mid-copy device failure.
-      resource_error(res, 507, error);
-      // LCOV_EXCL_STOP
-    } catch (const AssetContentNotFound& error) {
-      resource_error(res, 404, error);
-    } catch (const support::StorageBadRequest& error) {
-      resource_error(res, 400, error);
-    } catch (const std::exception& error) {
-      resource_error(res, 400, error);
-    }
-    return true;
-  }
-  return false;
-}
-
 bool dispatch_misc_contract_route(
     const std::string& method,
     const std::string& path,
     GeneratedResponse& res,
-    Context& context,
-    support::StreamServer* stream,
-    std::optional<GeneratedFileResponse>* file
+    support::StreamServer* stream
 ) {
   const auto split = path.find('?');
   const auto route_path = path.substr(0, split);
   const auto query_text = split == std::string::npos ? std::string_view{}
                                                      : std::string_view(path).substr(split + 1);
-  static const std::regex google_authorize("^/locations/([^/]+)/oauth/google-drive/authorize$");
-  static const std::regex google_callback("^/locations/([^/]+)/oauth/google-drive/callback$");
   static const std::regex docs_file("^/docs/([^/]+)$");
-  static const std::regex recovery_snapshot("^/projects/([^/]+)/recovery-snapshot$");
   std::smatch match;
   bool matched = false;
-  bool authorize = false;
   const auto no_query = [&] {
     contract_http::check_query_names(contract_http::decode_query(query_text), {});
   };
   const auto path_text = [&](std::size_t index) {
     return contract_http::decode_uri_component(match[index].str(), false);
-  };
-  const auto respond = [&](const auto& value) {
-    res = support::json_response(http::status::ok, daemon_json(value));
   };
   const auto raw = [&](std::string content, const char* media_type) {
     res = {http::status::ok, 11};
@@ -353,107 +236,7 @@ bool dispatch_misc_contract_route(
     *stream = std::any_cast<support::StreamServer>(std::move(outcome.value));
   };
   try {
-    if (method == "GET" && route_path == "/alive") {
-      matched = true;
-      no_query();
-      respond(check_alive());
-    } else if (method == "GET" && route_path == "/ping") {
-      matched = true;
-      no_query();
-      raw(get_ping(), "text/plain");
-    } else if (method == "GET" && route_path == "/health") {
-      matched = true;
-      no_query();
-      respond(get_health(context.db, context.started_at));
-    } else if (method == "GET" && std::regex_match(route_path, match, recovery_snapshot)) {
-      matched = true;
-      const auto values = contract_http::decode_query(query_text);
-      contract_http::check_query_names(values, {"stream"});
-      const auto stream_value = values.find("stream");
-      const bool use_stream = stream_value != values.end() &&
-                              contract_http::decode_bool(stream_value->second, "stream");
-      const auto project_id = contract_json::check_text(
-          path_text(1),
-          "project_id",
-          1,
-          std::numeric_limits<std::size_t>::max()
-      );
-      std::optional<holder::index::FtsIndexer> own_fts;
-      holder_context core(
-          context.db,
-          context.fts != nullptr ? *context.fts : own_fts.emplace(context.db),
-          context.git_ops
-      );
-      core.secret_store = context.secret_store;
-      try {
-        if (use_stream) {
-          if (file == nullptr) throw std::logic_error("no one to serve a file response");
-          file->emplace(holder::contract::with_contract_errors([&] {
-            return prepare_recovery_download(core, project_id, context.uuid_v4);
-          }));
-          return true;
-        }
-        constexpr std::size_t max_snapshot_bytes = 2 * 1024 * 1024;
-        auto snapshot = holder::contract::with_contract_errors([&] {
-          return holder::contract::capture_recovery_snapshot(core, project_id, max_snapshot_bytes);
-        });
-        raw(std::move(snapshot), "application/octet-stream");
-        res.set(http::field::cache_control, "no-store");
-      } catch (const holder::contract::NotFound& error) {
-        res = support::error_response(http::status::not_found, "not_found", error.what());
-      } catch (const holder::contract::KeyMissing& error) {
-        res = support::error_response(http::status::conflict, "key_missing", error.what());
-      } catch (const holder::contract::KeyringUnavailable& error) {
-        res = support::error_response(
-            http::status::service_unavailable,
-            "keyring_unavailable",
-            error.what()
-        );
-      } catch (const holder::contract::DataCorrupted& error) {
-        res = support::error_response(
-            http::status::internal_server_error,
-            "data_corrupted",
-            error.what()
-        );
-      } catch (const std::length_error& error) {
-        res = support::error_response(
-            http::status::payload_too_large,
-            "snapshot_too_large",
-            error.what()
-        );
-      }
-    } else if (method == "POST" && route_path == "/bye") {
-      matched = true;
-      no_query();
-      respond(say_goodbye());
-    } else if (method == "POST" && std::regex_match(route_path, match, google_authorize)) {
-      matched = true;
-      authorize = true;
-      no_query();
-      respond(post_locations_location_id_oauth_google_drive_authorize(
-          context.db,
-          context.host,
-          path_text(1)
-      ));
-    } else if (method == "GET" && std::regex_match(route_path, match, google_callback)) {
-      matched = true;
-      const auto values = contract_http::decode_query(query_text);
-      contract_http::check_query_names(values, {"code", "state", "error"});
-      const auto optional = [&](const char* name) -> std::optional<std::string> {
-        const auto found = values.find(name);
-        return found == values.end() ? std::nullopt : std::optional<std::string>(found->second);
-      };
-      hosted(get_locations_location_id_oauth_google_drive_callback(
-          context.db,
-          context.secret_store,
-          context.git_ops,
-          context.host,
-          path_text(1),
-          optional("code"),
-          optional("state"),
-          optional("error")
-      ));
-    } else if (method == "GET" && route_path == "/openapi.yaml") {
+    if (method == "GET" && route_path == "/openapi.yaml") {
       matched = true;
       no_query();
       raw(download_openapi_yaml(), "application/yaml");
@@ -507,7 +290,7 @@ bool dispatch_misc_contract_route(
     else if (dynamic_cast<const support::StorageUnavailable*>(&error) ||
              dynamic_cast<const SecretStoreUnavailable*>(&error))
       status = 503;
-    else if (authorize || dynamic_cast<const support::StorageBadRequest*>(&error) ||
+    else if (dynamic_cast<const support::StorageBadRequest*>(&error) ||
              dynamic_cast<const std::invalid_argument*>(&error) ||
              dynamic_cast<const std::out_of_range*>(&error))
       status = 400;
@@ -521,10 +304,6 @@ std::string allowed_methods(const std::string& path) {
   std::set<std::string> methods;
   for (const auto method : contract_http::allowed_methods(path))
     methods.emplace(method);
-  const auto route_path = path.substr(0, path.find('?'));
-  if (route_path == "/imports") methods.emplace("POST");
-  std::smatch match;
-  if (std::regex_match(route_path, match, asset_content_path())) methods.emplace("GET");
   std::string allow;
   for (const auto& method : methods)
     allow += (allow.empty() ? "" : ", ") + method;
@@ -532,6 +311,41 @@ std::string allowed_methods(const std::string& path) {
 }
 
 } // namespace
+
+api_runtime::host_value download_recovery_snapshot(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::function<std::string()>& uuid_v4,
+    std::string project_id,
+    bool stream
+) {
+  std::optional<holder::index::FtsIndexer> own_fts;
+  holder_context core(db, fts != nullptr ? *fts : own_fts.emplace(db), git_ops);
+  core.secret_store = secret_store;
+
+  return holder::contract::with_contract_errors([&]() -> api_runtime::host_value {
+    if (stream) {
+      return {
+          200,
+          std::make_shared<GeneratedFileResponse>(
+              prepare_recovery_download(core, project_id, uuid_v4)
+          )
+      };
+    }
+    constexpr std::size_t max_snapshot_bytes = 2 * 1024 * 1024;
+    auto snapshot =
+        holder::contract::capture_recovery_snapshot(core, project_id, max_snapshot_bytes);
+    GeneratedResponse response{http::status::ok, 11};
+    response.body() = std::move(snapshot);
+    response.set(http::field::content_type, "application/octet-stream");
+    response.set(http::field::cache_control, "no-store");
+    response.keep_alive(false);
+    response.prepare_payload();
+    return {200, std::move(response)};
+  });
+}
 
 bool is_public_generated_route(const GeneratedRequest& req) {
   const auto target = req.target();
@@ -583,17 +397,27 @@ bool dispatch_generated_routes(
       return std::string(field->value());
     };
     if (auto answered = ::daemon_http::dispatch(method, path, req.body(), context, header)) {
-      if (answered->stream.has_value()) {
+      if (auto* download = std::any_cast<std::shared_ptr<GeneratedFileResponse>>(&answered->hosted
+          )) {
+        if (file == nullptr) throw std::logic_error("no one to serve a file response");
+        file->emplace(std::move(**download));
+      } else if (auto* buffered = std::any_cast<GeneratedResponse>(&answered->hosted)) {
+        res = std::move(*buffered);
+      } else if (answered->hosted.has_value()) {
         if (stream == nullptr) throw std::logic_error("no one to serve a host-written response");
-        *stream = std::any_cast<support::StreamServer>(std::move(answered->stream));
+        *stream = std::any_cast<support::StreamServer>(std::move(answered->hosted));
+      } else if (answered->text) {
+        res = {static_cast<http::status>(answered->status), 11};
+        res.set(http::field::content_type, "text/plain");
+        res.keep_alive(false);
+        res.body() = std::move(*answered->text);
+        res.prepare_payload();
       } else {
         res = support::json_response(static_cast<http::status>(answered->status), answered->body);
       }
       return true;
     }
-    if (dispatch_resource_contract_route(method, path, res, context, stream) ||
-        dispatch_misc_contract_route(method, path, res, context, stream, file))
-      return true;
+    if (dispatch_misc_contract_route(method, path, res, stream)) return true;
     // AI handlers use the Python contract's generated daemon dispatcher and codec. Core backed
     // operations use the generated core dispatcher.
     auto generated = ai_http::dispatch(method, path, req.body(), context, header);

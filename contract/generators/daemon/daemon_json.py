@@ -24,6 +24,10 @@ def cpp_type(plan: BoundaryPlan, ref: TypeRef) -> str:
         return f"std::map<std::string, {cpp_type(plan, ref.values)}>"
     if ref.kind in {"string", "literal"}:
         return "std::string"
+    if ref.kind == "int32":
+        return "std::int32_t"
+    if ref.kind == "int64":
+        return "long long"
     if ref.kind == "bool":
         return "bool"
     raise Unsupported(f"{ref.kind}: unsupported daemon boundary C++ type")
@@ -55,6 +59,8 @@ def generate_types(plan: BoundaryPlan) -> str:
         "#pragma once",
         '#include "api/Contract.h"',
         '#include "api/AiRuntimeTypes.h"',
+        "#include <chrono>",
+        "#include <cstdint>",
         "#include <functional>",
         "#include <map>",
         "#include <optional>",
@@ -62,6 +68,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "#include <vector>",
         "",
         "namespace holder::git { class GitOps; }",
+        "namespace holder::index { class FtsIndexer; }",
         "namespace holder::platform { class Db; }",
         "namespace holder::privacy { class SecretStore; }",
         "",
@@ -85,7 +92,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         arguments += [
             f"{cpp_type(plan, route.operation.parameter(name).type)} {name}" for name in route.runtime.arguments
         ]
-        returns = "api_runtime::host_value" if route.http.response_mode == "stream" else cpp_type(plan, route.operation.returns)
+        returns = "api_runtime::host_value" if route.http.response_media_type in {"text/event-stream", "text/html", "application/octet-stream"} else cpp_type(plan, route.operation.returns)
         lines += [
             f"{returns} {route.runtime.handler.removeprefix('holder::api::')}",
             f"    ({', '.join(arguments)});",
@@ -198,6 +205,7 @@ def record_codec(plan: BoundaryPlan, record: RecordView, map_error: str) -> list
                 "an object"
                 if isinstance(inner, MapType | NamedType)
                 else "an array" if isinstance(inner, ListType)
+                else "an integer" if inner.kind in {"int32", "int64"}
                 else ("a string" if inner.kind in {"string", "literal"} else "a boolean")
             )
             lines += [

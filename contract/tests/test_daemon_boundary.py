@@ -122,6 +122,12 @@ def test_storage_list_binding_follows_the_standard_role():
             ),
             "status 409 has no runtime binding",
         ),
+        (
+            lambda raw: raw["openapi"]["paths"]["/resources/{resource_id}/assets/{asset_id}/content"]["get"][
+                "responses"
+            ]["200"]["headers"].pop("Content-Disposition"),
+            "download response headers differ from the runtime binding",
+        ),
     ],
 )
 def test_unsupported_shapes_fail_generation(mutation, message):
@@ -134,7 +140,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "9 complete, 43 partially generated AI boundaries, 16 remaining handwritten" in inventory
+    assert "17 complete, 43 partially generated AI boundaries, 8 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
@@ -145,8 +151,8 @@ def test_inventory_requires_a_disposition_for_every_daemon_operation():
     raw["operations"].append(added)
     with pytest.raises(Unsupported, match="missing=.*new_daemon_operation"):
         generate_inventory(ContractView.model_validate(raw))
-    raw["operations"] = [op for op in raw["operations"] if op["name"] != "get_alive"]
-    with pytest.raises(Unsupported, match="stale=.*get_alive"):
+    raw["operations"] = [op for op in raw["operations"] if op["name"] != "get_openapi_yaml"]
+    with pytest.raises(Unsupported, match="stale=.*get_openapi_yaml"):
         generate_inventory(ContractView.model_validate(raw))
     for handler, _ in MANUAL.values():
         filename, name = handler.split(":")
@@ -177,9 +183,12 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         "DaemonRoutes.h": generate_boundary_routes(plan),
     }.items():
         (generated / name).write_text(text)
-    for name in ("LocationRead.h", "LocationWrite.h", "HttpError.h"):
+    for name in ("LocationRead.h", "LocationWrite.h", "HttpError.h", "AssetContent.h"):
         shutil.copyfile(FIXTURES / name, tmp_path / "api" / name)
-    for name in ("AssetImportRead.h", "AssetImportWrite.h", "EventCursor.h", "AiRuntimeTypes.h"):
+    for name in (
+        "AssetImportRead.h", "AssetImportWrite.h", "EventCursor.h", "AiRuntimeTypes.h",
+        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h",
+    ):
         shutil.copyfile(ROOT / "daemon/src/api" / name, tmp_path / "api" / name)
     storage_errors = tmp_path / "api/support/StorageErrors.h"
     storage_errors.parent.mkdir()

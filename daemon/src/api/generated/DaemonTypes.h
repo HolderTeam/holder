@@ -6,6 +6,8 @@
 #pragma once
 #include "api/AiRuntimeTypes.h"
 #include "api/Contract.h"
+#include <chrono>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -14,6 +16,9 @@
 
 namespace holder::git {
 class GitOps;
+}
+namespace holder::index {
+class FtsIndexer;
 }
 namespace holder::platform {
 class Db;
@@ -27,6 +32,42 @@ class EventService;
 }
 
 namespace holder::api {
+struct AliveResponse {
+  bool ok{};
+};
+
+struct HealthPrivacy {
+  std::string backend{};
+  bool project_mode_supported{};
+};
+
+struct HealthData {
+  bool db_ok{};
+  long long uptime_ms{};
+  std::string api_version{};
+  std::string server_version{};
+  std::int32_t pid{};
+  holder::api::HealthPrivacy privacy{};
+};
+
+struct HealthResponse {
+  bool ok{};
+  holder::api::HealthData data{};
+};
+
+struct ByeResponse {
+  bool ok{};
+};
+
+struct GoogleDriveAuthorization {
+  std::string authorization_url{};
+};
+
+struct GoogleDriveAuthorizeResponse {
+  bool ok{};
+  holder::api::GoogleDriveAuthorization data{};
+};
+
 struct LocationBindingRequest {
   std::map<std::string, std::string> values{};
   std::optional<std::string> preview{};
@@ -103,6 +144,54 @@ struct AssetImportJob {
   bool link_created{};
   std::optional<std::string> error{};
 };
+
+holder::api::AliveResponse check_alive();
+
+std::string get_ping();
+
+holder::api::HealthResponse get_health(
+    holder::platform::Db& db,
+    std::chrono::steady_clock::time_point started_at
+);
+
+holder::api::ByeResponse say_goodbye();
+
+holder::api::GoogleDriveAuthorizeResponse post_locations_location_id_oauth_google_drive_authorize(
+    holder::platform::Db& db,
+    const std::optional<std::string>& host,
+    std::string location_id
+);
+
+api_runtime::host_value get_locations_location_id_oauth_google_drive_callback(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::optional<std::string>& host,
+    std::string location_id,
+    std::optional<std::string> code,
+    std::optional<std::string> state,
+    std::optional<std::string> error
+);
+
+api_runtime::host_value get_resources_resource_id_assets_asset_id_content(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::function<std::string()>& uuid_v4,
+    std::string resource_id,
+    std::string asset_id,
+    std::optional<std::string> placement_id
+);
+
+api_runtime::host_value download_recovery_snapshot(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::function<std::string()>& uuid_v4,
+    std::string project_id,
+    bool stream
+);
 
 holder::api::LocationActionResponse put_locations_location_id_binding(
     holder::platform::Db& db,
