@@ -1,7 +1,7 @@
 #include "api/routes/ai/runner/AiRunnerPullEventRoutes.h"
 
 #include "api/RunnerPull.h"
-#include "api/generated/AiJson.h"
+#include "api/generated/DaemonJson.h"
 #include "api/support/StreamServer.h"
 #include "llm/LocalModelRunner.h"
 #include "llm/RunnerModelRef.h"
@@ -44,14 +44,14 @@ api_runtime::host_value get_ai_runner_pull_job_id_events_stream(
       ) mutable {
         if (const auto current_job = runner->get_pull(job_id)) {
           const auto status = pull_job_status(*current_job, runner_id);
-          auto progress = ai_events::progress(status);
+          auto progress = daemon_json::encode_event("progress", status);
           const auto current = progress.data.dump();
           if (current != previous) {
             journal->append(std::move(progress));
             if (current_job->status == "completed") {
-              journal->append(ai_events::completed(status), true);
+              journal->append(daemon_json::encode_event("completed", status), true);
             } else if (current_job->status == "failed") {
-              journal->append(ai_events::failed(status), true);
+              journal->append(daemon_json::encode_event("failed", status), true);
             }
             previous = current;
           }

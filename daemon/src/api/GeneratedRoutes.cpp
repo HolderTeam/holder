@@ -296,6 +296,8 @@ bool dispatch_generated_routes(
       } else if (answered->hosted.has_value()) {
         if (stream == nullptr) throw std::logic_error("no one to serve a host-written response");
         *stream = std::any_cast<support::StreamServer>(std::move(answered->hosted));
+      } else if (answered->status == 204) {
+        res = support::stream_finished_response();
       } else if (answered->text) {
         res = {static_cast<http::status>(answered->status), 11};
         res.set(http::field::content_type, answered->text->media_type);

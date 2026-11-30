@@ -57,12 +57,4 @@ api_runtime::host_value get_ai_runs_run_id_events(
     const std::string& run_id
 );
 
-api_runtime::host_value get_ai_runner_pull_job_id_events(
-    holder::llm::RunnerRegistry* registry,
-    holder::api::support::EventService* events,
-    const std::optional<std::string>& runner_id,
-    const std::optional<std::string>& last_event_id,
-    const std::string& job_id
-);
-
 } // namespace holder::api

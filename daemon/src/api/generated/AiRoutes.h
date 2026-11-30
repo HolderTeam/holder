@@ -378,52 +378,6 @@ inline std::optional<response> dispatch(
       return failure(error_status(error), error, "post_ai_messages_capture");
     }
   }
-  static const std::regex route_28("^/ai/runner/pull/([^/]+)/events$");
-  if (method == "GET" && std::regex_match(route_path, match, route_28)) {
-    try {
-      const auto query_values = contract_http::decode_query(query_string);
-      contract_http::check_query_names(query_values, {"runner_id"});
-      const auto query_runner_id = query_values.find("runner_id");
-      std::optional<std::string> arg_runner_id;
-      if (query_runner_id != query_values.end()) {
-        auto decoded_runner_id = ai_json::check_text(
-            query_runner_id->second,
-            "runner_id",
-            0,
-            std::numeric_limits<std::size_t>::max()
-        );
-        arg_runner_id = std::move(decoded_runner_id);
-      }
-      auto arg_last_event_id = header ? header("Last-Event-ID") : std::nullopt;
-      auto arg_job_id = ai_json::check_text(
-          contract_http::decode_uri_component(match[1].str(), false),
-          "job_id",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      auto outcome = holder::api::get_ai_runner_pull_job_id_events(
-          context.registry,
-          context.events,
-          std::move(arg_runner_id),
-          std::move(arg_last_event_id),
-          std::move(arg_job_id)
-      );
-      // LCOV_EXCL_START - runtime stream implementations return only 200 or 204;
-      // a defensive contract guard.
-      if (outcome.status != 200 && outcome.status != 204)
-        throw std::logic_error("get_ai_runner_pull_job_id_events chose an undeclared success status"
-        );
-      // LCOV_EXCL_STOP
-      return response{
-          outcome.status,
-          json(),
-          "get_ai_runner_pull_job_id_events",
-          std::move(outcome.value)
-      };
-    } catch (const std::exception& error) {
-      return failure(error_status(error), error, "get_ai_runner_pull_job_id_events");
-    }
-  }
   static const std::regex route_1("^/ai/messages/([^/]+)$");
   if (method == "GET" && std::regex_match(route_path, match, route_1)) {
     try {

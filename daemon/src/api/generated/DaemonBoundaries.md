@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 39 complete, 29 partially generated AI boundaries, 0 remaining handwritten boundaries.
+Current dispositions: 40 complete, 28 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
@@ -27,6 +27,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `post_ai_nudges_nudge_id_dismiss` | `POST /ai/nudges/{nudge_id}/dismiss` | `holder::api::post_ai_nudges_nudge_id_dismiss` | db, registry |
 | `get_pull_status` | `GET /ai/runner/pull/{job_id}` | `holder::api::get_pull_status` | registry |
 | `post_ai_runner_pull` | `POST /ai/runner/pull` | `holder::api::post_ai_runner_pull` | registry |
+| `get_ai_runner_pull_job_id_events` | `GET /ai/runner/pull/{job_id}/events` | `holder::api::get_ai_runner_pull_job_id_events` | registry, events |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `holder::api::download_ai_catalog_yaml` |  |
@@ -85,6 +86,5 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `patch_ai_threads_thread_id` | `PATCH /ai/threads/{thread_id}` | `patch_ai_threads_thread_id` | db |
 | `delete_ai_threads_thread_id` | `DELETE /ai/threads/{thread_id}` | `delete_ai_threads_thread_id` | db |
 | `post_ai_threads` | `POST /ai/threads` | `post_ai_threads` | db, uuid_v4 |
-| `get_ai_runner_pull_job_id_events` | `GET /ai/runner/pull/{job_id}/events` | `get_ai_runner_pull_job_id_events` | registry, events |
 | `get_ai_runs_run_id_events` | `GET /ai/runs/{run_id}/events` | `get_ai_runs_run_id_events` | db, events |
 | `post_ai_runs` | `POST /ai/runs` | `post_ai_runs` | socket, db, fts, secret_store, registry, uuid_v4, events |

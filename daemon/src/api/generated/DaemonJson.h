@@ -2784,6 +2784,15 @@ inline holder::api::AssetImportJob codec<holder::api::AssetImportJob>::decode(co
 
 inline api_runtime::event<json> encode_event(
     std::string name,
+    const holder::api::RunnerPullJob& data
+) {
+  if (name != "completed" && name != "failed" && name != "progress")
+    throw std::logic_error("unknown daemon event: " + name);
+  return {std::move(name), codec<holder::api::RunnerPullJob>::encode(data)};
+}
+
+inline api_runtime::event<json> encode_event(
+    std::string name,
     const holder::api::EventCheckpoint& data
 ) {
   if (name != "ready") throw std::logic_error("unknown daemon event: " + name);

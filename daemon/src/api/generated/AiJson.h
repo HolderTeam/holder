@@ -3219,25 +3219,16 @@ namespace ai_events {
 inline api_runtime::event<nlohmann::json> chunk(const holder::api::AiRunEventData& data) {
   return {"chunk", ai_json::encode(data)};
 }
-inline api_runtime::event<nlohmann::json> completed(const holder::api::RunnerPullJob& data) {
-  return {"completed", ai_json::encode(data)};
-}
 inline api_runtime::event<nlohmann::json> done(const holder::api::AiRunEventData& data) {
   return {"done", ai_json::encode(data)};
 }
 inline api_runtime::event<nlohmann::json> failed(const holder::api::AiRunEventData& data) {
   return {"failed", ai_json::encode(data)};
 }
-inline api_runtime::event<nlohmann::json> failed(const holder::api::RunnerPullJob& data) {
-  return {"failed", ai_json::encode(data)};
-}
 inline api_runtime::event<nlohmann::json> fallback(const holder::api::AiRunEventData& data) {
   return {"fallback", ai_json::encode(data)};
 }
 inline api_runtime::event<nlohmann::json> progress(const holder::api::AiRunEventData& data) {
-  return {"progress", ai_json::encode(data)};
-}
-inline api_runtime::event<nlohmann::json> progress(const holder::api::RunnerPullJob& data) {
   return {"progress", ai_json::encode(data)};
 }
 inline api_runtime::event<nlohmann::json> resync_required(

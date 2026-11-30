@@ -85,6 +85,16 @@ AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
   return {true, {std::move(nudge_id), true}};
 }
 
+api_runtime::host_value get_ai_runner_pull_job_id_events(
+    holder::llm::RunnerRegistry*, holder::api::support::EventService*,
+    std::optional<std::string> runner_id, std::optional<std::string> last_event_id,
+    std::string job_id
+) {
+  assert(job_id == "job id" && runner_id == "runner+id");
+  if (last_event_id == "finished") return {204, {}};
+  return {200, std::string("pull events")};
+}
+
 RunnerPullStatusResponse get_pull_status(
     holder::llm::RunnerRegistry*, std::optional<std::string> runner_id, std::string job_id
 ) {
@@ -394,6 +404,22 @@ int main() {
   assert(started_pull && started_pull->status == 200);
   assert(started_pull->body["data"]["job_id"] == "fixture-job");
   assert(!started_pull->body["data"].contains("runner_id"));
+
+  const auto pull_events = daemon_http::dispatch(
+      "GET", "/ai/runner/pull/job%20id/events?runner_id=runner%2Bid", "", context
+  );
+  assert(pull_events && pull_events->status == 200);
+  assert(std::any_cast<std::string>(pull_events->hosted) == "pull events");
+  const auto pull_finished = daemon_http::dispatch(
+      "GET", "/ai/runner/pull/job%20id/events?runner_id=runner%2Bid", "", context,
+      [](std::string_view name) -> std::optional<std::string> {
+        assert(name == "Last-Event-ID");
+        return "finished";
+      }
+  );
+  assert(pull_finished && pull_finished->status == 204 && !pull_finished->hosted.has_value());
+  holder::api::RunnerPullJob job_event{};
+  assert(daemon_json::encode_event("progress", job_event).name == "progress");
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

@@ -56,6 +56,7 @@ class BoundaryBinding(BaseModel):
     arguments: tuple[str, ...]
     exceptions: dict[CppName, int]
     exception_codes: dict[CppName, str] = {}
+    transport_statuses: tuple[Literal[204, 503], ...] = ()
     download_headers: tuple[str, ...] = ()
     media_type: Literal[
         "application/json", "application/yaml", "text/plain", "text/event-stream",
@@ -196,6 +197,17 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             arguments=("request",),
             exceptions={"holder::api::RunnerNotConfigured": 404, "holder::api::RunnerUnavailable": 503},
             preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
+        "get_ai_runner_pull_job_id_events": BoundaryBinding(
+            handler="holder::api::get_ai_runner_pull_job_id_events",
+            header="api/RunnerPull.h",
+            services=("registry", "events"),
+            arguments=("runner_id", "last_event_id", "job_id"),
+            exceptions={"holder::api::RunnerNotConfigured": 404, "holder::api::PullJobNotFound": 404},
+            response_mode="stream",
+            media_type="text/event-stream",
+            transport_statuses=(204, 503),
             preserve_status_error_codes=True,
         ),
         "get_openapi_yaml": BoundaryBinding(
@@ -471,6 +483,8 @@ class BoundaryPlan:
             binary = media_type in {"application/octet-stream", "*/*"}
             document_kind = {"application/json": "json", "application/yaml": "string"}.get(media_type)
             document = binding.raw_schema == {} and self.resolve(operation.returns).kind == document_kind
+            if wiring.transport_statuses and not stream:
+                raise Unsupported(f"{name}: transport statuses require a streamed response")
             if binding.response_mode != wiring.response_mode or binding.response_media_type != media_type:
                 raise Unsupported(f"{name}: complete daemon boundary requires a {wiring.response_mode} {media_type} response")
             if (
@@ -563,7 +577,8 @@ class BoundaryPlan:
                 headers = [item for item in endpoint.get("parameters", ()) if item["in"] == "header"]
                 if len(headers) != 1 or headers[0].get("required") is not False:
                     raise Unsupported(f"{name}: missing optional stream header alias")
-                items = success.get(media_type, {}).get("schema", {}).get("anyOf", [])
+                schema = success.get(media_type, {}).get("schema", {})
+                items = schema.get("anyOf", [schema])
                 if success.keys() != {media_type} or {item.get("$ref") for item in items} != {
                     f"#/components/schemas/{event.name}" for event in binding.sse_events.values()
                 }:
@@ -603,14 +618,19 @@ class BoundaryPlan:
                     matches_response = schema == data_schema
                 if success.keys() != {"application/json"} or not matches_response:
                     raise Unsupported(f"{name}: success schema differs from the declared response record")
-            supported = {str(status) for status in (binding.status, 400, 500, *wiring.exceptions.values())}
+            if 204 in wiring.transport_statuses:
+                response = responses.get("204")
+                if response is None or response.get("content"):
+                    raise Unsupported(f"{name}: stream completion needs a declared empty 204 response")
+            error_statuses = {400, 500, *wiring.exceptions.values(), *wiring.transport_statuses} - {204}
+            supported = {str(status) for status in (binding.status, *error_statuses, *wiring.transport_statuses)}
             for status, response in responses.items():
                 schema = response.get("content", {}).get("application/json", {}).get("schema", {})
                 if status == "422" and schema == {"$ref": "#/components/schemas/HTTPValidationError"}:
                     continue  # The daemon answers malformed requests with its declared 400.
                 if status not in supported:
                     raise Unsupported(f"{name}: response status {status} has no runtime binding")
-            for status in (400, 500, *wiring.exceptions.values()):
+            for status in sorted(error_statuses):
                 if str(status) not in responses:
                     raise Unsupported(f"{name}: exception status {status} is not declared")
                 content = responses[str(status)].get("content", {})

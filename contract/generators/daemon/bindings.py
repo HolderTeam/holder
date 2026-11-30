@@ -37,7 +37,6 @@ GROUPS = {
              "get_ai_run get_ai_thread "
              "patch_ai_threads_thread_id delete_ai_threads_thread_id",
     ("db", "uuid_v4"): "post_ai_threads",
-    ("registry", "events"): "get_ai_runner_pull_job_id_events",
     ("db", "events"): "get_ai_runs_run_id_events",
     ("socket", "db", "fts", "secret_store", "registry", "uuid_v4", "events"): "post_ai_runs",
 }

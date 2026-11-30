@@ -455,6 +455,14 @@ holder::api::RunnerPullStartResponse post_ai_runner_pull(
     holder::api::PostAiRunnerPullRequest request
 );
 
+api_runtime::host_value get_ai_runner_pull_job_id_events(
+    holder::llm::RunnerRegistry* registry,
+    holder::api::support::EventService* events,
+    std::optional<std::string> runner_id,
+    std::optional<std::string> last_event_id,
+    std::string job_id
+);
+
 std::string download_openapi_yaml();
 
 nlohmann::json download_openapi_json();
