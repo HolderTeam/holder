@@ -6,12 +6,11 @@ from compiler.ir import ContractView
 
 from ..common import Unsupported
 from .bindings import bindings as ai_bindings
-from .boundary import MIGRATED, bindings
+from .boundary import bindings
 
 # Runtime handler, handwritten boundary responsibilities. Public route names and
 # transport metadata are read from the compiler result, not repeated here.
 MANUAL = {
-    "get_locations": ("LocationRead.cpp:get_locations", "query validation; list/preference serialization"),
     "delete_location_binding": (
         "LocationWrite.cpp:delete_locations_location_id_binding",
         "dispatch and path validation; response uses the shared generated codec",
@@ -64,8 +63,9 @@ MANUAL = {
 
 def generate_inventory(contract: ContractView) -> str:
     daemon = {operation.name for operation in contract.operations if operation.daemon_only}
+    complete = bindings(contract)
     partial = ai_bindings()
-    groups = [set(MIGRATED), set(MANUAL), set(partial)]
+    groups = [set(complete), set(MANUAL), set(partial)]
     if any(groups[a] & groups[b] for a in range(len(groups)) for b in range(a + 1, len(groups))):
         raise Unsupported("daemon boundary inventory contains duplicate dispositions")
     known = set.union(*groups)
@@ -84,7 +84,7 @@ def generate_inventory(contract: ContractView) -> str:
         "`ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. "
         "Runtime authentication and connection ownership remain outside generated dispatch."),
         "",
-        (f"Current dispositions: {len(MIGRATED)} complete, {len(partial)} partially generated AI boundaries, "
+        (f"Current dispositions: {len(complete)} complete, {len(partial)} partially generated AI boundaries, "
         f"{len(MANUAL)} remaining handwritten boundaries."),
         "",
         "## Next bounded migrations for everyday Desktop use",
@@ -94,7 +94,7 @@ def generate_inventory(contract: ContractView) -> str:
         "preserve replay/cursor and named-event semantics."),
         ("2. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. "
         "Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`."),
-        ("3. Finish location list/preference/delete-binding boundaries when changing the storage UI, reusing "
+        ("3. Finish the preference write and delete-binding boundaries when changing the storage UI, reusing "
         "the proven record codecs. `services/api_client/resources.vala` consumes the location workflow; "
         "provider probes and OAuth stay in runtime services. Attachment import/download follows when needed."),
         "",
@@ -111,7 +111,7 @@ def generate_inventory(contract: ContractView) -> str:
         "| Operation | HTTP | Runtime handler | Services |",
         "| --- | --- | --- | --- |",
     ]
-    for name, wiring in bindings().items():
+    for name, wiring in complete.items():
         binding = http[name]
         lines.append(
             f"| `{name}` | `{binding.method} {binding.path}` | `{wiring.handler}` | {', '.join(wiring.services)} |"

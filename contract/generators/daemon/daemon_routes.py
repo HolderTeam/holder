@@ -52,12 +52,19 @@ def generate_routes(plan: BoundaryPlan) -> str:
     ]
     for index, route in enumerate(plan.routes):
         pattern, captures = route_pattern(route.http.path)
+        query_names = ", ".join(map(json.dumps, route.http.query))
         lines += [
             f"    static const std::regex route_{index}({json.dumps(pattern)});",
             f"    if (method == {json.dumps(route.http.method)} && std::regex_match(route_path, match, route_{index})) {{",
             "        try {",
-            "            contract_http::check_query_names(contract_http::decode_query(query), {});",
         ]
+        if route.http.query:
+            lines += [
+                "            const auto values = contract_http::decode_query(query);",
+                f"            contract_http::check_query_names(values, {{{query_names}}});",
+            ]
+        else:
+            lines.append("            contract_http::check_query_names(contract_http::decode_query(query), {});")
         for parameter in route.operation.parameters:
             if parameter.name == route.http.body:
                 record = plan.contract.record(plan.resolve(parameter.type).name)
@@ -70,10 +77,18 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 ref = plan.resolve(parameter.type)
                 low = ref.min_length or 0
                 high = ref.max_length if ref.max_length is not None else "std::numeric_limits<std::size_t>::max()"
+                name = json.dumps(parameter.name)
+                if parameter.name in route.http.query:
+                    lines += [
+                        f"            const auto found_{parameter.name} = values.find({name});",
+                        f"            if (found_{parameter.name} == values.end())",
+                        f'                throw std::invalid_argument("missing query parameter: {parameter.name}");',
+                    ]
+                    value = f"found_{parameter.name}->second"
+                else:
+                    value = f"contract_http::decode_uri_component(match[{captures[parameter.name]}].str(), false)"
                 lines.append(
-                    f"            auto arg_{parameter.name} = daemon_json::check_text("
-                    f"contract_http::decode_uri_component(match[{captures[parameter.name]}].str(), false), "
-                    f"{json.dumps(parameter.name)}, {low}, {high});"
+                    f"            auto arg_{parameter.name} = daemon_json::check_text({value}, {name}, {low}, {high});"
                 )
         arguments = [f"context.{service}" for service in route.runtime.services]
         arguments += [f"std::move(arg_{name})" for name in route.runtime.arguments]

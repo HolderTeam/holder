@@ -5,6 +5,7 @@
 // Complete daemon boundary JSON codecs.
 #pragma once
 #include "api/HttpError.h"
+#include "api/generated/ContractJson.h"
 #include "api/generated/DaemonTypes.h"
 #include <cmath>
 #include <cstddef>
@@ -255,6 +256,10 @@ inline std::map<std::string, std::string> decode_text_map(
   return result;
 }
 
+template <>
+struct codec<holder::contract::ProjectStorageLocation>
+    : contract_json::codec<holder::contract::ProjectStorageLocation> {};
+
 template <> struct codec<holder::api::Error> {
   static json encode(const holder::api::Error& value);
   static holder::api::Error decode(const json& value);
@@ -274,6 +279,10 @@ template <> struct codec<holder::api::LocationAction> {
 template <> struct codec<holder::api::LocationActionResponse> {
   static json encode(const holder::api::LocationActionResponse& value);
   static holder::api::LocationActionResponse decode(const json& value);
+};
+template <> struct codec<holder::api::StorageLocationListResponse> {
+  static json encode(const holder::api::StorageLocationListResponse& value);
+  static holder::api::StorageLocationListResponse decode(const json& value);
 };
 inline json codec<holder::api::Error>::encode(const holder::api::Error& value) {
   json result = json::object();
@@ -440,6 +449,52 @@ inline holder::api::LocationActionResponse codec<holder::api::LocationActionResp
   if (!value.contains("data")) throw std::invalid_argument("data must be an object");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::LocationAction>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::StorageLocationListResponse>::encode(
+    const holder::api::StorageLocationListResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<std::vector<holder::contract::ProjectStorageLocation>>::encode(value.data);
+  result["preferred_location_id"] = value.preferred_location_id
+                                        ? codec<std::string>::encode(*value.preferred_location_id)
+                                        : json(nullptr);
+  return result;
+}
+inline holder::api::StorageLocationListResponse codec<
+    holder::api::StorageLocationListResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data" && it.key() != "preferred_location_id")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::StorageLocationListResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an array");
+  if (value.contains("data")) {
+    result.data = decode_field<std::vector<holder::contract::ProjectStorageLocation>>(
+        value.at("data"),
+        "data"
+    );
+  }
+  if (!value.contains("preferred_location_id"))
+    throw std::invalid_argument("preferred_location_id must be a string");
+  if (value.contains("preferred_location_id")) {
+    if (value.at("preferred_location_id").is_null()) {
+      result.preferred_location_id.reset();
+    } else {
+      result.preferred_location_id = check_text(
+          decode_field<std::string>(value.at("preferred_location_id"), "preferred_location_id"),
+          "preferred_location_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
   }
   return result;
 }

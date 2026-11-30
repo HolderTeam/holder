@@ -15,6 +15,7 @@ from compiler.ir import (
     ContractView,
     FieldView,
     HttpBindingView,
+    ListType,
     MapType,
     NamedType,
     NullableType,
@@ -30,7 +31,7 @@ CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
 Service = Literal["db", "secret_store"]
 SERVICE_TYPES = {"db": "holder::platform::Db&", "secret_store": "holder::privacy::SecretStore*"}
-MIGRATED = frozenset({"put_location_binding"})
+CORE_RECORDS = frozenset({"ProjectStorageLocation"})
 CONSTRAINTS = ("min_length", "max_length", "pattern", "ge", "le", "gt", "lt", "format")
 
 
@@ -46,7 +47,14 @@ class BoundaryBinding(BaseModel):
     map_value_error: str = "{field} values must be strings"
 
 
-def bindings() -> dict[str, BoundaryBinding]:
+def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
+    storage_lists = [
+        operation.name for operation in contract.operations
+        if (role := operation.resource_operation) is not None
+        and (role.resource, role.trait, role.role) == ("ProjectStorageLocation", "standard", "list")
+    ]
+    if len(storage_lists) != 1:
+        raise Unsupported("daemon boundary requires exactly one standard storage location list")
     return {
         "put_location_binding": BoundaryBinding(
             handler="holder::api::put_locations_location_id_binding",
@@ -55,7 +63,14 @@ def bindings() -> dict[str, BoundaryBinding]:
             arguments=("location_id", "request"),
             exceptions={"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503},
             map_value_error="binding {field} must be strings",
-        )
+        ),
+        storage_lists[0]: BoundaryBinding(
+            handler="holder::api::get_locations",
+            header="api/LocationRead.h",
+            services=("db", "secret_store"),
+            arguments=("project_id",),
+            exceptions={},
+        ),
     }
 
 
@@ -71,11 +86,12 @@ class BoundaryPlan:
 
     def __init__(self, contract: ContractView, runtime: dict[str, BoundaryBinding] | None = None):
         self.contract = contract
-        runtime = bindings() if runtime is None else runtime
-        if runtime.keys() != MIGRATED:
+        declared = bindings(contract)
+        runtime = declared if runtime is None else runtime
+        if runtime.keys() != declared.keys():
             raise Unsupported(
-                f"daemon boundary bindings differ: missing={sorted(MIGRATED - runtime.keys())}, "
-                f"unexpected={sorted(runtime.keys() - MIGRATED)}"
+                f"daemon boundary bindings differ: missing={sorted(declared.keys() - runtime.keys())}, "
+                f"unexpected={sorted(runtime.keys() - declared.keys())}"
             )
         self.routes: list[BoundaryRoute] = []
         self.records: list[RecordView] = []
@@ -90,8 +106,7 @@ class BoundaryPlan:
             if binding.response_mode != "raw" or binding.response_media_type != "application/json":
                 raise Unsupported(f"{name}: complete daemon boundary requires a raw JSON response")
             if (
-                binding.query
-                or binding.headers
+                binding.headers
                 or binding.sse_events
                 or binding.created_when
                 or binding.raw_schema is not None
@@ -102,15 +117,16 @@ class BoundaryPlan:
                 raise Unsupported(f"{name}: runtime argument inventory differs from the declaration")
             if len(wiring.services) != len(set(wiring.services)):
                 raise Unsupported(f"{name}: duplicate runtime service")
-            if set(parameter_names) != set(binding.path_parameters) | {binding.body}:
-                raise Unsupported(f"{name}: every parameter must be a path parameter or the body")
+            body_names = {binding.body} if binding.body else set()
+            if set(parameter_names) != set(binding.path_parameters) | set(binding.query) | body_names:
+                raise Unsupported(f"{name}: every parameter must be in the path, query, or body")
             for parameter in operation.parameters:
                 ref = self.resolve(parameter.type)
                 if parameter.name == binding.body:
                     if not isinstance(ref, NamedType) or "default" in parameter.model_fields_set:
                         raise Unsupported(f"{name}: body must be a required named record")
                 elif ref.kind != "string" or "default" in parameter.model_fields_set:
-                    raise Unsupported(f"{name}: path parameters must be required strings")
+                    raise Unsupported(f"{name}: path and query parameters must be required strings")
                 self.reach(parameter.type)
             if not isinstance(self.resolve(operation.returns), NamedType):
                 raise Unsupported(f"{name}: response must be a named record")
@@ -167,6 +183,8 @@ class BoundaryPlan:
                 record = self.contract.record(ref.name)
             except ValueError as error:
                 raise Unsupported(f"{ref.name}: unknown daemon boundary record") from error
+            if record.name in CORE_RECORDS:
+                return
             if record.base or record.open or record.type_parameters:
                 raise Unsupported(f"{record.name}: inherited, open or generic daemon boundary record")
             self._active.add(ref.name)
@@ -207,6 +225,8 @@ class BoundaryPlan:
             if self.resolve(ref.values).kind != "string":
                 raise Unsupported("daemon boundary maps require string values")
             self.reach(ref.values)
+        elif isinstance(ref, ListType) and isinstance(ref.items, NamedType) and ref.items.name in CORE_RECORDS:
+            self.reach(ref.items)
         elif ref.kind not in {"string", "bool"}:
             raise Unsupported(f"{ref.kind}: unsupported daemon boundary type")
 

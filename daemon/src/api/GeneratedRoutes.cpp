@@ -230,18 +230,6 @@ nlohmann::json daemon_json(const HealthResponse& value) {
           {"project_mode_supported", data.privacy.project_mode_supported}}}}}
   };
 }
-nlohmann::json daemon_json(const StorageLocationListResponse& value) {
-  nlohmann::json data = nlohmann::json::array();
-  for (const auto& item : value.data)
-    data.push_back(contract_json::encode(item));
-  return {
-      {"ok", value.ok},
-      {"data", std::move(data)},
-      {"preferred_location_id",
-       value.preferred_location_id ? nlohmann::json(*value.preferred_location_id)
-                                   : nlohmann::json(nullptr)}
-  };
-}
 nlohmann::json daemon_json(const LocationActionResponse& value) {
   return ::daemon_json::encode(value);
 }
@@ -555,19 +543,6 @@ bool dispatch_misc_contract_route(
       matched = true;
       no_query();
       respond(say_goodbye());
-    } else if (method == "GET" && route_path == "/locations") {
-      matched = true;
-      const auto values = contract_http::decode_query(query_text);
-      contract_http::check_query_names(values, {"project_id"});
-      const auto found = values.find("project_id");
-      if (found == values.end()) throw std::invalid_argument("missing query parameter: project_id");
-      contract_json::validate_text(
-          found->second,
-          "project_id",
-          1,
-          std::numeric_limits<std::size_t>::max()
-      );
-      respond(get_locations(context.db, context.secret_store, found->second));
     } else if (method == "PUT" && route_path == "/locations/preferred") {
       matched = true;
       no_query();

@@ -4,6 +4,7 @@
 //
 // Complete daemon request/response boundaries.
 #pragma once
+#include "api/LocationRead.h"
 #include "api/LocationWrite.h"
 #include "api/generated/ContractRoutes.h"
 #include "api/generated/DaemonJson.h"
@@ -68,6 +69,31 @@ std::optional<response> dispatch(
       return failure(404, error);
     } catch (const holder::api::SecretStoreUnavailable& error) {
       return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_1("^/locations$");
+  if (method == "GET" && std::regex_match(route_path, match, route_1)) {
+    try {
+      const auto values = contract_http::decode_query(query);
+      contract_http::check_query_names(values, {"project_id"});
+      const auto found_project_id = values.find("project_id");
+      if (found_project_id == values.end())
+        throw std::invalid_argument("missing query parameter: project_id");
+      auto arg_project_id = daemon_json::check_text(
+          found_project_id->second,
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      const auto result =
+          holder::api::get_locations(context.db, context.secret_store, std::move(arg_project_id));
+      return response{200, daemon_json::encode(result)};
     } catch (const std::invalid_argument& error) {
       return failure(400, error);
     } catch (const std::out_of_range& error) {

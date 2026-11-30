@@ -32,21 +32,35 @@ def test_bindings_are_validated_and_cannot_disappear():
     result = contract()
     with pytest.raises(Unsupported, match="missing=.*put_location_binding"):
         BoundaryPlan(result, {})
-    raw = bindings()["put_location_binding"].model_dump()
+    runtime = bindings(result)
+    raw = runtime["put_location_binding"].model_dump()
     raw["services"] = ["unknown"]
     with pytest.raises(ValidationError):
         BoundaryBinding.model_validate(raw)
     raw["services"] = ["db", "db"]
     with pytest.raises(Unsupported, match="duplicate runtime service"):
-        BoundaryPlan(result, {"put_location_binding": BoundaryBinding.model_validate(raw)})
+        BoundaryPlan(result, {**runtime, "put_location_binding": BoundaryBinding.model_validate(raw)})
     raw["services"] = ["db", "secret_store"]
     raw["arguments"] = ["request"]
     with pytest.raises(Unsupported, match="argument inventory"):
-        BoundaryPlan(result, {"put_location_binding": BoundaryBinding.model_validate(raw)})
+        BoundaryPlan(result, {**runtime, "put_location_binding": BoundaryBinding.model_validate(raw)})
     raw["arguments"] = ["location_id", "request"]
     raw["exceptions"]["holder::api::Unexpected"] = 409
     with pytest.raises(Unsupported, match="status 409 is not declared"):
-        BoundaryPlan(result, {"put_location_binding": BoundaryBinding.model_validate(raw)})
+        BoundaryPlan(result, {**runtime, "put_location_binding": BoundaryBinding.model_validate(raw)})
+
+
+def test_storage_list_binding_follows_the_standard_role():
+    raw = contract().model_dump(exclude_unset=True)
+    operation = next(op for op in raw["operations"] if op["name"] == "get_locations")
+    binding = next(item for item in raw["http"] if item["operation"] == "get_locations")
+    operation["name"] = binding["operation"] = "list_device_locations"
+    plan = BoundaryPlan(ContractView.model_validate(raw))
+    assert plan.routes[-1].operation.name == "list_device_locations"
+    assert plan.routes[-1].runtime.handler == "holder::api::get_locations"
+    del operation["resource_operation"]
+    with pytest.raises(Unsupported, match="exactly one standard storage location list"):
+        BoundaryPlan(ContractView.model_validate(raw))
 
 
 @pytest.mark.parametrize(
@@ -68,7 +82,7 @@ def test_bindings_are_validated_and_cannot_disappear():
             lambda raw: next(b for b in raw["http"] if b["operation"] == "put_location_binding").update(
                 query=["extra"]
             ),
-            "unsupported daemon boundary HTTP metadata",
+            "every parameter must be in the path, query, or body",
         ),
         (
             lambda raw: next(b for b in raw["http"] if b["operation"] == "put_location_binding").update(raw_schema={}),
@@ -120,7 +134,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "1 complete, 43 partially generated AI boundaries, 24 remaining handwritten" in inventory
+    assert "2 complete, 43 partially generated AI boundaries, 23 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
@@ -163,7 +177,7 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         "DaemonRoutes.h": generate_boundary_routes(plan),
     }.items():
         (generated / name).write_text(text)
-    for name in ("LocationWrite.h", "HttpError.h"):
+    for name in ("LocationRead.h", "LocationWrite.h", "HttpError.h"):
         shutil.copyfile(FIXTURES / name, tmp_path / "api" / name)
     subprocess.run(
         [

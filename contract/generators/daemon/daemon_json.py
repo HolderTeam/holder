@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 
-from compiler.ir import FieldView, MapType, NamedType, NullableType, RecordView, TypeRef
+from compiler.ir import FieldView, ListType, MapType, NamedType, NullableType, RecordView, TypeRef
 
 from ..common import Unsupported, contract_sources, header_lines
-from .boundary import SERVICE_TYPES, BoundaryPlan
+from .boundary import CORE_RECORDS, SERVICE_TYPES, BoundaryPlan
 from .json_support import SUPPORT
 
 
@@ -16,7 +16,10 @@ def cpp_type(plan: BoundaryPlan, ref: TypeRef) -> str:
     if isinstance(ref, NullableType):
         return f"std::optional<{cpp_type(plan, ref.value)}>"
     if isinstance(ref, NamedType):
-        return f"holder::api::{ref.name}"
+        namespace = "contract" if ref.name in CORE_RECORDS else "api"
+        return f"holder::{namespace}::{ref.name}"
+    if isinstance(ref, ListType):
+        return f"std::vector<{cpp_type(plan, ref.items)}>"
     if isinstance(ref, MapType):
         return f"std::map<std::string, {cpp_type(plan, ref.values)}>"
     if ref.kind == "string":
@@ -50,9 +53,11 @@ def generate_types(plan: BoundaryPlan) -> str:
             contract_sources(plan.contract), "Complete daemon boundary records and handler signatures.", "cpp"
         ),
         "#pragma once",
+        '#include "api/Contract.h"',
         "#include <map>",
         "#include <optional>",
         "#include <string>",
+        "#include <vector>",
         "",
         "namespace holder::platform { class Db; }",
         "namespace holder::privacy { class SecretStore; }",
@@ -163,6 +168,7 @@ def record_codec(plan: BoundaryPlan, record: RecordView, map_error: str) -> list
             kind = (
                 "an object"
                 if isinstance(inner, MapType | NamedType)
+                else "an array" if isinstance(inner, ListType)
                 else ("a string" if inner.kind == "string" else "a boolean")
             )
             lines += [
@@ -187,6 +193,7 @@ def generate_json(plan: BoundaryPlan) -> str:
     lines = [
         *header_lines(contract_sources(plan.contract), "Complete daemon boundary JSON codecs.", "cpp"),
         "#pragma once",
+        '#include "api/generated/ContractJson.h"',
         '#include "api/generated/DaemonTypes.h"',
         '#include "api/HttpError.h"',
         "#include <nlohmann/json.hpp>",
@@ -204,6 +211,9 @@ def generate_json(plan: BoundaryPlan) -> str:
         MAP_SUPPORT.rstrip(),
         "",
     ]
+    for name in sorted(CORE_RECORDS):
+        qualified = f"holder::contract::{name}"
+        lines += [f"template <> struct codec<{qualified}> : contract_json::codec<{qualified}> {{}};", ""]
     records = [*plan.errors, *plan.records]
     for record in records:
         qualified = f"holder::api::{record.name}"
@@ -213,8 +223,12 @@ def generate_json(plan: BoundaryPlan) -> str:
             f"    static {qualified} decode(const json& value);",
             "};",
         ]
+    map_errors = {
+        plan.resolve(route.operation.parameter(route.http.body).type).name: route.runtime.map_value_error
+        for route in plan.routes if route.http.body is not None
+    }
     for record in records:
-        lines += record_codec(plan, record, plan.routes[0].runtime.map_value_error)
+        lines += record_codec(plan, record, map_errors.get(record.name, "{field} values must be strings"))
     lines += [
         "template <typename T> json encode(const T& value) { return codec<T>::encode(value); }",
         "template <typename T> T decode(const json& value) { return codec<T>::decode(value); }",
