@@ -3,6 +3,22 @@
 #include <cassert>
 
 namespace holder::api {
+AssetImportJob post_imports(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore*,
+    holder::git::GitOps*,
+    const std::function<std::string()>& uuid_v4,
+    AssetImportRequest request
+) {
+  ++db.calls;
+  assert(request.project_id == "project");
+  assert(request.card_id == "card");
+  assert(request.source_path == "source.txt");
+  if (request.location_id == "missing")
+    throw AssetImportLocationNotFound{};
+  return {uuid_v4(), "queued", std::nullopt, std::nullopt, false, false, std::nullopt};
+}
+
 AssetImportJob get_import_job(std::string job_id) {
   if (job_id == "missing") throw AssetImportJobNotFound{};
   return {std::move(job_id), "queued", std::nullopt, std::nullopt, false, false, std::nullopt};
@@ -89,8 +105,31 @@ int main() {
   struct Context {
     holder::platform::Db db;
     holder::privacy::SecretStore* secret_store = nullptr;
+    holder::git::GitOps* git_ops = nullptr;
     std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
   } context;
+  const auto import = [&](const std::string &body) {
+    const auto result =
+        daemon_http::dispatch("POST", "/imports", body, context);
+    assert(result);
+    return *result;
+  };
+  const auto started = import(
+      R"({"project_id":"project","card_id":"card","location_id":"local","source_path":"source.txt"})");
+  assert(started.status == 202 && started.body["ok"] == true);
+  assert(started.body["data"]["job_id"] == "probe-id");
+  assert(started.body["data"]["status"] == "queued");
+  assert(
+      import(
+          R"({"project_id":"project","card_id":"card","location_id":"missing","source_path":"source.txt"})")
+          .status == 404);
+  assert(
+      import(
+          R"({"project_id":"project","card_id":"card","location_id":"local"})")
+          .status == 400);
+  assert(context.db.calls == 2);
+  context.db.calls = 0;
+
   const auto call = [&](std::string id, std::string body) {
     const auto result =
         daemon_http::dispatch("PUT", "/locations/" + id + "/binding", body, context);

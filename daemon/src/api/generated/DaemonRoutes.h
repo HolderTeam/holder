@@ -5,6 +5,7 @@
 // Complete daemon request/response boundaries.
 #pragma once
 #include "api/AssetImportRead.h"
+#include "api/AssetImportWrite.h"
 #include "api/LocationRead.h"
 #include "api/LocationWrite.h"
 #include "api/generated/ContractRoutes.h"
@@ -199,8 +200,39 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_5("^/imports/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_5)) {
+  static const std::regex route_5("^/imports$");
+  if (method == "POST" && std::regex_match(route_path, match, route_5)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_request = daemon_json::decode<holder::api::AssetImportRequest>(
+          contract_http::decode_body(body)
+      );
+      const auto result = holder::api::post_imports(
+          context.db,
+          context.secret_store,
+          context.git_ops,
+          context.uuid_v4,
+          std::move(arg_request)
+      );
+      return response{202, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::AssetImportLocationNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::support::StorageBindingRequired& error) {
+      return failure(409, error);
+    } catch (const holder::api::AssetImportUnavailable& error) {
+      return failure(501, error);
+    } catch (const holder::api::SecretStoreUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_6("^/imports/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_6)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_job_id = daemon_json::check_text(

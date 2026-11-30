@@ -8,7 +8,6 @@
 
 #include "api/Alive.h"
 #include "api/AssetContent.h"
-#include "api/AssetImportWrite.h"
 #include "api/Bye.h"
 #include "api/CoreErrors.h"
 #include "api/EventCursor.h"
@@ -252,21 +251,9 @@ void resource_error(GeneratedResponse& res, int status, const std::exception& er
   );
 }
 
-std::string import_field(const nlohmann::json& body, const char* name) {
-  if (!body.contains(name) || !body[name].is_string())
-    throw std::invalid_argument(std::string(name) + " must be a string");
-  return contract_json::check_text(
-      body[name].get<std::string>(),
-      name,
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-}
-
 bool dispatch_resource_contract_route(
     const std::string& method,
     const std::string& path,
-    const GeneratedRequest& req,
     GeneratedResponse& res,
     Context& context,
     support::StreamServer* stream
@@ -277,48 +264,6 @@ bool dispatch_resource_contract_route(
                          ? std::string_view{}
                          : std::string_view(path).substr(query_start + 1);
   std::smatch match;
-  if (method == "POST" && route_path == "/imports") {
-    try {
-      contract_http::check_query_names(contract_http::decode_query(query), {});
-      const auto body = contract_http::decode_body(req.body());
-      if (!body.is_object()) throw std::invalid_argument("the request body must be an object");
-      for (const auto& [name, value] : body.items()) {
-        if (name != "project_id" && name != "card_id" && name != "location_id" &&
-            name != "source_path")
-          throw std::invalid_argument("there is no field " + name);
-      }
-      AssetImportRequest request{
-          import_field(body, "project_id"),
-          import_field(body, "card_id"),
-          import_field(body, "location_id"),
-          import_field(body, "source_path")
-      };
-      const auto result = post_imports(
-          context.db,
-          context.secret_store,
-          context.git_ops,
-          context.uuid_v4,
-          std::move(request)
-      );
-      res = support::json_response(
-          http::status::accepted,
-          {{"ok", true}, {"data", ::daemon_json::encode(result.data)}}
-      );
-    } catch (const AssetImportLocationNotFound& error) {
-      resource_error(res, 404, error);
-    } catch (const support::StorageBindingRequired& error) {
-      resource_error(res, 409, error);
-    } catch (const AssetImportUnavailable& error) {
-      resource_error(res, 501, error);
-    } catch (const SecretStoreUnavailable& error) {
-      resource_error(res, 503, error);
-    } catch (const std::invalid_argument& error) {
-      resource_error(res, 400, error);
-    } catch (const std::exception& error) {
-      resource_error(res, 500, error);
-    }
-    return true;
-  }
   if (method == "GET" && std::regex_match(route_path, match, asset_content_path())) {
     try {
       const auto values = contract_http::decode_query(query);
@@ -690,7 +635,7 @@ bool dispatch_generated_routes(
       res = support::json_response(static_cast<http::status>(answered->status), answered->body);
       return true;
     }
-    if (dispatch_resource_contract_route(method, path, req, res, context, stream) ||
+    if (dispatch_resource_contract_route(method, path, res, context, stream) ||
         dispatch_misc_contract_route(method, path, req, res, context, stream, file))
       return true;
     // AI handlers use the Python contract's generated daemon dispatcher and codec. Core backed

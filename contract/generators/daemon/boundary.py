@@ -30,10 +30,11 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store", "uuid_v4"]
+Service = Literal["db", "secret_store", "git_ops", "uuid_v4"]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
     "secret_store": "holder::privacy::SecretStore*",
+    "git_ops": "holder::git::GitOps*",
     "uuid_v4": "const std::function<std::string()>&",
 }
 CORE_RECORDS = frozenset({"ProjectStorageLocation"})
@@ -107,6 +108,19 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
                 "holder::api::support::StorageUnavailable": 503,
                 "holder::api::support::StorageCapacityExceeded": 507,
             },
+        ),
+        "start_asset_import": BoundaryBinding(
+            handler="holder::api::post_imports",
+            header="api/AssetImportWrite.h",
+            services=("db", "secret_store", "git_ops", "uuid_v4"),
+            arguments=("request",),
+            exceptions={
+                "holder::api::AssetImportLocationNotFound": 404,
+                "holder::api::support::StorageBindingRequired": 409,
+                "holder::api::AssetImportUnavailable": 501,
+                "holder::api::SecretStoreUnavailable": 503,
+            },
+            response_mode="envelope",
         ),
         "get_asset_import_job": BoundaryBinding(
             handler="holder::api::get_import_job",

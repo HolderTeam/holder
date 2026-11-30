@@ -308,6 +308,10 @@ template <> struct codec<holder::api::LocationTestResponse> {
   static json encode(const holder::api::LocationTestResponse& value);
   static holder::api::LocationTestResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AssetImportRequest> {
+  static json encode(const holder::api::AssetImportRequest& value);
+  static holder::api::AssetImportRequest decode(const json& value);
+};
 template <> struct codec<holder::api::AssetImportJob> {
   static json encode(const holder::api::AssetImportJob& value);
   static holder::api::AssetImportJob decode(const json& value);
@@ -604,6 +608,64 @@ inline holder::api::LocationTestResponse codec<holder::api::LocationTestResponse
   if (!value.contains("data")) throw std::invalid_argument("data must be an object");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::LocationTest>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AssetImportRequest>::encode(
+    const holder::api::AssetImportRequest& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["location_id"] = codec<std::string>::encode(value.location_id);
+  result["source_path"] = codec<std::string>::encode(value.source_path);
+  return result;
+}
+inline holder::api::AssetImportRequest codec<holder::api::AssetImportRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "card_id" && it.key() != "location_id" &&
+        it.key() != "source_path")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AssetImportRequest result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("card_id")) throw std::invalid_argument("card_id must be a string");
+  if (value.contains("card_id")) {
+    result.card_id = check_text(
+        decode_field<std::string>(value.at("card_id"), "card_id"),
+        "card_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("location_id")) throw std::invalid_argument("location_id must be a string");
+  if (value.contains("location_id")) {
+    result.location_id = check_text(
+        decode_field<std::string>(value.at("location_id"), "location_id"),
+        "location_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("source_path")) throw std::invalid_argument("source_path must be a string");
+  if (value.contains("source_path")) {
+    result.source_path = check_text(
+        decode_field<std::string>(value.at("source_path"), "source_path"),
+        "source_path",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return result;
 }

@@ -11,6 +11,9 @@
 #include <string>
 #include <vector>
 
+namespace holder::git {
+class GitOps;
+}
 namespace holder::platform {
 class Db;
 }
@@ -55,6 +58,13 @@ struct LocationTestResponse {
   holder::api::LocationTest data{};
 };
 
+struct AssetImportRequest {
+  std::string project_id{};
+  std::string card_id{};
+  std::string location_id{};
+  std::string source_path{};
+};
+
 struct AssetImportJob {
   std::string job_id{};
   std::string status{};
@@ -95,6 +105,14 @@ holder::api::LocationTestResponse post_locations_location_id_test(
     holder::privacy::SecretStore* secret_store,
     const std::function<std::string()>& uuid_v4,
     std::string location_id
+);
+
+holder::api::AssetImportJob post_imports(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::AssetImportRequest request
 );
 
 holder::api::AssetImportJob get_import_job(std::string job_id);
