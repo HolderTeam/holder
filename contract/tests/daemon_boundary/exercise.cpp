@@ -128,6 +128,32 @@ AiRunnerListResponse get_ai_runners(holder::llm::RunnerRegistry* registry) {
   return {true, {{get_ai_runner(registry, "local").data}}};
 }
 
+AiRunnerResponse post_ai_runners(
+    holder::platform::Db&, holder::llm::RunnerRegistry* registry,
+    const std::function<std::string()>& uuid, AiRunnerCreateRequest request
+) {
+  assert(request.kind == "ollama" && request.enabled == std::optional<bool>(false));
+  return get_ai_runner(registry, uuid());
+}
+
+AiRunnerResponse patch_ai_runners_runner_id(
+    holder::platform::Db&, holder::llm::RunnerRegistry* registry,
+    std::string runner_id, AiRunnerUpdateRequest request
+) {
+  assert(!request.name && request.base_url && !*request.base_url);
+  return get_ai_runner(registry, std::move(runner_id));
+}
+
+AiRunnerDeleteResponse delete_ai_runners_runner_id(
+    holder::platform::Db&, holder::llm::RunnerRegistry*, std::string runner_id
+) {
+  return {true, {std::move(runner_id)}};
+}
+
+AiRunnerResponse post_ai_runners_runner_id_retry(holder::llm::RunnerRegistry*, std::string) {
+  throw AiRunnerNotConfigured{};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -446,6 +472,20 @@ int main() {
   assert(detail && detail->status == 200 && detail->body["data"]["runner_id"] == "runner id");
   const auto missing_runner = daemon_http::dispatch("GET", "/ai/runners/missing", "", context);
   assert(missing_runner && missing_runner->status == 404);
+
+  const auto runner_created = daemon_http::dispatch(
+      "POST", "/ai/runners",
+      R"({"name":"Runner","kind":"ollama","base_url":"http://localhost:1234","enabled":false})", context
+  );
+  assert(runner_created && runner_created->status == 201);
+  const auto runner_updated = daemon_http::dispatch(
+      "PATCH", "/ai/runners/runner%20id", R"({"base_url":null})", context
+  );
+  assert(runner_updated && runner_updated->status == 200);
+  const auto runner_deleted = daemon_http::dispatch("DELETE", "/ai/runners/local", "", context);
+  assert(runner_deleted && runner_deleted->body["data"]["runner_id"] == "local");
+  const auto runner_retried = daemon_http::dispatch("POST", "/ai/runners/local/retry", "", context);
+  assert(runner_retried && runner_retried->status == 404);
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

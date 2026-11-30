@@ -158,7 +158,8 @@ def decode_expression(
     decoded = f"decode_field<{cpp_type(plan, ref)}>({expression}, {json.dumps(label)})"
     if isinstance(ref, LiteralType):
         values = ", ".join(map(json.dumps, ref.values))
-        return f"check_literal({decoded}, {json.dumps(label)}, {{{values}}})"
+        error = f", {json.dumps('invalid ' + label)}" if open_record else ""
+        return f"check_literal({decoded}, {json.dumps(label)}, {{{values}}}{error})"
     if ref.kind == "string":
         if open_record and ref.min_length is None and ref.max_length is None:
             return decoded
@@ -280,9 +281,9 @@ def generate_json(plan: BoundaryPlan) -> str:
         MAP_SUPPORT.rstrip(),
         "",
         "inline std::string check_literal(std::string value, const char* name,",
-        "                                 std::initializer_list<std::string_view> allowed) {",
+        "                                 std::initializer_list<std::string_view> allowed, const char* error = nullptr) {",
         "    if (std::find(allowed.begin(), allowed.end(), value) == allowed.end())",
-        '        throw std::invalid_argument(std::string(name) + " has an unknown value");',
+        '        throw std::invalid_argument(error ? error : std::string(name) + " has an unknown value");',
         "    return value;",
         "}",
         "",

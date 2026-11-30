@@ -323,6 +323,28 @@ struct AiRunnerResponse {
   holder::api::AiRunner data{};
 };
 
+struct AiRunnerCreateRequest {
+  std::string name{};
+  std::string kind{};
+  std::string base_url{};
+  std::optional<std::optional<bool>> enabled{};
+};
+
+struct AiRunnerUpdateRequest {
+  std::optional<std::optional<std::string>> name{};
+  std::optional<std::optional<std::string>> base_url{};
+  std::optional<std::optional<bool>> enabled{};
+};
+
+struct AiRunnerDeleteResponseData {
+  std::string runner_id{};
+};
+
+struct AiRunnerDeleteResponse {
+  bool ok{};
+  holder::api::AiRunnerDeleteResponseData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -512,6 +534,31 @@ api_runtime::host_value get_ai_runner_pull_job_id_events(
 holder::api::AiRunnerListResponse get_ai_runners(holder::llm::RunnerRegistry* registry);
 
 holder::api::AiRunnerResponse get_ai_runner(
+    holder::llm::RunnerRegistry* registry,
+    std::string runner_id
+);
+
+holder::api::AiRunnerResponse post_ai_runners(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::AiRunnerCreateRequest request
+);
+
+holder::api::AiRunnerResponse patch_ai_runners_runner_id(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    std::string runner_id,
+    holder::api::AiRunnerUpdateRequest request
+);
+
+holder::api::AiRunnerDeleteResponse delete_ai_runners_runner_id(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    std::string runner_id
+);
+
+holder::api::AiRunnerResponse post_ai_runners_runner_id_retry(
     holder::llm::RunnerRegistry* registry,
     std::string runner_id
 );

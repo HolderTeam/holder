@@ -23,11 +23,12 @@ TEST_CASE("AI contract codec rejects a non-object nudge facts field") {
 }
 
 TEST_CASE("AI contract preserves omitted and explicit null update fields") {
-  const auto omitted = ai_json::decode<holder::api::AiRunnerUpdateRequest>(nlohmann::json::object()
+  const auto omitted = daemon_json::decode<holder::api::AiRunnerUpdateRequest>(
+      nlohmann::json::object()
   );
   REQUIRE_FALSE(omitted.base_url.has_value());
 
-  const auto cleared = ai_json::decode<holder::api::AiRunnerUpdateRequest>(
+  const auto cleared = daemon_json::decode<holder::api::AiRunnerUpdateRequest>(
       nlohmann::json{{"base_url", nullptr}}
   );
   REQUIRE(cleared.base_url.has_value());
@@ -285,24 +286,29 @@ TEST_CASE(
 ) {
   using Request = holder::api::AiRunnerUpdateRequest;
   using json = nlohmann::json;
-  const auto cleared = ai_json::decode<Request>(
+  const auto cleared = daemon_json::decode<Request>(
       {{"name", nullptr}, {"base_url", nullptr}, {"enabled", nullptr}}
   );
-  CHECK_FALSE(cleared.name);
+  REQUIRE(cleared.name);
+  CHECK_FALSE(*cleared.name);
   REQUIRE(cleared.base_url);
-  CHECK_FALSE(cleared.enabled);
+  REQUIRE(cleared.enabled);
+  CHECK_FALSE(*cleared.enabled);
   CHECK_FALSE(*cleared.base_url);
-  CHECK(ai_json::encode(cleared) == json{{"base_url", nullptr}});
+  CHECK(
+      daemon_json::encode(cleared) ==
+      json{{"name", nullptr}, {"base_url", nullptr}, {"enabled", nullptr}}
+  );
 
   const json values{{"name", "Office"}, {"base_url", "http://127.0.0.1:11434"}, {"enabled", false}};
-  const auto decoded = ai_json::decode<Request>(values);
-  CHECK(ai_json::encode(decoded) == values);
+  const auto decoded = daemon_json::decode<Request>(values);
+  CHECK(daemon_json::encode(decoded) == values);
   for (const auto& invalid : {
            json{{"name", 1}},
            json{{"base_url", true}},
            json{{"enabled", "false"}},
        }) {
-    CHECK_THROWS_AS(ai_json::decode<Request>(invalid), std::invalid_argument);
+    CHECK_THROWS_AS(daemon_json::decode<Request>(invalid), std::invalid_argument);
   }
 }
 
@@ -672,7 +678,7 @@ TEST_CASE("AI request codecs check context and carry their optional fields", "[g
   CHECK(*captured.created_at == std::optional<long long>{1700000000000LL});
 
   // A runner can be registered disabled.
-  const auto runner = ai_json::decode<holder::api::AiRunnerCreateRequest>(nlohmann::json{
+  const auto runner = daemon_json::decode<holder::api::AiRunnerCreateRequest>(nlohmann::json{
       {"name", "local"},
       {"kind", "ollama"},
       {"base_url", "http://127.0.0.1:11434"},

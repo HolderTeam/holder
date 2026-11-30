@@ -337,18 +337,6 @@ template <> struct codec<holder::api::AiMessageCaptureRequest> {
   static json encode(const holder::api::AiMessageCaptureRequest& value);
   static holder::api::AiMessageCaptureRequest decode(const json& value);
 };
-template <> struct codec<holder::api::AiRunnerCreateRequest> {
-  static json encode(const holder::api::AiRunnerCreateRequest& value);
-  static holder::api::AiRunnerCreateRequest decode(const json& value);
-};
-template <> struct codec<holder::api::AiRunnerUpdateRequest> {
-  static json encode(const holder::api::AiRunnerUpdateRequest& value);
-  static holder::api::AiRunnerUpdateRequest decode(const json& value);
-};
-template <> struct codec<holder::api::AiRunnerDeleteResponseData> {
-  static json encode(const holder::api::AiRunnerDeleteResponseData& value);
-  static holder::api::AiRunnerDeleteResponseData decode(const json& value);
-};
 template <> struct codec<holder::api::AiRunItem> {
   static json encode(const holder::api::AiRunItem& value);
   static holder::api::AiRunItem decode(const json& value);
@@ -413,10 +401,6 @@ template <> struct codec<holder::api::AiMessageCaptureResponse> {
   static json encode(const holder::api::AiMessageCaptureResponse& value);
   static holder::api::AiMessageCaptureResponse decode(const json& value);
 };
-template <> struct codec<holder::api::AiRunnerDeleteResponse> {
-  static json encode(const holder::api::AiRunnerDeleteResponse& value);
-  static holder::api::AiRunnerDeleteResponse decode(const json& value);
-};
 template <> struct codec<holder::api::AiRunListResponse> {
   static json encode(const holder::api::AiRunListResponse& value);
   static holder::api::AiRunListResponse decode(const json& value);
@@ -456,10 +440,6 @@ template <> struct codec<holder::api::AiRunnerRuntime> {
 template <> struct codec<holder::api::AiRunner> {
   static json encode(const holder::api::AiRunner& value);
   static holder::api::AiRunner decode(const json& value);
-};
-template <> struct codec<holder::api::AiRunnerResponse> {
-  static json encode(const holder::api::AiRunnerResponse& value);
-  static holder::api::AiRunnerResponse decode(const json& value);
 };
 template <> struct codec<holder::api::RunnerCapabilitiesData> {
   static json encode(const holder::api::RunnerCapabilitiesData& value);
@@ -1567,128 +1547,6 @@ inline holder::api::AiMessageCaptureRequest codec<holder::api::AiMessageCaptureR
   return out;
 }
 
-inline json codec<holder::api::AiRunnerCreateRequest>::encode(
-    const holder::api::AiRunnerCreateRequest& value
-) {
-  json result = json::object();
-  result["name"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiRunnerCreateRequest>().name)>>::encode(value.name);
-  result["kind"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiRunnerCreateRequest>().kind)>>::encode(value.kind);
-  result["base_url"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiRunnerCreateRequest>().base_url)>>::encode(value.base_url
-  );
-  if (value.enabled)
-    result["enabled"] = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiRunnerCreateRequest>().enabled)>>::encode(value.enabled
-    );
-  return result;
-}
-inline holder::api::AiRunnerCreateRequest codec<holder::api::AiRunnerCreateRequest>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiRunnerCreateRequest");
-  holder::api::AiRunnerCreateRequest out{};
-  if (!value.contains("name")) throw std::invalid_argument("missing name");
-  out.name = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerCreateRequest>().name
-      )>>::decode(value.at("name")),
-      "name",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("name").is_null()) throw std::invalid_argument("name must not be null");
-  if (!value.contains("kind")) throw std::invalid_argument("missing kind");
-  out.kind = [&] {
-    auto result = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiRunnerCreateRequest>().kind)>>::decode(value.at("kind")
-    );
-    if (result != "ollama") throw std::invalid_argument("invalid kind");
-    return result;
-  }();
-  if (value.at("kind").is_null()) throw std::invalid_argument("kind must not be null");
-  if (!value.contains("base_url")) throw std::invalid_argument("missing base_url");
-  out.base_url = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerCreateRequest>().base_url
-      )>>::decode(value.at("base_url")),
-      "base_url",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("base_url").is_null()) throw std::invalid_argument("base_url must not be null");
-  if (value.contains("enabled"))
-    out.enabled = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerCreateRequest>().enabled)>>(
-        value.at("enabled")
-    );
-  return out;
-}
-
-inline json codec<holder::api::AiRunnerUpdateRequest>::encode(
-    const holder::api::AiRunnerUpdateRequest& value
-) {
-  json result = json::object();
-  if (value.name)
-    result["name"] = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiRunnerUpdateRequest>().name)>>::encode(value.name);
-  if (value.base_url)
-    result["base_url"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerUpdateRequest>()
-                                               .base_url)>>::encode(value.base_url);
-  if (value.enabled)
-    result["enabled"] = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiRunnerUpdateRequest>().enabled)>>::encode(value.enabled
-    );
-  return result;
-}
-inline holder::api::AiRunnerUpdateRequest codec<holder::api::AiRunnerUpdateRequest>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiRunnerUpdateRequest");
-  holder::api::AiRunnerUpdateRequest out{};
-  if (value.contains("name"))
-    out.name = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerUpdateRequest>().name)>>(
-        value.at("name")
-    );
-  if (value.contains("base_url"))
-    out.base_url = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerUpdateRequest>().base_url)>>(
-        value.at("base_url")
-    );
-  if (value.contains("enabled"))
-    out.enabled = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerUpdateRequest>().enabled)>>(
-        value.at("enabled")
-    );
-  return out;
-}
-
-inline json codec<holder::api::AiRunnerDeleteResponseData>::encode(
-    const holder::api::AiRunnerDeleteResponseData& value
-) {
-  json result = json::object();
-  result["runner_id"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerDeleteResponseData>()
-                                             .runner_id)>>::encode(value.runner_id);
-  return result;
-}
-inline holder::api::AiRunnerDeleteResponseData codec<
-    holder::api::AiRunnerDeleteResponseData>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiRunnerDeleteResponseData");
-  holder::api::AiRunnerDeleteResponseData out{};
-  if (!value.contains("runner_id")) throw std::invalid_argument("missing runner_id");
-  out.runner_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerDeleteResponseData>()
-                                             .runner_id)>>::decode(value.at("runner_id")),
-      "runner_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("runner_id").is_null()) throw std::invalid_argument("runner_id must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiRunItem>::encode(const holder::api::AiRunItem& value) {
   json result = json::object();
   result["run_id"] =
@@ -2546,33 +2404,6 @@ inline holder::api::AiMessageCaptureResponse codec<holder::api::AiMessageCapture
   return out;
 }
 
-inline json codec<holder::api::AiRunnerDeleteResponse>::encode(
-    const holder::api::AiRunnerDeleteResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiRunnerDeleteResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiRunnerDeleteResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiRunnerDeleteResponse codec<holder::api::AiRunnerDeleteResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiRunnerDeleteResponse");
-  holder::api::AiRunnerDeleteResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerDeleteResponse>().ok
-  )>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiRunnerDeleteResponse>().data)>>::decode(value.at("data")
-  );
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiRunListResponse>::encode(
     const holder::api::AiRunListResponse& value
 ) {
@@ -2953,30 +2784,6 @@ inline holder::api::AiRunner codec<holder::api::AiRunner>::decode(const json& va
           value.at("runtime")
       );
   if (value.at("runtime").is_null()) throw std::invalid_argument("runtime must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiRunnerResponse>::encode(const holder::api::AiRunnerResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerResponse>().ok
-  )>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiRunnerResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiRunnerResponse codec<holder::api::AiRunnerResponse>::decode(const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiRunnerResponse");
-  holder::api::AiRunnerResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerResponse>().ok)>>::
-      decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerResponse>().data
-  )>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }
 

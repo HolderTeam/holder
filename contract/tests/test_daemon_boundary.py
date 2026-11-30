@@ -146,7 +146,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "42 complete, 26 partially generated AI boundaries, 0 remaining handwritten" in inventory
+    assert "46 complete, 22 partially generated AI boundaries, 0 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
@@ -190,7 +190,7 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         shutil.copyfile(FIXTURES / name, tmp_path / "api" / name)
     for name in (
         "AssetImportRead.h", "AssetImportWrite.h", "EventCursor.h", "AiRuntimeTypes.h",
-        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h", "AiLocalModelConfig.h", "ProviderCredentials.h", "AiProviderCatalog.h", "AiNudges.h", "RunnerPull.h", "AiRunnerRead.h",
+        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h", "AiLocalModelConfig.h", "ProviderCredentials.h", "AiProviderCatalog.h", "AiNudges.h", "RunnerPull.h", "AiRunnerRead.h", "AiRunnerWrite.h",
     ):
         shutil.copyfile(ROOT / "daemon/src/api" / name, tmp_path / "api" / name)
     privacy_error = tmp_path / "privacy/PrivacyError.h"
