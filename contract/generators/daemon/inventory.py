@@ -11,10 +11,6 @@ from .boundary import bindings
 # Runtime handler, handwritten boundary responsibilities. Public route names and
 # transport metadata are read from the compiler result, not repeated here.
 MANUAL = {
-    "delete_location_binding": (
-        "LocationWrite.cpp:delete_locations_location_id_binding",
-        "dispatch and path validation; response uses the shared generated codec",
-    ),
     "test_location": (
         "LocationWrite.cpp:post_locations_location_id_test",
         "dispatch; path validation; response serialization",
@@ -90,9 +86,9 @@ def generate_inventory(contract: ContractView) -> str:
         "preserve replay/cursor and named-event semantics."),
         ("2. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. "
         "Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`."),
-        ("3. Finish the delete-binding boundary when changing the storage UI, reusing "
-        "the proven record codecs. `services/api_client/resources.vala` consumes the location workflow; "
-        "provider probes and OAuth stay in runtime services. Attachment import/download follows when needed."),
+        ("3. Generate the provider probe boundary when changing the storage UI. "
+         "`services/api_client/resources.vala` consumes the location workflow. "
+         "Provider probes and OAuth stay in runtime services. Attachment import/download follows when needed."),
         "",
         ("Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated "
         "core boundary. Desktop's full-sync behavior remains separate application/runtime work. "

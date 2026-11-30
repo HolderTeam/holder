@@ -78,6 +78,13 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             arguments=("request",),
             exceptions={"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503},
         ),
+        "delete_location_binding": BoundaryBinding(
+            handler="holder::api::delete_locations_location_id_binding",
+            header="api/LocationWrite.h",
+            services=("db", "secret_store"),
+            arguments=("location_id",),
+            exceptions={"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503},
+        ),
     }
 
 

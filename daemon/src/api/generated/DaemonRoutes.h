@@ -127,6 +127,34 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
+  static const std::regex route_3("^/locations/([^/]+)/binding$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_3)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_location_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "location_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      const auto result = holder::api::delete_locations_location_id_binding(
+          context.db,
+          context.secret_store,
+          std::move(arg_location_id)
+      );
+      return response{200, daemon_json::encode(result)};
+    } catch (const holder::api::LocationNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::SecretStoreUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
   return std::nullopt;
 }
 } // namespace daemon_http

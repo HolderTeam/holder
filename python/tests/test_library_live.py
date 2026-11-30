@@ -1208,6 +1208,11 @@ def test_shared_local_storage_import(shared_card_session, tmp_path):
             )
         second_resource = session.get_resource(project_id, second_import["resource_id"])
         assert second_resource["assets"][0]["placements"][0]["location_id"] == second_id
+        if isinstance(session, Holder):
+            assert not locations.get(location_id).unbind().bound
+            assert locations.preferred_id == second_id
+            assert not locations.get(second_id).unbind().bound
+            assert locations.preferred_id is None
 
 
 def test_shared_project_filters(shared_card_session):

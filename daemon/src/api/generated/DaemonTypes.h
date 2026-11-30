@@ -64,4 +64,10 @@ holder::api::LocationActionResponse put_locations_preferred(
     holder::api::PreferredLocationRequest request
 );
 
+holder::api::LocationActionResponse delete_locations_location_id_binding(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    std::string location_id
+);
+
 } // namespace holder::api

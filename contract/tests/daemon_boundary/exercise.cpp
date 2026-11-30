@@ -47,6 +47,17 @@ LocationActionResponse put_locations_preferred(
   if (request.project_id != "p" || request.location_id != "local") throw LocationNotFound{};
   return {true, {std::move(request.location_id), std::nullopt, std::nullopt, std::nullopt}};
 }
+
+LocationActionResponse delete_locations_location_id_binding(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore*,
+    std::string location_id
+) {
+  ++db.calls;
+  if (location_id == "unavailable") throw SecretStoreUnavailable{};
+  if (location_id == "missing") throw LocationNotFound{};
+  return {true, {std::move(location_id), std::nullopt, std::nullopt, std::nullopt}};
+}
 } // namespace holder::api
 
 int main() {
@@ -91,7 +102,7 @@ int main() {
     assert(bad.status == 400 && bad.body.at("error").at("code") == "invalid_argument");
   }
   assert(context.db.calls == previous_calls);
-  assert(!daemon_http::dispatch("DELETE", "/locations/location/binding", "{}", context));
+  assert(!daemon_http::dispatch("PATCH", "/locations/location/binding", "{}", context));
   assert(!daemon_http::dispatch("PUT", "/unrelated", "{}", context));
 
   const auto list = [&](const char* target) {
@@ -147,4 +158,26 @@ int main() {
     assert(invalid.status == 400 && invalid.body.at("error").at("code") == "invalid_argument");
   }
   assert(context.db.calls == preference_calls);
+
+  const auto unbind = [&](const char* path) {
+    const auto result = daemon_http::dispatch("DELETE", path, "", context);
+    assert(result);
+    return *result;
+  };
+  const auto unbound = unbind("/locations/local%20files/binding");
+  assert(unbound.status == 200 && unbound.body.at("ok") == true);
+  assert(unbound.body.at("data") == nlohmann::json({{"location_id", "local files"}}));
+  const auto unknown_location = unbind("/locations/missing/binding");
+  assert(
+      unknown_location.status == 404 && unknown_location.body.at("error").at("code") == "not_found"
+  );
+  const auto unavailable_binding = unbind("/locations/unavailable/binding");
+  assert(unavailable_binding.status == 503);
+  assert(unavailable_binding.body.at("error").at("code") == "secret_store_unavailable");
+  const auto binding_calls = context.db.calls;
+  assert(unbind("/locations/local/binding?extra=true").status == 400);
+  assert(unbind("/locations/%ZZ/binding").status == 400);
+  assert(unbind("/locations/%FF/binding").status == 400);
+  assert(unbind("/locations/%00/binding").status == 400);
+  assert(context.db.calls == binding_calls);
 }

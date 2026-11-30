@@ -230,9 +230,6 @@ nlohmann::json daemon_json(const HealthResponse& value) {
           {"project_mode_supported", data.privacy.project_mode_supported}}}}}
   };
 }
-nlohmann::json daemon_json(const LocationActionResponse& value) {
-  return ::daemon_json::encode(value);
-}
 nlohmann::json daemon_json(const LocationTestResponse& value) {
   return {{"ok", value.ok}, {"data", {{"available", value.data.available}}}};
 }
@@ -430,7 +427,6 @@ bool dispatch_misc_contract_route(
   const auto route_path = path.substr(0, split);
   const auto query_text = split == std::string::npos ? std::string_view{}
                                                      : std::string_view(path).substr(split + 1);
-  static const std::regex location_binding("^/locations/([^/]+)/binding$");
   static const std::regex location_test("^/locations/([^/]+)/test$");
   static const std::regex google_authorize("^/locations/([^/]+)/oauth/google-drive/authorize$");
   static const std::regex google_callback("^/locations/([^/]+)/oauth/google-drive/callback$");
@@ -533,10 +529,6 @@ bool dispatch_misc_contract_route(
       matched = true;
       no_query();
       respond(say_goodbye());
-    } else if (method == "DELETE" && std::regex_match(route_path, match, location_binding)) {
-      matched = true;
-      no_query();
-      respond(delete_locations_location_id_binding(context.db, context.secret_store, path_text(1)));
     } else if (method == "POST" && std::regex_match(route_path, match, location_test)) {
       matched = true;
       no_query();
