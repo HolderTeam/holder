@@ -4,6 +4,17 @@
 
 namespace holder::api {
 
+api_runtime::host_value get_resources_resource_id_assets_asset_id_content(
+    holder::platform::Db&, holder::privacy::SecretStore*, holder::git::GitOps*,
+    const std::function<std::string()>&, std::string resource_id, std::string asset_id,
+    std::optional<std::string> placement_id
+) {
+  assert(resource_id == "resource id");
+  if (asset_id == "missing") throw AssetContentNotFound("asset not found");
+  assert(asset_id == "asset" && placement_id == "placement+id");
+  return {200, std::string("asset stream")};
+}
+
 GoogleDriveAuthorizeResponse post_locations_location_id_oauth_google_drive_authorize(
     holder::platform::Db&, const std::optional<std::string>& host, std::string location_id
 ) {
@@ -163,6 +174,16 @@ int main() {
     std::chrono::steady_clock::time_point started_at{};
     std::optional<std::string> host = "localhost:1234";
   } context;
+  const auto download = daemon_http::dispatch(
+      "GET", "/resources/resource%20id/assets/asset/content?placement_id=placement%2Bid", "", context
+  );
+  assert(download && download->status == 200);
+  assert(std::any_cast<std::string>(download->stream) == "asset stream");
+  const auto missing_asset = daemon_http::dispatch(
+      "GET", "/resources/resource%20id/assets/missing/content", "", context
+  );
+  assert(missing_asset && missing_asset->status == 404);
+
   const auto oauth_start = daemon_http::dispatch(
       "POST", "/locations/drive%20one/oauth/google-drive/authorize", "", context
   );

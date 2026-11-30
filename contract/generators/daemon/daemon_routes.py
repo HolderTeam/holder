@@ -31,13 +31,13 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "struct response { int status; nlohmann::json body; std::any stream{}; std::optional<std::string> text{}; };",
         "using header_lookup = std::function<std::optional<std::string>(std::string_view)>;",
         "",
-        "inline response failure(int status, const std::exception& error) {",
+        "inline response failure(int status, const std::exception& error, bool invalid_argument_code = true) {",
         "    const auto type = std::type_identity<holder::api::ErrorResponse>{};",
         "    if (const auto* coded = dynamic_cast<const holder::api::CodedError*>(&error))",
         "        return {status, daemon_json::encode(holder::api::api_error_body(type, status, *coded))};",
         # Preserve the existing resource-boundary diagnostic codes for generic failures.
         "    auto result = holder::api::api_error_body(type, status, error);",
-        '    if (status == 400) result.error.code = "invalid_argument";',
+        '    if (status == 400 && invalid_argument_code) result.error.code = "invalid_argument";',
         '    if (status == 500) result.error.code = "internal_error";',
         "    return {status, daemon_json::encode(result)};",
         "}",
@@ -134,7 +134,7 @@ def generate_routes(plan: BoundaryPlan) -> str:
         if route.http.response_mode == "envelope":
             encoded = f'nlohmann::json{{{{"ok", true}}, {{"data", {encoded}}}}}'
         lines.append(f"            auto result = {route.runtime.handler}({', '.join(arguments)});")
-        if stream or route.http.response_media_type == "text/html":
+        if stream or route.http.response_media_type in {"text/html", "application/octet-stream"}:
             lines.append("            return response{result.status, {}, std::move(result.value)};")
         elif route.http.response_media_type == "text/plain":
             result = plan.resolve(route.operation.returns)
@@ -146,17 +146,20 @@ def generate_routes(plan: BoundaryPlan) -> str:
         else:
             lines.append(f"            return response{{{route.http.status}, {encoded}}};")
         for exception, status in route.runtime.exceptions.items():
+            code_flag = ", false" if exception == "std::runtime_error" and status == 400 else ""
             lines += [
                 f"        }} catch (const {exception}& error) {{",
-                f"            return failure({status}, error);",
+                f"            return failure({status}, error{code_flag});",
             ]
+        fallback = route.runtime.fallback_error_status
+        code_flag = ", false" if fallback == 400 else ""
         lines += [
             "        } catch (const std::invalid_argument& error) {",
             "            return failure(400, error);",
             "        } catch (const std::out_of_range& error) {",
-            "            return failure(400, error);",
+            f"            return failure(400, error{code_flag});",
             "        } catch (const std::exception& error) {",
-            "            return failure(500, error);",
+            f"            return failure({fallback}, error{code_flag});",
             "        }",
             "    }",
         ]

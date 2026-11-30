@@ -91,7 +91,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         arguments += [
             f"{cpp_type(plan, route.operation.parameter(name).type)} {name}" for name in route.runtime.arguments
         ]
-        returns = "api_runtime::host_value" if route.http.response_media_type in {"text/event-stream", "text/html"} else cpp_type(plan, route.operation.returns)
+        returns = "api_runtime::host_value" if route.http.response_media_type in {"text/event-stream", "text/html", "application/octet-stream"} else cpp_type(plan, route.operation.returns)
         lines += [
             f"{returns} {route.runtime.handler.removeprefix('holder::api::')}",
             f"    ({', '.join(arguments)});",

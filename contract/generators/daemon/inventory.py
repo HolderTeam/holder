@@ -11,10 +11,6 @@ from .boundary import bindings
 # Runtime handler, handwritten boundary responsibilities. Public route names and
 # transport metadata are read from the compiler result, not repeated here.
 MANUAL = {
-    "get_resource_asset_content": (
-        "AssetContent.cpp:get_resources_resource_id_assets_asset_id_content",
-        "dispatch; IDs/placement query; download headers/stream",
-    ),
     "download_recovery_snapshot": (
         "GeneratedRoutes.cpp:dispatch_misc_contract_route",
         "project ID and stream query validation; binary response or temporary-file transfer",
@@ -58,8 +54,8 @@ def generate_inventory(contract: ContractView) -> str:
         "",
         "## Next bounded migrations for everyday Desktop use",
         "",
-        ("1. Review the asset download boundary when changing the storage UI. "
-         "`services/api_client/resources.vala` consumes the location workflow."),
+        ("1. Review recovery snapshot downloads and preserve the buffered and streaming modes. "
+         "The daemon handles the file transfer and cleanup."),
         "",
         ("Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated "
         "core boundary. Desktop's full-sync behavior remains separate application/runtime work. "

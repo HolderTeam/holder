@@ -53,7 +53,8 @@ class BoundaryBinding(BaseModel):
     services: tuple[Service, ...]
     arguments: tuple[str, ...]
     exceptions: dict[CppName, int]
-    media_type: Literal["application/json", "text/plain", "text/event-stream", "text/html"] = "application/json"
+    media_type: Literal["application/json", "text/plain", "text/event-stream", "text/html", "application/octet-stream"] = "application/json"
+    fallback_error_status: Literal[400, 500] = 500
     response_mode: Literal["raw", "envelope", "stream"] = "raw"
     # Diagnostic wording is a backend convention; the field is supplied by the IR.
     map_value_error: str = "{field} values must be strings"
@@ -114,6 +115,24 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             arguments=("location_id", "code", "state", "error"),
             exceptions={},
             media_type="text/html",
+        ),
+        "get_resource_asset_content": BoundaryBinding(
+            handler="holder::api::get_resources_resource_id_assets_asset_id_content",
+            header="api/AssetContent.h",
+            services=("db", "secret_store", "git_ops", "uuid_v4"),
+            arguments=("resource_id", "asset_id", "placement_id"),
+            exceptions={
+                "holder::api::support::StorageBadRequest": 400,
+                "holder::api::AssetContentNotFound": 404,
+                "holder::api::support::StorageConflict": 409,
+                "holder::api::support::StorageBindingRequired": 409,
+                "holder::api::support::StorageIntegrityFailed": 422,
+                "holder::api::support::StorageGatewayFailure": 502,
+                "holder::api::support::StorageUnavailable": 503,
+                "holder::api::support::StorageCapacityExceeded": 507,
+            },
+            media_type="application/octet-stream",
+            fallback_error_status=400,
         ),
         "put_location_binding": BoundaryBinding(
             handler="holder::api::put_locations_location_id_binding",
@@ -242,6 +261,7 @@ class BoundaryPlan:
             media_type = wiring.media_type
             text = media_type == "text/plain"
             html = media_type == "text/html"
+            binary = media_type == "application/octet-stream"
             if binding.response_mode != wiring.response_mode or binding.response_media_type != media_type:
                 raise Unsupported(f"{name}: complete daemon boundary requires a {wiring.response_mode} {media_type} response")
             if (
@@ -297,10 +317,10 @@ class BoundaryPlan:
                     raise Unsupported(f"{name}: streamed boundary needs one optional text header")
                 for event in binding.sse_events.values():
                     self.reach(NamedType(kind="named", name=event.name))
-            elif html:
-                if self.resolve(operation.returns).kind != "string" or wiring.response_mode != "raw":
-                    raise Unsupported(f"{name}: hosted HTML boundary needs a raw string response")
-                self.reach(operation.returns)
+            elif html or binary:
+                expected_kind = "bytes" if binary else "string"
+                if self.resolve(operation.returns).kind != expected_kind or wiring.response_mode != "raw":
+                    raise Unsupported(f"{name}: hosted {media_type} boundary needs a raw {expected_kind} response")
             elif text:
                 result = self.resolve(operation.returns)
                 if not isinstance(result, LiteralType) or not result.values or wiring.response_mode != "raw":
@@ -324,9 +344,15 @@ class BoundaryPlan:
                     f"#/components/schemas/{event.name}" for event in binding.sse_events.values()
                 }:
                     raise Unsupported(f"{name}: stream event schema differs from the declaration")
-            elif html:
+            elif html or binary:
                 if success != {media_type: {"schema": {"type": "string"}}}:
-                    raise Unsupported(f"{name}: hosted HTML response schema differs from the declaration")
+                    raise Unsupported(f"{name}: hosted {media_type} response schema differs from the declaration")
+                if binary:
+                    headers = responses[str(binding.status)].get("headers", {})
+                    if headers.keys() != {"Content-Type", "Content-Disposition"} or any(
+                        header.get("schema") != {"type": "string"} for header in headers.values()
+                    ):
+                        raise Unsupported(f"{name}: asset download needs string Content-Type and Content-Disposition")
             elif text:
                 schema = success.get(media_type, {}).get("schema", {})
                 result = self.resolve(operation.returns)

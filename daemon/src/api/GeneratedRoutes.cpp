@@ -6,7 +6,6 @@
 
 #include "api/GeneratedRoutes.h"
 
-#include "api/AssetContent.h"
 #include "api/CoreErrors.h"
 #include "api/LocationRead.h"
 #include "api/LocationWrite.h"
@@ -194,11 +193,6 @@ namespace {
 
 // Daemon-only contract routes use the same URL and JSON checks as core-backed routes.
 // Their implementations need daemon services or a live socket, so they are dispatched here.
-const std::regex& asset_content_path() {
-  static const std::regex pattern("^/resources/([^/]+)/assets/([^/]+)/content$");
-  return pattern;
-}
-
 void resource_error(GeneratedResponse& res, int status, const std::exception& error) {
   const auto* coded = dynamic_cast<const CodedError*>(&error);
   const std::string code = coded                                                ? coded->code
@@ -209,83 +203,6 @@ void resource_error(GeneratedResponse& res, int status, const std::exception& er
       static_cast<http::status>(status),
       {{"ok", false}, {"error", {{"code", code}, {"message", utf8_message(error.what())}}}}
   );
-}
-
-bool dispatch_resource_contract_route(
-    const std::string& method,
-    const std::string& path,
-    GeneratedResponse& res,
-    Context& context,
-    support::StreamServer* stream
-) {
-  const auto query_start = path.find('?');
-  const auto route_path = path.substr(0, query_start);
-  const auto query = query_start == std::string::npos
-                         ? std::string_view{}
-                         : std::string_view(path).substr(query_start + 1);
-  std::smatch match;
-  if (method == "GET" && std::regex_match(route_path, match, asset_content_path())) {
-    try {
-      const auto values = contract_http::decode_query(query);
-      contract_http::check_query_names(values, {"placement_id"});
-      const auto resource_id = contract_http::decode_uri_component(match[1].str(), false);
-      const auto asset_id = contract_http::decode_uri_component(match[2].str(), false);
-      contract_json::validate_text(
-          resource_id,
-          "resource_id",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      contract_json::validate_text(
-          asset_id,
-          "asset_id",
-          0,
-          std::numeric_limits<std::size_t>::max()
-      );
-      std::optional<std::string> placement_id;
-      if (const auto found = values.find("placement_id"); found != values.end())
-        placement_id = contract_json::check_text(
-            found->second,
-            "placement_id",
-            0,
-            std::numeric_limits<std::size_t>::max()
-        );
-      auto outcome = get_resources_resource_id_assets_asset_id_content(
-          context.db,
-          context.secret_store,
-          context.git_ops,
-          context.uuid_v4,
-          resource_id,
-          asset_id,
-          placement_id
-      );
-      if (stream == nullptr) throw std::logic_error("no one to serve a host-written response");
-      *stream = std::move(outcome.second);
-    } catch (const support::StorageConflict& error) {
-      resource_error(res, 409, error); // LCOV_EXCL_LINE: current providers report conflicts on
-                                       // writes, not retrieval; retain the defensive mapping.
-    } catch (const support::StorageBindingRequired& error) {
-      resource_error(res, 409, error);
-    } catch (const support::StorageIntegrityFailed& error) {
-      resource_error(res, 422, error);
-    } catch (const support::StorageGatewayFailure& error) {
-      resource_error(res, 502, error);
-    } catch (const support::StorageUnavailable& error) {
-      resource_error(res, 503, error);
-    } catch (const support::StorageCapacityExceeded& error) {
-      // LCOV_EXCL_START - retrieval capacity errors require a mid-copy device failure.
-      resource_error(res, 507, error);
-      // LCOV_EXCL_STOP
-    } catch (const AssetContentNotFound& error) {
-      resource_error(res, 404, error);
-    } catch (const support::StorageBadRequest& error) {
-      resource_error(res, 400, error);
-    } catch (const std::exception& error) {
-      resource_error(res, 400, error);
-    }
-    return true;
-  }
-  return false;
 }
 
 bool dispatch_misc_contract_route(
@@ -447,10 +364,6 @@ std::string allowed_methods(const std::string& path) {
   std::set<std::string> methods;
   for (const auto method : contract_http::allowed_methods(path))
     methods.emplace(method);
-  const auto route_path = path.substr(0, path.find('?'));
-  if (route_path == "/imports") methods.emplace("POST");
-  std::smatch match;
-  if (std::regex_match(route_path, match, asset_content_path())) methods.emplace("GET");
   std::string allow;
   for (const auto& method : methods)
     allow += (allow.empty() ? "" : ", ") + method;
@@ -523,9 +436,7 @@ bool dispatch_generated_routes(
       }
       return true;
     }
-    if (dispatch_resource_contract_route(method, path, res, context, stream) ||
-        dispatch_misc_contract_route(method, path, res, context, stream, file))
-      return true;
+    if (dispatch_misc_contract_route(method, path, res, context, stream, file)) return true;
     // AI handlers use the Python contract's generated daemon dispatcher and codec. Core backed
     // operations use the generated core dispatcher.
     auto generated = ai_http::dispatch(method, path, req.body(), context, header);

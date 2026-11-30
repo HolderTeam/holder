@@ -210,6 +210,7 @@ TEST_CASE(
   );
   REQUIRE(downloaded.status == boost::beast::http::status::ok);
   REQUIRE(downloaded.body == "%PDF-1.7\nHolder test\n");
+  CHECK(downloaded.content_type == "application/pdf");
   CHECK_FALSE(std::filesystem::exists(stale));
   CHECK(std::filesystem::exists(fresh));
   CHECK(std::filesystem::is_directory(cache / "directory-entry"));

@@ -122,6 +122,12 @@ def test_storage_list_binding_follows_the_standard_role():
             ),
             "status 409 has no runtime binding",
         ),
+        (
+            lambda raw: raw["openapi"]["paths"]["/resources/{resource_id}/assets/{asset_id}/content"]["get"][
+                "responses"
+            ]["200"]["headers"].pop("Content-Disposition"),
+            "asset download needs string Content-Type and Content-Disposition",
+        ),
     ],
 )
 def test_unsupported_shapes_fail_generation(mutation, message):
@@ -134,7 +140,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "15 complete, 43 partially generated AI boundaries, 10 remaining handwritten" in inventory
+    assert "16 complete, 43 partially generated AI boundaries, 9 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:
@@ -177,7 +183,7 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         "DaemonRoutes.h": generate_boundary_routes(plan),
     }.items():
         (generated / name).write_text(text)
-    for name in ("LocationRead.h", "LocationWrite.h", "HttpError.h"):
+    for name in ("LocationRead.h", "LocationWrite.h", "HttpError.h", "AssetContent.h"):
         shutil.copyfile(FIXTURES / name, tmp_path / "api" / name)
     for name in (
         "AssetImportRead.h", "AssetImportWrite.h", "EventCursor.h", "AiRuntimeTypes.h",
