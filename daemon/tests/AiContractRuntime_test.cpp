@@ -1,6 +1,7 @@
 #include "api/generated/AiJson.h"
 #include "api/generated/AiRoutes.h"
 #include "api/generated/DaemonJson.h"
+#include "api/generated/DaemonRoutes.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -327,7 +328,7 @@ TEST_CASE("Generated query decoding preserves URI and query escaping semantics",
            R"({"timestamp":-99999999999999999999999999999999999999})",
        }) {
     CHECK_THROWS_AS(
-        ai_http::decode_body<holder::api::AiThreadCreateRequest>(body),
+        daemon_http::decode_required_ai_body<holder::api::AiThreadCreateRequest>(body),
         std::invalid_argument
     );
   }

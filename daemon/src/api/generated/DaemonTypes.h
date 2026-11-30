@@ -405,6 +405,39 @@ struct AiThreadGetResponse {
   holder::api::AiThread data{};
 };
 
+struct AiThreadCreateRequest {
+  std::optional<std::optional<std::string>> thread_id{};
+  std::string project_id{};
+  std::string title{};
+  std::optional<std::optional<std::string>> card_id{};
+  std::optional<std::optional<long long>> created_at{};
+  std::optional<std::optional<long long>> updated_at{};
+};
+
+struct AiThreadCreateResponseData {
+  std::string thread_id{};
+};
+
+struct AiThreadCreateResponse {
+  bool ok{};
+  holder::api::AiThreadCreateResponseData data{};
+};
+
+struct AiThreadUpdateRequest {
+  std::optional<std::optional<std::string>> title{};
+  std::optional<std::optional<std::string>> card_id{};
+  long long updated_at{};
+};
+
+struct AiThreadPatchResponseData {
+  std::string thread_id{};
+};
+
+struct AiThreadPatchResponse {
+  bool ok{};
+  holder::api::AiThreadPatchResponseData data{};
+};
+
 struct AliveResponse {
   bool ok{};
 };
@@ -637,6 +670,23 @@ holder::api::RunnerCapabilitiesResponse get_ai_capabilities(
 holder::api::AiThreadListResponse get_ai_threads(holder::platform::Db& db, std::string project_id);
 
 holder::api::AiThreadGetResponse get_ai_thread(holder::platform::Db& db, std::string thread_id);
+
+holder::api::AiThreadCreateResponse post_ai_threads(
+    holder::platform::Db& db,
+    const std::function<std::string()>& uuid_v4,
+    holder::api::AiThreadCreateRequest request
+);
+
+holder::api::AiThreadPatchResponse patch_ai_threads_thread_id(
+    holder::platform::Db& db,
+    std::string thread_id,
+    holder::api::AiThreadUpdateRequest request
+);
+
+holder::api::AiThreadPatchResponse delete_ai_threads_thread_id(
+    holder::platform::Db& db,
+    std::string thread_id
+);
 
 std::string download_openapi_yaml();
 

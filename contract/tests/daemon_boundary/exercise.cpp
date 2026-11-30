@@ -182,6 +182,29 @@ AiThreadGetResponse get_ai_thread(holder::platform::Db&, std::string thread_id) 
   return {true, {std::move(thread_id), "project+id", std::string("card"), "Title", 1, 2}};
 }
 
+AiThreadCreateResponse post_ai_threads(
+    holder::platform::Db&, const std::function<std::string()>& uuid, AiThreadCreateRequest request
+) {
+  if (request.thread_id == std::optional<std::string>("duplicate")) {
+    throw holder::model::ConflictError("ai thread already exists");
+  }
+  assert(!request.thread_id && request.card_id && !*request.card_id);
+  return {true, {uuid()}};
+}
+
+AiThreadPatchResponse patch_ai_threads_thread_id(
+    holder::platform::Db&, std::string thread_id, AiThreadUpdateRequest request
+) {
+  assert(!request.title && request.card_id && !*request.card_id);
+  assert(request.updated_at == 42);
+  return {true, {std::move(thread_id)}};
+}
+
+AiThreadPatchResponse delete_ai_threads_thread_id(holder::platform::Db&, std::string thread_id) {
+  if (thread_id == "missing") throw AiThreadNotFound{};
+  return {true, {std::move(thread_id)}};
+}
+
 std::string download_openapi_yaml() { return "openapi: 3.2.0"; }
 nlohmann::json download_openapi_json() { return {{"openapi", "3.2.0"}}; }
 std::string download_ai_catalog_yaml() { throw StaticFileNotFound("catalog not found"); }
@@ -538,6 +561,21 @@ int main() {
   assert(no_thread && no_thread->status == 404);
   const auto missing_scope = daemon_http::dispatch("GET", "/ai/threads", "", context);
   assert(missing_scope && missing_scope->status == 400);
+
+  const auto new_thread = daemon_http::dispatch(
+      "POST", "/ai/threads", R"({"project_id":"project","title":"Title","card_id":null})", context
+  );
+  assert(new_thread && new_thread->status == 201);
+  const auto conflict = daemon_http::dispatch(
+      "POST", "/ai/threads", R"({"thread_id":"duplicate","project_id":"project","title":"Title"})", context
+  );
+  assert(conflict && conflict->status == 409);
+  const auto updated_thread = daemon_http::dispatch(
+      "PATCH", "/ai/threads/thread", R"({"card_id":null,"updated_at":42})", context
+  );
+  assert(updated_thread && updated_thread->status == 200);
+  const auto missing_thread = daemon_http::dispatch("DELETE", "/ai/threads/missing", "", context);
+  assert(missing_thread && missing_thread->status == 404);
 
   const auto yaml = daemon_http::dispatch("GET", "/openapi.yaml", "", context);
   assert(yaml && yaml->status == 200 && yaml->text);

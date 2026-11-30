@@ -34,6 +34,11 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "struct text_body { const char* media_type; std::string value; };",
         "struct response { int status; nlohmann::json body; std::any hosted{}; std::optional<text_body> text{}; };",
         NEGATIVE_INTEGER_TOKENS.rstrip(),
+        "",
+        "template <typename T> T decode_required_ai_body(const std::string& body) {",
+        "    check_negative_integer_tokens(body);",
+        "    return daemon_json::decode<T>(contract_http::decode_body(body));",
+        "}",
         "using header_lookup = std::function<std::optional<std::string>(std::string_view)>;",
         "",
         "inline response failure(int status, const std::exception& error, bool rewrite_error_codes = true, const char* declared_code = nullptr) {",
@@ -85,15 +90,17 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 continue
             if parameter.name == route.http.body:
                 record = plan.contract.record(plan.resolve(parameter.type).name)
-                optional = not route.runtime.preserve_ai_request_body and all(
-                    field.omittable or "default" in field.model_fields_set for field in plan.fields(record)
-                )
+                cpp = cpp_type(plan, parameter.type)
                 if route.runtime.preserve_ai_request_body:
-                    lines.append("            check_negative_integer_tokens(body);")
-                lines += [
-                    f"            auto arg_{parameter.name} = daemon_json::decode<{cpp_type(plan, parameter.type)}>",
-                    f"                (contract_http::decode_body(body{', true' if optional else ''}));",
-                ]
+                    lines.append(f"            auto arg_{parameter.name} = decode_required_ai_body<{cpp}>(body);")
+                else:
+                    optional = all(
+                        field.omittable or "default" in field.model_fields_set for field in plan.fields(record)
+                    )
+                    lines += [
+                        f"            auto arg_{parameter.name} = daemon_json::decode<{cpp}>",
+                        f"                (contract_http::decode_body(body{', true' if optional else ''}));",
+                    ]
             else:
                 ref = plan.resolve(parameter.type)
                 if ref.kind == "bool":

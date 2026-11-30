@@ -534,6 +534,30 @@ template <> struct codec<holder::api::AiThreadGetResponse> {
   static json encode(const holder::api::AiThreadGetResponse& value);
   static holder::api::AiThreadGetResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AiThreadCreateRequest> {
+  static json encode(const holder::api::AiThreadCreateRequest& value);
+  static holder::api::AiThreadCreateRequest decode(const json& value);
+};
+template <> struct codec<holder::api::AiThreadCreateResponseData> {
+  static json encode(const holder::api::AiThreadCreateResponseData& value);
+  static holder::api::AiThreadCreateResponseData decode(const json& value);
+};
+template <> struct codec<holder::api::AiThreadCreateResponse> {
+  static json encode(const holder::api::AiThreadCreateResponse& value);
+  static holder::api::AiThreadCreateResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiThreadUpdateRequest> {
+  static json encode(const holder::api::AiThreadUpdateRequest& value);
+  static holder::api::AiThreadUpdateRequest decode(const json& value);
+};
+template <> struct codec<holder::api::AiThreadPatchResponseData> {
+  static json encode(const holder::api::AiThreadPatchResponseData& value);
+  static holder::api::AiThreadPatchResponseData decode(const json& value);
+};
+template <> struct codec<holder::api::AiThreadPatchResponse> {
+  static json encode(const holder::api::AiThreadPatchResponse& value);
+  static holder::api::AiThreadPatchResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AliveResponse> {
   static json encode(const holder::api::AliveResponse& value);
   static holder::api::AliveResponse decode(const json& value);
@@ -2778,6 +2802,199 @@ inline holder::api::AiThreadGetResponse codec<holder::api::AiThreadGetResponse>:
   if (!value.contains("data")) throw std::invalid_argument("missing data");
   if (value.contains("data")) {
     result.data = decode_field<holder::api::AiThread>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiThreadCreateRequest>::encode(
+    const holder::api::AiThreadCreateRequest& value
+) {
+  json result = json::object();
+  if (value.thread_id) {
+    result["thread_id"] = *value.thread_id ? codec<std::string>::encode(**value.thread_id)
+                                           : json(nullptr);
+  }
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["title"] = codec<std::string>::encode(value.title);
+  if (value.card_id) {
+    result["card_id"] = *value.card_id ? codec<std::string>::encode(**value.card_id)
+                                       : json(nullptr);
+  }
+  if (value.created_at) {
+    result["created_at"] = *value.created_at ? codec<long long>::encode(**value.created_at)
+                                             : json(nullptr);
+  }
+  if (value.updated_at) {
+    result["updated_at"] = *value.updated_at ? codec<long long>::encode(**value.updated_at)
+                                             : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiThreadCreateRequest codec<holder::api::AiThreadCreateRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiThreadCreateRequest result{};
+  if (value.contains("thread_id")) {
+    if (value.at("thread_id").is_null()) {
+      result.thread_id.emplace();
+    } else {
+      result.thread_id = decode_field<std::string>(value.at("thread_id"), "thread_id");
+    }
+  }
+  if (!value.contains("project_id")) throw std::invalid_argument("missing project_id");
+  if (value.contains("project_id")) {
+    result.project_id = decode_field<std::string>(value.at("project_id"), "project_id");
+  }
+  if (!value.contains("title")) throw std::invalid_argument("missing title");
+  if (value.contains("title")) {
+    result.title = decode_field<std::string>(value.at("title"), "title");
+  }
+  if (value.contains("card_id")) {
+    if (value.at("card_id").is_null()) {
+      result.card_id.emplace();
+    } else {
+      result.card_id = decode_field<std::string>(value.at("card_id"), "card_id");
+    }
+  }
+  if (value.contains("created_at")) {
+    if (value.at("created_at").is_null()) {
+      result.created_at.emplace();
+    } else {
+      result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+    }
+  }
+  if (value.contains("updated_at")) {
+    if (value.at("updated_at").is_null()) {
+      result.updated_at.emplace();
+    } else {
+      result.updated_at = decode_field<long long>(value.at("updated_at"), "updated_at");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiThreadCreateResponseData>::encode(
+    const holder::api::AiThreadCreateResponseData& value
+) {
+  json result = json::object();
+  result["thread_id"] = codec<std::string>::encode(value.thread_id);
+  return result;
+}
+inline holder::api::AiThreadCreateResponseData codec<
+    holder::api::AiThreadCreateResponseData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiThreadCreateResponseData result{};
+  if (!value.contains("thread_id")) throw std::invalid_argument("missing thread_id");
+  if (value.contains("thread_id")) {
+    result.thread_id = decode_field<std::string>(value.at("thread_id"), "thread_id");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiThreadCreateResponse>::encode(
+    const holder::api::AiThreadCreateResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiThreadCreateResponseData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiThreadCreateResponse codec<holder::api::AiThreadCreateResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiThreadCreateResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiThreadCreateResponseData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiThreadUpdateRequest>::encode(
+    const holder::api::AiThreadUpdateRequest& value
+) {
+  json result = json::object();
+  if (value.title) {
+    result["title"] = *value.title ? codec<std::string>::encode(**value.title) : json(nullptr);
+  }
+  if (value.card_id) {
+    result["card_id"] = *value.card_id ? codec<std::string>::encode(**value.card_id)
+                                       : json(nullptr);
+  }
+  result["updated_at"] = codec<long long>::encode(value.updated_at);
+  return result;
+}
+inline holder::api::AiThreadUpdateRequest codec<holder::api::AiThreadUpdateRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiThreadUpdateRequest result{};
+  if (value.contains("title")) {
+    if (value.at("title").is_null()) {
+      result.title.emplace();
+    } else {
+      result.title = decode_field<std::string>(value.at("title"), "title");
+    }
+  }
+  if (value.contains("card_id")) {
+    if (value.at("card_id").is_null()) {
+      result.card_id.emplace();
+    } else {
+      result.card_id = decode_field<std::string>(value.at("card_id"), "card_id");
+    }
+  }
+  if (!value.contains("updated_at")) throw std::invalid_argument("missing updated_at");
+  if (value.contains("updated_at")) {
+    result.updated_at = decode_field<long long>(value.at("updated_at"), "updated_at");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiThreadPatchResponseData>::encode(
+    const holder::api::AiThreadPatchResponseData& value
+) {
+  json result = json::object();
+  result["thread_id"] = codec<std::string>::encode(value.thread_id);
+  return result;
+}
+inline holder::api::AiThreadPatchResponseData codec<holder::api::AiThreadPatchResponseData>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiThreadPatchResponseData result{};
+  if (!value.contains("thread_id")) throw std::invalid_argument("missing thread_id");
+  if (value.contains("thread_id")) {
+    result.thread_id = decode_field<std::string>(value.at("thread_id"), "thread_id");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiThreadPatchResponse>::encode(
+    const holder::api::AiThreadPatchResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiThreadPatchResponseData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiThreadPatchResponse codec<holder::api::AiThreadPatchResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiThreadPatchResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiThreadPatchResponseData>(value.at("data"), "data");
   }
   return result;
 }
