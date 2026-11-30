@@ -16,6 +16,7 @@ from compiler.ir import (
     FieldView,
     HttpBindingView,
     ListType,
+    LiteralType,
     MapType,
     NamedType,
     NullableType,
@@ -29,8 +30,12 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store"]
-SERVICE_TYPES = {"db": "holder::platform::Db&", "secret_store": "holder::privacy::SecretStore*"}
+Service = Literal["db", "secret_store", "uuid_v4"]
+SERVICE_TYPES = {
+    "db": "holder::platform::Db&",
+    "secret_store": "holder::privacy::SecretStore*",
+    "uuid_v4": "const std::function<std::string()>&",
+}
 CORE_RECORDS = frozenset({"ProjectStorageLocation"})
 CONSTRAINTS = ("min_length", "max_length", "pattern", "ge", "le", "gt", "lt", "format")
 
@@ -43,6 +48,7 @@ class BoundaryBinding(BaseModel):
     services: tuple[Service, ...]
     arguments: tuple[str, ...]
     exceptions: dict[CppName, int]
+    response_mode: Literal["raw", "envelope"] = "raw"
     # Diagnostic wording is a backend convention; the field is supplied by the IR.
     map_value_error: str = "{field} values must be strings"
 
@@ -55,13 +61,14 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
     ]
     if len(storage_lists) != 1:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
+    location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
     return {
         "put_location_binding": BoundaryBinding(
             handler="holder::api::put_locations_location_id_binding",
             header="api/LocationWrite.h",
             services=("db", "secret_store"),
             arguments=("location_id", "request"),
-            exceptions={"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503},
+            exceptions=location_errors,
             map_value_error="binding {field} must be strings",
         ),
         storage_lists[0]: BoundaryBinding(
@@ -70,6 +77,44 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             services=("db", "secret_store"),
             arguments=("project_id",),
             exceptions={},
+        ),
+        "put_preferred_location": BoundaryBinding(
+            handler="holder::api::put_locations_preferred",
+            header="api/LocationWrite.h",
+            services=("db", "secret_store"),
+            arguments=("request",),
+            exceptions=location_errors,
+        ),
+        "delete_location_binding": BoundaryBinding(
+            handler="holder::api::delete_locations_location_id_binding",
+            header="api/LocationWrite.h",
+            services=("db", "secret_store"),
+            arguments=("location_id",),
+            exceptions=location_errors,
+        ),
+        "test_location": BoundaryBinding(
+            handler="holder::api::post_locations_location_id_test",
+            header="api/LocationWrite.h",
+            services=("db", "secret_store", "uuid_v4"),
+            arguments=("location_id",),
+            exceptions={
+                **location_errors,
+                "holder::api::support::StorageBadRequest": 400,
+                "holder::api::support::StorageConflict": 409,
+                "holder::api::support::StorageBindingRequired": 409,
+                "holder::api::support::StorageIntegrityFailed": 422,
+                "holder::api::support::StorageGatewayFailure": 502,
+                "holder::api::support::StorageUnavailable": 503,
+                "holder::api::support::StorageCapacityExceeded": 507,
+            },
+        ),
+        "get_asset_import_job": BoundaryBinding(
+            handler="holder::api::get_import_job",
+            header="api/AssetImportRead.h",
+            services=(),
+            arguments=("job_id",),
+            exceptions={"holder::api::AssetImportJobNotFound": 404},
+            response_mode="envelope",
         ),
     }
 
@@ -103,8 +148,8 @@ class BoundaryPlan:
             if len(operations) != 1 or not operations[0].daemon_only or len(http) != 1:
                 raise Unsupported(f"{name}: complete daemon boundary requires one daemon-only HTTP operation")
             operation, binding = operations[0], http[0]
-            if binding.response_mode != "raw" or binding.response_media_type != "application/json":
-                raise Unsupported(f"{name}: complete daemon boundary requires a raw JSON response")
+            if binding.response_mode != wiring.response_mode or binding.response_media_type != "application/json":
+                raise Unsupported(f"{name}: complete daemon boundary requires a {wiring.response_mode} JSON response")
             if (
                 binding.headers
                 or binding.sse_events
@@ -138,8 +183,23 @@ class BoundaryPlan:
             schema = dict(success.get("application/json", {}).get("schema", {}))
             if schema.get("type") == "string" and "$ref" in schema:
                 schema.pop("type")  # FastAPI inherits the raw response class's schema hint.
-            expected = {"$ref": f"#/components/schemas/{self.resolve(operation.returns).name}"}
-            if success.keys() != {"application/json"} or schema != expected:
+            data_schema = {"$ref": f"#/components/schemas/{self.resolve(operation.returns).name}"}
+            schemas = contract.openapi["components"]["schemas"]
+            if wiring.response_mode == "envelope":
+                response_ref = schema.get("$ref", "").removeprefix("#/components/schemas/")
+                envelope = schemas.get(response_ref, {})
+                properties = envelope.get("properties", {})
+                matches_response = (
+                    envelope.get("type") == "object"
+                    and set(envelope.get("required", ())) == {"ok", "data"}
+                    and properties.keys() == {"ok", "data"}
+                    and properties["ok"].get("type") == "boolean"
+                    and properties["ok"].get("const") is True
+                    and properties["data"] == data_schema
+                )
+            else:
+                matches_response = schema == data_schema
+            if success.keys() != {"application/json"} or not matches_response:
                 raise Unsupported(f"{name}: success schema differs from the declared response record")
             supported = {str(status) for status in (binding.status, 400, 500, *wiring.exceptions.values())}
             for status, response in responses.items():
@@ -227,6 +287,8 @@ class BoundaryPlan:
             self.reach(ref.values)
         elif isinstance(ref, ListType) and isinstance(ref.items, NamedType) and ref.items.name in CORE_RECORDS:
             self.reach(ref.items)
+        elif isinstance(ref, LiteralType) and ref.values and all(isinstance(value, str) for value in ref.values):
+            return
         elif ref.kind not in {"string", "bool"}:
             raise Unsupported(f"{ref.kind}: unsupported daemon boundary type")
 

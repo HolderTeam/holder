@@ -3,6 +3,11 @@
 #include <cassert>
 
 namespace holder::api {
+AssetImportJob get_import_job(std::string job_id) {
+  if (job_id == "missing") throw AssetImportJobNotFound{};
+  return {std::move(job_id), "queued", std::nullopt, std::nullopt, false, false, std::nullopt};
+}
+
 StorageLocationListResponse get_locations(
     holder::platform::Db& db,
     holder::privacy::SecretStore*,
@@ -36,12 +41,55 @@ LocationActionResponse put_locations_location_id_binding(
   if (id == "omitted") result.data.binding_preview.reset();
   return result;
 }
+
+LocationActionResponse put_locations_preferred(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore*,
+    PreferredLocationRequest request
+) {
+  ++db.calls;
+  if (request.project_id == "unavailable") throw SecretStoreUnavailable{};
+  if (request.project_id != "p" || request.location_id != "local") throw LocationNotFound{};
+  return {true, {std::move(request.location_id), std::nullopt, std::nullopt, std::nullopt}};
+}
+
+LocationActionResponse delete_locations_location_id_binding(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore*,
+    std::string location_id
+) {
+  ++db.calls;
+  if (location_id == "unavailable") throw SecretStoreUnavailable{};
+  if (location_id == "missing") throw LocationNotFound{};
+  return {true, {std::move(location_id), std::nullopt, std::nullopt, std::nullopt}};
+}
+
+LocationTestResponse post_locations_location_id_test(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore*,
+    const std::function<std::string()>& uuid_v4,
+    std::string location_id
+) {
+  ++db.calls;
+  if (location_id == "missing") throw LocationNotFound{};
+  if (location_id == "keystore") throw SecretStoreUnavailable{};
+  if (location_id == "unbound") throw support::StorageBindingRequired("no binding");
+  if (location_id == "bad-provider") throw support::StorageBadRequest("configuration", "bad");
+  if (location_id == "conflict") throw support::StorageConflict("conflict", "conflict");
+  if (location_id == "integrity") throw support::StorageIntegrityFailed("integrity", "integrity");
+  if (location_id == "gateway") throw support::StorageGatewayFailure("gateway", "gateway");
+  if (location_id == "offline") throw support::StorageUnavailable("offline", "offline");
+  if (location_id == "full") throw support::StorageCapacityExceeded("capacity", "full");
+  assert(uuid_v4() == "probe-id");
+  return {true, {location_id == "local"}};
+}
 } // namespace holder::api
 
 int main() {
   struct Context {
     holder::platform::Db db;
     holder::privacy::SecretStore* secret_store = nullptr;
+    std::function<std::string()> uuid_v4 = [] { return "probe-id"; };
   } context;
   const auto call = [&](std::string id, std::string body) {
     const auto result =
@@ -80,7 +128,7 @@ int main() {
     assert(bad.status == 400 && bad.body.at("error").at("code") == "invalid_argument");
   }
   assert(context.db.calls == previous_calls);
-  assert(!daemon_http::dispatch("DELETE", "/locations/location/binding", "{}", context));
+  assert(!daemon_http::dispatch("PATCH", "/locations/location/binding", "{}", context));
   assert(!daemon_http::dispatch("PUT", "/unrelated", "{}", context));
 
   const auto list = [&](const char* target) {
@@ -111,4 +159,101 @@ int main() {
     assert(bad.status == 400 && bad.body.at("error").at("code") == "invalid_argument");
   }
   assert(context.db.calls == valid_calls);
+
+  const auto prefer = [&](const char* body) {
+    const auto result = daemon_http::dispatch("PUT", "/locations/preferred", body, context);
+    assert(result);
+    return *result;
+  };
+  const auto preferred = prefer(R"({"project_id":"p","location_id":"local"})");
+  assert(preferred.status == 200 && preferred.body.at("ok") == true);
+  assert(preferred.body.at("data") == nlohmann::json({{"location_id", "local"}}));
+  const auto wrong_project = prefer(R"({"project_id":"other","location_id":"local"})");
+  assert(wrong_project.status == 404 && wrong_project.body.at("error").at("code") == "not_found");
+  const auto unavailable_preference = prefer(R"({"project_id":"unavailable","location_id":"local"})"
+  );
+  assert(unavailable_preference.status == 503);
+  assert(unavailable_preference.body.at("error").at("code") == "secret_store_unavailable");
+
+  const auto preference_calls = context.db.calls;
+  for (const auto* body :
+       {R"({})",
+        R"({"project_id":"p","location_id":null})",
+        R"({"project_id":"p","location_id":"local","extra":true})"}) {
+    const auto invalid = prefer(body);
+    assert(invalid.status == 400 && invalid.body.at("error").at("code") == "invalid_argument");
+  }
+  assert(context.db.calls == preference_calls);
+
+  const auto unbind = [&](const char* path) {
+    const auto result = daemon_http::dispatch("DELETE", path, "", context);
+    assert(result);
+    return *result;
+  };
+  const auto unbound = unbind("/locations/local%20files/binding");
+  assert(unbound.status == 200 && unbound.body.at("ok") == true);
+  assert(unbound.body.at("data") == nlohmann::json({{"location_id", "local files"}}));
+  const auto unknown_location = unbind("/locations/missing/binding");
+  assert(
+      unknown_location.status == 404 && unknown_location.body.at("error").at("code") == "not_found"
+  );
+  const auto unavailable_binding = unbind("/locations/unavailable/binding");
+  assert(unavailable_binding.status == 503);
+  assert(unavailable_binding.body.at("error").at("code") == "secret_store_unavailable");
+  const auto binding_calls = context.db.calls;
+  assert(unbind("/locations/local/binding?extra=true").status == 400);
+  assert(unbind("/locations/%ZZ/binding").status == 400);
+  assert(unbind("/locations/%FF/binding").status == 400);
+  assert(unbind("/locations/%00/binding").status == 400);
+  assert(context.db.calls == binding_calls);
+
+  const auto probe = [&](const char* path) {
+    const auto result = daemon_http::dispatch("POST", path, "", context);
+    assert(result);
+    return *result;
+  };
+  const auto available = probe("/locations/local/test");
+  assert(available.status == 200 && available.body.at("ok") == true);
+  assert(available.body.at("data") == nlohmann::json({{"available", true}}));
+  struct ProbeError {
+    const char* id;
+    int status;
+    const char* code;
+  };
+  for (const auto& [id, status, code] : std::vector<ProbeError>{
+           {"missing", 404, "not_found"},
+           {"keystore", 503, "secret_store_unavailable"},
+           {"unbound", 409, "storage_binding_required"},
+           {"bad-provider", 400, "configuration"},
+           {"conflict", 409, "conflict"},
+           {"integrity", 422, "integrity"},
+           {"gateway", 502, "gateway"},
+           {"offline", 503, "offline"},
+           {"full", 507, "capacity"},
+       }) {
+    const auto path = std::string("/locations/") + id + "/test";
+    const auto failed = probe(path.c_str());
+    assert(failed.status == status && failed.body.at("error").at("code") == code);
+  }
+  const auto probe_calls = context.db.calls;
+  assert(probe("/locations/local/test?extra=true").status == 400);
+  assert(context.db.calls == probe_calls);
+
+  const auto poll = [&](const char* path) {
+    const auto result = daemon_http::dispatch("GET", path, "", context);
+    assert(result);
+    return *result;
+  };
+  const auto queued = poll("/imports/pending%20job");
+  assert(queued.status == 200 && queued.body.at("ok") == true);
+  const auto& job = queued.body.at("data");
+  assert(job.at("job_id") == "pending job" && job.at("status") == "queued");
+  assert(job.at("resource_id").is_null() && job.at("asset_id").is_null());
+  assert(job.at("error").is_null());
+  assert(job.at("duplicate_reused") == false && job.at("link_created") == false);
+  const auto missing_job = poll("/imports/missing");
+  assert(missing_job.status == 404 && missing_job.body.at("error").at("code") == "not_found");
+  assert(poll("/imports/%ZZ").status == 400);
+  assert(poll("/imports/pending?unknown=true").status == 400);
+  assert(contract_http::allowed_methods("/imports/pending") == std::set<std::string_view>{"GET"});
 }

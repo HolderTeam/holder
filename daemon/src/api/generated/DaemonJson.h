@@ -7,9 +7,11 @@
 #include "api/HttpError.h"
 #include "api/generated/ContractJson.h"
 #include "api/generated/DaemonTypes.h"
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -256,6 +258,16 @@ inline std::map<std::string, std::string> decode_text_map(
   return result;
 }
 
+inline std::string check_literal(
+    std::string value,
+    const char* name,
+    std::initializer_list<std::string_view> allowed
+) {
+  if (std::find(allowed.begin(), allowed.end(), value) == allowed.end())
+    throw std::invalid_argument(std::string(name) + " has an unknown value");
+  return value;
+}
+
 template <>
 struct codec<holder::contract::ProjectStorageLocation>
     : contract_json::codec<holder::contract::ProjectStorageLocation> {};
@@ -283,6 +295,22 @@ template <> struct codec<holder::api::LocationActionResponse> {
 template <> struct codec<holder::api::StorageLocationListResponse> {
   static json encode(const holder::api::StorageLocationListResponse& value);
   static holder::api::StorageLocationListResponse decode(const json& value);
+};
+template <> struct codec<holder::api::PreferredLocationRequest> {
+  static json encode(const holder::api::PreferredLocationRequest& value);
+  static holder::api::PreferredLocationRequest decode(const json& value);
+};
+template <> struct codec<holder::api::LocationTest> {
+  static json encode(const holder::api::LocationTest& value);
+  static holder::api::LocationTest decode(const json& value);
+};
+template <> struct codec<holder::api::LocationTestResponse> {
+  static json encode(const holder::api::LocationTestResponse& value);
+  static holder::api::LocationTestResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AssetImportJob> {
+  static json encode(const holder::api::AssetImportJob& value);
+  static holder::api::AssetImportJob decode(const json& value);
 };
 inline json codec<holder::api::Error>::encode(const holder::api::Error& value) {
   json result = json::object();
@@ -491,6 +519,176 @@ inline holder::api::StorageLocationListResponse codec<
       result.preferred_location_id = check_text(
           decode_field<std::string>(value.at("preferred_location_id"), "preferred_location_id"),
           "preferred_location_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::PreferredLocationRequest>::encode(
+    const holder::api::PreferredLocationRequest& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["location_id"] = codec<std::string>::encode(value.location_id);
+  return result;
+}
+inline holder::api::PreferredLocationRequest codec<holder::api::PreferredLocationRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "location_id")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::PreferredLocationRequest result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("location_id")) throw std::invalid_argument("location_id must be a string");
+  if (value.contains("location_id")) {
+    result.location_id = check_text(
+        decode_field<std::string>(value.at("location_id"), "location_id"),
+        "location_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::LocationTest>::encode(const holder::api::LocationTest& value) {
+  json result = json::object();
+  result["available"] = codec<bool>::encode(value.available);
+  return result;
+}
+inline holder::api::LocationTest codec<holder::api::LocationTest>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "available") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::LocationTest result{};
+  if (!value.contains("available")) throw std::invalid_argument("available must be a boolean");
+  if (value.contains("available")) {
+    result.available = decode_field<bool>(value.at("available"), "available");
+  }
+  return result;
+}
+
+inline json codec<holder::api::LocationTestResponse>::encode(
+    const holder::api::LocationTestResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::LocationTest>::encode(value.data);
+  return result;
+}
+inline holder::api::LocationTestResponse codec<holder::api::LocationTestResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::LocationTestResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::LocationTest>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AssetImportJob>::encode(const holder::api::AssetImportJob& value) {
+  json result = json::object();
+  result["job_id"] = codec<std::string>::encode(value.job_id);
+  result["status"] = codec<std::string>::encode(value.status);
+  result["resource_id"] = value.resource_id ? codec<std::string>::encode(*value.resource_id)
+                                            : json(nullptr);
+  result["asset_id"] = value.asset_id ? codec<std::string>::encode(*value.asset_id) : json(nullptr);
+  result["duplicate_reused"] = codec<bool>::encode(value.duplicate_reused);
+  result["link_created"] = codec<bool>::encode(value.link_created);
+  result["error"] = value.error ? codec<std::string>::encode(*value.error) : json(nullptr);
+  return result;
+}
+inline holder::api::AssetImportJob codec<holder::api::AssetImportJob>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "job_id" && it.key() != "status" && it.key() != "resource_id" &&
+        it.key() != "asset_id" && it.key() != "duplicate_reused" && it.key() != "link_created" &&
+        it.key() != "error")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AssetImportJob result{};
+  if (!value.contains("job_id")) throw std::invalid_argument("job_id must be a string");
+  if (value.contains("job_id")) {
+    result.job_id = check_text(
+        decode_field<std::string>(value.at("job_id"), "job_id"),
+        "job_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_literal(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        {"queued", "staging", "storing", "committing", "completed", "failed"}
+    );
+  }
+  if (!value.contains("resource_id")) throw std::invalid_argument("resource_id must be a string");
+  if (value.contains("resource_id")) {
+    if (value.at("resource_id").is_null()) {
+      result.resource_id.reset();
+    } else {
+      result.resource_id = check_text(
+          decode_field<std::string>(value.at("resource_id"), "resource_id"),
+          "resource_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("asset_id")) throw std::invalid_argument("asset_id must be a string");
+  if (value.contains("asset_id")) {
+    if (value.at("asset_id").is_null()) {
+      result.asset_id.reset();
+    } else {
+      result.asset_id = check_text(
+          decode_field<std::string>(value.at("asset_id"), "asset_id"),
+          "asset_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("duplicate_reused"))
+    throw std::invalid_argument("duplicate_reused must be a boolean");
+  if (value.contains("duplicate_reused")) {
+    result.duplicate_reused = decode_field<bool>(value.at("duplicate_reused"), "duplicate_reused");
+  }
+  if (!value.contains("link_created"))
+    throw std::invalid_argument("link_created must be a boolean");
+  if (value.contains("link_created")) {
+    result.link_created = decode_field<bool>(value.at("link_created"), "link_created");
+  }
+  if (!value.contains("error")) throw std::invalid_argument("error must be a string");
+  if (value.contains("error")) {
+    if (value.at("error").is_null()) {
+      result.error.reset();
+    } else {
+      result.error = check_text(
+          decode_field<std::string>(value.at("error"), "error"),
+          "error",
           0,
           std::numeric_limits<std::size_t>::max()
       );

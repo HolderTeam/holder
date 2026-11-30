@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from compiler.ir import FieldView, ListType, MapType, NamedType, NullableType, RecordView, TypeRef
+from compiler.ir import FieldView, ListType, LiteralType, MapType, NamedType, NullableType, RecordView, TypeRef
 
 from ..common import Unsupported, contract_sources, header_lines
 from .boundary import CORE_RECORDS, SERVICE_TYPES, BoundaryPlan
@@ -22,7 +22,7 @@ def cpp_type(plan: BoundaryPlan, ref: TypeRef) -> str:
         return f"std::vector<{cpp_type(plan, ref.items)}>"
     if isinstance(ref, MapType):
         return f"std::map<std::string, {cpp_type(plan, ref.values)}>"
-    if ref.kind == "string":
+    if ref.kind in {"string", "literal"}:
         return "std::string"
     if ref.kind == "bool":
         return "bool"
@@ -54,6 +54,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         ),
         "#pragma once",
         '#include "api/Contract.h"',
+        "#include <functional>",
         "#include <map>",
         "#include <optional>",
         "#include <string>",
@@ -107,6 +108,9 @@ inline std::map<std::string, std::string> decode_text_map(
 def decode_expression(plan: BoundaryPlan, ref: TypeRef, expression: str, label: str, map_error: str) -> str:
     ref = plan.resolve(ref)
     decoded = f"decode_field<{cpp_type(plan, ref)}>({expression}, {json.dumps(label)})"
+    if isinstance(ref, LiteralType):
+        values = ", ".join(map(json.dumps, ref.values))
+        return f"check_literal({decoded}, {json.dumps(label)}, {{{values}}})"
     if ref.kind == "string":
         low = 0 if ref.min_length is None else ref.min_length
         high = "std::numeric_limits<std::size_t>::max()" if ref.max_length is None else ref.max_length
@@ -169,7 +173,7 @@ def record_codec(plan: BoundaryPlan, record: RecordView, map_error: str) -> list
                 "an object"
                 if isinstance(inner, MapType | NamedType)
                 else "an array" if isinstance(inner, ListType)
-                else ("a string" if inner.kind == "string" else "a boolean")
+                else ("a string" if inner.kind in {"string", "literal"} else "a boolean")
             )
             lines += [
                 f"    if (!value.contains({key})) throw std::invalid_argument({json.dumps(field.name + ' must be ' + kind)});"
@@ -197,9 +201,11 @@ def generate_json(plan: BoundaryPlan) -> str:
         '#include "api/generated/DaemonTypes.h"',
         '#include "api/HttpError.h"',
         "#include <nlohmann/json.hpp>",
+        "#include <algorithm>",
         "#include <cmath>",
         "#include <cstddef>",
         "#include <cstdint>",
+        "#include <initializer_list>",
         "#include <limits>",
         "#include <map>",
         "#include <optional>",
@@ -209,6 +215,13 @@ def generate_json(plan: BoundaryPlan) -> str:
         "#include <vector>",
         SUPPORT.replace("contract_json", "daemon_json").rstrip(),
         MAP_SUPPORT.rstrip(),
+        "",
+        "inline std::string check_literal(std::string value, const char* name,",
+        "                                 std::initializer_list<std::string_view> allowed) {",
+        "    if (std::find(allowed.begin(), allowed.end(), value) == allowed.end())",
+        '        throw std::invalid_argument(std::string(name) + " has an unknown value");',
+        "    return value;",
+        "}",
         "",
     ]
     for name in sorted(CORE_RECORDS):

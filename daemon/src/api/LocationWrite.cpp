@@ -99,7 +99,7 @@ LocationTestResponse post_locations_location_id_test(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
     const std::function<std::string()>& uuid_v4,
-    const std::string& location_id
+    std::string location_id
 ) {
   auto bindings = require_bindings(secret_store);
   const auto location = find_location(db, location_id);
@@ -116,7 +116,7 @@ LocationTestResponse post_locations_location_id_test(
 LocationActionResponse put_locations_preferred(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
-    PutLocationsPreferredRequest request
+    PreferredLocationRequest request
 ) {
   auto bindings = require_bindings(secret_store);
   const auto location = holder::resource::LocationRepo(db).get(request.location_id);

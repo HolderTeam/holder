@@ -5,6 +5,7 @@
 // Complete daemon boundary records and handler signatures.
 #pragma once
 #include "api/Contract.h"
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -40,6 +41,30 @@ struct StorageLocationListResponse {
   std::optional<std::string> preferred_location_id{};
 };
 
+struct PreferredLocationRequest {
+  std::string project_id{};
+  std::string location_id{};
+};
+
+struct LocationTest {
+  bool available{};
+};
+
+struct LocationTestResponse {
+  bool ok{};
+  holder::api::LocationTest data{};
+};
+
+struct AssetImportJob {
+  std::string job_id{};
+  std::string status{};
+  std::optional<std::string> resource_id{};
+  std::optional<std::string> asset_id{};
+  bool duplicate_reused{};
+  bool link_created{};
+  std::optional<std::string> error{};
+};
+
 holder::api::LocationActionResponse put_locations_location_id_binding(
     holder::platform::Db& db,
     holder::privacy::SecretStore* secret_store,
@@ -52,5 +77,26 @@ holder::api::StorageLocationListResponse get_locations(
     holder::privacy::SecretStore* secret_store,
     std::string project_id
 );
+
+holder::api::LocationActionResponse put_locations_preferred(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::api::PreferredLocationRequest request
+);
+
+holder::api::LocationActionResponse delete_locations_location_id_binding(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    std::string location_id
+);
+
+holder::api::LocationTestResponse post_locations_location_id_test(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    const std::function<std::string()>& uuid_v4,
+    std::string location_id
+);
+
+holder::api::AssetImportJob get_import_job(std::string job_id);
 
 } // namespace holder::api

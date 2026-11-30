@@ -8,7 +8,6 @@
 
 #include "api/Alive.h"
 #include "api/AssetContent.h"
-#include "api/AssetImportRead.h"
 #include "api/AssetImportWrite.h"
 #include "api/Bye.h"
 #include "api/CoreErrors.h"
@@ -203,11 +202,6 @@ namespace {
 
 // Daemon-only contract routes use the same URL and JSON checks as core-backed routes.
 // Their implementations need daemon services or a live socket, so they are dispatched here.
-const std::regex& import_job_path() {
-  static const std::regex pattern("^/imports/([^/]+)$");
-  return pattern;
-}
-
 const std::regex& asset_content_path() {
   static const std::regex pattern("^/resources/([^/]+)/assets/([^/]+)/content$");
   return pattern;
@@ -230,12 +224,6 @@ nlohmann::json daemon_json(const HealthResponse& value) {
           {"project_mode_supported", data.privacy.project_mode_supported}}}}}
   };
 }
-nlohmann::json daemon_json(const LocationActionResponse& value) {
-  return ::daemon_json::encode(value);
-}
-nlohmann::json daemon_json(const LocationTestResponse& value) {
-  return {{"ok", value.ok}, {"data", {{"available", value.data.available}}}};
-}
 nlohmann::json daemon_json(const GoogleDriveAuthorizeResponse& value) {
   return {{"ok", value.ok}, {"data", {{"authorization_url", value.data.authorization_url}}}};
 }
@@ -250,16 +238,6 @@ nlohmann::json daemon_json(const EventCheckpointResponse& value) {
         {"git_revisions", std::move(revisions)},
         {"history_urls", value.data.history_urls}}}
   };
-}
-
-std::string import_field(const nlohmann::json& body, const char* name);
-
-PutLocationsPreferredRequest decode_preferred_location(const nlohmann::json& body) {
-  if (!body.is_object()) throw std::invalid_argument("the request body must be an object");
-  for (const auto& [name, value] : body.items())
-    if (name != "project_id" && name != "location_id")
-      throw std::invalid_argument("there is no field " + name);
-  return {import_field(body, "project_id"), import_field(body, "location_id")};
 }
 
 void resource_error(GeneratedResponse& res, int status, const std::exception& error) {
@@ -324,7 +302,7 @@ bool dispatch_resource_contract_route(
       );
       res = support::json_response(
           http::status::accepted,
-          {{"ok", true}, {"data", asset_import_job_json(result.data)}}
+          {{"ok", true}, {"data", ::daemon_json::encode(result.data)}}
       );
     } catch (const AssetImportLocationNotFound& error) {
       resource_error(res, 404, error);
@@ -338,28 +316,6 @@ bool dispatch_resource_contract_route(
       resource_error(res, 400, error);
     } catch (const std::exception& error) {
       resource_error(res, 500, error);
-    }
-    return true;
-  }
-  if (method == "GET" && std::regex_match(route_path, match, import_job_path())) {
-    try {
-      contract_http::check_query_names(contract_http::decode_query(query), {});
-      const auto job_id = contract_http::decode_uri_component(match[1].str(), false);
-      contract_json::validate_text(job_id, "job_id", 0, std::numeric_limits<std::size_t>::max());
-      const auto result = get_import_job(job_id);
-      res = support::json_response(
-          http::status::ok,
-          {{"ok", true}, {"data", asset_import_job_json(result.data)}}
-      );
-    } catch (const AssetImportJobNotFound& error) {
-      resource_error(res, 404, error);
-    } catch (const std::invalid_argument& error) {
-      resource_error(res, 400, error);
-    } catch (const std::exception& error) {
-      // LCOV_EXCL_START - job lookup only throws the handled not-found error; other failures
-      // require allocation failure.
-      resource_error(res, 500, error);
-      // LCOV_EXCL_STOP
     }
     return true;
   }
@@ -440,8 +396,6 @@ bool dispatch_misc_contract_route(
   const auto route_path = path.substr(0, split);
   const auto query_text = split == std::string::npos ? std::string_view{}
                                                      : std::string_view(path).substr(split + 1);
-  static const std::regex location_binding("^/locations/([^/]+)/binding$");
-  static const std::regex location_test("^/locations/([^/]+)/test$");
   static const std::regex google_authorize("^/locations/([^/]+)/oauth/google-drive/authorize$");
   static const std::regex google_callback("^/locations/([^/]+)/oauth/google-drive/callback$");
   static const std::regex docs_file("^/docs/([^/]+)$");
@@ -543,26 +497,6 @@ bool dispatch_misc_contract_route(
       matched = true;
       no_query();
       respond(say_goodbye());
-    } else if (method == "PUT" && route_path == "/locations/preferred") {
-      matched = true;
-      no_query();
-      const auto body = contract_http::decode_body(req.body());
-      respond(
-          put_locations_preferred(context.db, context.secret_store, decode_preferred_location(body))
-      );
-    } else if (method == "DELETE" && std::regex_match(route_path, match, location_binding)) {
-      matched = true;
-      no_query();
-      respond(delete_locations_location_id_binding(context.db, context.secret_store, path_text(1)));
-    } else if (method == "POST" && std::regex_match(route_path, match, location_test)) {
-      matched = true;
-      no_query();
-      respond(post_locations_location_id_test(
-          context.db,
-          context.secret_store,
-          context.uuid_v4,
-          path_text(1)
-      ));
     } else if (method == "POST" && std::regex_match(route_path, match, google_authorize)) {
       matched = true;
       authorize = true;
@@ -699,9 +633,7 @@ std::string allowed_methods(const std::string& path) {
   const auto route_path = path.substr(0, path.find('?'));
   if (route_path == "/imports") methods.emplace("POST");
   std::smatch match;
-  if (std::regex_match(route_path, match, import_job_path()) ||
-      std::regex_match(route_path, match, asset_content_path()))
-    methods.emplace("GET");
+  if (std::regex_match(route_path, match, asset_content_path())) methods.emplace("GET");
   std::string allow;
   for (const auto& method : methods)
     allow += (allow.empty() ? "" : ", ") + method;

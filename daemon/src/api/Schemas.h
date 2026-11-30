@@ -138,19 +138,4 @@ struct EventResyncData : EventCheckpoint {
   std::optional<std::string> last_revision;
 };
 
-struct AssetImportJob {
-  std::string job_id;
-  std::string status;
-  std::optional<std::string> resource_id;
-  std::optional<std::string> asset_id;
-  bool duplicate_reused;
-  bool link_created;
-  std::optional<std::string> error;
-};
-
-struct AssetImportJobResponse {
-  bool ok;
-  AssetImportJob data;
-};
-
 } // namespace holder::api

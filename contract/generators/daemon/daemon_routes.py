@@ -92,9 +92,12 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 )
         arguments = [f"context.{service}" for service in route.runtime.services]
         arguments += [f"std::move(arg_{name})" for name in route.runtime.arguments]
+        encoded = "daemon_json::encode(result)"
+        if route.http.response_mode == "envelope":
+            encoded = f'nlohmann::json{{{{"ok", true}}, {{"data", {encoded}}}}}'
         lines += [
             f"            const auto result = {route.runtime.handler}({', '.join(arguments)});",
-            f"            return response{{{route.http.status}, daemon_json::encode(result)}};",
+            f"            return response{{{route.http.status}, {encoded}}};",
         ]
         for exception, status in route.runtime.exceptions.items():
             lines += [

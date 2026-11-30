@@ -1,6 +1,7 @@
 #pragma once
 #include "api/HttpError.h"
 #include "api/generated/DaemonTypes.h"
+#include "api/support/StorageErrors.h"
 
 namespace holder::platform {
 class Db {
