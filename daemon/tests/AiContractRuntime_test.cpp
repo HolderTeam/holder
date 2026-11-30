@@ -1,5 +1,6 @@
 #include "api/generated/AiJson.h"
 #include "api/generated/AiRoutes.h"
+#include "api/generated/DaemonJson.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -15,7 +16,10 @@ TEST_CASE("AI contract codec rejects a non-object nudge facts field") {
       {"created_at", 0},
       {"facts", nlohmann::json::array()}
   };
-  REQUIRE_THROWS_AS(ai_json::decode<holder::api::AiNudgeCandidate>(body), std::invalid_argument);
+  REQUIRE_THROWS_AS(
+      daemon_json::decode<holder::api::AiNudgeCandidate>(body),
+      std::invalid_argument
+  );
 }
 
 TEST_CASE("AI contract preserves omitted and explicit null update fields") {

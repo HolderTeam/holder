@@ -96,13 +96,13 @@ def test_storage_list_binding_follows_the_standard_role():
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest")["fields"][0].update(
                 type={"kind": "map", "values": {"kind": "int32"}}
             ),
-            "maps require string values",
+            "maps require string or JSON values",
         ),
         (
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest")["fields"][1].update(
-                type={"kind": "list", "items": {"kind": "string"}}
+                type={"kind": "list", "items": {"kind": "int32"}}
             ),
-            "unsupported daemon boundary type",
+            "unsupported daemon boundary list item type",
         ),
         (
             lambda raw: next(r for r in raw["records"] if r["name"] == "LocationBindingRequest")["fields"][1].update(
@@ -140,7 +140,7 @@ def test_unsupported_shapes_fail_generation(mutation, message):
 def test_inventory_requires_a_disposition_for_every_daemon_operation():
     result = contract()
     inventory = generate_inventory(result)
-    assert "35 complete, 33 partially generated AI boundaries, 0 remaining handwritten" in inventory
+    assert "37 complete, 31 partially generated AI boundaries, 0 remaining handwritten" in inventory
     assert "| `download_recovery_snapshot` | `GET /projects/{project_id}/recovery-snapshot` |" in inventory
     for operation in result.operations:
         if operation.daemon_only:

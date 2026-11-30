@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
-#include <nlohmann/json_fwd.hpp>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <vector>
@@ -179,6 +179,52 @@ struct AiProviderCatalogResponse {
   holder::api::AiProviderCatalogResponseData data{};
 };
 
+struct AiNudge {
+  std::string nudge_id{};
+  std::string kind{};
+  std::string project_id{};
+  std::optional<std::string> card_id{};
+  std::string title{};
+  std::string body{};
+  nlohmann::json meta_json{};
+  std::optional<std::string> basis_fingerprint{};
+  std::optional<std::string> basis_commit{};
+  long long created_at{};
+  std::optional<std::optional<std::vector<std::string>>> suggestions{};
+};
+
+struct AiNudgeListData {
+  std::vector<holder::api::AiNudge> nudges{};
+};
+
+struct AiNudgeListResponse {
+  bool ok{};
+  holder::api::AiNudgeListData data{};
+};
+
+struct AiNudgeCandidate {
+  std::string kind{};
+  std::string project_id{};
+  std::optional<std::optional<std::string>> card_id{};
+  long long created_at{};
+  std::optional<std::optional<std::string>> basis_fingerprint{};
+  std::optional<std::optional<std::string>> basis_commit{};
+  nlohmann::json facts{};
+};
+
+struct AiNudgeEvaluateData {
+  std::string kind{};
+  bool accepted{};
+  bool should_nudge{};
+  std::string reason{};
+  std::optional<holder::api::AiNudge> nudge{};
+};
+
+struct AiNudgeEvaluateResponse {
+  bool ok{};
+  holder::api::AiNudgeEvaluateData data{};
+};
+
 struct AiNudgeDismissData {
   std::string nudge_id{};
   bool dismissed{};
@@ -336,6 +382,19 @@ holder::api::AiProviderCredentialDeleteResponse delete_provider_credential(
 );
 
 holder::api::AiProviderCatalogResponse get_ai_provider_catalog(holder::platform::Db& db);
+
+holder::api::AiNudgeListResponse get_ai_nudges(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    std::string project_id,
+    std::optional<std::string> card_id
+);
+
+holder::api::AiNudgeEvaluateResponse post_ai_nudges_evaluate(
+    holder::platform::Db& db,
+    holder::llm::RunnerRegistry* registry,
+    holder::api::AiNudgeCandidate candidate
+);
 
 holder::api::AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
     holder::platform::Db& db,

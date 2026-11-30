@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 35 complete, 33 partially generated AI boundaries, 0 remaining handwritten boundaries.
+Current dispositions: 37 complete, 31 partially generated AI boundaries, 0 remaining handwritten boundaries.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. The remaining completion review for AI boundaries is tracked in #390.
 
@@ -22,6 +22,8 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `upsert_provider_credential` | `PUT /ai/providers/credentials` | `holder::api::upsert_provider_credential` | db, secret_store |
 | `delete_provider_credential` | `DELETE /ai/providers/credentials/{provider}` | `holder::api::delete_provider_credential` | db, secret_store |
 | `get_ai_provider_catalog` | `GET /ai/providers/catalog` | `holder::api::get_ai_provider_catalog` | db |
+| `get_ai_nudges` | `GET /ai/nudges` | `holder::api::get_ai_nudges` | db, registry |
+| `post_ai_nudges_evaluate` | `POST /ai/nudges/evaluate` | `holder::api::post_ai_nudges_evaluate` | db, registry |
 | `post_ai_nudges_nudge_id_dismiss` | `POST /ai/nudges/{nudge_id}/dismiss` | `holder::api::post_ai_nudges_nudge_id_dismiss` | db, registry |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |
@@ -66,8 +68,6 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `delete_ai_messages_message_id_links` | `DELETE /ai/messages/{message_id}/links` | `delete_ai_messages_message_id_links` | db, fts |
 | `post_ai_messages` | `POST /ai/messages` | `post_ai_messages` | db, fts, uuid_v4 |
 | `post_ai_messages_capture` | `POST /ai/messages/capture` | `post_ai_messages_capture` | db, fts, uuid_v4 |
-| `get_ai_nudges` | `GET /ai/nudges` | `get_ai_nudges` | db, registry |
-| `post_ai_nudges_evaluate` | `POST /ai/nudges/evaluate` | `post_ai_nudges_evaluate` | db, registry |
 | `get_ai_capabilities` | `GET /ai/capabilities` | `get_ai_capabilities` | db, registry |
 | `get_ai_status` | `GET /ai/status` | `get_ai_status` | db, registry |
 | `patch_ai_runners_runner_id` | `PATCH /ai/runners/{runner_id}` | `patch_ai_runners_runner_id` | db, registry |

@@ -21,6 +21,8 @@ def cpp_type(plan: BoundaryPlan, ref: TypeRef) -> str:
     if isinstance(ref, ListType):
         return f"std::vector<{cpp_type(plan, ref.items)}>"
     if isinstance(ref, MapType):
+        if plan.resolve(ref.values).kind == "json":
+            return "nlohmann::json"
         return f"std::map<std::string, {cpp_type(plan, ref.values)}>"
     if ref.kind in {"string", "literal"}:
         return "std::string"
@@ -61,7 +63,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "#pragma once",
         '#include "api/Contract.h"',
         '#include "api/AiRuntimeTypes.h"',
-        "#include <nlohmann/json_fwd.hpp>",
+        "#include <nlohmann/json.hpp>",
         "#include <chrono>",
         "#include <cstdint>",
         "#include <functional>",
@@ -107,6 +109,16 @@ def generate_types(plan: BoundaryPlan) -> str:
 
 
 MAP_SUPPORT = r"""
+template <> struct codec<json> {
+    static json encode(const json& value) { return value; }
+    static json decode(const json& value) { return value; }
+};
+
+inline json decode_json_object(const json& value, const char* name) {
+    if (!value.is_object()) throw std::invalid_argument(std::string(name) + " must be an object");
+    return value;
+}
+
 template <typename T>
 struct codec<std::optional<T>> {
     static json encode(const std::optional<T>& value) {
@@ -153,6 +165,8 @@ def decode_expression(
         return f"check_text({decoded}, {json.dumps(label)}, {low}, {high})"
     if isinstance(ref, MapType):
         values = plan.resolve(ref.values)
+        if values.kind == "json":
+            return f"decode_json_object({expression}, {json.dumps(label)})"
         nullable = isinstance(values, NullableType)
         if nullable:
             values = plan.resolve(values.value)

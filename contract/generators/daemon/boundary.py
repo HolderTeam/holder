@@ -158,6 +158,21 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             exceptions={"holder::api::AiProviderCatalogMissing": 400},
             preserve_status_error_codes=True,
         ),
+        "get_ai_nudges": BoundaryBinding(
+            handler="holder::api::get_ai_nudges",
+            services=("db", "registry"),
+            arguments=("project_id", "card_id"),
+            exceptions={},
+            preserve_status_error_codes=True,
+        ),
+        "post_ai_nudges_evaluate": BoundaryBinding(
+            handler="holder::api::post_ai_nudges_evaluate",
+            services=("db", "registry"),
+            arguments=("candidate",),
+            exceptions={},
+            preserve_ai_request_body=True,
+            preserve_status_error_codes=True,
+        ),
         "post_ai_nudges_nudge_id_dismiss": BoundaryBinding(
             handler="holder::api::post_ai_nudges_nudge_id_dismiss",
             header="api/AiNudges.h",
@@ -657,16 +672,22 @@ class BoundaryPlan:
             self.reach(ref.value)
         elif isinstance(ref, MapType):
             values = self.resolve(ref.values)
-            if isinstance(values, NullableType):
+            nullable = isinstance(values, NullableType)
+            if nullable:
                 values = self.resolve(values.value)
-            if values.kind != "string":
-                raise Unsupported("daemon boundary maps require string values")
+            if values.kind != "string" and (nullable or values.kind != "json"):
+                raise Unsupported("daemon boundary maps require string or JSON values")
             self.reach(ref.values)
-        elif isinstance(ref, ListType) and isinstance(ref.items, NamedType):
+        elif isinstance(ref, ListType):
+            items = self.resolve(ref.items)
+            if not isinstance(items, NamedType) and (
+                items.kind != "string" or any(getattr(items, key) is not None for key in CONSTRAINTS)
+            ):
+                raise Unsupported(f"{items.kind}: unsupported daemon boundary list item type")
             self.reach(ref.items)
         elif isinstance(ref, LiteralType) and ref.values and all(isinstance(value, str) for value in ref.values):
             return
-        elif ref.kind not in {"string", "bool", "int32", "int64"}:
+        elif ref.kind not in {"string", "bool", "int32", "int64", "json"}:
             raise Unsupported(f"{ref.kind}: unsupported daemon boundary type")
 
     def fields(self, record: RecordView) -> tuple[FieldView, ...]:

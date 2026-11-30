@@ -345,14 +345,6 @@ template <> struct codec<holder::api::AiMessageCaptureRequest> {
   static json encode(const holder::api::AiMessageCaptureRequest& value);
   static holder::api::AiMessageCaptureRequest decode(const json& value);
 };
-template <> struct codec<holder::api::AiNudge> {
-  static json encode(const holder::api::AiNudge& value);
-  static holder::api::AiNudge decode(const json& value);
-};
-template <> struct codec<holder::api::AiNudgeCandidate> {
-  static json encode(const holder::api::AiNudgeCandidate& value);
-  static holder::api::AiNudgeCandidate decode(const json& value);
-};
 template <> struct codec<holder::api::AiRunnerCreateRequest> {
   static json encode(const holder::api::AiRunnerCreateRequest& value);
   static holder::api::AiRunnerCreateRequest decode(const json& value);
@@ -433,14 +425,6 @@ template <> struct codec<holder::api::AiMessageCaptureResponse> {
   static json encode(const holder::api::AiMessageCaptureResponse& value);
   static holder::api::AiMessageCaptureResponse decode(const json& value);
 };
-template <> struct codec<holder::api::AiNudgeListData> {
-  static json encode(const holder::api::AiNudgeListData& value);
-  static holder::api::AiNudgeListData decode(const json& value);
-};
-template <> struct codec<holder::api::AiNudgeEvaluateData> {
-  static json encode(const holder::api::AiNudgeEvaluateData& value);
-  static holder::api::AiNudgeEvaluateData decode(const json& value);
-};
 template <> struct codec<holder::api::AiRunnerDeleteResponse> {
   static json encode(const holder::api::AiRunnerDeleteResponse& value);
   static holder::api::AiRunnerDeleteResponse decode(const json& value);
@@ -484,14 +468,6 @@ template <> struct codec<holder::api::RunnerPullStatusResponse> {
 template <> struct codec<holder::api::AiRunnerRuntime> {
   static json encode(const holder::api::AiRunnerRuntime& value);
   static holder::api::AiRunnerRuntime decode(const json& value);
-};
-template <> struct codec<holder::api::AiNudgeListResponse> {
-  static json encode(const holder::api::AiNudgeListResponse& value);
-  static holder::api::AiNudgeListResponse decode(const json& value);
-};
-template <> struct codec<holder::api::AiNudgeEvaluateResponse> {
-  static json encode(const holder::api::AiNudgeEvaluateResponse& value);
-  static holder::api::AiNudgeEvaluateResponse decode(const json& value);
 };
 template <> struct codec<holder::api::AiRunner> {
   static json encode(const holder::api::AiRunner& value);
@@ -1716,218 +1692,6 @@ inline holder::api::AiMessageCaptureRequest codec<holder::api::AiMessageCaptureR
   return out;
 }
 
-inline json codec<holder::api::AiNudge>::encode(const holder::api::AiNudge& value) {
-  json result = json::object();
-  result["nudge_id"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().nudge_id)>>::encode(
-          value.nudge_id
-      );
-  result["kind"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().kind)>>::encode(
-          value.kind
-      );
-  result["project_id"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().project_id)>>::encode(
-          value.project_id
-      );
-  result["card_id"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().card_id)>>::encode(
-          value.card_id
-      );
-  result["title"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().title)>>::encode(
-          value.title
-      );
-  result["body"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().body)>>::encode(
-          value.body
-      );
-  result["meta_json"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().meta_json)>>::encode(
-          value.meta_json
-      );
-  result["basis_fingerprint"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().basis_fingerprint)>>::
-          encode(value.basis_fingerprint);
-  result["basis_commit"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudge>().basis_commit)>>::encode(value.basis_commit);
-  result["created_at"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().created_at)>>::encode(
-          value.created_at
-      );
-  if (value.suggestions)
-    result["suggestions"] = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiNudge>().suggestions)>>::encode(value.suggestions);
-  return result;
-}
-inline holder::api::AiNudge codec<holder::api::AiNudge>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiNudge");
-  holder::api::AiNudge out{};
-  if (!value.contains("nudge_id")) throw std::invalid_argument("missing nudge_id");
-  out.nudge_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().nudge_id)>>::decode(
-          value.at("nudge_id")
-      ),
-      "nudge_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("nudge_id").is_null()) throw std::invalid_argument("nudge_id must not be null");
-  if (!value.contains("kind")) throw std::invalid_argument("missing kind");
-  out.kind = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().kind)>>::decode(
-          value.at("kind")
-      ),
-      "kind",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("kind").is_null()) throw std::invalid_argument("kind must not be null");
-  if (!value.contains("project_id")) throw std::invalid_argument("missing project_id");
-  out.project_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().project_id)>>::decode(
-          value.at("project_id")
-      ),
-      "project_id",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("project_id").is_null()) throw std::invalid_argument("project_id must not be null");
-  if (!value.contains("card_id")) throw std::invalid_argument("missing card_id");
-  out.card_id =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().card_id)>>::decode(
-          value.at("card_id")
-      );
-  if (!value.contains("title")) throw std::invalid_argument("missing title");
-  out.title = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().title)>>::decode(
-          value.at("title")
-      ),
-      "title",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("title").is_null()) throw std::invalid_argument("title must not be null");
-  if (!value.contains("body")) throw std::invalid_argument("missing body");
-  out.body = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().body)>>::decode(
-          value.at("body")
-      ),
-      "body",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("body").is_null()) throw std::invalid_argument("body must not be null");
-  if (value.contains("meta_json") && !value.at("meta_json").is_null() &&
-      !value.at("meta_json").is_object())
-    throw std::invalid_argument("meta_json must be an object");
-  if (!value.contains("meta_json")) throw std::invalid_argument("missing meta_json");
-  out.meta_json =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().meta_json)>>::decode(
-          value.at("meta_json")
-      );
-  if (value.at("meta_json").is_null()) throw std::invalid_argument("meta_json must not be null");
-  if (!value.contains("basis_fingerprint"))
-    throw std::invalid_argument("missing basis_fingerprint");
-  out.basis_fingerprint =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().basis_fingerprint)>>::
-          decode(value.at("basis_fingerprint"));
-  if (!value.contains("basis_commit")) throw std::invalid_argument("missing basis_commit");
-  out.basis_commit =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().basis_commit)>>::
-          decode(value.at("basis_commit"));
-  if (!value.contains("created_at")) throw std::invalid_argument("missing created_at");
-  out.created_at =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().created_at)>>::decode(
-          value.at("created_at")
-      );
-  if (value.at("created_at").is_null()) throw std::invalid_argument("created_at must not be null");
-  if (value.contains("suggestions"))
-    out.suggestions = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiNudge>().suggestions)>>(
-        value.at("suggestions")
-    );
-  return out;
-}
-
-inline json codec<holder::api::AiNudgeCandidate>::encode(const holder::api::AiNudgeCandidate& value
-) {
-  json result = json::object();
-  result["kind"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeCandidate>().kind)>>::encode(value.kind);
-  result["project_id"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeCandidate>().project_id)>>::encode(value.project_id
-  );
-  if (value.card_id)
-    result["card_id"] = codec<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiNudgeCandidate>().card_id)>>::encode(value.card_id);
-  result["created_at"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeCandidate>().created_at)>>::encode(value.created_at
-  );
-  if (value.basis_fingerprint)
-    result["basis_fingerprint"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeCandidate>()
-                                               .basis_fingerprint)>>::encode(value.basis_fingerprint
-        );
-  if (value.basis_commit)
-    result["basis_commit"] =
-        codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeCandidate>()
-                                               .basis_commit)>>::encode(value.basis_commit);
-  result["facts"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeCandidate>().facts)>>::encode(value.facts);
-  return result;
-}
-inline holder::api::AiNudgeCandidate codec<holder::api::AiNudgeCandidate>::decode(const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiNudgeCandidate");
-  holder::api::AiNudgeCandidate out{};
-  if (!value.contains("kind")) throw std::invalid_argument("missing kind");
-  out.kind = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeCandidate>().kind)>>::
-          decode(value.at("kind")),
-      "kind",
-      1,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("kind").is_null()) throw std::invalid_argument("kind must not be null");
-  if (!value.contains("project_id")) throw std::invalid_argument("missing project_id");
-  out.project_id = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeCandidate>().project_id
-      )>>::decode(value.at("project_id")),
-      "project_id",
-      1,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("project_id").is_null()) throw std::invalid_argument("project_id must not be null");
-  if (value.contains("card_id"))
-    out.card_id = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeCandidate>().card_id)>>(
-        value.at("card_id")
-    );
-  if (!value.contains("created_at")) throw std::invalid_argument("missing created_at");
-  out.created_at =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeCandidate>().created_at
-      )>>::decode(value.at("created_at"));
-  if (value.at("created_at").is_null()) throw std::invalid_argument("created_at must not be null");
-  if (value.contains("basis_fingerprint"))
-    out.basis_fingerprint = decode_optional_nullable<std::remove_cvref_t<
-        decltype(std::declval<holder::api::AiNudgeCandidate>().basis_fingerprint)>>(
-        value.at("basis_fingerprint")
-    );
-  if (value.contains("basis_commit"))
-    out.basis_commit = decode_optional_nullable<
-        std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeCandidate>().basis_commit)>>(
-        value.at("basis_commit")
-    );
-  if (value.contains("facts") && !value.at("facts").is_null() && !value.at("facts").is_object())
-    throw std::invalid_argument("facts must be an object");
-  if (!value.contains("facts")) throw std::invalid_argument("missing facts");
-  out.facts = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeCandidate>().facts
-  )>>::decode(value.at("facts"));
-  if (value.at("facts").is_null()) throw std::invalid_argument("facts must not be null");
-  return out;
-}
-
 inline json codec<holder::api::AiRunnerCreateRequest>::encode(
     const holder::api::AiRunnerCreateRequest& value
 ) {
@@ -2934,79 +2698,6 @@ inline holder::api::AiMessageCaptureResponse codec<holder::api::AiMessageCapture
   return out;
 }
 
-inline json codec<holder::api::AiNudgeListData>::encode(const holder::api::AiNudgeListData& value) {
-  json result = json::object();
-  result["nudges"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeListData>().nudges)>>::encode(value.nudges);
-  return result;
-}
-inline holder::api::AiNudgeListData codec<holder::api::AiNudgeListData>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiNudgeListData");
-  holder::api::AiNudgeListData out{};
-  if (!value.contains("nudges")) throw std::invalid_argument("missing nudges");
-  out.nudges = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeListData>().nudges)>>::decode(value.at("nudges"));
-  if (value.at("nudges").is_null()) throw std::invalid_argument("nudges must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiNudgeEvaluateData>::encode(
-    const holder::api::AiNudgeEvaluateData& value
-) {
-  json result = json::object();
-  result["kind"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeEvaluateData>().kind)>>::encode(value.kind);
-  result["accepted"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeEvaluateData>().accepted)>>::encode(value.accepted);
-  result["should_nudge"] =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeEvaluateData>()
-                                             .should_nudge)>>::encode(value.should_nudge);
-  result["reason"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeEvaluateData>().reason)>>::encode(value.reason);
-  result["nudge"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeEvaluateData>().nudge)>>::encode(value.nudge);
-  return result;
-}
-inline holder::api::AiNudgeEvaluateData codec<holder::api::AiNudgeEvaluateData>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiNudgeEvaluateData");
-  holder::api::AiNudgeEvaluateData out{};
-  if (!value.contains("kind")) throw std::invalid_argument("missing kind");
-  out.kind = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeEvaluateData>().kind)>>::
-          decode(value.at("kind")),
-      "kind",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("kind").is_null()) throw std::invalid_argument("kind must not be null");
-  if (!value.contains("accepted")) throw std::invalid_argument("missing accepted");
-  out.accepted =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeEvaluateData>().accepted
-      )>>::decode(value.at("accepted"));
-  if (value.at("accepted").is_null()) throw std::invalid_argument("accepted must not be null");
-  if (!value.contains("should_nudge")) throw std::invalid_argument("missing should_nudge");
-  out.should_nudge =
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeEvaluateData>()
-                                             .should_nudge)>>::decode(value.at("should_nudge"));
-  if (value.at("should_nudge").is_null())
-    throw std::invalid_argument("should_nudge must not be null");
-  if (!value.contains("reason")) throw std::invalid_argument("missing reason");
-  out.reason = ai_json::check_text(
-      codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeEvaluateData>().reason
-      )>>::decode(value.at("reason")),
-      "reason",
-      0,
-      std::numeric_limits<std::size_t>::max()
-  );
-  if (value.at("reason").is_null()) throw std::invalid_argument("reason must not be null");
-  if (!value.contains("nudge")) throw std::invalid_argument("missing nudge");
-  out.nudge = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeEvaluateData>().nudge)>>::decode(value.at("nudge"));
-  return out;
-}
-
 inline json codec<holder::api::AiRunnerDeleteResponse>::encode(
     const holder::api::AiRunnerDeleteResponse& value
 ) {
@@ -3334,59 +3025,6 @@ inline holder::api::AiRunnerRuntime codec<holder::api::AiRunnerRuntime>::decode(
   out.pulls = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiRunnerRuntime>().pulls
   )>>::decode(value.at("pulls"));
   if (value.at("pulls").is_null()) throw std::invalid_argument("pulls must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiNudgeListResponse>::encode(
-    const holder::api::AiNudgeListResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeListResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeListResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiNudgeListResponse codec<holder::api::AiNudgeListResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiNudgeListResponse");
-  holder::api::AiNudgeListResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<decltype(std::declval<holder::api::AiNudgeListResponse>().ok
-  )>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeListResponse>().data)>>::decode(value.at("data"));
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
-  return out;
-}
-
-inline json codec<holder::api::AiNudgeEvaluateResponse>::encode(
-    const holder::api::AiNudgeEvaluateResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeEvaluateResponse>().ok)>>::encode(value.ok);
-  result["data"] = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeEvaluateResponse>().data)>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiNudgeEvaluateResponse codec<holder::api::AiNudgeEvaluateResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected AiNudgeEvaluateResponse");
-  holder::api::AiNudgeEvaluateResponse out{};
-  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
-  out.ok = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeEvaluateResponse>().ok)>>::decode(value.at("ok"));
-  if (value.at("ok").is_null()) throw std::invalid_argument("ok must not be null");
-  if (!value.contains("data")) throw std::invalid_argument("missing data");
-  out.data = codec<std::remove_cvref_t<
-      decltype(std::declval<holder::api::AiNudgeEvaluateResponse>().data)>>::decode(value.at("data")
-  );
-  if (value.at("data").is_null()) throw std::invalid_argument("data must not be null");
   return out;
 }
 

@@ -57,6 +57,27 @@ AiProviderCatalogResponse get_ai_provider_catalog(holder::platform::Db&) {
   return {true, {std::nullopt, {std::move(provider)}}};
 }
 
+AiNudgeListResponse get_ai_nudges(
+    holder::platform::Db&, holder::llm::RunnerRegistry*, std::string project_id,
+    std::optional<std::string> card_id
+) {
+  assert(project_id == "project" && card_id == "card+id");
+  AiNudge nudge{};
+  nudge.nudge_id = "nudge";
+  nudge.meta_json = {{"evidence", {{"count", 3}}}};
+  nudge.suggestions.emplace(std::vector<std::string>{"First", "Second"});
+  return {true, {{std::move(nudge)}}};
+}
+
+AiNudgeEvaluateResponse post_ai_nudges_evaluate(
+    holder::platform::Db&, holder::llm::RunnerRegistry*, AiNudgeCandidate candidate
+) {
+  assert(candidate.card_id && !*candidate.card_id);
+  assert(!candidate.basis_commit);
+  assert(candidate.facts["nested"]["count"] == 3);
+  return {true, {std::move(candidate.kind), true, false, "no_nudge", std::nullopt}};
+}
+
 AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
     holder::platform::Db&, holder::llm::RunnerRegistry*, std::string nudge_id
 ) {
@@ -308,6 +329,25 @@ int main() {
   assert(provider["api"].empty() && provider["auth"].empty());
   assert(provider["cost_tier"].is_null());
   assert(provider["models"][0]["limits"]["tpm"] == 2);
+
+  const auto nudges = daemon_http::dispatch(
+      "GET", "/ai/nudges?project_id=project&card_id=card%2Bid", "", context
+  );
+  assert(nudges && nudges->status == 200);
+  const auto& nudge = nudges->body["data"]["nudges"][0];
+  assert(nudge["meta_json"]["evidence"]["count"] == 3);
+  assert(nudge["suggestions"][1] == "Second");
+  const auto evaluated = daemon_http::dispatch(
+      "POST", "/ai/nudges/evaluate",
+      R"({"kind":"example","project_id":"project","card_id":null,"created_at":42,"facts":{"nested":{"count":3}}})",
+      context
+  );
+  assert(evaluated && evaluated->status == 200 && evaluated->body["data"]["nudge"].is_null());
+  const auto invalid_facts = daemon_http::dispatch(
+      "POST", "/ai/nudges/evaluate",
+      R"({"kind":"example","project_id":"project","created_at":42,"facts":[]})", context
+  );
+  assert(invalid_facts && invalid_facts->status == 400);
 
   const auto dismissed = daemon_http::dispatch(
       "POST", "/ai/nudges/nudge%20id/dismiss", "", context

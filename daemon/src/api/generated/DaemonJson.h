@@ -237,6 +237,16 @@ template <typename T> struct codec<std::map<std::string, T>> {
   }
 };
 
+template <> struct codec<json> {
+  static json encode(const json& value) { return value; }
+  static json decode(const json& value) { return value; }
+};
+
+inline json decode_json_object(const json& value, const char* name) {
+  if (!value.is_object()) throw std::invalid_argument(std::string(name) + " must be an object");
+  return value;
+}
+
 template <typename T> struct codec<std::optional<T>> {
   static json encode(const std::optional<T>& value) {
     return value ? codec<T>::encode(*value) : json(nullptr);
@@ -390,6 +400,30 @@ template <> struct codec<holder::api::AiProviderCatalogResponseData> {
 template <> struct codec<holder::api::AiProviderCatalogResponse> {
   static json encode(const holder::api::AiProviderCatalogResponse& value);
   static holder::api::AiProviderCatalogResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiNudge> {
+  static json encode(const holder::api::AiNudge& value);
+  static holder::api::AiNudge decode(const json& value);
+};
+template <> struct codec<holder::api::AiNudgeListData> {
+  static json encode(const holder::api::AiNudgeListData& value);
+  static holder::api::AiNudgeListData decode(const json& value);
+};
+template <> struct codec<holder::api::AiNudgeListResponse> {
+  static json encode(const holder::api::AiNudgeListResponse& value);
+  static holder::api::AiNudgeListResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiNudgeCandidate> {
+  static json encode(const holder::api::AiNudgeCandidate& value);
+  static holder::api::AiNudgeCandidate decode(const json& value);
+};
+template <> struct codec<holder::api::AiNudgeEvaluateData> {
+  static json encode(const holder::api::AiNudgeEvaluateData& value);
+  static holder::api::AiNudgeEvaluateData decode(const json& value);
+};
+template <> struct codec<holder::api::AiNudgeEvaluateResponse> {
+  static json encode(const holder::api::AiNudgeEvaluateResponse& value);
+  static holder::api::AiNudgeEvaluateResponse decode(const json& value);
 };
 template <> struct codec<holder::api::AiNudgeDismissData> {
   static json encode(const holder::api::AiNudgeDismissData& value);
@@ -1363,6 +1397,279 @@ inline holder::api::AiProviderCatalogResponse codec<holder::api::AiProviderCatal
   if (value.contains("data")) {
     result.data =
         decode_field<holder::api::AiProviderCatalogResponseData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiNudge>::encode(const holder::api::AiNudge& value) {
+  json result = json::object();
+  result["nudge_id"] = codec<std::string>::encode(value.nudge_id);
+  result["kind"] = codec<std::string>::encode(value.kind);
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["card_id"] = value.card_id ? codec<std::string>::encode(*value.card_id) : json(nullptr);
+  result["title"] = codec<std::string>::encode(value.title);
+  result["body"] = codec<std::string>::encode(value.body);
+  result["meta_json"] = codec<nlohmann::json>::encode(value.meta_json);
+  result["basis_fingerprint"] = value.basis_fingerprint
+                                    ? codec<std::string>::encode(*value.basis_fingerprint)
+                                    : json(nullptr);
+  result["basis_commit"] = value.basis_commit ? codec<std::string>::encode(*value.basis_commit)
+                                              : json(nullptr);
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  if (value.suggestions) {
+    result["suggestions"] = *value.suggestions
+                                ? codec<std::vector<std::string>>::encode(**value.suggestions)
+                                : json(nullptr);
+  }
+  return result;
+}
+inline holder::api::AiNudge codec<holder::api::AiNudge>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiNudge result{};
+  if (!value.contains("nudge_id")) throw std::invalid_argument("missing nudge_id");
+  if (value.contains("nudge_id")) {
+    result.nudge_id = decode_field<std::string>(value.at("nudge_id"), "nudge_id");
+  }
+  if (!value.contains("kind")) throw std::invalid_argument("missing kind");
+  if (value.contains("kind")) {
+    result.kind = decode_field<std::string>(value.at("kind"), "kind");
+  }
+  if (!value.contains("project_id")) throw std::invalid_argument("missing project_id");
+  if (value.contains("project_id")) {
+    result.project_id = decode_field<std::string>(value.at("project_id"), "project_id");
+  }
+  if (!value.contains("card_id")) throw std::invalid_argument("missing card_id");
+  if (value.contains("card_id")) {
+    if (value.at("card_id").is_null()) {
+      result.card_id.reset();
+    } else {
+      result.card_id = decode_field<std::string>(value.at("card_id"), "card_id");
+    }
+  }
+  if (!value.contains("title")) throw std::invalid_argument("missing title");
+  if (value.contains("title")) {
+    result.title = decode_field<std::string>(value.at("title"), "title");
+  }
+  if (!value.contains("body")) throw std::invalid_argument("missing body");
+  if (value.contains("body")) {
+    result.body = decode_field<std::string>(value.at("body"), "body");
+  }
+  if (!value.contains("meta_json")) throw std::invalid_argument("missing meta_json");
+  if (value.contains("meta_json")) {
+    result.meta_json = decode_json_object(value.at("meta_json"), "meta_json");
+  }
+  if (!value.contains("basis_fingerprint"))
+    throw std::invalid_argument("missing basis_fingerprint");
+  if (value.contains("basis_fingerprint")) {
+    if (value.at("basis_fingerprint").is_null()) {
+      result.basis_fingerprint.reset();
+    } else {
+      result.basis_fingerprint =
+          decode_field<std::string>(value.at("basis_fingerprint"), "basis_fingerprint");
+    }
+  }
+  if (!value.contains("basis_commit")) throw std::invalid_argument("missing basis_commit");
+  if (value.contains("basis_commit")) {
+    if (value.at("basis_commit").is_null()) {
+      result.basis_commit.reset();
+    } else {
+      result.basis_commit = decode_field<std::string>(value.at("basis_commit"), "basis_commit");
+    }
+  }
+  if (!value.contains("created_at")) throw std::invalid_argument("missing created_at");
+  if (value.contains("created_at")) {
+    result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+  }
+  if (value.contains("suggestions")) {
+    if (value.at("suggestions").is_null()) {
+      result.suggestions.emplace();
+    } else {
+      result.suggestions =
+          decode_field<std::vector<std::string>>(value.at("suggestions"), "suggestions");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiNudgeListData>::encode(const holder::api::AiNudgeListData& value) {
+  json result = json::object();
+  result["nudges"] = codec<std::vector<holder::api::AiNudge>>::encode(value.nudges);
+  return result;
+}
+inline holder::api::AiNudgeListData codec<holder::api::AiNudgeListData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiNudgeListData result{};
+  if (!value.contains("nudges")) throw std::invalid_argument("missing nudges");
+  if (value.contains("nudges")) {
+    result.nudges = decode_field<std::vector<holder::api::AiNudge>>(value.at("nudges"), "nudges");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiNudgeListResponse>::encode(
+    const holder::api::AiNudgeListResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiNudgeListData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiNudgeListResponse codec<holder::api::AiNudgeListResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiNudgeListResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiNudgeListData>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiNudgeCandidate>::encode(const holder::api::AiNudgeCandidate& value
+) {
+  json result = json::object();
+  result["kind"] = codec<std::string>::encode(value.kind);
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  if (value.card_id) {
+    result["card_id"] = *value.card_id ? codec<std::string>::encode(**value.card_id)
+                                       : json(nullptr);
+  }
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  if (value.basis_fingerprint) {
+    result["basis_fingerprint"] = *value.basis_fingerprint
+                                      ? codec<std::string>::encode(**value.basis_fingerprint)
+                                      : json(nullptr);
+  }
+  if (value.basis_commit) {
+    result["basis_commit"] = *value.basis_commit ? codec<std::string>::encode(**value.basis_commit)
+                                                 : json(nullptr);
+  }
+  result["facts"] = codec<nlohmann::json>::encode(value.facts);
+  return result;
+}
+inline holder::api::AiNudgeCandidate codec<holder::api::AiNudgeCandidate>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiNudgeCandidate result{};
+  if (!value.contains("kind")) throw std::invalid_argument("missing kind");
+  if (value.contains("kind")) {
+    result.kind = check_text(
+        decode_field<std::string>(value.at("kind"), "kind"),
+        "kind",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("project_id")) throw std::invalid_argument("missing project_id");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("card_id")) {
+    if (value.at("card_id").is_null()) {
+      result.card_id.emplace();
+    } else {
+      result.card_id = decode_field<std::string>(value.at("card_id"), "card_id");
+    }
+  }
+  if (!value.contains("created_at")) throw std::invalid_argument("missing created_at");
+  if (value.contains("created_at")) {
+    result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+  }
+  if (value.contains("basis_fingerprint")) {
+    if (value.at("basis_fingerprint").is_null()) {
+      result.basis_fingerprint.emplace();
+    } else {
+      result.basis_fingerprint =
+          decode_field<std::string>(value.at("basis_fingerprint"), "basis_fingerprint");
+    }
+  }
+  if (value.contains("basis_commit")) {
+    if (value.at("basis_commit").is_null()) {
+      result.basis_commit.emplace();
+    } else {
+      result.basis_commit = decode_field<std::string>(value.at("basis_commit"), "basis_commit");
+    }
+  }
+  if (!value.contains("facts")) throw std::invalid_argument("missing facts");
+  if (value.contains("facts")) {
+    result.facts = decode_json_object(value.at("facts"), "facts");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiNudgeEvaluateData>::encode(
+    const holder::api::AiNudgeEvaluateData& value
+) {
+  json result = json::object();
+  result["kind"] = codec<std::string>::encode(value.kind);
+  result["accepted"] = codec<bool>::encode(value.accepted);
+  result["should_nudge"] = codec<bool>::encode(value.should_nudge);
+  result["reason"] = codec<std::string>::encode(value.reason);
+  result["nudge"] = value.nudge ? codec<holder::api::AiNudge>::encode(*value.nudge) : json(nullptr);
+  return result;
+}
+inline holder::api::AiNudgeEvaluateData codec<holder::api::AiNudgeEvaluateData>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiNudgeEvaluateData result{};
+  if (!value.contains("kind")) throw std::invalid_argument("missing kind");
+  if (value.contains("kind")) {
+    result.kind = decode_field<std::string>(value.at("kind"), "kind");
+  }
+  if (!value.contains("accepted")) throw std::invalid_argument("missing accepted");
+  if (value.contains("accepted")) {
+    result.accepted = decode_field<bool>(value.at("accepted"), "accepted");
+  }
+  if (!value.contains("should_nudge")) throw std::invalid_argument("missing should_nudge");
+  if (value.contains("should_nudge")) {
+    result.should_nudge = decode_field<bool>(value.at("should_nudge"), "should_nudge");
+  }
+  if (!value.contains("reason")) throw std::invalid_argument("missing reason");
+  if (value.contains("reason")) {
+    result.reason = decode_field<std::string>(value.at("reason"), "reason");
+  }
+  if (!value.contains("nudge")) throw std::invalid_argument("missing nudge");
+  if (value.contains("nudge")) {
+    if (value.at("nudge").is_null()) {
+      result.nudge.reset();
+    } else {
+      result.nudge = decode_field<holder::api::AiNudge>(value.at("nudge"), "nudge");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiNudgeEvaluateResponse>::encode(
+    const holder::api::AiNudgeEvaluateResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiNudgeEvaluateData>::encode(value.data);
+  return result;
+}
+inline holder::api::AiNudgeEvaluateResponse codec<holder::api::AiNudgeEvaluateResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiNudgeEvaluateResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiNudgeEvaluateData>(value.at("data"), "data");
   }
   return result;
 }
