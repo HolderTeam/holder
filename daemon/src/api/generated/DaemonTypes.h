@@ -4,6 +4,7 @@
 //
 // Complete daemon boundary records and handler signatures.
 #pragma once
+#include "api/AiRuntimeTypes.h"
 #include "api/Contract.h"
 #include <functional>
 #include <map>
@@ -19,6 +20,10 @@ class Db;
 }
 namespace holder::privacy {
 class SecretStore;
+}
+
+namespace holder::api::support {
+class EventService;
 }
 
 namespace holder::api {
@@ -56,6 +61,30 @@ struct LocationTest {
 struct LocationTestResponse {
   bool ok{};
   holder::api::LocationTest data{};
+};
+
+struct EventCheckpoint {
+  std::string cursor{};
+  std::map<std::string, std::optional<std::string>> git_revisions{};
+  std::map<std::string, std::string> history_urls{};
+};
+
+struct EventCheckpointResponse {
+  bool ok{};
+  holder::api::EventCheckpoint data{};
+};
+
+struct ChangeEventData {
+  std::string entity{};
+  std::string entity_id{};
+  std::optional<std::string> project_id{};
+  bool deleted{};
+  std::optional<std::string> git_revision{};
+};
+
+struct EventResyncData : EventCheckpoint {
+  std::string reason{};
+  std::optional<std::string> last_revision{};
 };
 
 struct AssetImportRequest {
@@ -105,6 +134,20 @@ holder::api::LocationTestResponse post_locations_location_id_test(
     holder::privacy::SecretStore* secret_store,
     const std::function<std::string()>& uuid_v4,
     std::string location_id
+);
+
+holder::api::EventCheckpointResponse get_events_cursor(
+    holder::platform::Db& db,
+    holder::api::support::EventService* events,
+    std::optional<std::string> project_id
+);
+
+api_runtime::host_value get_events(
+    holder::platform::Db& db,
+    holder::api::support::EventService* events,
+    std::optional<std::string> project_id,
+    std::optional<std::string> last_revision,
+    std::optional<std::string> last_event_id
 );
 
 holder::api::AssetImportJob post_imports(

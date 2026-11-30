@@ -1,5 +1,5 @@
 #include "api/support/ChangeFeed.h"
-#include "api/Schemas.h"
+#include "api/generated/DaemonJson.h"
 #include "git/GitRepo.h"
 
 #include <openssl/evp.h>
@@ -13,28 +13,6 @@
 
 namespace holder::api::support {
 namespace {
-
-// Every change-feed entity has the same invalidation data.
-api_runtime::event<nlohmann::json> change_event(const holder::api::ChangeEventData& data) {
-  static const std::set<std::string> kinds =
-      {"project", "card", "resource", "location", "thread", "message", "run"};
-  if (!kinds.contains(data.entity))
-    // LCOV_EXCL_START - every publisher names one of the kinds above; this guards against a new
-    // entity published before it is added here.
-    throw std::logic_error("unknown change event entity: " + data.entity);
-  // LCOV_EXCL_STOP
-  const auto nullable = [](const std::optional<std::string>& value) -> nlohmann::json {
-    return value ? nlohmann::json(*value) : nlohmann::json(nullptr);
-  };
-  return {
-      data.entity + ".changed",
-      {{"entity", data.entity},
-       {"entity_id", data.entity_id},
-       {"project_id", nullable(data.project_id)},
-       {"deleted", data.deleted},
-       {"git_revision", nullable(data.git_revision)}}
-  };
-}
 
 using Statement = std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>;
 
@@ -230,7 +208,7 @@ void ChangeFeed::poll() {
         revision.is_string() ? std::optional<std::string>(revision.get<std::string>())
                              : std::nullopt,
     };
-    journal_.append(change_event(data));
+    journal_.append(daemon_json::encode_event(kind + ".changed", data));
   }
   previous_ = std::move(current);
   version_ = current_version;

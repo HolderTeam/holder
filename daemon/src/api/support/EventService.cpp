@@ -1,6 +1,7 @@
 #include "api/support/EventService.h"
 
 #include "api/EventCursor.h"
+#include "api/generated/DaemonJson.h"
 #include "api/support/ChangeFeed.h"
 
 #include <spdlog/spdlog.h>
@@ -45,26 +46,19 @@ EventCheckpoint checkpoint(
   return result;
 }
 
-nlohmann::json checkpoint_json(const EventCheckpoint& value) {
-  nlohmann::json revisions = nlohmann::json::object();
-  for (const auto& [project, revision] : value.git_revisions)
-    revisions[project] = revision ? nlohmann::json(*revision) : nlohmann::json(nullptr);
-  return {
-      {"cursor", value.cursor},
-      {"git_revisions", std::move(revisions)},
-      {"history_urls", value.history_urls}
-  };
-}
-
 api_runtime::event<nlohmann::json> resync_required(
     const EventCheckpoint& at,
     std::string reason,
     const std::string& revision
 ) {
-  auto data = checkpoint_json(at);
-  data["reason"] = std::move(reason);
-  data["last_revision"] = revision.empty() ? nlohmann::json(nullptr) : nlohmann::json(revision);
-  return {"resync_required", std::move(data)};
+  return daemon_json::encode_event(
+      "resync_required",
+      EventResyncData{
+          at,
+          std::move(reason),
+          revision.empty() ? std::nullopt : std::optional{revision}
+      }
+  );
 }
 
 } // namespace
@@ -185,7 +179,10 @@ StreamServer EventService::subscribe(
           batch.events.begin(),
           StreamEvent{
               cursor,
-              {"ready", checkpoint_json(checkpoint(batch.cursor, state->revisions, project))}
+              daemon_json::encode_event(
+                  "ready",
+                  checkpoint(batch.cursor, state->revisions, project)
+              )
           }
       );
       first = false;

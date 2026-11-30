@@ -3,13 +3,12 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-Current dispositions: 7 complete, 43 partially generated AI boundaries, 18 remaining handwritten boundaries.
+Current dispositions: 9 complete, 43 partially generated AI boundaries, 16 remaining handwritten boundaries.
 
 ## Next bounded migrations for everyday Desktop use
 
-1. Generate the project checkpoint/change-stream boundary (`get_event_cursor`, `stream_changes`) when changing remote card refresh. Desktop's `services/presence_stream.vala` consumes `/events`; preserve replay/cursor and named-event semantics.
-2. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`.
-3. Review the OAuth and attachment boundaries when changing the storage UI. `services/api_client/resources.vala` consumes the location workflow.
+1. Review health/bye lifecycle boundaries when changing Desktop startup, failure handling or shutdown. Current consumers are `services/api_client/health.vala` and `services/presence_stream.vala`.
+2. Review the OAuth and attachment boundaries when changing the storage UI. `services/api_client/resources.vala` consumes the location workflow.
 
 Card create/read/update/list/trash/move/restore and project pull/push/sync already use the generated core boundary. Desktop's full-sync behavior remains separate application/runtime work. AI, catalogs, documentation and unrelated domains remain under #390.
 
@@ -24,6 +23,8 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `put_preferred_location` | `PUT /locations/preferred` | `holder::api::put_locations_preferred` | db, secret_store |
 | `delete_location_binding` | `DELETE /locations/{location_id}/binding` | `holder::api::delete_locations_location_id_binding` | db, secret_store |
 | `test_location` | `POST /locations/{location_id}/test` | `holder::api::post_locations_location_id_test` | db, secret_store, uuid_v4 |
+| `get_event_cursor` | `GET /events/cursor` | `holder::api::get_events_cursor` | db, events |
+| `stream_changes` | `GET /events` | `holder::api::get_events` | db, events |
 | `start_asset_import` | `POST /imports` | `holder::api::post_imports` | db, secret_store, git_ops, uuid_v4 |
 | `get_asset_import_job` | `GET /imports/{job_id}` | `holder::api::get_import_job` |  |
 
@@ -41,8 +42,6 @@ Routing and the listed checks/serialization are in `daemon/src/api/GeneratedRout
 | `get_ping` | `GET /ping` | `Ping.h:get_ping` | dispatch; no-query check; text response |
 | `get_health` | `GET /health` | `Health.cpp:get_health` | dispatch; no-query check; response serialization |
 | `post_bye` | `POST /bye` | `HttpServer.cpp:say_goodbye` | dispatch; no-query check; response serialization |
-| `get_event_cursor` | `GET /events/cursor` | `EventCursor.cpp:get_events_cursor` | dispatch; project query; checkpoint serialization |
-| `stream_changes` | `GET /events` | `Streams.cpp:get_events` | dispatch; query/header validation; hosted named SSE response |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `StaticFiles.cpp:download_openapi_yaml` | dispatch; no-query check; raw response |
 | `get_openapi_json` | `GET /openapi.json` | `StaticFiles.cpp:download_openapi_json` | dispatch; no-query check; raw response |
 | `get_ai_catalog_yaml` | `GET /ai_catalog.yaml` | `StaticFiles.cpp:download_ai_catalog_yaml` | dispatch; no-query check; raw response |

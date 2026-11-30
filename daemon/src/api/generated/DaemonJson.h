@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace daemon_json {
@@ -236,7 +237,14 @@ template <typename T> struct codec<std::map<std::string, T>> {
   }
 };
 
-inline std::map<std::string, std::string> decode_text_map(
+template <typename T> struct codec<std::optional<T>> {
+  static json encode(const std::optional<T>& value) {
+    return value ? codec<T>::encode(*value) : json(nullptr);
+  }
+};
+
+template <typename T = std::string>
+std::map<std::string, T> decode_text_map(
     const json& value,
     const char* name,
     const char* value_error,
@@ -244,12 +252,19 @@ inline std::map<std::string, std::string> decode_text_map(
     std::size_t maximum
 ) {
   if (!value.is_object()) throw std::invalid_argument(std::string(name) + " must be an object");
-  std::map<std::string, std::string> result;
+  std::map<std::string, T> result;
   for (auto it = value.begin(); it != value.end(); ++it) {
-    if (!it.value().is_string()) throw std::invalid_argument(value_error);
+
     const auto key_name = std::string(name) + " key";
     const auto key =
         check_text(it.key(), key_name.c_str(), 0, std::numeric_limits<std::size_t>::max());
+    if constexpr (std::is_same_v<T, std::optional<std::string>>) {
+      if (it.value().is_null()) {
+        result.emplace(key, std::nullopt);
+        continue;
+      }
+    }
+    if (!it.value().is_string()) throw std::invalid_argument(value_error);
     result.emplace(
         key,
         check_text(it.value().get_ref<const std::string&>(), name, minimum, maximum)
@@ -307,6 +322,22 @@ template <> struct codec<holder::api::LocationTest> {
 template <> struct codec<holder::api::LocationTestResponse> {
   static json encode(const holder::api::LocationTestResponse& value);
   static holder::api::LocationTestResponse decode(const json& value);
+};
+template <> struct codec<holder::api::EventCheckpoint> {
+  static json encode(const holder::api::EventCheckpoint& value);
+  static holder::api::EventCheckpoint decode(const json& value);
+};
+template <> struct codec<holder::api::EventCheckpointResponse> {
+  static json encode(const holder::api::EventCheckpointResponse& value);
+  static holder::api::EventCheckpointResponse decode(const json& value);
+};
+template <> struct codec<holder::api::ChangeEventData> {
+  static json encode(const holder::api::ChangeEventData& value);
+  static holder::api::ChangeEventData decode(const json& value);
+};
+template <> struct codec<holder::api::EventResyncData> {
+  static json encode(const holder::api::EventResyncData& value);
+  static holder::api::EventResyncData decode(const json& value);
 };
 template <> struct codec<holder::api::AssetImportRequest> {
   static json encode(const holder::api::AssetImportRequest& value);
@@ -612,6 +643,224 @@ inline holder::api::LocationTestResponse codec<holder::api::LocationTestResponse
   return result;
 }
 
+inline json codec<holder::api::EventCheckpoint>::encode(const holder::api::EventCheckpoint& value) {
+  json result = json::object();
+  result["cursor"] = codec<std::string>::encode(value.cursor);
+  result["git_revisions"] = codec<std::map<std::string, std::optional<std::string>>>::encode(
+      value.git_revisions
+  );
+  result["history_urls"] = codec<std::map<std::string, std::string>>::encode(value.history_urls);
+  return result;
+}
+inline holder::api::EventCheckpoint codec<holder::api::EventCheckpoint>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "cursor" && it.key() != "git_revisions" && it.key() != "history_urls")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::EventCheckpoint result{};
+  if (!value.contains("cursor")) throw std::invalid_argument("cursor must be a string");
+  if (value.contains("cursor")) {
+    result.cursor = check_text(
+        decode_field<std::string>(value.at("cursor"), "cursor"),
+        "cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("git_revisions"))
+    throw std::invalid_argument("git_revisions must be an object");
+  if (value.contains("git_revisions")) {
+    result.git_revisions = decode_text_map<std::optional<std::string>>(
+        value.at("git_revisions"),
+        "git_revisions",
+        "git_revisions values must be strings",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("history_urls"))
+    throw std::invalid_argument("history_urls must be an object");
+  if (value.contains("history_urls")) {
+    result.history_urls = decode_text_map(
+        value.at("history_urls"),
+        "history_urls",
+        "history_urls values must be strings",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::EventCheckpointResponse>::encode(
+    const holder::api::EventCheckpointResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::EventCheckpoint>::encode(value.data);
+  return result;
+}
+inline holder::api::EventCheckpointResponse codec<holder::api::EventCheckpointResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::EventCheckpointResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::EventCheckpoint>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::ChangeEventData>::encode(const holder::api::ChangeEventData& value) {
+  json result = json::object();
+  result["entity"] = codec<std::string>::encode(value.entity);
+  result["entity_id"] = codec<std::string>::encode(value.entity_id);
+  result["project_id"] = value.project_id ? codec<std::string>::encode(*value.project_id)
+                                          : json(nullptr);
+  result["deleted"] = codec<bool>::encode(value.deleted);
+  result["git_revision"] = value.git_revision ? codec<std::string>::encode(*value.git_revision)
+                                              : json(nullptr);
+  return result;
+}
+inline holder::api::ChangeEventData codec<holder::api::ChangeEventData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "entity" && it.key() != "entity_id" && it.key() != "project_id" &&
+        it.key() != "deleted" && it.key() != "git_revision")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ChangeEventData result{};
+  if (!value.contains("entity")) throw std::invalid_argument("entity must be a string");
+  if (value.contains("entity")) {
+    result.entity = check_literal(
+        decode_field<std::string>(value.at("entity"), "entity"),
+        "entity",
+        {"project", "card", "resource", "location", "thread", "message", "run"}
+    );
+  }
+  if (!value.contains("entity_id")) throw std::invalid_argument("entity_id must be a string");
+  if (value.contains("entity_id")) {
+    result.entity_id = check_text(
+        decode_field<std::string>(value.at("entity_id"), "entity_id"),
+        "entity_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    if (value.at("project_id").is_null()) {
+      result.project_id.reset();
+    } else {
+      result.project_id = check_text(
+          decode_field<std::string>(value.at("project_id"), "project_id"),
+          "project_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("deleted")) throw std::invalid_argument("deleted must be a boolean");
+  if (value.contains("deleted")) {
+    result.deleted = decode_field<bool>(value.at("deleted"), "deleted");
+  }
+  if (!value.contains("git_revision")) throw std::invalid_argument("git_revision must be a string");
+  if (value.contains("git_revision")) {
+    if (value.at("git_revision").is_null()) {
+      result.git_revision.reset();
+    } else {
+      result.git_revision = check_text(
+          decode_field<std::string>(value.at("git_revision"), "git_revision"),
+          "git_revision",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::EventResyncData>::encode(const holder::api::EventResyncData& value) {
+  json result = json::object();
+  result["cursor"] = codec<std::string>::encode(value.cursor);
+  result["git_revisions"] = codec<std::map<std::string, std::optional<std::string>>>::encode(
+      value.git_revisions
+  );
+  result["history_urls"] = codec<std::map<std::string, std::string>>::encode(value.history_urls);
+  result["reason"] = codec<std::string>::encode(value.reason);
+  result["last_revision"] = value.last_revision ? codec<std::string>::encode(*value.last_revision)
+                                                : json(nullptr);
+  return result;
+}
+inline holder::api::EventResyncData codec<holder::api::EventResyncData>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "reason" && it.key() != "last_revision")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::EventResyncData result{};
+  if (!value.contains("cursor")) throw std::invalid_argument("cursor must be a string");
+  if (value.contains("cursor")) {
+    result.cursor = check_text(
+        decode_field<std::string>(value.at("cursor"), "cursor"),
+        "cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("git_revisions"))
+    throw std::invalid_argument("git_revisions must be an object");
+  if (value.contains("git_revisions")) {
+    result.git_revisions = decode_text_map<std::optional<std::string>>(
+        value.at("git_revisions"),
+        "git_revisions",
+        "git_revisions values must be strings",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("history_urls"))
+    throw std::invalid_argument("history_urls must be an object");
+  if (value.contains("history_urls")) {
+    result.history_urls = decode_text_map(
+        value.at("history_urls"),
+        "history_urls",
+        "history_urls values must be strings",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("reason")) throw std::invalid_argument("reason must be a string");
+  if (value.contains("reason")) {
+    result.reason = check_literal(
+        decode_field<std::string>(value.at("reason"), "reason"),
+        "reason",
+        {"history_unavailable", "observer_unavailable"}
+    );
+  }
+  if (!value.contains("last_revision"))
+    throw std::invalid_argument("last_revision must be a string");
+  if (value.contains("last_revision")) {
+    if (value.at("last_revision").is_null()) {
+      result.last_revision.reset();
+    } else {
+      result.last_revision = check_text(
+          decode_field<std::string>(value.at("last_revision"), "last_revision"),
+          "last_revision",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
 inline json codec<holder::api::AssetImportRequest>::encode(
     const holder::api::AssetImportRequest& value
 ) {
@@ -757,6 +1006,33 @@ inline holder::api::AssetImportJob codec<holder::api::AssetImportJob>::decode(co
     }
   }
   return result;
+}
+
+inline api_runtime::event<json> encode_event(
+    std::string name,
+    const holder::api::EventCheckpoint& data
+) {
+  if (name != "ready") throw std::logic_error("unknown daemon event: " + name);
+  return {std::move(name), codec<holder::api::EventCheckpoint>::encode(data)};
+}
+
+inline api_runtime::event<json> encode_event(
+    std::string name,
+    const holder::api::ChangeEventData& data
+) {
+  if (name != "card.changed" && name != "location.changed" && name != "message.changed" &&
+      name != "project.changed" && name != "resource.changed" && name != "run.changed" &&
+      name != "thread.changed")
+    throw std::logic_error("unknown daemon event: " + name);
+  return {std::move(name), codec<holder::api::ChangeEventData>::encode(data)};
+}
+
+inline api_runtime::event<json> encode_event(
+    std::string name,
+    const holder::api::EventResyncData& data
+) {
+  if (name != "resync_required") throw std::logic_error("unknown daemon event: " + name);
+  return {std::move(name), codec<holder::api::EventResyncData>::encode(data)};
 }
 
 template <typename T> json encode(const T& value) { return codec<T>::encode(value); }

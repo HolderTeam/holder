@@ -23,6 +23,7 @@ from compiler.ir import (
     OperationView,
     RecordView,
     ScalarType,
+    StreamType,
     TypeRef,
 )
 
@@ -30,10 +31,11 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store", "git_ops", "uuid_v4"]
+Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events"]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
     "secret_store": "holder::privacy::SecretStore*",
+    "events": "holder::api::support::EventService*",
     "git_ops": "holder::git::GitOps*",
     "uuid_v4": "const std::function<std::string()>&",
 }
@@ -49,9 +51,11 @@ class BoundaryBinding(BaseModel):
     services: tuple[Service, ...]
     arguments: tuple[str, ...]
     exceptions: dict[CppName, int]
-    response_mode: Literal["raw", "envelope"] = "raw"
+    response_mode: Literal["raw", "envelope", "stream"] = "raw"
     # Diagnostic wording is a backend convention; the field is supplied by the IR.
     map_value_error: str = "{field} values must be strings"
+    # Legacy lookups pass opaque, percent-decoded IDs through to the project store.
+    opaque_query: str | None = None
 
 
 def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
@@ -109,6 +113,30 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
                 "holder::api::support::StorageCapacityExceeded": 507,
             },
         ),
+        "get_event_cursor": BoundaryBinding(
+            handler="holder::api::get_events_cursor",
+            header="api/EventCursor.h",
+            services=("db", "events"),
+            arguments=("project_id",),
+            exceptions={
+                "holder::api::EventCursorProjectNotFound": 404,
+                "holder::api::ChangeFeedUnavailable": 503,
+                "holder::api::ProjectUnavailable": 503,
+            },
+        ),
+        "stream_changes": BoundaryBinding(
+            handler="holder::api::get_events",
+            header="api/EventCursor.h",
+            services=("db", "events"),
+            arguments=("project_id", "last_revision", "last_event_id"),
+            response_mode="stream",
+            opaque_query="project_id",
+            exceptions={
+                "holder::api::EventCursorProjectNotFound": 404,
+                "holder::api::ChangeFeedUnavailable": 503,
+                "holder::api::ProjectUnavailable": 503,
+            },
+        ),
         "start_asset_import": BoundaryBinding(
             handler="holder::api::post_imports",
             header="api/AssetImportWrite.h",
@@ -162,11 +190,12 @@ class BoundaryPlan:
             if len(operations) != 1 or not operations[0].daemon_only or len(http) != 1:
                 raise Unsupported(f"{name}: complete daemon boundary requires one daemon-only HTTP operation")
             operation, binding = operations[0], http[0]
-            if binding.response_mode != wiring.response_mode or binding.response_media_type != "application/json":
-                raise Unsupported(f"{name}: complete daemon boundary requires a {wiring.response_mode} JSON response")
+            stream = wiring.response_mode == "stream"
+            media_type = "text/event-stream" if stream else "application/json"
+            if binding.response_mode != wiring.response_mode or binding.response_media_type != media_type:
+                raise Unsupported(f"{name}: complete daemon boundary requires a {wiring.response_mode} {media_type} response")
             if (
-                binding.headers
-                or binding.sse_events
+                (not stream and (binding.headers or binding.sse_events))
                 or binding.created_when
                 or binding.raw_schema is not None
             ):
@@ -177,44 +206,86 @@ class BoundaryPlan:
             if len(wiring.services) != len(set(wiring.services)):
                 raise Unsupported(f"{name}: duplicate runtime service")
             body_names = {binding.body} if binding.body else set()
-            if set(parameter_names) != set(binding.path_parameters) | set(binding.query) | body_names:
-                raise Unsupported(f"{name}: every parameter must be in the path, query, or body")
+            if set(parameter_names) != set(binding.path_parameters) | set(binding.query) | set(binding.headers) | body_names:
+                raise Unsupported(f"{name}: every parameter must be in the path, query, headers, or body")
+            if wiring.opaque_query is not None and wiring.opaque_query not in binding.query:
+                raise Unsupported(f"{name}: opaque lookup must be a query parameter")
             for parameter in operation.parameters:
                 ref = self.resolve(parameter.type)
+                if parameter.name == wiring.opaque_query and not (
+                    isinstance(ref, NullableType) and self.resolve(ref.value).kind == "string"
+                    and ref.min_length in {None, 1} and ref.max_length is None
+                    and all(getattr(self.resolve(ref.value), key) is None for key in CONSTRAINTS)
+                ):
+                    raise Unsupported(f"{name}: opaque lookup supports only optional non-empty text")
                 if parameter.name == binding.body:
                     if not isinstance(ref, NamedType) or "default" in parameter.model_fields_set:
                         raise Unsupported(f"{name}: body must be a required named record")
+                elif (
+                    parameter.name in (*binding.query, *binding.headers) and isinstance(ref, NullableType)
+                    and "default" in parameter.model_fields_set and parameter.default is None
+                    and self.resolve(ref.value).kind == "string"
+                ):
+                    inner = self.resolve(ref.value)
+                    if stream and parameter.name in binding.query:
+                        inner = inner.model_copy(update={"pattern": None})
+                    self.reach(inner)
+                    if parameter.name in binding.headers and any(
+                        getattr(ref, key) is not None or getattr(inner, key) is not None for key in CONSTRAINTS
+                    ):
+                        raise Unsupported(f"{name}: unsupported nullable header constraint")
+                    if any(getattr(ref, key) is not None for key in CONSTRAINTS if key not in {"min_length", "max_length"}):
+                        raise Unsupported(f"{name}: unsupported nullable query constraint")
+                    continue
                 elif ref.kind != "string" or "default" in parameter.model_fields_set:
                     raise Unsupported(f"{name}: path and query parameters must be required strings")
                 self.reach(parameter.type)
-            if not isinstance(self.resolve(operation.returns), NamedType):
-                raise Unsupported(f"{name}: response must be a named record")
-            self.reach(operation.returns)
+            if stream:
+                if not isinstance(operation.returns, StreamType) or not binding.sse_events or binding.body:
+                    raise Unsupported(f"{name}: streamed boundary needs named events and no request body")
+                if len(binding.headers) != 1:
+                    raise Unsupported(f"{name}: streamed boundary needs one optional text header")
+                for event in binding.sse_events.values():
+                    self.reach(NamedType(kind="named", name=event.name))
+            else:
+                if not isinstance(self.resolve(operation.returns), NamedType):
+                    raise Unsupported(f"{name}: response must be a named record")
+                self.reach(operation.returns)
             if contract.openapi is None:
                 raise Unsupported(f"{name}: the compiler's OpenAPI artifact is required")
-            responses = contract.openapi["paths"][binding.path][binding.method.lower()]["responses"]
+            endpoint = contract.openapi["paths"][binding.path][binding.method.lower()]
+            responses = endpoint["responses"]
             success = responses.get(str(binding.status), {}).get("content", {})
-            schema = dict(success.get("application/json", {}).get("schema", {}))
-            if schema.get("type") == "string" and "$ref" in schema:
-                schema.pop("type")  # FastAPI inherits the raw response class's schema hint.
-            data_schema = {"$ref": f"#/components/schemas/{self.resolve(operation.returns).name}"}
-            schemas = contract.openapi["components"]["schemas"]
-            if wiring.response_mode == "envelope":
-                response_ref = schema.get("$ref", "").removeprefix("#/components/schemas/")
-                envelope = schemas.get(response_ref, {})
-                properties = envelope.get("properties", {})
-                matches_response = (
-                    envelope.get("type") == "object"
-                    and set(envelope.get("required", ())) == {"ok", "data"}
-                    and properties.keys() == {"ok", "data"}
-                    and properties["ok"].get("type") == "boolean"
-                    and properties["ok"].get("const") is True
-                    and properties["data"] == data_schema
-                )
+            if stream:
+                headers = [item for item in endpoint.get("parameters", ()) if item["in"] == "header"]
+                if len(headers) != 1 or headers[0].get("required") is not False:
+                    raise Unsupported(f"{name}: missing optional stream header alias")
+                items = success.get(media_type, {}).get("schema", {}).get("anyOf", [])
+                if success.keys() != {media_type} or {item.get("$ref") for item in items} != {
+                    f"#/components/schemas/{event.name}" for event in binding.sse_events.values()
+                }:
+                    raise Unsupported(f"{name}: stream event schema differs from the declaration")
             else:
-                matches_response = schema == data_schema
-            if success.keys() != {"application/json"} or not matches_response:
-                raise Unsupported(f"{name}: success schema differs from the declared response record")
+                schema = dict(success.get("application/json", {}).get("schema", {}))
+                if schema.get("type") == "string" and "$ref" in schema:
+                    schema.pop("type")  # FastAPI inherits the raw response class's schema hint.
+                data_schema = {"$ref": f"#/components/schemas/{self.resolve(operation.returns).name}"}
+                if wiring.response_mode == "envelope":
+                    response_ref = schema.get("$ref", "").removeprefix("#/components/schemas/")
+                    envelope = contract.openapi["components"]["schemas"].get(response_ref, {})
+                    properties = envelope.get("properties", {})
+                    matches_response = (
+                        envelope.get("type") == "object"
+                        and set(envelope.get("required", ())) == {"ok", "data"}
+                        and properties.keys() == {"ok", "data"}
+                        and properties["ok"].get("type") == "boolean"
+                        and properties["ok"].get("const") is True
+                        and properties["data"] == data_schema
+                    )
+                else:
+                    matches_response = schema == data_schema
+                if success.keys() != {"application/json"} or not matches_response:
+                    raise Unsupported(f"{name}: success schema differs from the declared response record")
             supported = {str(status) for status in (binding.status, 400, 500, *wiring.exceptions.values())}
             for status, response in responses.items():
                 schema = response.get("content", {}).get("application/json", {}).get("schema", {})
@@ -225,7 +296,9 @@ class BoundaryPlan:
             for status in (400, 500, *wiring.exceptions.values()):
                 if str(status) not in responses:
                     raise Unsupported(f"{name}: exception status {status} is not declared")
-                schema = responses[str(status)].get("content", {}).get("application/json", {}).get("schema", {})
+                content = responses[str(status)].get("content", {})
+                # FastAPI inherits the SSE response class's media type for error models.
+                schema = content.get("application/json", content.get(media_type, {})).get("schema", {})
                 if schema != {"$ref": "#/components/schemas/ErrorResponse"}:
                     raise Unsupported(f"{name}: status {status} must use the declared ErrorResponse")
             self.routes.append(BoundaryRoute(operation, binding, wiring))
@@ -259,9 +332,11 @@ class BoundaryPlan:
                 raise Unsupported(f"{ref.name}: unknown daemon boundary record") from error
             if record.name in CORE_RECORDS:
                 return
-            if record.base or record.open or record.type_parameters:
-                raise Unsupported(f"{record.name}: inherited, open or generic daemon boundary record")
+            if record.open or record.type_parameters:
+                raise Unsupported(f"{record.name}: open or generic daemon boundary record")
             self._active.add(ref.name)
+            if record.base:
+                self.reach(NamedType(kind="named", name=record.base))
             for field in record.fields:
                 self.reach(field.type)
                 if "default" in field.model_fields_set:
@@ -296,7 +371,10 @@ class BoundaryPlan:
                 raise Unsupported("nested nullable aliases are not supported in daemon boundaries")
             self.reach(ref.value)
         elif isinstance(ref, MapType):
-            if self.resolve(ref.values).kind != "string":
+            values = self.resolve(ref.values)
+            if isinstance(values, NullableType):
+                values = self.resolve(values.value)
+            if values.kind != "string":
                 raise Unsupported("daemon boundary maps require string values")
             self.reach(ref.values)
         elif isinstance(ref, ListType) and isinstance(ref.items, NamedType) and ref.items.name in CORE_RECORDS:
@@ -305,6 +383,11 @@ class BoundaryPlan:
             return
         elif ref.kind not in {"string", "bool"}:
             raise Unsupported(f"{ref.kind}: unsupported daemon boundary type")
+
+    def fields(self, record: RecordView) -> tuple[FieldView, ...]:
+        if record.base:
+            return (*self.fields(self.contract.record(record.base)), *record.fields)
+        return tuple(record.fields)
 
     def _error_records(self) -> tuple[list[RecordView], dict[tuple[str, str], bool]]:
         """The standard runtime error objects' public fields come from FastAPI's artifact."""

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from compiler.ir import NullableType
+
 from ..common import contract_sources, header_lines
 from .boundary import BoundaryPlan
 from .daemon_json import cpp_type
@@ -26,7 +28,8 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "#include <utility>",
         "",
         "namespace daemon_http {",
-        "struct response { int status; nlohmann::json body; };",
+        "struct response { int status; nlohmann::json body; std::any stream{}; };",
+        "using header_lookup = std::function<std::optional<std::string>(std::string_view)>;",
         "",
         "inline response failure(int status, const std::exception& error) {",
         "    const auto type = std::type_identity<holder::api::ErrorResponse>{};",
@@ -44,7 +47,7 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "    // Match the method/path/body signature shared by the generated dispatchers.",
         "    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)",
         "    const std::string& method, const std::string& path,",
-        "                                 const std::string& body, Context& context) {",
+        "                                 const std::string& body, Context& context, const header_lookup& header = {}) {",
         "    const auto split = path.find('?');",
         "    const auto route_path = path.substr(0, split);",
         "    const auto query = split == std::string::npos ? std::string_view{} : std::string_view(path).substr(split + 1);",
@@ -65,7 +68,13 @@ def generate_routes(plan: BoundaryPlan) -> str:
             ]
         else:
             lines.append("            contract_http::check_query_names(contract_http::decode_query(query), {});")
+        stream = route.http.response_mode == "stream"
         for parameter in route.operation.parameters:
+            if parameter.name in route.http.headers:
+                endpoint = plan.contract.openapi["paths"][route.http.path][route.http.method.lower()]
+                wire_name = next(item["name"] for item in endpoint["parameters"] if item["in"] == "header")
+                lines.append(f"            auto arg_{parameter.name} = header ? header({json.dumps(wire_name)}) : std::nullopt;")
+                continue
             if parameter.name == route.http.body:
                 record = plan.contract.record(plan.resolve(parameter.type).name)
                 optional = all(field.omittable or "default" in field.model_fields_set for field in record.fields)
@@ -75,10 +84,39 @@ def generate_routes(plan: BoundaryPlan) -> str:
                 ]
             else:
                 ref = plan.resolve(parameter.type)
-                low = ref.min_length or 0
-                high = ref.max_length if ref.max_length is not None else "std::numeric_limits<std::size_t>::max()"
+                nullable = isinstance(ref, NullableType)
+                outer = ref
+                if nullable:
+                    ref = plan.resolve(ref.value)
+                low = max(outer.min_length or 0, ref.min_length or 0)
+                high = min((bound for bound in (outer.max_length, ref.max_length) if bound is not None),
+                           default="std::numeric_limits<std::size_t>::max()")
                 name = json.dumps(parameter.name)
                 if parameter.name in route.http.query:
+                    if nullable:
+                        if parameter.name == route.runtime.opaque_query:
+                            lines += [
+                                f"            std::optional<std::string> arg_{parameter.name};",
+                                f"            if (const auto found = values.find({name}); found != values.end()) {{",
+                            ]
+                            if low:
+                                lines.append(
+                                    f'                if (found->second.empty()) throw std::invalid_argument("{parameter.name} must not be empty");'
+                                )
+                            lines += [f"                arg_{parameter.name} = found->second;", "            }"]
+                            continue
+                        lines += [
+                            f"            std::optional<std::string> arg_{parameter.name};",
+                            f"            if (const auto found = values.find({name}); found != values.end())",
+                            f"                arg_{parameter.name} = daemon_json::check_text(found->second, {name}, {low}, {high});",
+                        ]
+                        if ref.pattern is not None:
+                            lines += [
+                                f"            static const std::regex pattern_{parameter.name}({json.dumps(ref.pattern)});",
+                                f"            if (arg_{parameter.name} && !std::regex_match(*arg_{parameter.name}, pattern_{parameter.name}))",
+                                f'                throw std::invalid_argument("invalid {parameter.name}");',
+                            ]
+                        continue
                     lines += [
                         f"            const auto found_{parameter.name} = values.find({name});",
                         f"            if (found_{parameter.name} == values.end())",
@@ -96,8 +134,9 @@ def generate_routes(plan: BoundaryPlan) -> str:
         if route.http.response_mode == "envelope":
             encoded = f'nlohmann::json{{{{"ok", true}}, {{"data", {encoded}}}}}'
         lines += [
-            f"            const auto result = {route.runtime.handler}({', '.join(arguments)});",
-            f"            return response{{{route.http.status}, {encoded}}};",
+            f"            auto result = {route.runtime.handler}({', '.join(arguments)});",
+            ("            return response{result.status, {}, std::move(result.value)};" if stream else
+             f"            return response{{{route.http.status}, {encoded}}};"),
         ]
         for exception, status in route.runtime.exceptions.items():
             lines += [

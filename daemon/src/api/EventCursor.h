@@ -1,8 +1,7 @@
 #pragma once
 
-#include "api/AiRuntimeTypes.h"
 #include "api/HttpError.h"
-#include "api/Schemas.h"
+#include "api/generated/DaemonTypes.h"
 
 #include <optional>
 #include <stdexcept>
@@ -36,11 +35,5 @@ struct ProjectUnavailable : CodedError {
 
 // Throws EventCursorProjectNotFound or ProjectUnavailable unless the project exists.
 void require_change_feed_project(holder::platform::Db& db, const std::string& project_id);
-
-EventCheckpointResponse get_events_cursor(
-    holder::platform::Db& db,
-    holder::api::support::EventService* events,
-    std::optional<std::string> project_id
-);
 
 } // namespace holder::api
