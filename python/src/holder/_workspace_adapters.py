@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from ._workspace_contract import CardMove as CardMoveRecord
+from ._workspace_contract import NewLink as NewLinkRecord
 from .generated.api.default import (
     delete_locations_location_id as storage_location_delete_route,
 )
@@ -11,7 +12,13 @@ from .generated.api.default import (
     delete_projects_project_id_cards_card_id as card_trash_route,
 )
 from .generated.api.default import (
+    delete_projects_project_id_cards_card_id_links as card_link_remove_route,
+)
+from .generated.api.default import (
     delete_projects_project_id_cards_card_id_milestones_milestone_id as card_milestone_delete_route,
+)
+from .generated.api.default import (
+    delete_projects_project_id_cards_card_id_tags_tag as card_tag_remove_route,
 )
 from .generated.api.default import (
     delete_projects_project_id_resources_resource_id as resource_delete_route,
@@ -64,6 +71,9 @@ from .generated.api.default import (
 from .generated.api.default import post_locations as storage_location_create_route
 from .generated.api.default import post_projects_project_id_cards as card_create_route
 from .generated.api.default import (
+    post_projects_project_id_cards_card_id_links as card_link_add_route,
+)
+from .generated.api.default import (
     post_projects_project_id_cards_card_id_milestones as card_milestone_create_route,
 )
 from .generated.api.default import (
@@ -77,6 +87,9 @@ from .generated.api.default import (
 )
 from .generated.api.default import (
     post_projects_project_id_resources as resource_create_route,
+)
+from .generated.api.default import (
+    put_projects_project_id_cards_card_id_tags_tag as card_tag_add_route,
 )
 from .generated.models.card import Card
 from .generated.models.card_breadcrumb import CardBreadcrumb
@@ -113,6 +126,9 @@ from .generated.models.get_projects_project_id_history_cards_card_id_compare_mod
 )
 from .generated.models.link import Link
 from .generated.models.link_list_response import LinkListResponse
+from .generated.models.link_response import LinkResponse
+from .generated.models.link_target_type import LinkTargetType as CardLinkQueryTarget
+from .generated.models.link_target_type import LinkTargetType as CardLinkTarget
 from .generated.models.location_delete_result import LocationDeleteResult
 from .generated.models.location_delete_result_response import (
     LocationDeleteResultResponse,
@@ -122,6 +138,7 @@ from .generated.models.milestone_list_response import MilestoneListResponse
 from .generated.models.milestone_response import MilestoneResponse
 from .generated.models.milestone_update import MilestoneUpdate as MilestoneUpdateBody
 from .generated.models.new_card import NewCard as CardCreateBody
+from .generated.models.new_link import NewLink as CardLinkBody
 from .generated.models.new_milestone import NewMilestone as MilestoneCreateBody
 from .generated.models.new_resource import NewResource as ResourceCreateBody
 from .generated.models.new_storage_location import (
@@ -215,6 +232,46 @@ def read_card_links(
     include_deleted: bool = False,
 ) -> list[Link]:
     return call(card_links_route, project_id, card_id, include_deleted=include_deleted)
+
+
+def build_card_link_body(link: NewLinkRecord) -> CardLinkBody:
+    return CardLinkBody(**{**link, "target_type": CardLinkTarget(link["target_type"])})
+
+
+CARD_LINK_ADD_OPERATION = "add_card_link"
+CARD_LINK_ADD_NATIVE = (CARD_LINK_ADD_OPERATION, LinkResponse)
+
+
+def write_card_link_add(
+    call: Callable[..., Any], project_id: str, card_id: str, body: CardLinkBody
+) -> Link:
+    return call(card_link_add_route, project_id, card_id, body=body, write=True)
+
+
+CARD_LINK_REMOVE_OPERATION = "remove_card_link"
+CARD_LINK_REMOVE_NATIVE = (CARD_LINK_REMOVE_OPERATION, LinkListResponse)
+
+
+def write_card_link_remove(
+    call: Callable[..., Any],
+    project_id: str,
+    card_id: str,
+    target_type: str,
+    target_id: str,
+    *,
+    kind: str = "ref",
+    target_project_id: str | None = None,
+) -> list[Link]:
+    return call(
+        card_link_remove_route,
+        project_id,
+        card_id,
+        target_type=CardLinkQueryTarget(target_type),
+        target_id=target_id,
+        kind=kind,
+        target_project_id=target_project_id,
+        write=True,
+    )
 
 
 CARD_BACKLINKS_OPERATION = "list_card_backlinks"
@@ -324,6 +381,26 @@ CARD_RESTORE_NATIVE = (CARD_RESTORE_OPERATION, CardResponse)
 
 def write_card_restore(call: Callable[..., Any], project_id: str, card_id: str) -> Card:
     return call(card_restore_route, project_id, card_id, write=True)
+
+
+CARD_TAG_ADD_OPERATION = "add_card_tag"
+CARD_TAG_ADD_NATIVE = (CARD_TAG_ADD_OPERATION, CardResponse)
+
+
+def write_card_tag_add(
+    call: Callable[..., Any], project_id: str, card_id: str, tag: str
+) -> Card:
+    return call(card_tag_add_route, project_id, card_id, tag, write=True)
+
+
+CARD_TAG_REMOVE_OPERATION = "remove_card_tag"
+CARD_TAG_REMOVE_NATIVE = (CARD_TAG_REMOVE_OPERATION, CardResponse)
+
+
+def write_card_tag_remove(
+    call: Callable[..., Any], project_id: str, card_id: str, tag: str
+) -> Card:
+    return call(card_tag_remove_route, project_id, card_id, tag, write=True)
 
 
 CARD_OPERATION = "get_card"

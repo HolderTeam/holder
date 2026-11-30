@@ -59,6 +59,9 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("compare", "Card", "card_id", "versioned", "compare", ["to_oid", "from_oid", "mode"]),
         ("card_history_restore", "Card", "card_id", "versioned", "restore", ["oid"]),
         ("card_links", "Card", "card_id", "linkable", "links", ["include_deleted"]),
+        ("card_link_add", "Card", "card_id", "linkable", "add_link", []),
+        ("card_link_remove", "Card", "card_id", "linkable", "remove_link",
+         ["target_type", "target_id", "kind", "target_project_id"]),
         ("card_backlinks", "Card", "card_id", "linkable", "backlinks", ["scope", "include_deleted"]),
         ("resource_backlinks", "Resource", "resource_id", "linkable", "backlinks", ["include_deleted"]),
         ("card_breadcrumbs", "Card", "card_id", "tree", "breadcrumbs", []),
@@ -66,6 +69,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
         ("card_trash", "Card", "card_id", "trashable", "trash", ["children"]),
         ("card_restore", "Card", "card_id", "trashable", "restore", []),
+        ("card_tag_add", "Card", "card_id", "taggable", "add_tag", []),
+        ("card_tag_remove", "Card", "card_id", "taggable", "remove_tag", []),
         ("card", "Card", "card_id", "standard", "read", []),
         ("card_page", "Card", "card_id", "standard", "list",
          ["parent", "tag", "order", "limit", "cursor", "include_content", "include_child_count"]),
@@ -110,17 +115,21 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         card_page = key == "card_page"
         standard_collection = trait == "standard" and role in {"list", "create"}
         storage = resource_name == "ProjectStorageLocation"
+        taggable = trait == "taggable"
         method = {
             "move": "POST", "restore": "POST", "trash": "DELETE",
             "create": "POST", "update": "PATCH", "delete": "DELETE",
+            "add_link": "POST", "remove_link": "DELETE",
+            "add_tag": "PUT", "remove_tag": "DELETE",
         }.get(role, "GET")
         body_parameter = {
             "card_move": "move", "card_create": "card", "card_update": "update",
             "card_milestone_create": "milestone", "card_milestone_update": "update",
             "resource_create": "resource", "resource_update": "update",
             "storage_location_create": "request", "storage_location_update": "request",
+            "card_link_add": "link",
         }.get(key)
-        expect_list = role in {"links", "backlinks", "breadcrumbs", "search"} or key == "resources"
+        expect_list = role in {"links", "backlinks", "breadcrumbs", "search", "remove_link"} or key == "resources"
         access = "read" if method == "GET" else "write"
         if (trait, role) == ("versioned", "restore") or key == "resource_delete":
             access = "full"
@@ -138,6 +147,8 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             expect_list = role in {"list", "delete"}
         elif standard_collection:
             path_parameters = ["project_id"]
+        elif taggable:
+            path_parameters.append("tag")
         if (
             binding.method != method
             or binding.response_mode != ("raw" if storage_list else "envelope")
@@ -157,7 +168,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
-        if nested or standard_collection or storage:
+        if nested or standard_collection or storage or taggable:
             adapter["path_parameters"] = path_parameters
         if storage_list:
             if result.name != "StorageLocationListResponse":
@@ -223,7 +234,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
                 raise Unsupported("Python Card trash needs promote and trash_subtree child policies")
             adapter["policies"] = children.type.values
             adapter["policy_default"] = children.default
-        if trait == "linkable":
+        if role in {"links", "backlinks"}:
             if operation.parameter("include_deleted").default is not False:
                 raise Unsupported(f"Python {subject} needs include_deleted to default to false")
             if "scope" in query:
@@ -236,6 +247,17 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
                     raise Unsupported("Python Card backlinks need local, external and all_available scopes")
                 adapter["scopes"] = scope.type.values
                 adapter["scope_default"] = scope.default
+        if role in {"add_link", "remove_link"}:
+            target_types = ir.alias("LinkTargetType")
+            if not isinstance(target_types, LiteralType):
+                raise Unsupported("Python Card link writes need a target type enum")
+            adapter["target_types"] = target_types.values
+        if role == "remove_link" and (
+            operation.parameter("kind").default != "ref"
+            or "default" not in operation.parameter("target_project_id").model_fields_set
+            or operation.parameter("target_project_id").default is not None
+        ):
+            raise Unsupported("Python Card link removal needs ref and local project defaults")
         adapters[key] = adapter
     return json.dumps(adapters, indent=2) + "\n"
 

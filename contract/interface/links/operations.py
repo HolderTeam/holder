@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Body, Path, Query
 
 from authoring import Contract, McpTool, ProjectAuthority
+from authoring.routes import ResourceOperation
 
 from ..cards.models import Card, CardId
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
@@ -51,6 +52,7 @@ def register(contract: Contract) -> None:
 
     @contract.route("POST", "/projects/{project_id}/cards/{card_id}/links",
                     authority=ProjectAuthority("write"),
+                    resource_operation=ResourceOperation("Card", "card_id", "linkable", "add_link"),
                     mcp=McpTool(
                         destructive=True,
                         idempotent=True,
@@ -74,6 +76,7 @@ def register(contract: Contract) -> None:
 
     @contract.route("DELETE", "/projects/{project_id}/cards/{card_id}/links",
                     authority=ProjectAuthority("write"),
+                    resource_operation=ResourceOperation("Card", "card_id", "linkable", "remove_link"),
                     mcp=McpTool(
                         destructive=True, idempotent=True, local_links_only=True,
                         local_link_target=("target_project_id",),

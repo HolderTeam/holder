@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from fastapi import Body, Path, Query
 
 from authoring import Contract, Field, Int32, McpTool, Parameter, ProjectAuthority
+from authoring.routes import ResourceOperation
 
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..pagination.models import Page
@@ -228,6 +229,7 @@ def register(contract: Contract) -> None:
 
     @contract.route("PUT", "/projects/{project_id}/cards/{card_id}/tags/{tag}",
                     authority=ProjectAuthority("write"),
+                    resource_operation=ResourceOperation("Card", "card_id", "taggable", "add_tag"),
                     mcp=McpTool(idempotent=True),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
     def add_card_tag(
@@ -244,6 +246,7 @@ def register(contract: Contract) -> None:
 
     @contract.route("DELETE", "/projects/{project_id}/cards/{card_id}/tags/{tag}",
                     authority=ProjectAuthority("write"),
+                    resource_operation=ResourceOperation("Card", "card_id", "taggable", "remove_tag"),
                     mcp=McpTool(destructive=True, idempotent=True),
                     errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
     def remove_card_tag(

@@ -185,10 +185,33 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         elif role in {"card_links", "resource_backlinks"}:
             parameters = "*, include_deleted: bool = False"
             arguments = "include_deleted=include_deleted"
+        elif role == "card_link_add":
+            body = request_model(endpoint, operation)
+            imports.extend((
+                "from ._workspace_contract import NewLink as NewLinkRecord",
+                model_import(body.class_info, "CardLinkBody"),
+                enum_import(body.required_properties or (), operation, "target_type", spec["target_types"], "CardLinkTarget"),
+            ))
+            adapters.append('''
+def build_card_link_body(link: NewLinkRecord) -> CardLinkBody:
+    return CardLinkBody(**{**link, "target_type": CardLinkTarget(link["target_type"])})
+''')
+            parameters = "body: CardLinkBody"
+            arguments = "body=body"
+        elif role == "card_link_remove":
+            imports.append(
+                enum_import(endpoint.query_parameters, operation, "target_type", spec["target_types"], "CardLinkQueryTarget")
+            )
+            parameters = 'target_type: str, target_id: str, *, kind: str = "ref", target_project_id: str | None = None'
+            arguments = (
+                "target_type=CardLinkQueryTarget(target_type), target_id=target_id, "
+                "kind=kind, target_project_id=target_project_id"
+            )
         elif role in {
             "card", "card_breadcrumbs", "card_restore", "card_milestones", "card_milestone_delete",
             "resource", "resources", "resource_delete",
             "storage_location", "storage_location_delete",
+            "card_tag_add", "card_tag_remove",
         }:
             parameters = arguments = ""
         elif role == "card_move":

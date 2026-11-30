@@ -1021,11 +1021,22 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         child = parent.children.create(title="Observation", content="Fresh fruit")
         assert child.update(title="Findings") is child
         assert child.content == "Fresh fruit"
-        assert child.update(title=None, content="Fresh fruit and pears") is child
+        content = "Fresh fruit and pears, see #orchard."
+        assert child.update(title=None, content=content) is child
         fetched = project.cards.get(child.id)
         assert (fetched.title, fetched.content, fetched.parent_card_id) == (
-            "Findings", "Fresh fruit and pears", parent.id,
+            "Findings", content, parent.id,
         )
+        assert child.tags.add("Draft/Ideas") is child.tags
+        assert {tag.name for tag in child.tags} == {"orchard", "draft/ideas"}
+        assert child.tags.remove("draft/ideas") is child.tags
+        assert [tag.name for tag in child.tags] == ["orchard"]
+        before = child.content
+        assert content in before
+        with pytest.raises(APIError) as inline:
+            child.tags.remove("orchard")
+        assert inline.value.status == 409
+        assert child.refresh().content == before
         child.tags.add("research")
 
         loaded = holder.projects.filter(name="Object workflow").with_card_counts()[0]
@@ -1043,6 +1054,12 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
 
         child.links.add(parent.id)
         assert parent.backlinks[0].source_id == child.id
+        alternative = child.links.add(parent.id, kind="depends_on", label="Parent notes")
+        revised_link = child.links.add(parent.id, kind="depends_on", label="Revised")
+        assert (revised_link.label, revised_link.created_at) == ("Revised", alternative.created_at)
+        assert child.links.remove(parent.id, kind="depends_on") is child.links
+        assert child.links.remove(parent.id, kind="depends_on") is child.links
+        assert [(link.target_id, link.kind) for link in child.links] == [(parent.id, "ref")]
         milestone = child.milestones.create(description="Review")
         assert child.milestones.get(milestone.id).description == "Review"
         assert milestone.update(description=None) is milestone

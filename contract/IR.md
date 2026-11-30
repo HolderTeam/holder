@@ -50,12 +50,13 @@ Model declarations follow `DECLARATION_ORDER` in the declaration package, then s
   Optional `mcp` settings customize the tool schema and adapter behavior.
   Optional `resource_operation` records the resource name, its identity field,
   and the trait and role that produced an operation. Versioned history uses
-  the `list`, `snapshot`, `compare`, and optional `restore` roles. Linkable reads use the
-  `links` and `backlinks` roles. Tree operations use the `breadcrumbs` and
+  the `list`, `snapshot`, `compare`, and optional `restore` roles. Linkable operations use
+  `links`, `backlinks`, `add_link`, and `remove_link`. Tree operations use the `breadcrumbs` and
   `move` roles. Searchable operations use the `search` role. Trashable
   operations use the `trash` and `restore` roles. Resources declared with a
   parent use the `nested` trait for standard `list`, `create`, `update`, and
-  `delete` operations. Ordinary resource routes with no declared parent use
+  `delete` operations. Taggable operations use `add_tag` and `remove_tag`.
+  Ordinary resource routes with no declared parent use
   `standard` and the `list`, `read`, `create`, `update`, or `delete` role.
   Project scope comes from `authority`.
 - **Signature**: `name`, `summary`, `description`, `parameters` and `returns`. Each parameter has a `name` and `type`, and may have a `doc` and a `default`.
