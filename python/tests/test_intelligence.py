@@ -126,6 +126,8 @@ def test_thread_lookup_rejects_another_project():
 
 
 def test_message_links_and_backlinks_stay_project_scoped():
+    backlink_queries = []
+    thread_project = "p-0"
     link = {
         "from_card_id": "m-1",
         "source_project_id": "p-0",
@@ -144,21 +146,32 @@ def test_message_links_and_backlinks_stay_project_scoped():
         if path == "/ai/messages/m-1":
             return ok(message_row())
         if path == "/ai/threads/t-1":
-            return ok(thread_row())
+            return ok(thread_row(project_id=thread_project))
         if path == "/ai/messages/m-1/links" and request.method == "POST":
             assert json.loads(request.content)["to_card_id"] == "c-1"
             return httpx.Response(201, json={"ok": True, "data": link})
         if path == "/ai/messages/m-1/links":
             return ok([link])
         if path == "/ai/messages/m-1/backlinks":
-            return ok([link])
+            backlink_queries.append(dict(request.url.params))
+            return ok([{
+                **link, "from_card_id": "c-1", "to_card_id": "m-1", "to_type": "ai_message",
+            }])
         raise AssertionError(path)
 
     with holder_for(respond) as holder:
         message = holder.projects.get("p-0").intelligence.message("m-1")
         assert message.links.add("c-1").target_id == "c-1"
         assert message.links[0].source_id == "m-1"
-        assert message.backlinks[0].target_id == "c-1"
+        backlink = message.backlinks[0]
+        assert (backlink.source_type, backlink.source_id) == ("card", "c-1")
+        assert (backlink.target_type, backlink.target_id) == ("ai_message", "m-1")
+        assert message.backlinks.including_deleted()[0] == backlink
+
+        thread_project = "foreign"
+        with pytest.raises(NotFoundError):
+            message.backlinks.refresh()[0]
+        assert backlink_queries == [{"include_deleted": "0"}, {"include_deleted": "1"}]
 
 
 def test_run_creation_streams_and_replay_uses_cursor():

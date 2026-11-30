@@ -68,6 +68,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_detach", "Card", "card_id", "linkable", "detach", []),
         ("card_backlinks", "Card", "card_id", "linkable", "backlinks", ["scope", "include_deleted"]),
         ("resource_backlinks", "Resource", "resource_id", "linkable", "backlinks", ["include_deleted"]),
+        ("ai_message_backlinks", "AiMessage", "message_id", "linkable", "backlinks", ["include_deleted"]),
         ("card_breadcrumbs", "Card", "card_id", "tree", "breadcrumbs", []),
         ("card_move", "Card", "card_id", "tree", "move", []),
         ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
@@ -107,12 +108,24 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         [(operation, resource)] = matches
         bindings = [binding for binding in ir.http if binding.operation == operation.name]
         storage_list = key == "storage_locations"
-        if len(bindings) != 1 or operation.daemon_only != storage_list:
+        message_backlinks = key == "ai_message_backlinks"
+        raw_response = storage_list or message_backlinks
+        if len(bindings) != 1 or operation.daemon_only != raw_response:
             raise Unsupported(f"Unsupported HTTP and native bindings for Python {subject}")
         (binding,) = bindings
         returns = operation.returns
         returns_list = isinstance(returns, ListType)
         result = returns.items if returns_list else returns
+        if message_backlinks:
+            expected = ListType(kind="list", items=NamedType(name="CardLink"))
+            if (
+                not isinstance(returns, NamedType)
+                or returns.arguments
+                or ir.record(returns.name).field("data").type != expected
+            ):
+                raise Unsupported(f"Python {subject} needs a response with data: list[CardLink]")
+            returns_list = True
+            result = expected.items
         authority = operation.authority
         move = role == "move"
         search = role == "search"
@@ -142,12 +155,14 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         if (trait, role) == ("versioned", "restore") or key == "resource_delete":
             access = "full"
         valid_authority = (
-            authority is None if storage else
+            authority is None if storage or message_backlinks else
             authority is not None and authority.access == access and authority.project_argument == "project_id"
         )
         path_parameters = [] if search else ["project_id", resource.identity]
         if storage:
             path_parameters = [] if standard_collection else [resource.identity]
+        elif message_backlinks:
+            path_parameters = [resource.identity]
         elif nested:
             path_parameters = ["project_id", "card_id"]
             if role in {"update", "delete"}:
@@ -161,7 +176,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             path_parameters.append("resource_id")
         if (
             binding.method != method
-            or binding.response_mode != ("raw" if storage_list else "envelope")
+            or binding.response_mode != ("raw" if raw_response else "envelope")
             or binding.body != body_parameter
             or not valid_authority
             or resource.identity != identity
@@ -178,8 +193,10 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         }
         if returns_list:
             adapter["returns_list"] = True
-        if identity == "project_id" or nested or standard_collection or storage or taggable or role in {"attach", "detach"}:
+        if path_parameters != ["project_id", identity] and not search:
             adapter["path_parameters"] = path_parameters
+        if message_backlinks:
+            adapter["daemon_only"] = True
         if storage_list:
             if result.name != "StorageLocationListResponse":
                 raise Unsupported("Python storage listing needs the preferred-location response")
@@ -251,7 +268,17 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             adapter["policies"] = children.type.values
             adapter["policy_default"] = children.default
         if role in {"links", "backlinks"}:
-            if operation.parameter("include_deleted").default is not False:
+            include_deleted = operation.parameter("include_deleted")
+            if message_backlinks:
+                if (
+                    not isinstance(include_deleted.type, LiteralType)
+                    or set(include_deleted.type.values) != {0, 1}
+                    or "default" not in include_deleted.model_fields_set
+                    or include_deleted.default is not None
+                ):
+                    raise Unsupported(f"Python {subject} needs optional 0 and 1 include_deleted values")
+                adapter["include_deleted_values"] = include_deleted.type.values
+            elif include_deleted.type.kind != "bool" or include_deleted.default is not False:
                 raise Unsupported(f"Python {subject} needs include_deleted to default to false")
             if "scope" in query:
                 scope = operation.parameter("scope")
