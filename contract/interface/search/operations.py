@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Query
 
 from authoring import Contract, Int32, McpTool, ProjectAuthority
+from authoring.routes import ResourceOperation
 
 from ..cards.models import Card
 from ..projects.ids import ProjectId
@@ -22,7 +23,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("GET", "/search/ai",
-                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100))
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    resource_operation=ResourceOperation("AiMessage", "message_id", "searchable", "search"))
     def search_ai_messages(
         project_id: Annotated[ProjectId, Query(description="The project to search.")],
         q: Annotated[str, Query(min_length=1, description="An SQLite FTS5 query for AI message content.")],
