@@ -90,15 +90,27 @@ TEST_CASE("Reindexer rebuilds FTS tables", "[reindex]") {
           "VALUES('thread-1', 'proj-1', 'Thread', 2, 2);");
   db.exec("INSERT INTO ai_messages(message_id, thread_id, role, source, content, created_at) "
           "VALUES('msg-1', 'thread-1', 'user', 'manual', 'Hello', 3);");
+  db.exec("INSERT INTO resources(resource_id, project_id, type, label, created_at, updated_at) "
+          "VALUES('res-1', 'proj-1', 'book', 'Field guide', 4, 4);");
+  db.exec("INSERT INTO resource_metadata(resource_id, property, value_index, value) "
+          "VALUES('res-1', 'topic', 0, 'Telescopes');");
 
   db.exec("DELETE FROM cards_fts;");
   db.exec("DELETE FROM ai_fts;");
+  db.exec("INSERT INTO resources_fts(resource_id, project_id, label) "
+          "VALUES('res-1', 'proj-1', 'Outdated label');");
 
   holder::index::Reindexer reindexer(db);
   reindexer.run();
 
   REQUIRE(count_table(db, "cards_fts") == 1);
   REQUIRE(count_table(db, "ai_fts") == 1);
+  REQUIRE(count_table(db, "resources_fts") == 1);
+  holder::index::FtsIndexer index(db);
+  CHECK(index.search_resources("proj-1", "Outdated", 20, 0).empty());
+  const auto hits = index.search_resources("proj-1", "Telescopes", 20, 0);
+  REQUIRE(hits.size() == 1);
+  CHECK(hits.front().id == "res-1");
 }
 
 TEST_CASE("Reindexer throws when cards query prepare fails", "[reindex]") {

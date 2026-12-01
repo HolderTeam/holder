@@ -40,6 +40,11 @@ class FtsIndexer {
   );
   void delete_message(const std::string& message_id);
 
+  void insert_resource(const std::string& resource_id);
+  void delete_resource(const std::string& resource_id);
+  void delete_project_resources(const std::string& project_id);
+  void rebuild_resources();
+
   struct SearchRow {
     std::string id;
     std::string title;
@@ -56,6 +61,12 @@ class FtsIndexer {
       int offset
   );
   std::vector<SearchRow> search_messages(
+      const std::string& project_id,
+      const std::string& query,
+      int limit,
+      int offset
+  );
+  std::vector<SearchRow> search_resources(
       const std::string& project_id,
       const std::string& query,
       int limit,

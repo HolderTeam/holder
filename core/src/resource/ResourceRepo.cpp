@@ -1,5 +1,7 @@
 #include "resource/ResourceRepo.h"
 
+#include "index/FtsIndexer.h"
+
 #include "model/ConflictError.h"
 
 #include <sqlite3.h>
@@ -295,6 +297,7 @@ void ResourceRepo::put_bundle(const holder::model::ResourceBundle& bundle) {
       expect_done(db_.handle(), placement_stmt.get(), "put placement failed");
     }
   }
+  holder::index::FtsIndexer(db_).insert_resource(bundle.resource.resource_id);
 }
 
 void ResourceRepo::replace_metadata(const holder::model::Resource& resource) {
@@ -321,6 +324,9 @@ void ResourceRepo::replace_metadata(const holder::model::Resource& resource) {
   bind_text(erase.get(), 1, resource.resource_id);
   expect_done(db, erase.get(), "clear resource metadata failed");
   insert_metadata(db, resource);
+  holder::index::FtsIndexer index(db_);
+  index.delete_resource(resource.resource_id);
+  index.insert_resource(resource.resource_id);
 }
 
 void ResourceRepo::update(const holder::model::Resource& resource) {
@@ -402,6 +408,7 @@ void ResourceRepo::remove(const std::string& resource_id) {
   );
   bind_text(stmt.get(), 1, resource_id);
   expect_done(db_.handle(), stmt.get(), "remove resource failed");
+  holder::index::FtsIndexer(db_).delete_resource(resource_id);
 }
 
 void ResourceRepo::remove_project(const std::string& project_id) {
@@ -412,6 +419,7 @@ void ResourceRepo::remove_project(const std::string& project_id) {
   );
   bind_text(stmt.get(), 1, project_id);
   expect_done(db_.handle(), stmt.get(), "remove project resources failed");
+  holder::index::FtsIndexer(db_).delete_project_resources(project_id);
 }
 
 } // namespace holder::resource

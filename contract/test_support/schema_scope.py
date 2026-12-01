@@ -34,7 +34,7 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "Resource IDs and metadata names must follow the declared domain rules."
     if "recovery_token" in body:
         yield "A recovery token must have a valid format and recovery prerequisites."
-    if path in {"/search/cards", "/search/ai"} and "q" in query:
+    if path.startswith("/search/") and "q" in query:
         yield "The query must be valid SQLite FTS5 syntax."
     if operation == "start_asset_import":
         yield "The source must be an existing readable regular file on the daemon's host."

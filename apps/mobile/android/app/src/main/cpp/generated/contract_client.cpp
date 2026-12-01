@@ -720,6 +720,7 @@ jobject to_java_holder_trash_empty_result(JNIEnv* env, const holder_trash_empty_
 jobject to_java_holder_trash_delete_result(JNIEnv* env, const holder_trash_delete_result& value);
 jobject to_java_holder_search_card(JNIEnv* env, const holder_search_card& value);
 jobject to_java_holder_search_message(JNIEnv* env, const holder_search_message& value);
+jobject to_java_holder_search_resource(JNIEnv* env, const holder_search_resource& value);
 bool from_java_holder_new_storage_location(JNIEnv* env, jobject object, holder_new_storage_location& out, Keep& keep);
 bool from_java_holder_storage_location_update(JNIEnv* env, jobject object, holder_storage_location_update& out, Keep& keep);
 bool from_java_holder_card_reference_resolve_request(JNIEnv* env, jobject object, holder_card_reference_resolve_request& out, Keep& keep);
@@ -2311,6 +2312,23 @@ jobject to_java_holder_search_message(JNIEnv* env, const holder_search_message& 
   args[0].l = locals.add(string(env, value.message_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].j = static_cast<jlong>(value.created_at);
+  args[2].l = locals.add(string(env, value.snippet));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].d = static_cast<jdouble>(value.rank);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_search_resource(JNIEnv* env, const holder_search_resource& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/SearchResource");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;D)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
+  args[0].l = locals.add(string(env, value.resource_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.label));
+  if (env->ExceptionCheck()) return nullptr;
   args[2].l = locals.add(string(env, value.snippet));
   if (env->ExceptionCheck()) return nullptr;
   args[3].d = static_cast<jdouble>(value.rank);
@@ -5281,4 +5299,29 @@ Java_team_holder_android_contract_Search_searchAiMessages(JNIEnv* env, jobject, 
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_search_message(env, item); });
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Search_searchResources(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_q, jint a_limit, jint a_offset) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_q = nullptr;
+  if (!c_text(env, a_q, keep, p_q)) return nullptr;
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const int32_t p_offset = static_cast<int32_t>(a_offset);
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_search_resource_list* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_search_resources(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_q,
+      p_limit,
+      p_offset,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_search_resource(env, item); });
 }

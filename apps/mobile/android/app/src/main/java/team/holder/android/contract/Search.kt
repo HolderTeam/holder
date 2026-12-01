@@ -29,6 +29,18 @@ data class SearchMessage(
     val rank: Double,
 )
 
+/** A resource whose descriptive metadata matches a full-text query. */
+data class SearchResource(
+    /** The matching resource's ID. */
+    val resourceId: String,
+    /** The resource's current label. */
+    val label: String,
+    /** A highlighted excerpt from the matching metadata. */
+    val snippet: String,
+    /** The FTS relevance score. Lower scores rank first. */
+    val rank: Double,
+)
+
 /** The search operations of core's C API. Each fails with a [ContractException]. */
 object Search {
     init {
@@ -52,4 +64,13 @@ object Search {
         limit: Int = 20,
         offset: Int = 0,
     ): List<SearchMessage>
+
+    /** Search a project's resource metadata, ordered by relevance, best first. */
+    external fun searchResources(
+        contextHandle: Long,
+        projectId: String,
+        q: String,
+        limit: Int = 20,
+        offset: Int = 0,
+    ): List<SearchResource>
 }

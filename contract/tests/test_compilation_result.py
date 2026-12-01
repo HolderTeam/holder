@@ -255,6 +255,7 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         "move_card": ("Card", "card_id", "tree", "move"),
         "search_cards": ("Card", "card_id", "searchable", "search"),
         "search_ai_messages": ("AiMessage", "message_id", "searchable", "search"),
+        "search_resources": ("Resource", "resource_id", "searchable", "search"),
         "trash_card": ("Card", "card_id", "trashable", "trash"),
         "restore_card": ("Card", "card_id", "trashable", "restore"),
         "delete_ai_messages_message_id": ("AiMessage", "message_id", "trashable", "trash"),

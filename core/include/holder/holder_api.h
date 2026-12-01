@@ -1885,6 +1885,19 @@ typedef struct holder_search_message_list {
   size_t count;
 } holder_search_message_list;
 
+/* A resource whose descriptive metadata matches a full-text query. */
+typedef struct holder_search_resource {
+  const char* resource_id; /* The matching resource's ID. */
+  const char* label; /* The resource's current label. */
+  const char* snippet; /* A highlighted excerpt from the matching metadata. */
+  double rank; /* The FTS relevance score. Lower scores rank first. */
+} holder_search_resource;
+
+typedef struct holder_search_resource_list {
+  const holder_search_resource* items;
+  size_t count;
+} holder_search_resource_list;
+
 /* The version of the core library loaded. */
 int holder_version(
     holder_arena* arena,
@@ -3396,6 +3409,22 @@ int holder_search_ai_messages(
     int32_t offset,
     holder_arena* arena,
     const holder_search_message_list** out_search_message_list,
+    holder_error** out_error
+);
+
+/* Search a project's resource metadata, ordered by relevance, best first.
+ * project_id: The project to search.
+ * q: An SQLite FTS5 query for resource labels, types and metadata values.
+ * limit: NULL for 20.
+ */
+int holder_search_resources(
+    holder_context* context,
+    const char* project_id,
+    const char* q,
+    const int32_t* limit,
+    int32_t offset,
+    holder_arena* arena,
+    const holder_search_resource_list** out_search_resource_list,
     holder_error** out_error
 );
 

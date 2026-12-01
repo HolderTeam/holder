@@ -9,7 +9,8 @@ from authoring.routes import ResourceOperation
 
 from ..cards.models import Card
 from ..projects.ids import ProjectId
-from .models import SearchCard, SearchMessage
+from ..resources.models import Resource
+from .models import SearchCard, SearchMessage, SearchResource
 
 
 def register(contract: Contract) -> None:
@@ -34,4 +35,10 @@ def register(contract: Contract) -> None:
         """Search a project's AI messages, ordered by relevance, best first."""
 
 
-    # Daemon-only routes use Python for their public contract and the daemon's HTTP host for execution.
+    contract.resource(
+        Resource,
+        "search",
+        match=SearchResource,
+        query_description="An SQLite FTS5 query for resource labels, types and metadata values.",
+        doc="Search a project's resource metadata, ordered by relevance, best first.",
+    )

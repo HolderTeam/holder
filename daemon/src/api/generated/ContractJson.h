@@ -1258,6 +1258,10 @@ template <> struct codec<holder::contract::SearchMessage> {
   static json encode(const holder::contract::SearchMessage& value);
   static holder::contract::SearchMessage decode(const json& value);
 };
+template <> struct codec<holder::contract::SearchResource> {
+  static json encode(const holder::contract::SearchResource& value);
+  static holder::contract::SearchResource decode(const json& value);
+};
 template <> struct codec<holder::contract::NewStorageLocation> {
   static json encode(const holder::contract::NewStorageLocation& value);
   static holder::contract::NewStorageLocation decode(const json& value);
@@ -6932,6 +6936,67 @@ inline holder::contract::SearchMessage codec<holder::contract::SearchMessage>::d
     out.created_at = decode_field<long long>(item, "created_at");
   } else {
     throw std::invalid_argument("created_at is required and must not be null");
+  }
+  if (value.contains("snippet") && !value.at("snippet").is_null()) {
+    const auto& item = value.at("snippet");
+    out.snippet = check_text(
+        decode_field<std::string>(item, "snippet"),
+        "snippet",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("snippet is required and must not be null");
+  }
+  if (value.contains("rank") && !value.at("rank").is_null()) {
+    const auto& item = value.at("rank");
+    out.rank = decode_field<double>(item, "rank");
+  } else {
+    throw std::invalid_argument("rank is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::SearchResource>::encode(
+    const holder::contract::SearchResource& value
+) {
+  json result = json::object();
+  result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["label"] = codec<std::string>::encode(value.label);
+  result["snippet"] = codec<std::string>::encode(value.snippet);
+  result["rank"] = codec<double>::encode(value.rank);
+  return result;
+}
+inline holder::contract::SearchResource codec<holder::contract::SearchResource>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a SearchResource object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "resource_id" && it.key() != "label" && it.key() != "snippet" &&
+        it.key() != "rank")
+      throw std::invalid_argument("SearchResource has no field " + it.key());
+  holder::contract::SearchResource out;
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("label") && !value.at("label").is_null()) {
+    const auto& item = value.at("label");
+    out.label = check_text(
+        decode_field<std::string>(item, "label"),
+        "label",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("label is required and must not be null");
   }
   if (value.contains("snippet") && !value.at("snippet").is_null()) {
     const auto& item = value.at("snippet");

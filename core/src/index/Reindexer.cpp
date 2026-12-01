@@ -1,4 +1,5 @@
 #include "index/Reindexer.h"
+#include "platform/Tx.h"
 
 #include <sqlite3.h>
 
@@ -95,6 +96,10 @@ void Reindexer::run() {
       throw_sqlite(db_.handle(), "reindex ai messages failed"); // LCOV_EXCL_LINE
     }
   }
+
+  holder::platform::Tx tx(db_);
+  fts.rebuild_resources();
+  tx.commit();
 }
 
 } // namespace holder::index

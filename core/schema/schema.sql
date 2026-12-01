@@ -1,4 +1,4 @@
--- schema.sql (schema version 8)
+-- schema.sql (schema version 9)
 -- Local-first holder schema: projects, cards, links, milestones, resources, AI threads/messages, and FTS5.
 -- The app/server is responsible for keeping FTS tables in sync (no triggers in v0.1).
 
@@ -480,7 +480,15 @@ CREATE VIRTUAL TABLE IF NOT EXISTS ai_fts USING fts5(
   tokenize = 'unicode61'
 );
 
-
+-- Resources: index type, label and descriptive metadata values.
+CREATE VIRTUAL TABLE IF NOT EXISTS resources_fts USING fts5(
+  resource_id UNINDEXED,
+  project_id  UNINDEXED,
+  label,
+  type,
+  metadata,
+  tokenize = 'unicode61'
+);
 
 -- ----------------------------
 -- A tiny schema version table (handy for migrations)
@@ -489,7 +497,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 8 if empty
+-- Initialize schema version to 9 if empty
 INSERT INTO schema_version(version)
-SELECT 8
+SELECT 9
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

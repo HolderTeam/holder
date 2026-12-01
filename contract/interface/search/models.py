@@ -31,3 +31,16 @@ class SearchMessage(Record):
     """A highlighted excerpt from the match."""
     rank: Float64
     """The FTS relevance score; lower scores rank first."""
+
+
+class SearchResource(Record):
+    """A resource whose descriptive metadata matches a full-text query."""
+
+    resource_id: str
+    """The matching resource's ID."""
+    label: str
+    """The resource's current label."""
+    snippet: str
+    """A highlighted excerpt from the matching metadata."""
+    rank: Float64
+    """The FTS relevance score. Lower scores rank first."""

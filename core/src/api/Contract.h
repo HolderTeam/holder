@@ -1326,6 +1326,14 @@ struct SearchMessage {
   double rank{}; ///< The FTS relevance score; lower scores rank first.
 };
 
+/// A resource whose descriptive metadata matches a full-text query.
+struct SearchResource {
+  std::string resource_id; ///< The matching resource's ID.
+  std::string label; ///< The resource's current label.
+  std::string snippet; ///< A highlighted excerpt from the matching metadata.
+  double rank{}; ///< The FTS relevance score. Lower scores rank first.
+};
+
 /// The device's time-zone rules, used where core has no native zone database.
 class TimeZoneProvider {
  public:
@@ -2359,6 +2367,17 @@ std::vector<SearchCard> search_cards(
 /// @param project_id The project to search.
 /// @param q An SQLite FTS5 query for AI message content.
 std::vector<SearchMessage> search_ai_messages(
+    holder_context& context,
+    std::string project_id,
+    std::string q,
+    std::int32_t limit,
+    std::int32_t offset
+);
+
+/// Search a project's resource metadata, ordered by relevance, best first.
+/// @param project_id The project to search.
+/// @param q An SQLite FTS5 query for resource labels, types and metadata values.
+std::vector<SearchResource> search_resources(
     holder_context& context,
     std::string project_id,
     std::string q,
