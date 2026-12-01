@@ -212,12 +212,21 @@ TEST_CASE(
         host.db.handle(),
         "FROM cards WHERE card_id",
         id,
-        2,
+        3,
         "UPDATE cards SET project_id='" + other + "' WHERE card_id='" + id + "';"
     );
-    REQUIRE_THROWS_WITH(
-        store.hard_delete(id, project),
-        Catch::Matchers::ContainsSubstring("card not found in project")
+    const holder_trash_delete_result* deleted = nullptr;
+    host.failed(
+        holder_delete_project_trash_item(
+            &host.context,
+            project.c_str(),
+            HOLDER_DELETE_PROJECT_TRASH_ITEM_TYPE_CARD,
+            id.c_str(),
+            host.arena.get(),
+            &deleted,
+            &host.error
+        ),
+        HOLDER_ERROR_NOT_FOUND
     );
     REQUIRE(race.fired);
     REQUIRE(race.result == SQLITE_OK);
@@ -239,12 +248,21 @@ TEST_CASE(
         host.db.handle(),
         "FROM ai_messages WHERE message_id",
         "message-first",
-        2,
+        3,
         "UPDATE ai_messages SET thread_id='thread-message-second' WHERE message_id='message-first';"
     );
-    REQUIRE_THROWS_WITH(
-        messages.remove_trashed(project, "message-first"),
-        Catch::Matchers::ContainsSubstring("ai message not found in project")
+    const holder_trash_delete_result* deleted = nullptr;
+    host.failed(
+        holder_delete_project_trash_item(
+            &host.context,
+            project.c_str(),
+            HOLDER_DELETE_PROJECT_TRASH_ITEM_TYPE_AI_MESSAGE,
+            "message-first",
+            host.arena.get(),
+            &deleted,
+            &host.error
+        ),
+        HOLDER_ERROR_NOT_FOUND
     );
     REQUIRE(race.fired);
     REQUIRE(race.result == SQLITE_OK);
@@ -253,6 +271,87 @@ TEST_CASE(
     CHECK(saved->thread_id == "thread-message-second");
     CHECK(saved->deleted_at == 10);
     CHECK(saved->content == "Keep message");
+  }
+}
+
+TEST_CASE("Trash purge preserves items restored after selection", "[capi][maintenance]") {
+  bool is_card = true;
+  bool bulk = false;
+  SECTION("scoped card purge") {}
+  SECTION("scoped message purge") { is_card = false; }
+  SECTION("bulk purge skips a restored card") { bulk = true; }
+  SECTION("bulk purge skips a restored message") {
+    is_card = false;
+    bulk = true;
+  }
+
+  Host host;
+  const auto project = host.project();
+  holder::card::CardStore cards(host.db, &host.fts, nullptr, &host.git);
+  holder::ai::AiMessageRepo messages(host.db, &host.fts);
+  const std::string target = is_card ? host.card(project, "Restored card") : "restored-message";
+  if (is_card) {
+    cards.trash(target, 10);
+  } else {
+    host.message(project, target, "Restored message");
+    messages.trash(target, 10);
+  }
+  if (bulk) {
+    host.message(project, "discarded-message", "Keep in Trash for this purge");
+    messages.trash("discarded-message", 5);
+  }
+
+  // Change the selected row just before the repository makes its locked read.
+  const std::string table = is_card ? "cards" : "ai_messages";
+  const std::string id_field = is_card ? "card_id" : "message_id";
+  holder::test::SqliteReadRace race(
+      host.db.handle(),
+      "FROM " + table + " WHERE " + id_field,
+      target,
+      bulk ? 2 : 3,
+      "UPDATE " + table + " SET deleted_at=NULL WHERE " + id_field + "='" + target + "';"
+  );
+  if (bulk) {
+    const holder_trash_empty_result* emptied = nullptr;
+    REQUIRE(
+        holder_empty_trash(
+            &host.context,
+            project.c_str(),
+            HOLDER_EMPTY_TRASH_TYPE_ALL,
+            host.arena.get(),
+            &emptied,
+            &host.error
+        ) == HOLDER_OK
+    );
+    CHECK_FALSE(messages.get("discarded-message"));
+  } else {
+    const holder_trash_delete_result* deleted = nullptr;
+    const auto type = is_card ? HOLDER_DELETE_PROJECT_TRASH_ITEM_TYPE_CARD
+                              : HOLDER_DELETE_PROJECT_TRASH_ITEM_TYPE_AI_MESSAGE;
+    host.failed(
+        holder_delete_project_trash_item(
+            &host.context,
+            project.c_str(),
+            type,
+            target.c_str(),
+            host.arena.get(),
+            &deleted,
+            &host.error
+        ),
+        HOLDER_ERROR_NOT_TRASHED
+    );
+  }
+  REQUIRE(race.fired);
+  REQUIRE(race.result == SQLITE_OK);
+  if (is_card) {
+    const auto row = cards.get(target);
+    REQUIRE(row);
+    CHECK_FALSE(row->deleted_at);
+  } else {
+    const auto row = messages.get(target);
+    REQUIRE(row);
+    CHECK_FALSE(row->deleted_at);
+    CHECK(row->content == "Restored message");
   }
 }
 
