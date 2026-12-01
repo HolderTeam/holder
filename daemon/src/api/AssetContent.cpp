@@ -6,19 +6,18 @@
 #include "api/support/StreamServer.h"
 #include "platform/Paths.h"
 #include "resource/AssetImportService.h"
+#include "resource/AssetLookup.h"
 #include "resource/LocationBindingStore.h"
-#include "resource/LocationRepo.h"
-#include "resource/ResourceRepo.h"
 
 #include <boost/asio/write.hpp>
 #include <boost/beast/http.hpp>
 
-#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <utility>
 
 namespace holder::api {
 namespace {
@@ -96,31 +95,28 @@ std::shared_ptr<const RecoveredAsset> recover_asset_content(
     std::string_view project_id,
     std::optional<long long> max_bytes
 ) {
+  using holder::resource::AssetLookupFailure;
+  using holder::resource::SelectedAsset;
+
   if (secret_store == nullptr || git_ops == nullptr) {
     throw std::runtime_error("asset retrieval services unavailable");
   }
-  const auto bundle = holder::resource::ResourceRepo(db).get_bundle(resource_id);
-  if (!bundle || (!project_id.empty() && bundle->resource.project_id != project_id))
-    throw AssetContentNotFound("resource not found");
-  const auto asset =
-      std::find_if(bundle->assets.begin(), bundle->assets.end(), [&](const auto& item) {
-        return item.asset_id == asset_id;
-      });
-  if (asset == bundle->assets.end()) throw AssetContentNotFound("asset not found in resource");
-  if (max_bytes && (asset->byte_size < 0 || asset->byte_size > *max_bytes))
+  auto lookup = holder::resource::find_resource_asset(db, resource_id, asset_id, project_id);
+  if (const auto* failure = std::get_if<AssetLookupFailure>(&lookup)) {
+    throw AssetContentNotFound(
+        *failure == AssetLookupFailure::ResourceNotFound ? "resource not found"
+                                                         : "asset not found in resource"
+    );
+  }
+  auto& selected = std::get<SelectedAsset>(lookup);
+  if (max_bytes && (selected.asset.byte_size < 0 || selected.asset.byte_size > *max_bytes))
     throw std::invalid_argument("Attachment exceeds the MCP download size limit.");
-  const auto requested_placement = placement_id.value_or("");
-  const auto placement =
-      std::find_if(asset->placements.begin(), asset->placements.end(), [&](const auto& item) {
-        return requested_placement.empty() || item.placement_id == requested_placement;
-      });
-  if (placement == asset->placements.end()) {
-    throw AssetContentNotFound("asset placement not found");
-  }
-  const auto location = holder::resource::LocationRepo(db).get(placement->location_id);
-  if (!location.has_value() || location->project_id != bundle->resource.project_id) {
-    throw AssetContentNotFound("storage location not found in project");
-  }
+  const auto requested_placement = placement_id && placement_id->empty() ? std::nullopt
+                                                                         : placement_id;
+  const auto* placement = selected.find_placement(requested_placement);
+  if (!placement) throw AssetContentNotFound("asset placement not found");
+  const auto location = selected.find_location(db, *placement);
+  if (!location) throw AssetContentNotFound("storage location not found in project");
   const auto binding = holder::resource::LocationBindingStore(*secret_store)
                            .get(location->project_id, location->location_id);
   if (!binding.has_value()) {
@@ -132,13 +128,13 @@ std::shared_ptr<const RecoveredAsset> recover_asset_content(
   cleanup_asset_cache(cache);
   auto recovered = std::make_shared<RecoveredAsset>();
   recovered->path = cache / (uuid_v4() + ".recovered");
-  recovered->asset = *asset;
   try {
     holder::resource::AssetImportService(db, cache, uuid_v4, nullptr, git_ops)
-        .retrieve(resource_id, asset_id, placement->placement_id, *provider, recovered->path);
+        .retrieve(selected, *placement, *provider, recovered->path);
   } catch (const holder::resource::StorageError& error) {
     support::throw_storage_failure(error);
   }
+  recovered->asset = std::move(selected.asset);
   return recovered;
 }
 

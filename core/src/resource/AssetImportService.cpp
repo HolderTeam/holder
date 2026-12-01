@@ -9,6 +9,7 @@
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
 #include "resource/AssetEnvelope.h"
+#include "resource/AssetLookup.h"
 #include "resource/LocationRepo.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
@@ -302,21 +303,27 @@ void AssetImportService::retrieve(
     StorageProvider& provider,
     const std::filesystem::path& destination
 ) {
-  holder::resource::ResourceRepo resources(db_);
-  const auto bundle = resources.get_bundle(resource_id);
-  if (!bundle.has_value()) throw std::runtime_error("resource not found");
-  const auto asset =
-      std::find_if(bundle->assets.begin(), bundle->assets.end(), [&](const auto& item) {
-        return item.asset_id == asset_id;
-      });
-  if (asset == bundle->assets.end()) throw std::runtime_error("asset not found in resource");
-  const auto placement =
-      std::find_if(asset->placements.begin(), asset->placements.end(), [&](const auto& item) {
-        return item.placement_id == placement_id;
-      });
-  if (placement == asset->placements.end())
-    throw std::runtime_error("placement not found in asset");
-  const auto project = holder::project::ProjectRepo(db_).get(bundle->resource.project_id);
+  const auto lookup = find_resource_asset(db_, resource_id, asset_id);
+  if (const auto* failure = std::get_if<AssetLookupFailure>(&lookup)) {
+    throw std::runtime_error(
+        *failure == AssetLookupFailure::ResourceNotFound ? "resource not found"
+                                                         : "asset not found in resource"
+    );
+  }
+  const auto& selected = std::get<SelectedAsset>(lookup);
+  const auto* placement = selected.find_placement(placement_id);
+  if (!placement) throw std::runtime_error("placement not found in asset");
+  retrieve(selected, *placement, provider, destination);
+}
+
+void AssetImportService::retrieve(
+    const SelectedAsset& selected,
+    const holder::model::Placement& placement,
+    StorageProvider& provider,
+    const std::filesystem::path& destination
+) {
+  const auto& asset = selected.asset;
+  const auto project = holder::project::ProjectRepo(db_).get(selected.project_id);
   if (!project.has_value()) throw std::runtime_error("project not found");
   std::filesystem::create_directories(staging_root_);
   // Concurrent requests for one placement need independent staging files.
@@ -327,16 +334,16 @@ void AssetImportService::retrieve(
   // final rename on one filesystem.
   const auto recovered = destination.parent_path() / (".holder-retrieve-" + retrieval_id);
   try {
-    provider.get(placement->object_key, download);
+    provider.get(placement.object_key, download);
     recover_asset_file(
         download,
         recovered,
         *project,
-        resource_id,
-        asset_id,
-        placement->encoding,
-        {placement->stored_byte_size, placement->stored_sha256},
-        {asset->byte_size, asset->plaintext_sha256}
+        asset.resource_id,
+        asset.asset_id,
+        placement.encoding,
+        {placement.stored_byte_size, placement.stored_sha256},
+        {asset.byte_size, asset.plaintext_sha256}
     );
     std::filesystem::rename(recovered, destination);
     remove_quietly(download);

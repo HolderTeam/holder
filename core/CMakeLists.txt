@@ -215,6 +215,7 @@ set(HOLDER_CORE_SOURCES
   src/resource/MetadataMapping.cpp
   src/resource/AssetEnvelope.cpp
   src/resource/AssetImportService.cpp
+  src/resource/AssetLookup.cpp
   src/resource/LocalDirectoryProvider.cpp
   src/resource/LocationBindingStore.cpp
   src/resource/ResourceManifest.cpp

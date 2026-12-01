@@ -228,6 +228,8 @@ TEST_CASE("Asset file operations report what is missing or wrong", "[assets]") {
 
   const auto imported = host.import(source);
   const auto placement = host.placement(imported);
+  const auto other = host.import(host.file("another.jpg", "different bytes"));
+  const auto other_placement = host.placement(other);
   const auto destination = (host.dir / "out.jpg").string();
   REQUIRE_THROWS_AS(
       contract::retrieve_asset_file(
@@ -243,7 +245,7 @@ TEST_CASE("Asset file operations report what is missing or wrong", "[assets]") {
       contract::retrieve_asset_file(
           host.context,
           imported.resource_id,
-          "missing",
+          other.asset_id,
           placement,
           destination
       ),
@@ -254,11 +256,45 @@ TEST_CASE("Asset file operations report what is missing or wrong", "[assets]") {
           host.context,
           imported.resource_id,
           imported.asset_id,
-          "missing",
+          other_placement,
           destination
       ),
       contract::NotFound
   );
+  CHECK_FALSE(std::filesystem::exists(destination));
+}
+
+TEST_CASE("Asset retrieval requires the placement location to belong to its project", "[assets]") {
+  Host host;
+  const auto imported = host.import(host.file("photo.jpg", "jpeg bytes"));
+  contract::NewProject project;
+  project.name = "Other project";
+  project.privacy_mode = contract::NewProjectPrivacyMode::Plain;
+  contract::NewStorageLocation location;
+  location.project_id = contract::create_project(host.context, project).project_id;
+  location.name = "Other location";
+  location.provider = contract::NewStorageLocationProvider::LocalDirectory;
+  const auto foreign_location = contract::create_storage_location(host.context, location);
+
+  // Simulate a placement pointing at a real storage location from the wrong project.
+  holder::resource::ResourceRepo resources(host.db);
+  auto bundle = resources.get_bundle(imported.resource_id).value();
+  auto& placement = bundle.assets.at(0).placements.at(0);
+  placement.location_id = foreign_location.location_id;
+  resources.put_bundle(bundle);
+
+  const auto destination = (host.dir / "out.jpg").string();
+  REQUIRE_THROWS_AS(
+      contract::retrieve_asset_file(
+          host.context,
+          imported.resource_id,
+          imported.asset_id,
+          placement.placement_id,
+          destination
+      ),
+      contract::NotFound
+  );
+  CHECK_FALSE(std::filesystem::exists(destination));
 }
 
 TEST_CASE(
