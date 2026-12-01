@@ -1111,6 +1111,17 @@ def test_resource_metadata_history_on_both_backends(shared_card_session):
         assert resource.history.version(original)["snapshot"] == {
             "type": "book", "label": "Field guide", "metadata": {"author": ["A", "B"]},
         }
+        history = resource.history
+        assert history[0] == latest
+        restored = history.restore(original[:12])
+        assert restored["restored_from_oid"] == original
+        assert history[0]["oid"] == restored["result_oid"]
+        assert resource.refresh().label == "Field guide"
+        assert resource.metadata == {"author": ["A", "B"]}
+        undone = holder.restore_resource_history_snapshot(project.id, resource.id, latest["oid"])
+        assert undone["result_oid"] != restored["result_oid"]
+        assert resource.refresh().label == "Revised guide"
+        assert resource.metadata == {"author": ["A", "B"], "topic": ["Birds"]}
         resource.delete()
         history = project.resources.history(resource.id)
         assert history.version(history[0]["oid"])["snapshot"] is None

@@ -10237,7 +10237,7 @@
     "/projects/{project_id}/history/resources/{resource_id}": {
       "get": {
         "summary": "List saved metadata revisions for a resource.",
-        "description": "Returns commits reachable from project HEAD whose first-parent change created or removed the resource\nor changed its type, label or metadata. Asset and placement changes alone do not make a metadata revision.\nThe resource need not be present at HEAD. A page can be empty with a continuation cursor.",
+        "description": "Returns commits reachable from project HEAD whose first-parent change created or removed the resource\nor changed its type, label or metadata, as well as explicit metadata restores. Asset and placement changes\nalone do not make a metadata revision.\nThe resource need not be present at HEAD. A page can be empty with a continuation cursor.",
         "parameters": [
           {
             "name": "project_id",
@@ -10340,6 +10340,112 @@
           },
           "413": {
             "description": "The bounded History response would exceed 2 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The project's Git history cannot be read right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/history/resources/{resource_id}/restore": {
+      "post": {
+        "summary": "Restore saved metadata to an existing resource.",
+        "description": "Replaces the resource's type, label and complete metadata as a new commit, preserving previous revisions.\nKeeps the resource's current assets, placements and links. The resource must exist both now and at the\nselected revision. A successful restore is recorded even when the selected metadata already matches.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceId"
+            }
+          },
+          {
+            "name": "oid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RevisionRef",
+              "description": "The revision containing the snapshot to restore."
+            },
+            "description": "The revision containing the snapshot to restore."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceHistoryRestoreResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A commit ID prefix matches more than one revision; use a longer prefix or the full ID. This device cannot use the encrypted project's key to read its history.",
             "content": {
               "application/json": {
                 "schema": {
@@ -21036,6 +21142,51 @@
           "data"
         ],
         "title": "ResourceHistoryPageResponse"
+      },
+      "ResourceHistoryRestoreResult": {
+        "properties": {
+          "resource_id": {
+            "$ref": "#/components/schemas/ResourceId",
+            "description": "The resource whose metadata was restored."
+          },
+          "restored_from_oid": {
+            "type": "string",
+            "title": "Restored From Oid",
+            "description": "The full commit ID of the selected metadata snapshot."
+          },
+          "result_oid": {
+            "type": "string",
+            "title": "Result Oid",
+            "description": "The full commit ID created by restoring it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resource_id",
+          "restored_from_oid",
+          "result_oid"
+        ],
+        "title": "ResourceHistoryRestoreResult",
+        "description": "A new commit restoring an existing resource's saved descriptive metadata."
+      },
+      "ResourceHistoryRestoreResultResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ResourceHistoryRestoreResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "ResourceHistoryRestoreResultResponse"
       },
       "ResourceHistoryRevision": {
         "properties": {

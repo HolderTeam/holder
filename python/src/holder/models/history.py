@@ -13,8 +13,13 @@ from .._workspace_adapters import (
     read_resource_history_list,
     read_resource_history_snapshot,
     write_card_history_restore,
+    write_resource_history_restore,
 )
-from .._workspace_contract import ResourceHistoryRevision, ResourceHistorySnapshot
+from .._workspace_contract import (
+    ResourceHistoryRestoreResult,
+    ResourceHistoryRevision,
+    ResourceHistorySnapshot,
+)
 from ..collections import Collection
 from ..exceptions import ProtocolError
 from ..generated.api.default import get_projects_project_id_history
@@ -414,6 +419,16 @@ class ResourceHistoryCollection(Collection[ResourceHistoryRevision]):
         if data.resource_id != self.resource_id:
             raise ProtocolError("History returned a different resource")
         return cast("ResourceHistorySnapshot", data.to_dict())
+
+    def restore(self, revision: str) -> ResourceHistoryRestoreResult:
+        """Apply the revision's metadata to an existing resource as a new commit."""
+        data = write_resource_history_restore(
+            self._holder._call, self._project.id, self.resource_id, _revision(revision)
+        )
+        if data.resource_id != self.resource_id:
+            raise ProtocolError("History restored a different resource")
+        self.refresh()
+        return cast("ResourceHistoryRestoreResult", data.to_dict())
 
 
 def _check_cursor(previous: int | str | None, cursor: str | None) -> None:

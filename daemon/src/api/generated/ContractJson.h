@@ -1234,6 +1234,10 @@ template <> struct codec<holder::contract::ResourceHistorySnapshot> {
   static json encode(const holder::contract::ResourceHistorySnapshot& value);
   static holder::contract::ResourceHistorySnapshot decode(const json& value);
 };
+template <> struct codec<holder::contract::ResourceHistoryRestoreResult> {
+  static json encode(const holder::contract::ResourceHistoryRestoreResult& value);
+  static holder::contract::ResourceHistoryRestoreResult decode(const json& value);
+};
 template <> struct codec<holder::contract::TrashItem> {
   static json encode(const holder::contract::TrashItem& value);
   static holder::contract::TrashItem decode(const json& value);
@@ -6588,6 +6592,59 @@ inline holder::contract::ResourceHistorySnapshot codec<
   if (value.contains("snapshot") && !value.at("snapshot").is_null()) {
     const auto& item = value.at("snapshot");
     out.snapshot = codec<holder::contract::ResourceHistoryMetadata>::decode(item);
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ResourceHistoryRestoreResult>::encode(
+    const holder::contract::ResourceHistoryRestoreResult& value
+) {
+  json result = json::object();
+  result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["restored_from_oid"] = codec<std::string>::encode(value.restored_from_oid);
+  result["result_oid"] = codec<std::string>::encode(value.result_oid);
+  return result;
+}
+inline holder::contract::ResourceHistoryRestoreResult codec<
+    holder::contract::ResourceHistoryRestoreResult>::decode(const json& value) {
+  if (!value.is_object())
+    throw std::invalid_argument("expected a ResourceHistoryRestoreResult object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "resource_id" && it.key() != "restored_from_oid" && it.key() != "result_oid")
+      throw std::invalid_argument("ResourceHistoryRestoreResult has no field " + it.key());
+  holder::contract::ResourceHistoryRestoreResult out;
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("restored_from_oid") && !value.at("restored_from_oid").is_null()) {
+    const auto& item = value.at("restored_from_oid");
+    out.restored_from_oid = check_text(
+        decode_field<std::string>(item, "restored_from_oid"),
+        "restored_from_oid",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("restored_from_oid is required and must not be null");
+  }
+  if (value.contains("result_oid") && !value.at("result_oid").is_null()) {
+    const auto& item = value.at("result_oid");
+    out.result_oid = check_text(
+        decode_field<std::string>(item, "result_oid"),
+        "result_oid",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("result_oid is required and must not be null");
   }
   return out;
 }

@@ -1812,6 +1812,13 @@ typedef struct holder_resource_history_snapshot {
                    commit. May be NULL. */
 } holder_resource_history_snapshot;
 
+/* A new commit restoring an existing resource's saved descriptive metadata. */
+typedef struct holder_resource_history_restore_result {
+  const char* resource_id; /* The resource whose metadata was restored. */
+  const char* restored_from_oid; /* The full commit ID of the selected metadata snapshot. */
+  const char* result_oid; /* The full commit ID created by restoring it. */
+} holder_resource_history_restore_result;
+
 /* The kind of item. */
 typedef enum holder_trash_item_type {
   HOLDER_TRASH_ITEM_TYPE_CARD = 1,
@@ -3229,11 +3236,12 @@ int holder_restore_card_history_snapshot(
 
 /* List saved metadata revisions for a resource.
  * Returns commits reachable from project HEAD whose first-parent change created or removed the
- * resource or changed its type, label or metadata. Asset and placement changes alone do not make a
- * metadata revision. The resource need not be present at HEAD. A page can be empty with a
- * continuation cursor. limit: NULL for 50. cursor: A full commit ID from next_cursor. May be NULL.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE,
- * HOLDER_ERROR_HISTORY_RESPONSE_TOO_LARGE, HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ * resource or changed its type, label or metadata, as well as explicit metadata restores. Asset and
+ * placement changes alone do not make a metadata revision. The resource need not be present at
+ * HEAD. A page can be empty with a continuation cursor. limit: NULL for 50. cursor: A full commit
+ * ID from next_cursor. May be NULL. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE, HOLDER_ERROR_HISTORY_RESPONSE_TOO_LARGE,
+ * HOLDER_ERROR_HISTORY_UNAVAILABLE.
  */
 int holder_list_resource_history(
     holder_context* context,
@@ -3259,6 +3267,24 @@ int holder_get_resource_history_snapshot(
     const char* oid,
     holder_arena* arena,
     const holder_resource_history_snapshot** out_resource_history_snapshot,
+    holder_error** out_error
+);
+
+/* Restore saved metadata to an existing resource.
+ * Replaces the resource's type, label and complete metadata as a new commit, preserving previous
+ * revisions. Keeps the resource's current assets, placements and links. The resource must exist
+ * both now and at the selected revision. A successful restore is recorded even when the selected
+ * metadata already matches. oid: The revision containing the snapshot to restore. Errors:
+ * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REVISION_AMBIGUOUS, HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE,
+ * HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ */
+int holder_restore_resource_history_snapshot(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    const char* oid,
+    holder_arena* arena,
+    const holder_resource_history_restore_result** out_resource_history_restore_result,
     holder_error** out_error
 );
 

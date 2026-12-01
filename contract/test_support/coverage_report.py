@@ -17,7 +17,13 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCATION_TEST = "test_location_binding"
 LOCATION_OPERATION = "put_location_binding"
 SCHEMA_TEST = "test_the_daemon_answers_as_its_document_says"
-RESOURCE_HISTORY = ("list_resource_history", "get_resource_history_snapshot")
+RESOURCE_HISTORY = {
+    "list_resource_history": ("Saved metadata, pagination and project scope", "test_resource_history_reads_saved_metadata"),
+    "get_resource_history_snapshot": ("Saved metadata, pagination and project scope", "test_resource_history_reads_saved_metadata"),
+    "restore_resource_history_snapshot": (
+        "Metadata restore, undo and project scope", "test_resource_history_restore_is_a_new_metadata_revision",
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -126,11 +132,12 @@ def inventory(ir) -> list[Row]:
                     Evidence(source, "Independent state machine rules", suite, test, f"model-result:{name}")
                 )
             if name in RESOURCE_HISTORY:
+                label, test = RESOURCE_HISTORY[name]
                 evidence = Evidence(
                     "contract/tests/conformance/test_resource_history.py",
-                    "Saved metadata, pagination and project scope",
+                    label,
                     "test_resource_history",
-                    f"test_resource_history_reads_saved_metadata[{transport}]",
+                    f"{test}[{transport}]",
                 )
                 behavior.append(evidence)
             if transport == "HTTP":

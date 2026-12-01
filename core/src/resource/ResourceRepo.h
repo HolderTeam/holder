@@ -21,6 +21,7 @@ class ResourceRepo {
       const std::string& plaintext_sha256
   ) const;
   void put_bundle(const holder::model::ResourceBundle& bundle);
+  void replace_metadata(const holder::model::Resource& resource);
   void update(const holder::model::Resource& resource);
   std::vector<holder::model::Resource> list(const std::string& project_id) const;
   // Authoritative live-card attachment join; unrelated link kinds/types are excluded.

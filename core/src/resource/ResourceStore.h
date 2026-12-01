@@ -22,6 +22,7 @@ class ResourceStore {
   );
 
   void put(const holder::model::ResourceBundle& bundle);
+  void restore_metadata(const holder::model::Resource& resource, const std::string& message);
   std::optional<holder::model::ResourceBundle> get(const std::string& resource_id) const;
   void remove(const std::string& resource_id);
 

@@ -5,6 +5,7 @@
 #include "api/CardAccess.h"
 #include "api/CoreErrors.h"
 
+#include "git/RepoLocks.h"
 #include "identity/Uuid.h"
 #include "project/ProjectRepo.h"
 #include "resource/ResourceRepo.h"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -154,6 +156,10 @@ Resource update(
     const ResourceUpdate& request
 ) {
   check_names(request.metadata);
+  const auto project = holder::project::ProjectRepo(context.db).get(project_id);
+  if (!project) throw NotFound("resource not found: " + resource_id);
+  const auto repo_mutex = holder::git::repo_mutex_for(project->root_path);
+  const std::lock_guard<std::recursive_mutex> guard(*repo_mutex);
   auto bundle = bundle_in(context, project_id, resource_id);
   const auto before = bundle.resource;
   auto& resource = bundle.resource;

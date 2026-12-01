@@ -275,6 +275,10 @@ from .resource_asset import ResourceAsset
 from .resource_history_metadata import ResourceHistoryMetadata
 from .resource_history_page import ResourceHistoryPage
 from .resource_history_page_response import ResourceHistoryPageResponse
+from .resource_history_restore_result import ResourceHistoryRestoreResult
+from .resource_history_restore_result_response import (
+    ResourceHistoryRestoreResultResponse,
+)
 from .resource_history_revision import ResourceHistoryRevision
 from .resource_history_snapshot import ResourceHistorySnapshot
 from .resource_history_snapshot_response import ResourceHistorySnapshotResponse
@@ -568,6 +572,8 @@ __all__ = (
     "ResourceHistoryMetadata",
     "ResourceHistoryPage",
     "ResourceHistoryPageResponse",
+    "ResourceHistoryRestoreResult",
+    "ResourceHistoryRestoreResultResponse",
     "ResourceHistoryRevision",
     "ResourceHistorySnapshot",
     "ResourceHistorySnapshotResponse",

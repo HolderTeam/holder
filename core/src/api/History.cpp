@@ -12,6 +12,8 @@
 #include "project/ProjectRepo.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
+#include "resource/ResourceRepo.h"
+#include "resource/ResourceStore.h"
 
 #include <nlohmann/json.hpp>
 
@@ -260,6 +262,29 @@ std::string history_revision(
   ); // LCOV_EXCL_LINE - resolver output switch is exhaustive.
 }
 
+template <class Operation>
+auto restore_object_history(
+    holder_context& context,
+    const std::string& project_id,
+    const std::string& oid,
+    Operation restore
+) {
+  return object_history_guard([&] {
+    const auto project = history_project(context, project_id);
+    const auto repo_mutex = holder::git::repo_mutex_for(project.root_path);
+    const std::lock_guard<std::recursive_mutex> guard(*repo_mutex);
+    return restore(project, history_revision(project, oid, "oid"));
+  });
+}
+
+std::string restored_revision(const holder::model::Project& project) {
+  holder::git::GitRepo repo;
+  repo.open_existing(project.root_path);
+  auto oid = repo.head_oid();
+  if (!oid) throw HistoryUnavailable("restored revision is missing");
+  return std::move(*oid);
+}
+
 CardHistoryVersion history_version(const holder::history::CardVersion& value) {
   return {value.exists, value.oid, value.title, value.body};
 }
@@ -435,29 +460,26 @@ CardHistoryRestoreResult restore_card_history_snapshot(
     std::string card_id,
     std::string oid
 ) {
-  return object_history_guard([&] {
-    const auto project = history_project(context, project_id);
-    const auto repo_mutex = holder::git::repo_mutex_for(project.root_path);
-    const std::lock_guard<std::recursive_mutex> guard(*repo_mutex);
-    const auto resolved = history_revision(project, oid, "oid");
-    auto store = card_store(context);
-    if (!card_in(store, project_id, card_id)) throw NotFound("Card not found.");
-    store.restore_version(card_id, resolved, now_epoch_seconds());
-    const auto restored = store.get(card_id);
-    if (!restored) throw HistoryUnavailable("restored card is missing");
-    holder::git::GitRepo repo;
-    repo.open_existing(project.root_path);
-    const auto result_oid = repo.head_oid();
-    if (!result_oid) throw HistoryUnavailable("restored revision is missing");
-    return CardHistoryRestoreResult{
-        std::move(card_id),
-        resolved,
-        *result_oid,
-        restored->title,
-        restored->updated_at,
-        restored->deleted_at
-    };
-  });
+  return restore_object_history(
+      context,
+      project_id,
+      oid,
+      [&](const auto& project, const auto& resolved) {
+        auto store = card_store(context);
+        if (!card_in(store, project_id, card_id)) throw NotFound("Card not found.");
+        store.restore_version(card_id, resolved, now_epoch_seconds());
+        const auto restored = store.get(card_id);
+        if (!restored) throw HistoryUnavailable("restored card is missing");
+        return CardHistoryRestoreResult{
+            std::move(card_id),
+            resolved,
+            restored_revision(project),
+            restored->title,
+            restored->updated_at,
+            restored->deleted_at
+        };
+      }
+  );
 }
 
 namespace {
@@ -502,6 +524,10 @@ bool same_metadata(
          std::tie(after->type, after->label, after->metadata);
 }
 
+std::string resource_restore_message_prefix(const std::string& resource_id) {
+  return "Restore resource metadata " + resource_id + " from ";
+}
+
 } // namespace
 
 ResourceHistoryPage list_resource_history(
@@ -533,13 +559,14 @@ ResourceHistoryPage list_resource_history(
     }
 
     nlohmann::json revisions = nlohmann::json::array();
+    const auto restore_prefix = resource_restore_message_prefix(resource_id);
     for (const auto& commit : batch.commits) {
       const auto after = resource_metadata_at(repo, project, resource_id, path, commit.oid);
       const auto before =
           commit.parent_oids.empty()
               ? std::nullopt
               : resource_metadata_at(repo, project, resource_id, path, commit.parent_oids.front());
-      if (same_metadata(before, after)) continue;
+      if (same_metadata(before, after) && !commit.message.starts_with(restore_prefix)) continue;
       if (page.revisions.size() == static_cast<std::size_t>(limit)) {
         page.next_cursor = page.revisions.back().oid;
         page.scan_limited = false;
@@ -594,6 +621,43 @@ ResourceHistorySnapshot get_resource_history_snapshot(
     );
     return ResourceHistorySnapshot{std::move(resource_id), resolved, std::move(snapshot)};
   });
+}
+
+ResourceHistoryRestoreResult restore_resource_history_snapshot(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    std::string oid
+) {
+  return restore_object_history(
+      context,
+      project_id,
+      oid,
+      [&](const auto& project, const auto& resolved) {
+        const auto path = resource_history_path(resource_id);
+        auto resource = holder::resource::ResourceRepo(context.db).get(resource_id);
+        if (!resource || resource->project_id != project_id) throw NotFound("Resource not found.");
+
+        holder::git::GitRepo repo;
+        repo.open_existing(project.root_path);
+        auto saved = resource_metadata_at(repo, project, resource_id, path, resolved);
+        if (!saved) throw NotFound("Resource did not exist at the selected revision.");
+
+        resource->type = std::move(saved->type);
+        resource->label = std::move(saved->label);
+        resource->metadata = std::move(saved->metadata);
+        const auto now = now_epoch_seconds();
+        // Each explicit restore gets a new revision, including during the same second.
+        resource->updated_at = now == resource->updated_at ? now + 1 : now;
+        holder::resource::ResourceStore(context.db, nullptr, context.git)
+            .restore_metadata(*resource, resource_restore_message_prefix(resource_id) + resolved);
+        return ResourceHistoryRestoreResult{
+            std::move(resource_id),
+            resolved,
+            restored_revision(project)
+        };
+      }
+  );
 }
 
 } // namespace holder::contract

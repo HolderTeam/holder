@@ -536,6 +536,14 @@ class ResourceHistorySnapshot(TypedDict):
     snapshot: ResourceHistoryMetadata | None
 
 
+class ResourceHistoryRestoreResult(TypedDict):
+    """A new commit restoring an existing resource's saved descriptive metadata."""
+
+    resource_id: ResourceId
+    restored_from_oid: str
+    result_oid: str
+
+
 class CardOperations(Protocol):
     """The Card operations shared by daemon and embedded sessions."""
 

@@ -1273,6 +1273,13 @@ struct ResourceHistorySnapshot {
                                                    ///< if the resource did not exist at the commit.
 };
 
+/// A new commit restoring an existing resource's saved descriptive metadata.
+struct ResourceHistoryRestoreResult {
+  std::string resource_id; ///< The resource whose metadata was restored.
+  std::string restored_from_oid; ///< The full commit ID of the selected metadata snapshot.
+  std::string result_oid; ///< The full commit ID created by restoring it.
+};
+
 /// The kind of item.
 enum class TrashItemType { Card, AiMessage };
 
@@ -2257,9 +2264,9 @@ CardHistoryRestoreResult restore_card_history_snapshot(
 
 /// List saved metadata revisions for a resource.
 /// Returns commits reachable from project HEAD whose first-parent change created or removed the
-/// resource or changed its type, label or metadata. Asset and placement changes alone do not make a
-/// metadata revision. The resource need not be present at HEAD. A page can be empty with a
-/// continuation cursor.
+/// resource or changed its type, label or metadata, as well as explicit metadata restores. Asset
+/// and placement changes alone do not make a metadata revision. The resource need not be present at
+/// HEAD. A page can be empty with a continuation cursor.
 /// @param cursor A full commit ID from next_cursor.
 /// @throws NotFound, HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable
 ResourceHistoryPage list_resource_history(
@@ -2275,6 +2282,20 @@ ResourceHistoryPage list_resource_history(
 /// @throws NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryResponseTooLarge,
 /// HistoryUnavailable
 ResourceHistorySnapshot get_resource_history_snapshot(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    std::string oid
+);
+
+/// Restore saved metadata to an existing resource.
+/// Replaces the resource's type, label and complete metadata as a new commit, preserving previous
+/// revisions. Keeps the resource's current assets, placements and links. The resource must exist
+/// both now and at the selected revision. A successful restore is recorded even when the selected
+/// metadata already matches.
+/// @param oid The revision containing the snapshot to restore.
+/// @throws NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryUnavailable
+ResourceHistoryRestoreResult restore_resource_history_snapshot(
     holder_context& context,
     std::string project_id,
     std::string resource_id,

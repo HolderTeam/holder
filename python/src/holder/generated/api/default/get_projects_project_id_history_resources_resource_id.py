@@ -116,8 +116,9 @@ def sync_detailed(
 
      Returns commits reachable from project HEAD whose first-parent change created or removed the
     resource
-    or changed its type, label or metadata. Asset and placement changes alone do not make a metadata
-    revision.
+    or changed its type, label or metadata, as well as explicit metadata restores. Asset and placement
+    changes
+    alone do not make a metadata revision.
     The resource need not be present at HEAD. A page can be empty with a continuation cursor.
 
     Args:
@@ -160,8 +161,9 @@ def sync(
 
      Returns commits reachable from project HEAD whose first-parent change created or removed the
     resource
-    or changed its type, label or metadata. Asset and placement changes alone do not make a metadata
-    revision.
+    or changed its type, label or metadata, as well as explicit metadata restores. Asset and placement
+    changes
+    alone do not make a metadata revision.
     The resource need not be present at HEAD. A page can be empty with a continuation cursor.
 
     Args:
@@ -199,8 +201,9 @@ async def asyncio_detailed(
 
      Returns commits reachable from project HEAD whose first-parent change created or removed the
     resource
-    or changed its type, label or metadata. Asset and placement changes alone do not make a metadata
-    revision.
+    or changed its type, label or metadata, as well as explicit metadata restores. Asset and placement
+    changes
+    alone do not make a metadata revision.
     The resource need not be present at HEAD. A page can be empty with a continuation cursor.
 
     Args:
@@ -241,8 +244,9 @@ async def asyncio(
 
      Returns commits reachable from project HEAD whose first-parent change created or removed the
     resource
-    or changed its type, label or metadata. Asset and placement changes alone do not make a metadata
-    revision.
+    or changed its type, label or metadata, as well as explicit metadata restores. Asset and placement
+    changes
+    alone do not make a metadata revision.
     The resource need not be present at HEAD. A page can be empty with a continuation cursor.
 
     Args:

@@ -78,6 +78,26 @@ def test_private_workspace_file_objects(embedded, tmp_path):
         assert original is not None
         assert resource.history.version(malformed_revision)["snapshot"] == original
 
+        resource.update(type="text", label="Changed label", metadata={"topic": ["Notes"]})
+        current_assets = json.loads(manifest_path.read_text(encoding="utf-8"))["assets"]
+        current_links = list(resource.backlinks)
+        current_created_at = resource.created_at
+        unrelated = root / "unrelated.txt"
+        unrelated.write_text("Keep this staged separately", encoding="utf-8")
+        git(root, "add", unrelated.name)
+
+        restored = resource.history.restore(malformed_revision)
+        assert resource.history[0]["oid"] == restored["result_oid"]
+        assert resource.refresh().created_at == current_created_at
+        assert resource.metadata == original["metadata"]
+        assert (resource.type, resource.label) == (original["type"], original["label"])
+        assert list(resource.backlinks) == current_links
+        assert json.loads(manifest_path.read_text(encoding="utf-8"))["assets"] == current_assets
+        assert resource.assets[0].placements == asset.placements
+        assert resource.assets[0].download_to(destination).read_bytes() == source.read_bytes()
+        assert git(root, "diff", "--name-only", "HEAD^", "HEAD") == manifest_path.relative_to(root).as_posix()
+        assert git(root, "diff", "--cached", "--name-only") == unrelated.name
+
 
 def git(path, *args):
     return (

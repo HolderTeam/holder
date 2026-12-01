@@ -164,7 +164,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             imports.append(f"from .generated.models.{envelope.module_name} import {envelope.name}")
         if not return_envelope:
             imports.append(f"from .generated.models.{result.module_name} import {result.name}")
-        if role in {"snapshot", "card_history_restore", "resource_history_snapshot"}:
+        if role in {"snapshot", "card_history_restore", "resource_history_snapshot", "resource_history_restore"}:
             parameters, arguments = "oid: str", "oid=oid"
         elif role in {"list", "resource_history_list"}:
             parameters = f'*, limit: int = {spec["limit"]}, cursor: str | None = None'

@@ -1,6 +1,7 @@
 #include "resource/ResourceStore.h"
 
 #include "card/CardFrontMatter.h"
+#include "card/CardMutation.h"
 #include "card/CardPaths.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
@@ -100,6 +101,31 @@ void ResourceStore::put(const holder::model::ResourceBundle& bundle) {
 std::optional<holder::model::ResourceBundle> ResourceStore::get(const std::string& resource_id
 ) const {
   return resource_repo_.get_bundle(resource_id);
+}
+
+void ResourceStore::restore_metadata(
+    const holder::model::Resource& resource,
+    const std::string& message
+) {
+  const auto project = require_project(resource.project_id);
+  auto operation = git_->lock_operation(project.root_path);
+  git_->open_or_init(project.root_path);
+  const auto path = resource_rel_path(resource.resource_id);
+  const auto current = decode_manifest(project, fs_->read_file(git_->repo_dir() / path));
+  const auto encoded =
+      encode_manifest(project, replace_resource_manifest_metadata(current, resource));
+  holder::platform::Tx tx(db_);
+  resource_repo_.replace_metadata(resource);
+  holder::card::commit_project_mutation(
+      *fs_,
+      *git_,
+      project,
+      tx,
+      {path},
+      {},
+      {{path, encoded}},
+      message
+  );
 }
 
 void ResourceStore::remove(const std::string& resource_id) {

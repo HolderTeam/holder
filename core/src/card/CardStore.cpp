@@ -129,53 +129,6 @@ void assert_project_staged_blobs_safe(
   holder::privacy::assert_encryption_index_paths_safe(project.root_path, relative_paths);
 }
 
-void commit_card_mutation(
-    holder::core::Fs& fs,
-    holder::git::GitOps& git,
-    const holder::model::Project& project,
-    holder::platform::Tx& tx,
-    const std::vector<std::string>& paths,
-    const std::vector<std::pair<std::string, std::string>>& renames,
-    const std::vector<std::pair<std::string, std::string>>& writes,
-    const std::string& message
-) {
-  std::map<std::string, std::optional<std::string>> file_changes;
-  for (const auto& [from, to] : renames)
-    file_changes[from] = std::nullopt;
-  for (const auto& [path, bytes] : writes)
-    file_changes[path] = bytes;
-  CardMutation mutation(fs, project.root_path, paths, file_changes);
-  try {
-    mutation.begin();
-    for (const auto& [from, to] : renames) {
-      fs.create_directories((git.repo_dir() / to).parent_path());
-      fs.rename(git.repo_dir() / from, git.repo_dir() / to);
-      git.remove_path(from);
-    }
-    std::vector<std::string> staged;
-    for (const auto& [path, bytes] : writes) {
-      git.write_file(path, bytes);
-      if (fs.read_file(git.repo_dir() / path) != bytes)
-        throw std::runtime_error("incomplete card lifecycle write");
-      staged.push_back(path);
-    }
-    const std::vector<std::filesystem::path> staged_paths(staged.begin(), staged.end());
-    git.stage_paths(staged_paths);
-    assert_project_staged_blobs_safe(project, staged);
-    git.commit(message);
-    mutation.preserve_unrelated_index();
-    // The journal helper uses a separate Git handle; discard this adapter's cached index.
-    git.open_or_init(project.root_path);
-    tx.commit();
-  } catch (...) {
-    // If compensation itself fails the durable journal remains for recovery.
-    mutation.rollback();
-    git.open_or_init(project.root_path);
-    throw;
-  }
-  mutation.finish();
-}
-
 std::optional<std::string> read_card_content_locked(
     holder::core::Fs& fs,
     holder::git::GitOps& git,
@@ -497,7 +450,7 @@ void CardStore::create_batch(
           render_card_bytes(project, card, links, milestones, content)
       );
     }
-    commit_card_mutation(*fs_, *git_, project, tx, paths, {}, writes, commit_message);
+    commit_project_mutation(*fs_, *git_, project, tx, paths, {}, writes, commit_message);
     return;
   }
 
@@ -1193,7 +1146,7 @@ void CardStore::apply_card_changes(
       milestone_repo_.replace_for_card(card.project_id, card.card_id, record.milestones);
     }
   }
-  commit_card_mutation(*fs_, *git_, project, tx, paths, renames, writes, message);
+  commit_project_mutation(*fs_, *git_, project, tx, paths, renames, writes, message);
 }
 
 void CardStore::trash(const std::string& card_id, long long deleted_at, TrashChildren children) {

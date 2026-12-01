@@ -2032,6 +2032,34 @@ Context_get_resource_history_snapshot(ContextObject *self, PyObject *args, PyObj
 }
 
 static PyObject *
+Context_restore_resource_history_snapshot(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *resource_id, *oid;
+    static char *keywords[] = {"project_id", "resource_id", "oid", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss:restore_resource_history_snapshot", keywords,
+                                    &project_id, &resource_id, &oid) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_resource_history_restore_result *restored = NULL;
+    holder_error *error = NULL;
+    const int result = holder_restore_resource_history_snapshot(self->context, project_id, resource_id,
+                                                                oid, arena, &restored, &error);
+    PyObject *record = NULL;
+    if (result == HOLDER_OK) {
+        holder_error_destroy(error);
+        record = Py_BuildValue("{s:s,s:s,s:s}",
+            "resource_id", restored->resource_id, "restored_from_oid", restored->restored_from_oid,
+            "result_oid", restored->result_oid);
+    } else {
+        raise_holder_error(self, result, error);
+    }
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 history_save_record(const holder_card_history_save *save)
 {
     PyObject *record = Py_BuildValue("{s:s,s:L,s:L,s:s}",
@@ -3768,6 +3796,8 @@ static PyMethodDef Context_methods[] = {
      "List saved resource metadata revisions in pages."},
     {"get_resource_history_snapshot", PyCFunction_CAST(Context_get_resource_history_snapshot),
      METH_VARARGS | METH_KEYWORDS, "Read saved resource metadata at a revision."},
+    {"restore_resource_history_snapshot", PyCFunction_CAST(Context_restore_resource_history_snapshot),
+     METH_VARARGS | METH_KEYWORDS, "Restore saved resource metadata as a new commit."},
     {"get_card_history_snapshot", PyCFunction_CAST(Context_get_card_history_snapshot),
      METH_VARARGS | METH_KEYWORDS, "Read a saved card snapshot."},
     {"compare_card_history", PyCFunction_CAST(Context_compare_card_history),

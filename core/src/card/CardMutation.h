@@ -6,12 +6,23 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
+
+namespace holder::git {
+class GitOps;
+}
+namespace holder::model {
+struct Project;
+}
+namespace holder::platform {
+class Tx;
+}
 
 namespace holder::card {
 
 // Used under the project operation lock. The journal holds each path's original and
-// intended bytes (still encrypted for encrypted cards), the index and HEAD. A caught
+// intended bytes (still encrypted for encrypted projects), the index and HEAD. A caught
 // failure rolls the operation back. After an interruption, recovery keeps the
 // operation if its commit landed and otherwise undoes its uncommitted file writes;
 // it never moves Git refs. It never resets the working tree.
@@ -40,4 +51,15 @@ class CardMutation {
   struct State;
   std::unique_ptr<State> state_;
 };
+
+void commit_project_mutation(
+    holder::core::Fs& fs,
+    holder::git::GitOps& git,
+    const holder::model::Project& project,
+    holder::platform::Tx& tx,
+    const std::vector<std::string>& paths,
+    const std::vector<std::pair<std::string, std::string>>& renames,
+    const std::vector<std::pair<std::string, std::string>>& writes,
+    const std::string& message
+);
 } // namespace holder::card

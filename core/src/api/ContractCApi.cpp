@@ -915,6 +915,10 @@ holder_resource_history_snapshot to_c(
     holder_arena* arena,
     const contract::ResourceHistorySnapshot& value
 );
+holder_resource_history_restore_result to_c(
+    holder_arena* arena,
+    const contract::ResourceHistoryRestoreResult& value
+);
 holder_trash_item to_c(holder_arena* arena, const contract::TrashItem& value);
 holder_trash_item_list to_c_list(
     holder_arena* arena,
@@ -2162,6 +2166,17 @@ holder_resource_history_snapshot to_c(
       copy_optional<holder_resource_history_metadata>(arena, value.snapshot, [&](const auto& item) {
         return to_c(arena, item);
       });
+  return out;
+}
+
+holder_resource_history_restore_result to_c(
+    holder_arena* arena,
+    const contract::ResourceHistoryRestoreResult& value
+) {
+  holder_resource_history_restore_result out{};
+  out.resource_id = copy(arena, value.resource_id);
+  out.restored_from_oid = copy(arena, value.restored_from_oid);
+  out.result_oid = copy(arena, value.result_oid);
   return out;
 }
 
@@ -4905,6 +4920,39 @@ int holder_get_resource_history_snapshot(
         )
     );
     *out_resource_history_snapshot = out;
+  });
+}
+
+int holder_restore_resource_history_snapshot(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    const char* oid,
+    holder_arena* arena,
+    const holder_resource_history_restore_result** out_resource_history_restore_result,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(
+        out_resource_history_restore_result != nullptr,
+        "out_resource_history_restore_result must not be null"
+    );
+    *out_resource_history_restore_result = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto resource_id_value = text(resource_id, "resource_id", 4, SIZE_MAX);
+    const auto oid_value = text(oid, "oid", 8, 40);
+    auto* out = make<holder_resource_history_restore_result>(arena);
+    *out = to_c(
+        arena,
+        contract::restore_resource_history_snapshot(
+            *context,
+            project_id_value,
+            resource_id_value,
+            oid_value
+        )
+    );
+    *out_resource_history_restore_result = out;
   });
 }
 

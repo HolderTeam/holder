@@ -714,6 +714,7 @@ jobject to_java_holder_resource_history_revision(JNIEnv* env, const holder_resou
 jobject to_java_holder_resource_history_page(JNIEnv* env, const holder_resource_history_page& value);
 jobject to_java_holder_resource_history_metadata(JNIEnv* env, const holder_resource_history_metadata& value);
 jobject to_java_holder_resource_history_snapshot(JNIEnv* env, const holder_resource_history_snapshot& value);
+jobject to_java_holder_resource_history_restore_result(JNIEnv* env, const holder_resource_history_restore_result& value);
 jobject to_java_holder_trash_item(JNIEnv* env, const holder_trash_item& value);
 jobject to_java_holder_trash_empty_result(JNIEnv* env, const holder_trash_empty_result& value);
 jobject to_java_holder_trash_delete_result(JNIEnv* env, const holder_trash_delete_result& value);
@@ -2206,6 +2207,22 @@ jobject to_java_holder_resource_history_snapshot(JNIEnv* env, const holder_resou
   args[1].l = locals.add(string(env, value.oid));
   if (env->ExceptionCheck()) return nullptr;
   args[2].l = locals.add((value.snapshot ? to_java_holder_resource_history_metadata(env, *value.snapshot) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_resource_history_restore_result(JNIEnv* env, const holder_resource_history_restore_result& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ResourceHistoryRestoreResult");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.resource_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.restored_from_oid));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.result_oid));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -5111,6 +5128,29 @@ Java_team_holder_android_contract_History_getResourceHistorySnapshot(JNIEnv* env
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_resource_history_snapshot(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_History_restoreResourceHistorySnapshot(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_resource_id, jstring a_oid) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_resource_id = nullptr;
+  if (!c_text(env, a_resource_id, keep, p_resource_id)) return nullptr;
+  const char* p_oid = nullptr;
+  if (!c_text(env, a_oid, keep, p_oid)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_resource_history_restore_result* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_restore_resource_history_snapshot(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_resource_id,
+      p_oid,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_resource_history_restore_result(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL
