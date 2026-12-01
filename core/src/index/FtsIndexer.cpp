@@ -2,6 +2,7 @@
 
 #include <sqlite3.h>
 
+#include <memory>
 #include <stdexcept>
 
 namespace holder::index {
@@ -16,6 +17,41 @@ void bind_text(sqlite3_stmt* stmt, int idx, const std::string& value) {
   if (sqlite3_bind_text(stmt, idx, value.c_str(), -1, SQLITE_TRANSIENT) != SQLITE_OK) {
     throw std::runtime_error("sqlite bind_text failed"); // LCOV_EXCL_LINE
   }
+}
+
+template <typename ReadRow>
+std::vector<FtsIndexer::SearchRow> search_project(
+    sqlite3* db,
+    const char* sql,
+    const char* table,
+    const std::string& project_id,
+    const std::string& query,
+    int limit,
+    int offset,
+    ReadRow read_row
+) {
+  sqlite3_stmt* raw = nullptr;
+  if (sqlite3_prepare_v2(db, sql, -1, &raw, nullptr) != SQLITE_OK) {
+    throw_sqlite(db, std::string("prepare search ") + table + " failed");
+  }
+  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement(raw, sqlite3_finalize);
+  bind_text(statement.get(), 1, project_id);
+  bind_text(statement.get(), 2, query);
+  if (sqlite3_bind_int(statement.get(), 3, limit) != SQLITE_OK ||
+      sqlite3_bind_int(statement.get(), 4, offset) != SQLITE_OK) {
+    throw std::runtime_error("sqlite bind_int failed"); // LCOV_EXCL_LINE
+  }
+
+  std::vector<FtsIndexer::SearchRow> rows;
+  int status;
+  while ((status = sqlite3_step(statement.get())) == SQLITE_ROW) {
+    rows.push_back(read_row(statement.get()));
+  }
+  // Once prepared, a plain SQLITE_ERROR while matching is FTS5 rejecting the query.
+  if (status == SQLITE_ERROR)
+    throw FtsQueryError(std::string("invalid search query: ") + sqlite3_errmsg(db));
+  if (status != SQLITE_DONE) throw_sqlite(db, std::string("search ") + table + " failed");
+  return rows;
 }
 
 } // namespace
@@ -146,44 +182,26 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_cards(
                                      "ORDER BY score "
                                      "LIMIT ? OFFSET ?;";
 
-  sqlite3_stmt* stmt = nullptr;
-  if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
-    throw_sqlite(db_.handle(), "prepare search cards_fts failed");
-  }
-
-  bind_text(stmt, 1, project_id);
-  bind_text(stmt, 2, query);
-  if (sqlite3_bind_int(stmt, 3, limit) != SQLITE_OK ||
-      sqlite3_bind_int(stmt, 4, offset) != SQLITE_OK) {
-    sqlite3_finalize(stmt); // LCOV_EXCL_LINE
-    throw std::runtime_error("sqlite bind_int failed"); // LCOV_EXCL_LINE
-  }
-
-  std::vector<SearchRow> out;
-  while (true) {
-    const int rc = sqlite3_step(stmt);
-    if (rc == SQLITE_ROW) {
-      SearchRow row;
-      row.id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
-      row.title = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
-      row.updated_at = sqlite3_column_int64(stmt, 2);
-      row.created_at = sqlite3_column_int64(stmt, 3);
-      row.rank = sqlite3_column_double(stmt, 4);
-      const auto* text = sqlite3_column_text(stmt, 5);
-      row.snippet = text ? reinterpret_cast<const char*>(text) : "";
-      out.push_back(std::move(row));
-      continue;
-    }
-    if (rc == SQLITE_DONE) break;
-    sqlite3_finalize(stmt);
-    // The statement prepared, so a plain SQLITE_ERROR while matching is FTS5 rejecting the query.
-    if (rc == SQLITE_ERROR)
-      throw FtsQueryError(std::string("invalid search query: ") + sqlite3_errmsg(db_.handle()));
-    throw_sqlite(db_.handle(), "search cards_fts failed");
-  }
-
-  sqlite3_finalize(stmt);
-  return out;
+  return search_project(
+      db_.handle(),
+      SQL,
+      "cards_fts",
+      project_id,
+      query,
+      limit,
+      offset,
+      [](sqlite3_stmt* stmt) {
+        SearchRow row;
+        row.id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        row.title = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+        row.updated_at = sqlite3_column_int64(stmt, 2);
+        row.created_at = sqlite3_column_int64(stmt, 3);
+        row.rank = sqlite3_column_double(stmt, 4);
+        const auto* text = sqlite3_column_text(stmt, 5);
+        row.snippet = text ? reinterpret_cast<const char*>(text) : "";
+        return row;
+      }
+  );
 }
 
 std::vector<FtsIndexer::SearchRow> FtsIndexer::search_messages(
@@ -201,49 +219,31 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_messages(
                                      "ORDER BY score "
                                      "LIMIT ? OFFSET ?;";
 
-  sqlite3_stmt* stmt = nullptr;
-  if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
-    throw_sqlite(db_.handle(), "prepare search ai_fts failed");
-  }
-
-  bind_text(stmt, 1, project_id);
-  bind_text(stmt, 2, query);
-  if (sqlite3_bind_int(stmt, 3, limit) != SQLITE_OK ||
-      sqlite3_bind_int(stmt, 4, offset) != SQLITE_OK) {
-    sqlite3_finalize(stmt); // LCOV_EXCL_LINE
-    throw std::runtime_error("sqlite bind_int failed"); // LCOV_EXCL_LINE
-  }
-
-  std::vector<SearchRow> out;
-  while (true) {
-    const int rc = sqlite3_step(stmt);
-    if (rc == SQLITE_ROW) {
-      SearchRow row;
-      row.id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
-      row.created_at = sqlite3_column_int64(stmt, 1);
-      row.rank = sqlite3_column_double(stmt, 2);
-      const auto* text = sqlite3_column_text(stmt, 3);
-      const std::string raw = text ? reinterpret_cast<const char*>(text) : "";
-      if (raw.empty()) {
-        row.snippet = ""; // LCOV_EXCL_LINE
-      } else if (raw.front() == '[' || raw.find('[') != std::string::npos) {
-        row.snippet = raw;
-      } else {
-        row.snippet = "[" + raw + "]"; // LCOV_EXCL_LINE
+  return search_project(
+      db_.handle(),
+      SQL,
+      "ai_fts",
+      project_id,
+      query,
+      limit,
+      offset,
+      [](sqlite3_stmt* stmt) {
+        SearchRow row;
+        row.id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        row.created_at = sqlite3_column_int64(stmt, 1);
+        row.rank = sqlite3_column_double(stmt, 2);
+        const auto* text = sqlite3_column_text(stmt, 3);
+        const std::string raw = text ? reinterpret_cast<const char*>(text) : "";
+        if (raw.empty()) {
+          row.snippet = ""; // LCOV_EXCL_LINE
+        } else if (raw.front() == '[' || raw.find('[') != std::string::npos) {
+          row.snippet = raw;
+        } else {
+          row.snippet = "[" + raw + "]"; // LCOV_EXCL_LINE
+        }
+        return row;
       }
-      out.push_back(std::move(row));
-      continue;
-    }
-    if (rc == SQLITE_DONE) break;
-    sqlite3_finalize(stmt);
-    // The statement prepared, so a plain SQLITE_ERROR while matching is FTS5 rejecting the query.
-    if (rc == SQLITE_ERROR)
-      throw FtsQueryError(std::string("invalid search query: ") + sqlite3_errmsg(db_.handle()));
-    throw_sqlite(db_.handle(), "search ai_fts failed");
-  }
-
-  sqlite3_finalize(stmt);
-  return out;
+  );
 }
 
 std::optional<std::string> FtsIndexer::get_body(const std::string& card_id) const {
