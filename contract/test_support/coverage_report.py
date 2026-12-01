@@ -10,7 +10,7 @@ from xml.etree import ElementTree
 
 from compiler.pipeline import Compiler, ContractSource
 
-from .coverage_catalog import BEHAVIOR_LIMITS, GAPS, NATIVE, OTHER_TRANSPORT_GAPS, STATE_MACHINE
+from .coverage_catalog import BEHAVIOR_LIMITS, GAPS, NATIVE, OTHER_TRANSPORT_GAPS, SCENARIOS, STATE_MACHINE
 from .schema_scope import SSE_SERVICE_ERRORS, STREAM_EXCLUSIONS, positive_acceptance_limits
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -105,6 +105,20 @@ def inventory(ir) -> list[Row]:
     stale = sorted(set(groups) - operations.keys())
     if missing or stale or duplicates:
         raise ValueError(f"coverage dispositions differ: missing={missing}, stale={stale}, duplicates={duplicates}")
+    scenarios = {}
+    for suite, test, description, transports, names in SCENARIOS:
+        for name in names:
+            if name not in operations:
+                raise ValueError(f"{name}: stale scenario evidence")
+            for transport in transports:
+                if (transport == "C" and operations[name].daemon_only
+                        or transport == "HTTP" and name not in http
+                        or transport not in {"C", "HTTP"}):
+                    raise ValueError(f"{name} ({transport}): scenario evidence names an unavailable transport")
+                evidence = Evidence(
+                    f"contract/tests/conformance/{suite}.py", description, suite, test.format(transport=transport)
+                )
+                scenarios.setdefault((name, transport), []).append(evidence)
     gap_by_name = {name: reason for reason, names in GAPS.items() for name in names.split()}
     extra = set(OTHER_TRANSPORT_GAPS) | set(BEHAVIOR_LIMITS) | STREAM_EXCLUSIONS.keys() | SSE_SERVICE_ERRORS
     if stale_notes := sorted(extra - operations.keys()):
@@ -121,7 +135,8 @@ def inventory(ir) -> list[Row]:
         if (name in {LOCATION_OPERATION, *STREAM_EXCLUSIONS, *SSE_SERVICE_ERRORS}) and "HTTP" not in transports:
             raise ValueError(f"{name}: HTTP evidence names an unavailable transport")
         for transport in transports:
-            schema, behavior = [], []
+            schema = []
+            behavior = list(scenarios.get((name, transport), ()))
             schema_notes = []
             if name in STATE_MACHINE:
                 test = "runTest"

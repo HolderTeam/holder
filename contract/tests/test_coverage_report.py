@@ -62,3 +62,89 @@ def test_report_distinguishes_live_pass_skip_and_unobserved_checks(contract, tmp
     assert "execution unreported" in rows["stream_changes", "HTTP"].behavior[0].display(results, "")
     assert "(unreported)" in Evidence("test.py", "evidence", "absent", "test_case").display(results, "")
     assert "1 failure, 1 passed, 1 skipped" in render(list(rows.values()), results, "../")
+
+
+def test_trait_scenarios_supplement_existing_evidence_only_on_their_transports(contract):
+    rows = {(row.operation, row.transport): row for row in inventory(contract)}
+    for operation in ("search_cards", "search_ai_messages", "search_resources", "get_ai_message_backlinks",
+                      "delete_ai_messages_message_id", "post_ai_messages_message_id_restore"):
+        assert rows[operation, "HTTP"].behavior
+        assert not rows[operation, "HTTP"].behavior_gap
+    for operation in ("search_cards", "search_ai_messages", "search_resources", "delete_project_trash_item"):
+        assert not rows[operation, "C"].behavior
+        assert rows[operation, "C"].behavior_gap
+    for operation, suite in (("get_card_breadcrumbs", "test_tree"), ("move_card", "test_tree"),
+                             ("add_card_tag", "test_taggable"), ("remove_card_tag", "test_taggable"),
+                             ("list_project_tags", "test_taggable")):
+        for transport in ("C", "HTTP"):
+            assert any(item.suite == suite and item.test.endswith(f"[{transport}]")
+                       for item in rows[operation, transport].behavior)
+    assert any(item.suite == "TestCardsOverHttp" for item in rows["move_card", "HTTP"].behavior)
+    assert any(item.suite == "TestCardsThroughTheCApi" for item in rows["remove_card_tag", "C"].behavior)
+    assert "reopen" in rows["list_trash", "HTTP"].behavior_gap
+    assert "reopen" in rows["delete_project_trash_item", "HTTP"].behavior_gap
+    assert "trashed ancestors" in rows["get_card_breadcrumbs", "HTTP"].behavior_gap
+    # Purging one project item exercises neither the global endpoint nor bulk purge.
+    for operation in ("delete_trash_item", "empty_trash"):
+        assert not rows[operation, "HTTP"].behavior
+        assert rows[operation, "HTTP"].behavior_gap
+    # Behavioral checks alone do not establish systematic native schema coverage.
+    assert rows["get_card_breadcrumbs", "C"].schema_gap
+
+
+@pytest.mark.parametrize(("operation", "transport", "message"), [
+    ("unknown_operation", "HTTP", "stale scenario evidence"),
+    ("get_ai_message_backlinks", "C", "unavailable transport"),
+    ("context_destroy", "HTTP", "unavailable transport"),
+    ("search_cards", "other", "unavailable transport"),
+])
+def test_scenario_evidence_requires_an_existing_operation_and_transport(
+    contract, monkeypatch, operation, transport, message
+):
+    monkeypatch.setattr("test_support.coverage_report.SCENARIOS", (
+        ("test_searchable", "test_case", "Scenario", (transport,), (operation,)),
+    ))
+    with pytest.raises(ValueError, match=message):
+        inventory(contract)
+
+
+def test_trait_results_keep_resource_and_transport_outcomes_separate(contract, tmp_path):
+    junit = tmp_path / "traits.xml"
+    junit.write_text("""<testsuites><testsuite>
+      <testcase classname="tests.conformance.test_backlinks"
+        name="test_linkable_backlinks_filter_trashed_sources[list_card_backlinks]"/>
+      <testcase classname="tests.conformance.test_backlinks"
+        name="test_linkable_backlinks_filter_trashed_sources[get_ai_message_backlinks]"><skipped/></testcase>
+      <testcase classname="tests.conformance.test_trashable" name="test_trashable_lifecycle[Card]"><skipped/></testcase>
+      <testcase classname="tests.conformance.test_trashable" name="test_trashable_lifecycle[AiMessage]"/>
+      <testcase classname="tests.conformance.test_searchable"
+        name="test_searchable_project_scope_pagination_and_lifecycle[search_cards]"><failure/></testcase>
+      <testcase classname="tests.conformance.test_searchable"
+        name="test_searchable_project_scope_pagination_and_lifecycle[search_resources]"/>
+      <testcase classname="tests.conformance.test_tree" name="test_tree_move_updates_descendant_breadcrumbs[C]"/>
+      <testcase classname="tests.conformance.test_tree"
+        name="test_tree_move_updates_descendant_breadcrumbs[HTTP]"><error/></testcase>
+      <testcase classname="tests.conformance.test_taggable"
+        name="test_taggable_edits_and_project_counts[C]"><skipped/></testcase>
+      <testcase classname="tests.conformance.test_taggable" name="test_taggable_edits_and_project_counts[HTTP]"/>
+    </testsuite></testsuites>""")
+    results = read_results([junit])
+    rows = {(row.operation, row.transport): row for row in inventory(contract)}
+    for operation, transport, suite, status in (
+        ("list_card_backlinks", "HTTP", "test_backlinks", "1 passed"),
+        ("list_resource_backlinks", "HTTP", "test_backlinks", "unreported"),
+        ("get_ai_message_backlinks", "HTTP", "test_backlinks", "1 skipped"),
+        ("trash_card", "HTTP", "test_trashable", "1 skipped"),
+        ("post_ai_messages_message_id_restore", "HTTP", "test_trashable", "1 passed"),
+        ("search_cards", "HTTP", "test_searchable", "1 failure"),
+        ("search_resources", "HTTP", "test_searchable", "1 passed"),
+        ("search_ai_messages", "HTTP", "test_searchable", "unreported"),
+        ("get_card_breadcrumbs", "C", "test_tree", "1 passed"),
+        ("get_card_breadcrumbs", "HTTP", "test_tree", "1 error"),
+        ("remove_card_tag", "C", "test_taggable", "1 skipped"),
+        ("remove_card_tag", "HTTP", "test_taggable", "1 passed"),
+    ):
+        evidence = next(item for item in rows[operation, transport].behavior if item.suite == suite)
+        assert evidence.display(results, "").endswith(f"({status})")
+    purge = rows["delete_project_trash_item", "HTTP"].behavior
+    assert [item.display(results, "").rsplit(" (", 1)[-1] for item in purge] == ["1 skipped)", "1 passed)"]
