@@ -303,6 +303,15 @@ card.detach(resource)                    # resource still exists
 resource.update(metadata={"identifier": []})  # remove this metadata key
 ```
 
+Search a project's resource labels, types, and metadata values using an FTS5
+query. Results load in relevance order. Access `match.resource` to fetch the
+current resource.
+
+```python
+for match in project.resources.search('"field guide"'):
+    print(match.label, match.snippet)
+```
+
 Use storage locations for file assets. A location declaration is portable;
 its binding holds a path or credentials on the device running the daemon.
 Binding values are never returned by the API. For example, on a local daemon:

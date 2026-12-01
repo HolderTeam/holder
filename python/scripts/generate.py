@@ -256,7 +256,7 @@ def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
 ''')
             parameters = "body: CardMoveBody"
             arguments = "body=body"
-        elif role == "card_search":
+        elif role in {"card_search", "resource_search"}:
             target_parameters = "project_id: str, q: str"
             target_arguments = "project_id=project_id, q=q"
             parameters = f'*, limit: int = {spec["limit"]}, offset: int = {spec["offset"]}'

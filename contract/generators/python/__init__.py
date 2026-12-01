@@ -128,6 +128,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_breadcrumbs", "Card", "card_id", "tree", "breadcrumbs", []),
         ("card_move", "Card", "card_id", "tree", "move", []),
         ("card_search", "Card", "card_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
+        ("resource_search", "Resource", "resource_id", "searchable", "search", ["project_id", "q", "limit", "offset"]),
         ("card_trash", "Card", "card_id", "trashable", "trash", ["children"]),
         ("card_restore", "Card", "card_id", "trashable", "restore", []),
         ("project_tags", "Project", "project_id", "taggable", "tag_counts", []),
@@ -314,7 +315,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             limit = operation.parameter("limit").default
             offset = operation.parameter("offset").default
             if type(limit) is not int or type(offset) is not int:
-                raise Unsupported("Python Card search needs integer limit and offset defaults")
+                raise Unsupported(f"Python {subject} needs integer limit and offset defaults")
             adapter.update(limit=limit, offset=offset)
         if role == "trash":
             children = operation.parameter("children")
@@ -377,7 +378,7 @@ def generate_python_workspace(ir: ContractView) -> str:
         lines.append(f"{name} = {annotation(ir.alias(name))}")
     order = next(parameter.type for parameter in ir.operation("list_projects").parameters if parameter.name == "order")
     lines.append(f"ProjectListOrder = {annotation(order)}")
-    for name in ("CardMetadata", "CardBreadcrumb", "TagOccurrence", "CardListItem", "Card", "NewCard", "CardUpdate", "CardMove", "Page", "Project", "ProjectUpdate", "TrashItem", "TrashDeleteResult", "TagCount", "CardReferenceResolveRequest", "CardReferenceCandidate", "CardReferenceResolveData", "SearchCard", "Link", "NewLink", "LinkKindLabels", "MilestoneDate", "Milestone", "NewMilestone", "MilestoneUpdate", "CalendarMilestone", "Calendar", "AssetPlacement", "ResourceAsset", "Resource", "NewResource", "ResourceUpdate", "AssetImport", "ProjectStorageLocation", "HistoryAuthor", "CardHistorySave", "CardHistoryEntry", "CardHistoryPage", "CardHistoryVersion", "CardHistorySnapshot", "CardHistoryDiffLine", "CardHistoryComparison", "CardHistoryRestoreResult", "HistoryAffectedPath", "HistoryAffectedObject", "ProjectActivity", "ProjectHistoryPage", "ResourceHistoryRevision", "ResourceHistoryPage", "ResourceHistoryMetadata", "ResourceHistorySnapshot", "ResourceHistoryRestoreResult"):
+    for name in ("CardMetadata", "CardBreadcrumb", "TagOccurrence", "CardListItem", "Card", "NewCard", "CardUpdate", "CardMove", "Page", "Project", "ProjectUpdate", "TrashItem", "TrashDeleteResult", "TagCount", "CardReferenceResolveRequest", "CardReferenceCandidate", "CardReferenceResolveData", "SearchCard", "SearchResource", "Link", "NewLink", "LinkKindLabels", "MilestoneDate", "Milestone", "NewMilestone", "MilestoneUpdate", "CalendarMilestone", "Calendar", "AssetPlacement", "ResourceAsset", "Resource", "NewResource", "ResourceUpdate", "AssetImport", "ProjectStorageLocation", "HistoryAuthor", "CardHistorySave", "CardHistoryEntry", "CardHistoryPage", "CardHistoryVersion", "CardHistorySnapshot", "CardHistoryDiffLine", "CardHistoryComparison", "CardHistoryRestoreResult", "HistoryAffectedPath", "HistoryAffectedObject", "ProjectActivity", "ProjectHistoryPage", "ResourceHistoryRevision", "ResourceHistoryPage", "ResourceHistoryMetadata", "ResourceHistorySnapshot", "ResourceHistoryRestoreResult"):
         record = ir.record(name)
         base = record.base or "TypedDict"
         if record.type_parameters:

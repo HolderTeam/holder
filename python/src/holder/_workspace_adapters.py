@@ -83,6 +83,7 @@ from .generated.api.default import (
 )
 from .generated.api.default import get_projects_project_id_tags as project_tags_route
 from .generated.api.default import get_search_cards as card_search_route
+from .generated.api.default import get_search_resources as resource_search_route
 from .generated.api.default import (
     patch_locations_location_id as storage_location_update_route,
 )
@@ -209,6 +210,8 @@ from .generated.models.resource_response import ResourceResponse
 from .generated.models.resource_update import ResourceUpdate as ResourceUpdateBody
 from .generated.models.search_card import SearchCard
 from .generated.models.search_card_list_response import SearchCardListResponse
+from .generated.models.search_resource import SearchResource
+from .generated.models.search_resource_list_response import SearchResourceListResponse
 from .generated.models.storage_location_list_response import StorageLocationListResponse
 from .generated.models.storage_location_update import (
     StorageLocationUpdate as StorageLocationUpdateBody,
@@ -521,6 +524,23 @@ def read_card_search(
 ) -> list[SearchCard]:
     return call(
         card_search_route, project_id=project_id, q=q, limit=limit, offset=offset
+    )
+
+
+RESOURCE_SEARCH_OPERATION = "search_resources"
+RESOURCE_SEARCH_NATIVE = (RESOURCE_SEARCH_OPERATION, SearchResourceListResponse)
+
+
+def read_resource_search(
+    call: Callable[..., Any],
+    project_id: str,
+    q: str,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[SearchResource]:
+    return call(
+        resource_search_route, project_id=project_id, q=q, limit=limit, offset=offset
     )
 
 

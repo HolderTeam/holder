@@ -49,7 +49,7 @@ from .project_git import (
     SyncResult,
 )
 from .resource import Asset, AssetPlacement, Resource, ResourceBacklinkCollection
-from .search import CardSearchResult
+from .search import CardSearchResult, ResourceSearchResult
 from .storage import StorageLocation
 from .tag import Tag
 from .trash import TrashItem
@@ -97,6 +97,7 @@ __all__ = [
     "RepairedCard",
     "Resource",
     "ResourceBacklinkCollection",
+    "ResourceSearchResult",
     "Run",
     "Runner",
     "StorageLocation",

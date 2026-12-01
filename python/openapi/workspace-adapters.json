@@ -216,6 +216,16 @@
     "limit": 20,
     "offset": 0
   },
+  "resource_search": {
+    "operation": "search_resources",
+    "method": "GET",
+    "path": "/search/resources",
+    "status": 200,
+    "identity": "resource_id",
+    "returns_list": true,
+    "limit": 20,
+    "offset": 0
+  },
   "card_trash": {
     "operation": "trash_card",
     "method": "DELETE",
