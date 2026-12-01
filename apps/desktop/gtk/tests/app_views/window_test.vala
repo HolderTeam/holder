@@ -1890,10 +1890,12 @@ private void test_pick_and_reopen_pdf_attachment(bool scanned) {
     var attach = preview_button(f.window.workspace_for_tests.asset_preview, "Attach File…");
     attach.clicked();
     assert(api.imports == 0);
-    f.picker.chosen = File.new_for_path(path);
+    var selected_file = File.new_for_path(path);
+    f.picker.chosen = selected_file;
     attach.clicked();
     assert(wait_for_condition(() => f.preview_state() == "pdf"));
-    assert(api.picked_path == path);
+    assert(api.picked_path != null);
+    assert(selected_file.equal(File.new_for_path(api.picked_path)));
     assert(f.shows_label("Page 1 of 2"));
     f.destroy();
 
