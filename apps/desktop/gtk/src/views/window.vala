@@ -459,6 +459,7 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.attachment_selected.connect((index) => {
             load_attachment.begin((int) index);
         });
+        asset_preview.attach_requested.connect(() => pick_attachment.begin());
         asset_preview.open_external_requested.connect(() => {
             open_selected_asset_externally.begin();
         });
@@ -899,7 +900,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     internal void on_workspace_file_dropped(File file, Gtk.TextMark insertion_mark) {
-        import_dropped_file.begin(file, insertion_mark);
+        import_attachment.begin(file, insertion_mark);
     }
 
     internal void on_project_selection_changed() {
@@ -1165,6 +1166,8 @@ public class MainWindow : Adw.ApplicationWindow {
             attachment_selection.selected_cache_path = cached_path;
             if (AttachmentSelection.is_image(attachment)) {
                 asset_preview.show_image(attachment, cached_path);
+            } else if (attachment.asset.media_type == "application/pdf") {
+                asset_preview.show_pdf(attachment, cached_path);
             } else {
                 asset_preview.show_document(attachment);
             }
@@ -1225,7 +1228,30 @@ public class MainWindow : Adw.ApplicationWindow {
         activity_feedback.set_status(text);
     }
 
-    private async void import_dropped_file(File file, Gtk.TextMark insertion_mark) {
+    private async void pick_attachment() {
+        var project_id = controller.selected_project_id();
+        var card_id = controller.selected_card_id();
+        if (controller.get_current_card() == null) {
+            add_toast("Select a Card to attach a file.");
+            return;
+        }
+        try {
+            var file = yield file_picker.pick_file(this, "Attach File", false);
+            if (file == null || controller.selected_project_id() != project_id ||
+                controller.selected_card_id() != card_id) return;
+            if (file.get_path() == null) {
+                add_toast("Choose a local file to attach.");
+                return;
+            }
+            Gtk.TextIter cursor;
+            editor_buffer.get_iter_at_mark(out cursor, editor_buffer.get_insert());
+            yield import_attachment(file, editor_buffer.create_mark(null, cursor, false));
+        } catch (Error e) {
+            if (!(e is IOError.CANCELLED)) show_error("Failed to choose file", e.message);
+        }
+    }
+
+    private async void import_attachment(File file, Gtk.TextMark insertion_mark) {
         var project = controller.get_current_project();
         var card = controller.get_current_card();
         var result = yield asset_import_flow.run(

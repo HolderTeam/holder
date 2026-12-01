@@ -164,6 +164,7 @@ jobs:
             adwaita-icon-theme \
             gtk4 \
             libadwaita \
+            poppler \
             gtksourceview5 \
             libspelling \
             libgee \

@@ -1,5 +1,30 @@
 namespace HolderLinux {
 
+// Draw directly into the visible viewport so fit and zoom work for both text and scanned pages.
+internal class PdfPageView : Gtk.DrawingArea {
+    public Poppler.Page? page { get; set; }
+
+    public PdfPageView() {
+        set_draw_func(draw_page);
+    }
+
+    private static void draw_page(Gtk.DrawingArea area, Cairo.Context cr, int width, int height) {
+        var page = ((PdfPageView) area).page;
+        if (page == null) return;
+        double w, h;
+        page.get_size(out w, out h);
+        if (w <= 0 || h <= 0) return;
+        var scale = double.min(width / w, height / h);
+        cr.translate((width - w * scale) / 2, (height - h * scale) / 2);
+        cr.scale(scale, scale);
+        cr.rectangle(0, 0, w, h);
+        cr.clip();
+        cr.set_source_rgb(1, 1, 1);
+        cr.paint();
+        page.render(cr);
+    }
+}
+
 public class AssetPreviewPane : Object {
     private Gtk.Label resource_label;
     private Gtk.Label filename_label;
@@ -17,11 +42,18 @@ public class AssetPreviewPane : Object {
     private Gtk.Button open_external_button;
     private Gtk.Button export_button;
     private Gdk.Texture? texture;
+    private PdfPageView pdf_view;
+    private Poppler.Document? pdf;
+    private int page_index;
+    private Gtk.Label page_label;
+    private Gtk.Button previous_page;
+    private Gtk.Button next_page;
     private double zoom = 0.0;
     private bool changing_selection = false;
     private Gee.ArrayList<CardAttachment> attachments = new Gee.ArrayList<CardAttachment>();
 
     public Gtk.Widget widget { get; private set; }
+    public signal void attach_requested();
     public signal void close_requested();
     public signal void attachment_selected(uint index);
     public signal void open_external_requested();
@@ -69,6 +101,7 @@ public class AssetPreviewPane : Object {
     }
 
     public void show_loading(CardAttachment attachment) {
+        clear_pdf();
         set_header(attachment);
         open_external_button.set_sensitive(false);
         export_button.set_sensitive(false);
@@ -76,6 +109,7 @@ public class AssetPreviewPane : Object {
     }
 
     public void show_image(CardAttachment attachment, string cached_path) throws Error {
+        clear_pdf();
         set_header(attachment);
         texture = Gdk.Texture.from_filename(cached_path);
         picture.set_paintable(texture);
@@ -86,7 +120,42 @@ public class AssetPreviewPane : Object {
         state_stack.set_visible_child_name("image");
     }
 
+    public void show_pdf(CardAttachment attachment, string cached_path) {
+        set_header(attachment);
+        texture = null;
+        picture.set_paintable(null);
+        try {
+            pdf = new Poppler.Document.from_gfile(File.new_for_path(cached_path), null);
+            if (pdf.get_n_pages() == 0) throw new IOError.INVALID_DATA("The PDF has no pages.");
+            set_fit();
+            show_pdf_page(0);
+            state_stack.set_visible_child_name("pdf");
+        } catch (Error e) {
+            show_error(attachment, "Could not preview this PDF: " + e.message);
+        }
+        // The verified original can still be opened or exported if decoding fails.
+        open_external_button.set_sensitive(true);
+        export_button.set_sensitive(true);
+    }
+
+    private void show_pdf_page(int index) {
+        if (pdf == null || index < 0 || index >= pdf.get_n_pages()) return;
+        page_index = index;
+        pdf_view.page = pdf.get_page(index);
+        page_label.set_text("Page %d of %d".printf(index + 1, pdf.get_n_pages()));
+        previous_page.set_sensitive(index > 0);
+        next_page.set_sensitive(index + 1 < pdf.get_n_pages());
+        if (zoom > 0) set_zoom(zoom);
+        pdf_view.queue_draw();
+    }
+
+    private void clear_pdf() {
+        pdf_view.page = null;
+        pdf = null;
+    }
+
     public void show_document(CardAttachment attachment) {
+        clear_pdf();
         set_header(attachment);
         texture = null;
         picture.set_paintable(null);
@@ -101,6 +170,7 @@ public class AssetPreviewPane : Object {
     }
 
     public void show_error(CardAttachment? attachment, string message) {
+        clear_pdf();
         if (attachment != null) {
             set_header(attachment);
         }
@@ -111,6 +181,7 @@ public class AssetPreviewPane : Object {
     }
 
     public void show_empty() {
+        clear_pdf();
         texture = null;
         picture.set_paintable(null);
         resource_label.set_text("Asset Preview");
@@ -184,6 +255,25 @@ public class AssetPreviewPane : Object {
         picture_scroller.set_hexpand(true);
         state_stack.add_named(picture_scroller, "image");
 
+        pdf_view = new PdfPageView();
+        var pdf_scroll = new Gtk.ScrolledWindow();
+        pdf_scroll.set_child(pdf_view);
+        pdf_scroll.set_vexpand(true);
+        var pdf_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
+        pdf_box.append(pdf_scroll);
+        var pages = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+        pages.set_halign(Gtk.Align.CENTER);
+        previous_page = icon_button("go-previous-symbolic", "Previous page");
+        previous_page.clicked.connect(() => show_pdf_page(page_index - 1));
+        next_page = icon_button("go-next-symbolic", "Next page");
+        next_page.clicked.connect(() => show_pdf_page(page_index + 1));
+        page_label = new Gtk.Label("");
+        pages.append(previous_page);
+        pages.append(page_label);
+        pages.append(next_page);
+        pdf_box.append(pages);
+        state_stack.add_named(pdf_box, "pdf");
+
         var document_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         document_box.set_halign(Gtk.Align.CENTER);
         document_box.set_valign(Gtk.Align.CENTER);
@@ -221,11 +311,11 @@ public class AssetPreviewPane : Object {
         });
         controls.append(next_button);
         var fit_button = new Gtk.Button.with_label("Fit");
-        fit_button.set_tooltip_text("Fit image to preview");
+        fit_button.set_tooltip_text("Fit to preview");
         fit_button.clicked.connect(() => { set_fit(); });
         controls.append(fit_button);
         var actual_button = new Gtk.Button.with_label("100%");
-        actual_button.set_tooltip_text("Show image at actual size");
+        actual_button.set_tooltip_text("Show at actual size");
         actual_button.clicked.connect(() => { set_zoom(1.0); });
         controls.append(actual_button);
         var zoom_out = icon_button("zoom-out-symbolic", "Zoom out");
@@ -244,6 +334,9 @@ public class AssetPreviewPane : Object {
         actions.set_margin_start(10);
         actions.set_margin_end(10);
         actions.set_halign(Gtk.Align.END);
+        var attach = new Gtk.Button.with_label("Attach File…");
+        attach.clicked.connect(() => attach_requested());
+        actions.append(attach);
         open_external_button = new Gtk.Button.with_label("Open Externally");
         open_external_button.clicked.connect(() => { open_external_requested(); });
         actions.append(open_external_button);
@@ -260,6 +353,9 @@ public class AssetPreviewPane : Object {
     }
 
     private void set_fit() {
+        pdf_view.set_halign(Gtk.Align.FILL);
+        pdf_view.set_valign(Gtk.Align.FILL);
+        pdf_view.set_size_request(-1, -1);
         zoom = 0.0;
         picture.set_can_shrink(true);
         picture.set_content_fit(Gtk.ContentFit.CONTAIN);
@@ -270,6 +366,17 @@ public class AssetPreviewPane : Object {
     }
 
     private void set_zoom(double requested_zoom) {
+        if (pdf_view.page != null) {
+            double w, h;
+            pdf_view.page.get_size(out w, out h);
+            var size = AssetPreviewPresenter.zoom(requested_zoom, (int) w, (int) h);
+            zoom = size.zoom;
+            pdf_view.set_halign(Gtk.Align.CENTER);
+            pdf_view.set_valign(Gtk.Align.CENTER);
+            pdf_view.set_size_request(size.width, size.height);
+            zoom_label.set_text(size.label);
+            return;
+        }
         if (texture == null) {
             return;
         }

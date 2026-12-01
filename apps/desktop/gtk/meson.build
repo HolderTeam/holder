@@ -139,6 +139,7 @@ endif
 
 deps = [
   gtk_dep,
+  dependency('poppler-glib'),
   dependency('libadwaita-1', version: '>=1.5'),
   dependency('gtksourceview-5'),
   dependency('libspelling-1'),
@@ -2714,6 +2715,7 @@ asset_preview_pane_test_exe = executable(
   ],
   dependencies: [
     dependency('gtk4'),
+    dependency('poppler-glib'),
     dependency('libadwaita-1'),
     dependency('gio-2.0'),
     dependency('gee-0.8'),
