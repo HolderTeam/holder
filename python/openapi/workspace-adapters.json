@@ -448,5 +448,83 @@
     "path_parameters": [
       "location_id"
     ]
+  },
+  "milestones_by_day": {
+    "operation": "list_milestones_by_day",
+    "method": "GET",
+    "path": "/projects/{project_id}/milestones/days",
+    "status": 200,
+    "identity": "project_id",
+    "path_parameters": [
+      "project_id"
+    ],
+    "query_parameters": [
+      {
+        "name": "first_day",
+        "type": "str"
+      },
+      {
+        "name": "last_day",
+        "type": "str"
+      },
+      {
+        "name": "role",
+        "type": "str | None",
+        "default": null
+      }
+    ],
+    "returns_list": true
+  },
+  "milestones_by_instant": {
+    "operation": "list_milestones_by_instant",
+    "method": "GET",
+    "path": "/projects/{project_id}/milestones/instants",
+    "status": 200,
+    "identity": "project_id",
+    "path_parameters": [
+      "project_id"
+    ],
+    "query_parameters": [
+      {
+        "name": "first_instant",
+        "type": "int"
+      },
+      {
+        "name": "last_instant",
+        "type": "int"
+      },
+      {
+        "name": "role",
+        "type": "str | None",
+        "default": null
+      }
+    ],
+    "returns_list": true
+  },
+  "calendar": {
+    "operation": "get_calendar",
+    "method": "GET",
+    "path": "/projects/{project_id}/calendar",
+    "status": 200,
+    "identity": "project_id",
+    "path_parameters": [
+      "project_id"
+    ],
+    "query_parameters": [
+      {
+        "name": "first_day",
+        "type": "str"
+      },
+      {
+        "name": "last_day",
+        "type": "str"
+      },
+      {
+        "name": "time_zone",
+        "type": "str | None",
+        "default": null
+      }
+    ],
+    "native_response": false
   }
 }

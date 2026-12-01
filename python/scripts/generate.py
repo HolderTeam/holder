@@ -131,6 +131,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         returns_list = spec.get("returns_list", False)
         return_envelope = spec.get("return_envelope", False)
         native_binding = not spec.get("daemon_only", False)
+        native_response = native_binding and spec.get("native_response", True)
         if returns_list:
             if not isinstance(data, ListProperty):
                 raise TypeError(f"{operation}: expected a generated response data list")
@@ -160,7 +161,7 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
         target_parameters = ", ".join(f"{parameter}: str" for parameter in path_parameters)
         target_arguments = ", ".join(path_parameters)
         imports.append(f"from .generated.api.{tag} import {module} as {route}")
-        if native_binding or return_envelope:
+        if native_response or return_envelope:
             imports.append(f"from .generated.models.{envelope.module_name} import {envelope.name}")
         if not return_envelope:
             imports.append(f"from .generated.models.{result.module_name} import {result.name}")
@@ -177,6 +178,17 @@ def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> s
             adapters.append(f'PROJECT_HISTORY_LIMIT = {spec["limit"]}\n')
             parameters = "*, limit: int = PROJECT_HISTORY_LIMIT, cursor: str | None = None, kind: HistoryObjectKind | None = None"
             arguments = "limit=limit, cursor=cursor, kind=None if kind is None else HttpHistoryObjectKind(kind)"
+        elif "query_parameters" in spec:
+            query = spec["query_parameters"]
+            names = [item["name"] for item in query]
+            if {prop.python_name for prop in endpoint.query_parameters} != set(names):
+                raise TypeError(f"{operation}: generated HTTP query parameters differ from the contract")
+            parameters = "*, " + ", ".join(
+                f'{item["name"]}: {item["type"]}'
+                + (f' = {item["default"]!r}' if "default" in item else "")
+                for item in query
+            )
+            arguments = ", ".join(f"{name}={name}" for name in names)
         elif role == "compare":
             imports.append(
                 enum_import(endpoint.query_parameters, operation, "mode", spec["modes"], "HttpCompareMode")
@@ -285,10 +297,10 @@ def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
         signature = ", ".join(filter(None, ("call: Callable[..., Any]", target_parameters, parameters)))
         call_arguments = ", ".join(filter(None, (route, target_arguments, arguments)))
         if native_binding:
-            adapters.append(f'''
-{prefix}_OPERATION = "{operation}"
-{prefix}_NATIVE = ({prefix}_OPERATION, {envelope.name})
-''')
+            constants = [f'{prefix}_OPERATION = "{operation}"']
+            if native_response:
+                constants.append(f"{prefix}_NATIVE = ({prefix}_OPERATION, {envelope.name})")
+            adapters.append("\n" + "\n".join(constants) + "\n")
         adapters.append(f'''
 def {function}(
     {signature}

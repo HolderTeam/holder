@@ -50,6 +50,59 @@ def docstring(text: str, indent: str) -> list[str]:
     return [*lines, f'{indent}"""']
 
 
+def project_date_query_adapters(ir: ContractView) -> dict[str, dict]:
+    """Project queries span cards and use the declared operations directly."""
+    adapters = {}
+    for key, name, bounds, bound_type, filter_name, result, returns_list in (
+        ("milestones_by_day", "list_milestones_by_day", ("first_day", "last_day"), "str", "role", "Milestone", True),
+        ("milestones_by_instant", "list_milestones_by_instant", ("first_instant", "last_instant"), "int", "role",
+         "Milestone", True),
+        ("calendar", "get_calendar", ("first_day", "last_day"), "str", "time_zone", "Calendar", False),
+    ):
+        operation = ir.operation(name)
+        bindings = [binding for binding in ir.http if binding.operation == name]
+        authority = operation.authority
+        row = NamedType(name=result)
+        returns = ListType(kind="list", items=row) if returns_list else row
+        if (
+            len(bindings) != 1 or operation.daemon_only or operation.returns != returns
+            or authority is None or authority.access != "read" or authority.project_argument != "project_id"
+        ):
+            raise Unsupported(f"Unsupported Python project date query {name}")
+        (binding,) = bindings
+        query = [*bounds, filter_name]
+        if (
+            binding.method != "GET" or binding.response_mode != "envelope" or binding.body is not None
+            or binding.path_parameters != ["project_id"] or binding.query != query
+            or [parameter.name for parameter in operation.parameters] != ["project_id", *query]
+        ):
+            raise Unsupported(f"Unsupported Python project date query binding for {name}")
+        parameters = []
+        for parameter in operation.parameters[1:]:
+            resolved, nullable = ir.resolve_type(parameter.type)
+            type_name = SCALARS.get(resolved.kind)
+            optional = parameter.name == filter_name
+            if (
+                type_name != ("str" if optional else bound_type) or nullable != optional
+                or ("default" in parameter.model_fields_set) != optional or parameter.default is not None
+            ):
+                raise Unsupported(f"Unsupported Python {name} query parameter {parameter.name}")
+            spec = {"name": parameter.name, "type": type_name}
+            if optional:
+                spec.update(type=f"{type_name} | None", default=None)
+            parameters.append(spec)
+        adapters[key] = {
+            "operation": name, "method": binding.method, "path": binding.path, "status": binding.status,
+            "identity": "project_id", "path_parameters": binding.path_parameters, "query_parameters": parameters,
+        }
+        if returns_list:
+            adapters[key]["returns_list"] = True
+        if key == "calendar":
+            # EmbeddedWorkspace returns the native calendar record directly.
+            adapters[key]["native_response"] = False
+    return adapters
+
+
 def generate_python_adapter_spec(ir: ContractView) -> str:
     """Describe selected operations for the Python OpenAPI generation step."""
     adapters = {}
@@ -305,6 +358,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ):
             raise Unsupported("Python Card link removal needs ref and local project defaults")
         adapters[key] = adapter
+    adapters.update(project_date_query_adapters(ir))
     return json.dumps(adapters, indent=2) + "\n"
 
 

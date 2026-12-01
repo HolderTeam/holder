@@ -60,6 +60,8 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     spec["paths"][backlinks]["get"]["operationId"] = "read_message_references"
     tags = "/projects/{project_id}/cards/{card_id}/tags/{tag}"
     spec["paths"][tags]["put"]["operationId"] = "retag_card"
+    calendar = "/projects/{project_id}/calendar"
+    spec["paths"][calendar]["get"]["operationId"] = "read_project_calendar"
     config["class_overrides"] = {
         "CardHistorySnapshot": {"class_name": "SavedCard"},
         "CardHistorySnapshotResponse": {"class_name": "SavedCardResponse"},
@@ -132,6 +134,8 @@ def test_workspace_adapter_uses_renamed_http_exports(tmp_path):
     assert "import TrashPolicy as CardTrashChildren" in adapter
     assert "import MilestoneEdit as MilestoneUpdateBody" in adapter
     assert "CARD_MILESTONES_NATIVE = (CARD_MILESTONES_OPERATION, MilestoneRowsResponse)" in adapter
+    assert "MILESTONES_BY_DAY_NATIVE = (MILESTONES_BY_DAY_OPERATION, MilestoneRowsResponse)" in adapter
+    assert "import read_project_calendar as calendar_route" in adapter
     assert "import CreateResourceRequest as ResourceCreateBody" in adapter
     assert "RESOURCES_NATIVE = (RESOURCES_OPERATION, ResourceRowsResponse)" in adapter
     assert "import CreateLocationRequest as StorageLocationCreateBody" in adapter

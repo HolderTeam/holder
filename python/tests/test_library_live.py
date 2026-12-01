@@ -1974,6 +1974,12 @@ def test_shared_card_operations(shared_card_session):
         assert active.list_milestones_by_instant(project_id, instant + 1, instant + 1) == []
         assert active.list_milestones_by_instant(project_id, instant, instant, role="due") == []
         assert active.list_milestones_by_instant(project_id, instant + 1, instant) == []
+        milestones = active.projects.get(project_id).milestones
+        days = milestones.between(date.fromisoformat(first_day), date.fromisoformat(last_day))
+        when = datetime.fromtimestamp(instant, tz=UTC)
+        instants = milestones.between(when, when, role="review")
+        assert [milestone.id for milestone in days] == [dated["milestone_id"]]
+        assert [milestone.id for milestone in instants] == [dated["milestone_id"]]
         with pytest.raises(NotFoundError):
             active.list_milestones_by_day("missing", first_day, last_day)
         with pytest.raises(NotFoundError):

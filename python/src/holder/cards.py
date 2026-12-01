@@ -23,6 +23,7 @@ from weakref import WeakValueDictionary
 
 from ._streams import write_asset_chunks
 from ._workspace_adapters import (
+    CALENDAR_OPERATION,
     CARD_BACKLINKS_OPERATION,
     CARD_BREADCRUMBS_OPERATION,
     CARD_COMPARE_OPERATION,
@@ -34,6 +35,8 @@ from ._workspace_adapters import (
     CARD_SNAPSHOT_OPERATION,
     CARD_TAG_ADD_OPERATION,
     CARD_TAG_REMOVE_OPERATION,
+    MILESTONES_BY_DAY_OPERATION,
+    MILESTONES_BY_INSTANT_OPERATION,
     PROJECT_HISTORY_LIMIT,
     PROJECT_HISTORY_OPERATION,
     RESOURCE_BACKLINKS_OPERATION,
@@ -835,7 +838,7 @@ class EmbeddedWorkspace:
         return cast(
             "list[Milestone]",
             self._call(
-                "list_milestones_by_day", project_id, first_day, last_day, role=role
+                MILESTONES_BY_DAY_OPERATION, project_id, first_day, last_day, role=role
             ),
         )
 
@@ -851,7 +854,7 @@ class EmbeddedWorkspace:
         return cast(
             "list[Milestone]",
             self._call(
-                "list_milestones_by_instant",
+                MILESTONES_BY_INSTANT_OPERATION,
                 project_id,
                 first_instant,
                 last_instant,
@@ -871,7 +874,7 @@ class EmbeddedWorkspace:
         return cast(
             "Calendar",
             self._call(
-                "get_calendar", project_id, first_day, last_day, time_zone=time_zone
+                CALENDAR_OPERATION, project_id, first_day, last_day, time_zone=time_zone
             ),
         )
 
