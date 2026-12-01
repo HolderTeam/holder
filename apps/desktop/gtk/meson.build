@@ -2730,6 +2730,17 @@ asset_preview_pane_test_exe = executable(
 
 test('holder-gtk-asset-preview-pane-tests', asset_preview_pane_test_exe)
 
+pdf_text_extractor_test_exe = executable(
+  'holder-gtk-pdf-text-extractor-tests',
+  ['src/services/pdf_text_extractor.vala', 'tests/pdf_text_extractor_test.vala'],
+  dependencies: [dependency('gio-2.0'), dependency('poppler-glib'), dependency('cairo')],
+  vala_args: ['--target-glib=2.70'],
+  c_args: vala_generated_c_args,
+  install: false,
+)
+
+test('holder-gtk-pdf-text-extractor-tests', pdf_text_extractor_test_exe)
+
 tool_scope_presenter_test_exe = executable(
   'holder-gtk-tool-scope-presenter-tests',
   [
