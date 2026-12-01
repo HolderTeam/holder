@@ -70,7 +70,7 @@ def test_trait_scenarios_supplement_existing_evidence_only_on_their_transports(c
                       "delete_ai_messages_message_id", "post_ai_messages_message_id_restore"):
         assert rows[operation, "HTTP"].behavior
         assert not rows[operation, "HTTP"].behavior_gap
-    for operation in ("search_cards", "search_ai_messages", "search_resources", "delete_project_trash_item"):
+    for operation in ("search_cards", "search_ai_messages", "search_resources"):
         assert not rows[operation, "C"].behavior
         assert rows[operation, "C"].behavior_gap
     for operation, suite in (("get_card_breadcrumbs", "test_tree"), ("move_card", "test_tree"),
@@ -81,8 +81,11 @@ def test_trait_scenarios_supplement_existing_evidence_only_on_their_transports(c
                        for item in rows[operation, transport].behavior)
     assert any(item.suite == "TestCardsOverHttp" for item in rows["move_card", "HTTP"].behavior)
     assert any(item.suite == "TestCardsThroughTheCApi" for item in rows["remove_card_tag", "C"].behavior)
-    assert "reopen" in rows["list_trash", "HTTP"].behavior_gap
-    assert "reopen" in rows["delete_project_trash_item", "HTTP"].behavior_gap
+    for operation in ("trash_card", "restore_card", "list_trash", "delete_project_trash_item"):
+        for transport in ("C", "HTTP"):
+            row = rows[operation, transport]
+            assert not row.behavior_gap
+            assert any(item.test == f"test_trashable_lifecycle[Card-{transport}]" for item in row.behavior)
     assert "trashed ancestors" in rows["get_card_breadcrumbs", "HTTP"].behavior_gap
     # Purging one project item exercises neither the global endpoint nor bulk purge.
     for operation in ("delete_trash_item", "empty_trash"):
@@ -115,8 +118,9 @@ def test_trait_results_keep_resource_and_transport_outcomes_separate(contract, t
         name="test_linkable_backlinks_filter_trashed_sources[list_card_backlinks]"/>
       <testcase classname="tests.conformance.test_backlinks"
         name="test_linkable_backlinks_filter_trashed_sources[get_ai_message_backlinks]"><skipped/></testcase>
-      <testcase classname="tests.conformance.test_trashable" name="test_trashable_lifecycle[Card]"><skipped/></testcase>
-      <testcase classname="tests.conformance.test_trashable" name="test_trashable_lifecycle[AiMessage]"/>
+      <testcase classname="tests.conformance.test_trashable" name="test_trashable_lifecycle[Card-C]"/>
+      <testcase classname="tests.conformance.test_trashable" name="test_trashable_lifecycle[Card-HTTP]"><skipped/></testcase>
+      <testcase classname="tests.conformance.test_trashable" name="test_trashable_lifecycle[AiMessage-HTTP]"/>
       <testcase classname="tests.conformance.test_searchable"
         name="test_searchable_project_scope_pagination_and_lifecycle[search_cards]"><failure/></testcase>
       <testcase classname="tests.conformance.test_searchable"
@@ -135,6 +139,8 @@ def test_trait_results_keep_resource_and_transport_outcomes_separate(contract, t
         ("list_resource_backlinks", "HTTP", "test_backlinks", "unreported"),
         ("get_ai_message_backlinks", "HTTP", "test_backlinks", "1 skipped"),
         ("trash_card", "HTTP", "test_trashable", "1 skipped"),
+        ("trash_card", "C", "test_trashable", "1 passed"),
+        ("delete_project_trash_item", "C", "test_trashable", "1 passed"),
         ("post_ai_messages_message_id_restore", "HTTP", "test_trashable", "1 passed"),
         ("search_cards", "HTTP", "test_searchable", "1 failure"),
         ("search_resources", "HTTP", "test_searchable", "1 passed"),

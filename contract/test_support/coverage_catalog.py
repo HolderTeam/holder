@@ -190,8 +190,6 @@ OTHER_TRANSPORT_GAPS = {
 }
 
 BEHAVIOR_LIMITS = {
-    "list_trash": "Exercise Trash membership across reopen.",
-    "delete_project_trash_item": "Exercise permanent deletion across reopen.",
     "get_card_breadcrumbs": "Exercise breadcrumbs with trashed ancestors.",
     **{
         name: "The state machine exercises an unset remote. Add successful and conflicting sync with a local remote."
@@ -212,11 +210,11 @@ SCENARIOS = (
      "Resource backlink visibility and trashed sources", ("HTTP",), ("list_resource_backlinks",)),
     ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[get_ai_message_backlinks]",
      "AI message backlink visibility and trashed sources", ("HTTP",), ("get_ai_message_backlinks",)),
-    ("test_trashable", "test_trashable_lifecycle[Card]",
-     "Card visibility, repeated requests, project scope and purge", ("HTTP",),
+    ("test_trashable", "test_trashable_lifecycle[Card-{transport}]",
+     "Card trash, restore and purge across reopen, repeated requests and project scope", ("C", "HTTP"),
      ("trash_card", "restore_card", "list_trash", "delete_project_trash_item")),
-    ("test_trashable", "test_trashable_lifecycle[AiMessage]",
-     "AI message visibility, repeated wire errors and scoped purge", ("HTTP",),
+    ("test_trashable", "test_trashable_lifecycle[AiMessage-HTTP]",
+     "AI message trash, restore and purge across restart, repeated wire errors and scoped purge", ("HTTP",),
      ("delete_ai_messages_message_id", "post_ai_messages_message_id_restore",
       "list_trash", "delete_project_trash_item")),
     ("test_searchable", "test_searchable_project_scope_pagination_and_lifecycle[search_cards]",
