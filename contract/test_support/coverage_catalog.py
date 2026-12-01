@@ -190,6 +190,9 @@ OTHER_TRANSPORT_GAPS = {
 }
 
 BEHAVIOR_LIMITS = {
+    "list_trash": "Exercise Trash membership across reopen.",
+    "delete_project_trash_item": "Exercise permanent deletion across reopen.",
+    "get_card_breadcrumbs": "Exercise breadcrumbs with trashed ancestors.",
     **{
         name: "The state machine exercises an unset remote. Add successful and conflicting sync with a local remote."
         for name in ("pull_project", "push_project", "sync_project", "get_project_sync_state", "test_project_remote")
@@ -198,3 +201,35 @@ BEHAVIOR_LIMITS = {
     "post_ai_runs": "Add systematic named-event checks with a configured provider and successful run.",
     "get_ai_runs_run_id_events": "Add systematic validation of each named SSE payload against its declared schema.",
 }
+
+# Additional reviewed scenarios supplement the primary dispositions above. Each entry names
+# only operations whose behavior is asserted, and only the transports the scenario runs through.
+# The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
+SCENARIOS = (
+    ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[list_card_backlinks]",
+     "Local/external backlink scope and trashed sources", ("HTTP",), ("list_card_backlinks",)),
+    ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[list_resource_backlinks]",
+     "Resource backlink visibility and trashed sources", ("HTTP",), ("list_resource_backlinks",)),
+    ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[get_ai_message_backlinks]",
+     "AI message backlink visibility and trashed sources", ("HTTP",), ("get_ai_message_backlinks",)),
+    ("test_trashable", "test_trashable_lifecycle[Card]",
+     "Card visibility, repeated requests, project scope and purge", ("HTTP",),
+     ("trash_card", "restore_card", "list_trash", "delete_project_trash_item")),
+    ("test_trashable", "test_trashable_lifecycle[AiMessage]",
+     "AI message visibility, repeated wire errors and scoped purge", ("HTTP",),
+     ("delete_ai_messages_message_id", "post_ai_messages_message_id_restore",
+      "list_trash", "delete_project_trash_item")),
+    ("test_searchable", "test_searchable_project_scope_pagination_and_lifecycle[search_cards]",
+     "Card search scope, relevance, snippets, pagination and Trash lifecycle", ("HTTP",), ("search_cards",)),
+    ("test_searchable", "test_searchable_project_scope_pagination_and_lifecycle[search_ai_messages]",
+     "AI message search scope, relevance, snippets, pagination and Trash lifecycle", ("HTTP",),
+     ("search_ai_messages",)),
+    ("test_searchable", "test_searchable_project_scope_pagination_and_lifecycle[search_resources]",
+     "Resource search scope, relevance, snippets, pagination and deletion", ("HTTP",), ("search_resources",)),
+    ("test_tree", "test_tree_move_updates_descendant_breadcrumbs[{transport}]",
+     "Subtree moves, descendant breadcrumbs, project scope and cycle rejection", ("C", "HTTP"),
+     ("move_card", "get_card_breadcrumbs")),
+    ("test_taggable", "test_taggable_edits_and_project_counts[{transport}]",
+     "Case-insensitive tag edits, repeat requests, prose conflicts, scoped counts and Trash", ("C", "HTTP"),
+     ("add_card_tag", "remove_card_tag", "list_project_tags")),
+)
