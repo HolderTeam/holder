@@ -4,6 +4,7 @@
 #include "ai/AiMessagePaths.h"
 #include "git/GitOps.h"
 #include "model/ConflictError.h"
+#include "model/TrashPurgeError.h"
 #include "platform/Fs.h"
 
 #include <sqlite3.h>
@@ -395,24 +396,34 @@ void AiMessageRepo::restore(const std::string& message_id) {
 }
 
 void AiMessageRepo::remove_trashed(const std::string& project_id, const std::string& message_id) {
+  using holder::model::TrashPurgeError;
   const auto message = get(message_id);
-  if (!message.has_value()) throw std::runtime_error("ai message not found: " + message_id);
+  if (!message.has_value())
+    throw TrashPurgeError(TrashPurgeError::Kind::NotFound, "ai message not found: " + message_id);
   const auto thread = thread_repo_.get(message->thread_id);
   if (!thread.has_value() || thread->project_id != project_id) {
-    throw std::runtime_error("ai message not found in project: " + message_id);
+    throw TrashPurgeError(
+        TrashPurgeError::Kind::NotFound,
+        "ai message not found in project: " + message_id
+    );
   }
   const auto project = project_repo_.get(project_id);
-  if (!project.has_value()) throw std::runtime_error("project not found: " + project_id);
+  if (!project.has_value())
+    throw TrashPurgeError(TrashPurgeError::Kind::NotFound, "project not found: " + project_id);
 
   auto operation = git_->lock_operation(project->root_path);
   const auto current = get(message_id);
-  if (!current.has_value()) throw std::runtime_error("ai message not found: " + message_id);
+  if (!current.has_value())
+    throw TrashPurgeError(TrashPurgeError::Kind::NotFound, "ai message not found: " + message_id);
   const auto current_thread = thread_repo_.get(current->thread_id);
   if (!current_thread.has_value() || current_thread->project_id != project_id) {
-    throw std::runtime_error("ai message not found in project: " + message_id);
+    throw TrashPurgeError(
+        TrashPurgeError::Kind::NotFound,
+        "ai message not found in project: " + message_id
+    );
   }
   if (!current->deleted_at.has_value()) {
-    throw std::runtime_error("ai message is not deleted");
+    throw TrashPurgeError(TrashPurgeError::Kind::NotTrashed, "ai message is not deleted");
   }
   remove(message_id);
 }

@@ -12,6 +12,7 @@
 #include "git/GitRepo.h"
 #include "identity/Uuid.h"
 #include "model/ConflictError.h"
+#include "model/TrashPurgeError.h"
 #include "platform/Fs.h"
 #include "platform/Tx.h"
 #include "privacy/PrivacyError.h"
@@ -1335,22 +1336,23 @@ void CardStore::hard_delete(
     const std::string& card_id,
     const std::optional<std::string>& expected_project_id
 ) {
+  using holder::model::TrashPurgeError;
   const auto card_opt = card_repo_.get(card_id);
   if (!card_opt.has_value()) {
-    throw std::runtime_error("card not found: " + card_id);
+    throw TrashPurgeError(TrashPurgeError::Kind::NotFound, "card not found: " + card_id);
   }
   if (expected_project_id && card_opt->project_id != *expected_project_id) {
-    throw std::runtime_error("card not found in project: " + card_id);
+    throw TrashPurgeError(TrashPurgeError::Kind::NotFound, "card not found in project: " + card_id);
   }
   const auto project = require_project(card_opt->project_id);
   auto operation = git_->lock_operation(project.root_path);
   const auto current = card_repo_.get(card_id);
   if (!current.has_value() || current->project_id != project.project_id ||
       (expected_project_id && current->project_id != *expected_project_id)) {
-    throw std::runtime_error("card not found in project: " + card_id);
+    throw TrashPurgeError(TrashPurgeError::Kind::NotFound, "card not found in project: " + card_id);
   }
   if (!current->deleted_at.has_value()) {
-    throw std::runtime_error("card is not deleted");
+    throw TrashPurgeError(TrashPurgeError::Kind::NotTrashed, "card is not deleted");
   }
   const auto& card = *current;
   git_->open_or_init(project.root_path);
