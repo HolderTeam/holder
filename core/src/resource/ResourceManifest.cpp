@@ -161,6 +161,22 @@ holder::model::ResourceBundle parse_resource_manifest(const std::string& text) {
   return bundle;
 }
 
+std::string replace_resource_manifest_metadata(
+    const std::string& text,
+    const holder::model::Resource& resource
+) {
+  auto body = nlohmann::json::parse(text);
+  const auto current = parse_resource_fields(body);
+  if (current.resource_id != resource.resource_id || current.project_id != resource.project_id)
+    throw std::runtime_error("resource manifest has a mismatched identity");
+  auto& item = body.at("resource");
+  item["type"] = resource.type;
+  item["label"] = resource.label;
+  item["metadata"] = resource.metadata;
+  item["updated_at"] = resource.updated_at;
+  return body.dump(2) + "\n";
+}
+
 std::string render_location_manifest(const holder::model::Location& location) {
   require_non_empty(location.location_id, "location_id");
   require_non_empty(location.project_id, "project_id");

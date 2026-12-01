@@ -387,6 +387,15 @@ ResourceHistorySnapshot get_resource_history_snapshot(
   context.invoke("get_resource_history_snapshot");
   return {};
 }
+ResourceHistoryRestoreResult restore_resource_history_snapshot(
+    holder_context& context,
+    std::string,
+    std::string,
+    std::string
+) {
+  context.invoke("restore_resource_history_snapshot");
+  return {};
+}
 std::vector<TrashItem>
 list_trash(holder_context& context, std::string, std::optional<std::string>) {
   context.invoke("list_trash");
@@ -1827,6 +1836,32 @@ TEST_CASE(
             413,
             [] {
               throw holder::contract::HistoryResponseTooLarge("operation rejected");
+            }},
+           {"history_unavailable",
+            503,
+            [] {
+              throw holder::contract::HistoryUnavailable("operation rejected");
+            }},
+       }},
+      {"restore_resource_history_snapshot",
+       "POST",
+       "/projects/a/history/resources/guide/restore?oid=aaaaaaaa",
+       "",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+           {"revision_ambiguous",
+            409,
+            [] {
+              throw holder::contract::RevisionAmbiguous("operation rejected");
+            }},
+           {"history_key_unavailable",
+            409,
+            [] {
+              throw holder::contract::HistoryKeyUnavailable("operation rejected");
             }},
            {"history_unavailable",
             503,

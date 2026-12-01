@@ -5948,7 +5948,7 @@
     },
     {
       "name": "list_resource_history",
-      "description": "List saved metadata revisions for a resource.\n\nReturns commits reachable from project HEAD whose first-parent change created or removed the resource\nor changed its type, label or metadata. Asset and placement changes alone do not make a metadata revision.\nThe resource need not be present at HEAD. A page can be empty with a continuation cursor.",
+      "description": "List saved metadata revisions for a resource.\n\nReturns commits reachable from project HEAD whose first-parent change created or removed the resource\nor changed its type, label or metadata, as well as explicit metadata restores. Asset and placement changes\nalone do not make a metadata revision.\nThe resource need not be present at HEAD. A page can be empty with a continuation cursor.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -7886,6 +7886,97 @@
           "CardId": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "restore_resource_history_snapshot",
+      "description": "Restore saved metadata to an existing resource.\n\nReplaces the resource's type, label and complete metadata as a new commit, preserving previous revisions.\nKeeps the resource's current assets, placements and links. The resource must exist both now and at the\nselected revision. A successful restore is recorded even when the selected metadata already matches.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "resource_id": {
+            "$ref": "#/$defs/ResourceId"
+          },
+          "oid": {
+            "$ref": "#/$defs/RevisionRef",
+            "description": "The revision containing the snapshot to restore."
+          }
+        },
+        "required": [
+          "resource_id",
+          "oid"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          },
+          "RevisionRef": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 8
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/ResourceHistoryRestoreResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ResourceHistoryRestoreResult": {
+            "properties": {
+              "resource_id": {
+                "$ref": "#/$defs/ResourceId",
+                "description": "The resource whose metadata was restored."
+              },
+              "restored_from_oid": {
+                "type": "string",
+                "title": "Restored From Oid",
+                "description": "The full commit ID of the selected metadata snapshot."
+              },
+              "result_oid": {
+                "type": "string",
+                "title": "Result Oid",
+                "description": "The full commit ID created by restoring it."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "resource_id",
+              "restored_from_oid",
+              "result_oid"
+            ],
+            "title": "ResourceHistoryRestoreResult",
+            "description": "A new commit restoring an existing resource's saved descriptive metadata."
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
           }
         }
       }

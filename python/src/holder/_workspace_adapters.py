@@ -106,6 +106,9 @@ from .generated.api.default import (
     post_projects_project_id_history_cards_card_id_restore as card_history_restore_route,
 )
 from .generated.api.default import (
+    post_projects_project_id_history_resources_resource_id_restore as resource_history_restore_route,
+)
+from .generated.api.default import (
     post_projects_project_id_resources as resource_create_route,
 )
 from .generated.api.default import (
@@ -183,6 +186,12 @@ from .generated.models.project_storage_location_response import (
 from .generated.models.resource import Resource
 from .generated.models.resource_history_page import ResourceHistoryPage
 from .generated.models.resource_history_page_response import ResourceHistoryPageResponse
+from .generated.models.resource_history_restore_result import (
+    ResourceHistoryRestoreResult,
+)
+from .generated.models.resource_history_restore_result_response import (
+    ResourceHistoryRestoreResultResponse,
+)
 from .generated.models.resource_history_snapshot import ResourceHistorySnapshot
 from .generated.models.resource_history_snapshot_response import (
     ResourceHistorySnapshotResponse,
@@ -302,6 +311,21 @@ def read_resource_history_snapshot(
     call: Callable[..., Any], project_id: str, resource_id: str, oid: str
 ) -> ResourceHistorySnapshot:
     return call(resource_history_snapshot_route, project_id, resource_id, oid=oid)
+
+
+RESOURCE_HISTORY_RESTORE_OPERATION = "restore_resource_history_snapshot"
+RESOURCE_HISTORY_RESTORE_NATIVE = (
+    RESOURCE_HISTORY_RESTORE_OPERATION,
+    ResourceHistoryRestoreResultResponse,
+)
+
+
+def write_resource_history_restore(
+    call: Callable[..., Any], project_id: str, resource_id: str, oid: str
+) -> ResourceHistoryRestoreResult:
+    return call(
+        resource_history_restore_route, project_id, resource_id, oid=oid, write=True
+    )
 
 
 CARD_HISTORY_RESTORE_OPERATION = "restore_card_history_snapshot"

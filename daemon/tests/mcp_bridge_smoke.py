@@ -241,6 +241,7 @@ def test_write_tools(port, env, rest, fetch):
         assert "delete_project_trash_item" not in tools
         assert "delete_resource" not in tools
         assert "restore_card_history_snapshot" not in tools
+        assert "restore_resource_history_snapshot" not in tools
         assert "children" not in tools["trash_card"]["inputSchema"]["properties"]
         send(process, "tools/call", "purge-denied", _meta=metadata, name="delete_project_trash_item",
              arguments={"id": "some-card"})
@@ -627,6 +628,19 @@ def test_full_project_grant(port, env, rest):
         resource = rest(resources_path, {"type": "book", "label": "Reference"})
         resource_id = resource["resource_id"]
         assert rest(f"{path}/resources/{resource_id}", method="PUT") == [resource]
+        assert tools["restore_resource_history_snapshot"]["annotations"]["destructiveHint"] is True
+        resource_path = f"{resources_path}/{resource_id}"
+        resource_history = f"/projects/{PROJECT}/history/resources/{resource_id}"
+        saved_resource_oid = rest(resource_history)["revisions"][0]["oid"]
+        rest(resource_path, {"type": "article", "label": "Edited reference"}, method="PATCH")
+        send(process, "tools/call", "restore-resource-metadata", _meta=meta,
+             name="restore_resource_history_snapshot", arguments={"resource_id": resource_id, "oid": saved_resource_oid})
+        restored_resource = result(process, "restore-resource-metadata")["structuredContent"]["data"]
+        assert restored_resource["restored_from_oid"] == saved_resource_oid
+        assert rest(resource_history)["head_oid"] == restored_resource["result_oid"]
+        resource = rest(resource_path)
+        assert resource["type"] == "book" and resource["label"] == "Reference"
+        assert rest(f"{path}/resources")[0]["resource_id"] == resource_id
 
         rest("/projects", {"name": "Another project", "project_id": "other", "privacy_mode": "plain"})
         foreign = rest("/projects/other/resources", {"type": "book", "label": "Other reference"})

@@ -34,6 +34,7 @@ from ._workspace_adapters import (
     write_card_detach,
     write_resource_create,
     write_resource_delete,
+    write_resource_history_restore,
     write_resource_update,
     write_storage_location_create,
     write_storage_location_delete,
@@ -51,6 +52,7 @@ from ._workspace_contract import (
     ProjectListOrder,
     ProjectUpdate,
     ResourceHistoryPage,
+    ResourceHistoryRestoreResult,
     ResourceHistorySnapshot,
     ResourceUpdate,
     TagCount,
@@ -287,6 +289,13 @@ class Holder:
         """Read saved resource metadata at a revision."""
         result = read_resource_history_snapshot(self._call, project_id, resource_id, oid)
         return cast("ResourceHistorySnapshot", result.to_dict())
+
+    def restore_resource_history_snapshot(
+        self, project_id: str, resource_id: str, oid: str
+    ) -> ResourceHistoryRestoreResult:
+        """Restore saved Resource metadata as a new commit."""
+        result = write_resource_history_restore(self._call, project_id, resource_id, oid)
+        return cast("ResourceHistoryRestoreResult", result.to_dict())
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""

@@ -76,6 +76,25 @@ void validate_resource(const holder::model::Resource& resource) {
   }
 }
 
+void insert_metadata(sqlite3* db, const holder::model::Resource& resource) {
+  Statement metadata_stmt(
+      db,
+      "INSERT INTO resource_metadata(resource_id, property, value_index, value) VALUES(?, ?, ?, ?);",
+      "prepare put resource metadata failed"
+  );
+  for (const auto& [property, values] : resource.metadata) {
+    if (property.empty()) throw std::invalid_argument("resource metadata property is empty");
+    for (std::size_t index = 0; index < values.size(); ++index) {
+      metadata_stmt.reset();
+      bind_text(metadata_stmt.get(), 1, resource.resource_id);
+      bind_text(metadata_stmt.get(), 2, property);
+      bind_int64(metadata_stmt.get(), 3, static_cast<long long>(index));
+      bind_text(metadata_stmt.get(), 4, values[index]);
+      expect_done(db, metadata_stmt.get(), "put resource metadata failed");
+    }
+  }
+}
+
 } // namespace
 
 ResourceRepo::ResourceRepo(holder::platform::Db& db)
@@ -227,22 +246,7 @@ void ResourceRepo::put_bundle(const holder::model::ResourceBundle& bundle) {
   bind_int64(resource_stmt.get(), 6, bundle.resource.updated_at);
   expect_done(db_.handle(), resource_stmt.get(), "put resource failed");
 
-  Statement metadata_stmt(
-      db_.handle(),
-      "INSERT INTO resource_metadata(resource_id, property, value_index, value) VALUES(?, ?, ?, ?);",
-      "prepare put resource metadata failed"
-  );
-  for (const auto& [property, values] : bundle.resource.metadata) {
-    if (property.empty()) throw std::invalid_argument("resource metadata property is empty");
-    for (std::size_t index = 0; index < values.size(); ++index) {
-      metadata_stmt.reset();
-      bind_text(metadata_stmt.get(), 1, bundle.resource.resource_id);
-      bind_text(metadata_stmt.get(), 2, property);
-      bind_int64(metadata_stmt.get(), 3, static_cast<long long>(index));
-      bind_text(metadata_stmt.get(), 4, values[index]);
-      expect_done(db_.handle(), metadata_stmt.get(), "put resource metadata failed");
-    }
-  }
+  insert_metadata(db_.handle(), bundle.resource);
 
   Statement asset_stmt(
       db_.handle(),
@@ -291,6 +295,32 @@ void ResourceRepo::put_bundle(const holder::model::ResourceBundle& bundle) {
       expect_done(db_.handle(), placement_stmt.get(), "put placement failed");
     }
   }
+}
+
+void ResourceRepo::replace_metadata(const holder::model::Resource& resource) {
+  validate_resource(resource);
+  auto* db = db_.handle();
+  Statement row(
+      db,
+      "UPDATE resources SET type = ?, label = ?, updated_at = ? WHERE resource_id = ? AND project_id = ?;",
+      "prepare replace resource metadata failed"
+  );
+  bind_text(row.get(), 1, resource.type);
+  bind_text(row.get(), 2, resource.label);
+  bind_int64(row.get(), 3, resource.updated_at);
+  bind_text(row.get(), 4, resource.resource_id);
+  bind_text(row.get(), 5, resource.project_id);
+  expect_done(db, row.get(), "replace resource metadata failed");
+  if (sqlite3_changes(db) != 1) throw std::runtime_error("resource not found in project");
+
+  Statement erase(
+      db,
+      "DELETE FROM resource_metadata WHERE resource_id = ?;",
+      "prepare clear resource metadata failed"
+  );
+  bind_text(erase.get(), 1, resource.resource_id);
+  expect_done(db, erase.get(), "clear resource metadata failed");
+  insert_metadata(db, resource);
 }
 
 void ResourceRepo::update(const holder::model::Resource& resource) {

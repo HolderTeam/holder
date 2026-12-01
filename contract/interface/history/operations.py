@@ -20,6 +20,7 @@ from .models import (
     HistoryObjectKind,
     ProjectHistoryPage,
     ResourceHistoryPage,
+    ResourceHistoryRestoreResult,
     ResourceHistorySnapshot,
     RevisionRef,
 )
@@ -67,10 +68,19 @@ def register(contract: Contract) -> None:
         not_found=NotFound,
         errors=(HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable),
         ambiguous=RevisionAmbiguous,
+        restore=ResourceHistoryRestoreResult,
+        restore_errors=(HistoryKeyUnavailable, HistoryUnavailable),
+        restore_doc="""Restore saved metadata to an existing resource.
+
+        Replaces the resource's type, label and complete metadata as a new commit, preserving previous revisions.
+        Keeps the resource's current assets, placements and links. The resource must exist both now and at the
+        selected revision. A successful restore is recorded even when the selected metadata already matches.
+        """,
         list_doc="""List saved metadata revisions for a resource.
 
         Returns commits reachable from project HEAD whose first-parent change created or removed the resource
-        or changed its type, label or metadata. Asset and placement changes alone do not make a metadata revision.
+        or changed its type, label or metadata, as well as explicit metadata restores. Asset and placement changes
+        alone do not make a metadata revision.
         The resource need not be present at HEAD. A page can be empty with a continuation cursor.
         """,
     )

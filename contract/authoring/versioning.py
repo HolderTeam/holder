@@ -30,6 +30,7 @@ def register_versioned_resource(
     restore=None,
     restore_errors: tuple[type, ...] = (),
     list_doc: str | None = None,
+    restore_doc: str | None = None,
 ) -> None:
     if not isinstance(resource, type) or not issubclass(resource, Resource) or not issubclass(resource, Versioned):
         raise TypeError("history operations require a Versioned resource")
@@ -92,19 +93,20 @@ def register_versioned_resource(
         revision_errors,
     )
     if restore is not None:
-        restore_doc = (
+        default_restore_doc = (
             f"Restore a {subject} to a saved snapshot.\n\n"
             "Restores the complete snapshot as a new commit, preserving the old history."
         )
         if issubclass(resource, Tree):
-            restore_doc += (
+            default_restore_doc += (
                 " Lifecycle rules still apply:\n"
                 f"restoring a trashed snapshot promotes live children, and restoring a live snapshot places the {subject} under a\n"
                 "reachable parent."
             )
         register_resource_operation(
             contract, resource, "restore_revision",
-            name=f"restore_{subject}_history_snapshot", route_path=f"{path}/restore", returns=restore, doc=restore_doc,
+            name=f"restore_{subject}_history_snapshot", route_path=f"{path}/restore", returns=restore,
+            doc=restore_doc or default_restore_doc,
             parameters=(
                 Parameter("oid", Annotated[revision, Query(description="The revision containing the snapshot to restore.")]),
             ),

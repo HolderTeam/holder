@@ -1,5 +1,10 @@
 #include "card/CardMutation.h"
 
+#include "git/GitOps.h"
+#include "platform/Tx.h"
+#include "privacy/ProjectPrivacy.h"
+#include "resource/ResourcePaths.h"
+
 #include <git2.h>
 #include <nlohmann/json.hpp>
 
@@ -91,9 +96,12 @@ void restore(holder::core::Fs& fs, const std::filesystem::path& path, const Json
 
 std::filesystem::path journal_file_path(const std::string& key) {
   const std::filesystem::path path(key);
+  const auto id = path.stem().string();
+  const bool resource = key.starts_with("resources/") && id.size() >= 4 &&
+                        holder::resource::resource_rel_path(id) == key;
   if (path.is_absolute() || path.lexically_normal() != path ||
       key.find("..") != std::string::npos ||
-      (key.rfind("cards/", 0) != 0 && key.rfind("trash/cards/", 0) != 0)) {
+      (!key.starts_with("cards/") && !key.starts_with("trash/cards/") && !resource)) {
     throw std::runtime_error("invalid card mutation recovery path");
   }
   return path;
@@ -427,4 +435,56 @@ void CardMutation::finish_recovery(holder::core::Fs& fs, const std::filesystem::
   const auto path = repository.journal(root);
   if (fs.exists(path)) fs.remove(path);
 }
+void commit_project_mutation(
+    holder::core::Fs& fs,
+    holder::git::GitOps& git,
+    const holder::model::Project& project,
+    holder::platform::Tx& tx,
+    const std::vector<std::string>& paths,
+    const std::vector<std::pair<std::string, std::string>>& renames,
+    const std::vector<std::pair<std::string, std::string>>& writes,
+    const std::string& message
+) {
+  std::map<std::string, std::optional<std::string>> file_changes;
+  for (const auto& [from, to] : renames)
+    file_changes[from] = std::nullopt;
+  for (const auto& [path, bytes] : writes)
+    file_changes[path] = bytes;
+  CardMutation mutation(fs, project.root_path, paths, file_changes);
+  try {
+    mutation.begin();
+    for (const auto& [from, to] : renames) {
+      fs.create_directories((git.repo_dir() / to).parent_path());
+      fs.rename(git.repo_dir() / from, git.repo_dir() / to);
+      git.remove_path(from);
+    }
+    std::vector<std::string> staged;
+    for (const auto& [path, bytes] : writes) {
+      git.write_file(path, bytes);
+      if (fs.read_file(git.repo_dir() / path) != bytes)
+        throw std::runtime_error(
+            path.starts_with("resources/") ? "incomplete resource metadata write"
+                                           : "incomplete card lifecycle write"
+        );
+      staged.push_back(path);
+    }
+    const std::vector<std::filesystem::path> staged_paths(staged.begin(), staged.end());
+    git.stage_paths(staged_paths);
+    if (project.privacy_mode == "encrypted_git") {
+      holder::privacy::assert_encryption_index_paths_safe(project.root_path, staged);
+    }
+    git.commit(message);
+    mutation.preserve_unrelated_index();
+    // The journal helper uses a separate Git handle; discard this adapter's cached index.
+    git.open_or_init(project.root_path);
+    tx.commit();
+  } catch (...) {
+    // If compensation itself fails the durable journal remains for recovery.
+    mutation.rollback();
+    git.open_or_init(project.root_path);
+    throw;
+  }
+  mutation.finish();
+}
+
 } // namespace holder::card

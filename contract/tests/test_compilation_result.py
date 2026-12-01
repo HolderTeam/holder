@@ -241,6 +241,7 @@ def test_every_target_generates_in_a_fresh_process_without_authoring_imports(tmp
         "restore_card_history_snapshot": ("Card", "card_id", "versioned", "restore"),
         "list_resource_history": ("Resource", "resource_id", "versioned", "list"),
         "get_resource_history_snapshot": ("Resource", "resource_id", "versioned", "snapshot"),
+        "restore_resource_history_snapshot": ("Resource", "resource_id", "versioned", "restore"),
         "list_card_resources": ("Card", "card_id", "linkable", "attachments"),
         "attach_card_resource": ("Card", "card_id", "linkable", "attach"),
         "detach_card_resource": ("Card", "card_id", "linkable", "detach"),

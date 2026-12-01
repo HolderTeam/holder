@@ -40,6 +40,7 @@ from ._workspace_adapters import (
     RESOURCE_CREATE_OPERATION,
     RESOURCE_DELETE_OPERATION,
     RESOURCE_HISTORY_LIST_OPERATION,
+    RESOURCE_HISTORY_RESTORE_OPERATION,
     RESOURCE_HISTORY_SNAPSHOT_OPERATION,
     RESOURCE_OPERATION,
     RESOURCE_UPDATE_OPERATION,
@@ -108,6 +109,7 @@ from ._workspace_contract import (
     ProjectListOrder,
     ProjectUpdate,
     ResourceHistoryPage,
+    ResourceHistoryRestoreResult,
     ResourceHistorySnapshot,
     ResourceUpdate,
     SearchCard,
@@ -577,6 +579,13 @@ class EmbeddedWorkspace:
         """Read saved resource metadata at a revision."""
         result = self._call(RESOURCE_HISTORY_SNAPSHOT_OPERATION, project_id, resource_id, oid=oid)
         return cast("ResourceHistorySnapshot", result)
+
+    def restore_resource_history_snapshot(
+        self, project_id: str, resource_id: str, oid: str
+    ) -> ResourceHistoryRestoreResult:
+        """Restore saved Resource metadata as a new commit."""
+        result = self._call(RESOURCE_HISTORY_RESTORE_OPERATION, project_id, resource_id, oid=oid)
+        return cast("ResourceHistoryRestoreResult", result)
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""

@@ -60,6 +60,13 @@
     "status": 200,
     "identity": "resource_id"
   },
+  "resource_history_restore": {
+    "operation": "restore_resource_history_snapshot",
+    "method": "POST",
+    "path": "/projects/{project_id}/history/resources/{resource_id}/restore",
+    "status": 200,
+    "identity": "resource_id"
+  },
   "card_history_restore": {
     "operation": "restore_card_history_snapshot",
     "method": "POST",

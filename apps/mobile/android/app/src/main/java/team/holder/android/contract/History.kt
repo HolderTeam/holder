@@ -245,6 +245,16 @@ data class ResourceHistorySnapshot(
     val snapshot: ResourceHistoryMetadata? = null,
 )
 
+/** A new commit restoring an existing resource's saved descriptive metadata. */
+data class ResourceHistoryRestoreResult(
+    /** The resource whose metadata was restored. */
+    val resourceId: String,
+    /** The full commit ID of the selected metadata snapshot. */
+    val restoredFromOid: String,
+    /** The full commit ID created by restoring it. */
+    val resultOid: String,
+)
+
 /** The project's Git history cannot be read right now. */
 class HistoryUnavailableException(message: String) : ContractException(5031, message)
 
@@ -328,7 +338,8 @@ object History {
     /**
      * List saved metadata revisions for a resource.
      * Returns commits reachable from project HEAD whose first-parent change created or removed the resource
-     * or changed its type, label or metadata. Asset and placement changes alone do not make a metadata revision.
+     * or changed its type, label or metadata, as well as explicit metadata restores. Asset and placement changes
+     * alone do not make a metadata revision.
      * The resource need not be present at HEAD. A page can be empty with a continuation cursor.
      */
     external fun listResourceHistory(
@@ -346,4 +357,17 @@ object History {
         resourceId: String,
         oid: String,
     ): ResourceHistorySnapshot
+
+    /**
+     * Restore saved metadata to an existing resource.
+     * Replaces the resource's type, label and complete metadata as a new commit, preserving previous revisions.
+     * Keeps the resource's current assets, placements and links. The resource must exist both now and at the
+     * selected revision. A successful restore is recorded even when the selected metadata already matches.
+     */
+    external fun restoreResourceHistorySnapshot(
+        contextHandle: Long,
+        projectId: String,
+        resourceId: String,
+        oid: String,
+    ): ResourceHistoryRestoreResult
 }

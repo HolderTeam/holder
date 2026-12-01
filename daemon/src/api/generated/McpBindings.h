@@ -161,13 +161,14 @@ inline bool is_write_tool(std::string_view name) {
          name == "delete_project_trash_item" || name == "delete_resource" ||
          name == "detach_card_resource" || name == "move_card" || name == "remove_card_link" ||
          name == "remove_card_milestone" || name == "remove_card_tag" || name == "restore_card" ||
-         name == "restore_card_history_snapshot" || name == "trash_card" || name == "update_card" ||
-         name == "update_card_milestone" || name == "update_resource";
+         name == "restore_card_history_snapshot" || name == "restore_resource_history_snapshot" ||
+         name == "trash_card" || name == "update_card" || name == "update_card_milestone" ||
+         name == "update_resource";
 }
 inline bool requires_full_project_access(std::string_view name) {
   (void)name;
   return name == "delete_project_trash_item" || name == "delete_resource" ||
-         name == "restore_card_history_snapshot";
+         name == "restore_card_history_snapshot" || name == "restore_resource_history_snapshot";
 }
 inline std::span<const std::string_view> full_project_arguments(std::string_view name) {
   (void)name;
@@ -1538,6 +1539,42 @@ inline nlohmann::json invoke_tool(
              context,
              std::move(project_id),
              std::move(card_id),
+             std::move(oid)
+         ))}
+    };
+  }
+  if (name == "restore_resource_history_snapshot") {
+    if (!full_project_access) throw std::invalid_argument("Full MCP project access is required");
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "resource_id" && it.key() != "oid")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("resource_id")) throw std::invalid_argument("resource_id is required");
+    auto resource_id = check_text(
+        decode_field<std::string>(arguments.at("resource_id"), "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("oid")) throw std::invalid_argument("oid is required");
+    auto oid = check_text(decode_field<std::string>(arguments.at("oid"), "oid"), "oid", 8, 40);
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::restore_resource_history_snapshot(
+             context,
+             std::move(project_id),
+             std::move(resource_id),
              std::move(oid)
          ))}
     };

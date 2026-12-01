@@ -248,3 +248,14 @@ class ResourceHistorySnapshot(Record):
     """The full commit ID."""
     snapshot: ResourceHistoryMetadata | None
     """The saved type, label and metadata, or null if the resource did not exist at the commit."""
+
+
+class ResourceHistoryRestoreResult(Record):
+    """A new commit restoring an existing resource's saved descriptive metadata."""
+
+    resource_id: ResourceId
+    """The resource whose metadata was restored."""
+    restored_from_oid: str
+    """The full commit ID of the selected metadata snapshot."""
+    result_oid: str
+    """The full commit ID created by restoring it."""

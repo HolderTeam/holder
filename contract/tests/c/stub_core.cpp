@@ -642,6 +642,12 @@ ResourceHistorySnapshot get_resource_history_snapshot(holder_context& context, s
   return {resource_id, oid, std::nullopt};
 }
 
+ResourceHistoryRestoreResult restore_resource_history_snapshot(holder_context& context, std::string project_id,
+                                                                std::string resource_id, std::string oid) {
+  project_named(context, project_id);
+  return {resource_id, oid, oid};
+}
+
 std::vector<TrashItem> list_trash(holder_context& context, std::string project_id,
                                   std::optional<std::string> type) {
   project_named(context, project_id);

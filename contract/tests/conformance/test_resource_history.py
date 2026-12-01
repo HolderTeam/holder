@@ -1,4 +1,4 @@
-"""Read the same Resource metadata history through the C and HTTP contracts."""
+"""Exercise Resource metadata history through the C and HTTP contracts."""
 
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ from test_support.contract import extract, load_contract
 
 CONTRACT = Path(__file__).resolve().parents[2]
 IR = extract(CONTRACT, "interface")
-READS = {
+HISTORY = {
     role["role"]: operation["name"] for operation in IR["operations"]
     if (role := operation.get("resource_operation")) is not None
     and (role["trait"], role["resource"]) == ("versioned", "Resource")
@@ -38,7 +38,7 @@ def transport(request, tmp_path):
 
 
 def test_resource_history_reads_saved_metadata(transport):
-    assert READS.keys() == {"list", "snapshot"}
+    assert HISTORY.keys() == {"list", "snapshot", "restore"}
     api, privacy_mode = transport
     project = api.call("create_project", project={
         "name": f"Resource history ({privacy_mode})", "privacy_mode": privacy_mode,
@@ -48,10 +48,10 @@ def test_resource_history_reads_saved_metadata(transport):
     key = {"project_id": project, "resource_id": resource}
 
     def history(**query):
-        return api.call(READS["list"], **key, **query)
+        return api.call(HISTORY["list"], **key, **query)
 
     def snapshot(oid):
-        response = api.call(READS["snapshot"], **key, oid=oid)
+        response = api.call(HISTORY["snapshot"], **key, oid=oid)
         assert response["resource_id"] == resource
         assert response["oid"].startswith(oid)
         return response["snapshot"]
@@ -74,9 +74,9 @@ def test_resource_history_reads_saved_metadata(transport):
     assert snapshot(create_oid[:12]) == original
     assert snapshot(update_oid) == {**original, "type": "article", "metadata": {"topic": ["Birds"]}}
 
-    assert api.call(READS["list"], project_id=other, resource_id=resource)["revisions"] == []
+    assert api.call(HISTORY["list"], project_id=other, resource_id=resource)["revisions"] == []
     with pytest.raises(OperationError) as wrong_project:
-        api.call(READS["snapshot"], project_id=other, resource_id=resource, oid=update_oid)
+        api.call(HISTORY["snapshot"], project_id=other, resource_id=resource, oid=update_oid)
     assert wrong_project.value.kind == "NotFound"
     with pytest.raises(OperationError) as invalid_cursor:
         history(cursor="not-an-oid")
@@ -87,3 +87,72 @@ def test_resource_history_reads_saved_metadata(transport):
     assert [row["oid"] for row in deleted["revisions"]] == [deleted["head_oid"], update_oid, create_oid]
     assert snapshot(deleted["head_oid"]) is None
     assert snapshot(create_oid) == original
+
+
+def test_resource_history_restore_is_a_new_metadata_revision(transport):
+    api, privacy_mode = transport
+    project = api.call("create_project", project={
+        "name": f"Resource restore ({privacy_mode})", "privacy_mode": privacy_mode,
+    })["project_id"]
+    other = api.create_project(f"Other restore project ({privacy_mode})")
+    resource = "undo-guide"
+    key = {"project_id": project, "resource_id": resource}
+
+    def history():
+        return api.call(HISTORY["list"], **key)
+
+    def live_metadata():
+        record = api.call("get_resource", **key)
+        return {name: record[name] for name in ("type", "label", "metadata")}
+
+    def restore(oid):
+        return api.call(HISTORY["restore"], **key, oid=oid)
+
+    absent_oid = history()["head_oid"]
+    original = {"type": "book", "label": "Field guide", "metadata": {"author": ["A", "B"]}}
+    api.call("create_resource", project_id=project, resource={"resource_id": resource, **original})
+    original_oid = history()["head_oid"]
+    api.call("update_resource", **key, update={
+        "type": "article", "label": "Revised guide", "metadata": {"author": [], "topic": ["Birds"]},
+    })
+    revised_oid = history()["head_oid"]
+    revised = live_metadata()
+    card_id = api.call("create_card", project_id=project, card={"title": "Notes"})["card_id"]
+    api.call("attach_card_resource", card_id=card_id, **key)
+    links = api.call("list_resource_backlinks", **key)
+    assert [link["source_id"] for link in links] == [card_id]
+    before = history()
+
+    with pytest.raises(OperationError) as absent:
+        restore(absent_oid)
+    assert absent.value.kind == "NotFound"
+    with pytest.raises(OperationError) as wrong_project:
+        api.call(HISTORY["restore"], project_id=other, resource_id=resource, oid=original_oid)
+    assert wrong_project.value.kind == "NotFound"
+    assert history() == before
+
+    restored = restore(original_oid[:12])
+    assert restored["resource_id"] == resource
+    assert restored["restored_from_oid"] == original_oid
+    assert restored["result_oid"] != before["head_oid"]
+    assert live_metadata() == original
+    assert api.call("list_resource_backlinks", **key) == links
+    assert api.call(HISTORY["snapshot"], **key, oid=revised_oid)["snapshot"] == revised
+
+    undone = restore(revised_oid)
+    assert live_metadata() == revised
+    assert api.call("list_resource_backlinks", **key) == links
+    repeated = restore(undone["result_oid"])
+    assert repeated["result_oid"] != undone["result_oid"]
+    page = history()
+    assert [row["oid"] for row in page["revisions"]] == [
+        repeated["result_oid"], undone["result_oid"], restored["result_oid"], revised_oid, original_oid,
+    ]
+    assert page["head_oid"] == repeated["result_oid"]
+
+    api.call("delete_resource", **key)
+    deleted = history()
+    with pytest.raises(OperationError) as missing:
+        restore(original_oid)
+    assert missing.value.kind == "NotFound"
+    assert history() == deleted
