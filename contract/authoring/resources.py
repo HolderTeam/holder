@@ -18,8 +18,10 @@ from pydantic import Field, create_model
 from pydantic.fields import FieldInfo
 from pydantic_core import MISSING, PydanticUndefined
 
-from .routes import McpTool, ProjectAuthority, ResourceOperation
+from .routes import McpTool, ProjectAuthority, ResourceOperation, ResourceParent
 from .vocabulary import Record
+
+PATH_PARAMETER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
 @dataclass(frozen=True)
@@ -122,7 +124,7 @@ class Resource(Record):
         if cls._collection is not None:
             if not isinstance(cls._collection, str) or not cls._collection.startswith("/"):
                 raise ValueError(f"{cls.__name__}: collection must be an absolute route path")
-            for name in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", cls._collection):
+            for name in PATH_PARAMETER.findall(cls._collection):
                 if name not in cls.model_fields or name == cls._identity:
                     raise ValueError(f"{cls.__name__}: collection scopes must name non-identity resource fields")
         if cls._project_authority and (cls._collection is None or "{project_id}" not in cls._collection):
@@ -252,7 +254,7 @@ def register_resource_operation(
     if action in {"restore", "breadcrumbs", "move"}:
         path += f"/{action}"
     arguments = []
-    for field_name in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", path):
+    for field_name in PATH_PARAMETER.findall(path):
         if field_name not in resource.model_fields:
             raise ValueError(f"{resource.__name__}: path parameter {field_name} is not a resource field")
         annotation = resource.model_fields[field_name].rebuild_annotation()
@@ -313,7 +315,13 @@ def register_resource_operation(
         elif action in {"trash", "restore"}:
             options["resource_operation"] = ResourceOperation(resource.__name__, identity, "trashable", action)
         elif resource._parent is not None and action in {"list", "create", "update", "delete"}:
-            options["resource_operation"] = ResourceOperation(resource.__name__, identity, "nested", action)
+            parent = resource._parent
+            options["resource_operation"] = ResourceOperation(
+                resource.__name__, identity, "nested", action,
+                parent=ResourceParent(
+                    parent.__name__, parent._identity, tuple(PATH_PARAMETER.findall(parent._collection)),
+                ),
+            )
         elif resource._parent is None and route_path is None and action in {"list", "read", "create", "update", "delete"}:
             options.setdefault("resource_operation", ResourceOperation(resource.__name__, identity, "standard", action))
         contract.route(methods[action], path, **options)(declaration)

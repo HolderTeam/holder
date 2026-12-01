@@ -220,7 +220,10 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         elif message_backlinks:
             path_parameters = [resource.identity]
         elif nested:
-            path_parameters = ["project_id", "card_id"]
+            parent = resource.parent
+            if parent is None:
+                raise Unsupported(f"Python {subject} needs a declared parent")
+            path_parameters = [*parent.collection_parameters, parent.identity]
             if role in {"update", "delete"}:
                 path_parameters.append(resource.identity)
             expect_list = role in {"list", "delete"}

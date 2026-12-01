@@ -187,6 +187,12 @@ class McpToolView(View):
     description_note: str | None = None
 
 
+class ResourceParentView(View):
+    resource: str
+    identity: str
+    collection_parameters: tuple[str, ...]
+
+
 class ResourceOperationView(View):
     resource: str
     identity: str
@@ -194,6 +200,7 @@ class ResourceOperationView(View):
     role: Literal["list", "snapshot", "compare", "links", "backlinks", "breadcrumbs", "move", "search",
                   "trash", "restore", "create", "update", "delete", "read", "add_link", "remove_link",
                   "add_tag", "remove_tag", "tag_counts", "attachments", "attach", "detach"]
+    parent: ResourceParentView | None = None
 
 
 class OperationView(View):
