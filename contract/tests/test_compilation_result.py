@@ -318,6 +318,27 @@ def test_python_snapshot_adapter_requires_the_resource_role():
         generate_python_adapter_spec(result)
 
 
+@pytest.mark.parametrize(("parent_identity", "message"), [
+    (None, "Python Nested Milestone update needs a declared parent"),
+    ("other_id", "Unsupported Python Nested Milestone update binding"),
+])
+def test_python_nested_adapter_validates_the_compiled_parent_scope(parent_identity, message):
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("update_card_milestone")
+    role = operation.resource_operation
+    assert (role.parent.resource, role.parent.identity, role.parent.collection_parameters) == (
+        "Card", "card_id", ("project_id",),
+    )
+    assert json.loads(generate_python_adapter_spec(result))["card_milestone_update"]["path_parameters"] == [
+        "project_id", "card_id", "milestone_id",
+    ]
+    parent = role.parent.model_copy(update={"identity": parent_identity}) if parent_identity else None
+    changed = operation.model_copy(update={"resource_operation": role.model_copy(update={"parent": parent})})
+    result = result.model_copy(update={"operations": [changed if op is operation else op for op in result.operations]})
+    with pytest.raises(Unsupported, match=message):
+        generate_python_adapter_spec(result)
+
+
 def test_additional_responses_raw_bytes_and_event_only_models_survive_serialization(tmp_path):
     compiled = compile_example(tmp_path, '''
         @contract.route("GET", "/events", core=False, status=201, operation_id="watch",

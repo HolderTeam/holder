@@ -56,7 +56,10 @@ Model declarations follow `DECLARATION_ORDER` in the declaration package, then s
   `breadcrumbs` and `move` roles. Searchable operations use the `search` role. Trashable
   operations use the `trash` and `restore` roles. Resources declared with a
   parent use the `nested` trait for standard `list`, `create`, `update`, and
-  `delete` operations. Taggable operations use `add_tag` and `remove_tag` for card tags
+  `delete` operations. Their `parent` records the parent's resource name, identity field,
+  and ordered `collection_parameters`. The Python generator appends the parent's identity
+  to those collection parameters and uses the resulting scope to check the HTTP binding.
+  Taggable operations use `add_tag` and `remove_tag` for card tags
   and `tag_counts` for project-wide counts.
   Ordinary resource routes with no declared parent use
   `standard` and the `list`, `read`, `create`, `update`, or `delete` role.
@@ -74,6 +77,7 @@ The compiler/backend metadata inventory is:
 | Models, aliases, enums, constants, constraints and defaults | Typed declarations and type references | Native declarations, codecs and Android/JNI |
 | Signatures, errors, core availability, context/error lifetimes and host interfaces | Operations, errors and interfaces | Native ABI and runtime adapters |
 | Method, path, status, parameter locations and body | HTTP bindings | HTTP dispatch and clients |
+| Resource declarations and trait roles | Resource operations and Nested parent metadata | Python workspace adapters |
 | `created_when`, public access and explicit operation ID | HTTP binding metadata; FastAPI artifact includes additional success status | Status selection and OpenAPI conventions |
 | Raw media type, binary return and raw schema override | Response mode, media type, raw schema and FastAPI artifact | Raw/binary OpenAPI responses |
 | Named SSE events | HTTP event-name-to-record map and FastAPI payload schemas | Event codecs/helpers and OpenAPI SSE item schemas |

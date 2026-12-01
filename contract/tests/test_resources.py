@@ -173,6 +173,7 @@ def test_resource_sugar_adds_roles_and_preserves_generated_interfaces(tmp_path):
     for operation in expanded["operations"]:
         if (resource := operation.pop("resource_operation", None)) is not None:
             assert (resource["resource"], resource["identity"], resource["trait"]) == ("Thing", "thing_id", "standard")
+            assert "parent" not in resource
             roles[operation["name"]] = resource["role"]
     assert roles == {
         "get_thing": "read", "create_thing": "create", "update_thing": "update", "delete_thing": "delete",
@@ -229,6 +230,26 @@ def test_child_resource_derives_its_path_and_scopes_from_parent(tmp_path):
     binding = next(binding for binding in result.http if binding.operation == "list_children")
     assert binding.path == "/projects/{project_id}/things/{thing_id}/children"
     assert binding.path_parameters == ["project_id", "thing_id"]
+    parent = result.operation("list_children").resource_operation.parent
+    assert (parent.resource, parent.identity, parent.collection_parameters) == ("Thing", "thing_id", ("project_id",))
+
+
+def test_nested_parent_keeps_ancestor_parameters_in_route_order(tmp_path):
+    models = RESOURCE_MODELS + CHILD_RESOURCE + '''
+class Grandchild(Child, parent=Child, collection="details", identity="detail_id"):
+    """A detail owned by a child."""
+
+    detail_id: str
+    """The detail's identity."""
+'''
+    operations = RESOURCE_OPERATIONS.replace("from .models import ", "from .models import Grandchild, ", 1)
+    operations += '    contract.resource(Grandchild, "list", name="list_details", doc="List details.")\n'
+    result = compile_package(tmp_path, models=models, operations=operations)
+    parent = result.operation("list_details").resource_operation.parent
+    assert (parent.resource, parent.identity) == ("Child", "child_id")
+    assert parent.collection_parameters == ("project_id", "thing_id")
+    binding = next(binding for binding in result.http if binding.operation == "list_details")
+    assert binding.path_parameters == ["project_id", "thing_id", "child_id"]
 
 
 @pytest.mark.parametrize(("old", "new", "message"), [

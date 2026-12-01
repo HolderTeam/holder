@@ -137,6 +137,15 @@ class Operation:
 
 
 @dataclass(frozen=True)
+class ResourceParent:
+    """The declared parent and the path parameters of its collection."""
+
+    resource: str
+    identity: str
+    collection_parameters: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ResourceOperation:
     """The resource and trait role that produced an operation."""
 
@@ -146,6 +155,7 @@ class ResourceOperation:
     role: Literal["list", "snapshot", "compare", "links", "backlinks", "breadcrumbs", "move", "search",
                   "trash", "restore", "create", "update", "delete", "read", "add_link", "remove_link",
                   "add_tag", "remove_tag", "tag_counts", "attachments", "attach", "detach"]
+    parent: ResourceParent | None = None
 
 
 @dataclass

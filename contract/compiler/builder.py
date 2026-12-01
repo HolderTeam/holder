@@ -289,6 +289,12 @@ class _Builder:
                 self.problem(f"{function.__name__}: host is not a declared @host_interface")
             if operation.authority is not None:
                 self.check_project_authority(signature, operation.authority.project_argument, declarations)
+            resource_view = None
+            if operation.resource_operation is not None:
+                resource_view = ResourceOperationView(**{
+                    name: value for name, value in asdict(operation.resource_operation).items()
+                    if value is not None
+                })
             self.draft.operations.append(OperationView(name=signature.name, source=operation_source,
                                                        summary=signature.summary, description=signature.description,
                                                        parameters=signature.parameters, returns=signature.returns,
@@ -301,9 +307,8 @@ class _Builder:
                                                           if operation.mcp is not None else {}),
                                                        **({"authority": ProjectAuthorityView(**asdict(operation.authority))}
                                                           if operation.authority is not None else {}),
-                                                       **({"resource_operation": ResourceOperationView(
-                                                           **asdict(operation.resource_operation))}
-                                                          if operation.resource_operation is not None else {})))
+                                                       **({"resource_operation": resource_view}
+                                                          if resource_view is not None else {})))
             if host is not None and signature.returns.kind != "none":
                 self.problem(f"{function.__name__}: a host registration returns None")
             self.check_context(function.__name__, operation.context, signature)
