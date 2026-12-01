@@ -1526,6 +1526,36 @@ RemoveTagResult CardStore::remove_tag(
   return RemoveTagResult::Removed;
 }
 
+RemoveTagResult CardStore::remove_live_card_tag(
+    const std::string& project_id,
+    const std::string& card_id,
+    const std::string& tag,
+    long long updated_at
+) {
+  if (!holder::core::is_valid_tag(tag)) return RemoveTagResult::InvalidTag;
+  const auto owner = project_repo_.get(project_id);
+  if (!owner) return RemoveTagResult::CardNotFound;
+
+  auto operation = git_->lock_operation(owner->root_path);
+  // Recover any pending card mutation before checking the current card row.
+  const auto project = require_project(project_id);
+  const auto card = card_repo_.find_by_id(project_id, card_id, holder::model::CardScope::Live);
+  if (!card) return RemoveTagResult::CardNotFound;
+  git_->open_or_init(project.root_path);
+  const auto content = read_card_content_locked(*fs_, *git_, project, *card);
+  if (!content) return RemoveTagResult::ContentMissing;
+
+  const auto normalized = holder::core::normalize_tag(tag);
+  if (const auto updated = holder::core::untagged_card_body(*content, normalized)) {
+    update_content(card_id, *updated, std::nullopt, updated_at);
+    return RemoveTagResult::Removed;
+  }
+  const auto existing = holder::core::extract_tags(*content);
+  return std::find(existing.begin(), existing.end(), normalized) != existing.end()
+             ? RemoveTagResult::PresentOutsideEditableTagLine
+             : RemoveTagResult::NotPresent;
+}
+
 std::vector<std::string> CardStore::list_editable_tags(const std::string& card_id) {
   const auto card_opt = get(card_id);
   if (!card_opt.has_value()) {

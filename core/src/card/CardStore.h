@@ -34,8 +34,10 @@ enum class AddTagResult {
 enum class RemoveTagResult {
   Removed,
   NotPresent, // The tag doesn't occur anywhere in the card.
-  PresentOutsideEditableTagLine, // It exists, but only in prose Tools won't rewrite.
+  PresentOutsideEditableTagLine, // The requested removal would leave the card tagged.
   InvalidTag,
+  CardNotFound,
+  ContentMissing,
 };
 
 // A partial milestone update. `dates` replaces all current role values when supplied.
@@ -290,6 +292,15 @@ class CardStore {
   // -- the card remains tagged, since removal didn't happen, and the caller should tell the
   // user to edit the text directly. Same InvalidTag case as add_tag.
   RemoveTagResult remove_tag(
+      const std::string& card_id,
+      const std::string& tag,
+      long long updated_at
+  );
+
+  // Remove a live card's tag only if the trailing tag line accounts for every occurrence.
+  // Scope, removability, and the edit are checked under the same project lock.
+  RemoveTagResult remove_live_card_tag(
+      const std::string& project_id,
       const std::string& card_id,
       const std::string& tag,
       long long updated_at

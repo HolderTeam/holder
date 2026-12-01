@@ -20,7 +20,6 @@
 
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
 #include <chrono>
 #include <limits>
 #include <set>
@@ -372,20 +371,13 @@ Card move(
   return read_back(store, card_id);
 }
 
-// A tag, checked before anything is read: an argument that is not a tag is invalid whatever the
-// card.
-std::string checked_tag(const std::string& tag) {
-  if (!holder::core::is_valid_tag(tag)) throw InvalidArgument("not a tag: " + tag);
-  return tag;
-}
-
 Card add_tag(
     holder_context& context,
     const std::string& project_id,
     const std::string& card_id,
     const std::string& tag
 ) {
-  checked_tag(tag);
+  if (!holder::core::is_valid_tag(tag)) throw InvalidArgument("not a tag: " + tag);
   auto store = card_store(context);
   live_card(store, project_id, card_id);
   // A card that already carries the tag, anywhere in its content, is left as it is.
@@ -399,25 +391,24 @@ Card remove_tag(
     const std::string& card_id,
     const std::string& tag
 ) {
-  checked_tag(tag);
-  const auto normalized = holder::core::normalize_tag(tag);
   auto store = card_store(context);
-  const auto card = live_card(store, project_id, card_id);
-  const auto content = store.get_content(card);
-  if (!content) throw NotFound("card content missing: " + card_id);
-  // Only the trailing tag line is edited. A card that would still carry the tag, in its prose, is
-  // left as it is.
-  const auto carries = [&](const std::string& body) {
-    const auto tags = holder::core::extract_tags(body);
-    return std::find(tags.begin(), tags.end(), normalized) != tags.end();
-  };
-  if (!carries(*content)) return read_back(store, card_id);
-  if (!holder::core::tag_removable(*content, normalized))
+  using Result = holder::card::RemoveTagResult;
+  switch (store.remove_live_card_tag(project_id, card_id, tag, now_epoch_seconds())) {
+  case Result::InvalidTag:
+    throw InvalidArgument("not a tag: " + tag);
+  case Result::CardNotFound:
+    throw NotFound("card not found: " + card_id);
+  case Result::ContentMissing:
+    throw NotFound("card content missing: " + card_id);
+  case Result::PresentOutsideEditableTagLine:
     throw Conflict(
-        "the card carries #" + normalized +
+        "the card carries #" + holder::core::normalize_tag(tag) +
         " in its prose, which Holder does not rewrite; edit its content to remove it"
     );
-  store.remove_tag(card_id, tag, now_epoch_seconds());
+  case Result::Removed:
+  case Result::NotPresent:
+    break;
+  }
   return read_back(store, card_id);
 }
 
