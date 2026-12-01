@@ -186,6 +186,30 @@ def test_resource_sugar_adds_roles_and_preserves_generated_interfaces(tmp_path):
     assert document(after) == document(before)
 
 
+@pytest.mark.parametrize("write_response", [None, "ThingList"])
+def test_device_setting_expands_to_the_same_daemon_routes(tmp_path, write_response):
+    manual = OPERATION_IMPORTS + f'''
+    @contract.route("GET", "/settings", core=False, raw_media_type="application/json")
+    def read_settings() -> Thing:
+        """Read settings."""
+
+    @contract.route("PUT", "/settings", core=False, raw_media_type="application/json")
+    def write_settings(request: Annotated[NewThing, Body()]) -> {write_response or "Thing"}:
+        """Write settings."""
+'''
+    override = f"        write_response={write_response},\n" if write_response else ""
+    pair = OPERATION_IMPORTS + f'''
+    contract.device_setting(
+        "/settings",
+        read_name="read_settings", read_response=Thing, read_doc="Read settings.",
+        write_name="write_settings", write_request=NewThing, write_doc="Write settings.",
+{override}    )
+'''
+    before = compile_package(tmp_path / "before", operations=manual)
+    after = compile_package(tmp_path / "after", operations=pair)
+    assert after.model_dump(exclude_unset=True) == before.model_dump(exclude_unset=True)
+
+
 def test_standard_project_authority_defaults_and_overrides(tmp_path):
     models = RESOURCE_MODELS.replace('identity="thing_id"', 'identity="thing_id", project_authority=True')
     operations = RESOURCE_OPERATIONS.replace(

@@ -184,7 +184,8 @@ def _check_operation_file(tree: ast.Module, display: str, package: str) -> list[
                 if (isinstance(operation, ast.Expr) and isinstance(operation.value, ast.Call)
                         and isinstance(operation.value.func, ast.Attribute)
                         and isinstance(operation.value.func.value, ast.Name)
-                        and operation.value.func.value.id == "contract" and operation.value.func.attr == "resource"):
+                        and operation.value.func.value.id == "contract"
+                        and operation.value.func.attr in {"resource", "device_setting"}):
                     continue
                 if not isinstance(operation, ast.FunctionDef) or len(operation.decorator_list) != 1 or not (
                         isinstance(operation.decorator_list[0], ast.Call) and
@@ -193,7 +194,8 @@ def _check_operation_file(tree: ast.Module, display: str, package: str) -> list[
                         operation.decorator_list[0].func.value.id == "contract" and
                         operation.decorator_list[0].func.attr in {"route", "core_operation", "runtime_operation"}):
                     problem(operation, "register holds only @contract.route, @contract.core_operation or "
-                                       "@contract.runtime_operation declarations and contract.resource calls")
+                                       "@contract.runtime_operation declarations, and contract.resource or "
+                                       "contract.device_setting calls")
                 elif not _declaration_body(operation.body):
                     problem(operation, f"{operation.name}: an operation body may hold only its docstring")
         else:
