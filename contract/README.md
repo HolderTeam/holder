@@ -40,6 +40,8 @@ Review both shape and meaning. Generated-file checks detect drift. Compilation c
 
 ## Working on the contract
 
+Use `contract.device_setting` for a device-wide setting with authenticated daemon GET and PUT operations on one path. Declare the write request and the read response in the pair. When PUT returns a different record, supply `write_response`.
+
 Use Python 3.12 or later and the pinned dependencies. The generated C and C++ files in core and the
 daemon are laid out by `clang-format-18` with that component's `.clang-format`, so generating or
 checking them also needs that exact version on `PATH` (another version lays code out differently,

@@ -26,13 +26,14 @@ statuses, and the rest from the Contract.
 from __future__ import annotations
 
 import inspect
+import keyword
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cached_property, reduce
 from operator import or_
-from typing import Any, Literal, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, Literal, get_args, get_origin, get_type_hints
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Body, FastAPI
 from fastapi.responses import Response, StreamingResponse
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
@@ -158,6 +159,24 @@ class ResourceOperation:
     parent: ResourceParent | None = None
 
 
+def operation_declaration(
+    *, name: str, doc: str, parameters: list[inspect.Parameter], returns: Any,
+    source_module: str, source_file: str, source_line: int,
+) -> Callable[..., Any]:
+    """Make an ordinary route declaration from authoring shorthand."""
+    def declaration():
+        raise RuntimeError("contract declarations are never executed")
+
+    declaration.__name__ = name
+    declaration.__qualname__ = name
+    declaration.__doc__ = inspect.cleandoc(doc)
+    declaration.__module__ = source_module
+    declaration.__code__ = declaration.__code__.replace(co_filename=source_file, co_firstlineno=source_line)
+    declaration.__annotations__ = {parameter.name: parameter.annotation for parameter in parameters} | {"return": returns}
+    declaration.__signature__ = inspect.Signature(parameters, return_annotation=returns)
+    return declaration
+
+
 @dataclass
 class Contract:
     """A contract's app and its operations, in the order they are declared."""
@@ -276,6 +295,32 @@ class Contract:
             return function
 
         return register
+
+    def device_setting(
+        self, path: str, *, read_name: str, read_response: type[Record], read_doc: str,
+        write_name: str, write_request: type[Record], write_doc: str,
+        write_response: type[Record] | None = None,
+    ) -> None:
+        """Declare authenticated daemon GET and PUT operations on the same settings path."""
+        if any(not name.isidentifier() or keyword.iskeyword(name) for name in (read_name, write_name)):
+            raise ValueError("device setting operation names must be Python identifiers")
+
+        caller = inspect.currentframe().f_back
+        try:
+            source = {
+                "source_module": caller.f_globals["__name__"],
+                "source_file": caller.f_code.co_filename,
+                "source_line": caller.f_lineno,
+            }
+        finally:
+            del caller
+        read = operation_declaration(name=read_name, doc=read_doc, parameters=[], returns=read_response, **source)
+        request = inspect.Parameter("request", inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                                    annotation=Annotated[write_request, Body()])
+        write = operation_declaration(name=write_name, doc=write_doc, parameters=[request],
+                                      returns=write_response or read_response, **source)
+        self.route("GET", path, core=False, raw_media_type="application/json")(read)
+        self.route("PUT", path, core=False, raw_media_type="application/json")(write)
 
     def resource(self, resource, action: str, **options) -> None:
         """Expand a standard resource operation or trait before compiler extraction."""
