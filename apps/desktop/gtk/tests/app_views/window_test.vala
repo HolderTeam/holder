@@ -49,6 +49,8 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     public string? preferred_location = "loc1";
     public bool fail_import = false;
     public bool fail_download = false;
+    public HolderLinux.ProjectResource? picked_resource;
+    public string? picked_path;
     public int imports = 0;
     public int downloads = 0;
 
@@ -82,6 +84,13 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
                                                                string location_id,
                                                                string source_path) throws Error {
         imports++;
+        if (picked_resource != null) {
+            assert(project_id == picked_resource.project_id);
+            picked_path = source_path;
+            resources.add(picked_resource);
+            card_links.add(new HolderLinux.CardLink(card_id, picked_resource.resource_id,
+                                                    "resource", "attachment", null, 1));
+        }
         return new HolderLinux.AssetImportJob("job1", "queued");
     }
 
@@ -97,7 +106,11 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
         if (fail_download) {
             throw new IOError.FAILED("offline");
         }
-        FileUtils.set_data(destination_path, Base64.decode(WINDOW_PNG_BASE64));
+        if (picked_path != null && resource_id == picked_resource.resource_id) {
+            File.new_for_path(picked_path).copy(File.new_for_path(destination_path), FileCopyFlags.OVERWRITE);
+        } else {
+            FileUtils.set_data(destination_path, Base64.decode(WINDOW_PNG_BASE64));
+        }
     }
 }
 
@@ -1797,7 +1810,7 @@ private void test_a_resource_preview_downloads_shows_and_opens_the_asset() {
     // A document is described instead of drawn.
     var doc_assets = new Gee.ArrayList<HolderLinux.ResourceAsset>();
     var png = Base64.decode(WINDOW_PNG_BASE64);
-    doc_assets.add(new HolderLinux.ResourceAsset("a-doc", "r-doc", "manual.pdf", "application/pdf", png.length,
+    doc_assets.add(new HolderLinux.ResourceAsset("a-doc", "r-doc", "manual.txt", "text/plain", png.length,
                                                  Checksum.compute_for_data(ChecksumType.SHA256, png)));
     var doc = new HolderLinux.ProjectResource("r-doc", "p1", "file", "holder://resource/r-doc", "Manual",
                                               null, 1, 1, null, doc_assets);
@@ -1805,6 +1818,116 @@ private void test_a_resource_preview_downloads_shows_and_opens_the_asset() {
     f.window.workspace_for_tests.inline_resource_images.preview_requested(doc, doc_assets[0]);
     assert(wait_for_condition(() => f.preview_state() == "document"));
     f.destroy();
+}
+
+private Gtk.Button preview_button(HolderLinux.AssetPreviewPane pane, string name) {
+    foreach (var widget in av_descendants(pane.widget)) {
+        var button = widget as Gtk.Button;
+        if (button != null && (button.label == name || button.get_tooltip_text() == name)) return button;
+    }
+    assert_not_reached();
+}
+
+private bool preview_shows_blue_ink(HolderLinux.AssetPreviewPane pane) {
+    foreach (var widget in av_descendants(pane.widget)) {
+        if (!(widget is HolderLinux.PdfPageView)) continue;
+        var snapshot = new Gtk.Snapshot();
+        new Gtk.WidgetPaintable(widget).snapshot(snapshot, 32, 32);
+        var node = snapshot.free_to_node();
+        if (node == null) return false;
+        var surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, 32, 32);
+        node.draw(new Cairo.Context(surface));
+        surface.flush();
+        unowned uint32[] pixels = (uint32[]) surface.get_data();
+        for (int i = 0; i < 32 * 32; i++) {
+            if ((pixels[i] & 0xff) > 160 && ((pixels[i] >> 16) & 0xff) < 90) return true;
+        }
+    }
+    return false;
+}
+
+private void test_pick_and_reopen_pdf_attachment(bool scanned) {
+    var filename = scanned ? "Scanned map.pdf" : "Field guide.pdf";
+    var path = Path.build_filename(av_temp_dir(), filename);
+    var surface = new Cairo.PdfSurface(path, 180, 240);
+    var cr = new Cairo.Context(surface);
+    for (int i = 0; i < 2; i++) {
+        var color = i == 0 ? 0.1 : 0.9;
+        if (scanned) {
+            var scan = new Cairo.ImageSurface(Cairo.Format.RGB24, 180, 240);
+            var ink = new Cairo.Context(scan);
+            ink.set_source_rgb(0.1, 0.1, color);
+            ink.paint();
+            cr.set_source_surface(scan, 0, 0);
+            cr.paint();
+        } else {
+            cr.set_source_rgb(0.1, 0.1, color);
+            cr.set_font_size(46);
+            cr.move_to(10, 120);
+            cr.show_text(i == 0 ? "Guide" : "Maps");
+        }
+        cr.show_page();
+    }
+    surface.finish();
+
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    uint8[] bytes;
+    try {
+        FileUtils.get_data(path, out bytes);
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    var assets = new Gee.ArrayList<HolderLinux.ResourceAsset>();
+    assets.add(new HolderLinux.ResourceAsset("a-new", "r-new", filename, "application/pdf",
+        bytes.length, Checksum.compute_for_data(ChecksumType.SHA256, bytes)));
+    api.picked_resource = new HolderLinux.ProjectResource("r-new", "p1", "document", "", "Field guide",
+                                                           null, 1, 1, null, assets);
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    f.window.workspace_for_tests.set_asset_preview_visible(true);
+    var attach = preview_button(f.window.workspace_for_tests.asset_preview, "Attach File…");
+    attach.clicked();
+    assert(api.imports == 0);
+    var selected_file = File.new_for_path(path);
+    f.picker.chosen = selected_file;
+    attach.clicked();
+    assert(wait_for_condition(() => f.preview_state() == "pdf"));
+    assert(api.picked_path != null);
+    assert(selected_file.equal(File.new_for_path(api.picked_path)));
+    assert(f.shows_label("Page 1 of 2"));
+    f.destroy();
+
+    var reopened = new WindowFixture();
+    reopened.api = api;
+    reopened.open_loaded();
+    reopened.open_card("c1");
+    var workspace = reopened.window.workspace_for_tests;
+    workspace.set_asset_preview_visible(true);
+    assert(wait_for_condition(() => reopened.preview_state() == "pdf"));
+    var previous = preview_button(workspace.asset_preview, "Previous page");
+    var next = preview_button(workspace.asset_preview, "Next page");
+    assert(!previous.sensitive);
+    preview_button(workspace.asset_preview, "Zoom in").clicked();
+    assert(reopened.shows_label("120%"));
+    next.clicked();
+    assert(!next.sensitive);
+    assert(reopened.shows_label("Page 2 of 2"));
+    assert(wait_for_condition(() => preview_shows_blue_ink(workspace.asset_preview)));
+    preview_button(workspace.asset_preview, "Fit").clicked();
+    previous.clicked();
+    assert(reopened.shows_label("Page 1 of 2"));
+    preview_button(workspace.asset_preview, "Open Externally").clicked();
+    assert(wait_for_condition(() => reopened.launcher.launched.size == 1));
+    try {
+        uint8[] opened;
+        FileUtils.get_data(File.new_for_uri(reopened.launcher.launched[0]).get_path(), out opened);
+        assert(Checksum.compute_for_data(ChecksumType.SHA256, opened) == assets[0].plaintext_sha256);
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    reopened.destroy();
 }
 
 private void test_an_asset_that_cannot_be_fetched_shows_why() {
@@ -2306,6 +2429,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/image_without_resources", test_ctrl_enter_on_an_image_without_resources_says_so);
     av_add_test("/app_views/window/drop_not_ready", test_a_dropped_file_needs_a_card_storage_and_a_location);
     av_add_test("/app_views/window/drop_imports", test_a_dropped_image_is_imported_and_placed_where_it_landed);
+    av_add_test("/app_views/window/text_pdf_attachment", () => test_pick_and_reopen_pdf_attachment(false));
+    av_add_test("/app_views/window/scanned_pdf_attachment", () => test_pick_and_reopen_pdf_attachment(true));
     av_add_test("/app_views/window/resource_preview", test_a_resource_preview_downloads_shows_and_opens_the_asset);
     av_add_test("/app_views/window/asset_unavailable", test_an_asset_that_cannot_be_fetched_shows_why);
     av_add_test("/app_views/window/card_attachments", test_a_cards_attachments_fill_the_preview);

@@ -107,6 +107,7 @@ jobs:
             libgee-0.8-dev \
             libglib2.0-bin \
             libgtk-4-dev \
+            libpoppler-glib-dev \
             libgtksourceview-5-dev \
             libjson-glib-dev \
             libsoup-3.0-dev \
@@ -276,6 +277,7 @@ jobs:
             libgee-0.8-dev \
             libglib2.0-bin \
             libgtk-4-dev \
+            libpoppler-glib-dev \
             libgtksourceview-5-dev \
             libjson-glib-dev \
             libsoup-3.0-dev \
@@ -369,6 +371,7 @@ jobs:
             dbus-x11 \
             libadwaita-1-0 \
             libgee-0.8-2 \
+            libpoppler-glib8t64 \
             libgtksourceview-5-0 \
             libjson-glib-1.0-0 \
             libsoup-3.0-0 \
@@ -447,6 +450,7 @@ jobs:
             gtk4 \
             adwaita-icon-theme \
             libadwaita \
+            poppler \
             gtksourceview5 \
             libspelling \
             libgee \
@@ -548,6 +552,7 @@ jobs:
             mingw-w64-ucrt-x86_64-vala
             mingw-w64-ucrt-x86_64-gtk4
             mingw-w64-ucrt-x86_64-libadwaita
+            mingw-w64-ucrt-x86_64-poppler
             mingw-w64-ucrt-x86_64-gtksourceview5
             mingw-w64-ucrt-x86_64-libspelling
             mingw-w64-ucrt-x86_64-hunspell-en

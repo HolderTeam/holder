@@ -35,7 +35,7 @@ sudo apt update
 sudo apt install -y \
   build-essential \
   meson ninja-build pkg-config valac \
-  libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev \
+  libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libpoppler-glib-dev \
   libspelling-1-dev \
   libgee-0.8-dev libsoup-3.0-dev libjson-glib-dev libvte-2.91-gtk4-dev \
   at-spi2-core dbus-x11 xvfb
@@ -54,6 +54,7 @@ brew install \
   gtk4 \
   adwaita-icon-theme \
   libadwaita \
+  poppler \
   gtksourceview5 \
   libspelling \
   libgee \
@@ -68,7 +69,7 @@ to use Homebrew GTK directly.
 
 Fresh Fedora setup:
 ```bash
-sudo dnf install xorg-x11-server-Xvfb at-spi2-core dbus-daemon
+sudo dnf install poppler-glib-devel xorg-x11-server-Xvfb at-spi2-core dbus-daemon
 ```
 
 On Linux, `./make.sh` launches with GTK's standard AT-SPI accessibility backend

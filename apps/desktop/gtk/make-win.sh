@@ -17,6 +17,7 @@ packages=(
   mingw-w64-ucrt-x86_64-vala
   mingw-w64-ucrt-x86_64-gtk4
   mingw-w64-ucrt-x86_64-libadwaita
+  mingw-w64-ucrt-x86_64-poppler
   mingw-w64-ucrt-x86_64-gtksourceview5
   mingw-w64-ucrt-x86_64-libspelling
   mingw-w64-ucrt-x86_64-hunspell-en
