@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace holder::core {
@@ -165,12 +166,19 @@ RemoveTagLineResult remove_from_trailing_tag_line(const std::string& body, const
   };
 }
 
-bool tag_removable(const std::string& body, const std::string& tag) {
+std::optional<std::string> untagged_card_body(const std::string& body, const std::string& tag) {
   const auto carries = [&](const std::string& text) {
     const auto tags = extract_tags(text);
     return std::find(tags.begin(), tags.end(), tag) != tags.end();
   };
-  return carries(body) && !carries(remove_from_trailing_tag_line(body, tag).new_body);
+  if (!carries(body)) return std::nullopt;
+  auto removal = remove_from_trailing_tag_line(body, tag);
+  if (carries(removal.new_body)) return std::nullopt;
+  return std::move(removal.new_body);
+}
+
+bool tag_removable(const std::string& body, const std::string& tag) {
+  return untagged_card_body(body, tag).has_value();
 }
 
 std::vector<std::string> tags_on_trailing_line(const std::string& body) {

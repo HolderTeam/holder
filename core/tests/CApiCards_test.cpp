@@ -310,7 +310,7 @@ TEST_CASE(
   );
 }
 
-TEST_CASE("holder_get_card reports a missing durable content file", "[capi][contract]") {
+TEST_CASE("Card reads and tag removal report a missing durable content file", "[capi][contract]") {
   Fixture f;
   const holder_card* card = f.create("Missing file", "Durable body");
   const std::string id = card->card_id;
@@ -319,12 +319,25 @@ TEST_CASE("holder_get_card reports a missing durable content file", "[capi][cont
   REQUIRE(
       holder_get_project(f.context, f.project_id.c_str(), f.arena, &project, &f.error) == HOLDER_OK
   );
-  REQUIRE(std::filesystem::remove(std::filesystem::path(project->root_path) / path));
+  const auto file = std::filesystem::path(project->root_path) / path;
+  REQUIRE(std::filesystem::remove(file));
   REQUIRE(
       f.failed(
           holder_get_card(f.context, f.project_id.c_str(), id.c_str(), f.arena, &card, &f.error)
       ) == HOLDER_ERROR_NOT_FOUND
   );
+  REQUIRE(
+      f.failed(holder_remove_card_tag(
+          f.context,
+          f.project_id.c_str(),
+          id.c_str(),
+          "study",
+          f.arena,
+          &card,
+          &f.error
+      )) == HOLDER_ERROR_NOT_FOUND
+  );
+  CHECK_FALSE(std::filesystem::exists(file));
 }
 
 TEST_CASE(
