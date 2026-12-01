@@ -71,20 +71,6 @@ void run_worker_with_intervals_for_seconds(
   thread.join();
 }
 
-std::optional<long long> load_last_pull_at(
-    const std::filesystem::path& db_path,
-    const std::string& project_id
-) {
-  holder::platform::Db db;
-  db.open(db_path);
-  holder::project::ProjectSyncRepo sync(db);
-  const auto state = sync.get(project_id);
-  if (!state.has_value()) {
-    return std::nullopt;
-  }
-  return state->last_pull_at;
-}
-
 std::optional<holder::model::ProjectSyncState> load_sync_state(
     const std::filesystem::path& db_path,
     const std::string& project_id
@@ -239,14 +225,45 @@ TEST_CASE("ProjectSyncWorker periodically refreshes pull timestamp", "[sync][wor
     sync.record_push_result(project.project_id, "pushed", true, std::nullopt, now_epoch_seconds());
   }
 
-  run_worker_for_seconds(db_path, 2);
-  const auto first_pull_at = load_last_pull_at(db_path, "proj-1");
+  holder::platform::Db db;
+  db.open(db_path, holder::platform::DbOpen::ExistingOnly);
+  const holder::project::ProjectSyncRepo sync(db);
+  holder::core::SignalHandler signals;
+  holder::sync::ProjectSyncWorker worker(
+      db_path,
+      {.push_interval_seconds = 2000000000, .pull_interval_seconds = 1, .poll_interval_seconds = 1}
+  );
+  std::thread thread([&worker, &signals] {
+    worker.run(signals);
+  });
+  const auto stop_and_join = [&signals, &thread] {
+    signals.request_stop();
+    thread.join();
+  };
+
+  // Give startup and the periodic loop time to record two successful pulls.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+  std::optional<long long> first_pull_at;
+  std::optional<long long> second_pull_at;
+  std::optional<holder::model::ProjectSyncState> state;
+  try {
+    while (std::chrono::steady_clock::now() < deadline) {
+      state = sync.get("proj-1");
+      if (state && state->last_pull_at) {
+        second_pull_at = state->last_pull_at;
+        if (!first_pull_at) first_pull_at = second_pull_at;
+        if (*second_pull_at > *first_pull_at) break;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+  } catch (...) {
+    stop_and_join();
+    throw;
+  }
+  stop_and_join();
+
+  INFO("Last sync error: " << (state ? state->last_sync_error.value_or("none") : "no sync state"));
   REQUIRE(first_pull_at.has_value());
-
-  std::this_thread::sleep_for(std::chrono::seconds(2));
-
-  run_worker_for_seconds(db_path, 2);
-  const auto second_pull_at = load_last_pull_at(db_path, "proj-1");
   REQUIRE(second_pull_at.has_value());
   REQUIRE(second_pull_at.value() > first_pull_at.value());
 }
