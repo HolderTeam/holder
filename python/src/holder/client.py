@@ -30,6 +30,7 @@ from ._workspace_adapters import (
     read_resource_backlinks,
     read_resource_history_list,
     read_resource_history_snapshot,
+    read_resource_search,
     read_resources,
     read_storage_location,
     read_storage_locations,
@@ -58,6 +59,7 @@ from ._workspace_contract import (
     ResourceHistoryRestoreResult,
     ResourceHistorySnapshot,
     ResourceUpdate,
+    SearchResource,
     TagCount,
     TrashDeleteResult,
     TrashItemType,
@@ -301,6 +303,13 @@ class Holder:
         """List a project's resources and their asset metadata."""
         resources = read_resources(self._call, project_id)
         return [cast("ResourceRecord", resource.to_dict()) for resource in resources]
+
+    def search_resources(
+        self, project_id: str, q: str, *, limit: int = 20, offset: int = 0
+    ) -> list[SearchResource]:
+        """Search a project's resource metadata in relevance order."""
+        results = read_resource_search(self._call, project_id, q, limit=limit, offset=offset)
+        return [cast("SearchResource", result.to_dict()) for result in results]
 
     def get_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
         """Fetch a resource and its asset metadata, scoped to its project."""

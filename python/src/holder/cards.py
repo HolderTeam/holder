@@ -46,6 +46,7 @@ from ._workspace_adapters import (
     RESOURCE_HISTORY_RESTORE_OPERATION,
     RESOURCE_HISTORY_SNAPSHOT_OPERATION,
     RESOURCE_OPERATION,
+    RESOURCE_SEARCH_OPERATION,
     RESOURCE_UPDATE_OPERATION,
     RESOURCES_OPERATION,
     CardCreateBody,
@@ -116,6 +117,7 @@ from ._workspace_contract import (
     ResourceHistorySnapshot,
     ResourceUpdate,
     SearchCard,
+    SearchResource,
     TagCount,
     TrashDeleteResult,
     TrashItemType,
@@ -593,6 +595,15 @@ class EmbeddedWorkspace:
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""
         return cast("list[ResourceRecord]", self._call(RESOURCES_OPERATION, project_id))
+
+    def search_resources(
+        self, project_id: str, q: str, *, limit: int = 20, offset: int = 0
+    ) -> list[SearchResource]:
+        """Search a project's resource metadata in relevance order."""
+        return cast(
+            "list[SearchResource]",
+            self._call(RESOURCE_SEARCH_OPERATION, project_id, q, limit=limit, offset=offset),
+        )
 
     def get_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
         """Fetch a resource and its asset metadata, scoped to its project."""

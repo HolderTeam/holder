@@ -46,7 +46,7 @@ from .import_job import ImportJob, start_import
 from .link import CardBacklinkCollection, CardLinkCollection
 from .milestone import CardMilestoneCollection
 from .resource import CardAttachmentCollection, Resource
-from .search import CardSearchCollection
+from .search import CardSearchCollection, validate_search_query
 from .storage import StorageLocation
 from .tag import CardTagCollection
 
@@ -139,10 +139,7 @@ class CardCollection(Collection["Card"]):
 
         Tag and hierarchy filters cannot be combined with the search endpoint.
         """
-        if not isinstance(query, str):
-            raise TypeError("query must be a string")
-        if not query.strip():
-            raise ValueError("query must be nonempty")
+        validate_search_query(query)
         if self._query:
             raise ValueError("Search does not support tag or hierarchy filters")
         return CardSearchCollection(self._project, query)

@@ -1452,6 +1452,44 @@ def test_shared_card_history(shared_card_session):
         assert cards.list_card_history(project_id, card_id)["head_oid"] == object_restore.result_revision
 
 
+def test_resource_search_on_both_backends(shared_card_session):
+    with shared_card_session as holder:
+        project = holder.projects.create(name="Resource search", privacy_mode="plain")
+        other = holder.projects.create(name="Other search", privacy_mode="plain")
+        resources = [
+            project.resources.create(
+                type="book", label=f"Field guide {index}",
+                metadata={"subject": ["Telescope observations"]},
+            )
+            for index in range(101)
+        ]
+        foreign = other.resources.create(type="book", label="Telescope plans")
+
+        results = project.resources.search("telescope")
+        rows = list(results)
+        assert len(rows) == 101
+        assert {row.resource_id for row in rows} == {resource.id for resource in resources}
+        assert [row.rank for row in rows] == sorted(row.rank for row in rows)
+        assert all("[Telescope]" in row.snippet for row in rows)
+        assert other.resources.search("telescope")[0].resource.id == foreign.id
+        assert holder.search_resources(project.id, "telescope", limit=1, offset=100) == [
+            {"resource_id": rows[-1].resource_id, "label": rows[-1].label,
+             "snippet": rows[-1].snippet, "rank": rows[-1].rank},
+        ]
+
+        first = rows[0]
+        current = project.resources.get(first.resource_id)
+        current.update(label="Updated guide", metadata={"subject": []})
+        assert first.label != current.label
+        assert first.resource.label == current.label
+        assert len(list(results)) == 101
+        assert len(list(results.refresh())) == 100
+        assert [row.resource_id for row in project.resources.search("Updated")] == [current.id]
+        with pytest.raises(APIError) as invalid:
+            list(project.resources.search('"'))
+        assert invalid.value.code == "invalid_argument"
+
+
 def test_shared_resource_lifecycle(shared_card_session):
     with shared_card_session as session:
         project_id = session.create_plain_project(name="Resource writes")["project_id"]

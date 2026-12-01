@@ -26,6 +26,7 @@ from ..generated.models import ResourceMetadata
 from ..generated.types import UNSET, Unset
 from .history import ResourceHistoryCollection
 from .link import CardLink
+from .search import ResourceSearchCollection, validate_search_query
 
 if TYPE_CHECKING:
     from .card import Card
@@ -201,6 +202,11 @@ class ResourceCollection(Collection[Resource]):
     def history(self, resource_id: str) -> ResourceHistoryCollection:
         """Read metadata history by ID, including for a deleted resource."""
         return ResourceHistoryCollection(self._project, resource_id)
+
+    def search(self, query: str) -> ResourceSearchCollection:
+        """Search this project's resource labels, types, and metadata with an FTS5 query."""
+        validate_search_query(query)
+        return ResourceSearchCollection(self._project, query)
 
     def get(self, resource_id: str) -> Resource:
         """Fetch a resource; one in another project is not found."""

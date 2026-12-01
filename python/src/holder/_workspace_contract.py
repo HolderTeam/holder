@@ -197,6 +197,15 @@ class SearchCard(TypedDict):
     rank: float
 
 
+class SearchResource(TypedDict):
+    """A resource whose descriptive metadata matches a full-text query."""
+
+    resource_id: str
+    label: str
+    snippet: str
+    rank: float
+
+
 class Link(TypedDict):
     """
     A link from a card, or from an AI message, to something in a project. A link names
