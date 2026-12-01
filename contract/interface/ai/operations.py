@@ -101,17 +101,13 @@ def register(contract: Contract) -> None:
         Removes the stored key and disables the provider. Deleting a provider with no key succeeds."""
 
 
-    @contract.route('GET', '/ai/local-models/config', core=False, raw_media_type="application/json")
-    def get_local_model_config(
-    ) -> AiLocalModelConfigResponse:
-        """Get local model configuration"""
-
-
-    @contract.route('PUT', '/ai/local-models/config', core=False, raw_media_type="application/json")
-    def put_local_model_config(
-        request: Annotated[AiLocalModelConfigUpdateRequest, Body()],
-    ) -> AiLocalModelConfigResponse:
-        """Set or clear local model configuration"""
+    contract.device_setting(
+        "/ai/local-models/config",
+        read_name="get_local_model_config", read_response=AiLocalModelConfigResponse,
+        read_doc="Get local model configuration",
+        write_name="put_local_model_config", write_request=AiLocalModelConfigUpdateRequest,
+        write_doc="Set or clear local model configuration",
+    )
 
 
     @contract.route('GET', '/ai/messages', core=False, raw_media_type="application/json")
@@ -351,17 +347,13 @@ def register(contract: Contract) -> None:
         """Delete an AI thread"""
 
 
-    @contract.route('GET', '/ai/providers/settings', core=False, raw_media_type="application/json")
-    def list_provider_settings(
-    ) -> AiProviderSettingsResponse:
-        """List cloud provider enabled settings"""
-
-
-    @contract.route('PUT', '/ai/providers/settings', core=False, raw_media_type="application/json")
-    def set_provider_setting(
-        request: Annotated[AiProviderSettingUpdateRequest, Body()],
-    ) -> AiProviderSettingResponse:
-        """Set whether a cloud provider is enabled"""
+    contract.device_setting(
+        "/ai/providers/settings",
+        read_name="list_provider_settings", read_response=AiProviderSettingsResponse,
+        read_doc="List cloud provider enabled settings",
+        write_name="set_provider_setting", write_request=AiProviderSettingUpdateRequest,
+        write_response=AiProviderSettingResponse, write_doc="Set whether a cloud provider is enabled",
+    )
 
 
     @contract.route('DELETE', '/ai/providers/settings/{provider}', core=False, raw_media_type="application/json")

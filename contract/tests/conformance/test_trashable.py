@@ -1,4 +1,4 @@
-"""Exercise the trash and restore pair declared by each Trashable resource."""
+"""Exercise declared Trashable lifecycles through restore and permanent removal."""
 
 import os
 from pathlib import Path
@@ -93,3 +93,33 @@ def test_trashable_lifecycle(resource):
     assert http.call(restore, **arguments)[identity] == item
     rejects(restore, repeated_restore, code=repeated_code)
     check_live()
+
+    kind = "card" if resource == "Card" else "ai_message"
+    purge_arguments = {"project_id": project, "type": kind, "id": item}
+    with pytest.raises(HttpOperationError) as live:
+        http.call("delete_project_trash_item", **purge_arguments)
+    assert live.value.kind == "NotTrashed"
+
+    if resource == "Card":
+        oid = http.call("list_card_history", **arguments)["entries"][0]["last_oid"]
+        saved = http.call("get_card_history_snapshot", **arguments, oid=oid)
+        assert saved["snapshot"]["exists"]
+
+    assert http.call(trash, **arguments)[identity] == item
+    [trashed] = http.call("list_trash", project_id=project, type=kind)
+    assert trashed[identity] == item
+    foreign_project = wrong_project or http.create_project("Other Trashable project")
+    with pytest.raises(HttpOperationError) as foreign:
+        http.call("delete_project_trash_item", **(purge_arguments | {"project_id": foreign_project}))
+    assert foreign.value.kind == "NotFound"
+    assert http.call("list_trash", project_id=project, type=kind) == [trashed]
+
+    assert http.call("delete_project_trash_item", **purge_arguments)[identity] == item
+    assert http.call("list_trash", project_id=project, type=kind) == []
+    with pytest.raises(HttpOperationError) as repeated_purge:
+        http.call("delete_project_trash_item", **purge_arguments)
+    assert repeated_purge.value.kind == "NotFound"
+    rejects(restore, "NotFound")
+    assert not visible_in_list()
+    if resource == "Card":
+        assert http.call("get_card_history_snapshot", **arguments, oid=oid) == saved

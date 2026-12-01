@@ -18,7 +18,7 @@ from pydantic import Field, create_model
 from pydantic.fields import FieldInfo
 from pydantic_core import MISSING, PydanticUndefined
 
-from .routes import McpTool, ProjectAuthority, ResourceOperation, ResourceParent
+from .routes import McpTool, ProjectAuthority, ResourceOperation, ResourceParent, operation_declaration
 from .vocabulary import Record
 
 PATH_PARAMETER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -279,17 +279,10 @@ def register_resource_operation(
     if returns is PydanticUndefined:
         returns = list[resource] if action == "list" else resource
 
-    def declaration():
-        raise RuntimeError("contract declarations are never executed")
-
-    declaration.__name__ = name
-    declaration.__qualname__ = name
-    declaration.__doc__ = inspect.cleandoc(doc)
-    declaration.__module__ = source_module
-    declaration.__code__ = declaration.__code__.replace(co_filename=source_file, co_firstlineno=source_line)
-    declaration.__annotations__ = {argument.name: argument.type for argument in arguments} | {"return": returns}
-    declaration.__signature__ = inspect.Signature(
-        [
+    declaration = operation_declaration(
+        name=name,
+        doc=doc,
+        parameters=[
             inspect.Parameter(
                 argument.name,
                 inspect.Parameter.POSITIONAL_OR_KEYWORD,
@@ -298,7 +291,10 @@ def register_resource_operation(
             )
             for argument in arguments
         ],
-        return_annotation=returns,
+        returns=returns,
+        source_module=source_module,
+        source_file=source_file,
+        source_line=source_line,
     )
     if core_only:
         contract.core_operation(**options)(declaration)
