@@ -373,14 +373,16 @@ CardHistoryRestoreResult restore_card_history_snapshot(
   context.invoke("restore_card_history_snapshot");
   return {};
 }
-ResourceHistoryPage list_resource_history(
-    holder_context& context, std::string, std::string, std::int32_t, std::optional<std::string>
-) {
+ResourceHistoryPage
+list_resource_history(holder_context& context, std::string, std::string, std::int32_t, std::optional<std::string>) {
   context.invoke("list_resource_history");
   return {};
 }
 ResourceHistorySnapshot get_resource_history_snapshot(
-    holder_context& context, std::string, std::string, std::string
+    holder_context& context,
+    std::string,
+    std::string,
+    std::string
 ) {
   context.invoke("get_resource_history_snapshot");
   return {};
