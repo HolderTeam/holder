@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 DAEMON, BRIDGE = (Path(value).resolve() for value in sys.argv[1:])
@@ -449,12 +450,55 @@ def test_write_tools(port, env, rest, fetch):
         download_fields = tools["download_attachment"]["outputSchema"]["properties"]["data"]["properties"]
         assert download_fields["byte_size"]["maximum"] == 128 * 1024
         assert download_fields["content_base64"]["maxLength"] == 4 * ((128 * 1024 + 2) // 3)
-        content_route = f"/resources/{job['resource_id']}/assets/{job['asset_id']}/content"
-        assert fetch(content_route) == b"Hello\x00MCP\n"
         assert [item["resource_id"] for item in rest(f"{path}/resources")] == [job["resource_id"]]
-        send(process, "tools/call", "wrong-project", _meta=metadata, name="download_attachment",
-             arguments={**download, "resource_id": foreign_resource["resource_id"]})
-        assert result(process, "wrong-project")["isError"] is True
+
+        def asset_placement(project, imported):
+            resource = rest(f"/projects/{project}/resources/{imported['resource_id']}")
+            return resource["assets"][0]["placements"][0]["placement_id"]
+
+        def content_route(resource_id, asset_id, placement_id=None):
+            route = f"/resources/{resource_id}/assets/{asset_id}/content"
+            return route if placement_id is None else f"{route}?placement_id={placement_id}"
+
+        placement_id = asset_placement(PROJECT, job)
+        explicit = {**download, "placement_id": placement_id}
+        send(process, "tools/call", "explicit-placement", _meta=metadata, name="download_attachment",
+             arguments=explicit)
+        assert result(process, "explicit-placement")["structuredContent"]["data"] == downloaded
+        for arguments in (download, explicit, {**download, "placement_id": ""}):
+            assert fetch(content_route(**arguments)) == b"Hello\x00MCP\n"
+
+        other_card = rest("/projects/other/cards", {"title": "Foreign attachment", "content": ""})
+        other_location = rest("/locations", {"project_id": "other", "name": "Other attachments",
+                                             "provider": "local_directory"})["location_id"]
+        rest(f"/locations/{other_location}/binding",
+             {"values": {"root_path": str(objects.parent / "other-objects")}}, method="PUT")
+        other_source = objects.parent / "other.txt"
+        other_source.write_bytes(b"Different project\n")
+        other_job = rest("/imports", {"project_id": "other", "card_id": other_card["card_id"],
+                                      "location_id": other_location, "source_path": str(other_source)})
+        for _ in range(50):
+            other_job = rest(f"/imports/{other_job['job_id']}")
+            if other_job["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
+        assert other_job["status"] == "completed", other_job
+        other_download = {"resource_id": other_job["resource_id"], "asset_id": other_job["asset_id"]}
+
+        for case, arguments in (
+            ("wrong-resource", {**download, "resource_id": updated["resource_id"]}),
+            ("wrong-asset", {**download, "asset_id": other_download["asset_id"]}),
+            ("wrong-placement", {**download, "placement_id": asset_placement("other", other_job)}),
+            ("wrong-project", other_download),
+        ):
+            send(process, "tools/call", case, _meta=metadata, name="download_attachment", arguments=arguments)
+            denied = result(process, case)
+            assert denied["isError"] is True
+            assert denied["content"][0]["text"] == "The requested Holder item was not found.", denied
+            if case != "wrong-project":
+                fetch(content_route(**arguments), status=404)
+        assert fetch(content_route(**other_download)) == b"Different project\n"
+
         send(process, "tools/call", "oversized-upload", _meta=metadata, name="import_attachment",
              arguments={**upload, "content_base64": base64.b64encode(b"x" * (32 * 1024 + 1)).decode("ascii")})
         assert result(process, "oversized-upload")["isError"] is True
@@ -749,11 +793,16 @@ def test_daemon(root, *, allow_writes, full=False, owner=False):
             with urlopen(request, timeout=5) as response:
                 return json.load(response)["data"]
 
-        def fetch(path):
+        def fetch(path, *, status=200):
             request = Request(f"http://127.0.0.1:{port}{path}", headers={
                 "Authorization": f"Bearer {info['auth_token']}",
             })
-            with urlopen(request, timeout=5) as response:
+            try:
+                response = urlopen(request, timeout=5)
+            except HTTPError as error:
+                response = error
+            with response:
+                assert response.code == status, (path, response.code, response.read())
                 return response.read()
 
         rest("/projects", {"name": "MCP test", "project_id": PROJECT, "privacy_mode": "plain"})

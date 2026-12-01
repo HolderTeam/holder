@@ -13,6 +13,8 @@
 
 namespace holder::resource {
 
+struct SelectedAsset;
+
 struct AssetImportRequest {
   std::string project_id;
   std::string card_id;
@@ -53,6 +55,12 @@ class AssetImportService {
       const std::string& resource_id,
       const std::string& asset_id,
       const std::string& placement_id,
+      StorageProvider& provider,
+      const std::filesystem::path& destination
+  );
+  void retrieve(
+      const SelectedAsset& selected,
+      const holder::model::Placement& placement,
       StorageProvider& provider,
       const std::filesystem::path& destination
   );

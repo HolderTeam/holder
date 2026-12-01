@@ -10,11 +10,10 @@
 #include "identity/Uuid.h"
 #include "project/ProjectRepo.h"
 #include "resource/AssetImportService.h"
+#include "resource/AssetLookup.h"
 #include "resource/LocationRepo.h"
-#include "resource/ResourceRepo.h"
 #include "resource/StorageProvider.h"
 
-#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <stdexcept>
@@ -88,30 +87,36 @@ AssetFile retrieve(
     const std::optional<std::string>& placement_id,
     const std::string& destination_path
 ) {
-  const auto bundle = holder::resource::ResourceRepo(context.db).get_bundle(resource_id);
-  if (!bundle) throw NotFound("resource not found: " + resource_id);
-  const auto asset =
-      std::find_if(bundle->assets.begin(), bundle->assets.end(), [&](const auto& item) {
-        return item.asset_id == asset_id;
-      });
-  if (asset == bundle->assets.end()) throw NotFound("asset not found in resource: " + asset_id);
-  const auto placement =
-      std::find_if(asset->placements.begin(), asset->placements.end(), [&](const auto& item) {
-        return !placement_id || item.placement_id == *placement_id;
-      });
-  if (placement == asset->placements.end())
+  using holder::resource::AssetLookupFailure;
+  using holder::resource::SelectedAsset;
+
+  const auto lookup = holder::resource::find_resource_asset(context.db, resource_id, asset_id);
+  if (const auto* failure = std::get_if<AssetLookupFailure>(&lookup)) {
+    throw NotFound(
+        *failure == AssetLookupFailure::ResourceNotFound
+            ? "resource not found: " + resource_id
+            : "asset not found in resource: " + asset_id
+    );
+  }
+  const auto& selected = std::get<SelectedAsset>(lookup);
+  const auto* placement = selected.find_placement(placement_id);
+  if (!placement)
     throw NotFound(
         placement_id ? "placement not found in asset: " + *placement_id
                      : "asset has no stored placements"
     );
-  const auto location = holder::resource::LocationRepo(context.db).get(placement->location_id);
-  if (!location || location->project_id != bundle->resource.project_id)
-    throw NotFound("storage location not found in project: " + placement->location_id);
+  const auto location = selected.find_location(context.db, *placement);
+  if (!location) throw NotFound("storage location not found in project: " + placement->location_id);
 
   const auto provider = holder::capi::storage_provider(context, location->provider);
   const auto destination = utf8_path(destination_path);
-  service(context).retrieve(resource_id, asset_id, placement->placement_id, *provider, destination);
-  return {destination_path, asset->original_filename, asset->media_type, asset->byte_size};
+  service(context).retrieve(selected, *placement, *provider, destination);
+  return {
+      destination_path,
+      selected.asset.original_filename,
+      selected.asset.media_type,
+      selected.asset.byte_size
+  };
 }
 
 } // namespace
