@@ -1,5 +1,7 @@
 #include "project/ProjectRepo.h"
 
+#include "index/FtsIndexer.h"
+
 #include <sqlite3.h>
 
 #include <optional>
@@ -358,6 +360,7 @@ void ProjectRepo::remove(const std::string& project_id) {
   if (rc != SQLITE_DONE) {
     throw_sqlite(db_.handle(), "delete project failed"); // LCOV_EXCL_LINE
   }
+  holder::index::FtsIndexer(db_).delete_project_resources(project_id);
 }
 
 } // namespace holder::project

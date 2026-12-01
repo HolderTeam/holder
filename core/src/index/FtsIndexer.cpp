@@ -19,6 +19,26 @@ void bind_text(sqlite3_stmt* stmt, int idx, const std::string& value) {
   }
 }
 
+constexpr const char* INSERT_RESOURCE_SEARCH = R"sql(
+INSERT INTO resources_fts(resource_id, project_id, label, type, metadata)
+SELECT r.resource_id, r.project_id, r.label, r.type,
+       COALESCE((SELECT group_concat(value, char(10)) FROM (
+         SELECT value FROM resource_metadata
+         WHERE resource_id = r.resource_id ORDER BY property, value_index
+       )), '')
+FROM resources r
+)sql";
+
+void write_resource_search(sqlite3* db, const char* sql, const std::string& key) {
+  sqlite3_stmt* raw = nullptr;
+  if (sqlite3_prepare_v2(db, sql, -1, &raw, nullptr) != SQLITE_OK)
+    throw_sqlite(db, "prepare resource search write failed");
+  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement(raw, sqlite3_finalize);
+  bind_text(statement.get(), 1, key);
+  if (sqlite3_step(statement.get()) != SQLITE_DONE)
+    throw_sqlite(db, "resource search write failed");
+}
+
 template <typename ReadRow>
 std::vector<FtsIndexer::SearchRow> search_project(
     sqlite3* db,
@@ -167,6 +187,32 @@ void FtsIndexer::delete_message(const std::string& message_id) {
   }
 }
 
+void FtsIndexer::insert_resource(const std::string& resource_id) {
+  static const std::string sql = std::string(INSERT_RESOURCE_SEARCH) + "WHERE r.resource_id = ?;";
+  write_resource_search(db_.handle(), sql.c_str(), resource_id);
+}
+
+void FtsIndexer::delete_resource(const std::string& resource_id) {
+  write_resource_search(
+      db_.handle(),
+      "DELETE FROM resources_fts WHERE resource_id = ?;",
+      resource_id
+  );
+}
+
+void FtsIndexer::delete_project_resources(const std::string& project_id) {
+  write_resource_search(
+      db_.handle(),
+      "DELETE FROM resources_fts WHERE project_id = ?;",
+      project_id
+  );
+}
+
+void FtsIndexer::rebuild_resources() {
+  db_.exec("DELETE FROM resources_fts;");
+  db_.exec(INSERT_RESOURCE_SEARCH);
+}
+
 std::vector<FtsIndexer::SearchRow> FtsIndexer::search_cards(
     const std::string& project_id,
     const std::string& query,
@@ -241,6 +287,42 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_messages(
         } else {
           row.snippet = "[" + raw + "]"; // LCOV_EXCL_LINE
         }
+        return row;
+      }
+  );
+}
+
+std::vector<FtsIndexer::SearchRow> FtsIndexer::search_resources(
+    const std::string& project_id,
+    const std::string& query,
+    int limit,
+    int offset
+) {
+  static constexpr const char* SQL = R"sql(
+SELECT r.resource_id, r.label, bm25(resources_fts) AS score,
+       snippet(resources_fts, -1, '[', ']', '...', 10)
+FROM resources_fts
+JOIN resources r ON r.resource_id = resources_fts.resource_id
+                AND r.project_id = resources_fts.project_id
+WHERE resources_fts.project_id = ? AND resources_fts MATCH ?
+ORDER BY score, r.resource_id
+LIMIT ? OFFSET ?;
+)sql";
+  return search_project(
+      db_.handle(),
+      SQL,
+      "resources_fts",
+      project_id,
+      query,
+      limit,
+      offset,
+      [](sqlite3_stmt* stmt) {
+        SearchRow row;
+        row.id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        row.title = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+        row.rank = sqlite3_column_double(stmt, 2);
+        const auto* text = sqlite3_column_text(stmt, 3);
+        row.snippet = text ? reinterpret_cast<const char*>(text) : "";
         return row;
       }
   );

@@ -216,6 +216,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
       "DELETE FROM resources WHERE project_id = ?;",
       project.project_id
   );
+  holder::index::FtsIndexer(db_).delete_project_resources(project.project_id);
   exec_delete_project(
       db_.handle(),
       "DELETE FROM storage_locations WHERE project_id = ?;",

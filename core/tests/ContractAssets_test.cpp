@@ -185,6 +185,10 @@ TEST_CASE("An imported file is attached to its card and written back out unchang
   REQUIRE(again.duplicate_reused);
   REQUIRE_FALSE(again.link_created);
   REQUIRE(again.resource_id == imported.resource_id);
+  const auto matches = contract::search_resources(host.context, host.project_id, "cafe", 20, 0);
+  REQUIRE(matches.size() == 1);
+  CHECK(matches.front().resource_id == imported.resource_id);
+  CHECK(matches.front().label == std::string(filename.begin(), filename.end()));
 
   const auto destination = (host.dir / "out" / "photo.jpg").string();
   std::filesystem::create_directories(host.dir / "out");

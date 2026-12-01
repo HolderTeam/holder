@@ -142,7 +142,7 @@ list_project_history list_card_history compare_card_history get_card_history_sna
 list_trash empty_trash delete_trash_item delete_project_trash_item
 """,
     "Exercise known search matches and indexing after edits or deletes.": """
-search_cards search_ai_messages
+search_cards search_ai_messages search_resources
 """,
     "Verify process readiness, health state and shutdown through a running daemon.": """
 get_alive get_ping get_health post_bye

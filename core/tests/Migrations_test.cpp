@@ -8,6 +8,7 @@
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
 #include "card/MilestoneRepo.h"
+#include "index/FtsIndexer.h"
 #include "platform/Db.h"
 #include "platform/Migrations.h"
 #include "project/ProjectRepo.h"
@@ -69,6 +70,13 @@ CREATE TABLE milestones (
 );
 CREATE INDEX idx_milestones_project_card ON milestones(project_id, card_id);
 CREATE INDEX idx_milestones_project_start ON milestones(project_id, start_at);
+-- The minimal legacy test databases also need the resource tables introduced in v4.
+CREATE TABLE IF NOT EXISTS resources (
+  resource_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, type TEXT NOT NULL, label TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS resource_metadata (
+  resource_id TEXT NOT NULL, property TEXT NOT NULL, value_index INTEGER NOT NULL, value TEXT NOT NULL
+);
 )sql");
 }
 
@@ -416,6 +424,34 @@ TEST_CASE(
   CHECK(holder::model::milestone_epoch_for_role(all[0], "end") == 200);
   CHECK(all[1].milestone_id == "day");
   CHECK(holder::model::milestone_unique_date_for_role(all[1], "start")->date == "1970-01-01");
+}
+
+TEST_CASE("migrate_to_latest backfills resource search for v8 databases", "[migrations]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  holder::platform::Migrations::ensure_schema(db, find_schema_sql());
+  db.exec("DROP TABLE resources_fts; UPDATE schema_version SET version = 8;");
+  holder::model::Project project;
+  project.project_id = "library";
+  project.name = "Library";
+  project.root_path = (dir / "library").string();
+  project.privacy_mode = "plain";
+  holder::project::ProjectRepo(db).create(project);
+  db.exec("INSERT INTO resources VALUES('star-guide','library','book','Field guide',1,2);"
+          "INSERT INTO resource_metadata VALUES('star-guide','author',0,'Ada Lovelace');");
+
+  REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
+  holder::index::FtsIndexer index(db);
+  for (const auto* query : {"Field", "book", "Lovelace"}) {
+    const auto matches = index.search_resources("library", query, 20, 0);
+    REQUIRE(matches.size() == 1);
+    CHECK(matches.front().id == "star-guide");
+    CHECK(matches.front().title == "Field guide");
+    CHECK(index.search_resources("other", query, 20, 0).empty());
+  }
+  CHECK_FALSE(holder::platform::Migrations::migrate_to_latest(db));
+  CHECK(index.search_resources("library", "Lovelace", 20, 0).size() == 1);
 }
 
 TEST_CASE("migrate_to_latest rejects databases newer than this build", "[migrations]") {

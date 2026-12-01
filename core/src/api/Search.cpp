@@ -53,4 +53,22 @@ std::vector<SearchMessage> search_ai_messages(
   }
 }
 
+std::vector<SearchResource> search_resources(
+    holder_context& context,
+    std::string project_id,
+    std::string q,
+    std::int32_t limit,
+    std::int32_t offset
+) {
+  try {
+    std::vector<SearchResource> items;
+    for (auto& row : context.fts.search_resources(project_id, q, limit, offset)) {
+      items.push_back({std::move(row.id), std::move(row.title), std::move(row.snippet), row.rank});
+    }
+    return items;
+  } catch (const holder::index::FtsQueryError& error) {
+    throw InvalidArgument(error.what());
+  }
+}
+
 } // namespace holder::contract

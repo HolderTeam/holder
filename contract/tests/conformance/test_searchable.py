@@ -18,7 +18,7 @@ SEARCHES = [
 
 
 @pytest.mark.parametrize("operation", SEARCHES, ids=lambda op: op["name"])
-def test_searchable_project_scope_pagination_and_trash(operation):
+def test_searchable_project_scope_pagination_and_lifecycle(operation):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary:
         pytest.skip("set HOLDER_DAEMON to run Searchable conformance")
@@ -34,10 +34,9 @@ def test_searchable_project_scope_pagination_and_trash(operation):
                 "title": "Search fixture", "content": content,
             })[identity]
 
-        trash, restore = "trash_card", "restore_card"
+        remove, restore = "trash_card", "restore_card"
         scope = {"project_id": project}
-    else:
-        assert resource == "AiMessage"
+    elif resource == "AiMessage":
         threads = {
             project_id: http.call("post_ai_threads", request={
                 "project_id": project_id, "title": "Search fixture",
@@ -50,8 +49,18 @@ def test_searchable_project_scope_pagination_and_trash(operation):
                 "thread_id": threads[project_id], "role": "user", "source": "manual", "content": content,
             })[identity]
 
-        trash, restore = "delete_ai_messages_message_id", "post_ai_messages_message_id_restore"
+        remove, restore = "delete_ai_messages_message_id", "post_ai_messages_message_id_restore"
         scope = {}
+    else:
+        assert resource == "Resource"
+
+        def create(project_id, content):
+            return http.call("create_resource", project_id=project_id, resource={
+                "type": "book", "label": "Search fixture", "metadata": {"description": [content]},
+            })[identity]
+
+        remove, restore = "delete_resource", None
+        scope = {"project_id": project}
 
     term = "telescope"
     first = create(project, f"{term} {term} {term} brass")
@@ -72,10 +81,11 @@ def test_searchable_project_scope_pagination_and_trash(operation):
     assert [row[identity] for row in search(project_id=other_project)] == [other]
 
     arguments = {identity: first, **scope}
-    http.call(trash, **arguments)
+    http.call(remove, **arguments)
     assert [row[identity] for row in search()] == [second]
-    http.call(restore, **arguments)
+    if restore:
+        http.call(restore, **arguments)
     with pytest.raises(HttpOperationError) as error:
         search(q='"')
     assert error.value.kind == "InvalidArgument"
-    assert [row[identity] for row in search()] == [first, second]
+    assert [row[identity] for row in search()] == ([first, second] if restore else [second])

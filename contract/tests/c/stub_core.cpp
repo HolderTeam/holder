@@ -692,6 +692,15 @@ std::vector<SearchMessage> search_ai_messages(holder_context& context, std::stri
   return {{"message-one", 3, "[found]", -1.0}};
 }
 
+std::vector<SearchResource> search_resources(holder_context& context, std::string project_id, std::string q,
+                                             std::int32_t limit, std::int32_t offset) {
+  project_named(context, project_id);
+  (void)q;
+  (void)limit;
+  (void)offset;
+  return {{"resource-one", "Found resource", "[found]", -1.0}};
+}
+
 ProjectRecoveryTokenExportResult export_project_recovery_token(
     holder_context& context, std::string project_id, const RecoveryTokenExportRequest& request) {
   project_named(context, project_id);

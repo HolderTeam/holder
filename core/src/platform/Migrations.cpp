@@ -1,4 +1,5 @@
 #include "platform/Migrations.h"
+#include "index/FtsIndexer.h"
 #include "platform/Tx.h"
 
 #include <fstream>
@@ -359,6 +360,23 @@ UPDATE schema_version SET version = 8 WHERE version = 7;
   tx.commit();
 }
 
+void migrate_v8_to_v9(Db& db) {
+  Tx tx(db);
+  db.exec(R"sql(
+CREATE VIRTUAL TABLE IF NOT EXISTS resources_fts USING fts5(
+  resource_id UNINDEXED,
+  project_id  UNINDEXED,
+  label,
+  type,
+  metadata,
+  tokenize = 'unicode61'
+);
+)sql");
+  holder::index::FtsIndexer(db).rebuild_resources();
+  db.exec("UPDATE schema_version SET version = 9 WHERE version = 8;");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -455,6 +473,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 7:
       migrate_v7_to_v8(db);
       version = 8;
+      migrated = true;
+      break;
+    case 8:
+      migrate_v8_to_v9(db);
+      version = 9;
       migrated = true;
       break;
     default:

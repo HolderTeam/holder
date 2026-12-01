@@ -16,6 +16,11 @@ HISTORY = {
     if (role := operation.get("resource_operation")) is not None
     and (role["trait"], role["resource"]) == ("versioned", "Resource")
 }
+SEARCH = next(
+    operation["name"] for operation in IR["operations"]
+    if (role := operation.get("resource_operation")) is not None
+    and (role["resource"], role["trait"], role["role"]) == ("Resource", "searchable", "search")
+)
 
 
 @pytest.fixture(params=["C", "HTTP", "HTTP-encrypted"])
@@ -108,14 +113,22 @@ def test_resource_history_restore_is_a_new_metadata_revision(transport):
     def restore(oid):
         return api.call(HISTORY["restore"], **key, oid=oid)
 
+    def search(query, project_id=project):
+        return [row["resource_id"] for row in api.call(SEARCH, project_id=project_id, q=query)]
+
     absent_oid = history()["head_oid"]
     original = {"type": "book", "label": "Field guide", "metadata": {"author": ["A", "B"]}}
     api.call("create_resource", project_id=project, resource={"resource_id": resource, **original})
     original_oid = history()["head_oid"]
+    assert search("Field") == [resource]
+    assert search("book") == [resource]
+    assert search("Field", other) == []
     api.call("update_resource", **key, update={
         "type": "article", "label": "Revised guide", "metadata": {"author": [], "topic": ["Birds"]},
     })
     revised_oid = history()["head_oid"]
+    assert search("Field") == []
+    assert search("Birds") == [resource]
     revised = live_metadata()
     card_id = api.call("create_card", project_id=project, card={"title": "Notes"})["card_id"]
     api.call("attach_card_resource", card_id=card_id, **key)
@@ -136,6 +149,14 @@ def test_resource_history_restore_is_a_new_metadata_revision(transport):
     assert restored["restored_from_oid"] == original_oid
     assert restored["result_oid"] != before["head_oid"]
     assert live_metadata() == original
+    assert search("Field") == [resource]
+    assert search("Birds") == []
+    api.call("rebuild_project", request={"project_id": project})
+    assert search("Field") == [resource]
+    assert search("Birds") == []
+    api.call("reindex_search")
+    assert search("Field") == [resource]
+    assert search("Birds") == []
     assert api.call("list_resource_backlinks", **key) == links
     assert api.call(HISTORY["snapshot"], **key, oid=revised_oid)["snapshot"] == revised
 
@@ -151,6 +172,7 @@ def test_resource_history_restore_is_a_new_metadata_revision(transport):
     assert page["head_oid"] == repeated["result_oid"]
 
     api.call("delete_resource", **key)
+    assert search("Revised") == []
     deleted = history()
     with pytest.raises(OperationError) as missing:
         restore(original_oid)

@@ -438,6 +438,16 @@ std::vector<SearchMessage> search_ai_messages(
   context.invoke("search_ai_messages");
   return {};
 }
+std::vector<SearchResource> search_resources(
+    holder_context& context,
+    std::string,
+    std::string,
+    std::int32_t,
+    std::int32_t
+) {
+  context.invoke("search_resources");
+  return {};
+}
 } // namespace holder::contract
 // NOLINTEND(performance-unnecessary-value-param)
 
@@ -1955,6 +1965,7 @@ TEST_CASE(
        }},
       {"search_cards", "GET", "/search/cards?project_id=a&q=a", "", {}},
       {"search_ai_messages", "GET", "/search/ai?project_id=a&q=a", "", {}},
+      {"search_resources", "GET", "/search/resources?project_id=a&q=a", "", {}},
   };
   for (const auto& route : routes) {
     CAPTURE(route.operation);

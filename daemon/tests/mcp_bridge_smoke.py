@@ -68,7 +68,7 @@ def test_available_daemon(port, env, card, rest):
         "list_card_backlinks", "list_card_history", "list_card_links", "list_card_milestones", "list_card_resources", "list_cards",
         "list_milestones_by_day", "list_milestones_by_instant", "list_project_history", "list_project_tags",
         "list_resource_backlinks", "list_resource_history", "list_resources", "list_trash",
-        "resolve_card_reference", "search_ai_messages", "search_cards",
+        "resolve_card_reference", "search_ai_messages", "search_cards", "search_resources",
     }
     metadata = {
         "io.modelcontextprotocol/protocolVersion": VERSION,
@@ -199,6 +199,19 @@ def test_available_daemon(port, env, card, rest):
         send(process, "tools/call", "search-after-trash", _meta=metadata, name="search_ai_messages",
              arguments={"q": "starlight"})
         assert result(process, "search-after-trash")["structuredContent"]["data"] == []
+
+        resources = [rest(f"/projects/{project_id}/resources", {
+            "type": "book", "label": "Field guide", "metadata": {"topic": ["starlight"]},
+        }) for project_id in (PROJECT, "other")]
+        send(process, "tools/call", "search-resources", _meta=metadata, name="search_resources",
+             arguments={"q": "starlight"})
+        matches = result(process, "search-resources")["structuredContent"]["data"]
+        assert [match["resource_id"] for match in matches] == [resources[0]["resource_id"]]
+        assert matches[0]["snippet"] == "[starlight]"
+        send(process, "tools/call", "resource-search-other-project", _meta=metadata, name="search_resources",
+             arguments={"q": "starlight", "project_id": "other"})
+        denied = result(process, "resource-search-other-project")
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
         shutdown(process)
 
     with bridge(port, env) as process:
