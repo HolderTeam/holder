@@ -3594,6 +3594,142 @@
       }
     },
     {
+      "name": "get_resource_history_snapshot",
+      "description": "Read a resource snapshot at a selected revision, including an explicit absent state.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "resource_id": {
+            "$ref": "#/$defs/ResourceId"
+          },
+          "oid": {
+            "$ref": "#/$defs/RevisionRef",
+            "description": "The revision containing the resource snapshot."
+          }
+        },
+        "required": [
+          "resource_id",
+          "oid"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          },
+          "RevisionRef": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 8
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/ResourceHistorySnapshot"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ResourceHistorySnapshot": {
+            "properties": {
+              "resource_id": {
+                "$ref": "#/$defs/ResourceId",
+                "description": "The resource being inspected."
+              },
+              "oid": {
+                "type": "string",
+                "title": "Oid",
+                "description": "The full commit ID."
+              },
+              "snapshot": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ResourceHistoryMetadata"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The saved type, label and metadata, or null if the resource did not exist at the commit."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "resource_id",
+              "oid",
+              "snapshot"
+            ],
+            "title": "ResourceHistorySnapshot",
+            "description": "A resource's descriptive metadata at one saved revision."
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          },
+          "ResourceHistoryMetadata": {
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/ResourceType",
+                "description": "The kind of resource at the selected commit."
+              },
+              "label": {
+                "type": "string",
+                "title": "Label",
+                "description": "The saved name of the resource."
+              },
+              "metadata": {
+                "$ref": "#/$defs/ResourceMetadata",
+                "description": "Names and their ordered values at the selected commit."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "type",
+              "label",
+              "metadata"
+            ],
+            "title": "ResourceHistoryMetadata",
+            "description": "A resource's saved descriptive metadata."
+          },
+          "ResourceType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ResourceMetadata": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
       "name": "list_card_backlinks",
       "description": "List the links to a card.\n\nLinks from cards and AI messages, newest first. External links come only from projects on this device, so\nthey are never all there may be. A card in the trash or in another project is not found.\n\nBoth ends must belong to the authorized project. Entries in Trash are excluded.",
       "annotations": {
@@ -5806,6 +5942,185 @@
           "LinkKind": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "list_resource_history",
+      "description": "List saved metadata revisions for a resource.\n\nReturns commits reachable from project HEAD whose first-parent change created or removed the resource\nor changed its type, label or metadata. Asset and placement changes alone do not make a metadata revision.\nThe resource need not be present at HEAD. A page can be empty with a continuation cursor.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "resource_id": {
+            "$ref": "#/$defs/ResourceId"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 50,
+            "minimum": 1,
+            "format": "int32",
+            "default": 20,
+            "title": "Limit"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A full commit ID from next_cursor.",
+            "title": "Cursor"
+          }
+        },
+        "required": [
+          "resource_id"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/ResourceHistoryPage"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ResourceHistoryPage": {
+            "properties": {
+              "head_oid": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Head Oid",
+                "description": "The project HEAD captured for this page."
+              },
+              "revisions": {
+                "items": {
+                  "$ref": "#/$defs/ResourceHistoryRevision"
+                },
+                "type": "array",
+                "title": "Revisions",
+                "description": "Revisions changing the resource's type, label or metadata, including creation and deletion."
+              },
+              "next_cursor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Next Cursor",
+                "description": "A cursor for another page. A page may be empty while more history remains."
+              },
+              "scan_limited": {
+                "type": "boolean",
+                "title": "Scan Limited",
+                "description": "Whether the Git walk reached its scan limit."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "head_oid",
+              "revisions",
+              "next_cursor",
+              "scan_limited"
+            ],
+            "title": "ResourceHistoryPage",
+            "description": "A page of resource metadata revisions, newest first."
+          },
+          "ResourceHistoryRevision": {
+            "properties": {
+              "oid": {
+                "type": "string",
+                "title": "Oid",
+                "description": "The full commit ID."
+              },
+              "author": {
+                "$ref": "#/$defs/HistoryAuthor",
+                "description": "The recorded author."
+              },
+              "committed_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Committed At",
+                "description": "When the revision was committed."
+              },
+              "message": {
+                "type": "string",
+                "title": "Message",
+                "description": "The commit message."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "oid",
+              "author",
+              "committed_at",
+              "message"
+            ],
+            "title": "ResourceHistoryRevision",
+            "description": "A commit that created, removed or changed resource metadata against its first parent."
+          },
+          "HistoryAuthor": {
+            "properties": {
+              "name": {
+                "type": "string",
+                "title": "Name",
+                "description": "The author's name."
+              },
+              "email": {
+                "type": "string",
+                "title": "Email",
+                "description": "The author's email address."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "name",
+              "email"
+            ],
+            "title": "HistoryAuthor",
+            "description": "The author recorded on a Git commit."
           }
         }
       }

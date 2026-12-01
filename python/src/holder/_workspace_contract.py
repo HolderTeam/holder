@@ -499,6 +499,43 @@ class ProjectHistoryPage(TypedDict):
     scan_limited: bool
 
 
+class ResourceHistoryRevision(TypedDict):
+    """
+    A commit that created, removed or changed resource metadata against its first
+    parent.
+    """
+
+    oid: str
+    author: HistoryAuthor
+    committed_at: int
+    message: str
+
+
+class ResourceHistoryPage(TypedDict):
+    """A page of resource metadata revisions, newest first."""
+
+    head_oid: str | None
+    revisions: list[ResourceHistoryRevision]
+    next_cursor: str | None
+    scan_limited: bool
+
+
+class ResourceHistoryMetadata(TypedDict):
+    """A resource's saved descriptive metadata."""
+
+    type: ResourceType
+    label: str
+    metadata: ResourceMetadata
+
+
+class ResourceHistorySnapshot(TypedDict):
+    """A resource's descriptive metadata at one saved revision."""
+
+    resource_id: ResourceId
+    oid: str
+    snapshot: ResourceHistoryMetadata | None
+
+
 class CardOperations(Protocol):
     """The Card operations shared by daemon and embedded sessions."""
 

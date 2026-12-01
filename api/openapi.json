@@ -10234,6 +10234,259 @@
         }
       }
     },
+    "/projects/{project_id}/history/resources/{resource_id}": {
+      "get": {
+        "summary": "List saved metadata revisions for a resource.",
+        "description": "Returns commits reachable from project HEAD whose first-parent change created or removed the resource\nor changed its type, label or metadata. Asset and placement changes alone do not make a metadata revision.\nThe resource need not be present at HEAD. A page can be empty with a continuation cursor.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceId"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "format": "int32",
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A full commit ID from next_cursor.",
+              "title": "Cursor"
+            },
+            "description": "A full commit ID from next_cursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceHistoryPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This device cannot use the encrypted project's key to read its history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The bounded History response would exceed 2 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The project's Git history cannot be read right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/history/resources/{resource_id}/snapshot": {
+      "get": {
+        "summary": "Read a resource snapshot at a selected revision, including an explicit absent state.",
+        "description": "Read a resource snapshot at a selected revision, including an explicit absent state.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceId"
+            }
+          },
+          {
+            "name": "oid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RevisionRef",
+              "description": "The revision containing the resource snapshot."
+            },
+            "description": "The revision containing the resource snapshot."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceHistorySnapshotResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A commit ID prefix matches more than one revision; use a longer prefix or the full ID. This device cannot use the encrypted project's key to read its history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The bounded History response would exceed 2 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The project's Git history cannot be read right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/milestones/days": {
       "get": {
         "summary": "List a project's milestones with a day in a range.",
@@ -20688,6 +20941,188 @@
         ],
         "title": "ResourceAsset",
         "description": "A file that belongs to a resource."
+      },
+      "ResourceHistoryMetadata": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ResourceType",
+            "description": "The kind of resource at the selected commit."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The saved name of the resource."
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ResourceMetadata",
+            "description": "Names and their ordered values at the selected commit."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "label",
+          "metadata"
+        ],
+        "title": "ResourceHistoryMetadata",
+        "description": "A resource's saved descriptive metadata."
+      },
+      "ResourceHistoryPage": {
+        "properties": {
+          "head_oid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Head Oid",
+            "description": "The project HEAD captured for this page."
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceHistoryRevision"
+            },
+            "type": "array",
+            "title": "Revisions",
+            "description": "Revisions changing the resource's type, label or metadata, including creation and deletion."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "A cursor for another page. A page may be empty while more history remains."
+          },
+          "scan_limited": {
+            "type": "boolean",
+            "title": "Scan Limited",
+            "description": "Whether the Git walk reached its scan limit."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "head_oid",
+          "revisions",
+          "next_cursor",
+          "scan_limited"
+        ],
+        "title": "ResourceHistoryPage",
+        "description": "A page of resource metadata revisions, newest first."
+      },
+      "ResourceHistoryPageResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ResourceHistoryPage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "ResourceHistoryPageResponse"
+      },
+      "ResourceHistoryRevision": {
+        "properties": {
+          "oid": {
+            "type": "string",
+            "title": "Oid",
+            "description": "The full commit ID."
+          },
+          "author": {
+            "$ref": "#/components/schemas/HistoryAuthor",
+            "description": "The recorded author."
+          },
+          "committed_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Committed At",
+            "description": "When the revision was committed."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "The commit message."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "oid",
+          "author",
+          "committed_at",
+          "message"
+        ],
+        "title": "ResourceHistoryRevision",
+        "description": "A commit that created, removed or changed resource metadata against its first parent."
+      },
+      "ResourceHistorySnapshot": {
+        "properties": {
+          "resource_id": {
+            "$ref": "#/components/schemas/ResourceId",
+            "description": "The resource being inspected."
+          },
+          "oid": {
+            "type": "string",
+            "title": "Oid",
+            "description": "The full commit ID."
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourceHistoryMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The saved type, label and metadata, or null if the resource did not exist at the commit."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resource_id",
+          "oid",
+          "snapshot"
+        ],
+        "title": "ResourceHistorySnapshot",
+        "description": "A resource's descriptive metadata at one saved revision."
+      },
+      "ResourceHistorySnapshotResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ResourceHistorySnapshot"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "ResourceHistorySnapshotResponse"
       },
       "ResourceId": {
         "type": "string",

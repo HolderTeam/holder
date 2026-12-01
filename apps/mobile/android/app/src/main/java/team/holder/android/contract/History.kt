@@ -201,6 +201,50 @@ data class CardHistoryRestoreResult(
     val deletedAt: Long? = null,
 )
 
+/** A commit that created, removed or changed resource metadata against its first parent. */
+data class ResourceHistoryRevision(
+    /** The full commit ID. */
+    val oid: String,
+    /** The recorded author. */
+    val author: HistoryAuthor,
+    /** When the revision was committed. */
+    val committedAt: Long,
+    /** The commit message. */
+    val message: String,
+)
+
+/** A page of resource metadata revisions, newest first. */
+data class ResourceHistoryPage(
+    /** The project HEAD captured for this page. */
+    val headOid: String? = null,
+    /** Revisions changing the resource's type, label or metadata, including creation and deletion. */
+    val revisions: List<ResourceHistoryRevision>,
+    /** A cursor for another page. A page may be empty while more history remains. */
+    val nextCursor: String? = null,
+    /** Whether the Git walk reached its scan limit. */
+    val scanLimited: Boolean,
+)
+
+/** A resource's saved descriptive metadata. */
+data class ResourceHistoryMetadata(
+    /** The kind of resource at the selected commit. */
+    val type: String,
+    /** The saved name of the resource. */
+    val label: String,
+    /** Names and their ordered values at the selected commit. */
+    val metadata: Map<String, List<String>>,
+)
+
+/** A resource's descriptive metadata at one saved revision. */
+data class ResourceHistorySnapshot(
+    /** The resource being inspected. */
+    val resourceId: String,
+    /** The full commit ID. */
+    val oid: String,
+    /** The saved type, label and metadata, or null if the resource did not exist at the commit. */
+    val snapshot: ResourceHistoryMetadata? = null,
+)
+
 /** The project's Git history cannot be read right now. */
 class HistoryUnavailableException(message: String) : ContractException(5031, message)
 
@@ -280,4 +324,26 @@ object History {
         cardId: String,
         oid: String,
     ): CardHistoryRestoreResult
+
+    /**
+     * List saved metadata revisions for a resource.
+     * Returns commits reachable from project HEAD whose first-parent change created or removed the resource
+     * or changed its type, label or metadata. Asset and placement changes alone do not make a metadata revision.
+     * The resource need not be present at HEAD. A page can be empty with a continuation cursor.
+     */
+    external fun listResourceHistory(
+        contextHandle: Long,
+        projectId: String,
+        resourceId: String,
+        limit: Int = 50,
+        cursor: String? = null,
+    ): ResourceHistoryPage
+
+    /** Read a resource snapshot at a selected revision, including an explicit absent state. */
+    external fun getResourceHistorySnapshot(
+        contextHandle: Long,
+        projectId: String,
+        resourceId: String,
+        oid: String,
+    ): ResourceHistorySnapshot
 }

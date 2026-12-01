@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from authoring import MISSING, Field, Int32, Int64, Record, Timestamp
 
 from ..cards.models import CardId
+from ..resources.models import ResourceId, ResourceMetadata, ResourceType
 
 type HistoryObjectKind = Literal["card", "resource", "location", "ai_data", "project_settings", "unknown"]
 
@@ -199,3 +200,51 @@ class CardHistoryRestoreResult(Record):
     """When the restored card was updated."""
     deleted_at: Timestamp | None
     """When the restored card is in Trash; null when live."""
+
+
+class ResourceHistoryRevision(Record):
+    """A commit that created, removed or changed resource metadata against its first parent."""
+
+    oid: str
+    """The full commit ID."""
+    author: HistoryAuthor
+    """The recorded author."""
+    committed_at: Timestamp
+    """When the revision was committed."""
+    message: str
+    """The commit message."""
+
+
+class ResourceHistoryPage(Record):
+    """A page of resource metadata revisions, newest first."""
+
+    head_oid: str | None
+    """The project HEAD captured for this page."""
+    revisions: list[ResourceHistoryRevision]
+    """Revisions changing the resource's type, label or metadata, including creation and deletion."""
+    next_cursor: str | None
+    """A cursor for another page. A page may be empty while more history remains."""
+    scan_limited: bool
+    """Whether the Git walk reached its scan limit."""
+
+
+class ResourceHistoryMetadata(Record):
+    """A resource's saved descriptive metadata."""
+
+    type: ResourceType
+    """The kind of resource at the selected commit."""
+    label: str
+    """The saved name of the resource."""
+    metadata: ResourceMetadata
+    """Names and their ordered values at the selected commit."""
+
+
+class ResourceHistorySnapshot(Record):
+    """A resource's descriptive metadata at one saved revision."""
+
+    resource_id: ResourceId
+    """The resource being inspected."""
+    oid: str
+    """The full commit ID."""
+    snapshot: ResourceHistoryMetadata | None
+    """The saved type, label and metadata, or null if the resource did not exist at the commit."""

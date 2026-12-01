@@ -710,6 +710,10 @@ jobject to_java_holder_card_history_diff_line(JNIEnv* env, const holder_card_his
 jobject to_java_holder_card_history_comparison(JNIEnv* env, const holder_card_history_comparison& value);
 jobject to_java_holder_card_history_snapshot(JNIEnv* env, const holder_card_history_snapshot& value);
 jobject to_java_holder_card_history_restore_result(JNIEnv* env, const holder_card_history_restore_result& value);
+jobject to_java_holder_resource_history_revision(JNIEnv* env, const holder_resource_history_revision& value);
+jobject to_java_holder_resource_history_page(JNIEnv* env, const holder_resource_history_page& value);
+jobject to_java_holder_resource_history_metadata(JNIEnv* env, const holder_resource_history_metadata& value);
+jobject to_java_holder_resource_history_snapshot(JNIEnv* env, const holder_resource_history_snapshot& value);
 jobject to_java_holder_trash_item(JNIEnv* env, const holder_trash_item& value);
 jobject to_java_holder_trash_empty_result(JNIEnv* env, const holder_trash_empty_result& value);
 jobject to_java_holder_trash_delete_result(JNIEnv* env, const holder_trash_delete_result& value);
@@ -2136,6 +2140,72 @@ jobject to_java_holder_card_history_restore_result(JNIEnv* env, const holder_car
   if (env->ExceptionCheck()) return nullptr;
   args[4].j = static_cast<jlong>(value.updated_at);
   args[5].l = locals.add((value.deleted_at ? box_int64(env, *value.deleted_at) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_resource_history_revision(JNIEnv* env, const holder_resource_history_revision& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ResourceHistoryRevision");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/HistoryAuthor;JLjava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
+  args[0].l = locals.add(string(env, value.oid));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(to_java_holder_history_author(env, value.author));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].j = static_cast<jlong>(value.committed_at);
+  args[3].l = locals.add(string(env, value.message));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_resource_history_page(JNIEnv* env, const holder_resource_history_page& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ResourceHistoryPage");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Z)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
+  args[0].l = locals.add(string(env, value.head_oid));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(to_java_list(env, (value.revisions).items, (value.revisions).count, [&](const auto& item) -> jobject { return to_java_holder_resource_history_revision(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.next_cursor));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].z = static_cast<jboolean>(value.scan_limited ? JNI_TRUE : JNI_FALSE);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_resource_history_metadata(JNIEnv* env, const holder_resource_history_metadata& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ResourceHistoryMetadata");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.type));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.label));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(to_java_list_map(env, value.metadata));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_resource_history_snapshot(JNIEnv* env, const holder_resource_history_snapshot& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ResourceHistorySnapshot");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ResourceHistoryMetadata;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.resource_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.oid));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add((value.snapshot ? to_java_holder_resource_history_metadata(env, *value.snapshot) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -4992,6 +5062,55 @@ Java_team_holder_android_contract_History_restoreCardHistorySnapshot(JNIEnv* env
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_card_history_restore_result(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_History_listResourceHistory(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_resource_id, jint a_limit, jstring a_cursor) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_resource_id = nullptr;
+  if (!c_text(env, a_resource_id, keep, p_resource_id)) return nullptr;
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const char* p_cursor = nullptr;
+  if (!c_text(env, a_cursor, keep, p_cursor)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_resource_history_page* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_resource_history(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_resource_id,
+      p_limit,
+      p_cursor,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_resource_history_page(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_History_getResourceHistorySnapshot(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_resource_id, jstring a_oid) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_resource_id = nullptr;
+  if (!c_text(env, a_resource_id, keep, p_resource_id)) return nullptr;
+  const char* p_oid = nullptr;
+  if (!c_text(env, a_oid, keep, p_oid)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_resource_history_snapshot* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_get_resource_history_snapshot(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_resource_id,
+      p_oid,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_resource_history_snapshot(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

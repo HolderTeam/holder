@@ -630,6 +630,18 @@ CardHistoryRestoreResult restore_card_history_snapshot(holder_context& context, 
   return {card_id, oid, oid, "restored", 1, std::nullopt};
 }
 
+ResourceHistoryPage list_resource_history(holder_context& context, std::string project_id,
+                                          std::string, std::int32_t, std::optional<std::string>) {
+  project_named(context, project_id);
+  return {std::nullopt, {}, std::nullopt, false};
+}
+
+ResourceHistorySnapshot get_resource_history_snapshot(holder_context& context, std::string project_id,
+                                                      std::string resource_id, std::string oid) {
+  project_named(context, project_id);
+  return {resource_id, oid, std::nullopt};
+}
+
 std::vector<TrashItem> list_trash(holder_context& context, std::string project_id,
                                   std::optional<std::string> type) {
   project_named(context, project_id);

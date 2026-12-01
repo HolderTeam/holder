@@ -25,6 +25,8 @@ from ._workspace_adapters import (
     read_project_tags,
     read_resource,
     read_resource_backlinks,
+    read_resource_history_list,
+    read_resource_history_snapshot,
     read_resources,
     read_storage_location,
     read_storage_locations,
@@ -48,6 +50,8 @@ from ._workspace_contract import (
     ProjectHistoryPage,
     ProjectListOrder,
     ProjectUpdate,
+    ResourceHistoryPage,
+    ResourceHistorySnapshot,
     ResourceUpdate,
     TagCount,
     TrashDeleteResult,
@@ -267,6 +271,22 @@ class Holder:
         """List saved project activity, newest first, optionally filtered by object kind."""
         result = read_project_history(self._call, project_id, limit=limit, cursor=cursor, kind=kind)
         return cast("ProjectHistoryPage", result.to_dict())
+
+    def list_resource_history(
+        self, project_id: str, resource_id: str, *, limit: int = 50, cursor: str | None = None
+    ) -> ResourceHistoryPage:
+        """Read one page of saved resource metadata revisions."""
+        result = read_resource_history_list(
+            self._call, project_id, resource_id, limit=limit, cursor=cursor
+        )
+        return cast("ResourceHistoryPage", result.to_dict())
+
+    def get_resource_history_snapshot(
+        self, project_id: str, resource_id: str, oid: str
+    ) -> ResourceHistorySnapshot:
+        """Read saved resource metadata at a revision."""
+        result = read_resource_history_snapshot(self._call, project_id, resource_id, oid)
+        return cast("ResourceHistorySnapshot", result.to_dict())
 
     def list_resources(self, project_id: str) -> list[ResourceRecord]:
         """List a project's resources and their asset metadata."""

@@ -47,6 +47,37 @@ def test_private_workspace_file_objects(embedded, tmp_path):
         destination = asset.download_to(tmp_path / "copy.txt")
         assert destination.read_bytes() == source.read_bytes()
 
+        resource = job.resource
+        (revision,) = resource.history
+        root = Path(project.root_path)
+        manifest_path = next(root.glob(f"resources/*/*/{resource.id}.json"))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        asset_record = manifest["assets"][0]
+        placement = asset_record["placements"][0]
+        location_id = placement.pop("location_id")
+        # Fill one history batch with changes to the manifest's asset fields.
+        for index in range(200):
+            asset_record["original_filename"] = f"Updated asset name {index}.txt"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            git(
+                root, "-c", "user.name=Holder Test", "-c", "user.email=test@example.invalid",
+                "commit", "-qam", "Update asset filename",
+            )
+            if index == 0:
+                malformed_revision = git(root, "rev-parse", "HEAD")
+                placement["location_id"] = location_id
+
+        first = holder.list_resource_history(project.id, resource.id)
+        assert first["revisions"] == []
+        assert first["next_cursor"] == malformed_revision
+        second = holder.list_resource_history(project.id, resource.id, cursor=first["next_cursor"])
+        assert second["revisions"] == [revision]
+        assert second["next_cursor"] is None
+        assert list(resource.history) == [revision]
+        original = resource.history.version(revision["oid"])["snapshot"]
+        assert original is not None
+        assert resource.history.version(malformed_revision)["snapshot"] == original
+
 
 def git(path, *args):
     return (

@@ -741,6 +741,40 @@ inline nlohmann::json invoke_tool(
          )}
     };
   }
+  if (name == "get_resource_history_snapshot") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "resource_id" && it.key() != "oid")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("resource_id")) throw std::invalid_argument("resource_id is required");
+    auto resource_id = check_text(
+        decode_field<std::string>(arguments.at("resource_id"), "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("oid")) throw std::invalid_argument("oid is required");
+    auto oid = check_text(decode_field<std::string>(arguments.at("oid"), "oid"), "oid", 8, 40);
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::get_resource_history_snapshot(
+             context,
+             std::move(project_id),
+             std::move(resource_id),
+             std::move(oid)
+         ))}
+    };
+  }
   if (name == "list_card_backlinks") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "card_id")
@@ -1168,6 +1202,54 @@ inline nlohmann::json invoke_tool(
       return link.source_project_id != project_id || link.target_project_id != project_id;
     });
     return json{{"data", encode(links)}};
+  }
+  if (name == "list_resource_history") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "resource_id" && it.key() != "limit" &&
+          it.key() != "cursor")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("resource_id")) throw std::invalid_argument("resource_id is required");
+    auto resource_id = check_text(
+        decode_field<std::string>(arguments.at("resource_id"), "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(20)), "limit"),
+        "limit",
+        1,
+        50
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(
+          decode_field<std::string>(*value, "cursor"),
+          "cursor",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_resource_history(
+             context,
+             std::move(project_id),
+             std::move(resource_id),
+             limit,
+             std::move(cursor)
+         ))}
+    };
   }
   if (name == "list_resources") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {

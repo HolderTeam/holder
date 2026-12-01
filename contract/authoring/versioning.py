@@ -10,7 +10,7 @@ from .vocabulary import Int32
 
 
 class Versioned:
-    """A resource with saved revisions that can be listed, read, compared and optionally restored."""
+    """A resource with saved revisions that can be listed and read, and optionally compared or restored."""
 
 
 def register_versioned_resource(
@@ -18,7 +18,6 @@ def register_versioned_resource(
     resource: type[Resource],
     *,
     page,
-    comparison,
     snapshot,
     revision,
     not_found: type,
@@ -27,8 +26,10 @@ def register_versioned_resource(
     source_module: str,
     source_file: str,
     source_line: int,
+    comparison=None,
     restore=None,
     restore_errors: tuple[type, ...] = (),
+    list_doc: str | None = None,
 ) -> None:
     if not isinstance(resource, type) or not issubclass(resource, Resource) or not issubclass(resource, Versioned):
         raise TypeError("history operations require a Versioned resource")
@@ -52,7 +53,7 @@ def register_versioned_resource(
     read(
         "list",
         f"list_{subject}_history", path, page,
-        f"""List saved history for a {subject}.
+        list_doc or f"""List saved history for a {subject}.
 
         Returns commits reachable from the captured project HEAD that changed the {subject}. Adjacent autosaves may be
         grouped into one displayed entry.
@@ -64,24 +65,25 @@ def register_versioned_resource(
         [not_found, *errors],
         mcp=McpTool(page_limit=50, page_default=20),
     )
-    read(
-        "compare",
-        f"compare_{subject}_history", f"{path}/compare", comparison,
-        f"""Compare saved {subject} versions or one revision's change.
+    if comparison is not None:
+        read(
+            "compare",
+            f"compare_{subject}_history", f"{path}/compare", comparison,
+            f"""Compare saved {subject} versions or one revision's change.
 
-        In since mode, compares the selected before and after snapshots. In change mode, compares the first parent
-        of to_oid with to_oid. A root commit has a previously nonexistent {subject} as its before state; a merge uses only
-        its first parent.
-        """,
-        (
-            Parameter("to_oid", Annotated[revision, Query(description="The ending revision, or the change to inspect.")]),
-            Parameter("from_oid", Annotated[revision | None, Query(description="Required in since mode; ignored in change mode.")],
-                      default=None),
-            Parameter("mode", Annotated[Literal["since", "change"], Query(
-                description="Compare two snapshots or one introduced change.")], default="since"),
-        ),
-        revision_errors,
-    )
+            In since mode, compares the selected before and after snapshots. In change mode, compares the first parent
+            of to_oid with to_oid. A root commit has a previously nonexistent {subject} as its before state; a merge uses only
+            its first parent.
+            """,
+            (
+                Parameter("to_oid", Annotated[revision, Query(description="The ending revision, or the change to inspect.")]),
+                Parameter("from_oid", Annotated[revision | None, Query(description="Required in since mode; ignored in change mode.")],
+                          default=None),
+                Parameter("mode", Annotated[Literal["since", "change"], Query(
+                    description="Compare two snapshots or one introduced change.")], default="since"),
+            ),
+            revision_errors,
+        )
     read(
         "snapshot",
         f"get_{subject}_history_snapshot", f"{path}/snapshot", snapshot,

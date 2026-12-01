@@ -272,6 +272,12 @@ from .remote_test_result_response import RemoteTestResultResponse
 from .remote_test_result_status import RemoteTestResultStatus
 from .resource import Resource
 from .resource_asset import ResourceAsset
+from .resource_history_metadata import ResourceHistoryMetadata
+from .resource_history_page import ResourceHistoryPage
+from .resource_history_page_response import ResourceHistoryPageResponse
+from .resource_history_revision import ResourceHistoryRevision
+from .resource_history_snapshot import ResourceHistorySnapshot
+from .resource_history_snapshot_response import ResourceHistorySnapshotResponse
 from .resource_list_response import ResourceListResponse
 from .resource_metadata import ResourceMetadata
 from .resource_response import ResourceResponse
@@ -559,6 +565,12 @@ __all__ = (
     "RemoteTestResultStatus",
     "Resource",
     "ResourceAsset",
+    "ResourceHistoryMetadata",
+    "ResourceHistoryPage",
+    "ResourceHistoryPageResponse",
+    "ResourceHistoryRevision",
+    "ResourceHistorySnapshot",
+    "ResourceHistorySnapshotResponse",
     "ResourceListResponse",
     "ResourceMetadata",
     "ResourceResponse",

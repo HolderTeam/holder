@@ -1210,18 +1210,29 @@ asset_record(const holder_resource_asset *asset)
 }
 
 static PyObject *
-resource_record(const holder_resource *resource)
+resource_metadata_record(holder_resource_metadata values)
 {
     PyObject *metadata = PyDict_New();
+    if (metadata == NULL) return NULL;
+    for (size_t i = 0; i < values.count; ++i) {
+        const holder_resource_metadata_entry *entry = &values.items[i];
+        if (put_string_list(metadata, entry->key, entry->values) < 0) {
+            Py_DECREF(metadata);
+            return NULL;
+        }
+    }
+    return metadata;
+}
+
+static PyObject *
+resource_record(const holder_resource *resource)
+{
+    PyObject *metadata = resource_metadata_record(resource->metadata);
     if (metadata == NULL) return NULL;
     PyObject *assets = PyList_New(0);
     PyObject *record = NULL;
     if (assets == NULL) goto finish;
 
-    for (size_t i = 0; i < resource->metadata.count; ++i) {
-        const holder_resource_metadata_entry *entry = &resource->metadata.items[i];
-        if (put_string_list(metadata, entry->key, entry->values) < 0) goto finish;
-    }
     for (size_t i = 0; i < resource->assets.count; ++i) {
         if (append_record(assets, asset_record(&resource->assets.items[i])) < 0) goto finish;
     }
@@ -1920,6 +1931,102 @@ Context_list_project_history(ContextObject *self, PyObject *args, PyObject *kwar
     }
     holder_error_destroy(error);
     PyObject *record = project_history_page_record(page);
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
+resource_history_page_record(const holder_resource_history_page *page)
+{
+    PyObject *revisions = PyList_New(0);
+    if (revisions == NULL) return NULL;
+    for (size_t i = 0; i < page->revisions.count; ++i) {
+        const holder_resource_history_revision *item = &page->revisions.items[i];
+        PyObject *record = Py_BuildValue("{s:s,s:{s:s,s:s},s:L,s:s}",
+            "oid", item->oid, "author", "name", item->author.name, "email", item->author.email,
+            "committed_at", (long long)item->committed_at, "message", item->message);
+        if (append_record(revisions, record) < 0) {
+            Py_DECREF(revisions);
+            return NULL;
+        }
+    }
+    PyObject *record = history_page_record(page->head_oid, "revisions", revisions,
+                                          page->next_cursor, page->scan_limited);
+    Py_DECREF(revisions);
+    return record;
+}
+
+static PyObject *
+Context_list_resource_history(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *resource_id, *cursor = NULL;
+    int requested_limit = 50;
+    static char *keywords[] = {"project_id", "resource_id", "limit", "cursor", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss|$iz:list_resource_history", keywords,
+                                    &project_id, &resource_id, &requested_limit, &cursor) ||
+        !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const int32_t limit = requested_limit;
+    const holder_resource_history_page *page = NULL;
+    holder_error *error = NULL;
+    const int result = holder_list_resource_history(self->context, project_id, resource_id,
+                                                    &limit, cursor, arena, &page, &error);
+    PyObject *record = NULL;
+    if (result == HOLDER_OK) {
+        holder_error_destroy(error);
+        record = resource_history_page_record(page);
+    } else {
+        raise_holder_error(self, result, error);
+    }
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
+resource_history_snapshot_record(const holder_resource_history_snapshot *snapshot)
+{
+    PyObject *version = Py_NewRef(Py_None);
+    const holder_resource_history_metadata *data = snapshot->snapshot;
+    if (data != NULL) {
+        Py_DECREF(version);
+        PyObject *metadata = resource_metadata_record(data->metadata);
+        if (metadata == NULL) return NULL;
+        version = Py_BuildValue("{s:s,s:s,s:O}",
+            "type", data->type, "label", data->label, "metadata", metadata);
+        Py_DECREF(metadata);
+        if (version == NULL) return NULL;
+    }
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:O}",
+        "resource_id", snapshot->resource_id, "oid", snapshot->oid, "snapshot", version);
+    Py_DECREF(version);
+    return record;
+}
+
+static PyObject *
+Context_get_resource_history_snapshot(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *resource_id, *oid;
+    static char *keywords[] = {"project_id", "resource_id", "oid", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss:get_resource_history_snapshot", keywords,
+                                    &project_id, &resource_id, &oid) || !ensure_context_open(self)) {
+        return NULL;
+    }
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_resource_history_snapshot *snapshot = NULL;
+    holder_error *error = NULL;
+    const int result = holder_get_resource_history_snapshot(self->context, project_id, resource_id,
+                                                            oid, arena, &snapshot, &error);
+    PyObject *record = NULL;
+    if (result == HOLDER_OK) {
+        holder_error_destroy(error);
+        record = resource_history_snapshot_record(snapshot);
+    } else {
+        raise_holder_error(self, result, error);
+    }
     holder_arena_free(arena);
     return record;
 }
@@ -3657,6 +3764,10 @@ static PyMethodDef Context_methods[] = {
      "List saved card history in pages."},
     {"list_project_history", PyCFunction_CAST(Context_list_project_history), METH_VARARGS | METH_KEYWORDS,
      "List saved project activity in pages."},
+    {"list_resource_history", PyCFunction_CAST(Context_list_resource_history), METH_VARARGS | METH_KEYWORDS,
+     "List saved resource metadata revisions in pages."},
+    {"get_resource_history_snapshot", PyCFunction_CAST(Context_get_resource_history_snapshot),
+     METH_VARARGS | METH_KEYWORDS, "Read saved resource metadata at a revision."},
     {"get_card_history_snapshot", PyCFunction_CAST(Context_get_card_history_snapshot),
      METH_VARARGS | METH_KEYWORDS, "Read a saved card snapshot."},
     {"compare_card_history", PyCFunction_CAST(Context_compare_card_history),
