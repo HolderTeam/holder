@@ -12,6 +12,30 @@ namespace holder::card {
 namespace {
 using Card = holder::model::Card;
 
+struct ParentResolution {
+  std::optional<std::string> parent_id;
+  bool cycle = false;
+};
+
+template <typename FindCard>
+ParentResolution find_reachable_parent(const Card& card, FindCard find) {
+  std::set<std::string> visited{card.card_id};
+  auto next = card.parent_card_id;
+  std::optional<std::string> candidate;
+  while (next) {
+    if (!visited.insert(*next).second) return {.parent_id = std::nullopt, .cycle = true};
+    const auto ancestor = find(*next);
+    if (!ancestor || ancestor->project_id != card.project_id) return {};
+    if (ancestor->deleted_at) {
+      candidate.reset();
+    } else if (!candidate) {
+      candidate = ancestor->card_id;
+    }
+    next = ancestor->parent_card_id;
+  }
+  return {.parent_id = std::move(candidate)};
+}
+
 std::vector<Card> siblings(CardRepo& repo, const Card& card) {
   auto result = card.parent_card_id ? repo.list_children(card.project_id, *card.parent_card_id)
                                     : repo.list_roots(card.project_id);
@@ -133,22 +157,11 @@ std::vector<Card> append_card_placement(CardRepo& repo, Card& card) {
 }
 
 std::optional<std::string> reachable_card_parent(CardRepo& repo, const Card& card) {
-  std::set<std::string> visited{card.card_id};
-  auto next = card.parent_card_id;
-  std::optional<std::string> candidate;
-  while (next) {
-    if (!visited.insert(*next).second)
-      throw CardPlacementError(CardPlacementErrorCode::MoveWouldCreateCycle);
-    const auto ancestor = repo.get(*next);
-    if (!ancestor || ancestor->project_id != card.project_id) return std::nullopt;
-    if (ancestor->deleted_at) {
-      candidate.reset();
-    } else if (!candidate) {
-      candidate = ancestor->card_id;
-    }
-    next = ancestor->parent_card_id;
-  }
-  return candidate;
+  auto parent = find_reachable_parent(card, [&](const std::string& id) {
+    return repo.get(id);
+  });
+  if (parent.cycle) throw CardPlacementError(CardPlacementErrorCode::MoveWouldCreateCycle);
+  return std::move(parent.parent_id);
 }
 
 void validate_card_parent(CardRepo& repo, const Card& card) {
@@ -205,9 +218,8 @@ HierarchyRepairPlan plan_hierarchy_repair(
   std::map<std::string, Card> by_id;
   for (auto& card : repo.list_all(project_id))
     by_id.emplace(card.card_id, std::move(card));
-  const auto find = [&](const std::optional<std::string>& id) -> const Card* {
-    if (!id) return nullptr;
-    const auto it = by_id.find(*id);
+  const auto find = [&](const std::string& id) -> const Card* {
+    const auto it = by_id.find(id);
     return it == by_id.end() ? nullptr : &it->second;
   };
 
@@ -220,38 +232,19 @@ HierarchyRepairPlan plan_hierarchy_repair(
   std::vector<Head> heads;
   for (const auto& [id, card] : by_id) {
     if (card.deleted_at || !card.parent_card_id) continue;
-    // Walk the ancestors as reachable_card_parent does, without a query per step.
-    std::set<std::string> visited{id};
-    std::optional<std::string> destination;
-    bool cycle = false;
-    for (auto next = card.parent_card_id; next;) {
-      if (!visited.insert(*next).second) {
-        cycle = true;
-        break;
-      }
-      const auto* ancestor = find(next);
-      if (!ancestor) {
-        destination.reset();
-        break;
-      }
-      if (ancestor->deleted_at) {
-        destination.reset();
-      } else if (!destination) {
-        destination = ancestor->card_id;
-      }
-      next = ancestor->parent_card_id;
-    }
-    if (cycle) {
+    const auto resolution = find_reachable_parent(card, find);
+    if (resolution.cycle) {
       plan.cycle_card_ids.push_back(id);
       continue;
     }
-    const auto* parent = find(card.parent_card_id);
+    const auto& destination = resolution.parent_id;
+    const auto* parent = find(*card.parent_card_id);
     // A card under a live parent moves, if at all, with that parent's branch.
     if (parent && !parent->deleted_at) continue;
     // Anchor on the hidden ancestor that sits among the destination's children, so the branch
     // returns to the place it held there.
     std::optional<Card> anchor;
-    for (const auto* a = parent; a; a = find(a->parent_card_id)) {
+    for (const auto* a = parent; a; a = a->parent_card_id ? find(*a->parent_card_id) : nullptr) {
       if (a->parent_card_id == destination) {
         anchor = *a;
         break;
