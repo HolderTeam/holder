@@ -32,6 +32,7 @@ from .generated.api.default import (
 )
 from .generated.api.default import get_locations as storage_locations_route
 from .generated.api.default import get_locations_location_id as storage_location_route
+from .generated.api.default import get_projects_project_id_calendar as calendar_route
 from .generated.api.default import get_projects_project_id_cards as card_page_route
 from .generated.api.default import get_projects_project_id_cards_card_id as card_route
 from .generated.api.default import (
@@ -66,6 +67,12 @@ from .generated.api.default import (
 )
 from .generated.api.default import (
     get_projects_project_id_history_resources_resource_id_snapshot as resource_history_snapshot_route,
+)
+from .generated.api.default import (
+    get_projects_project_id_milestones_days as milestones_by_day_route,
+)
+from .generated.api.default import (
+    get_projects_project_id_milestones_instants as milestones_by_instant_route,
 )
 from .generated.api.default import get_projects_project_id_resources as resources_route
 from .generated.api.default import (
@@ -117,6 +124,7 @@ from .generated.api.default import (
 from .generated.api.default import (
     put_projects_project_id_cards_card_id_tags_tag as card_tag_add_route,
 )
+from .generated.models.calendar import Calendar
 from .generated.models.card import Card
 from .generated.models.card_breadcrumb import CardBreadcrumb
 from .generated.models.card_breadcrumb_list_response import CardBreadcrumbListResponse
@@ -790,3 +798,65 @@ def write_storage_location_delete(
     call: Callable[..., Any], location_id: str
 ) -> LocationDeleteResult:
     return call(storage_location_delete_route, location_id, write=True)
+
+
+MILESTONES_BY_DAY_OPERATION = "list_milestones_by_day"
+MILESTONES_BY_DAY_NATIVE = (MILESTONES_BY_DAY_OPERATION, MilestoneListResponse)
+
+
+def read_milestones_by_day(
+    call: Callable[..., Any],
+    project_id: str,
+    *,
+    first_day: str,
+    last_day: str,
+    role: str | None = None,
+) -> list[Milestone]:
+    return call(
+        milestones_by_day_route,
+        project_id,
+        first_day=first_day,
+        last_day=last_day,
+        role=role,
+    )
+
+
+MILESTONES_BY_INSTANT_OPERATION = "list_milestones_by_instant"
+MILESTONES_BY_INSTANT_NATIVE = (MILESTONES_BY_INSTANT_OPERATION, MilestoneListResponse)
+
+
+def read_milestones_by_instant(
+    call: Callable[..., Any],
+    project_id: str,
+    *,
+    first_instant: int,
+    last_instant: int,
+    role: str | None = None,
+) -> list[Milestone]:
+    return call(
+        milestones_by_instant_route,
+        project_id,
+        first_instant=first_instant,
+        last_instant=last_instant,
+        role=role,
+    )
+
+
+CALENDAR_OPERATION = "get_calendar"
+
+
+def read_calendar(
+    call: Callable[..., Any],
+    project_id: str,
+    *,
+    first_day: str,
+    last_day: str,
+    time_zone: str | None = None,
+) -> Calendar:
+    return call(
+        calendar_route,
+        project_id,
+        first_day=first_day,
+        last_day=last_day,
+        time_zone=time_zone,
+    )

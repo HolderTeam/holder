@@ -20,7 +20,10 @@ from ._workspace_adapters import (
     ResourceUpdateBody,
     StorageLocationCreateBody,
     StorageLocationUpdateBody,
+    read_calendar,
     read_card_attachments,
+    read_milestones_by_day,
+    read_milestones_by_instant,
     read_project_history,
     read_project_tags,
     read_resource,
@@ -82,9 +85,6 @@ from .generated.api.default import (
     get_link_kinds,
     get_projects,
     get_projects_project_id,
-    get_projects_project_id_calendar,
-    get_projects_project_id_milestones_days,
-    get_projects_project_id_milestones_instants,
     get_projects_project_id_recovery_snapshot,
     get_resources_resource_id_assets_asset_id_content,
     get_trash,
@@ -659,8 +659,8 @@ class Holder:
         self, project_id: str, first_day: str, last_day: str, *, role: str | None = None
     ) -> list[Milestone]:
         """List milestones with a calendar day in the inclusive range."""
-        rows = self._call(
-            get_projects_project_id_milestones_days,
+        rows = read_milestones_by_day(
+            self._call,
             project_id,
             first_day=first_day,
             last_day=last_day,
@@ -677,8 +677,8 @@ class Holder:
         role: str | None = None,
     ) -> list[Milestone]:
         """List milestones with a Unix timestamp in the inclusive range."""
-        rows = self._call(
-            get_projects_project_id_milestones_instants,
+        rows = read_milestones_by_instant(
+            self._call,
             project_id,
             first_instant=first_instant,
             last_instant=last_instant,
@@ -695,8 +695,8 @@ class Holder:
         time_zone: str | None = None,
     ) -> Calendar:
         """Read milestones and card changes over an inclusive window of days."""
-        result = self._call(
-            get_projects_project_id_calendar,
+        result = read_calendar(
+            self._call,
             project_id,
             first_day=first_day,
             last_day=last_day,

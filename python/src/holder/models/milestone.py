@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Any, Self, override
 from .._workspace_adapters import (
     MilestoneCreateBody,
     MilestoneUpdateBody,
+    milestones_by_day_route,
+    milestones_by_instant_route,
     read_card_milestones,
     write_card_milestone_create,
     write_card_milestone_delete,
@@ -17,10 +19,6 @@ from .._workspace_adapters import (
 )
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
-from ..generated.api.default import (
-    get_projects_project_id_milestones_days,
-    get_projects_project_id_milestones_instants,
-)
 from ..generated.models import MilestoneDate as MilestoneDateValue
 from ..generated.types import UNSET, Unset
 
@@ -168,7 +166,7 @@ class ProjectMilestones:
                     raise ValueError("datetime bounds must use whole seconds")
             return ProjectMilestoneResults(
                 self._project,
-                get_projects_project_id_milestones_instants,
+                milestones_by_instant_route,
                 {
                     "first_instant": int(start.timestamp()),
                     "last_instant": int(end.timestamp()),
@@ -183,7 +181,7 @@ class ProjectMilestones:
         ):
             return ProjectMilestoneResults(
                 self._project,
-                get_projects_project_id_milestones_days,
+                milestones_by_day_route,
                 {
                     "first_day": start.isoformat(),
                     "last_day": end.isoformat(),
