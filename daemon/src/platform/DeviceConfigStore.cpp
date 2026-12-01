@@ -3,6 +3,7 @@
 #include "ai/AiLocalModelConfigRepo.h"
 #include "ai/AiProviderSettingRepo.h"
 #include "ai/AiRunnerRepo.h"
+#include "platform/Tx.h"
 
 #include <nlohmann/json.hpp>
 
@@ -139,6 +140,7 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
     throw std::runtime_error("unsupported device config version: " + path.string());
   }
 
+  holder::platform::Tx tx(db);
   holder::ai::AiLocalModelConfigRepo local(db);
   if (body.contains("local_model") && !body.at("local_model").is_null()) {
     const auto& value = body.at("local_model");
@@ -179,18 +181,19 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
         value.at("updated_at").get<long long>()
     );
   }
+  tx.commit();
 }
 
 } // namespace
 
 void initialize_device_config(holder::platform::Db& db, const std::filesystem::path& path) {
   std::lock_guard lock(config_mutex);
-  configured_path = path;
   if (std::filesystem::exists(path)) {
     restore_unlocked(db, path);
   } else {
     write_snapshot(db, path);
   }
+  configured_path = path;
 }
 
 void persist_device_config(holder::platform::Db& db) {
