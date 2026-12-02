@@ -1,5 +1,8 @@
 #pragma once
 
+#include "api/Contract.h"
+#include "resource/ResourceRepo.h"
+
 #include <atomic>
 #include <condition_variable>
 #include <filesystem>
@@ -9,8 +12,19 @@
 namespace holder::privacy {
 class SecretStore;
 }
+namespace holder::git {
+class GitOps;
+}
 
 namespace holder::extraction {
+
+std::optional<holder::contract::Extraction> prepare_pdf_extraction(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore& secrets,
+    holder::git::GitOps& git,
+    const holder::resource::ResourceRepo::AssetSource& source,
+    const std::atomic<bool>& stop
+);
 
 // One worker discovers missing results from the local project projection. Its database
 // connection is independent of the listener's card-save workers.

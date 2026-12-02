@@ -1,6 +1,6 @@
 """Durable text derived from project assets."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from authoring import Field, Int32, Record, Timestamp
 
@@ -56,3 +56,21 @@ class Extraction(Record):
     """All pages in source order, including pages with empty text."""
     created_at: Timestamp
     """When the extraction was saved."""
+
+
+class ExtractionPreview(Record):
+    """A temporary result of an explicit PDF rerun."""
+
+    preview_id: str
+    """The daemon's temporary ID for this preview."""
+    result: Extraction
+    """The proposed page text and provenance."""
+    base_revision: str | None
+    """The Git commit containing the saved extraction reviewed for replacement, if selected."""
+
+
+class ExtractionDecision(Record):
+    """How to save an extraction preview."""
+
+    mode: Literal["create", "replace", "alternative"]
+    """Create a missing extraction, revise the selected extraction, or keep a separate document."""

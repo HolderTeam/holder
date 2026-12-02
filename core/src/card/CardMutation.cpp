@@ -443,9 +443,12 @@ void commit_project_mutation(
     const std::vector<std::string>& paths,
     const std::vector<std::pair<std::string, std::string>>& renames,
     const std::vector<std::pair<std::string, std::string>>& writes,
-    const std::string& message
+    const std::string& message,
+    const std::vector<std::string>& deletions
 ) {
   std::map<std::string, std::optional<std::string>> file_changes;
+  for (const auto& path : deletions)
+    file_changes[path] = std::nullopt;
   for (const auto& [from, to] : renames)
     file_changes[from] = std::nullopt;
   for (const auto& [path, bytes] : writes)
@@ -453,6 +456,10 @@ void commit_project_mutation(
   CardMutation mutation(fs, project.root_path, paths, file_changes);
   try {
     mutation.begin();
+    for (const auto& path : deletions) {
+      fs.remove(git.repo_dir() / path);
+      git.remove_path(path);
+    }
     for (const auto& [from, to] : renames) {
       fs.create_directories((git.repo_dir() / to).parent_path());
       fs.rename(git.repo_dir() / from, git.repo_dir() / to);

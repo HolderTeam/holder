@@ -21,6 +21,7 @@
 #include "api/AssetImportWrite.h"
 #include "api/Bye.h"
 #include "api/EventCursor.h"
+#include "api/ExtractionPreview.h"
 #include "api/GoogleDriveOAuth.h"
 #include "api/Health.h"
 #include "api/LocationRead.h"
@@ -1812,6 +1813,113 @@ std::optional<response> dispatch(
       return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
     } catch (const holder::api::AssetImportJobNotFound& error) {
       return failure(404, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_68("^/projects/([^/]+)/extractions/preview$");
+  if (method == "POST" && std::regex_match(route_path, match, route_68)) {
+    try {
+      const auto values = contract_http::decode_query(query);
+      contract_http::check_query_names(values, {"resource_id", "asset_id", "extraction_id"});
+      auto arg_project_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      const auto found_resource_id = values.find("resource_id");
+      if (found_resource_id == values.end())
+        throw std::invalid_argument("missing query parameter: resource_id");
+      auto arg_resource_id = daemon_json::check_text(
+          found_resource_id->second,
+          "resource_id",
+          4,
+          std::numeric_limits<std::size_t>::max()
+      );
+      const auto found_asset_id = values.find("asset_id");
+      if (found_asset_id == values.end())
+        throw std::invalid_argument("missing query parameter: asset_id");
+      auto arg_asset_id = daemon_json::check_text(
+          found_asset_id->second,
+          "asset_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      std::optional<std::string> arg_extraction_id;
+      if (const auto found = values.find("extraction_id"); found != values.end())
+        arg_extraction_id = daemon_json::check_text(
+            found->second,
+            "extraction_id",
+            4,
+            std::numeric_limits<std::size_t>::max()
+        );
+      auto result = holder::api::preview_pdf_extraction(
+          context.db,
+          context.secret_store,
+          context.git_ops,
+          context.uuid_v4,
+          std::move(arg_project_id),
+          std::move(arg_resource_id),
+          std::move(arg_asset_id),
+          std::move(arg_extraction_id)
+      );
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::ExtractionNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::ExtractionConflict& error) {
+      return failure(409, error);
+    } catch (const holder::api::ExtractionUnprocessable& error) {
+      return failure(422, error);
+    } catch (const holder::api::ExtractionUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_69("^/projects/([^/]+)/extractions/preview/([^/]+)$");
+  if (method == "POST" && std::regex_match(route_path, match, route_69)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_project_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_preview_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[2].str(), false),
+          "preview_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_decision = daemon_json::decode<holder::api::ExtractionDecision>(
+          contract_http::decode_body(body)
+      );
+      auto result = holder::api::save_pdf_extraction_preview(
+          context.db,
+          context.git_ops,
+          std::move(arg_project_id),
+          std::move(arg_preview_id),
+          std::move(arg_decision)
+      );
+      return response{201, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::ExtractionNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::ExtractionConflict& error) {
+      return failure(409, error);
+    } catch (const holder::api::ExtractionUnprocessable& error) {
+      return failure(422, error);
+    } catch (const holder::api::ExtractionUnavailable& error) {
+      return failure(503, error);
     } catch (const std::invalid_argument& error) {
       return failure(400, error);
     } catch (const std::out_of_range& error) {

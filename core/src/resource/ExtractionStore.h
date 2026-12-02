@@ -3,22 +3,52 @@
 #include "api/Contract.h"
 #include "resource/ResourceRepo.h"
 
+#include <string_view>
+
 namespace holder::git {
 class GitOps;
 }
 
 namespace holder::resource {
 
-std::string extraction_id(
+std::string extraction_id(const ResourceRepo::AssetSource& source, std::string_view operation);
+
+bool needs_extraction(
+    const ResourceRepo& repo,
     const ResourceRepo::AssetSource& source,
-    const holder::contract::ExtractionProvenance& provenance
+    std::string_view operation
 );
 
-// Save the first compatible result, if the source is still the same asset in this project.
+inline constexpr auto extraction_suppression_type = "extraction_suppression";
+
+std::optional<holder::model::ResourceBundle> extraction_suppression_for(
+    const holder::model::Resource& extraction,
+    long long now
+);
+
+// Save the first automatic result, if the source is still the same asset in this project.
 bool save_extraction(
     holder::platform::Db& db,
     holder::git::GitOps& git,
     const holder::contract::Extraction& extraction
+);
+
+enum class ExtractionSaveMode { Create, Replace, Alternative };
+
+std::optional<std::string> extraction_revision(
+    holder::platform::Db& db,
+    const ResourceRepo::AssetSource& source,
+    std::string_view operation,
+    const std::string& id
+);
+
+std::optional<holder::contract::Extraction> save_reviewed_extraction(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    holder::contract::Extraction extraction,
+    ExtractionSaveMode mode,
+    const std::optional<std::string>& base_revision,
+    const std::string& alternative_id
 );
 
 std::vector<holder::contract::Extraction> read_extractions(

@@ -744,6 +744,16 @@ struct AssetImportJob {
   std::optional<std::string> error{};
 };
 
+struct ExtractionPreview {
+  std::string preview_id{};
+  holder::contract::Extraction result{};
+  std::optional<std::string> base_revision{};
+};
+
+struct ExtractionDecision {
+  std::string mode{};
+};
+
 holder::api::AiLocalModelConfigResponse get_local_model_config(holder::platform::Db& db);
 
 holder::api::AiLocalModelConfigResponse put_local_model_config(
@@ -1100,5 +1110,24 @@ holder::api::AssetImportJob post_imports(
 );
 
 holder::api::AssetImportJob get_import_job(std::string job_id);
+
+holder::api::ExtractionPreview preview_pdf_extraction(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore* secret_store,
+    holder::git::GitOps* git_ops,
+    const std::function<std::string()>& uuid_v4,
+    std::string project_id,
+    std::string resource_id,
+    std::string asset_id,
+    std::optional<std::string> extraction_id
+);
+
+holder::contract::Extraction save_pdf_extraction_preview(
+    holder::platform::Db& db,
+    holder::git::GitOps* git_ops,
+    std::string project_id,
+    std::string preview_id,
+    holder::api::ExtractionDecision decision
+);
 
 } // namespace holder::api

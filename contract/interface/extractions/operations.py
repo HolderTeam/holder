@@ -1,14 +1,16 @@
-"""Read durable extraction results."""
+"""Read durable extraction results and review PDF reruns."""
 
 from typing import Annotated
 
-from fastapi import Path, Query
+from fastapi import Body, Path, Query
 
 from authoring import Contract, ProjectAuthority
+from authoring.routes import ErrorResponse
 
 from ..errors import NotFound
 from ..projects.ids import ProjectId
-from .models import Extraction
+from ..resources.models import ResourceId
+from .models import Extraction, ExtractionDecision, ExtractionPreview
 
 
 def register(contract: Contract) -> None:
@@ -22,4 +24,40 @@ def register(contract: Contract) -> None:
 
         Uses the project's saved documents, so the asset bytes need not be available on this device.
         An asset with no saved results returns an empty list. A project that does not exist is not found.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/extractions/preview", core=False, responses={
+        404: {"model": ErrorResponse, "description": "Project, source asset or extraction not found."},
+        409: {"model": ErrorResponse, "description": "The selected extraction no longer matches the source."},
+        422: {"model": ErrorResponse, "description": "The PDF could not be processed on this device."},
+        503: {"model": ErrorResponse, "description": "The extraction service or a project key is unavailable."},
+    })
+    def preview_pdf_extraction(
+        project_id: Annotated[ProjectId, Path()],
+        resource_id: Annotated[ResourceId, Query()],
+        asset_id: Annotated[str, Query(min_length=1)],
+        extraction_id: Annotated[ResourceId | None, Query()] = None,
+    ) -> ExtractionPreview:
+        """Rerun PDF extraction and return page text for review.
+
+        Supply an extraction ID to review a replacement. This daemon holds the preview for
+        up to ten minutes. Restarting the daemon discards its previews.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/extractions/preview/{preview_id}",
+                    core=False, status=201, responses={
+        404: {"model": ErrorResponse, "description": "Preview not found or expired."},
+        409: {"model": ErrorResponse, "description": "The reviewed state changed or the preview is being saved."},
+        422: {"model": ErrorResponse, "description": "The decision does not match the reviewed preview."},
+        503: {"model": ErrorResponse, "description": "The extraction service or a project key is unavailable."},
+    })
+    def save_pdf_extraction_preview(
+        project_id: Annotated[ProjectId, Path()],
+        preview_id: Annotated[str, Path(min_length=1)],
+        decision: Annotated[ExtractionDecision, Body()],
+    ) -> Extraction:
+        """Save a reviewed extraction.
+
+        A replacement preserves its extraction ID and requires the reviewed document to be current.
+        An alternative gets a new ID. Creating a missing extraction clears suppression from deletion.
         """

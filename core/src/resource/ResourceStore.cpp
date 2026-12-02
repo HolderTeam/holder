@@ -8,6 +8,7 @@
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
+#include "resource/ExtractionStore.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
 
@@ -129,10 +130,13 @@ void ResourceStore::restore_metadata(
 }
 
 void ResourceStore::remove(const std::string& resource_id) {
-  const auto bundle = resource_repo_.get_bundle(resource_id);
+  auto bundle = resource_repo_.get_bundle(resource_id);
   if (!bundle.has_value()) throw std::runtime_error("resource not found: " + resource_id);
   const auto project = require_project(bundle->resource.project_id);
   auto operation = git_->lock_operation(project.root_path);
+  bundle = resource_repo_.get_bundle(resource_id);
+  if (!bundle || bundle->resource.project_id != project.project_id)
+    throw std::runtime_error("resource not found: " + resource_id);
   git_->open_or_init(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   const auto path = resource_rel_path(resource_id);
@@ -140,7 +144,7 @@ void ResourceStore::remove(const std::string& resource_id) {
   holder::card::LinkRepo links(db_);
   const auto backlinks = links.list_backlinks_typed(project.project_id, resource_id, "resource");
   std::unordered_set<std::string> changed_cards;
-  std::vector<std::string> staged_paths;
+  std::vector<std::pair<std::string, std::string>> writes;
   const auto now = now_epoch_seconds();
   for (const auto& backlink : backlinks) {
     if (changed_cards.contains(backlink.from_card_id)) continue;
@@ -166,15 +170,54 @@ void ResourceStore::remove(const std::string& resource_id) {
     );
     auto updated = *card;
     updated.updated_at = now;
-    git_->write_file(
+    writes.emplace_back(
         card_path,
         encode_manifest(
             project,
             holder::core::render_card_front_matter(updated, kept, parsed.milestones) + parsed.body
         )
     );
-    git_->stage_path(card_path);
-    staged_paths.push_back(card_path);
+  }
+  auto project_changes = [&] {
+    links.delete_links_to_typed(project.project_id, resource_id, "resource");
+    for (const auto& card_id : changed_cards)
+      cards.touch_updated(card_id, now);
+    resource_repo_.remove(resource_id);
+  };
+  if (const auto suppression = extraction_suppression_for(bundle->resource, now)) {
+    if (const auto prior = resource_repo_.get(suppression->resource.resource_id);
+        prior &&
+        (prior->project_id != project.project_id || prior->type != extraction_suppression_type))
+      throw std::runtime_error("extraction suppression ID is already in use");
+    auto paths = std::vector<std::string>{path};
+    const auto suppression_path = resource_rel_path(suppression->resource.resource_id);
+    writes.emplace_back(
+        suppression_path,
+        encode_manifest(project, render_resource_manifest(*suppression))
+    );
+    for (const auto& [written_path, bytes] : writes)
+      paths.push_back(written_path);
+    holder::platform::Tx tx(db_);
+    project_changes();
+    resource_repo_.put_bundle(*suppression);
+    holder::card::commit_project_mutation(
+        *fs_,
+        *git_,
+        project,
+        tx,
+        paths,
+        {},
+        writes,
+        "Delete saved extraction",
+        {path}
+    );
+    return;
+  }
+  std::vector<std::string> staged_paths;
+  for (const auto& [written_path, bytes] : writes) {
+    git_->write_file(written_path, bytes);
+    git_->stage_path(written_path);
+    staged_paths.push_back(written_path);
   }
   // remove_path updates only Git's index; rebuilds also scan the working tree.
   fs_->remove(git_->repo_dir() / path);
@@ -188,10 +231,7 @@ void ResourceStore::remove(const std::string& resource_id) {
   git_->commit("Remove resource " + bundle->resource.label);
   try {
     holder::platform::Tx tx(db_);
-    links.delete_links_to_typed(project.project_id, resource_id, "resource");
-    for (const auto& card_id : changed_cards)
-      cards.touch_updated(card_id, now);
-    resource_repo_.remove(resource_id);
+    project_changes();
     tx.commit();
   } catch (...) {
     holder::store::Rebuilder(db_, nullptr).rebuild_project(project);

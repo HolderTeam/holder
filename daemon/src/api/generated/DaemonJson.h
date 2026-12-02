@@ -296,6 +296,9 @@ inline std::string check_literal(
 }
 
 template <>
+struct codec<holder::contract::Extraction> : contract_json::codec<holder::contract::Extraction> {};
+
+template <>
 struct codec<holder::contract::ProjectStorageLocation>
     : contract_json::codec<holder::contract::ProjectStorageLocation> {};
 
@@ -730,6 +733,14 @@ template <> struct codec<holder::api::AssetImportRequest> {
 template <> struct codec<holder::api::AssetImportJob> {
   static json encode(const holder::api::AssetImportJob& value);
   static holder::api::AssetImportJob decode(const json& value);
+};
+template <> struct codec<holder::api::ExtractionPreview> {
+  static json encode(const holder::api::ExtractionPreview& value);
+  static holder::api::ExtractionPreview decode(const json& value);
+};
+template <> struct codec<holder::api::ExtractionDecision> {
+  static json encode(const holder::api::ExtractionDecision& value);
+  static holder::api::ExtractionDecision decode(const json& value);
 };
 inline json codec<holder::api::Error>::encode(const holder::api::Error& value) {
   json result = json::object();
@@ -5226,6 +5237,79 @@ inline holder::api::AssetImportJob codec<holder::api::AssetImportJob>::decode(co
           std::numeric_limits<std::size_t>::max()
       );
     }
+  }
+  return result;
+}
+
+inline json codec<holder::api::ExtractionPreview>::encode(
+    const holder::api::ExtractionPreview& value
+) {
+  json result = json::object();
+  result["preview_id"] = codec<std::string>::encode(value.preview_id);
+  result["result"] = codec<holder::contract::Extraction>::encode(value.result);
+  result["base_revision"] = value.base_revision ? codec<std::string>::encode(*value.base_revision)
+                                                : json(nullptr);
+  return result;
+}
+inline holder::api::ExtractionPreview codec<holder::api::ExtractionPreview>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "preview_id" && it.key() != "result" && it.key() != "base_revision")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ExtractionPreview result{};
+  if (!value.contains("preview_id")) throw std::invalid_argument("preview_id must be a string");
+  if (value.contains("preview_id")) {
+    result.preview_id = check_text(
+        decode_field<std::string>(value.at("preview_id"), "preview_id"),
+        "preview_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("result")) throw std::invalid_argument("result must be an object");
+  if (value.contains("result")) {
+    result.result = decode_field<holder::contract::Extraction>(value.at("result"), "result");
+  }
+  if (!value.contains("base_revision"))
+    throw std::invalid_argument("base_revision must be a string");
+  if (value.contains("base_revision")) {
+    if (value.at("base_revision").is_null()) {
+      result.base_revision.reset();
+    } else {
+      result.base_revision = check_text(
+          decode_field<std::string>(value.at("base_revision"), "base_revision"),
+          "base_revision",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::ExtractionDecision>::encode(
+    const holder::api::ExtractionDecision& value
+) {
+  json result = json::object();
+  result["mode"] = codec<std::string>::encode(value.mode);
+  return result;
+}
+inline holder::api::ExtractionDecision codec<holder::api::ExtractionDecision>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "mode") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ExtractionDecision result{};
+  if (!value.contains("mode")) throw std::invalid_argument("mode must be a string");
+  if (value.contains("mode")) {
+    result.mode = check_literal(
+        decode_field<std::string>(value.at("mode"), "mode"),
+        "mode",
+        {"create", "replace", "alternative"}
+    );
   }
   return result;
 }

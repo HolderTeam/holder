@@ -195,6 +195,7 @@ add_executable(holder_daemon_tests
   ../src/api/Listener.cpp
   ../src/api/AiNudges.cpp
   ../src/api/AssetContent.cpp
+  ../src/api/ExtractionPreview.cpp
   ../src/extraction/PdfText.cpp
   ../src/extraction/PdfExtractionWorker.cpp
   ../src/api/EventCursor.cpp

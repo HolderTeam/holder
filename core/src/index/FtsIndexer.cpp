@@ -27,6 +27,7 @@ SELECT r.resource_id, r.project_id, r.label, r.type,
          WHERE resource_id = r.resource_id ORDER BY property, value_index
        )), '')
 FROM resources r
+WHERE r.type <> 'extraction_suppression'
 )sql";
 
 void write_resource_search(sqlite3* db, const char* sql, const std::string& key) {
@@ -188,7 +189,7 @@ void FtsIndexer::delete_message(const std::string& message_id) {
 }
 
 void FtsIndexer::insert_resource(const std::string& resource_id) {
-  static const std::string sql = std::string(INSERT_RESOURCE_SEARCH) + "WHERE r.resource_id = ?;";
+  static const std::string sql = std::string(INSERT_RESOURCE_SEARCH) + "AND r.resource_id = ?;";
   write_resource_search(db_.handle(), sql.c_str(), resource_id);
 }
 

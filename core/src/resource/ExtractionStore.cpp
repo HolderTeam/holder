@@ -32,21 +32,13 @@ std::string field(const holder::model::ResourceMetadata& metadata, const char* n
   return it != metadata.end() && it->second.size() == 1 ? it->second.front() : "";
 }
 
-} // namespace
-
-std::string extraction_id(
-    const ResourceRepo::AssetSource& source,
-    const holder::contract::ExtractionProvenance& provenance
+std::string scoped_id(
+    std::string_view kind,
+    std::string_view project,
+    std::string_view asset,
+    std::string_view op
 ) {
-  const auto key = nlohmann::json::array({source.project_id,
-                                          source.resource_id,
-                                          source.asset_id,
-                                          source.plaintext_sha256,
-                                          provenance.operation,
-                                          provenance.processor,
-                                          provenance.processor_version,
-                                          provenance.text_layout})
-                       .dump();
+  const auto key = nlohmann::json::array({kind, project, asset, op}).dump();
   unsigned char digest[SHA256_DIGEST_LENGTH];
   SHA256(reinterpret_cast<const unsigned char*>(key.data()), key.size(), digest);
   std::string id;
@@ -58,18 +50,106 @@ std::string extraction_id(
   return id;
 }
 
-bool save_extraction(
+bool matches_source(
+    const holder::model::Resource& resource,
+    const ResourceRepo::AssetSource& asset,
+    std::string_view op
+) {
+  return resource.type == "extraction" && resource.project_id == asset.project_id &&
+         field(resource.metadata, source_asset) == asset.asset_id &&
+         field(resource.metadata, source_resource) == asset.resource_id &&
+         field(resource.metadata, operation) == op;
+}
+
+std::optional<std::string> head_with_extraction(
+    const holder::model::Project& project,
+    const std::string& id
+) {
+  holder::git::GitRepo repo;
+  repo.open_existing(project.root_path);
+  const auto head = repo.head_oid();
+  if (head && repo.read_blob_at(*head, resource_rel_path(id))) return head;
+  return std::nullopt;
+}
+
+} // namespace
+
+std::string extraction_id(const ResourceRepo::AssetSource& source, std::string_view op) {
+  return scoped_id("automatic_extraction", source.project_id, source.asset_id, op);
+}
+
+bool needs_extraction(
+    const ResourceRepo& repo,
+    const ResourceRepo::AssetSource& source,
+    std::string_view op
+) {
+  return !repo.contains(extraction_id(source, op)) &&
+         !repo.contains(
+             scoped_id(extraction_suppression_type, source.project_id, source.asset_id, op)
+         ) &&
+         !repo.has_extraction_source(source.project_id, source.asset_id, op);
+}
+
+std::optional<holder::model::ResourceBundle> extraction_suppression_for(
+    const holder::model::Resource& extraction,
+    long long now
+) {
+  if (extraction.type != "extraction") return std::nullopt;
+  const auto asset_id = field(extraction.metadata, source_asset);
+  const auto op = field(extraction.metadata, operation);
+  if (asset_id.empty() || op.empty()) return std::nullopt;
+  return holder::model::ResourceBundle{
+      {scoped_id(extraction_suppression_type, extraction.project_id, asset_id, op),
+       extraction.project_id,
+       extraction_suppression_type,
+       "Extraction suppression",
+       {},
+       now,
+       now},
+      {}
+  };
+}
+
+std::optional<std::string> extraction_revision(
+    holder::platform::Db& db,
+    const ResourceRepo::AssetSource& asset,
+    std::string_view op,
+    const std::string& id
+) {
+  const auto project = holder::project::ProjectRepo(db).get(asset.project_id);
+  if (!project) return std::nullopt;
+  const auto mutex = holder::git::repo_mutex_for(project->root_path);
+  const std::lock_guard guard(*mutex);
+  const auto current = holder::project::ProjectRepo(db).get(asset.project_id);
+  if (!current || current->root_path != project->root_path) return std::nullopt;
+  const auto resource = ResourceRepo(db).get(id);
+  if (!resource || !matches_source(*resource, asset, op)) return std::nullopt;
+  return head_with_extraction(*project, id);
+}
+
+namespace {
+
+std::optional<holder::contract::Extraction> save(
     holder::platform::Db& db,
     holder::git::GitOps& git,
-    const holder::contract::Extraction& extraction
+    holder::contract::Extraction extraction,
+    std::optional<ExtractionSaveMode> mode,
+    const std::optional<std::string>& base_revision,
+    const std::string& alternative_id
 ) {
   const auto& source = extraction.source;
   const auto& provenance = extraction.provenance;
-  const auto id = extraction_id(
-      {extraction.project_id, source.resource_id, source.asset_id, source.plaintext_sha256},
-      provenance
-  );
-  if (id != extraction.extraction_id || extraction.pages.empty())
+  const ResourceRepo::AssetSource asset{
+      extraction.project_id,
+      source.resource_id,
+      source.asset_id,
+      source.plaintext_sha256
+  };
+  const auto automatic_id = extraction_id(asset, provenance.operation);
+  const auto id = mode == ExtractionSaveMode::Replace       ? extraction.extraction_id
+                  : mode == ExtractionSaveMode::Alternative ? alternative_id
+                                                            : automatic_id;
+  if (id.empty() || extraction.pages.empty())
     throw std::invalid_argument("invalid extraction identity or pages");
   holder::model::ResourceBundle bundle{
       {id,
@@ -93,23 +173,60 @@ bool save_extraction(
       throw std::invalid_argument("extraction pages must be contiguous and one-based");
     saved_pages.push_back(page.text);
   }
-  auto encoded = render_resource_manifest(bundle);
   auto project = holder::project::ProjectRepo(db).get(extraction.project_id);
-  if (!project) return false;
+  if (!project) return std::nullopt;
   const auto guard = git.lock_operation(project->root_path);
   const auto current_project = holder::project::ProjectRepo(db).get(extraction.project_id);
-  if (!current_project || current_project->root_path != project->root_path) return false;
+  if (!current_project || current_project->root_path != project->root_path) return std::nullopt;
   ResourceRepo repo(db);
-  if (repo.contains(id)) return false;
   const auto owner = repo.get_bundle(source.resource_id);
   if (!owner || owner->resource.project_id != extraction.project_id ||
-      std::none_of(owner->assets.begin(), owner->assets.end(), [&](const auto& asset) {
-        return asset.asset_id == source.asset_id &&
-               asset.plaintext_sha256 == source.plaintext_sha256 &&
-               asset.media_type == "application/pdf";
+      std::none_of(owner->assets.begin(), owner->assets.end(), [&](const auto& stored) {
+        return stored.asset_id == source.asset_id &&
+               stored.plaintext_sha256 == source.plaintext_sha256 &&
+               stored.media_type == "application/pdf";
       })) {
-    return false;
+    return std::nullopt;
   }
+  const auto suppression_id = scoped_id(
+      extraction_suppression_type,
+      asset.project_id,
+      asset.asset_id,
+      provenance.operation
+  );
+  const auto marker = mode ? repo.get(suppression_id) : std::nullopt;
+  const bool clear_suppression = marker && marker->type == extraction_suppression_type &&
+                                 marker->project_id == asset.project_id;
+  if (mode == ExtractionSaveMode::Replace) {
+    const auto existing = repo.get_bundle(id);
+    if (!base_revision || !existing ||
+        !matches_source(existing->resource, asset, provenance.operation))
+      return std::nullopt;
+    holder::git::GitRepo history;
+    history.open_existing(current_project->root_path);
+    const auto head = history.head_oid();
+    const auto path = resource_rel_path(id);
+    const auto before = history.read_blob_at(*base_revision, path);
+    if (!head || !before || before != history.read_blob_at(*head, path)) return std::nullopt;
+    const auto working = std::filesystem::path(current_project->root_path) / path;
+    if (!std::filesystem::is_regular_file(working) ||
+        holder::core::RealFs{}.read_file(working) != *before)
+      return std::nullopt;
+    auto updated = *existing;
+    for (auto& [name, values] : bundle.resource.metadata)
+      updated.resource.metadata.insert_or_assign(name, std::move(values));
+    if (updated.resource.metadata == existing->resource.metadata && !clear_suppression) {
+      extraction.created_at = existing->resource.created_at;
+      return extraction;
+    }
+    updated.resource.updated_at = extraction.created_at;
+    bundle = std::move(updated);
+  } else if (repo.contains(id) || (!mode && !needs_extraction(repo, asset, provenance.operation)) ||
+             (mode == ExtractionSaveMode::Create &&
+              repo.has_extraction_source(asset.project_id, asset.asset_id, provenance.operation))) {
+    return std::nullopt;
+  }
+  auto encoded = render_resource_manifest(bundle);
   if (current_project->privacy_mode == "encrypted_git") {
     if (!current_project->project_key_id)
       throw std::runtime_error("encrypted project missing key ID");
@@ -121,20 +238,56 @@ bool save_extraction(
   }
   git.open_or_init(current_project->root_path);
   const auto path = resource_rel_path(id);
+  std::vector<std::string> paths{path};
+  std::vector<std::string> deletions;
   holder::core::RealFs fs;
   holder::platform::Tx tx(db);
-  repo.put_bundle(bundle);
+  if (clear_suppression) {
+    const auto marker_path = resource_rel_path(suppression_id);
+    paths.push_back(marker_path);
+    deletions.push_back(marker_path);
+    repo.remove(suppression_id);
+  }
+  if (mode == ExtractionSaveMode::Replace)
+    repo.replace_metadata(bundle.resource);
+  else
+    repo.put_bundle(bundle);
   holder::card::commit_project_mutation(
       fs,
       git,
       *current_project,
       tx,
-      {path},
+      paths,
       {},
       {{path, std::move(encoded)}},
-      "Save PDF text extraction"
+      mode == ExtractionSaveMode::Replace ? "Revise PDF text extraction"
+                                          : "Save PDF text extraction",
+      deletions
   );
-  return true;
+  extraction.extraction_id = id;
+  extraction.created_at = bundle.resource.created_at;
+  return extraction;
+}
+
+} // namespace
+
+bool save_extraction(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const holder::contract::Extraction& extraction
+) {
+  return save(db, git, extraction, std::nullopt, std::nullopt, {}).has_value();
+}
+
+std::optional<holder::contract::Extraction> save_reviewed_extraction(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    holder::contract::Extraction extraction,
+    ExtractionSaveMode mode,
+    const std::optional<std::string>& base_revision,
+    const std::string& alternative_id
+) {
+  return save(db, git, std::move(extraction), mode, base_revision, alternative_id);
 }
 
 std::vector<holder::contract::Extraction> read_extractions(

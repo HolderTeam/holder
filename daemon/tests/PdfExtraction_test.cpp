@@ -14,6 +14,7 @@
 #include "resource/LocationBindingStore.h"
 #include "resource/LocationStore.h"
 #include "resource/ResourcePaths.h"
+#include "resource/ResourceStore.h"
 
 #include <atomic>
 #include <iomanip>
@@ -214,4 +215,25 @@ TEST_CASE(
   REQUIRE(pages.count == 4);
   CHECK(pages.items[1].page_number == 2);
   CHECK(std::string(pages.items[1].text) == "Phrase on page two");
+
+  const holder::resource::ResourceRepo::AssetSource extracted_source{
+      project.project_id,
+      asset.resource_id,
+      asset.asset_id,
+      saved.front().source.plaintext_sha256
+  };
+  const auto& operation = saved.front().provenance.operation;
+  holder::resource::ResourceRepo second_resources(second_db);
+  auto legacy = second_resources.get_bundle(saved.front().extraction_id).value();
+  second_resources.remove(legacy.resource.resource_id);
+  legacy.resource.resource_id = holder::identity::uuid_v4();
+  legacy.resource.metadata.at("extraction.processor_version") = {"older Poppler"};
+  second_resources.put_bundle(legacy);
+  CHECK_FALSE(holder::resource::needs_extraction(second_resources, extracted_source, operation));
+
+  holder::resource::ResourceStore(db, nullptr, &git).remove(saved.front().extraction_id);
+  receiver.pull_remote_ff_only("origin");
+  holder::store::Rebuilder(second_db, nullptr).rebuild_project(project);
+  CHECK(holder::resource::read_extractions(second_db, project.project_id, asset.asset_id).empty());
+  CHECK_FALSE(holder::resource::needs_extraction(second_resources, extracted_source, operation));
 }

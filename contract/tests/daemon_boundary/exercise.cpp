@@ -439,6 +439,29 @@ AssetImportJob get_import_job(std::string job_id) {
   return {std::move(job_id), "queued", std::nullopt, std::nullopt, false, false, std::nullopt};
 }
 
+ExtractionPreview preview_pdf_extraction(
+    holder::platform::Db&, holder::privacy::SecretStore*, holder::git::GitOps*,
+    const std::function<std::string()>& uuid_v4, std::string project_id,
+    std::string resource_id, std::string asset_id, std::optional<std::string> extraction_id
+) {
+  holder::contract::Extraction result;
+  result.project_id = std::move(project_id);
+  result.source.resource_id = std::move(resource_id);
+  result.source.asset_id = std::move(asset_id);
+  result.extraction_id = extraction_id.value_or("extraction");
+  return {uuid_v4(), std::move(result), std::nullopt};
+}
+
+holder::contract::Extraction save_pdf_extraction_preview(
+    holder::platform::Db&, holder::git::GitOps*, std::string project_id,
+    std::string preview_id, ExtractionDecision
+) {
+  holder::contract::Extraction result;
+  result.project_id = std::move(project_id);
+  result.extraction_id = std::move(preview_id);
+  return result;
+}
+
 StorageLocationListResponse get_locations(
     holder::platform::Db& db,
     holder::privacy::SecretStore*,

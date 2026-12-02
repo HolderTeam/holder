@@ -373,6 +373,32 @@ std::vector<holder::model::Resource> ResourceRepo::list_for_extraction_source(
   return out;
 }
 
+bool ResourceRepo::has_extraction_source(
+    const std::string& project_id,
+    const std::string& asset_id,
+    std::string_view operation
+) const {
+  Statement stmt(
+      db_.handle(),
+      "SELECT 1 FROM resources r "
+      "JOIN resource_metadata source ON source.resource_id = r.resource_id "
+      "JOIN resource_metadata op ON op.resource_id = r.resource_id "
+      "JOIN resource_metadata page ON page.resource_id = r.resource_id "
+      "WHERE r.project_id = ? AND r.type = 'extraction' "
+      "AND source.property = 'extraction.source.asset_id' AND source.value_index = 0 AND source.value = ? "
+      "AND op.property = 'extraction.operation' AND op.value_index = 0 AND op.value = ? "
+      "AND page.property = 'extraction.pages' AND page.value_index = 0 LIMIT 1;",
+      "prepare extraction existence check failed"
+  );
+  bind_text(stmt.get(), 1, project_id);
+  bind_text(stmt.get(), 2, asset_id);
+  bind_text(stmt.get(), 3, std::string(operation));
+  const int rc = sqlite3_step(stmt.get());
+  if (rc == SQLITE_ROW) return true;
+  if (rc == SQLITE_DONE) return false;
+  throw std::runtime_error(sqlite3_errmsg(db_.handle()));
+}
+
 std::vector<ResourceRepo::AssetSource> ResourceRepo::list_pdf_sources(
     const std::string& after_asset_id,
     int limit
