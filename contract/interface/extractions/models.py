@@ -1,0 +1,58 @@
+"""Durable text derived from project assets."""
+
+from typing import Annotated
+
+from authoring import Field, Int32, Record, Timestamp
+
+from ..projects.ids import ProjectId
+from ..resources.models import ResourceId
+
+
+class ExtractionSource(Record):
+    """The exact asset bytes from which text was extracted."""
+
+    resource_id: ResourceId
+    """The resource that owns the source asset."""
+    asset_id: Annotated[str, Field(min_length=1)]
+    """The source asset's ID."""
+    plaintext_sha256: Annotated[str, Field(min_length=64, max_length=64)]
+    """The SHA-256 of the source bytes in lower-case hex."""
+
+
+class ExtractionPage(Record):
+    """Embedded text on one page. Image-only pages have empty text."""
+
+    page_number: Annotated[Int32, Field(ge=1)]
+    """The one-based position of the page in the PDF."""
+    text: str
+    """The UTF-8 text extracted from the page."""
+
+
+class ExtractionProvenance(Record):
+    """The operation, tool and settings that produced this revision."""
+
+    operation: str
+    """The operation performed, such as pdf_embedded_text."""
+    processor: str
+    """The name of the tool that produced the text."""
+    processor_version: str
+    """The tool's version when it processed the file."""
+    text_layout: str
+    """The text ordering used by the processor."""
+
+
+class Extraction(Record):
+    """A durable project resource containing extracted text and its source."""
+
+    extraction_id: ResourceId
+    """The ID of the saved Extraction resource."""
+    project_id: ProjectId
+    """The project that owns the extraction."""
+    source: ExtractionSource
+    """The asset and bytes from which this text was derived."""
+    provenance: ExtractionProvenance
+    """How this text was produced."""
+    pages: list[ExtractionPage]
+    """All pages in source order, including pages with empty text."""
+    created_at: Timestamp
+    """When the extraction was saved."""

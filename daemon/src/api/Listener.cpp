@@ -3,6 +3,7 @@
 
 #include "api/support/HttpResponses.h"
 #include "core/ActivityTracker.h"
+#include "extraction/PdfExtractionWorker.h"
 
 #include <boost/beast/http.hpp>
 #include <memory>
@@ -10,7 +11,9 @@
 
 #include <chrono>
 #include <exception>
+#include <optional>
 #include <string>
+#include <system_error>
 #include <thread>
 
 #ifdef _WIN32
@@ -325,11 +328,21 @@ void Listener::run(const holder::core::SignalHandler& signals) {
     });
   }
 
+  std::optional<holder::extraction::PdfExtractionWorker> pdf_extractions;
+  if (secret_store_ && request_git_ops_) {
+    try {
+      pdf_extractions.emplace(db_.path(), *secret_store_);
+    } catch (const std::system_error& error) {
+      spdlog::warn("Could not start the PDF extraction worker: {}", error.what());
+    }
+  }
+
   while (!stop_requested_.load() && !signals.is_requested() && !worker_failed.load()) {
     std::this_thread::sleep_for(kPollDelay);
   }
 
   stop();
+  pdf_extractions.reset();
 
   for (auto& worker : ingress_workers_) {
     if (worker.joinable()) {

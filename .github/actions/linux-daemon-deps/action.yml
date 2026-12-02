@@ -23,4 +23,5 @@ runs:
           libsodium-dev \
           libgit2-dev \
           libmd4c-dev \
+          libpoppler-cpp-dev \
           libsecret-1-dev

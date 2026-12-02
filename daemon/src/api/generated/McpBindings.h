@@ -1,5 +1,5 @@
-// Generated from contract/interface (cards, history, links, milestones, resources, search, trash)
-// by compiler. Do not edit; change the contract, then run make -C contract update.
+// Generated from contract/interface (cards, extractions, history, links, milestones, resources,
+// search, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // Live MCP tool bindings.
 #pragma once
@@ -773,6 +773,37 @@ inline nlohmann::json invoke_tool(
              std::move(project_id),
              std::move(resource_id),
              std::move(oid)
+         ))}
+    };
+  }
+  if (name == "list_asset_extractions") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "asset_id")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("asset_id")) throw std::invalid_argument("asset_id is required");
+    auto asset_id = check_text(
+        decode_field<std::string>(arguments.at("asset_id"), "asset_id"),
+        "asset_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_asset_extractions(
+             context,
+             std::move(project_id),
+             std::move(asset_id)
          ))}
     };
   }

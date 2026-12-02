@@ -13,6 +13,7 @@ from .daemon import operations as daemon_operations
 from .documents import operations as document_operations
 from .errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from .events import operations as event_operations
+from .extractions import operations as extraction_operations
 from .git import operations as git_operations
 from .history import operations as history_operations
 from .history.errors import HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable, RevisionAmbiguous
@@ -59,6 +60,7 @@ card_operations.register(contract)
 link_operations.register(contract)
 milestone_operations.register(contract)
 resource_operations.register(contract)
+extraction_operations.register(contract)
 project_operations.register(contract)
 maintenance_operations.register(contract)
 recovery_operations.register(contract)

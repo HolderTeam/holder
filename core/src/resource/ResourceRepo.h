@@ -15,6 +15,7 @@ class ResourceRepo {
 
   void add(const holder::model::Resource& resource);
   std::optional<holder::model::Resource> get(const std::string& resource_id) const;
+  bool contains(const std::string& resource_id) const;
   std::optional<holder::model::ResourceBundle> get_bundle(const std::string& resource_id) const;
   std::optional<holder::model::ResourceBundle> find_by_asset_hash(
       const std::string& project_id,
@@ -24,6 +25,17 @@ class ResourceRepo {
   void replace_metadata(const holder::model::Resource& resource);
   void update(const holder::model::Resource& resource);
   std::vector<holder::model::Resource> list(const std::string& project_id) const;
+  std::vector<holder::model::Resource> list_for_extraction_source(
+      const std::string& project_id,
+      const std::string& asset_id
+  ) const;
+  struct AssetSource {
+    std::string project_id;
+    std::string resource_id;
+    std::string asset_id;
+    std::string plaintext_sha256;
+  };
+  std::vector<AssetSource> list_pdf_sources(const std::string& after_asset_id, int limit) const;
   // Authoritative live-card attachment join; unrelated link kinds/types are excluded.
   std::vector<holder::model::Resource> list_for_card(
       const std::string& project_id,

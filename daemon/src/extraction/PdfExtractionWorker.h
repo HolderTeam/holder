@@ -1,0 +1,32 @@
+#pragma once
+
+#include <atomic>
+#include <condition_variable>
+#include <filesystem>
+#include <mutex>
+#include <thread>
+
+namespace holder::privacy {
+class SecretStore;
+}
+
+namespace holder::extraction {
+
+// One worker discovers missing results from the local project projection. Its database
+// connection is independent of the listener's card-save workers.
+class PdfExtractionWorker {
+ public:
+  PdfExtractionWorker(std::filesystem::path database, holder::privacy::SecretStore& secrets);
+  ~PdfExtractionWorker();
+  PdfExtractionWorker(const PdfExtractionWorker&) = delete;
+  PdfExtractionWorker& operator=(const PdfExtractionWorker&) = delete;
+
+ private:
+  void run(const std::filesystem::path& database, holder::privacy::SecretStore& secrets);
+  std::atomic<bool> stop_{false};
+  std::mutex mutex_;
+  std::condition_variable wake_;
+  std::thread worker_;
+};
+
+} // namespace holder::extraction

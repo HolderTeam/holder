@@ -8,6 +8,7 @@
 #include "git/RepoLocks.h"
 #include "identity/Uuid.h"
 #include "project/ProjectRepo.h"
+#include "resource/ExtractionStore.h"
 #include "resource/ResourceRepo.h"
 #include "resource/ResourceStore.h"
 
@@ -216,6 +217,17 @@ std::vector<Resource> card_resources(
 std::vector<Resource> list_resources(holder_context& context, std::string project_id) {
   return with_contract_errors([&] {
     return list(context, project_id);
+  });
+}
+
+std::vector<Extraction> list_asset_extractions(
+    holder_context& context,
+    std::string project_id,
+    std::string asset_id
+) {
+  return with_contract_errors([&] {
+    require_project(context, project_id);
+    return holder::resource::read_extractions(context.db, project_id, asset_id);
   });
 }
 

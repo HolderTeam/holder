@@ -663,6 +663,10 @@ jobject to_java_holder_asset_file(JNIEnv* env, const holder_asset_file& value);
 jobject to_java_holder_asset_placement(JNIEnv* env, const holder_asset_placement& value);
 jobject to_java_holder_resource_asset(JNIEnv* env, const holder_resource_asset& value);
 jobject to_java_holder_resource(JNIEnv* env, const holder_resource& value);
+jobject to_java_holder_extraction_source(JNIEnv* env, const holder_extraction_source& value);
+jobject to_java_holder_extraction_provenance(JNIEnv* env, const holder_extraction_provenance& value);
+jobject to_java_holder_extraction_page(JNIEnv* env, const holder_extraction_page& value);
+jobject to_java_holder_extraction(JNIEnv* env, const holder_extraction& value);
 jobject to_java_holder_project(JNIEnv* env, const holder_project& value);
 jobject to_java_holder_home_project(JNIEnv* env, const holder_home_project& value);
 jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_item& value);
@@ -1239,6 +1243,74 @@ jobject to_java_holder_resource(JNIEnv* env, const holder_resource& value) {
   if (env->ExceptionCheck()) return nullptr;
   args[6].j = static_cast<jlong>(value.created_at);
   args[7].j = static_cast<jlong>(value.updated_at);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_extraction_source(JNIEnv* env, const holder_extraction_source& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ExtractionSource");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.resource_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.asset_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.plaintext_sha256));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_extraction_provenance(JNIEnv* env, const holder_extraction_provenance& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ExtractionProvenance");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
+  args[0].l = locals.add(string(env, value.operation));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.processor));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.processor_version));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(string(env, value.text_layout));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_extraction_page(JNIEnv* env, const holder_extraction_page& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ExtractionPage");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(ILjava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].i = static_cast<jint>(value.page_number);
+  args[1].l = locals.add(string(env, value.text));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_extraction(JNIEnv* env, const holder_extraction& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Extraction");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ExtractionSource;Lteam/holder/android/contract/ExtractionProvenance;Ljava/util/List;J)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[6] = {};
+  args[0].l = locals.add(string(env, value.extraction_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(to_java_holder_extraction_source(env, value.source));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(to_java_holder_extraction_provenance(env, value.provenance));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(to_java_list(env, (value.pages).items, (value.pages).count, [&](const auto& item) -> jobject { return to_java_holder_extraction_page(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].j = static_cast<jlong>(value.created_at);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -4405,6 +4477,26 @@ Java_team_holder_android_contract_Resources_detachCardResource(JNIEnv* env, jobj
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_resource(env, item); });
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Extractions_listAssetExtractions(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_asset_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_asset_id = nullptr;
+  if (!c_text(env, a_asset_id, keep, p_asset_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_extraction_list* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_asset_extractions(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_asset_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_extraction(env, item); });
 }
 
 extern "C" JNIEXPORT jobject JNICALL

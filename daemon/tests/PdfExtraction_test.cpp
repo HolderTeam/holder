@@ -1,0 +1,217 @@
+#include "http_test_helpers.h"
+
+#include "capi/Context.h"
+#include "extraction/PdfExtractionWorker.h"
+#include "extraction/PdfText.h"
+#include "git/GitOps.h"
+#include "holder/holder_api.h"
+#include "identity/Uuid.h"
+#include "privacy/ProjectPrivacy.h"
+#include "project/Rebuilder.h"
+#include "resource/AssetImportService.h"
+#include "resource/ExtractionStore.h"
+#include "resource/LocalDirectoryProvider.h"
+#include "resource/LocationBindingStore.h"
+#include "resource/LocationStore.h"
+#include "resource/ResourcePaths.h"
+
+#include <atomic>
+#include <iomanip>
+#include <sstream>
+
+namespace {
+
+std::filesystem::path make_pdf(const std::filesystem::path& dir) {
+  // Match the GTK prototype fixture: Unicode, a page-two phrase, an image-only
+  // page, then a text page to check that the scan does not shift page numbers.
+  const std::vector<std::string> contents = {
+      "BT /F 16 Tf 10 40 Td (R\\351sum\\351) Tj ET",
+      "BT /F 16 Tf 10 40 Td (Phrase on page two) Tj ET",
+      "q 2 0 0 2 10 10 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID 000000> EI Q",
+      "BT /F 16 Tf 10 40 Td (Page four) Tj ET"
+  };
+  std::vector<std::string> objects = {
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+  };
+  for (const auto& content : contents) {
+    objects.push_back(
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 260 200] /Resources << /Font << /F 3 0 R >> >> "
+        "/Contents " +
+        std::to_string(objects.size() + 2) + " 0 R >>"
+    );
+    objects.push_back(
+        "<< /Length " + std::to_string(content.size()) + " >>\nstream\n" + content + "\nendstream"
+    );
+  }
+  std::ostringstream pdf;
+  pdf << "%PDF-1.4\n";
+  std::vector<std::streamoff> offsets;
+  for (const auto& object : objects) {
+    offsets.push_back(pdf.tellp());
+    pdf << offsets.size() << " 0 obj\n" << object << "\nendobj\n";
+  }
+  const auto xref = pdf.tellp();
+  pdf << "xref\n0 " << offsets.size() + 1 << "\n0000000000 65535 f \n";
+  for (const auto offset : offsets)
+    pdf << std::setw(10) << std::setfill('0') << offset << " 00000 n \n";
+  pdf << "trailer\n<< /Size " << offsets.size() + 1 << " /Root 1 0 R >>\nstartxref\n"
+      << xref << "\n%%EOF\n";
+  const auto path = dir / std::filesystem::path(u8"caf\u00e9.pdf");
+  std::ofstream(path, std::ios::binary) << pdf.str();
+  return path;
+}
+
+void check_pages(const std::vector<holder::contract::ExtractionPage>& pages) {
+  REQUIRE(pages.size() == 4);
+  CHECK(pages[0].text == "R\xc3\xa9sum\xc3\xa9");
+  CHECK(pages[1].page_number == 2);
+  CHECK(pages[1].text == "Phrase on page two");
+  CHECK(pages[2].text.empty());
+  CHECK(pages[3].page_number == 4);
+  CHECK(pages[3].text == "Page four");
+}
+
+} // namespace
+
+TEST_CASE("PDF extraction preserves the page order and Unicode", "[extraction]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto source = make_pdf(dir);
+  const std::atomic<bool> no_stop{false};
+  check_pages(holder::extraction::extract_pdf_text(source, no_stop));
+  CHECK_FALSE(holder::extraction::pdf_provenance().processor_version.empty());
+  const std::atomic<bool> stop{true};
+  CHECK(holder::extraction::extract_pdf_text(source, stop).empty());
+  const auto invalid = dir / "invalid.pdf";
+  std::ofstream(invalid) << "This is not a PDF.";
+  CHECK_THROWS(holder::extraction::extract_pdf_text(invalid, no_stop));
+}
+
+TEST_CASE(
+    "Daemon discovers an existing PDF and Core can read its result from a second checkout",
+    "[extraction][resources]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  holder::test::EnvGuard keystore("HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string());
+  holder::test::EnvGuard cache("XDG_CACHE_HOME", (dir / "cache").string());
+  const auto root = dir / "project";
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "project-1", root.string());
+  holder::project::ProjectRepo projects(db);
+  auto project = projects.get("project-1").value();
+  holder::git::RealGitOps git;
+  SECTION("plain project") {}
+#if HOLDER_ENABLE_ENCRYPTED_GIT
+  SECTION("encrypted project") {
+    projects.update_privacy_mode(project.project_id, "encrypted_git", 1);
+    holder::privacy::ensure_encrypted_project_ready(
+        git,
+        projects,
+        project.project_id,
+        root.string(),
+        std::nullopt,
+        1,
+        holder::identity::uuid_v4
+    );
+    project = projects.get(project.project_id).value();
+  }
+#endif
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore cards(db, &fts);
+  holder::model::Card card;
+  card.card_id = holder::identity::uuid_v4();
+  card.project_id = project.project_id;
+  card.title = "PDF fixture";
+  cards.create(card, "");
+  const auto objects = dir / "objects";
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(dir / "secrets");
+  const holder::model::Location
+      location{"location-1234", project.project_id, "PDF fixtures", "local_directory", {}, 1, 1};
+  holder::resource::LocationStore(db, nullptr, &git).put(location);
+  holder::resource::LocationBindingStore(*secrets).bind(
+      project.project_id,
+      location.location_id,
+      {1, "local_directory", {{"root_path", objects.string()}}},
+      "PDF fixtures",
+      1
+  );
+  holder::resource::LocalDirectoryProvider provider(objects);
+  const auto source = make_pdf(dir);
+  const auto asset = holder::resource::AssetImportService(
+                         db,
+                         dir / "staging",
+                         holder::identity::uuid_v4,
+                         nullptr,
+                         &git
+  )
+                         .import_file(
+                             {project.project_id, card.card_id, location.location_id, source, 2},
+                             provider
+                         );
+  REQUIRE(holder::resource::read_extractions(db, project.project_id, asset.asset_id).empty());
+
+  std::vector<holder::contract::Extraction> saved;
+  {
+    holder::extraction::PdfExtractionWorker worker(db.path(), *secrets);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    do {
+      saved = holder::resource::read_extractions(db, project.project_id, asset.asset_id);
+      if (!saved.empty()) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    } while (std::chrono::steady_clock::now() < deadline);
+  }
+  REQUIRE(saved.size() == 1);
+  CHECK(saved.front().source.resource_id == asset.resource_id);
+  CHECK(saved.front().source.plaintext_sha256.size() == 64);
+  CHECK(saved.front().provenance.processor == "poppler-cpp");
+  check_pages(saved.front().pages);
+  CHECK_FALSE(holder::resource::save_extraction(db, git, saved.front()));
+  const auto extraction_path = holder::resource::resource_rel_path(saved.front().extraction_id);
+  if (project.privacy_mode == "encrypted_git") {
+    std::ifstream manifest(root / extraction_path, std::ios::binary);
+    std::string header;
+    std::getline(manifest, header);
+    CHECK(header == "HolderPriv1");
+  }
+
+  const auto received = dir / "received";
+  holder::git::GitRepo receiver;
+  receiver.open_or_init(received);
+  receiver.set_remote("origin", root.string());
+  receiver.pull_remote_ff_only("origin");
+  REQUIRE(std::filesystem::is_regular_file(received / extraction_path));
+  auto second_db = holder::test::open_db_with_schema(dir / "second.db");
+  project.root_path = received.string();
+  holder::project::ProjectRepo(second_db).create(project);
+  holder::store::Rebuilder(second_db, nullptr).rebuild_project(project);
+  const auto synced =
+      holder::resource::read_extractions(second_db, project.project_id, asset.asset_id);
+  REQUIRE(synced.size() == 1);
+  CHECK(synced.front().extraction_id == saved.front().extraction_id);
+  check_pages(synced.front().pages);
+  CHECK(holder::resource::read_extractions(second_db, "other-project", asset.asset_id).empty());
+
+  holder::index::FtsIndexer second_fts(second_db);
+  holder_context context(second_db, second_fts);
+  const std::unique_ptr<holder_arena, decltype(&holder_arena_free)> arena(
+      holder_arena_new(),
+      holder_arena_free
+  );
+  const holder_extraction_list* result = nullptr;
+  REQUIRE(
+      holder_list_asset_extractions(
+          &context,
+          project.project_id.c_str(),
+          asset.asset_id.c_str(),
+          arena.get(),
+          &result,
+          nullptr
+      ) == HOLDER_OK
+  );
+  REQUIRE(result->count == 1);
+  const auto& pages = result->items[0].pages;
+  REQUIRE(pages.count == 4);
+  CHECK(pages.items[1].page_number == 2);
+  CHECK(std::string(pages.items[1].text) == "Phrase on page two");
+}

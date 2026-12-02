@@ -3730,6 +3730,203 @@
       }
     },
     {
+      "name": "list_asset_extractions",
+      "description": "Read saved extractions for an asset, latest first.\n\nUses the project's saved documents, so the asset bytes need not be available on this device.\nAn asset with no saved results returns an empty list. A project that does not exist is not found.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "asset_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Asset Id"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/$defs/Extraction"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "Extraction": {
+            "properties": {
+              "extraction_id": {
+                "$ref": "#/$defs/ResourceId",
+                "description": "The ID of the saved Extraction resource."
+              },
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project that owns the extraction."
+              },
+              "source": {
+                "$ref": "#/$defs/ExtractionSource",
+                "description": "The asset and bytes from which this text was derived."
+              },
+              "provenance": {
+                "$ref": "#/$defs/ExtractionProvenance",
+                "description": "How this text was produced."
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/$defs/ExtractionPage"
+                },
+                "type": "array",
+                "title": "Pages",
+                "description": "All pages in source order, including pages with empty text."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the extraction was saved."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "extraction_id",
+              "project_id",
+              "source",
+              "provenance",
+              "pages",
+              "created_at"
+            ],
+            "title": "Extraction",
+            "description": "A durable project resource containing extracted text and its source."
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ExtractionSource": {
+            "properties": {
+              "resource_id": {
+                "$ref": "#/$defs/ResourceId",
+                "description": "The resource that owns the source asset."
+              },
+              "asset_id": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Asset Id",
+                "description": "The source asset's ID."
+              },
+              "plaintext_sha256": {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 64,
+                "title": "Plaintext Sha256",
+                "description": "The SHA-256 of the source bytes in lower-case hex."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "resource_id",
+              "asset_id",
+              "plaintext_sha256"
+            ],
+            "title": "ExtractionSource",
+            "description": "The exact asset bytes from which text was extracted."
+          },
+          "ExtractionProvenance": {
+            "properties": {
+              "operation": {
+                "type": "string",
+                "title": "Operation",
+                "description": "The operation performed, such as pdf_embedded_text."
+              },
+              "processor": {
+                "type": "string",
+                "title": "Processor",
+                "description": "The name of the tool that produced the text."
+              },
+              "processor_version": {
+                "type": "string",
+                "title": "Processor Version",
+                "description": "The tool's version when it processed the file."
+              },
+              "text_layout": {
+                "type": "string",
+                "title": "Text Layout",
+                "description": "The text ordering used by the processor."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "operation",
+              "processor",
+              "processor_version",
+              "text_layout"
+            ],
+            "title": "ExtractionProvenance",
+            "description": "The operation, tool and settings that produced this revision."
+          },
+          "ExtractionPage": {
+            "properties": {
+              "page_number": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Page Number",
+                "description": "The one-based position of the page in the PDF."
+              },
+              "text": {
+                "type": "string",
+                "title": "Text",
+                "description": "The UTF-8 text extracted from the page."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "page_number",
+              "text"
+            ],
+            "title": "ExtractionPage",
+            "description": "Embedded text on one page. Image-only pages have empty text."
+          }
+        }
+      }
+    },
+    {
       "name": "list_card_backlinks",
       "description": "List the links to a card.\n\nLinks from cards and AI messages, newest first. External links come only from projects on this device, so\nthey are never all there may be. A card in the trash or in another project is not found.\n\nBoth ends must belong to the authorized project. Entries in Trash are excluded.",
       "annotations": {
