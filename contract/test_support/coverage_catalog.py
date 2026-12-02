@@ -56,6 +56,9 @@ STORAGE_NATIVE = [
 # Transport, test file, scenario. These links describe native coverage independently
 # of the Python conformance run and do not imply that a native test ran in that job.
 NATIVE = {
+    "list_asset_extractions": (
+        "C", "daemon/tests/PdfExtraction_test.cpp", "Read saved pages through Core from a second Git checkout",
+    ),
     "compare_conflict_copy": (
         "C",
         "core/tests/PullConflictResolution_test.cpp",
@@ -204,6 +207,8 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    ("test_extractions", "test_extraction_reads_saved_pages_in_project",
+     "Read saved pages and provenance with project scope", ("HTTP",), ("list_asset_extractions",)),
     ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[list_card_backlinks]",
      "Local/external backlink scope and trashed sources", ("HTTP",), ("list_card_backlinks",)),
     ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[list_resource_backlinks]",

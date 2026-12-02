@@ -1,6 +1,7 @@
-// Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, git, history,
-// links, locations, maintenance, milestones, pagination, projects, recovery, resources, runtime,
-// search, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
+// git, history, links, locations, maintenance, milestones, pagination, projects, recovery,
+// resources, runtime, search, trash) by compiler. Do not edit; change the contract, then run make
+// -C contract update.
 //
 // The JSON codec for the contract's types, for the daemon's generated routes.
 #pragma once
@@ -1029,6 +1030,22 @@ template <> struct codec<holder::contract::ResourceAsset> {
 template <> struct codec<holder::contract::Resource> {
   static json encode(const holder::contract::Resource& value);
   static holder::contract::Resource decode(const json& value);
+};
+template <> struct codec<holder::contract::ExtractionSource> {
+  static json encode(const holder::contract::ExtractionSource& value);
+  static holder::contract::ExtractionSource decode(const json& value);
+};
+template <> struct codec<holder::contract::ExtractionProvenance> {
+  static json encode(const holder::contract::ExtractionProvenance& value);
+  static holder::contract::ExtractionProvenance decode(const json& value);
+};
+template <> struct codec<holder::contract::ExtractionPage> {
+  static json encode(const holder::contract::ExtractionPage& value);
+  static holder::contract::ExtractionPage decode(const json& value);
+};
+template <> struct codec<holder::contract::Extraction> {
+  static json encode(const holder::contract::Extraction& value);
+  static holder::contract::Extraction decode(const json& value);
 };
 template <> struct codec<holder::contract::Project> {
   static json encode(const holder::contract::Project& value);
@@ -3203,6 +3220,228 @@ inline holder::contract::Resource codec<holder::contract::Resource>::decode(cons
     out.updated_at = decode_field<long long>(item, "updated_at");
   } else {
     throw std::invalid_argument("updated_at is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ExtractionSource>::encode(
+    const holder::contract::ExtractionSource& value
+) {
+  json result = json::object();
+  result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["asset_id"] = codec<std::string>::encode(value.asset_id);
+  result["plaintext_sha256"] = codec<std::string>::encode(value.plaintext_sha256);
+  return result;
+}
+inline holder::contract::ExtractionSource codec<holder::contract::ExtractionSource>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ExtractionSource object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "resource_id" && it.key() != "asset_id" && it.key() != "plaintext_sha256")
+      throw std::invalid_argument("ExtractionSource has no field " + it.key());
+  holder::contract::ExtractionSource out;
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("asset_id") && !value.at("asset_id").is_null()) {
+    const auto& item = value.at("asset_id");
+    out.asset_id = check_text(
+        decode_field<std::string>(item, "asset_id"),
+        "asset_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("asset_id is required and must not be null");
+  }
+  if (value.contains("plaintext_sha256") && !value.at("plaintext_sha256").is_null()) {
+    const auto& item = value.at("plaintext_sha256");
+    out.plaintext_sha256 =
+        check_text(decode_field<std::string>(item, "plaintext_sha256"), "plaintext_sha256", 64, 64);
+  } else {
+    throw std::invalid_argument("plaintext_sha256 is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ExtractionProvenance>::encode(
+    const holder::contract::ExtractionProvenance& value
+) {
+  json result = json::object();
+  result["operation"] = codec<std::string>::encode(value.operation);
+  result["processor"] = codec<std::string>::encode(value.processor);
+  result["processor_version"] = codec<std::string>::encode(value.processor_version);
+  result["text_layout"] = codec<std::string>::encode(value.text_layout);
+  return result;
+}
+inline holder::contract::ExtractionProvenance codec<holder::contract::ExtractionProvenance>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ExtractionProvenance object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "operation" && it.key() != "processor" && it.key() != "processor_version" &&
+        it.key() != "text_layout")
+      throw std::invalid_argument("ExtractionProvenance has no field " + it.key());
+  holder::contract::ExtractionProvenance out;
+  if (value.contains("operation") && !value.at("operation").is_null()) {
+    const auto& item = value.at("operation");
+    out.operation = check_text(
+        decode_field<std::string>(item, "operation"),
+        "operation",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("operation is required and must not be null");
+  }
+  if (value.contains("processor") && !value.at("processor").is_null()) {
+    const auto& item = value.at("processor");
+    out.processor = check_text(
+        decode_field<std::string>(item, "processor"),
+        "processor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("processor is required and must not be null");
+  }
+  if (value.contains("processor_version") && !value.at("processor_version").is_null()) {
+    const auto& item = value.at("processor_version");
+    out.processor_version = check_text(
+        decode_field<std::string>(item, "processor_version"),
+        "processor_version",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("processor_version is required and must not be null");
+  }
+  if (value.contains("text_layout") && !value.at("text_layout").is_null()) {
+    const auto& item = value.at("text_layout");
+    out.text_layout = check_text(
+        decode_field<std::string>(item, "text_layout"),
+        "text_layout",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text_layout is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ExtractionPage>::encode(
+    const holder::contract::ExtractionPage& value
+) {
+  json result = json::object();
+  result["page_number"] = codec<std::int32_t>::encode(value.page_number);
+  result["text"] = codec<std::string>::encode(value.text);
+  return result;
+}
+inline holder::contract::ExtractionPage codec<holder::contract::ExtractionPage>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ExtractionPage object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "page_number" && it.key() != "text")
+      throw std::invalid_argument("ExtractionPage has no field " + it.key());
+  holder::contract::ExtractionPage out;
+  if (value.contains("page_number") && !value.at("page_number").is_null()) {
+    const auto& item = value.at("page_number");
+    out.page_number = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "page_number"),
+        "page_number",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("page_number is required and must not be null");
+  }
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Extraction>::encode(const holder::contract::Extraction& value) {
+  json result = json::object();
+  result["extraction_id"] = codec<std::string>::encode(value.extraction_id);
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["source"] = codec<holder::contract::ExtractionSource>::encode(value.source);
+  result["provenance"] = codec<holder::contract::ExtractionProvenance>::encode(value.provenance);
+  result["pages"] = codec<std::vector<holder::contract::ExtractionPage>>::encode(value.pages);
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  return result;
+}
+inline holder::contract::Extraction codec<holder::contract::Extraction>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Extraction object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "extraction_id" && it.key() != "project_id" && it.key() != "source" &&
+        it.key() != "provenance" && it.key() != "pages" && it.key() != "created_at")
+      throw std::invalid_argument("Extraction has no field " + it.key());
+  holder::contract::Extraction out;
+  if (value.contains("extraction_id") && !value.at("extraction_id").is_null()) {
+    const auto& item = value.at("extraction_id");
+    out.extraction_id = check_text(
+        decode_field<std::string>(item, "extraction_id"),
+        "extraction_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("extraction_id is required and must not be null");
+  }
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::ExtractionSource>::decode(item);
+  } else {
+    throw std::invalid_argument("source is required and must not be null");
+  }
+  if (value.contains("provenance") && !value.at("provenance").is_null()) {
+    const auto& item = value.at("provenance");
+    out.provenance = codec<holder::contract::ExtractionProvenance>::decode(item);
+  } else {
+    throw std::invalid_argument("provenance is required and must not be null");
+  }
+  if (value.contains("pages") && !value.at("pages").is_null()) {
+    const auto& item = value.at("pages");
+    out.pages = decode_field<std::vector<holder::contract::ExtractionPage>>(item, "pages");
+  } else {
+    throw std::invalid_argument("pages is required and must not be null");
+  }
+  if (value.contains("created_at") && !value.at("created_at").is_null()) {
+    const auto& item = value.at("created_at");
+    out.created_at = decode_field<long long>(item, "created_at");
+  } else {
+    throw std::invalid_argument("created_at is required and must not be null");
   }
   return out;
 }

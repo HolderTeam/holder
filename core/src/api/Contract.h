@@ -1,6 +1,7 @@
-// Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, git, history,
-// links, locations, maintenance, milestones, pagination, projects, recovery, resources, runtime,
-// search, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
+// git, history, links, locations, maintenance, milestones, pagination, projects, recovery,
+// resources, runtime, search, trash) by compiler. Do not edit; change the contract, then run make
+// -C contract update.
 //
 // The C++ declarations core implements: one function per operation. A missing implementation fails
 // to link.
@@ -683,6 +684,38 @@ struct Resource {
   std::vector<ResourceAsset> assets; ///< The resource's files.
   long long created_at{}; ///< When the resource was made.
   long long updated_at{}; ///< When the resource was last changed.
+};
+
+/// The exact asset bytes from which text was extracted.
+struct ExtractionSource {
+  std::string resource_id; ///< The resource that owns the source asset.
+  std::string asset_id; ///< The source asset's ID.
+  std::string plaintext_sha256; ///< The SHA-256 of the source bytes in lower-case hex.
+};
+
+/// The operation, tool and settings that produced this revision.
+struct ExtractionProvenance {
+  std::string operation; ///< The operation performed, such as pdf_embedded_text.
+  std::string processor; ///< The name of the tool that produced the text.
+  std::string processor_version; ///< The tool's version when it processed the file.
+  std::string text_layout; ///< The text ordering used by the processor.
+};
+
+/// Embedded text on one page. Image-only pages have empty text.
+struct ExtractionPage {
+  std::int32_t page_number{}; ///< The one-based position of the page in the PDF.
+  std::string text; ///< The UTF-8 text extracted from the page.
+};
+
+/// A durable project resource containing extracted text and its source.
+struct Extraction {
+  std::string extraction_id; ///< The ID of the saved Extraction resource.
+  std::string project_id; ///< The project that owns the extraction.
+  ExtractionSource source; ///< The asset and bytes from which this text was derived.
+  ExtractionProvenance provenance; ///< How this text was produced.
+  std::vector<ExtractionPage>
+      pages; ///< All pages in source order, including pages with empty text.
+  long long created_at{}; ///< When the extraction was saved.
 };
 
 /// How the project's files are stored.
@@ -1922,6 +1955,17 @@ std::vector<Resource> detach_card_resource(
     std::string project_id,
     std::string card_id,
     std::string resource_id
+);
+
+/// Read saved extractions for an asset, latest first.
+/// Uses the project's saved documents, so the asset bytes need not be available on this device.
+/// An asset with no saved results returns an empty list. A project that does not exist is not
+/// found.
+/// @throws NotFound
+std::vector<Extraction> list_asset_extractions(
+    holder_context& context,
+    std::string project_id,
+    std::string asset_id
 );
 
 /// Make Home, with its welcome card, on a device that has no project; otherwise do nothing.

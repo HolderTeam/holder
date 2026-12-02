@@ -1,7 +1,8 @@
 /*
- * Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, git, history,
- * links, locations, maintenance, milestones, pagination, projects, recovery, resources, runtime,
- * search, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+ * Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
+ * git, history, links, locations, maintenance, milestones, pagination, projects, recovery,
+ * resources, runtime, search, trash) by compiler. Do not edit; change the contract, then run make
+ * -C contract update.
  *
  * The standalone C declarations for the contract's operations. Results live in the holder_arena the
  * caller passes, until holder_arena_free.
@@ -1016,6 +1017,48 @@ typedef struct holder_resource_list {
   const holder_resource* items;
   size_t count;
 } holder_resource_list;
+
+/* The exact asset bytes from which text was extracted. */
+typedef struct holder_extraction_source {
+  const char* resource_id; /* The resource that owns the source asset. */
+  const char* asset_id; /* The source asset's ID. */
+  const char* plaintext_sha256; /* The SHA-256 of the source bytes in lower-case hex. */
+} holder_extraction_source;
+
+/* The operation, tool and settings that produced this revision. */
+typedef struct holder_extraction_provenance {
+  const char* operation; /* The operation performed, such as pdf_embedded_text. */
+  const char* processor; /* The name of the tool that produced the text. */
+  const char* processor_version; /* The tool's version when it processed the file. */
+  const char* text_layout; /* The text ordering used by the processor. */
+} holder_extraction_provenance;
+
+/* Embedded text on one page. Image-only pages have empty text. */
+typedef struct holder_extraction_page {
+  int32_t page_number; /* The one-based position of the page in the PDF. */
+  const char* text; /* The UTF-8 text extracted from the page. */
+} holder_extraction_page;
+
+typedef struct holder_extraction_page_list {
+  const holder_extraction_page* items;
+  size_t count;
+} holder_extraction_page_list;
+
+/* A durable project resource containing extracted text and its source. */
+typedef struct holder_extraction {
+  const char* extraction_id; /* The ID of the saved Extraction resource. */
+  const char* project_id; /* The project that owns the extraction. */
+  holder_extraction_source source; /* The asset and bytes from which this text was derived. */
+  holder_extraction_provenance provenance; /* How this text was produced. */
+  holder_extraction_page_list
+      pages; /* All pages in source order, including pages with empty text. */
+  int64_t created_at; /* When the extraction was saved. */
+} holder_extraction;
+
+typedef struct holder_extraction_list {
+  const holder_extraction* items;
+  size_t count;
+} holder_extraction_list;
 
 /* How the project's files are stored. */
 typedef enum holder_project_privacy_mode {
@@ -2706,6 +2749,20 @@ int holder_detach_card_resource(
     const char* resource_id,
     holder_arena* arena,
     const holder_resource_list** out_resource_list,
+    holder_error** out_error
+);
+
+/* Read saved extractions for an asset, latest first.
+ * Uses the project's saved documents, so the asset bytes need not be available on this device.
+ * An asset with no saved results returns an empty list. A project that does not exist is not found.
+ * Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_list_asset_extractions(
+    holder_context* context,
+    const char* project_id,
+    const char* asset_id,
+    holder_arena* arena,
+    const holder_extraction_list** out_extraction_list,
     holder_error** out_error
 );
 

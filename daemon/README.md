@@ -187,7 +187,7 @@ sudo apt install -y \
   libboost-system-dev libboost-filesystem-dev \
   libssl-dev \
   libsqlite3-dev nlohmann-json3-dev libspdlog-dev libyaml-cpp-dev \
-  libgit2-dev libmd4c-dev catch2 libsodium-dev \
+  libgit2-dev libmd4c-dev libpoppler-cpp-dev catch2 libsodium-dev \
   libsecret-1-dev \
   lcov
 
@@ -268,7 +268,7 @@ sudo pkg install \
 ## Quick Start (Mac OS)
 
 ```sh
-brew install boost openssl@3 sqlite nlohmann-json spdlog yaml-cpp libgit2 md4c catch2 libsodium lcov
+brew install boost openssl@3 sqlite nlohmann-json spdlog yaml-cpp libgit2 md4c poppler catch2 libsodium lcov
 
 ./make.sh
 ```

@@ -102,6 +102,19 @@ void insert_metadata(sqlite3* db, const holder::model::Resource& resource) {
 ResourceRepo::ResourceRepo(holder::platform::Db& db)
     : db_(db) {}
 
+bool ResourceRepo::contains(const std::string& resource_id) const {
+  Statement stmt(
+      db_.handle(),
+      "SELECT 1 FROM resources WHERE resource_id = ?;",
+      "prepare resource existence check failed"
+  );
+  bind_text(stmt.get(), 1, resource_id);
+  const int rc = sqlite3_step(stmt.get());
+  if (rc == SQLITE_ROW) return true;
+  if (rc == SQLITE_DONE) return false;
+  throw std::runtime_error(sqlite3_errmsg(db_.handle()));
+}
+
 void ResourceRepo::add(const holder::model::Resource& resource) {
   if (get(resource.resource_id).has_value()) {
     throw holder::model::ConflictError("resource_id already exists");
@@ -335,6 +348,55 @@ void ResourceRepo::update(const holder::model::Resource& resource) {
   auto bundle = *existing;
   bundle.resource = resource;
   put_bundle(bundle);
+}
+
+std::vector<holder::model::Resource> ResourceRepo::list_for_extraction_source(
+    const std::string& project_id,
+    const std::string& asset_id
+) const {
+  Statement stmt(
+      db_.handle(),
+      "SELECT r.resource_id FROM resources r JOIN resource_metadata m "
+      "ON m.resource_id = r.resource_id WHERE r.project_id = ? AND r.type = 'extraction' "
+      "AND m.property = 'extraction.source.asset_id' AND m.value_index = 0 AND m.value = ? "
+      "ORDER BY r.created_at DESC, r.resource_id;",
+      "prepare list asset extractions failed"
+  );
+  bind_text(stmt.get(), 1, project_id);
+  bind_text(stmt.get(), 2, asset_id);
+  std::vector<holder::model::Resource> out;
+  int rc;
+  while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW) {
+    if (auto resource = get(text_column(stmt.get(), 0))) out.push_back(std::move(*resource));
+  }
+  if (rc != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_.handle()));
+  return out;
+}
+
+std::vector<ResourceRepo::AssetSource> ResourceRepo::list_pdf_sources(
+    const std::string& after_asset_id,
+    int limit
+) const {
+  Statement stmt(
+      db_.handle(),
+      "SELECT project_id, resource_id, asset_id, plaintext_sha256 FROM assets "
+      "WHERE asset_id > ? AND media_type = 'application/pdf' ORDER BY asset_id LIMIT ?;",
+      "prepare list PDF sources failed"
+  );
+  bind_text(stmt.get(), 1, after_asset_id);
+  bind_int64(stmt.get(), 2, limit);
+  std::vector<AssetSource> out;
+  int rc;
+  while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW) {
+    out.push_back(
+        {text_column(stmt.get(), 0),
+         text_column(stmt.get(), 1),
+         text_column(stmt.get(), 2),
+         text_column(stmt.get(), 3)}
+    );
+  }
+  if (rc != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_.handle()));
+  return out;
 }
 
 std::vector<holder::model::Resource> ResourceRepo::list(const std::string& project_id) const {

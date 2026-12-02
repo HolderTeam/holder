@@ -160,8 +160,8 @@ jobs:
           (Get-Content ../VERSION -Raw).Trim() | Set-Content -Encoding ascii "$stageDir/release/holder-daemon-version.txt"
           (Get-Content ../api/API_VERSION -Raw).Trim() | Set-Content -Encoding ascii "$stageDir/release/holder-daemon-api-version.txt"
           Copy-Item "$env:HOLDER_CORE_SDK/share/vcpkg-licenses" -Destination $stageDir -Recurse
-          $boostLicenses = Get-ChildItem "out/vcpkg-installed/x64-windows/share/boost*/copyright"
-          foreach ($license in $boostLicenses) {
+          $daemonLicenses = Get-ChildItem "out/vcpkg-installed/x64-windows/share/*/copyright"
+          foreach ($license in $daemonLicenses) {
             Copy-Item $license.FullName -Destination "$stageDir/vcpkg-licenses/$($license.Directory.Name).txt"
           }
 

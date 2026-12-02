@@ -1,6 +1,7 @@
-// Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, git, history,
-// links, locations, maintenance, milestones, pagination, projects, recovery, resources, runtime,
-// search, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
+// git, history, links, locations, maintenance, milestones, pagination, projects, recovery,
+// resources, runtime, search, trash) by compiler. Do not edit; change the contract, then run make
+// -C contract update.
 //
 // The C entry points: argument checks, conversions and error codes.
 #include "Contract.h"
@@ -725,6 +726,18 @@ holder_resource_asset_list to_c_list(
 );
 holder_resource to_c(holder_arena* arena, const contract::Resource& value);
 holder_resource_list to_c_list(holder_arena* arena, const std::vector<contract::Resource>& values);
+holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value);
+holder_extraction_provenance to_c(holder_arena* arena, const contract::ExtractionProvenance& value);
+holder_extraction_page to_c(holder_arena* arena, const contract::ExtractionPage& value);
+holder_extraction_page_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::ExtractionPage>& values
+);
+holder_extraction to_c(holder_arena* arena, const contract::Extraction& value);
+holder_extraction_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::Extraction>& values
+);
 holder_project to_c(holder_arena* arena, const contract::Project& value);
 holder_home_project to_c(holder_arena* arena, const contract::HomeProject& value);
 holder_project_list_item to_c(holder_arena* arena, const contract::ProjectListItem& value);
@@ -1375,6 +1388,64 @@ holder_resource to_c(holder_arena* arena, const contract::Resource& value) {
 
 holder_resource_list to_c_list(holder_arena* arena, const std::vector<contract::Resource>& values) {
   auto* items = make<holder_resource>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value) {
+  holder_extraction_source out{};
+  out.resource_id = copy(arena, value.resource_id);
+  out.asset_id = copy(arena, value.asset_id);
+  out.plaintext_sha256 = copy(arena, value.plaintext_sha256);
+  return out;
+}
+
+holder_extraction_provenance to_c(
+    holder_arena* arena,
+    const contract::ExtractionProvenance& value
+) {
+  holder_extraction_provenance out{};
+  out.operation = copy(arena, value.operation);
+  out.processor = copy(arena, value.processor);
+  out.processor_version = copy(arena, value.processor_version);
+  out.text_layout = copy(arena, value.text_layout);
+  return out;
+}
+
+holder_extraction_page to_c(holder_arena* arena, const contract::ExtractionPage& value) {
+  holder_extraction_page out{};
+  out.page_number = value.page_number;
+  out.text = copy(arena, value.text);
+  return out;
+}
+
+holder_extraction_page_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::ExtractionPage>& values
+) {
+  auto* items = make<holder_extraction_page>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_extraction to_c(holder_arena* arena, const contract::Extraction& value) {
+  holder_extraction out{};
+  out.extraction_id = copy(arena, value.extraction_id);
+  out.project_id = copy(arena, value.project_id);
+  out.source = to_c(arena, value.source);
+  out.provenance = to_c(arena, value.provenance);
+  out.pages = to_c_list(arena, value.pages);
+  out.created_at = value.created_at;
+  return out;
+}
+
+holder_extraction_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::Extraction>& values
+) {
+  auto* items = make<holder_extraction>(arena, values.size());
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
@@ -4004,6 +4075,29 @@ int holder_detach_card_resource(
         contract::detach_card_resource(*context, project_id_value, card_id_value, resource_id_value)
     );
     *out_resource_list = out;
+  });
+}
+
+int holder_list_asset_extractions(
+    holder_context* context,
+    const char* project_id,
+    const char* asset_id,
+    holder_arena* arena,
+    const holder_extraction_list** out_extraction_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_extraction_list != nullptr, "out_extraction_list must not be null");
+    *out_extraction_list = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto asset_id_value = text(asset_id, "asset_id", 1, SIZE_MAX);
+    auto* out = make<holder_extraction_list>(arena);
+    *out = to_c_list(
+        arena,
+        contract::list_asset_extractions(*context, project_id_value, asset_id_value)
+    );
+    *out_extraction_list = out;
   });
 }
 

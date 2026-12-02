@@ -83,6 +83,7 @@ add_executable(holder_daemon_tests
   AiMessageCaptureRoutes_test.cpp
   HttpAiComplete_test.cpp
   HttpResources_test.cpp
+  PdfExtraction_test.cpp
   GoogleDriveOAuthRoutes_test.cpp
   HttpMcp_test.cpp
   HttpTrash_test.cpp
@@ -194,6 +195,8 @@ add_executable(holder_daemon_tests
   ../src/api/Listener.cpp
   ../src/api/AiNudges.cpp
   ../src/api/AssetContent.cpp
+  ../src/extraction/PdfText.cpp
+  ../src/extraction/PdfExtractionWorker.cpp
   ../src/api/EventCursor.cpp
   ../src/api/Streams.cpp
   ../src/api/GoogleDriveOAuth.cpp
@@ -240,6 +243,7 @@ target_include_directories(holder_daemon_tests PRIVATE
   ${HOLDER_COMMON_DIR}/src
   ${HOLDER_GENERATED_INCLUDE_DIR}
 )
+target_include_directories(holder_daemon_tests SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 if(MSVC)
   target_compile_options(holder_daemon_tests PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/WinEnvCompat.h")
 endif()
@@ -286,6 +290,7 @@ endif()
 
 target_link_libraries(holder_daemon_tests PRIVATE
   ${HOLDER_CORE_TARGET}
+  ${HOLDER_POPPLER_CPP_TARGET}
   Boost::filesystem
   OpenSSL::SSL
   OpenSSL::Crypto

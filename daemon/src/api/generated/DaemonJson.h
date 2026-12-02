@@ -1,6 +1,7 @@
-// Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, git, history,
-// links, locations, maintenance, milestones, pagination, projects, recovery, resources, runtime,
-// search, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
+// git, history, links, locations, maintenance, milestones, pagination, projects, recovery,
+// resources, runtime, search, trash) by compiler. Do not edit; change the contract, then run make
+// -C contract update.
 //
 // Complete daemon boundary JSON codecs.
 #pragma once

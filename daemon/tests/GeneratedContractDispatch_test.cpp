@@ -184,6 +184,10 @@ std::vector<Resource> list_resources(holder_context& context, std::string) {
   context.invoke("list_resources");
   return {};
 }
+std::vector<Extraction> list_asset_extractions(holder_context& context, std::string, std::string) {
+  context.invoke("list_asset_extractions");
+  return {};
+}
 Resource get_resource(holder_context& context, std::string, std::string) {
   context.invoke("get_resource");
   return {};
@@ -1028,6 +1032,17 @@ TEST_CASE(
       {"list_resources",
        "GET",
        "/projects/a/resources",
+       "",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+       }},
+      {"list_asset_extractions",
+       "GET",
+       "/projects/a/extractions?asset_id=example",
        "",
        {
            {"not_found",

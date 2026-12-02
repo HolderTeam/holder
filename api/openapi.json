@@ -8620,6 +8620,84 @@
         }
       }
     },
+    "/projects/{project_id}/extractions": {
+      "get": {
+        "summary": "Read saved extractions for an asset, latest first.",
+        "description": "Uses the project's saved documents, so the asset bytes need not be available on this device.\nAn asset with no saved results returns an empty list. A project that does not exist is not found.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractionListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/git/conflict-copies/{copy_id}/comparison": {
       "get": {
         "summary": "Compare a preserved copy with its recorded original.",
@@ -18439,6 +18517,165 @@
         ],
         "title": "EventResyncData",
         "description": "A feed checkpoint that requires a fresh snapshot."
+      },
+      "Extraction": {
+        "properties": {
+          "extraction_id": {
+            "$ref": "#/components/schemas/ResourceId",
+            "description": "The ID of the saved Extraction resource."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project that owns the extraction."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ExtractionSource",
+            "description": "The asset and bytes from which this text was derived."
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/ExtractionProvenance",
+            "description": "How this text was produced."
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractionPage"
+            },
+            "type": "array",
+            "title": "Pages",
+            "description": "All pages in source order, including pages with empty text."
+          },
+          "created_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Created At",
+            "description": "When the extraction was saved."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "extraction_id",
+          "project_id",
+          "source",
+          "provenance",
+          "pages",
+          "created_at"
+        ],
+        "title": "Extraction",
+        "description": "A durable project resource containing extracted text and its source."
+      },
+      "ExtractionListResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Extraction"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "ExtractionListResponse"
+      },
+      "ExtractionPage": {
+        "properties": {
+          "page_number": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Page Number",
+            "description": "The one-based position of the page in the PDF."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The UTF-8 text extracted from the page."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "page_number",
+          "text"
+        ],
+        "title": "ExtractionPage",
+        "description": "Embedded text on one page. Image-only pages have empty text."
+      },
+      "ExtractionProvenance": {
+        "properties": {
+          "operation": {
+            "type": "string",
+            "title": "Operation",
+            "description": "The operation performed, such as pdf_embedded_text."
+          },
+          "processor": {
+            "type": "string",
+            "title": "Processor",
+            "description": "The name of the tool that produced the text."
+          },
+          "processor_version": {
+            "type": "string",
+            "title": "Processor Version",
+            "description": "The tool's version when it processed the file."
+          },
+          "text_layout": {
+            "type": "string",
+            "title": "Text Layout",
+            "description": "The text ordering used by the processor."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operation",
+          "processor",
+          "processor_version",
+          "text_layout"
+        ],
+        "title": "ExtractionProvenance",
+        "description": "The operation, tool and settings that produced this revision."
+      },
+      "ExtractionSource": {
+        "properties": {
+          "resource_id": {
+            "$ref": "#/components/schemas/ResourceId",
+            "description": "The resource that owns the source asset."
+          },
+          "asset_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Asset Id",
+            "description": "The source asset's ID."
+          },
+          "plaintext_sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Plaintext Sha256",
+            "description": "The SHA-256 of the source bytes in lower-case hex."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resource_id",
+          "asset_id",
+          "plaintext_sha256"
+        ],
+        "title": "ExtractionSource",
+        "description": "The exact asset bytes from which text was extracted."
       },
       "GitRemoteUrl": {
         "type": "string",

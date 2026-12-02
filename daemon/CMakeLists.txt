@@ -113,7 +113,14 @@ endif()
 
 if(HOLDER_USE_PKG_CONFIG_DEPS)
   find_package(PkgConfig REQUIRED)
+  pkg_check_modules(POPPLER_CPP REQUIRED IMPORTED_TARGET poppler-cpp>=0.88)
+  set(HOLDER_POPPLER_CPP_TARGET PkgConfig::POPPLER_CPP)
+else()
+  find_package(unofficial-poppler CONFIG REQUIRED)
+  set(HOLDER_POPPLER_CPP_TARGET unofficial::poppler::poppler-cpp)
 endif()
+find_path(HOLDER_POPPLER_CPP_INCLUDE_ROOT NAMES poppler/cpp/poppler-document.h
+  HINTS "${POPPLER_CPP_INCLUDEDIR}" REQUIRED)
 find_package(OpenSSL REQUIRED)
 find_package(Threads REQUIRED)
 
@@ -407,6 +414,8 @@ add_executable(holderd
   src/api/Listener.cpp
   src/api/AiNudges.cpp
   src/api/AssetContent.cpp
+  src/extraction/PdfText.cpp
+  src/extraction/PdfExtractionWorker.cpp
   src/api/EventCursor.cpp
   src/api/Streams.cpp
   src/api/GoogleDriveOAuth.cpp
@@ -532,7 +541,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 # Link libs
+target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 target_link_libraries(holderd PRIVATE
+  ${HOLDER_POPPLER_CPP_TARGET}
   ${HOLDER_CORE_TARGET}
   Boost::filesystem
   OpenSSL::SSL
