@@ -634,6 +634,36 @@ private void test_update_failure_from_the_edit_dialog_is_reported() {
     assert(h.errors[0] == "Failed to update resource|update resource failed");
 }
 
+private void test_editing_a_translation_renames_it_without_sending_metadata() {
+    var translation = rvd_editable_resource("holder.translation");
+    rvd_add_value(translation.metadata, "translation.pages", "Translated page");
+    var h = rvd_harness_with(new HolderLinux.ProjectResource[] { translation });
+    var dialog = rvd_open_edit_dialog(h);
+    var entry = rvd_label_entry(dialog);
+    assert(dialog.get_heading() == "Rename Translation");
+    assert(entry.get_text() == "Original");
+    foreach (var widget in rv_descendants(rvd_content(dialog))) {
+        assert(!(widget is Gtk.DropDown));
+        assert(!(widget is Gtk.TextView));
+    }
+    entry.set_text(" ");
+    assert(!dialog.get_response_enabled("save"));
+    entry.set_text(" French translation ");
+    assert(dialog.get_response_enabled("save"));
+    rvd_press(dialog, "Save");
+
+    assert(wait_for_condition(() => h.api.update_resource_calls == 1));
+    assert(h.api.last_resource_project_id == "p1");
+    assert(h.api.last_resource_id == "r1");
+    assert(h.api.last_resource_label == "French translation");
+    assert(h.api.last_resource_kind == "");
+    assert(h.api.last_resource_uri == "");
+    assert(h.api.last_resource_desc == null);
+    assert(h.api.last_resource_extra_metadata == null);
+    assert(h.api.last_resource_updated_at == null);
+    assert(h.wait_for_toast("Resource updated."));
+}
+
 private void test_delete_asks_for_confirmation_before_deleting() {
     var h = rvd_harness_with(new HolderLinux.ProjectResource[] {
         rv_resource("r1", "url", "https://example.test", "Example")
@@ -990,6 +1020,7 @@ public void register_resources_view_dialog_tests() {
     Test.add_func(prefix + "edit/missing-kind", test_editing_a_resource_without_a_kind_shows_and_saves_the_default_kind);
     Test.add_func(prefix + "edit/save", test_saving_the_edit_dialog_updates_the_resource_and_keeps_omitted_metadata_keys);
     Test.add_func(prefix + "edit/failure", test_update_failure_from_the_edit_dialog_is_reported);
+    Test.add_func(prefix + "edit/rename-translation", test_editing_a_translation_renames_it_without_sending_metadata);
     Test.add_func(prefix + "delete/confirm", test_delete_asks_for_confirmation_before_deleting);
     Test.add_func(prefix + "delete/failure", test_delete_failure_is_reported);
     Test.add_func(prefix + "guards/no-api", test_mutations_without_an_api_are_ignored_quietly);

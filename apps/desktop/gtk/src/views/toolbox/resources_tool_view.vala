@@ -748,6 +748,11 @@ public class ResourcesToolView : Object, IToolShellAdapter {
             return;
         }
 
+        if (existing != null && existing.kind == "holder.translation") {
+            open_translation_rename_dialog(root_window, existing, own_project_id(existing) ?? project.project_id);
+            return;
+        }
+
         var is_edit = existing != null;
         var dialog = new Adw.AlertDialog(
             is_edit ? "Edit Resource" : "Add Resource",
@@ -884,6 +889,33 @@ public class ResourcesToolView : Object, IToolShellAdapter {
         dialog.present(root_window);
     }
 
+    private void open_translation_rename_dialog(Gtk.Window window, ProjectResource resource, string project_id) {
+        var dialog = new Adw.AlertDialog("Rename Translation", null);
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("save", "Save");
+        dialog.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("save");
+        dialog.set_close_response("cancel");
+
+        var content = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
+        content.append(new Gtk.Label("Label (required)") { xalign = 0.0f });
+        var entry = new Gtk.Entry() { text = resource.label };
+        entry.set_activates_default(true);
+        content.append(entry);
+        dialog.set_extra_child(content);
+        dialog.set_response_enabled("save", entry.get_text().strip().length > 0);
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(entry, entry.changed.connect(() => {
+            dialog.set_response_enabled("save", entry.get_text().strip().length > 0);
+        }));
+        handlers.add(dialog, dialog.response.connect((response) => {
+            if (response == "save") {
+                update_resource.begin(resource.resource_id, null, null, entry.get_text().strip(), null, null, project_id);
+            }
+        }));
+        dialog.present(window);
+    }
+
     private static string buffer_text(Gtk.TextView view) {
         Gtk.TextIter start;
         Gtk.TextIter end;
@@ -934,8 +966,8 @@ public class ResourcesToolView : Object, IToolShellAdapter {
     // resource_project_id is the project the Resource belongs to; it is what the activity log
     // records, so a selection that moved while a dialog was open cannot file it elsewhere.
     internal async void update_resource(string resource_id,
-                                        string kind,
-                                        string uri,
+                                        string? kind,
+                                        string? uri,
                                         string label,
                                         string? desc,
                                         Gee.HashMap<string, Gee.ArrayList<string>>? extra_metadata = null,

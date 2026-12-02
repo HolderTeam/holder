@@ -299,7 +299,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public string? last_resource_desc = null;
     public Gee.HashMap<string, Gee.ArrayList<string>>? last_resource_extra_metadata = null;
     public string last_resource_id = "";
-    public int64 last_resource_updated_at = 0;
+    public int64? last_resource_updated_at = null;
     public string last_git_project_id = "";
     public string? last_git_remote_url = null;
     public string? project_git_remote_url = "https://example.com/p1.git";
@@ -722,12 +722,13 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
                                       string? uri,
                                       string? label,
                                       string? desc,
-                                      int64 updated_at,
+                                      int64? updated_at,
                                       Gee.HashMap<string, Gee.ArrayList<string>>? extra_metadata = null) throws Error {
         if (fail_update_resource) {
             throw new IOError.FAILED("update resource failed");
         }
         update_resource_calls++;
+        last_resource_project_id = project_id;
         last_resource_id = resource_id;
         last_resource_kind = kind ?? "";
         last_resource_uri = uri ?? "";
