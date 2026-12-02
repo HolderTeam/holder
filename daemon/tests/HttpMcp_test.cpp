@@ -81,7 +81,7 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   auto request = mcp_request("server/discover");
   CHECK(result(exchange(bound.port, request)).at("supportedVersions").at(0) == version);
   const auto listed = result(exchange(bound.port, mcp_request("tools/list")));
-  CHECK(listed.at("tools").size() == 28);
+  CHECK(listed.at("tools").size() == 29);
   CHECK(listed.at("ttlMs") == 0);
   CHECK(listed.at("cacheScope") == "private");
 
@@ -106,6 +106,16 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   );
   CHECK(mcp_card.at("structuredContent").at("data") == rest_card.at("data"));
   CHECK(read_card("other", "card-2").at("isError") == true);
+
+  const auto list_extractions = [&](json arguments) {
+    return result(exchange(
+        bound.port,
+        mcp_request("tools/call", {{"name", "list_asset_extractions"}, {"arguments", arguments}})
+    ));
+  };
+  const auto extractions = list_extractions({{"asset_id", "example"}});
+  CHECK(extractions.at("structuredContent").at("data") == json::array());
+  CHECK(list_extractions({{"project_id", "other"}, {"asset_id", "example"}}).at("isError") == true);
 
   const auto list_cards = [&](json arguments) {
     return result(exchange(

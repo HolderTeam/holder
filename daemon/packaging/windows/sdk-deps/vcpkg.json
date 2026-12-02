@@ -9,6 +9,6 @@
     "boost-interprocess",
     "boost-process",
     "boost-uuid",
-    "poppler"
+    { "name": "poppler", "version>=": "26.4.0#1" }
   ]
 }

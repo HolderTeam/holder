@@ -18,7 +18,7 @@
     "md4c",
     "nlohmann-json",
     "openssl",
-    "poppler",
+    { "name": "poppler", "version>=": "26.4.0#1" },
     "spdlog",
     {
       "name": "sqlite3",
