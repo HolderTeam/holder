@@ -86,7 +86,12 @@ def test_trait_scenarios_supplement_existing_evidence_only_on_their_transports(c
             row = rows[operation, transport]
             assert not row.behavior_gap
             assert any(item.test == f"test_trashable_lifecycle[Card-{transport}]" for item in row.behavior)
-    assert "trashed ancestors" in rows["get_card_breadcrumbs", "HTTP"].behavior_gap
+    for transport in ("C", "HTTP"):
+        row = rows["get_card_breadcrumbs", transport]
+        assert not row.behavior_gap
+        for test in ("test_tree_breadcrumbs_follow_trash_and_restore",
+                     "test_tree_breadcrumbs_reject_trashed_ancestors"):
+            assert any(item.test == f"{test}[{transport}]" for item in row.behavior)
     # Purging one project item exercises neither the global endpoint nor bulk purge.
     for operation in ("delete_trash_item", "empty_trash"):
         assert not rows[operation, "HTTP"].behavior
@@ -128,6 +133,14 @@ def test_trait_results_keep_resource_and_transport_outcomes_separate(contract, t
       <testcase classname="tests.conformance.test_tree" name="test_tree_move_updates_descendant_breadcrumbs[C]"/>
       <testcase classname="tests.conformance.test_tree"
         name="test_tree_move_updates_descendant_breadcrumbs[HTTP]"><error/></testcase>
+      <testcase classname="tests.conformance.test_tree"
+        name="test_tree_breadcrumbs_follow_trash_and_restore[C]"/>
+      <testcase classname="tests.conformance.test_tree"
+        name="test_tree_breadcrumbs_follow_trash_and_restore[HTTP]"><skipped/></testcase>
+      <testcase classname="tests.conformance.test_tree"
+        name="test_tree_breadcrumbs_reject_trashed_ancestors[C]"><skipped/></testcase>
+      <testcase classname="tests.conformance.test_tree"
+        name="test_tree_breadcrumbs_reject_trashed_ancestors[HTTP]"><failure/></testcase>
       <testcase classname="tests.conformance.test_taggable"
         name="test_taggable_edits_and_project_counts[C]"><skipped/></testcase>
       <testcase classname="tests.conformance.test_taggable" name="test_taggable_edits_and_project_counts[HTTP]"/>
@@ -154,3 +167,12 @@ def test_trait_results_keep_resource_and_transport_outcomes_separate(contract, t
         assert evidence.display(results, "").endswith(f"({status})")
     purge = rows["delete_project_trash_item", "HTTP"].behavior
     assert [item.display(results, "").rsplit(" (", 1)[-1] for item in purge] == ["1 skipped)", "1 passed)"]
+    for test, transport, status in (
+        ("test_tree_breadcrumbs_follow_trash_and_restore", "C", "1 passed"),
+        ("test_tree_breadcrumbs_follow_trash_and_restore", "HTTP", "1 skipped"),
+        ("test_tree_breadcrumbs_reject_trashed_ancestors", "C", "1 skipped"),
+        ("test_tree_breadcrumbs_reject_trashed_ancestors", "HTTP", "1 failure"),
+    ):
+        evidence = next(item for item in rows["get_card_breadcrumbs", transport].behavior
+                        if item.test == f"{test}[{transport}]")
+        assert evidence.display(results, "").endswith(f"({status})")
