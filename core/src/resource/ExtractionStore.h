@@ -21,10 +21,12 @@ bool needs_extraction(
 
 inline constexpr auto extraction_suppression_type = "extraction_suppression";
 
-std::optional<holder::model::ResourceBundle> extraction_suppression_for(
+std::vector<holder::model::ResourceBundle> extraction_deletion_records(
     const holder::model::Resource& extraction,
     long long now
 );
+
+std::optional<std::string> suppressed_extraction_id(const holder::model::Resource& marker);
 
 // Save the first automatic result, if the source is still the same asset in this project.
 bool save_extraction(

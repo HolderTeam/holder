@@ -26,6 +26,7 @@ constexpr auto processor = "extraction.processor";
 constexpr auto version = "extraction.processor_version";
 constexpr auto layout = "extraction.text_layout";
 constexpr auto pages = "extraction.pages";
+constexpr auto deleted_id = "extraction.deleted_id";
 
 std::string field(const holder::model::ResourceMetadata& metadata, const char* name) {
   const auto it = metadata.find(name);
@@ -83,31 +84,51 @@ bool needs_extraction(
     const ResourceRepo::AssetSource& source,
     std::string_view op
 ) {
-  return !repo.contains(extraction_id(source, op)) &&
+  const auto id = extraction_id(source, op);
+  return !repo.contains(id) && !repo.contains(scoped_id(deleted_id, source.project_id, id, {})) &&
          !repo.contains(
              scoped_id(extraction_suppression_type, source.project_id, source.asset_id, op)
          ) &&
          !repo.has_extraction_source(source.project_id, source.asset_id, op);
 }
 
-std::optional<holder::model::ResourceBundle> extraction_suppression_for(
+std::vector<holder::model::ResourceBundle> extraction_deletion_records(
     const holder::model::Resource& extraction,
     long long now
 ) {
-  if (extraction.type != "extraction") return std::nullopt;
+  if (extraction.type != "extraction") return {};
   const auto asset_id = field(extraction.metadata, source_asset);
   const auto op = field(extraction.metadata, operation);
-  if (asset_id.empty() || op.empty()) return std::nullopt;
-  return holder::model::ResourceBundle{
-      {scoped_id(extraction_suppression_type, extraction.project_id, asset_id, op),
-       extraction.project_id,
-       extraction_suppression_type,
-       "Extraction suppression",
-       {},
-       now,
-       now},
-      {}
+  if (asset_id.empty() || op.empty()) return {};
+  const auto marker = [&](std::string id, holder::model::ResourceMetadata metadata) {
+    return holder::model::ResourceBundle{
+        {std::move(id),
+         extraction.project_id,
+         extraction_suppression_type,
+         "Extraction suppression",
+         std::move(metadata),
+         now,
+         now},
+        {}
+    };
   };
+  // Separate the asset's automatic-extraction preference from deletion of this document.
+  // Re-extracting the asset must leave deleted alternatives suppressed.
+  return {
+      marker(scoped_id(extraction_suppression_type, extraction.project_id, asset_id, op), {}),
+      marker(
+          scoped_id(deleted_id, extraction.project_id, extraction.resource_id, {}),
+          {{deleted_id, {extraction.resource_id}}}
+      )
+  };
+}
+
+std::optional<std::string> suppressed_extraction_id(const holder::model::Resource& marker) {
+  if (marker.type != extraction_suppression_type) return std::nullopt;
+  auto id = field(marker.metadata, deleted_id);
+  if (id.empty() || marker.resource_id != scoped_id(deleted_id, marker.project_id, id, {}))
+    return std::nullopt;
+  return id;
 }
 
 std::optional<std::string> extraction_revision(
@@ -207,7 +228,9 @@ std::optional<holder::contract::Extraction> save(
     const auto head = history.head_oid();
     const auto path = resource_rel_path(id);
     const auto before = history.read_blob_at(*base_revision, path);
-    if (!head || !before || before != history.read_blob_at(*head, path)) return std::nullopt;
+    if (!head || !before || before != history.read_blob_at(*head, path) ||
+        history.has_staged_changes(path))
+      return std::nullopt;
     const auto working = std::filesystem::path(current_project->root_path) / path;
     if (!std::filesystem::is_regular_file(working) ||
         holder::core::RealFs{}.read_file(working) != *before)
@@ -247,6 +270,17 @@ std::optional<holder::contract::Extraction> save(
     paths.push_back(marker_path);
     deletions.push_back(marker_path);
     repo.remove(suppression_id);
+  }
+  if (mode == ExtractionSaveMode::Create) {
+    const auto deletion_id = scoped_id(deleted_id, asset.project_id, id, {});
+    const auto deletion = repo.get(deletion_id);
+    if (deletion && deletion->project_id == asset.project_id &&
+        suppressed_extraction_id(*deletion) == id) {
+      const auto deletion_path = resource_rel_path(deletion_id);
+      paths.push_back(deletion_path);
+      deletions.push_back(deletion_path);
+      repo.remove(deletion_id);
+    }
   }
   if (mode == ExtractionSaveMode::Replace)
     repo.replace_metadata(bundle.resource);

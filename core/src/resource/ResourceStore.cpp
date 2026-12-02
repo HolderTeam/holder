@@ -184,22 +184,24 @@ void ResourceStore::remove(const std::string& resource_id) {
       cards.touch_updated(card_id, now);
     resource_repo_.remove(resource_id);
   };
-  if (const auto suppression = extraction_suppression_for(bundle->resource, now)) {
-    if (const auto prior = resource_repo_.get(suppression->resource.resource_id);
-        prior &&
-        (prior->project_id != project.project_id || prior->type != extraction_suppression_type))
-      throw std::runtime_error("extraction suppression ID is already in use");
+  if (const auto records = extraction_deletion_records(bundle->resource, now); !records.empty()) {
     auto paths = std::vector<std::string>{path};
-    const auto suppression_path = resource_rel_path(suppression->resource.resource_id);
-    writes.emplace_back(
-        suppression_path,
-        encode_manifest(project, render_resource_manifest(*suppression))
-    );
+    for (const auto& record : records) {
+      if (const auto prior = resource_repo_.get(record.resource.resource_id);
+          prior &&
+          (prior->project_id != project.project_id || prior->type != extraction_suppression_type))
+        throw std::runtime_error("extraction suppression ID is already in use");
+      writes.emplace_back(
+          resource_rel_path(record.resource.resource_id),
+          encode_manifest(project, render_resource_manifest(record))
+      );
+    }
     for (const auto& [written_path, bytes] : writes)
       paths.push_back(written_path);
     holder::platform::Tx tx(db_);
     project_changes();
-    resource_repo_.put_bundle(*suppression);
+    for (const auto& record : records)
+      resource_repo_.put_bundle(record);
     holder::card::commit_project_mutation(
         *fs_,
         *git_,
