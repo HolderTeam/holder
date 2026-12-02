@@ -221,7 +221,9 @@ std::vector<Resource> list_resources(holder_context& context, std::string projec
 }
 
 std::vector<Extraction> list_asset_extractions(
-    holder_context& context, std::string project_id, std::string asset_id
+    holder_context& context,
+    std::string project_id,
+    std::string asset_id
 ) {
   return with_contract_errors([&] {
     require_project(context, project_id);
