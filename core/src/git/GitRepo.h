@@ -185,8 +185,8 @@ class GitRepo {
   // Current commit OID, or nullopt for an unborn repository.
   std::optional<std::string> head_oid();
 
-  // Whether the index differs from HEAD for this path, including an unresolved conflict.
-  bool has_staged_changes(const std::filesystem::path& relative_path);
+  // Whether a tracked path is unchanged in the index and working tree under Git's filters.
+  bool path_is_clean(const std::filesystem::path& relative_path);
 
   // Which device made the latest change to a file, as this clone's HEAD reflog records it. The
   // change is the commit that introduced the file's current content: a merge that kept one

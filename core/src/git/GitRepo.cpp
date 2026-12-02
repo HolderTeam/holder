@@ -1350,17 +1350,14 @@ GitRepo::DivergedMergeResult GitRepo::merge_remote_taking_theirs_for_conflicts(
   return {conflicted, oid_to_hex(merge_base_oid)};
 }
 
-bool GitRepo::has_staged_changes(const fs::path& relative_path) {
+bool GitRepo::path_is_clean(const fs::path& relative_path) {
   ensure_open();
   const auto path = relative_path.generic_string();
   unsigned int status{};
   const int rc = git_status_file(&status, reinterpret_cast<git_repository*>(repo_), path.c_str());
   if (rc == GIT_ENOTFOUND) return false;
   if (rc != 0) throw git_err("git_status_file failed", rc);
-  constexpr unsigned int staged = GIT_STATUS_INDEX_NEW | GIT_STATUS_INDEX_MODIFIED |
-                                  GIT_STATUS_INDEX_DELETED | GIT_STATUS_INDEX_RENAMED |
-                                  GIT_STATUS_INDEX_TYPECHANGE | GIT_STATUS_CONFLICTED;
-  return (status & staged) != 0;
+  return status == GIT_STATUS_CURRENT;
 }
 
 std::optional<std::string> GitRepo::read_blob_at(

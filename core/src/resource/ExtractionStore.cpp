@@ -229,11 +229,7 @@ std::optional<holder::contract::Extraction> save(
     const auto path = resource_rel_path(id);
     const auto before = history.read_blob_at(*base_revision, path);
     if (!head || !before || before != history.read_blob_at(*head, path) ||
-        history.has_staged_changes(path))
-      return std::nullopt;
-    const auto working = std::filesystem::path(current_project->root_path) / path;
-    if (!std::filesystem::is_regular_file(working) ||
-        holder::core::RealFs{}.read_file(working) != *before)
+        !history.path_is_clean(path))
       return std::nullopt;
     auto updated = *existing;
     for (auto& [name, values] : bundle.resource.metadata)

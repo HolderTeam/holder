@@ -6,6 +6,7 @@
 #include "git/GitOps.h"
 #include "holder/holder_api.h"
 #include "identity/Uuid.h"
+#include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
 #include "resource/AssetImportService.h"
@@ -19,6 +20,7 @@
 #include "sync/PullConflictResolution.h"
 
 #include <atomic>
+#include <fstream>
 #include <iomanip>
 #include <sstream>
 
@@ -200,7 +202,7 @@ TEST_CASE(
   index_repo.write_file(extraction_path, staged_blob);
   index_repo.stage_path(extraction_path);
   index_repo.write_file(extraction_path, *original_blob);
-  REQUIRE(index_repo.has_staged_changes(extraction_path));
+  REQUIRE_FALSE(index_repo.path_is_clean(extraction_path));
   auto rerun = saved.front();
   rerun.pages[1].text = "Replacement text";
   CHECK_FALSE(holder::resource::save_reviewed_extraction(
@@ -211,16 +213,25 @@ TEST_CASE(
       base,
       {}
   ));
-  CHECK(index_repo.has_staged_changes(extraction_path));
+  CHECK_FALSE(index_repo.path_is_clean(extraction_path));
   index_repo.stage_path(extraction_path);
-  REQUIRE_FALSE(index_repo.has_staged_changes(extraction_path));
+  REQUIRE(index_repo.path_is_clean(extraction_path));
 
   const auto received = dir / "received";
   holder::git::GitRepo receiver;
   receiver.open_or_init(received);
+  // Exercise Windows Git checkout conversion on every platform.
+  {
+    std::ofstream config(received / ".git" / "config", std::ios::app);
+    REQUIRE(config << "\n[core]\n\tautocrlf = true\n");
+  }
+  receiver.open_existing(received);
   receiver.set_remote("origin", root.string());
   receiver.pull_remote_ff_only("origin");
   REQUIRE(std::filesystem::is_regular_file(received / extraction_path));
+  const auto checked_out_blob = holder::core::RealFs{}.read_file(received / extraction_path);
+  REQUIRE(checked_out_blob.find("\r\n") != std::string::npos);
+  REQUIRE(original_blob->find("\r\n") == std::string::npos);
   auto second_db = holder::test::open_db_with_schema(dir / "second.db");
   project.root_path = received.string();
   holder::project::ProjectRepo(second_db).create(project);
@@ -281,6 +292,16 @@ TEST_CASE(
       std::nullopt,
       alternative_id
   ));
+  receiver.write_file(extraction_path, staged_blob);
+  CHECK_FALSE(holder::resource::save_reviewed_extraction(
+      second_db,
+      second_git,
+      rerun,
+      holder::resource::ExtractionSaveMode::Replace,
+      receiver.head_oid(),
+      {}
+  ));
+  receiver.write_file(extraction_path, checked_out_blob);
   REQUIRE(holder::resource::save_reviewed_extraction(
       second_db,
       second_git,
