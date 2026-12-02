@@ -161,10 +161,14 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         translated = api.call("create_translation", project_id=project, translation=request)
         assert translated["source"] == request["source"]
         assert translated["pages"] == request["pages"]
-        with pytest.raises(OperationError) as cannot_edit:
-            api.call("update_resource", project_id=project, resource_id=translated["resource_id"],
-                     update={"metadata": {"translation.pages": ["Unvalidated text"]}})
-        assert cannot_edit.value.kind == "InvalidArgument"
+        renamed = api.call("update_resource", project_id=project, resource_id=translated["resource_id"],
+                           update={"label": "French PDF translation"})
+        assert renamed["label"] == "French PDF translation"
+        assert api.call("get_translation", project_id=project, resource_id=translated["resource_id"]) == translated
+        for update in ({"type": "website"}, {"metadata": {"translation.pages": ["Unvalidated text"]}}):
+            with pytest.raises(OperationError) as cannot_edit:
+                api.call("update_resource", project_id=project, resource_id=translated["resource_id"], update=update)
+            assert cannot_edit.value.kind == "InvalidArgument"
         correction = ["First page", "Corrected page two"]
         api.call("update_resource", project_id=project, resource_id=document,
                  update={"metadata": {"extraction.pages": correction}})

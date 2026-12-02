@@ -6347,7 +6347,7 @@ paths:
       summary: Change a resource.
       description: 'Each field left out keeps its value. A resource in another project is not found.
 
-        Translation resources reject generic updates to protect their source references and page boundaries.'
+        A resource update can rename a translation. Its type and metadata are protected.'
       parameters:
       - name: project_id
         in: path

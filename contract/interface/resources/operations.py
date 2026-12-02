@@ -96,7 +96,7 @@ def register(contract: Contract) -> None:
         doc="""Change a resource.
 
         Each field left out keeps its value. A resource in another project is not found.
-        Translation resources reject generic updates to protect their source references and page boundaries.
+        A resource update can rename a translation. Its type and metadata are protected.
         """,
         mcp=McpTool(destructive=True),
         errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],

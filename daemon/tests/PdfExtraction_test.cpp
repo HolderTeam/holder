@@ -23,6 +23,7 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 
 namespace {
 
@@ -219,6 +220,21 @@ TEST_CASE(
   REQUIRE(create_translation() == HOLDER_OK);
   REQUIRE(stored_translation);
   const std::string translation_id = stored_translation->resource_id;
+  const holder_resource* renamed = nullptr;
+  const holder_resource_update rename{nullptr, "French translation", nullptr, nullptr};
+  REQUIRE(
+      holder_update_resource(
+          &source_context,
+          project.project_id.c_str(),
+          translation_id.c_str(),
+          &rename,
+          translation_arena.get(),
+          &renamed,
+          nullptr
+      ) == HOLDER_OK
+  );
+  REQUIRE(renamed);
+  CHECK(std::string(renamed->label) == "French translation");
   const auto translation_path = holder::resource::resource_rel_path(translation_id);
   const auto translation_blob = index_repo.read_blob_at(*index_repo.head_oid(), translation_path);
   REQUIRE(translation_blob);
@@ -282,6 +298,9 @@ TEST_CASE(
 
   holder::index::FtsIndexer second_fts(second_db);
   holder_context context(second_db, second_fts);
+  const auto received_translation = holder::resource::ResourceRepo(second_db).get(translation_id);
+  REQUIRE(received_translation);
+  CHECK(received_translation->label == "French translation");
   const auto check_translation = [&](holder_context& checkout, const std::string& project_id) {
     const holder_translation* result = nullptr;
     REQUIRE(
@@ -294,10 +313,22 @@ TEST_CASE(
             nullptr
         ) == HOLDER_OK
     );
+    REQUIRE(result);
+    CHECK(std::string(result->source.resource_id) == saved.front().extraction_id);
     CHECK(std::string(result->source.revision_oid) == *base);
+    CHECK(std::string(result->target_language) == "fr");
+    CHECK(std::string(result->provenance.processor) == "test translator");
+    CHECK(std::string(result->provenance.processor_version) == "1");
+    CHECK(result->provenance.model == nullptr);
+    CHECK(std::string(result->provenance.instructions) == "Preserve page boundaries");
     REQUIRE(result->pages.count == 4);
-    CHECK(std::string(result->pages.items[1].text) == "Deuxième page");
-    CHECK(std::string(result->pages.items[2].text).empty());
+    for (std::size_t index = 0; index < result->pages.count; ++index) {
+      CHECK(
+          result->pages.items[index].source_page_number ==
+          translated_pages[index].source_page_number
+      );
+      CHECK(std::string(result->pages.items[index].text) == translated_pages[index].text);
+    }
   };
   const auto check_original_snapshot = [&] {
     const auto snapshot = holder::contract::get_resource_history_snapshot(
@@ -432,4 +463,41 @@ TEST_CASE(
       holder::contract::NotFound
   );
   check_translation(snapshot_context, project.project_id);
+
+  const auto saved_bundle = holder::resource::ResourceRepo(snapshot_db).get_bundle(translation_id);
+  REQUIRE(saved_bundle);
+  const std::pair<const char*, const char*> invalid_fields[] = {
+      {"translation.source.revision_oid", "broken"},
+      {"translation.source.resource_id", "bad/id"},
+      {"translation.target_language", ""}
+  };
+  for (const auto& [field, value] : invalid_fields) {
+    CAPTURE(field);
+    auto corrupt = *saved_bundle;
+    corrupt.resource.metadata[field] = {value};
+    auto encoded = holder::resource::render_resource_manifest(corrupt);
+    if (project.project_key_id) {
+      encoded = holder::privacy::encrypt_project_blob(
+          project.project_id,
+          *project.project_key_id,
+          encoded
+      );
+    }
+    snapshot_repo.write_file(translation_path, encoded);
+    snapshot_repo.stage_path(translation_path);
+    snapshot_repo.commit("Corrupt translation fixture");
+    holder::store::Rebuilder(snapshot_db, nullptr).rebuild_project(project);
+    const holder_translation* result = nullptr;
+    CHECK(
+        holder_get_translation(
+            &snapshot_context,
+            project.project_id.c_str(),
+            translation_id.c_str(),
+            translation_arena.get(),
+            &result,
+            nullptr
+        ) == HOLDER_ERROR_DATA_CORRUPTED
+    );
+    CHECK(result == nullptr);
+  }
 }

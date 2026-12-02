@@ -9808,7 +9808,7 @@
     },
     {
       "name": "update_resource",
-      "description": "Change a resource.\n\nEach field left out keeps its value. A resource in another project is not found.\nTranslation resources reject generic updates to protect their source references and page boundaries.",
+      "description": "Change a resource.\n\nEach field left out keeps its value. A resource in another project is not found.\nA resource update can rename a translation. Its type and metadata are protected.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,

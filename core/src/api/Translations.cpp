@@ -28,8 +28,12 @@ constexpr auto processor_version = "translation.processor_version";
 constexpr auto model = "translation.model";
 constexpr auto instructions = "translation.instructions";
 
-bool is_full_oid(const std::string& oid) {
-  return oid.size() == 40 && oid.find_first_not_of("0123456789abcdef") == std::string::npos;
+bool valid_source_reference(const DocumentRevision& source) {
+  constexpr auto id_characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+  return source.resource_id.size() >= 4 &&
+         source.resource_id.find_first_not_of(id_characters) == std::string::npos &&
+         source.revision_oid.size() == 40 &&
+         source.revision_oid.find_first_not_of("0123456789abcdef") == std::string::npos;
 }
 
 std::optional<std::string> field(const holder::model::ResourceMetadata& metadata, const char* key) {
@@ -47,10 +51,7 @@ std::string required(const holder::model::ResourceMetadata& metadata, const char
 
 void validate_source(const holder::model::Project& project, const NewTranslation& translation) {
   const auto& source = translation.source;
-  constexpr auto id_characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
-  if (source.resource_id.size() < 4 ||
-      source.resource_id.find_first_not_of(id_characters) != std::string::npos ||
-      !is_full_oid(source.revision_oid))
+  if (!valid_source_reference(source))
     throw InvalidArgument("Source must have a resource ID and full lowercase Git commit ID");
   holder::git::GitRepo repo;
   repo.open_existing(project.root_path);
@@ -167,6 +168,10 @@ Translation get_translation(
        field(metadata, model),
        field(metadata, instructions)}
   };
+  if (!valid_source_reference(value.source))
+    throw DataCorrupted("Invalid saved translation source reference");
+  if (value.target_language.empty())
+    throw DataCorrupted("Invalid saved translation target language");
   std::int32_t page_number = 0;
   for (const auto& page : text->second)
     value.pages.push_back({++page_number, page});

@@ -102,7 +102,7 @@ def sync_detailed(
     """Change a resource.
 
      Each field left out keeps its value. A resource in another project is not found.
-    Translation resources reject generic updates to protect their source references and page boundaries.
+    A resource update can rename a translation. Its type and metadata are protected.
 
     Args:
         project_id (str):
@@ -141,7 +141,7 @@ def sync(
     """Change a resource.
 
      Each field left out keeps its value. A resource in another project is not found.
-    Translation resources reject generic updates to protect their source references and page boundaries.
+    A resource update can rename a translation. Its type and metadata are protected.
 
     Args:
         project_id (str):
@@ -175,7 +175,7 @@ async def asyncio_detailed(
     """Change a resource.
 
      Each field left out keeps its value. A resource in another project is not found.
-    Translation resources reject generic updates to protect their source references and page boundaries.
+    A resource update can rename a translation. Its type and metadata are protected.
 
     Args:
         project_id (str):
@@ -212,7 +212,7 @@ async def asyncio(
     """Change a resource.
 
      Each field left out keeps its value. A resource in another project is not found.
-    Translation resources reject generic updates to protect their source references and page boundaries.
+    A resource update can rename a translation. Its type and metadata are protected.
 
     Args:
         project_id (str):

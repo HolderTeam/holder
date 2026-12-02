@@ -173,8 +173,9 @@ Resource update(
   const auto repo_mutex = holder::git::repo_mutex_for(project->root_path);
   const std::lock_guard<std::recursive_mutex> guard(*repo_mutex);
   auto bundle = bundle_in(context, project_id, resource_id);
-  if (bundle.resource.type == holder::resource::translation_resource_type)
-    throw InvalidArgument("translation resources require a translation operation");
+  if (bundle.resource.type == holder::resource::translation_resource_type &&
+      (request.type || (request.metadata && !request.metadata->empty())))
+    throw InvalidArgument("A resource update cannot change a translation's type or metadata");
   const auto before = bundle.resource;
   auto& resource = bundle.resource;
   if (request.type) resource.type = *request.type;

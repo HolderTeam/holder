@@ -2712,9 +2712,9 @@ int holder_create_resource(
 
 /* Change a resource.
  * Each field left out keeps its value. A resource in another project is not found.
- * Translation resources reject generic updates to protect their source references and page
- * boundaries. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * A resource update can rename a translation. Its type and metadata are protected.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_update_resource(
     holder_context* context,
