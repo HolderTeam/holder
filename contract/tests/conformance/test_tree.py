@@ -1,9 +1,11 @@
 """Exercise subtree moves and breadcrumbs through the compiled Tree roles."""
 
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from holder_capi import Core, OperationError
 from holder_http import Http, shared_daemon
@@ -36,21 +38,31 @@ def transport(request, tmp_path):
             core.close()
 
 
+def create_card(api, project_id, title, parent=None):
+    return api.call("create_card", project_id=project_id, card={
+        "title": title, "parent_card_id": parent,
+    })[TREE["move"]["resource_operation"]["identity"]]
+
+
+def breadcrumbs(api, project_id, card_id):
+    operation = TREE["breadcrumbs"]
+    rows = api.call(operation["name"], project_id=project_id,
+                    **{operation["resource_operation"]["identity"]: card_id})
+    return [row["id"] for row in rows]
+
+
 def test_tree_move_updates_descendant_breadcrumbs(transport):
-    move, breadcrumbs = TREE["move"], TREE["breadcrumbs"]
+    move, breadcrumb_operation = TREE["move"], TREE["breadcrumbs"]
     identity = move["resource_operation"]["identity"]
-    assert breadcrumbs["resource_operation"]["identity"] == identity
+    assert breadcrumb_operation["resource_operation"]["identity"] == identity
     project = transport.create_project("Tree moves")
     other = transport.create_project("Other Tree project")
 
     def create(project_id, title, parent=None):
-        return transport.call("create_card", project_id=project_id, card={
-            "title": title, "parent_card_id": parent,
-        })[identity]
+        return create_card(transport, project_id, title, parent)
 
     def path(card_id, project_id=project):
-        rows = transport.call(breadcrumbs["name"], project_id=project_id, **{identity: card_id})
-        return [row["id"] for row in rows]
+        return breadcrumbs(transport, project_id, card_id)
 
     def move_into(card_id, target):
         return transport.call(move["name"], project_id=project, **{identity: card_id}, move={
@@ -87,3 +99,92 @@ def test_tree_move_updates_descendant_breadcrumbs(transport):
     assert cycle.value.kind == "InvalidMove"
     assert path(branch) == [project, new_parent, branch]
     assert path(leaf) == [project, new_parent, branch, leaf]
+
+
+def test_tree_breadcrumbs_follow_trash_and_restore(transport):
+    project = transport.create_project("Tree and Trash")
+    root = create_card(transport, project, "Root")
+    parent = create_card(transport, project, "Parent", root)
+    child = create_card(transport, project, "Child", parent)
+    leaf = create_card(transport, project, "Leaf", child)
+
+    def path(card_id):
+        return breadcrumbs(transport, project, card_id)
+
+    def rejected(card_id):
+        with pytest.raises(OperationError) as error:
+            path(card_id)
+        assert error.value.kind == "NotFound"
+
+    assert path(leaf) == [project, root, parent, child, leaf]
+    transport.call("trash_card", project_id=project, card_id=parent, children="promote")
+    rejected(parent)
+    assert path(child) == [project, root, child]
+    assert path(leaf) == [project, root, child, leaf]
+
+    transport.call("restore_card", project_id=project, card_id=parent)
+    assert path(parent) == [project, root, parent]
+    assert path(child) == [project, root, child]
+    assert path(leaf) == [project, root, child, leaf]
+
+    move = TREE["move"]
+    transport.call(move["name"], project_id=project,
+                   **{move["resource_operation"]["identity"]: child},
+                   move={"intent": "into", "target_card_id": parent})
+    assert path(leaf) == [project, root, parent, child, leaf]
+    transport.call("trash_card", project_id=project, card_id=parent, children="trash_subtree")
+    for card_id in (parent, child, leaf):
+        rejected(card_id)
+    assert path(root) == [project, root]
+
+    # Restoring the deepest child first finds its nearest live ancestor.
+    transport.call("restore_card", project_id=project, card_id=leaf)
+    assert path(leaf) == [project, root, leaf]
+    rejected(parent)
+    rejected(child)
+    transport.call("restore_card", project_id=project, card_id=child)
+    assert path(child) == [project, root, child]
+    assert path(leaf) == [project, root, leaf]
+    transport.call("restore_card", project_id=project, card_id=parent)
+    assert path(parent) == [project, root, parent]
+    assert path(child) == [project, root, child]
+    assert path(leaf) == [project, root, leaf]
+
+
+def test_tree_breadcrumbs_reject_trashed_ancestors(transport):
+    project = transport.create_project("Broken Tree ancestry")
+    parent = create_card(transport, project, "Parent")
+    child = create_card(transport, project, "Child", parent)
+    leaf = create_card(transport, project, "Leaf", child)
+    transport.call("trash_card", project_id=project, card_id=parent, children="promote")
+    assert breadcrumbs(transport, project, leaf) == [project, child, leaf]
+
+    # Model a saved/synced malformed hierarchy that ordinary mutations prevent.
+    root = Path(transport.call("get_project", project_id=project)["root_path"])
+    card = transport.call("get_card", project_id=project, card_id=child)
+    path = root / card["rel_path"]
+    raw = path.read_text(encoding="utf-8")
+    assert raw.startswith("---\n")
+    header, body = raw[4:].split("\n---\n", 1)
+    metadata = yaml.safe_load(header)
+    metadata["parent_card_id"] = parent
+    path.write_text("---\n" + yaml.safe_dump(metadata, sort_keys=False) + "---\n" + body, encoding="utf-8")
+    subprocess.run(["git", "add", "--", card["rel_path"]], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "-c", "user.name=Conformance", "-c", "user.email=conformance@example.test",
+                    "commit", "--no-gpg-sign", "-m", "Seed malformed ancestry fixture"],
+                   cwd=root, check=True, capture_output=True)
+    transport.call("rebuild_project", request={"project_id": project})
+
+    for card_id in (child, leaf):
+        live = transport.call("get_card", project_id=project, card_id=card_id)
+        assert live["deleted_at"] is None
+        with pytest.raises(OperationError) as error:
+            breadcrumbs(transport, project, card_id)
+        assert error.value.kind == "HierarchyInvalid"
+    with pytest.raises(OperationError) as trashed:
+        breadcrumbs(transport, project, parent)
+    assert trashed.value.kind == "NotFound"
+
+    transport.call("restore_card", project_id=project, card_id=parent)
+    assert breadcrumbs(transport, project, child) == [project, parent, child]
+    assert breadcrumbs(transport, project, leaf) == [project, parent, child, leaf]
