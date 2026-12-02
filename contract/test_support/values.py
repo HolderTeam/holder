@@ -101,7 +101,9 @@ class Values:
             return st.none() | self.valid({**self.resolve(t["value"]),
                                            **{k: v for k, v in t.items() if k not in ("kind", "value")}})
         if kind == "list":
-            return st.lists(self.valid(t["items"]), max_size=5)
+            minimum = t.get("min_length", 0)
+            maximum = min(t.get("max_length", math.inf), max(5, minimum))
+            return st.lists(self.valid(t["items"]), min_size=minimum, max_size=maximum)
         if kind == "map":
             return st.dictionaries(st.text(CHARACTERS, max_size=10), self.valid(t["values"]), max_size=5)
         if kind == "json":
@@ -163,6 +165,11 @@ class Values:
             choices.append(st.sampled_from([math.nan, math.inf, -math.inf]))
         elif kind == "literal":
             choices.append(st.text(CHARACTERS, max_size=12).filter(lambda s: s not in t["values"]))
+        elif kind == "list":
+            if t.get("min_length", 0) > 0:
+                choices.append(st.just([]))
+            if "max_length" in t:
+                choices.append(self.valid(t["items"]).map(lambda item: [item] * (t["max_length"] + 1)))
         elif kind == "named" and t["name"] in self.enums:
             values = [v["value"] for v in self.enums[t["name"]]["values"]]
             choices.append(st.text(CHARACTERS, max_size=12).filter(lambda s: s not in values))
@@ -254,6 +261,10 @@ class Values:
         if kind == "list":
             if not isinstance(value, list):
                 return [f"{where} is not a list"]
+            if len(value) < t.get("min_length", 0):
+                return [f"{where} contains fewer than {t['min_length']} items"]
+            if len(value) > t.get("max_length", math.inf):
+                return [f"{where} contains more than {t['max_length']} items"]
             return [p for i, item in enumerate(value) for p in self.problems(t["items"], item, f"{where}[{i}]")]
         if kind == "map":
             if not isinstance(value, dict):

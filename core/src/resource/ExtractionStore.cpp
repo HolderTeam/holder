@@ -320,6 +320,37 @@ std::optional<holder::contract::Extraction> save_reviewed_extraction(
   return save(db, git, std::move(extraction), mode, base_revision, alternative_id);
 }
 
+std::optional<holder::contract::Extraction> decode_extraction(
+    const holder::model::Resource& resource
+) {
+  if (resource.type != "extraction") return std::nullopt;
+  const auto& metadata = resource.metadata;
+  const auto text = metadata.find(pages);
+  if (text == metadata.end() || text->second.empty()) return std::nullopt;
+  holder::contract::Extraction extraction{
+      resource.resource_id,
+      resource.project_id,
+      {field(metadata, source_resource), field(metadata, source_asset), field(metadata, source_hash)
+      },
+      {field(metadata, operation),
+       field(metadata, processor),
+       field(metadata, version),
+       field(metadata, layout)},
+      {},
+      resource.created_at
+  };
+  if (extraction.source.resource_id.size() < 4 || extraction.source.asset_id.empty() ||
+      extraction.source.plaintext_sha256.size() != 64 || extraction.provenance.operation.empty() ||
+      extraction.provenance.processor.empty() || extraction.provenance.processor_version.empty() ||
+      extraction.provenance.text_layout.empty()) {
+    return std::nullopt;
+  }
+  int page_number = 0;
+  for (const auto& page : text->second)
+    extraction.pages.push_back({++page_number, page});
+  return extraction;
+}
+
 std::vector<holder::contract::Extraction> read_extractions(
     holder::platform::Db& db,
     const std::string& project_id,
@@ -327,33 +358,8 @@ std::vector<holder::contract::Extraction> read_extractions(
 ) {
   std::vector<holder::contract::Extraction> out;
   for (const auto& resource : ResourceRepo(db).list_for_extraction_source(project_id, asset_id)) {
-    const auto& metadata = resource.metadata;
-    const auto text = metadata.find(pages);
-    if (text == metadata.end() || text->second.empty()) continue;
-    holder::contract::Extraction extraction{
-        resource.resource_id,
-        resource.project_id,
-        {field(metadata, source_resource),
-         field(metadata, source_asset),
-         field(metadata, source_hash)},
-        {field(metadata, operation),
-         field(metadata, processor),
-         field(metadata, version),
-         field(metadata, layout)},
-        {},
-        resource.created_at
-    };
-    if (extraction.source.resource_id.size() < 4 || extraction.source.asset_id != asset_id ||
-        extraction.source.plaintext_sha256.size() != 64 ||
-        extraction.provenance.operation.empty() || extraction.provenance.processor.empty() ||
-        extraction.provenance.processor_version.empty() ||
-        extraction.provenance.text_layout.empty()) {
-      continue;
-    }
-    int page_number = 0;
-    for (const auto& page : text->second)
-      extraction.pages.push_back({++page_number, page});
-    out.push_back(std::move(extraction));
+    if (auto result = decode_extraction(resource); result && result->source.asset_id == asset_id)
+      out.push_back(std::move(*result));
   }
   return out;
 }

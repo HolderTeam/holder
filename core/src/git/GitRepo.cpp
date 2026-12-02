@@ -1410,6 +1410,25 @@ std::optional<std::string> GitRepo::head_oid() {
   return oid_to_hex(oid);
 }
 
+bool GitRepo::head_contains_commit(const std::string& commit_oid_hex) {
+  const auto head = head_oid();
+  if (!head) return false;
+  if (*head == commit_oid_hex) return true;
+  git_oid tip{}, source{};
+  git_oid_fromstr(&tip, head->c_str());
+  if (git_oid_fromstr(&source, commit_oid_hex.c_str()) != 0) return false;
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  git_commit* commit = nullptr;
+  const int lookup_rc = git_commit_lookup(&commit, repo, &source);
+  if (lookup_rc == GIT_ENOTFOUND || lookup_rc == GIT_EINVALIDSPEC) return false;
+  if (lookup_rc != 0) throw git_err("git_commit_lookup failed", lookup_rc);
+  git_commit_free(commit);
+  const int rc = git_graph_descendant_of(repo, &tip, &source);
+  if (rc == GIT_ENOTFOUND) return false;
+  if (rc < 0) throw git_err("git_graph_descendant_of failed", rc);
+  return rc == 1;
+}
+
 namespace {
 
 struct CommitFree {

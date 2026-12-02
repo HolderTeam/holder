@@ -142,6 +142,7 @@ set(HOLDER_CORE_SOURCES
   src/api/Assets.cpp
   src/api/Rebuild.cpp
   src/api/Resources.cpp
+  src/api/Translations.cpp
   src/resource/ExtractionStore.cpp
   src/api/Locations.cpp
   src/api/Search.cpp

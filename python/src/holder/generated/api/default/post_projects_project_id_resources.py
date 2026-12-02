@@ -100,6 +100,7 @@ def sync_detailed(
      A project that does not exist is not found. Resource IDs are unique on this device, so an ID already
     in use,
     in this project or another, is a Conflict.
+    Use the translation operation to create a translation resource.
 
     Args:
         project_id (str):
@@ -136,6 +137,7 @@ def sync(
      A project that does not exist is not found. Resource IDs are unique on this device, so an ID already
     in use,
     in this project or another, is a Conflict.
+    Use the translation operation to create a translation resource.
 
     Args:
         project_id (str):
@@ -167,6 +169,7 @@ async def asyncio_detailed(
      A project that does not exist is not found. Resource IDs are unique on this device, so an ID already
     in use,
     in this project or another, is a Conflict.
+    Use the translation operation to create a translation resource.
 
     Args:
         project_id (str):
@@ -201,6 +204,7 @@ async def asyncio(
      A project that does not exist is not found. Resource IDs are unique on this device, so an ID already
     in use,
     in this project or another, is a Conflict.
+    Use the translation operation to create a translation resource.
 
     Args:
         project_id (str):

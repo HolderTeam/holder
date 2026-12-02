@@ -1031,6 +1031,22 @@ template <> struct codec<holder::contract::Resource> {
   static json encode(const holder::contract::Resource& value);
   static holder::contract::Resource decode(const json& value);
 };
+template <> struct codec<holder::contract::DocumentRevision> {
+  static json encode(const holder::contract::DocumentRevision& value);
+  static holder::contract::DocumentRevision decode(const json& value);
+};
+template <> struct codec<holder::contract::TranslationPage> {
+  static json encode(const holder::contract::TranslationPage& value);
+  static holder::contract::TranslationPage decode(const json& value);
+};
+template <> struct codec<holder::contract::TranslationProvenance> {
+  static json encode(const holder::contract::TranslationProvenance& value);
+  static holder::contract::TranslationProvenance decode(const json& value);
+};
+template <> struct codec<holder::contract::Translation> {
+  static json encode(const holder::contract::Translation& value);
+  static holder::contract::Translation decode(const json& value);
+};
 template <> struct codec<holder::contract::ExtractionSource> {
   static json encode(const holder::contract::ExtractionSource& value);
   static holder::contract::ExtractionSource decode(const json& value);
@@ -1326,6 +1342,10 @@ template <> struct codec<holder::contract::NewResource> {
 template <> struct codec<holder::contract::ResourceUpdate> {
   static json encode(const holder::contract::ResourceUpdate& value);
   static holder::contract::ResourceUpdate decode(const json& value);
+};
+template <> struct codec<holder::contract::NewTranslation> {
+  static json encode(const holder::contract::NewTranslation& value);
+  static holder::contract::NewTranslation decode(const json& value);
 };
 template <> struct codec<holder::contract::NewProject> {
   static json encode(const holder::contract::NewProject& value);
@@ -3220,6 +3240,227 @@ inline holder::contract::Resource codec<holder::contract::Resource>::decode(cons
     out.updated_at = decode_field<long long>(item, "updated_at");
   } else {
     throw std::invalid_argument("updated_at is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::DocumentRevision>::encode(
+    const holder::contract::DocumentRevision& value
+) {
+  json result = json::object();
+  result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["revision_oid"] = codec<std::string>::encode(value.revision_oid);
+  return result;
+}
+inline holder::contract::DocumentRevision codec<holder::contract::DocumentRevision>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a DocumentRevision object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "resource_id" && it.key() != "revision_oid")
+      throw std::invalid_argument("DocumentRevision has no field " + it.key());
+  holder::contract::DocumentRevision out;
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("revision_oid") && !value.at("revision_oid").is_null()) {
+    const auto& item = value.at("revision_oid");
+    out.revision_oid =
+        check_text(decode_field<std::string>(item, "revision_oid"), "revision_oid", 40, 40);
+  } else {
+    throw std::invalid_argument("revision_oid is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::TranslationPage>::encode(
+    const holder::contract::TranslationPage& value
+) {
+  json result = json::object();
+  result["source_page_number"] = codec<std::int32_t>::encode(value.source_page_number);
+  result["text"] = codec<std::string>::encode(value.text);
+  return result;
+}
+inline holder::contract::TranslationPage codec<holder::contract::TranslationPage>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a TranslationPage object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "source_page_number" && it.key() != "text")
+      throw std::invalid_argument("TranslationPage has no field " + it.key());
+  holder::contract::TranslationPage out;
+  if (value.contains("source_page_number") && !value.at("source_page_number").is_null()) {
+    const auto& item = value.at("source_page_number");
+    out.source_page_number = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "source_page_number"),
+        "source_page_number",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("source_page_number is required and must not be null");
+  }
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::TranslationProvenance>::encode(
+    const holder::contract::TranslationProvenance& value
+) {
+  json result = json::object();
+  result["processor"] = codec<std::string>::encode(value.processor);
+  result["processor_version"] = codec<std::string>::encode(value.processor_version);
+  result["model"] = value.model ? codec<std::string>::encode(*value.model) : json(nullptr);
+  result["instructions"] = value.instructions ? codec<std::string>::encode(*value.instructions)
+                                              : json(nullptr);
+  return result;
+}
+inline holder::contract::TranslationProvenance codec<
+    holder::contract::TranslationProvenance>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a TranslationProvenance object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "processor" && it.key() != "processor_version" && it.key() != "model" &&
+        it.key() != "instructions")
+      throw std::invalid_argument("TranslationProvenance has no field " + it.key());
+  holder::contract::TranslationProvenance out;
+  if (value.contains("processor") && !value.at("processor").is_null()) {
+    const auto& item = value.at("processor");
+    out.processor = check_text(
+        decode_field<std::string>(item, "processor"),
+        "processor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("processor is required and must not be null");
+  }
+  if (value.contains("processor_version") && !value.at("processor_version").is_null()) {
+    const auto& item = value.at("processor_version");
+    out.processor_version = check_text(
+        decode_field<std::string>(item, "processor_version"),
+        "processor_version",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("processor_version is required and must not be null");
+  }
+  if (value.contains("model") && !value.at("model").is_null()) {
+    const auto& item = value.at("model");
+    out.model = check_text(
+        decode_field<std::string>(item, "model"),
+        "model",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("instructions") && !value.at("instructions").is_null()) {
+    const auto& item = value.at("instructions");
+    out.instructions = check_text(
+        decode_field<std::string>(item, "instructions"),
+        "instructions",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Translation>::encode(const holder::contract::Translation& value
+) {
+  json result = json::object();
+  result["source"] = codec<holder::contract::DocumentRevision>::encode(value.source);
+  result["target_language"] = codec<std::string>::encode(value.target_language);
+  result["pages"] = codec<std::vector<holder::contract::TranslationPage>>::encode(value.pages);
+  result["provenance"] = codec<holder::contract::TranslationProvenance>::encode(value.provenance);
+  result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  return result;
+}
+inline holder::contract::Translation codec<holder::contract::Translation>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Translation object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "source" && it.key() != "target_language" && it.key() != "pages" &&
+        it.key() != "provenance" && it.key() != "resource_id" && it.key() != "project_id" &&
+        it.key() != "created_at")
+      throw std::invalid_argument("Translation has no field " + it.key());
+  holder::contract::Translation out;
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::DocumentRevision>::decode(item);
+  } else {
+    throw std::invalid_argument("source is required and must not be null");
+  }
+  if (value.contains("target_language") && !value.at("target_language").is_null()) {
+    const auto& item = value.at("target_language");
+    out.target_language = check_text(
+        decode_field<std::string>(item, "target_language"),
+        "target_language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("target_language is required and must not be null");
+  }
+  if (value.contains("pages") && !value.at("pages").is_null()) {
+    const auto& item = value.at("pages");
+    out.pages = decode_field<std::vector<holder::contract::TranslationPage>>(item, "pages");
+  } else {
+    throw std::invalid_argument("pages is required and must not be null");
+  }
+  if (value.contains("provenance") && !value.at("provenance").is_null()) {
+    const auto& item = value.at("provenance");
+    out.provenance = codec<holder::contract::TranslationProvenance>::decode(item);
+  } else {
+    throw std::invalid_argument("provenance is required and must not be null");
+  }
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("created_at") && !value.at("created_at").is_null()) {
+    const auto& item = value.at("created_at");
+    out.created_at = decode_field<long long>(item, "created_at");
+  } else {
+    throw std::invalid_argument("created_at is required and must not be null");
   }
   return out;
 }
@@ -8001,6 +8242,57 @@ inline holder::contract::ResourceUpdate codec<holder::contract::ResourceUpdate>:
     out.updated_at = decode_field<long long>(item, "updated_at");
   } else if (value.contains("updated_at")) {
     throw std::invalid_argument("updated_at must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::NewTranslation>::encode(
+    const holder::contract::NewTranslation& value
+) {
+  json result = json::object();
+  result["source"] = codec<holder::contract::DocumentRevision>::encode(value.source);
+  result["target_language"] = codec<std::string>::encode(value.target_language);
+  result["pages"] = codec<std::vector<holder::contract::TranslationPage>>::encode(value.pages);
+  result["provenance"] = codec<holder::contract::TranslationProvenance>::encode(value.provenance);
+  return result;
+}
+inline holder::contract::NewTranslation codec<holder::contract::NewTranslation>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a NewTranslation object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "source" && it.key() != "target_language" && it.key() != "pages" &&
+        it.key() != "provenance")
+      throw std::invalid_argument("NewTranslation has no field " + it.key());
+  holder::contract::NewTranslation out;
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::DocumentRevision>::decode(item);
+  } else {
+    throw std::invalid_argument("source is required and must not be null");
+  }
+  if (value.contains("target_language") && !value.at("target_language").is_null()) {
+    const auto& item = value.at("target_language");
+    out.target_language = check_text(
+        decode_field<std::string>(item, "target_language"),
+        "target_language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("target_language is required and must not be null");
+  }
+  if (value.contains("pages") && !value.at("pages").is_null()) {
+    const auto& item = value.at("pages");
+    out.pages = decode_field<std::vector<holder::contract::TranslationPage>>(item, "pages");
+  } else {
+    throw std::invalid_argument("pages is required and must not be null");
+  }
+  if (value.contains("provenance") && !value.at("provenance").is_null()) {
+    const auto& item = value.at("provenance");
+    out.provenance = codec<holder::contract::TranslationProvenance>::decode(item);
+  } else {
+    throw std::invalid_argument("provenance is required and must not be null");
   }
   return out;
 }

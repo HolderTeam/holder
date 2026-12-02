@@ -182,6 +182,7 @@ object Resources {
      * Make a resource.
      * A project that does not exist is not found. Resource IDs are unique on this device, so an ID already in use,
      * in this project or another, is a Conflict.
+     * Use the translation operation to create a translation resource.
      */
     external fun createResource(
         contextHandle: Long,
@@ -192,6 +193,7 @@ object Resources {
     /**
      * Change a resource.
      * Each field left out keeps its value. A resource in another project is not found.
+     * Translation resources reject generic updates to protect their source references and page boundaries.
      */
     external fun updateResource(
         contextHandle: Long,

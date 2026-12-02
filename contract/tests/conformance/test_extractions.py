@@ -136,6 +136,35 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         candidate = preview(document)
         assert candidate["result"]["pages"] == original["pages"]
         assert candidate["base_revision"]
+        request = {
+            "source": {"resource_id": document, "revision_oid": candidate["base_revision"]},
+            "target_language": "fr",
+            "pages": [
+                {"source_page_number": 1, "text": "Première page"},
+                {"source_page_number": 2, "text": "Deuxième page"},
+            ],
+            "provenance": {"processor": "test translator", "processor_version": "1", "model": "test model"},
+        }
+        for pages in ([], request["pages"][:1], request["pages"][::-1], [request["pages"][0]] * 2):
+            with pytest.raises(OperationError) as invalid:
+                api.call("create_translation", project_id=project, translation={**request, "pages": pages})
+            assert invalid.value.kind == "InvalidArgument"
+        with pytest.raises(OperationError) as invalid_revision:
+            api.call("create_translation", project_id=project, translation={
+                **request, "source": {**request["source"], "revision_oid": "g" * 40},
+            })
+        assert invalid_revision.value.kind == "InvalidArgument"
+        foreign = api.create_project("Other translation project")
+        with pytest.raises(OperationError) as missing:
+            api.call("create_translation", project_id=foreign, translation=request)
+        assert missing.value.kind == "NotFound", missing.value
+        translated = api.call("create_translation", project_id=project, translation=request)
+        assert translated["source"] == request["source"]
+        assert translated["pages"] == request["pages"]
+        with pytest.raises(OperationError) as cannot_edit:
+            api.call("update_resource", project_id=project, resource_id=translated["resource_id"],
+                     update={"metadata": {"translation.pages": ["Unvalidated text"]}})
+        assert cannot_edit.value.kind == "InvalidArgument"
         correction = ["First page", "Corrected page two"]
         api.call("update_resource", project_id=project, resource_id=document,
                  update={"metadata": {"extraction.pages": correction}})
@@ -162,6 +191,14 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         attached = api.call("list_card_resources", project_id=project, card_id=card["card_id"])
         assert [resource["resource_id"] for resource in attached] == [imported["resource_id"]]
         daemon.restart()
+        assert api.call("get_translation", project_id=project, resource_id=translated["resource_id"]) == translated
+        pinned = api.call("get_resource_history_snapshot", project_id=project, resource_id=document,
+                          oid=translated["source"]["revision_oid"])["snapshot"]
+        assert pinned["metadata"]["extraction.pages"] == ["First page", "Phrase on page two"]
+        assert pinned["metadata"]["extraction.source.plaintext_sha256"] == [expected_hash]
+        with pytest.raises(OperationError) as missing:
+            api.call("get_translation", project_id=foreign, resource_id=translated["resource_id"])
+        assert missing.value.kind == "NotFound"
         # Check the startup pass and a subsequent ten-second discovery pass.
         deadline = time.monotonic() + 11
         while time.monotonic() < deadline:

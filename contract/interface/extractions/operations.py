@@ -7,13 +7,39 @@ from fastapi import Body, Path, Query
 from authoring import Contract, ProjectAuthority
 from authoring.routes import ErrorResponse
 
-from ..errors import NotFound
+from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
 from .models import Extraction, ExtractionDecision, ExtractionPreview
+from .translations import NewTranslation, Translation
 
 
 def register(contract: Contract) -> None:
+    @contract.route("POST", "/projects/{project_id}/translations", status=201,
+                    authority=ProjectAuthority("write"), errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+    def create_translation(
+        project_id: Annotated[ProjectId, Path()],
+        translation: Annotated[NewTranslation, Body()],
+    ) -> Translation:
+        """Save supplied translated pages as a new project resource.
+
+        The source must identify a saved PDF extraction at a commit reachable from this project's HEAD.
+        A missing or foreign source is not found. Submitted page numbers must exactly match the source
+        pages, in order, including pages with empty text. Each successful call creates a separate resource.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/translations/{resource_id}",
+                    authority=ProjectAuthority("read"), errors=[NotFound, DataCorrupted])
+    def get_translation(
+        project_id: Annotated[ProjectId, Path()],
+        resource_id: Annotated[ResourceId, Path()],
+    ) -> Translation:
+        """Read saved translated pages, even if the PDF or the source commit is unavailable.
+
+        The source reference can be passed to the resource history snapshot operation to read the
+        original page text and PDF hash when project history is available.
+        """
+
     @contract.route("GET", "/projects/{project_id}/extractions",
                     authority=ProjectAuthority("read"), errors=[NotFound])
     def list_asset_extractions(

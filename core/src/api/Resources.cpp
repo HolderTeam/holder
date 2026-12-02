@@ -133,7 +133,8 @@ Resource create(
     const std::string& project_id,
     const NewResource& request
 ) {
-  if (request.type == holder::resource::extraction_suppression_type)
+  if (request.type == holder::resource::extraction_suppression_type ||
+      request.type == holder::resource::translation_resource_type)
     throw InvalidArgument("resource type is reserved");
   if (request.resource_id) check_id(*request.resource_id);
   check_names(request.metadata);
@@ -163,7 +164,8 @@ Resource update(
     const std::string& resource_id,
     const ResourceUpdate& request
 ) {
-  if (request.type == holder::resource::extraction_suppression_type)
+  if (request.type == holder::resource::extraction_suppression_type ||
+      request.type == holder::resource::translation_resource_type)
     throw InvalidArgument("resource type is reserved");
   check_names(request.metadata);
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
@@ -171,6 +173,8 @@ Resource update(
   const auto repo_mutex = holder::git::repo_mutex_for(project->root_path);
   const std::lock_guard<std::recursive_mutex> guard(*repo_mutex);
   auto bundle = bundle_in(context, project_id, resource_id);
+  if (bundle.resource.type == holder::resource::translation_resource_type)
+    throw InvalidArgument("translation resources require a translation operation");
   const auto before = bundle.resource;
   auto& resource = bundle.resource;
   if (request.type) resource.type = *request.type;

@@ -185,6 +185,9 @@ class GitRepo {
   // Current commit OID, or nullopt for an unborn repository.
   std::optional<std::string> head_oid();
 
+  // Whether HEAD is this full commit ID or descends from it.
+  bool head_contains_commit(const std::string& commit_oid_hex);
+
   // Whether a tracked path is unchanged in the index and working tree under Git's filters.
   bool path_is_clean(const std::filesystem::path& relative_path);
 

@@ -1,6 +1,52 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
+/** A saved text resource at a particular revision of its project. */
+data class DocumentRevision(
+    /** The ID of the saved source resource. */
+    val resourceId: String,
+    /** The full lowercase hexadecimal Git commit ID containing the source snapshot. */
+    val revisionOid: String,
+)
+
+/** Text translated from one page of the pinned extraction. */
+data class TranslationPage(
+    /** The one-based page number in the pinned extraction. */
+    val sourcePageNumber: Int,
+    /** The translated text for this page. It may be empty. */
+    val text: String,
+)
+
+/** How the translation was generated, with commit history recording later edits. */
+data class TranslationProvenance(
+    /** The tool or provider that generated the translation. */
+    val processor: String,
+    /** The tool or provider version used for the translation. */
+    val processorVersion: String,
+    /** The model used by the processor, when recorded. */
+    val model: String? = null,
+    /** The instructions used to guide the translation, when recorded. */
+    val instructions: String? = null,
+)
+
+/** A saved translation of one PDF extraction into the requested language. */
+data class Translation(
+    /** The exact Extraction snapshot in this project. */
+    val source: DocumentRevision,
+    /** The language tag for the translated text. */
+    val targetLanguage: String,
+    /** One entry per source page, in order, including pages with empty text. */
+    val pages: List<TranslationPage>,
+    /** The recorded generation details for this translation. */
+    val provenance: TranslationProvenance,
+    /** The ID of the saved translation resource. */
+    val resourceId: String,
+    /** The project that owns the translation and its source. */
+    val projectId: String,
+    /** When the translation was first saved. */
+    val createdAt: Long,
+)
+
 /** The exact asset bytes from which text was extracted. */
 data class ExtractionSource(
     /** The resource that owns the source asset. */
@@ -47,11 +93,46 @@ data class Extraction(
     val createdAt: Long,
 )
 
+/** The text and provenance to save as a new translation. */
+data class NewTranslation(
+    /** The exact Extraction snapshot in this project. */
+    val source: DocumentRevision,
+    /** The language tag for the translated text. */
+    val targetLanguage: String,
+    /** One entry per source page, in order, including pages with empty text. */
+    val pages: List<TranslationPage>,
+    /** The recorded generation details for this translation. */
+    val provenance: TranslationProvenance,
+)
+
 /** The extractions operations of core's C API. Each fails with a [ContractException]. */
 object Extractions {
     init {
         System.loadLibrary("holder_jni")
     }
+
+    /**
+     * Save supplied translated pages as a new project resource.
+     * The source must identify a saved PDF extraction at a commit reachable from this project's HEAD.
+     * A missing or foreign source is not found. Submitted page numbers must exactly match the source
+     * pages, in order, including pages with empty text. Each successful call creates a separate resource.
+     */
+    external fun createTranslation(
+        contextHandle: Long,
+        projectId: String,
+        translation: NewTranslation,
+    ): Translation
+
+    /**
+     * Read saved translated pages, even if the PDF or the source commit is unavailable.
+     * The source reference can be passed to the resource history snapshot operation to read the
+     * original page text and PDF hash when project history is available.
+     */
+    external fun getTranslation(
+        contextHandle: Long,
+        projectId: String,
+        resourceId: String,
+    ): Translation
 
     /**
      * Read saved extractions for an asset, latest first.

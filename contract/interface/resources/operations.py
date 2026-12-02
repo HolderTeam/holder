@@ -78,6 +78,7 @@ def register(contract: Contract) -> None:
 
         A project that does not exist is not found. Resource IDs are unique on this device, so an ID already in use,
         in this project or another, is a Conflict.
+        Use the translation operation to create a translation resource.
         """,
         mcp=McpTool(
             receipt_fields=("resource_id",),
@@ -95,6 +96,7 @@ def register(contract: Contract) -> None:
         doc="""Change a resource.
 
         Each field left out keeps its value. A resource in another project is not found.
+        Translation resources reject generic updates to protect their source references and page boundaries.
         """,
         mcp=McpTool(destructive=True),
         errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
