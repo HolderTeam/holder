@@ -196,7 +196,6 @@ OTHER_TRANSPORT_GAPS = {
 }
 
 BEHAVIOR_LIMITS = {
-    "get_card_breadcrumbs": "Exercise breadcrumbs with trashed ancestors.",
     **{
         name: "The state machine exercises an unset remote. Add successful and conflicting sync with a local remote."
         for name in ("pull_project", "push_project", "sync_project", "get_project_sync_state", "test_project_remote")
@@ -238,6 +237,12 @@ SCENARIOS = (
     ("test_tree", "test_tree_move_updates_descendant_breadcrumbs[{transport}]",
      "Subtree moves, descendant breadcrumbs, project scope and cycle rejection", ("C", "HTTP"),
      ("move_card", "get_card_breadcrumbs")),
+    ("test_tree", "test_tree_breadcrumbs_follow_trash_and_restore[{transport}]",
+     "Breadcrumbs after child promotion, subtree trash and out-of-order restoration", ("C", "HTTP"),
+     ("get_card_breadcrumbs", "move_card", "trash_card", "restore_card")),
+    ("test_tree", "test_tree_breadcrumbs_reject_trashed_ancestors[{transport}]",
+     "Reject a rebuilt live chain through a trashed ancestor and recover after restore", ("C", "HTTP"),
+     ("get_card_breadcrumbs",)),
     ("test_taggable", "test_taggable_edits_and_project_counts[{transport}]",
      "Case-insensitive tag edits, repeat requests, prose conflicts, scoped counts and Trash", ("C", "HTTP"),
      ("add_card_tag", "remove_card_tag", "list_project_tags")),
