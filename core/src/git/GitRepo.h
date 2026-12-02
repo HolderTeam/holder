@@ -185,6 +185,9 @@ class GitRepo {
   // Current commit OID, or nullopt for an unborn repository.
   std::optional<std::string> head_oid();
 
+  // Whether a tracked path is unchanged in the index and working tree under Git's filters.
+  bool path_is_clean(const std::filesystem::path& relative_path);
+
   // Which device made the latest change to a file, as this clone's HEAD reflog records it. The
   // change is the commit that introduced the file's current content: a merge that kept one
   // parent's content is followed back to that parent. A commit this clone made ("commit…" in the

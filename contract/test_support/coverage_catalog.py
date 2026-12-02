@@ -111,6 +111,9 @@ NATIVE = {
 }
 
 GAPS = {
+    "Exercise PDF rerun and review decisions through the running daemon.": """
+preview_pdf_extraction save_pdf_extraction_preview
+""",
     "Add live ABI evidence for initialization, teardown, errors or host callback ownership as applicable.": """
 version register_time_zone_provider register_keyring_provider register_storage_provider configure_git_home
 context_open context_destroy error_message error_destroy
@@ -207,6 +210,9 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    ("test_extractions", "test_pdf_import_restart_review_and_suppression",
+     "Real PDF import, restart, review, stale-revision rejection and suppression", ("HTTP",),
+     ("preview_pdf_extraction", "save_pdf_extraction_preview", "list_asset_extractions")),
     ("test_extractions", "test_extraction_reads_saved_pages_in_project",
      "Read saved pages and provenance with project scope", ("HTTP",), ("list_asset_extractions",)),
     ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[list_card_backlinks]",

@@ -17,6 +17,7 @@
 #include "platform/Fs.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
+#include "resource/ExtractionStore.h"
 #include "resource/LocationRepo.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
@@ -332,7 +333,17 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
     location_repo.put(location);
     ++stats.locations;
   }
+  // A divergent merge can retain the other device's edited document and our deletion
+  // record. Keep the Git history, but do not make the deleted document live again.
+  std::unordered_set<std::string> suppressed_extractions;
   for (const auto& bundle : resource_bundles) {
+    if (auto id = holder::resource::suppressed_extraction_id(bundle.resource))
+      suppressed_extractions.insert(std::move(*id));
+  }
+  for (const auto& bundle : resource_bundles) {
+    if (bundle.resource.type == "extraction" &&
+        suppressed_extractions.contains(bundle.resource.resource_id))
+      continue;
     resource_repo.put_bundle(bundle);
     ++stats.resources;
     stats.assets += bundle.assets.size();

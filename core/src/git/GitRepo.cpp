@@ -1350,6 +1350,16 @@ GitRepo::DivergedMergeResult GitRepo::merge_remote_taking_theirs_for_conflicts(
   return {conflicted, oid_to_hex(merge_base_oid)};
 }
 
+bool GitRepo::path_is_clean(const fs::path& relative_path) {
+  ensure_open();
+  const auto path = relative_path.generic_string();
+  unsigned int status{};
+  const int rc = git_status_file(&status, reinterpret_cast<git_repository*>(repo_), path.c_str());
+  if (rc == GIT_ENOTFOUND) return false;
+  if (rc != 0) throw git_err("git_status_file failed", rc);
+  return status == GIT_STATUS_CURRENT;
+}
+
 std::optional<std::string> GitRepo::read_blob_at(
     const std::string& commit_oid_hex,
     const fs::path& relative_path

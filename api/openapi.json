@@ -8698,6 +8698,256 @@
         }
       }
     },
+    "/projects/{project_id}/extractions/preview": {
+      "post": {
+        "summary": "Rerun PDF extraction and return page text for review.",
+        "description": "Supply an extraction ID to review a replacement. This daemon holds the preview for\nup to ten minutes. Restarting the daemon discards its previews.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceId"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "extraction_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ResourceId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Extraction Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractionPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project, source asset or extraction not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The selected extraction no longer matches the source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF could not be processed on this device.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The extraction service or a project key is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/extractions/preview/{preview_id}": {
+      "post": {
+        "summary": "Save a reviewed extraction.",
+        "description": "A replacement preserves its extraction ID and requires the reviewed document to be current.\nAn alternative gets a new ID. Creating a missing extraction clears suppression from deletion.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "preview_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Preview Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractionDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Preview not found or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The reviewed state changed or the preview is being saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The decision does not match the reviewed preview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The extraction service or a project key is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/git/conflict-copies/{copy_id}/comparison": {
       "get": {
         "summary": "Compare a preserved copy with its recorded original.",
@@ -18566,6 +18816,27 @@
         "title": "Extraction",
         "description": "A durable project resource containing extracted text and its source."
       },
+      "ExtractionDecision": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "create",
+              "replace",
+              "alternative"
+            ],
+            "title": "Mode",
+            "description": "Create a missing extraction, revise the selected extraction, or keep a separate document."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "ExtractionDecision",
+        "description": "How to save an extraction preview."
+      },
       "ExtractionListResponse": {
         "properties": {
           "ok": {
@@ -18613,6 +18884,58 @@
         "title": "ExtractionPage",
         "description": "Embedded text on one page. Image-only pages have empty text."
       },
+      "ExtractionPreview": {
+        "properties": {
+          "preview_id": {
+            "type": "string",
+            "title": "Preview Id",
+            "description": "The daemon's temporary ID for this preview."
+          },
+          "result": {
+            "$ref": "#/components/schemas/Extraction",
+            "description": "The proposed page text and provenance."
+          },
+          "base_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Revision",
+            "description": "The Git commit containing the saved extraction reviewed for replacement, if selected."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "preview_id",
+          "result",
+          "base_revision"
+        ],
+        "title": "ExtractionPreview",
+        "description": "A temporary result of an explicit PDF rerun."
+      },
+      "ExtractionPreviewResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ExtractionPreview"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "ExtractionPreviewResponse"
+      },
       "ExtractionProvenance": {
         "properties": {
           "operation": {
@@ -18646,6 +18969,24 @@
         ],
         "title": "ExtractionProvenance",
         "description": "The operation, tool and settings that produced this revision."
+      },
+      "ExtractionResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Extraction"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "ExtractionResponse"
       },
       "ExtractionSource": {
         "properties": {

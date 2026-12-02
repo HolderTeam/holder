@@ -5,6 +5,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace holder::resource {
@@ -28,6 +29,11 @@ class ResourceRepo {
   std::vector<holder::model::Resource> list_for_extraction_source(
       const std::string& project_id,
       const std::string& asset_id
+  ) const;
+  bool has_extraction_source(
+      const std::string& project_id,
+      const std::string& asset_id,
+      std::string_view operation
   ) const;
   struct AssetSource {
     std::string project_id;

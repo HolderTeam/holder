@@ -1,12 +1,14 @@
 """Read a saved extraction through the daemon contract."""
 
+import hashlib
 import os
+import time
 from pathlib import Path
 
 import pytest
 
 from holder_capi import OperationError
-from holder_http import Http, shared_daemon
+from holder_http import Daemon, Http, shared_daemon
 from test_support.contract import extract, load_contract
 
 CONTRACT = Path(__file__).resolve().parents[2]
@@ -43,3 +45,129 @@ def test_extraction_reads_saved_pages_in_project():
     with pytest.raises(OperationError) as missing:
         api.call("list_asset_extractions", project_id="missing-project", asset_id=source["asset_id"])
     assert missing.value.kind == "NotFound"
+
+
+def write_pdf(path: Path) -> bytes:
+    texts = [b"First page", b"Phrase on page two"]
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    for index, text in enumerate(texts):
+        stream = b"BT /F 14 Tf 10 30 Td (" + text + b") Tj ET"
+        objects.extend([
+            (
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 250 200] /Resources "
+                b"<< /Font << /F 3 0 R >> >> /Contents %d 0 R >>" % (5 + 2 * index)
+            ),
+            b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+        ])
+    data = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(data))
+        data.extend(b"%d 0 obj\n%s\nendobj\n" % (number, body))
+    xref = len(data)
+    data.extend(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1))
+    for offset in offsets:
+        data.extend(b"%010d 00000 n \n" % offset)
+    data.extend(b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref))
+    path.write_bytes(data)
+    return bytes(data)
+
+
+def eventually(read, accepts, timeout=20):
+    deadline = time.monotonic() + timeout
+    while True:
+        value = read()
+        if accepts(value):
+            return value
+        assert time.monotonic() < deadline, value
+        time.sleep(0.1)
+
+
+def test_pdf_import_restart_review_and_suppression(tmp_path):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("PDF lifecycle")
+        card = api.call("create_card", project_id=project, card={"title": "PDF source"})
+        location = api.expect(*daemon.request(
+            "POST", "/locations",
+            b'{"project_id":"%s","name":"Files","provider":"local_directory","configuration":{}}'
+            % project.encode(),
+        ))["location_id"]
+        api.call("put_location_binding", location_id=location, request={
+            "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
+        })
+        pdf = tmp_path / "guide.pdf"
+        expected_hash = hashlib.sha256(write_pdf(pdf)).hexdigest()
+        job = api.call("start_asset_import", request={
+            "project_id": project, "card_id": card["card_id"], "location_id": location, "source_path": str(pdf),
+        })
+        imported = eventually(
+            lambda: api.call("get_asset_import_job", job_id=job["job_id"]),
+            lambda job: job["status"] in ("completed", "failed"),
+        )
+        assert imported["status"] == "completed", imported
+
+        def saved():
+            return api.call("list_asset_extractions", project_id=project, asset_id=imported["asset_id"])
+
+        original, = eventually(saved, bool)
+        assert original["source"]["plaintext_sha256"] == expected_hash
+        assert original["pages"][1] == {"page_number": 2, "text": "Phrase on page two"}
+        document = original["extraction_id"]
+        daemon.restart()
+        assert saved() == [original]
+
+        def preview(extraction_id=None):
+            return api.call("preview_pdf_extraction", project_id=project, resource_id=imported["resource_id"],
+                            asset_id=imported["asset_id"], extraction_id=extraction_id)
+
+        def save(candidate, mode):
+            return api.call("save_pdf_extraction_preview", project_id=project, preview_id=candidate["preview_id"],
+                            decision={"mode": mode})
+
+        candidate = preview(document)
+        assert candidate["result"]["pages"] == original["pages"]
+        assert candidate["base_revision"]
+        correction = ["First page", "Corrected page two"]
+        api.call("update_resource", project_id=project, resource_id=document,
+                 update={"metadata": {"extraction.pages": correction}})
+        status, error = daemon.request(
+            "POST", f"/projects/{project}/extractions/preview/{candidate['preview_id']}", b'{"mode":"replace"}',
+        )
+        assert status == 409, error
+        assert saved()[0]["pages"][1]["text"] == correction[1]
+        alternative = save(candidate, "alternative")
+        assert alternative["extraction_id"] != document
+        assert alternative["pages"] == original["pages"]
+        assert {item["extraction_id"] for item in saved()} == {document, alternative["extraction_id"]}
+
+        replacement = preview(document)
+        assert replacement["base_revision"] != candidate["base_revision"]
+        api.call("create_card", project_id=project, card={"title": "Unrelated write"})
+        assert save(replacement, "replace")["extraction_id"] == document
+        correction_snapshot = api.call("get_resource_history_snapshot", project_id=project, resource_id=document,
+                                       oid=replacement["base_revision"])
+        assert correction_snapshot["snapshot"]["metadata"]["extraction.pages"] == correction
+        api.call("attach_card_resource", project_id=project, card_id=card["card_id"], resource_id=document)
+        for result in saved():
+            api.call("delete_resource", project_id=project, resource_id=result["extraction_id"])
+        attached = api.call("list_card_resources", project_id=project, card_id=card["card_id"])
+        assert [resource["resource_id"] for resource in attached] == [imported["resource_id"]]
+        daemon.restart()
+        # Check the startup pass and a subsequent ten-second discovery pass.
+        deadline = time.monotonic() + 11
+        while time.monotonic() < deadline:
+            assert saved() == []
+            time.sleep(0.1)
+        assert save(preview(), "create")["extraction_id"] == document
+        assert saved()[0]["pages"] == original["pages"]
+    finally:
+        daemon.close()

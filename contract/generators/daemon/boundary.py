@@ -44,7 +44,7 @@ SERVICE_TYPES = {
     "uuid_v4": "const std::function<std::string()>&",
     "socket": "holder::api::support::RequestSocket*",
 }
-CORE_RECORDS = frozenset({"ProjectStorageLocation"})
+CORE_RECORDS = frozenset({"Extraction", "ProjectStorageLocation"})
 CONSTRAINTS = ("min_length", "max_length", "pattern", "ge", "le", "gt", "lt", "format")
 
 
@@ -687,6 +687,32 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             services=(),
             arguments=("job_id",),
             exceptions={"holder::api::AssetImportJobNotFound": 404},
+            response_mode="envelope",
+        ),
+        "preview_pdf_extraction": BoundaryBinding(
+            handler="holder::api::preview_pdf_extraction",
+            header="api/ExtractionPreview.h",
+            services=("db", "secret_store", "git_ops", "uuid_v4"),
+            arguments=("project_id", "resource_id", "asset_id", "extraction_id"),
+            exceptions={
+                "holder::api::ExtractionNotFound": 404,
+                "holder::api::ExtractionConflict": 409,
+                "holder::api::ExtractionUnprocessable": 422,
+                "holder::api::ExtractionUnavailable": 503,
+            },
+            response_mode="envelope",
+        ),
+        "save_pdf_extraction_preview": BoundaryBinding(
+            handler="holder::api::save_pdf_extraction_preview",
+            header="api/ExtractionPreview.h",
+            services=("db", "git_ops"),
+            arguments=("project_id", "preview_id", "decision"),
+            exceptions={
+                "holder::api::ExtractionNotFound": 404,
+                "holder::api::ExtractionConflict": 409,
+                "holder::api::ExtractionUnprocessable": 422,
+                "holder::api::ExtractionUnavailable": 503,
+            },
             response_mode="envelope",
         ),
     }

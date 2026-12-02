@@ -60,6 +60,7 @@ void commit_project_mutation(
     const std::vector<std::string>& paths,
     const std::vector<std::pair<std::string, std::string>>& renames,
     const std::vector<std::pair<std::string, std::string>>& writes,
-    const std::string& message
+    const std::string& message,
+    const std::vector<std::string>& deletions = {}
 );
 } // namespace holder::card

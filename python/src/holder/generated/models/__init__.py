@@ -164,9 +164,14 @@ from .event_resync_data_git_revisions import EventResyncDataGitRevisions
 from .event_resync_data_history_urls import EventResyncDataHistoryUrls
 from .event_resync_data_reason import EventResyncDataReason
 from .extraction import Extraction
+from .extraction_decision import ExtractionDecision
+from .extraction_decision_mode import ExtractionDecisionMode
 from .extraction_list_response import ExtractionListResponse
 from .extraction_page import ExtractionPage
+from .extraction_preview import ExtractionPreview
+from .extraction_preview_response import ExtractionPreviewResponse
 from .extraction_provenance import ExtractionProvenance
+from .extraction_response import ExtractionResponse
 from .extraction_source import ExtractionSource
 from .get_ai_messages_include_deleted import GetAiMessagesIncludeDeleted
 from .get_ai_messages_message_id_backlinks_include_deleted import (
@@ -484,9 +489,14 @@ __all__ = (
     "EventResyncDataHistoryUrls",
     "EventResyncDataReason",
     "Extraction",
+    "ExtractionDecision",
+    "ExtractionDecisionMode",
     "ExtractionListResponse",
     "ExtractionPage",
+    "ExtractionPreview",
+    "ExtractionPreviewResponse",
     "ExtractionProvenance",
+    "ExtractionResponse",
     "ExtractionSource",
     "GetAiMessagesIncludeDeleted",
     "GetAiMessagesMessageIdBacklinksIncludeDeleted",

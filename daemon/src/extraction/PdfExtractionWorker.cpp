@@ -6,6 +6,7 @@
 #include "extraction/PdfText.h"
 #include "git/GitOps.h"
 #include "identity/Uuid.h"
+#include "privacy/PrivacyError.h"
 #include "privacy/ProjectKeyScope.h"
 #include "resource/AssetLookup.h"
 #include "resource/ExtractionStore.h"
@@ -22,13 +23,13 @@ namespace {
 using holder::resource::ResourceRepo;
 using Clock = std::chrono::steady_clock;
 
-bool extract_source(
+} // namespace
+
+std::optional<holder::contract::Extraction> prepare_pdf_extraction(
     holder::platform::Db& db,
     holder::privacy::SecretStore& secrets,
     holder::git::GitOps& git,
     const ResourceRepo::AssetSource& source,
-    const std::string& id,
-    const holder::contract::ExtractionProvenance& provenance,
     const std::atomic<bool>& stop
 ) {
   const holder::privacy::ProjectKeyScope keys;
@@ -41,13 +42,13 @@ bool extract_source(
   const auto* selected = std::get_if<holder::resource::SelectedAsset>(&lookup);
   if (!selected || selected->asset.plaintext_sha256 != source.plaintext_sha256 ||
       selected->asset.byte_size <= 0 || selected->asset.byte_size > max_pdf_bytes) {
-    return false;
+    return std::nullopt;
   }
 
   const auto activity = holder::core::activity().begin();
   std::shared_ptr<const holder::api::RecoveredAsset> recovered;
   for (const auto& placement : selected->asset.placements) {
-    if (stop.load()) return false;
+    if (stop.load()) return std::nullopt;
     try {
       recovered = holder::api::recover_asset_content(
           db,
@@ -61,26 +62,26 @@ bool extract_source(
           max_pdf_bytes
       );
       break;
+    } catch (const holder::privacy::PrivacyError&) {
+      throw;
     } catch (const std::exception&) {
       // A synced placement may lack a local binding. Try the asset's other placements.
     }
   }
-  if (!recovered || recovered->asset.plaintext_sha256 != source.plaintext_sha256) return false;
+  if (!recovered || recovered->asset.plaintext_sha256 != source.plaintext_sha256)
+    return std::nullopt;
   auto pages = extract_pdf_text(recovered->path, stop);
-  if (pages.empty() || stop.load()) return false;
-  return holder::resource::save_extraction(
-      db,
-      git,
-      {id,
-       source.project_id,
-       {source.resource_id, source.asset_id, source.plaintext_sha256},
-       provenance,
-       std::move(pages),
-       holder::api::support::now_epoch_seconds()}
-  );
+  if (pages.empty() || stop.load()) return std::nullopt;
+  auto provenance = pdf_provenance();
+  return holder::contract::Extraction{
+      holder::resource::extraction_id(source, provenance.operation),
+      source.project_id,
+      {source.resource_id, source.asset_id, source.plaintext_sha256},
+      std::move(provenance),
+      std::move(pages),
+      holder::api::support::now_epoch_seconds()
+  };
 }
-
-} // namespace
 
 PdfExtractionWorker::PdfExtractionWorker(
     std::filesystem::path database,
@@ -122,10 +123,16 @@ void PdfExtractionWorker::run(
         cursor = batch.back().asset_id;
         for (const auto& source : batch) {
           if (stop_.load()) break;
-          const auto id = holder::resource::extraction_id(source, provenance);
-          if (retry_after.contains(id) || repo.contains(id)) continue;
+          const auto id = holder::resource::extraction_id(source, provenance.operation);
+          if (retry_after.contains(id) ||
+              !holder::resource::needs_extraction(repo, source, provenance.operation))
+            continue;
           try {
-            if (extract_source(db, secrets, git, source, id, provenance, stop_)) continue;
+            if (const auto result = prepare_pdf_extraction(db, secrets, git, source, stop_);
+                result && !stop_.load()) {
+              const holder::privacy::ProjectKeyScope keys;
+              if (holder::resource::save_extraction(db, git, *result)) continue;
+            }
           } catch (const std::exception& error) {
             spdlog::debug("PDF extraction failed for asset {}: {}", source.asset_id, error.what());
           }

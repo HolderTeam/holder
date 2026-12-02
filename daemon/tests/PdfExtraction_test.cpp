@@ -6,6 +6,7 @@
 #include "git/GitOps.h"
 #include "holder/holder_api.h"
 #include "identity/Uuid.h"
+#include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
 #include "resource/AssetImportService.h"
@@ -13,9 +14,13 @@
 #include "resource/LocalDirectoryProvider.h"
 #include "resource/LocationBindingStore.h"
 #include "resource/LocationStore.h"
+#include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
+#include "resource/ResourceStore.h"
+#include "sync/PullConflictResolution.h"
 
 #include <atomic>
+#include <fstream>
 #include <iomanip>
 #include <sstream>
 
@@ -115,6 +120,8 @@ TEST_CASE(
         holder::identity::uuid_v4
     );
     project = projects.get(project.project_id).value();
+    git.stage_path(".holder/privacy.json");
+    git.commit("Set up encrypted fixture");
   }
 #endif
   holder::index::FtsIndexer fts(db);
@@ -175,12 +182,56 @@ TEST_CASE(
     CHECK(header == "HolderPriv1");
   }
 
+  // A staged correction can differ from both the reviewed blob and the working file.
+  holder::git::GitRepo index_repo;
+  index_repo.open_existing(root);
+  const auto base = index_repo.head_oid();
+  REQUIRE(base);
+  const auto original_blob = index_repo.read_blob_at(*base, extraction_path);
+  REQUIRE(original_blob);
+  auto staged = holder::resource::ResourceRepo(db).get_bundle(saved.front().extraction_id).value();
+  staged.resource.metadata.at("extraction.pages")[1] = "Staged correction";
+  auto staged_blob = holder::resource::render_resource_manifest(staged);
+  if (project.project_key_id) {
+    staged_blob = holder::privacy::encrypt_project_blob(
+        project.project_id,
+        *project.project_key_id,
+        staged_blob
+    );
+  }
+  index_repo.write_file(extraction_path, staged_blob);
+  index_repo.stage_path(extraction_path);
+  index_repo.write_file(extraction_path, *original_blob);
+  REQUIRE_FALSE(index_repo.path_is_clean(extraction_path));
+  auto rerun = saved.front();
+  rerun.pages[1].text = "Replacement text";
+  CHECK_FALSE(holder::resource::save_reviewed_extraction(
+      db,
+      git,
+      rerun,
+      holder::resource::ExtractionSaveMode::Replace,
+      base,
+      {}
+  ));
+  CHECK_FALSE(index_repo.path_is_clean(extraction_path));
+  index_repo.stage_path(extraction_path);
+  REQUIRE(index_repo.path_is_clean(extraction_path));
+
   const auto received = dir / "received";
   holder::git::GitRepo receiver;
   receiver.open_or_init(received);
+  // Exercise Windows Git checkout conversion on every platform.
+  {
+    std::ofstream config(received / ".git" / "config", std::ios::app);
+    REQUIRE(config << "\n[core]\n\tautocrlf = true\n");
+  }
+  receiver.open_existing(received);
   receiver.set_remote("origin", root.string());
   receiver.pull_remote_ff_only("origin");
   REQUIRE(std::filesystem::is_regular_file(received / extraction_path));
+  const auto checked_out_blob = holder::core::RealFs{}.read_file(received / extraction_path);
+  REQUIRE(checked_out_blob.find("\r\n") != std::string::npos);
+  REQUIRE(original_blob->find("\r\n") == std::string::npos);
   auto second_db = holder::test::open_db_with_schema(dir / "second.db");
   project.root_path = received.string();
   holder::project::ProjectRepo(second_db).create(project);
@@ -214,4 +265,74 @@ TEST_CASE(
   REQUIRE(pages.count == 4);
   CHECK(pages.items[1].page_number == 2);
   CHECK(std::string(pages.items[1].text) == "Phrase on page two");
+
+  const holder::resource::ResourceRepo::AssetSource extracted_source{
+      project.project_id,
+      asset.resource_id,
+      asset.asset_id,
+      saved.front().source.plaintext_sha256
+  };
+  const auto& operation = saved.front().provenance.operation;
+  holder::resource::ResourceRepo second_resources(second_db);
+  auto legacy = second_resources.get_bundle(saved.front().extraction_id).value();
+  second_resources.remove(legacy.resource.resource_id);
+  legacy.resource.resource_id = holder::identity::uuid_v4();
+  legacy.resource.metadata.at("extraction.processor_version") = {"older Poppler"};
+  second_resources.put_bundle(legacy);
+  CHECK_FALSE(holder::resource::needs_extraction(second_resources, extracted_source, operation));
+
+  holder::store::Rebuilder(second_db, nullptr).rebuild_project(project);
+  holder::git::RealGitOps second_git;
+  const auto alternative_id = holder::identity::uuid_v4();
+  REQUIRE(holder::resource::save_reviewed_extraction(
+      second_db,
+      second_git,
+      saved.front(),
+      holder::resource::ExtractionSaveMode::Alternative,
+      std::nullopt,
+      alternative_id
+  ));
+  receiver.write_file(extraction_path, staged_blob);
+  CHECK_FALSE(holder::resource::save_reviewed_extraction(
+      second_db,
+      second_git,
+      rerun,
+      holder::resource::ExtractionSaveMode::Replace,
+      receiver.head_oid(),
+      {}
+  ));
+  receiver.write_file(extraction_path, checked_out_blob);
+  REQUIRE(holder::resource::save_reviewed_extraction(
+      second_db,
+      second_git,
+      rerun,
+      holder::resource::ExtractionSaveMode::Replace,
+      receiver.head_oid(),
+      {}
+  ));
+
+  const auto local_project = projects.get(project.project_id).value();
+  holder::resource::ResourceStore(db, nullptr, &git).remove(saved.front().extraction_id);
+  REQUIRE(holder::resource::read_extractions(db, project.project_id, asset.asset_id).empty());
+  git.set_remote("origin", received.string());
+  try {
+    git.pull_remote_ff_only("origin");
+    FAIL("The deletion and the other device's revision should diverge");
+  } catch (const holder::git::NonFastForwardPullError& conflict) {
+    holder::sync::resolve_pull_conflicts(db, &fts, local_project, git, conflict, 4);
+  }
+  holder::sync::reconcile_index_after_pull(db, &fts, local_project);
+  REQUIRE(std::filesystem::is_regular_file(root / extraction_path));
+  const auto merged = holder::resource::read_extractions(db, project.project_id, asset.asset_id);
+  REQUIRE(merged.size() == 1);
+  CHECK(merged.front().extraction_id == alternative_id);
+  CHECK_FALSE(holder::resource::ResourceRepo(db).get(saved.front().extraction_id));
+
+  receiver.pull_remote_ff_only("origin");
+  holder::store::Rebuilder(second_db, nullptr).rebuild_project(project);
+  const auto merged_second =
+      holder::resource::read_extractions(second_db, project.project_id, asset.asset_id);
+  REQUIRE(merged_second.size() == 1);
+  CHECK(merged_second.front().extraction_id == alternative_id);
+  CHECK_FALSE(holder::resource::needs_extraction(second_resources, extracted_source, operation));
 }

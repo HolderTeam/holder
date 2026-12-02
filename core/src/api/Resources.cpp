@@ -85,7 +85,8 @@ holder::model::ResourceBundle bundle_in(
     const std::string& resource_id
 ) {
   auto bundle = holder::resource::ResourceRepo(context.db).get_bundle(resource_id);
-  if (!bundle || bundle->resource.project_id != project_id)
+  if (!bundle || bundle->resource.project_id != project_id ||
+      bundle->resource.type == holder::resource::extraction_suppression_type)
     throw NotFound("resource not found: " + resource_id);
   return std::move(*bundle);
 }
@@ -105,7 +106,11 @@ std::vector<Resource> to_resources(
 
 std::vector<Resource> list(holder_context& context, const std::string& project_id) {
   require_project(context, project_id);
-  return to_resources(context, holder::resource::ResourceRepo(context.db).list(project_id));
+  auto resources = holder::resource::ResourceRepo(context.db).list(project_id);
+  std::erase_if(resources, [](const auto& resource) {
+    return resource.type == holder::resource::extraction_suppression_type;
+  });
+  return to_resources(context, resources);
 }
 
 // An ID names the resource's file, so it holds nothing a path could read differently.
@@ -128,6 +133,8 @@ Resource create(
     const std::string& project_id,
     const NewResource& request
 ) {
+  if (request.type == holder::resource::extraction_suppression_type)
+    throw InvalidArgument("resource type is reserved");
   if (request.resource_id) check_id(*request.resource_id);
   check_names(request.metadata);
   require_project(context, project_id);
@@ -156,6 +163,8 @@ Resource update(
     const std::string& resource_id,
     const ResourceUpdate& request
 ) {
+  if (request.type == holder::resource::extraction_suppression_type)
+    throw InvalidArgument("resource type is reserved");
   check_names(request.metadata);
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!project) throw NotFound("resource not found: " + resource_id);
