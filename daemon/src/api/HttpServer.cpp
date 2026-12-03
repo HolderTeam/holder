@@ -35,7 +35,8 @@ HttpServer::HttpServer(
     holder::git::GitOps* git_ops,
     holder::llm::RunnerRegistry* runner_registry,
     holder::api::ConcurrencyProfile concurrency,
-    std::optional<mcp::Access> mcp_access
+    std::optional<mcp::Access> mcp_access,
+    TranslationPreviewJobs* translation_jobs
 )
     : bind_(std::move(bind)),
       port_(port),
@@ -49,7 +50,8 @@ HttpServer::HttpServer(
       fts_(fts),
       git_ops_(git_ops),
       concurrency_(concurrency),
-      mcp_access_(std::move(mcp_access)) {}
+      mcp_access_(std::move(mcp_access)),
+      translation_jobs_(translation_jobs) {}
 
 HttpServer::~HttpServer() = default;
 
@@ -67,7 +69,8 @@ HttpServer::BoundInfo HttpServer::start() {
       git_ops_,
       runner_registry_,
       concurrency_,
-      mcp_access_ ? &*mcp_access_ : nullptr
+      mcp_access_ ? &*mcp_access_ : nullptr,
+      translation_jobs_
   );
   const auto bound = listener_->start();
   return BoundInfo{bound.bind, bound.port};

@@ -63,6 +63,11 @@ NATIVE = {
         name: ("C", "daemon/tests/PdfExtraction_test.cpp", "Save and read translations across Git checkouts")
         for name in ("create_translation", "get_translation")
     },
+    **{
+        name: ("HTTP", "daemon/tests/TranslationPreview_test.cpp",
+               "Queue and read a pinned translation preview through a live daemon")
+        for name in ("start_translation_preview", "get_translation_preview_job")
+    },
     "compare_conflict_copy": (
         "C",
         "core/tests/PullConflictResolution_test.cpp",

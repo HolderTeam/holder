@@ -1,5 +1,6 @@
 #include "http_test_helpers.h"
 
+#include "api/TranslationPreviewJobs.h"
 #include "capi/Context.h"
 #include "git/GitOps.h"
 #include "platform/Fs.h"
@@ -7,11 +8,15 @@
 #include "translation/TranslationPreview.h"
 
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <future>
 #include <mutex>
 #include <thread>
 #include <utility>
 
 namespace {
+
+namespace http = boost::beast::http;
+using nlohmann::json;
 
 std::vector<std::string> poem_pages(const char* filename, std::string_view second_page) {
   const auto fixtures = std::filesystem::path(__FILE__).parent_path() / "fixtures" / "translation";
@@ -89,8 +94,10 @@ TEST_CASE(
           {"fixture-engine", "1", std::nullopt, std::nullopt, std::nullopt}
       };
     };
-    const auto preview =
-        holder::translation::prepare_translation(db, project_id, extraction_id, "fi", "en", engine);
+    const auto preview = holder::translation::prepare_translation(
+        holder::translation::pin_translation_source(db, project_id, extraction_id, "fi", "en"),
+        engine
+    );
     CHECK(preview.source.revision_oid == *original_revision);
     CHECK(history.head_oid() != original_revision);
     CHECK(holder::resource::ResourceRepo(db).list(project_id).size() == 1);
@@ -127,16 +134,127 @@ TEST_CASE(
     };
     CHECK_THROWS_WITH(
         holder::translation::prepare_translation(
-            db,
-            project_id,
-            extraction_id,
-            "fi",
-            "en",
+            holder::translation::pin_translation_source(db, project_id, extraction_id, "fi", "en"),
             incomplete
         ),
         "Translation engine returned incomplete segments"
     );
     CHECK(history.head_oid() == original_revision);
     CHECK(holder::resource::ResourceRepo(db).list(project_id).size() == 1);
+  }
+
+  SECTION("HTTP clients queue, poll, review and save the same pinned translation") {
+    using namespace std::chrono_literals;
+    std::promise<void> allow_translation;
+    auto may_translate = allow_translation.get_future();
+    holder::api::TranslationPreviewJobs jobs([&](auto segments, auto from, auto to) {
+      const holder::contract::TranslationProvenance
+          provenance{"fixture-engine", "1", std::nullopt, std::nullopt, std::nullopt};
+      if (to == "sv") return holder::translation::EngineResult{{english[0]}, provenance};
+      if (from != "fi" || to != "en" || segments.size() != 2 || segments[0] != finnish[0] ||
+          segments[1] != finnish[2])
+        throw std::runtime_error("Unexpected engine input");
+      if (may_translate.wait_for(10s) != std::future_status::ready)
+        throw std::runtime_error("Test did not release the engine");
+      return holder::translation::EngineResult{{english[0], english[2]}, provenance};
+    });
+    holder::test::create_project(db, "other-project", (dir / "other").string());
+    holder::card::CardStore cards(db, &fts);
+    holder::api::HttpServer server(
+        "127.0.0.1",
+        0,
+        db,
+        "translation-test-token",
+        &cards,
+        &fts,
+        &git,
+        nullptr,
+        {},
+        std::nullopt,
+        &jobs
+    );
+    const auto bound = server.start();
+    holder::core::SignalHandler signals;
+    holder::test::HttpServerThreadGuard guard(server, signals);
+    const auto send = [&](auto method, const std::string& path, const json& body, auto status) {
+      return holder::test::http_json_request(
+          bound.bind,
+          bound.port,
+          "translation-test-token",
+          method,
+          path,
+          body,
+          status
+      );
+    };
+    const std::string project = "/projects/" + std::string(project_id);
+    const auto path = project + "/translation-previews";
+    const json request{
+        {"extraction_id", extraction_id},
+        {"source_language", "fi"},
+        {"target_language", "en"}
+    };
+    send(
+        http::verb::post,
+        "/projects/other-project/translation-previews",
+        request,
+        http::status::not_found
+    );
+    auto blank_language = request;
+    blank_language["target_language"] = " ";
+    send(http::verb::post, path, blank_language, http::status::bad_request);
+    const auto queued = send(http::verb::post, path, request, http::status::accepted).at("data");
+    CHECK(queued.at("status") == "queued");
+    CHECK(queued.at("result").is_null());
+    const auto job_id = queued.at("job_id").get<std::string>();
+    send(
+        http::verb::get,
+        "/projects/other-project/translation-previews/" + job_id,
+        nullptr,
+        http::status::not_found
+    );
+    const auto poll = [&](const std::string& id, const std::string& expected) {
+      const auto deadline = std::chrono::steady_clock::now() + 5s;
+      while (true) {
+        const auto state =
+            send(http::verb::get, path + "/" + id, nullptr, http::status::ok).at("data");
+        const auto status = state.at("status").get<std::string>();
+        if (status == expected) return state;
+        INFO(state.dump());
+        REQUIRE(status != "failed");
+        REQUIRE(std::chrono::steady_clock::now() < deadline);
+        std::this_thread::sleep_for(10ms);
+      }
+    };
+    CHECK(poll(job_id, "running").at("result").is_null());
+
+    const json correction{
+        {"metadata", {{"extraction.pages", {"Corrected Finnish text", "", finnish[2]}}}}
+    };
+    send(http::verb::patch, project + "/resources/" + extraction_id, correction, http::status::ok);
+    auto incomplete_request = request;
+    incomplete_request["target_language"] = "sv";
+    const auto incomplete =
+        send(http::verb::post, path, incomplete_request, http::status::accepted).at("data");
+    CHECK(poll(incomplete.at("job_id").get<std::string>(), "queued").at("result").is_null());
+    allow_translation.set_value();
+
+    const auto preview = poll(job_id, "completed").at("result");
+    CHECK(preview.at("source").at("revision_oid") == *original_revision);
+    CHECK(preview.at("provenance").at("source_language") == "fi");
+    REQUIRE(preview.at("pages").size() == english.size());
+    for (std::size_t i = 0; i < english.size(); ++i) {
+      CHECK(preview.at("pages")[i].at("source_page_number") == i + 1);
+      CHECK(preview.at("pages")[i].at("text") == english[i]);
+    }
+    const auto failed = poll(incomplete.at("job_id").get<std::string>(), "failed");
+    CHECK(failed.at("result").is_null());
+    CHECK(failed.at("error") == "The translation engine could not complete the preview");
+    CHECK(holder::resource::ResourceRepo(db).list(project_id).size() == 1);
+    const auto saved =
+        send(http::verb::post, project + "/translations", preview, http::status::created)
+            .at("data");
+    CHECK(saved.at("source") == preview.at("source"));
+    CHECK(saved.at("pages") == preview.at("pages"));
   }
 }

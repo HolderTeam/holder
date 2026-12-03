@@ -26,13 +26,24 @@ using TranslateSegments = std::function<EngineResult(
     std::string_view target_language
 )>;
 
-// Run on a worker. Returns the pages for review, ready for Core's create_translation operation.
-holder::contract::NewTranslation prepare_translation(
+struct PinnedTranslationSource {
+  holder::contract::DocumentRevision revision;
+  std::vector<holder::contract::ExtractionPage> pages;
+  std::string source_language;
+  std::string target_language;
+};
+
+PinnedTranslationSource pin_translation_source(
     holder::platform::Db& db,
     const std::string& project_id,
     const std::string& extraction_id,
     const std::string& source_language,
-    const std::string& target_language,
+    const std::string& target_language
+);
+
+// Runs without a database connection or project lock. The result is ready for review.
+holder::contract::NewTranslation prepare_translation(
+    PinnedTranslationSource source,
     const TranslateSegments& translate
 );
 

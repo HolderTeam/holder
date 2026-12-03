@@ -415,6 +415,7 @@ add_executable(holderd
   src/api/AiNudges.cpp
   src/api/AssetContent.cpp
   src/api/ExtractionPreview.cpp
+  src/api/TranslationPreviewJobs.cpp
   src/extraction/PdfText.cpp
   src/extraction/PdfExtractionWorker.cpp
   src/translation/TranslationPreview.cpp

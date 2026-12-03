@@ -299,6 +299,10 @@ template <>
 struct codec<holder::contract::Extraction> : contract_json::codec<holder::contract::Extraction> {};
 
 template <>
+struct codec<holder::contract::NewTranslation>
+    : contract_json::codec<holder::contract::NewTranslation> {};
+
+template <>
 struct codec<holder::contract::ProjectStorageLocation>
     : contract_json::codec<holder::contract::ProjectStorageLocation> {};
 
@@ -733,6 +737,14 @@ template <> struct codec<holder::api::AssetImportRequest> {
 template <> struct codec<holder::api::AssetImportJob> {
   static json encode(const holder::api::AssetImportJob& value);
   static holder::api::AssetImportJob decode(const json& value);
+};
+template <> struct codec<holder::api::TranslationPreviewRequest> {
+  static json encode(const holder::api::TranslationPreviewRequest& value);
+  static holder::api::TranslationPreviewRequest decode(const json& value);
+};
+template <> struct codec<holder::api::TranslationPreviewJob> {
+  static json encode(const holder::api::TranslationPreviewJob& value);
+  static holder::api::TranslationPreviewJob decode(const json& value);
 };
 template <> struct codec<holder::api::ExtractionPreview> {
   static json encode(const holder::api::ExtractionPreview& value);
@@ -5224,6 +5236,117 @@ inline holder::api::AssetImportJob codec<holder::api::AssetImportJob>::decode(co
     throw std::invalid_argument("link_created must be a boolean");
   if (value.contains("link_created")) {
     result.link_created = decode_field<bool>(value.at("link_created"), "link_created");
+  }
+  if (!value.contains("error")) throw std::invalid_argument("error must be a string");
+  if (value.contains("error")) {
+    if (value.at("error").is_null()) {
+      result.error.reset();
+    } else {
+      result.error = check_text(
+          decode_field<std::string>(value.at("error"), "error"),
+          "error",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::TranslationPreviewRequest>::encode(
+    const holder::api::TranslationPreviewRequest& value
+) {
+  json result = json::object();
+  result["extraction_id"] = codec<std::string>::encode(value.extraction_id);
+  result["source_language"] = codec<std::string>::encode(value.source_language);
+  result["target_language"] = codec<std::string>::encode(value.target_language);
+  return result;
+}
+inline holder::api::TranslationPreviewRequest codec<holder::api::TranslationPreviewRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "extraction_id" && it.key() != "source_language" &&
+        it.key() != "target_language")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::TranslationPreviewRequest result{};
+  if (!value.contains("extraction_id"))
+    throw std::invalid_argument("extraction_id must be a string");
+  if (value.contains("extraction_id")) {
+    result.extraction_id = check_text(
+        decode_field<std::string>(value.at("extraction_id"), "extraction_id"),
+        "extraction_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("source_language"))
+    throw std::invalid_argument("source_language must be a string");
+  if (value.contains("source_language")) {
+    result.source_language = check_text(
+        decode_field<std::string>(value.at("source_language"), "source_language"),
+        "source_language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("target_language"))
+    throw std::invalid_argument("target_language must be a string");
+  if (value.contains("target_language")) {
+    result.target_language = check_text(
+        decode_field<std::string>(value.at("target_language"), "target_language"),
+        "target_language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::TranslationPreviewJob>::encode(
+    const holder::api::TranslationPreviewJob& value
+) {
+  json result = json::object();
+  result["job_id"] = codec<std::string>::encode(value.job_id);
+  result["status"] = codec<std::string>::encode(value.status);
+  result["result"] = value.result ? codec<holder::contract::NewTranslation>::encode(*value.result)
+                                  : json(nullptr);
+  result["error"] = value.error ? codec<std::string>::encode(*value.error) : json(nullptr);
+  return result;
+}
+inline holder::api::TranslationPreviewJob codec<holder::api::TranslationPreviewJob>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "job_id" && it.key() != "status" && it.key() != "result" && it.key() != "error")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::TranslationPreviewJob result{};
+  if (!value.contains("job_id")) throw std::invalid_argument("job_id must be a string");
+  if (value.contains("job_id")) {
+    result.job_id = check_text(
+        decode_field<std::string>(value.at("job_id"), "job_id"),
+        "job_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_literal(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        {"queued", "running", "completed", "failed"}
+    );
+  }
+  if (!value.contains("result")) throw std::invalid_argument("result must be an object");
+  if (value.contains("result")) {
+    if (value.at("result").is_null()) {
+      result.result.reset();
+    } else {
+      result.result = decode_field<holder::contract::NewTranslation>(value.at("result"), "result");
+    }
   }
   if (!value.contains("error")) throw std::invalid_argument("error must be a string");
   if (value.contains("error")) {

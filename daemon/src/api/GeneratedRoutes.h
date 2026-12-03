@@ -33,6 +33,8 @@ class EventService;
 
 namespace holder::api {
 
+class TranslationPreviewJobs;
+
 using GeneratedRequest = boost::beast::http::request<boost::beast::http::string_body>;
 using GeneratedResponse = boost::beast::http::response<boost::beast::http::string_body>;
 using GeneratedFileResponse = boost::beast::http::response<boost::beast::http::file_body>;
@@ -57,7 +59,8 @@ bool dispatch_generated_routes(
     holder::api::support::EventService* events = nullptr,
     support::StreamServer* stream = nullptr,
     boost::asio::ip::tcp::socket* socket = nullptr,
-    std::optional<GeneratedFileResponse>* file = nullptr
+    std::optional<GeneratedFileResponse>* file = nullptr,
+    TranslationPreviewJobs* translation_jobs = nullptr
 );
 
 } // namespace holder::api

@@ -21,6 +21,7 @@ class CardStore;
 namespace holder::api {
 
 class Listener;
+class TranslationPreviewJobs;
 
 class HttpServer {
  public:
@@ -39,7 +40,8 @@ class HttpServer {
       holder::git::GitOps* git_ops = nullptr,
       holder::llm::RunnerRegistry* runner_registry = nullptr,
       holder::api::ConcurrencyProfile concurrency = {},
-      std::optional<mcp::Access> mcp_access = std::nullopt
+      std::optional<mcp::Access> mcp_access = std::nullopt,
+      TranslationPreviewJobs* translation_jobs = nullptr
   );
   ~HttpServer();
 
@@ -62,6 +64,7 @@ class HttpServer {
   holder::git::GitOps* git_ops_ = nullptr;
   holder::api::ConcurrencyProfile concurrency_;
   std::optional<mcp::Access> mcp_access_;
+  TranslationPreviewJobs* translation_jobs_;
   std::unique_ptr<Listener> listener_;
 };
 

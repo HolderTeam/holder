@@ -6539,6 +6539,96 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/translation-previews:
+    post:
+      summary: Pin a saved extraction and queue a translation preview.
+      description: 'The daemon reads the committed text before queuing work, including when the source
+        PDF is offline.
+
+        The requested languages must contain text, and the extraction must contain translatable text.
+
+        Poll the job for its result. Creating a preview does not save a translation.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TranslationPreviewRequest'}
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TranslationPreviewJobResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Project or saved extraction not found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Engine, preview capacity or project key unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/translation-previews/{job_id}:
+    get:
+      summary: Poll a translation preview job in its project.
+      description: Completed and failed jobs are held for ten minutes. Restarting the daemon discards
+        its jobs.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      - name: job_id
+        in: path
+        required: true
+        schema: {type: string, minLength: 1, title: Job Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TranslationPreviewJobResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The job is missing, expired or belongs to another project.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/translations:
     post:
       summary: Save supplied translated pages as a new project resource.
@@ -11534,6 +11624,50 @@ components:
       required: [source_page_number, text]
       title: TranslationPage
       description: Text translated from one page of the pinned extraction.
+    TranslationPreviewJob:
+      properties:
+        job_id: {type: string, title: Job Id, description: The ID used to poll the job in its project.}
+        status:
+          type: string
+          enum: [queued, running, completed, failed]
+          title: Status
+          description: The current job state.
+        result:
+          anyOf:
+          - {$ref: '#/components/schemas/NewTranslation'}
+          - {type: 'null'}
+          description: The completed preview, which can be reviewed and submitted to create_translation.
+        error:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Error
+          description: The failure message, when the job failed.
+      additionalProperties: false
+      type: object
+      required: [job_id, status, result, error]
+      title: TranslationPreviewJob
+      description: An on-demand translation job held in daemon memory.
+    TranslationPreviewJobResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/TranslationPreviewJob'}
+      type: object
+      required: [ok, data]
+      title: TranslationPreviewJobResponse
+    TranslationPreviewRequest:
+      properties:
+        extraction_id: {$ref: '#/components/schemas/ResourceId', description: The ID of the saved extraction
+            in the project.}
+        source_language: {type: string, minLength: 1, title: Source Language, description: The language
+            tag for the saved source text.}
+        target_language: {type: string, minLength: 1, title: Target Language, description: The desired
+            language tag for the translated text.}
+      additionalProperties: false
+      type: object
+      required: [extraction_id, source_language, target_language]
+      title: TranslationPreviewRequest
+      description: The saved extraction and language pair to translate.
     TranslationProvenance:
       properties:
         processor: {type: string, title: Processor, description: The tool or provider that generated the

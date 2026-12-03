@@ -91,6 +91,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "namespace holder::api::support { class EventService; struct RequestSocket; }",
         "",
         "namespace holder::api {",
+        "class TranslationPreviewJobs;",
     ]
     for record in plan.records:
         base = f" : {record.base}" if record.base else ""

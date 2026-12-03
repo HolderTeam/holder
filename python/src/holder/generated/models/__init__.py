@@ -324,6 +324,10 @@ from .tag_count_list_response import TagCountListResponse
 from .tag_occurrence import TagOccurrence
 from .translation import Translation
 from .translation_page import TranslationPage
+from .translation_preview_job import TranslationPreviewJob
+from .translation_preview_job_response import TranslationPreviewJobResponse
+from .translation_preview_job_status import TranslationPreviewJobStatus
+from .translation_preview_request import TranslationPreviewRequest
 from .translation_provenance import TranslationProvenance
 from .translation_response import TranslationResponse
 from .trash_conflict_copy_request import TrashConflictCopyRequest
@@ -637,6 +641,10 @@ __all__ = (
     "TagOccurrence",
     "Translation",
     "TranslationPage",
+    "TranslationPreviewJob",
+    "TranslationPreviewJobResponse",
+    "TranslationPreviewJobStatus",
+    "TranslationPreviewRequest",
     "TranslationProvenance",
     "TranslationResponse",
     "TrashConflictCopyRequest",
