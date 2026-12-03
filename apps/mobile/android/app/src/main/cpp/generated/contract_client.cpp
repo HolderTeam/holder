@@ -1284,10 +1284,10 @@ jobject to_java_holder_translation_page(JNIEnv* env, const holder_translation_pa
 jobject to_java_holder_translation_provenance(JNIEnv* env, const holder_translation_provenance& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/TranslationProvenance");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[4] = {};
+  jvalue args[5] = {};
   args[0].l = locals.add(string(env, value.processor));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.processor_version));
@@ -1295,6 +1295,8 @@ jobject to_java_holder_translation_provenance(JNIEnv* env, const holder_translat
   args[2].l = locals.add(string(env, value.model));
   if (env->ExceptionCheck()) return nullptr;
   args[3].l = locals.add(string(env, value.instructions));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.source_language));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -2555,6 +2557,7 @@ bool from_java_holder_translation_provenance(JNIEnv* env, jobject object, holder
   static const jfieldID field_processor_version = env->GetFieldID(type, "processorVersion", "Ljava/lang/String;");
   static const jfieldID field_model = env->GetFieldID(type, "model", "Ljava/lang/String;");
   static const jfieldID field_instructions = env->GetFieldID(type, "instructions", "Ljava/lang/String;");
+  static const jfieldID field_source_language = env->GetFieldID(type, "sourceLanguage", "Ljava/lang/String;");
   out = holder_translation_provenance{};
   {
     Locals locals(env);
@@ -2579,6 +2582,12 @@ bool from_java_holder_translation_provenance(JNIEnv* env, jobject object, holder
     jobject item = locals.add(env->GetObjectField(object, field_instructions));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.instructions)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_source_language));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.source_language)) return false;
   }
   return !env->ExceptionCheck();
 }

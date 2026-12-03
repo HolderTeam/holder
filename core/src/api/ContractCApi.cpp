@@ -1437,6 +1437,7 @@ holder_translation_provenance to_c(
   out.processor_version = copy(arena, value.processor_version);
   out.model = copy_text(arena, value.model);
   out.instructions = copy_text(arena, value.instructions);
+  out.source_language = copy_text(arena, value.source_language);
   return out;
 }
 
@@ -2691,6 +2692,8 @@ contract::TranslationProvenance from_c(const holder_translation_provenance& valu
   out.model = optional_text(value.model, "translation_provenance.model", 0, SIZE_MAX);
   out.instructions =
       optional_text(value.instructions, "translation_provenance.instructions", 0, SIZE_MAX);
+  out.source_language =
+      optional_text(value.source_language, "translation_provenance.source_language", 1, SIZE_MAX);
   return out;
 }
 

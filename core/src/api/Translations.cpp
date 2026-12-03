@@ -27,14 +27,7 @@ constexpr auto processor = "translation.processor";
 constexpr auto processor_version = "translation.processor_version";
 constexpr auto model = "translation.model";
 constexpr auto instructions = "translation.instructions";
-
-bool valid_source_reference(const DocumentRevision& source) {
-  constexpr auto id_characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
-  return source.resource_id.size() >= 4 &&
-         source.resource_id.find_first_not_of(id_characters) == std::string::npos &&
-         source.revision_oid.size() == 40 &&
-         source.revision_oid.find_first_not_of("0123456789abcdef") == std::string::npos;
-}
+constexpr auto source_language = "translation.source_language";
 
 std::optional<std::string> field(const holder::model::ResourceMetadata& metadata, const char* key) {
   const auto it = metadata.find(key);
@@ -50,32 +43,14 @@ std::string required(const holder::model::ResourceMetadata& metadata, const char
 }
 
 void validate_source(const holder::model::Project& project, const NewTranslation& translation) {
-  const auto& source = translation.source;
-  if (!valid_source_reference(source))
-    throw InvalidArgument("Source must have a resource ID and full lowercase Git commit ID");
   holder::git::GitRepo repo;
   repo.open_existing(project.root_path);
-  if (!repo.head_contains_commit(source.revision_oid))
-    throw NotFound("Source extraction revision not found in this project");
-  auto raw = repo.read_blob_at(
-      source.revision_oid,
-      holder::resource::resource_rel_path(source.resource_id)
-  );
-  if (!raw) throw NotFound("Source extraction not found at the selected revision");
-  if (project.privacy_mode == "encrypted_git") {
-    if (!project.project_key_id || project.project_key_id->empty())
-      throw KeyMissing("Encrypted project is missing its project key ID");
-    *raw = holder::privacy::decrypt_project_blob(project.project_id, *project.project_key_id, *raw);
-  }
-  const auto saved = holder::resource::parse_resource_manifest_metadata(*raw);
-  if (saved.resource_id != source.resource_id || saved.project_id != project.project_id)
-    throw NotFound("Source extraction not found at the selected revision");
-  const auto extraction = holder::resource::decode_extraction(saved);
-  if (!extraction) throw NotFound("No readable extraction at the selected revision");
-  if (translation.pages.size() != extraction->pages.size())
+  const auto extraction =
+      holder::resource::read_extraction_revision(repo, project, translation.source);
+  if (translation.pages.size() != extraction.pages.size())
     throw InvalidArgument("Translated pages must match the source pages in order");
   for (std::size_t index = 0; index < translation.pages.size(); ++index) {
-    if (translation.pages[index].source_page_number != extraction->pages[index].page_number)
+    if (translation.pages[index].source_page_number != extraction.pages[index].page_number)
       throw InvalidArgument("Translated pages must match the source pages in order");
   }
 }
@@ -118,6 +93,8 @@ Translation create_translation(
     if (translation.provenance.model) metadata[model] = {*translation.provenance.model};
     if (translation.provenance.instructions)
       metadata[instructions] = {*translation.provenance.instructions};
+    if (translation.provenance.source_language)
+      metadata[source_language] = {*translation.provenance.source_language};
     for (const auto& page : translation.pages)
       metadata[pages].push_back(page.text);
 
@@ -166,12 +143,15 @@ Translation get_translation(
       {required(metadata, processor),
        required(metadata, processor_version),
        field(metadata, model),
-       field(metadata, instructions)}
+       field(metadata, instructions),
+       field(metadata, source_language)}
   };
-  if (!valid_source_reference(value.source))
+  if (!holder::resource::valid_extraction_reference(value.source))
     throw DataCorrupted("Invalid saved translation source reference");
   if (value.target_language.empty())
     throw DataCorrupted("Invalid saved translation target language");
+  if (value.provenance.source_language && value.provenance.source_language->empty())
+    throw DataCorrupted("Invalid saved translation source language");
   std::int32_t page_number = 0;
   for (const auto& page : text->second)
     value.pages.push_back({++page_number, page});

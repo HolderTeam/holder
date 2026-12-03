@@ -143,7 +143,10 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
                 {"source_page_number": 1, "text": "Première page"},
                 {"source_page_number": 2, "text": "Deuxième page"},
             ],
-            "provenance": {"processor": "test translator", "processor_version": "1", "model": "test model"},
+            "provenance": {
+                "processor": "test translator", "processor_version": "1", "model": "test model",
+                "source_language": "en",
+            },
         }
         for pages in ([], request["pages"][:1], request["pages"][::-1], [request["pages"][0]] * 2):
             with pytest.raises(OperationError) as invalid:
@@ -161,6 +164,7 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         translated = api.call("create_translation", project_id=project, translation=request)
         assert translated["source"] == request["source"]
         assert translated["pages"] == request["pages"]
+        assert translated["provenance"]["source_language"] == "en"
         renamed = api.call("update_resource", project_id=project, resource_id=translated["resource_id"],
                            update={"label": "French PDF translation"})
         assert renamed["label"] == "French PDF translation"

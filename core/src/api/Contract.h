@@ -311,6 +311,8 @@ struct TranslationProvenance {
   std::optional<std::string> model; ///< The model used by the processor, when recorded.
   std::optional<std::string>
       instructions; ///< The instructions used to guide the translation, when recorded.
+  std::optional<std::string>
+      source_language; ///< The source language tag used by the engine, when recorded.
 };
 
 /// The text and provenance to save as a new translation.

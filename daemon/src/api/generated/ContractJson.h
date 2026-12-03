@@ -3331,6 +3331,9 @@ inline json codec<holder::contract::TranslationProvenance>::encode(
   result["model"] = value.model ? codec<std::string>::encode(*value.model) : json(nullptr);
   result["instructions"] = value.instructions ? codec<std::string>::encode(*value.instructions)
                                               : json(nullptr);
+  result["source_language"] = value.source_language
+                                  ? codec<std::string>::encode(*value.source_language)
+                                  : json(nullptr);
   return result;
 }
 inline holder::contract::TranslationProvenance codec<
@@ -3338,7 +3341,7 @@ inline holder::contract::TranslationProvenance codec<
   if (!value.is_object()) throw std::invalid_argument("expected a TranslationProvenance object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "processor" && it.key() != "processor_version" && it.key() != "model" &&
-        it.key() != "instructions")
+        it.key() != "instructions" && it.key() != "source_language")
       throw std::invalid_argument("TranslationProvenance has no field " + it.key());
   holder::contract::TranslationProvenance out;
   if (value.contains("processor") && !value.at("processor").is_null()) {
@@ -3378,6 +3381,15 @@ inline holder::contract::TranslationProvenance codec<
         decode_field<std::string>(item, "instructions"),
         "instructions",
         0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("source_language") && !value.at("source_language").is_null()) {
+    const auto& item = value.at("source_language");
+    out.source_language = check_text(
+        decode_field<std::string>(item, "source_language"),
+        "source_language",
+        1,
         std::numeric_limits<std::size_t>::max()
     );
   }

@@ -7,6 +7,10 @@
 
 namespace holder::git {
 class GitOps;
+class GitRepo;
+} // namespace holder::git
+namespace holder::model {
+struct Project;
 }
 
 namespace holder::resource {
@@ -30,6 +34,15 @@ std::optional<std::string> suppressed_extraction_id(const holder::model::Resourc
 
 std::optional<holder::contract::Extraction> decode_extraction(
     const holder::model::Resource& resource
+);
+
+bool valid_extraction_reference(const holder::contract::DocumentRevision& source);
+
+// Read the saved text at a project revision with no dependency on the asset bytes.
+holder::contract::Extraction read_extraction_revision(
+    holder::git::GitRepo& git,
+    const holder::model::Project& project,
+    const holder::contract::DocumentRevision& source
 );
 
 // Save the first automatic result, if the source is still the same asset in this project.

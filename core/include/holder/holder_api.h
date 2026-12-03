@@ -452,6 +452,8 @@ typedef struct holder_translation_provenance {
   const char* model; /* The model used by the processor, when recorded. May be NULL. */
   const char* instructions; /* The instructions used to guide the translation, when recorded. May be
                                NULL. */
+  const char*
+      source_language; /* The source language tag used by the engine, when recorded. May be NULL. */
 } holder_translation_provenance;
 
 /* The text and provenance to save as a new translation. */
