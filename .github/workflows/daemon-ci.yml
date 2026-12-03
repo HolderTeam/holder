@@ -132,6 +132,64 @@ jobs:
       core_commit: ${{ needs.core-sdk.outputs.commit }}
       daemon_commit: ${{ needs.resolve.outputs.daemon_commit }}
       build_type: ${{ inputs.core_build_type || 'RelWithDebInfo' }}
+  conformance:
+    needs: [resolve, linux]
+    runs-on: ubuntu-24.04
+    env:
+      BUILD_TYPE: ${{ inputs.core_build_type || 'RelWithDebInfo' }}
+      STAGE: ${{ github.workspace }}/daemon/out/artifacts/linux-backend
+    steps:
+      - name: Check out the daemon source
+        uses: actions/checkout@v7
+        with:
+          repository: HolderTeam/holder
+          ref: ${{ needs.resolve.outputs.daemon_commit }}
+          persist-credentials: false
+      - name: Download the Linux backend
+        uses: actions/download-artifact@v8
+        with:
+          name: holder-daemon-linux-x86_64${{ env.BUILD_TYPE == 'Release' && '-release' || '' }}
+          path: ${{ runner.temp }}/linux-daemon
+      - name: Verify and unpack the Linux backend
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/linux-daemon"
+          sha256sum --check holder-daemon-linux-x86_64.tar.gz.sha256
+          mkdir -p "$STAGE"
+          tar -xzf holder-daemon-linux-x86_64.tar.gz -C "$STAGE"
+          test "$(cat "$STAGE/release/holder-daemon-commit.txt")" = "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
+          test -x "$STAGE/usr/bin/holderd"
+      - uses: ./.github/actions/linux-daemon-deps
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Run the contract's conformance tests over HTTP
+        working-directory: contract
+        env:
+          HOLDER_CONFORMANCE_EXAMPLES: "100"
+        run: |
+          set -euo pipefail
+          multiarch="$(gcc -print-multiarch)"
+          export LD_LIBRARY_PATH="$STAGE/usr/lib/$multiarch:$STAGE/usr/lib"
+          export HOLDER_DAEMON="$STAGE/usr/bin/holderd"
+          export HOLDER_DAEMON_CWD="$STAGE/usr/share/holder-daemon"
+          python -m pip install -r requirements.txt
+          status=0
+          python -m pytest tests/conformance -p no:cacheprovider --junitxml="$RUNNER_TEMP/contract-conformance.xml" || status=$?
+          python -m test_support.coverage_report --junit "$RUNNER_TEMP/contract-conformance.xml" \
+            --link-prefix "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$(git rev-parse HEAD)/" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      # Python / Check restores the tested tree for its live tests.
+      - name: Compute staged daemon cache key
+        id: daemon-cache
+        if: github.repository == 'HolderTeam/holder'
+        run: echo "key=$(.github/scripts/linux-daemon-cache-key.sh "$BUILD_TYPE")" >> "$GITHUB_OUTPUT"
+      - name: Save staged daemon
+        if: github.repository == 'HolderTeam/holder'
+        uses: actions/cache/save@v6
+        with:
+          path: daemon/out/artifacts/linux-backend
+          key: ${{ steps.daemon-cache.outputs.key }}
   macos:
     needs: [resolve, core-sdk]
     permissions:
@@ -157,7 +215,7 @@ jobs:
     # tree it was built from (linux-daemon-cache-key.sh), so Python / Check and others take it
     # instead of building the daemon; keeps the newest 32 such releases. Only main may use the
     # holder-sdk-publish environment, which holds the publishing app's key.
-    needs: linux
+    needs: [linux, conformance]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
@@ -265,7 +323,7 @@ jobs:
     # The required check. It runs even when jobs fail or are skipped, and passes only when every
     # selected job succeeded and no job ran that was not selected.
     if: always()
-    needs: [changes, checks, resolve, core-sdk, linux, macos, windows, ubuntu-packages]
+    needs: [changes, checks, resolve, core-sdk, linux, conformance, macos, windows, ubuntu-packages]
     runs-on: ubuntu-24.04
     steps:
       - name: Check job results
@@ -282,12 +340,12 @@ jobs:
           jq -e --arg selected "$SELECTED" --arg skip "$SKIP_LAUNCHPAD" '
             .changes.result == "success" and
             (if $selected == "true" then
-               ([.checks, .resolve, .["core-sdk"], .linux, .macos, .windows] | all(.result == "success")) and
+               ([.checks, .resolve, .["core-sdk"], .linux, .conformance, .macos, .windows] | all(.result == "success")) and
                (if $skip == "true" then
                   .["ubuntu-packages"].result == "skipped"
                 else
                   (.["ubuntu-packages"].result | IN("success", "skipped"))
                 end)
              else
-               ([.checks, .resolve, .["core-sdk"], .linux, .macos, .windows, .["ubuntu-packages"]] | all(.result == "skipped"))
+               ([.checks, .resolve, .["core-sdk"], .linux, .conformance, .macos, .windows, .["ubuntu-packages"]] | all(.result == "skipped"))
              end)' <<< "$RESULTS" > /dev/null

@@ -8,7 +8,9 @@ not the slowest platform. Android continues its independent NDK/source build.
 flowchart LR
   paths[Path selection] --> linux[Linux SDK build and tests]
   paths --> independent[Format, boundary and Python source checks]
-  linux --> lc[Linux daemon, Python live and shim sanitizer consumers]
+  linux --> ld[Linux daemon build and native tests]
+  ld --> dc[Daemon HTTP conformance]
+  linux --> lc[Python live and shim sanitizer consumers]
   linux --> mac[macOS SDK]
   linux --> win[Windows SDK]
   linux --> deep[Shared library, conformance, coverage and sanitizers]
@@ -25,6 +27,11 @@ gate passes they run alongside other platform work. SDK matrices use
 A failed gate prevents dependent builds and platform runner requests. Each
 selected suite's required result fails if a required SDK/consumer failed or was
 cancelled/skipped. Unselected suites still report a passing required result.
+
+`daemon-conformance` downloads the staged Linux backend from the same run and
+checks its source commit before running the HTTP contract tests. Daemon CI result
+requires it. The staged daemon cache and Linux backend publication follow
+successful conformance.
 
 `core-selection-<platform>` describes that platform's artifact and records the
 calling commit/tree plus each archive's original producer commit, configuration,
