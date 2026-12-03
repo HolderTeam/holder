@@ -149,6 +149,24 @@ class SharedCITests(unittest.TestCase):
         self.assertIn('core-sdk-ready', JOBS['core-result']['needs'])
         self.assertNotIn('sdk-index', JOBS['core-result']['needs'])
 
+    def test_daemon_conformance_uses_the_linux_artifact_and_gates_publication(self):
+        job = JOBS['daemon-conformance']
+        self.assertEqual(set(job['needs']), {'daemon-resolve', 'daemon-linux'})
+        self.assertEqual(job['steps'][0]['with']['ref'], '${{ needs.daemon-resolve.outputs.daemon_commit }}')
+        downloads = [step for step in job['steps'] if 'download-artifact' in step.get('uses', '')]
+        self.assertEqual(len(downloads), 1)
+        self.assertEqual(downloads[0]['with']['name'],
+                         "holder-daemon-linux-x86_64${{ env.BUILD_TYPE == 'Release' && '-release' || '' }}")
+        self.assertIn('daemon-conformance', JOBS['daemon-result']['needs'])
+        self.assertIn('daemon-conformance', JOBS['daemon-publish-linux-daemon']['needs'])
+        conformance = next(i for i, step in enumerate(job['steps'])
+                           if step.get('name') == "Run the contract's conformance tests over HTTP")
+        cache = next(i for i, step in enumerate(job['steps']) if 'cache/save' in step.get('uses', ''))
+        self.assertLess(conformance, cache)
+        backend = CI.read('daemon-linux-backend')['jobs']['build']['steps']
+        self.assertFalse(any(step.get('name') == "Run the contract's conformance tests over HTTP"
+                             or 'cache/save' in step.get('uses', '') for step in backend))
+
     def test_consumers_wait_only_for_their_platform(self):
         for platform in ('linux', 'macos', 'windows'):
             needs = JOBS[f'daemon-{platform}']['needs']
