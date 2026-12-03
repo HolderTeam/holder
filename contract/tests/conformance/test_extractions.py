@@ -152,11 +152,12 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
             with pytest.raises(OperationError) as invalid:
                 api.call("create_translation", project_id=project, translation={**request, "pages": pages})
             assert invalid.value.kind == "InvalidArgument"
-        with pytest.raises(OperationError) as invalid_revision:
-            api.call("create_translation", project_id=project, translation={
-                **request, "source": {**request["source"], "revision_oid": "g" * 40},
-            })
-        assert invalid_revision.value.kind == "InvalidArgument"
+        for invalid_source in ({"revision_oid": "g" * 40}, {"resource_id": "invalid/id"}):
+            with pytest.raises(OperationError) as invalid:
+                api.call("create_translation", project_id=project, translation={
+                    **request, "source": {**request["source"], **invalid_source},
+                })
+            assert invalid.value.kind == "InvalidArgument"
         foreign = api.create_project("Other translation project")
         with pytest.raises(OperationError) as missing:
             api.call("create_translation", project_id=foreign, translation=request)
