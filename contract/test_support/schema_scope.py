@@ -32,6 +32,8 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "Revisions must resolve in the project's Git history."
     if "resource_id" in params or {"resource_id", "metadata"} & body:
         yield "Resource IDs and metadata names must follow the declared domain rules."
+    if operation == "create_translation" and "source" in body:
+        yield "The source must use a valid resource ID and full lowercase Git commit ID, and pages must match the pinned extraction."
     if "recovery_token" in body:
         yield "A recovery token must have a valid format and recovery prerequisites."
     if path.startswith("/search/") and "q" in query:

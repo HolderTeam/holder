@@ -31,6 +31,7 @@ def test_every_public_transport_has_separate_schema_and_behavior_dispositions(co
     assert "stays open" in rows["stream_changes", "HTTP"].schema_gap
     assert rows["stream_changes", "HTTP"].behavior
     assert "cursor must have been issued" in rows["list_cards", "HTTP"].schema_gap
+    assert "pages must match the pinned extraction" in rows["create_translation", "HTTP"].schema_gap
 
 
 def test_stale_and_new_operations_require_review(contract):

@@ -201,7 +201,7 @@ TEST_CASE(
       {saved.front().extraction_id.c_str(), base->c_str()},
       "fr",
       {translated_pages, 4},
-      {"test translator", "1", nullptr, "Preserve page boundaries"}
+      {"test translator", "1", nullptr, "Preserve page boundaries", nullptr}
   };
   const holder_translation* stored_translation = nullptr;
   const auto create_translation = [&] {
@@ -469,7 +469,8 @@ TEST_CASE(
   const std::pair<const char*, const char*> invalid_fields[] = {
       {"translation.source.revision_oid", "broken"},
       {"translation.source.resource_id", "bad/id"},
-      {"translation.target_language", ""}
+      {"translation.target_language", ""},
+      {"translation.source_language", ""}
   };
   for (const auto& [field, value] : invalid_fields) {
     CAPTURE(field);

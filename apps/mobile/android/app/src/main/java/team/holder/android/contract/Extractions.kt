@@ -27,6 +27,8 @@ data class TranslationProvenance(
     val model: String? = null,
     /** The instructions used to guide the translation, when recorded. */
     val instructions: String? = null,
+    /** The source language tag used by the engine, when recorded. */
+    val sourceLanguage: String? = null,
 )
 
 /** A saved translation of one PDF extraction into the requested language. */

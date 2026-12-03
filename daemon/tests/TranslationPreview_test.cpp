@@ -1,0 +1,142 @@
+#include "http_test_helpers.h"
+
+#include "capi/Context.h"
+#include "git/GitOps.h"
+#include "platform/Fs.h"
+#include "resource/ResourceStore.h"
+#include "translation/TranslationPreview.h"
+
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <mutex>
+#include <thread>
+#include <utility>
+
+namespace {
+
+std::vector<std::string> poem_pages(const char* filename, std::string_view second_page) {
+  const auto fixtures = std::filesystem::path(__FILE__).parent_path() / "fixtures" / "translation";
+  const auto text = holder::core::RealFs{}.read_file(fixtures / filename);
+  const auto boundary = text.find(second_page);
+  REQUIRE(boundary != std::string::npos);
+  return {text.substr(0, boundary), "", text.substr(boundary)};
+}
+
+} // namespace
+
+TEST_CASE(
+    "Translation previews pin the source and restore page boundaries around engine output",
+    "[translation]"
+) {
+  const auto finnish = poem_pages("forging_of_the_sampo.fi.txt", "Se on seppo Ilmarinen");
+  const auto english = poem_pages("forging_of_the_sampo.en.txt", "Then again smith Ilmarinen");
+  const auto dir = holder::test::make_temp_dir();
+  const auto root = dir / "project";
+  constexpr auto project_id = "sampo-project";
+  constexpr auto extraction_id = "sampo-extraction";
+  const std::string pdf_hash(64, 'a');
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, project_id, root.string());
+  holder::git::RealGitOps git;
+  holder::resource::ResourceStore store(db, nullptr, &git);
+  holder::model::ResourceBundle extraction{
+      {extraction_id,
+       project_id,
+       "extraction",
+       "Forging of the Sampo",
+       {{"extraction.source.resource_id", {"source-pdf"}},
+        {"extraction.source.asset_id", {"source-asset"}},
+        {"extraction.source.plaintext_sha256", {pdf_hash}},
+        {"extraction.operation", {"pdf_embedded_text"}},
+        {"extraction.processor", {"fixture"}},
+        {"extraction.processor_version", {"1"}},
+        {"extraction.text_layout", {"reading_order"}},
+        {"extraction.pages", finnish}},
+       1,
+       1},
+      {}
+  };
+  store.put(extraction);
+  holder::git::GitRepo history;
+  history.open_existing(root);
+  const auto original_revision = history.head_oid();
+  REQUIRE(original_revision);
+  holder::index::FtsIndexer fts(db);
+  holder_context context(db, fts, &git);
+
+  SECTION("an in-flight translation keeps its original revision when the extraction is corrected") {
+    const auto engine = [&](std::span<const std::string_view> segments,
+                            std::string_view from,
+                            std::string_view to) {
+      CHECK(from == "fi");
+      CHECK(to == "en");
+      REQUIRE(segments.size() == 2);
+      CHECK(segments[0] == finnish[0]);
+      CHECK(segments[1] == finnish[2]);
+
+      const auto mutex = holder::git::repo_mutex_for(root);
+      bool repository_unlocked = false;
+      std::thread other_writer([&] {
+        const std::unique_lock lock(*mutex, std::try_to_lock);
+        repository_unlocked = lock.owns_lock();
+      });
+      other_writer.join();
+      CHECK(repository_unlocked);
+
+      extraction.resource.metadata["extraction.pages"][0] = "Corrected Finnish text";
+      store.put(extraction);
+      return holder::translation::EngineResult{
+          {english[0], english[2]},
+          {"fixture-engine", "1", std::nullopt, std::nullopt, std::nullopt}
+      };
+    };
+    const auto preview =
+        holder::translation::prepare_translation(db, project_id, extraction_id, "fi", "en", engine);
+    CHECK(preview.source.revision_oid == *original_revision);
+    CHECK(history.head_oid() != original_revision);
+    CHECK(holder::resource::ResourceRepo(db).list(project_id).size() == 1);
+    const auto saved = holder::contract::create_translation(context, project_id, preview);
+    const auto read = holder::contract::get_translation(context, project_id, saved.resource_id);
+    CHECK(read.source.resource_id == extraction_id);
+    CHECK(read.source.revision_oid == *original_revision);
+    CHECK(read.target_language == "en");
+    CHECK(read.provenance.source_language == "fi");
+    CHECK(read.provenance.processor == "fixture-engine");
+    CHECK(read.provenance.processor_version == "1");
+    REQUIRE(read.pages.size() == english.size());
+    for (std::size_t i = 0; i < english.size(); ++i) {
+      CHECK(std::cmp_equal(read.pages[i].source_page_number, i + 1));
+      CHECK(read.pages[i].text == english[i]);
+    }
+    const auto original = holder::contract::get_resource_history_snapshot(
+        context,
+        project_id,
+        extraction_id,
+        read.source.revision_oid
+    );
+    REQUIRE(original.snapshot);
+    CHECK(original.snapshot->metadata.at("extraction.pages") == finnish);
+    CHECK(original.snapshot->metadata.at("extraction.source.plaintext_sha256").front() == pdf_hash);
+  }
+
+  SECTION("incomplete engine output cannot produce a preview or write a translation") {
+    const auto incomplete = [&](auto, auto, auto) {
+      return holder::translation::EngineResult{
+          {english[0]},
+          {"fixture-engine", "1", std::nullopt, std::nullopt, std::nullopt}
+      };
+    };
+    CHECK_THROWS_WITH(
+        holder::translation::prepare_translation(
+            db,
+            project_id,
+            extraction_id,
+            "fi",
+            "en",
+            incomplete
+        ),
+        "Translation engine returned incomplete segments"
+    );
+    CHECK(history.head_oid() == original_revision);
+    CHECK(holder::resource::ResourceRepo(db).list(project_id).size() == 1);
+  }
+}

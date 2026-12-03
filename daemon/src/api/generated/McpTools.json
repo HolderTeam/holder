@@ -1995,6 +1995,19 @@
                 ],
                 "title": "Instructions",
                 "description": "The instructions used to guide the translation, when recorded."
+              },
+              "source_language": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Source Language",
+                "description": "The source language tag used by the engine, when recorded."
               }
             },
             "additionalProperties": false,
@@ -2163,6 +2176,19 @@
                 ],
                 "title": "Instructions",
                 "description": "The instructions used to guide the translation, when recorded."
+              },
+              "source_language": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Source Language",
+                "description": "The source language tag used by the engine, when recorded."
               }
             },
             "additionalProperties": false,
@@ -4258,6 +4284,19 @@
                 ],
                 "title": "Instructions",
                 "description": "The instructions used to guide the translation, when recorded."
+              },
+              "source_language": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Source Language",
+                "description": "The source language tag used by the engine, when recorded."
               }
             },
             "additionalProperties": false,

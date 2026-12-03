@@ -20,12 +20,14 @@ class TranslationProvenance:
         processor_version (str): The tool or provider version used for the translation.
         model (None | str | Unset): The model used by the processor, when recorded.
         instructions (None | str | Unset): The instructions used to guide the translation, when recorded.
+        source_language (None | str | Unset): The source language tag used by the engine, when recorded.
     """
 
     processor: str
     processor_version: str
     model: None | str | Unset = UNSET
     instructions: None | str | Unset = UNSET
+    source_language: None | str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         processor = self.processor
@@ -44,6 +46,12 @@ class TranslationProvenance:
         else:
             instructions = self.instructions
 
+        source_language: None | str | Unset
+        if isinstance(self.source_language, Unset):
+            source_language = UNSET
+        else:
+            source_language = self.source_language
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -56,6 +64,8 @@ class TranslationProvenance:
             field_dict["model"] = model
         if instructions is not UNSET:
             field_dict["instructions"] = instructions
+        if source_language is not UNSET:
+            field_dict["source_language"] = source_language
 
         return field_dict
 
@@ -84,11 +94,21 @@ class TranslationProvenance:
 
         instructions = _parse_instructions(d.pop("instructions", UNSET))
 
+        def _parse_source_language(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        source_language = _parse_source_language(d.pop("source_language", UNSET))
+
         translation_provenance = cls(
             processor=processor,
             processor_version=processor_version,
             model=model,
             instructions=instructions,
+            source_language=source_language,
         )
 
         return translation_provenance

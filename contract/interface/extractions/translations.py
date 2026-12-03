@@ -60,6 +60,8 @@ class TranslationProvenance(Record):
     """The model used by the processor, when recorded."""
     instructions: str | None = None
     """The instructions used to guide the translation, when recorded."""
+    source_language: Annotated[str, Field(min_length=1)] | None = None
+    """The source language tag used by the engine, when recorded."""
 
 
 class NewTranslation(Record):

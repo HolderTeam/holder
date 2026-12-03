@@ -84,6 +84,7 @@ add_executable(holder_daemon_tests
   HttpAiComplete_test.cpp
   HttpResources_test.cpp
   PdfExtraction_test.cpp
+  TranslationPreview_test.cpp
   GoogleDriveOAuthRoutes_test.cpp
   HttpMcp_test.cpp
   HttpTrash_test.cpp
@@ -198,6 +199,7 @@ add_executable(holder_daemon_tests
   ../src/api/ExtractionPreview.cpp
   ../src/extraction/PdfText.cpp
   ../src/extraction/PdfExtractionWorker.cpp
+  ../src/translation/TranslationPreview.cpp
   ../src/api/EventCursor.cpp
   ../src/api/Streams.cpp
   ../src/api/GoogleDriveOAuth.cpp

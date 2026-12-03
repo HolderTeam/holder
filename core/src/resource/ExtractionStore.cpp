@@ -364,4 +364,37 @@ std::vector<holder::contract::Extraction> read_extractions(
   return out;
 }
 
+bool valid_extraction_reference(const holder::contract::DocumentRevision& source) {
+  constexpr auto id_characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+  return source.resource_id.size() >= 4 &&
+         source.resource_id.find_first_not_of(id_characters) == std::string::npos &&
+         source.revision_oid.size() == 40 &&
+         source.revision_oid.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+holder::contract::Extraction read_extraction_revision(
+    holder::git::GitRepo& git,
+    const holder::model::Project& project,
+    const holder::contract::DocumentRevision& source
+) {
+  using namespace holder::contract;
+  if (!valid_extraction_reference(source))
+    throw InvalidArgument("Source must have a resource ID and full lowercase Git commit ID");
+  if (!git.head_contains_commit(source.revision_oid))
+    throw NotFound("Source extraction revision not found in this project");
+  auto raw = git.read_blob_at(source.revision_oid, resource_rel_path(source.resource_id));
+  if (!raw) throw NotFound("Source extraction not found at the selected revision");
+  if (project.privacy_mode == "encrypted_git") {
+    if (!project.project_key_id || project.project_key_id->empty())
+      throw KeyMissing("Encrypted project is missing its project key ID");
+    *raw = holder::privacy::decrypt_project_blob(project.project_id, *project.project_key_id, *raw);
+  }
+  const auto saved = parse_resource_manifest_metadata(*raw);
+  if (saved.resource_id != source.resource_id || saved.project_id != project.project_id)
+    throw NotFound("Source extraction not found at the selected revision");
+  auto extraction = decode_extraction(saved);
+  if (!extraction) throw NotFound("No readable extraction at the selected revision");
+  return std::move(*extraction);
+}
+
 } // namespace holder::resource
