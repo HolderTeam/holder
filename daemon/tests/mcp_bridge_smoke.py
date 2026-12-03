@@ -65,6 +65,7 @@ def test_available_daemon(port, env, card, rest):
     expected_tools = {
         "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
         "get_card_history_snapshot", "get_card_metadata", "get_resource", "get_resource_history_snapshot",
+        "get_translation",
         "list_asset_extractions", "list_card_backlinks", "list_card_history", "list_card_links", "list_card_milestones",
         "list_card_resources", "list_cards",
         "list_milestones_by_day", "list_milestones_by_instant", "list_project_history", "list_project_tags",
@@ -80,7 +81,8 @@ def test_available_daemon(port, env, card, rest):
         assert result(process, "discover")["supportedVersions"] == [VERSION]
         send(process, "tools/list", 2, _meta=metadata)
         tools = {tool["name"]: tool for tool in result(process, 2)["tools"]}
-        assert tools.keys() == expected_tools
+        assert tools.keys() == expected_tools, (sorted(expected_tools - tools.keys()), sorted(tools.keys() - expected_tools))
+        assert tools["get_translation"]["annotations"]["readOnlyHint"] is True
         resolve = tools["resolve_card_reference"]
         assert resolve["annotations"]["readOnlyHint"] is True
         assert set(resolve["inputSchema"]["properties"]["request"]["required"]) == {"reference", "scope"}
@@ -261,7 +263,7 @@ def test_write_tools(port, env, rest, fetch):
         send(process, "tools/call", "purge-denied", _meta=metadata, name="delete_project_trash_item",
              arguments={"id": "some-card"})
         assert receive(process)["error"]["code"] == -32602
-        for name in ("create_card", "add_card_milestone"):
+        for name in ("create_card", "add_card_milestone", "create_translation"):
             assert tools[name]["annotations"]["readOnlyHint"] is False
             assert tools[name]["annotations"]["idempotentHint"] is False
 
