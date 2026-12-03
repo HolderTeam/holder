@@ -1,4 +1,5 @@
 #include "api/Session.h"
+#include "api/support/HttpBodyLimits.h"
 
 #include "ai/AiThreadRepo.h"
 #include "http_test_helpers.h"
@@ -379,6 +380,30 @@ TEST_CASE("Session prepare_request classifies card writes as save lane", "[sessi
     REQUIRE(prepared->path == target);
     REQUIRE(prepared->lane == holder::api::Session::RequestLane::Save);
   }
+}
+
+TEST_CASE("Session rejects oversized request bodies with HTTP 413", "[session]") {
+  namespace http = boost::beast::http;
+  using namespace holder::api::support;
+  const auto reject = [](const std::string& target, std::size_t content_length) {
+    CAPTURE(target, content_length);
+    SocketPair pair;
+    // A declared oversized body should be rejected before any body bytes arrive.
+    const auto request = "POST " + target + " HTTP/1.1\r\nHost: localhost\r\nContent-Length: " +
+                         std::to_string(content_length) + "\r\nConnection: close\r\n\r\n";
+    boost::asio::write(pair.client, boost::asio::buffer(request));
+    pair.client.shutdown(tcp::socket::shutdown_send);
+    const auto prepared = holder::api::Session::prepare_request(std::move(pair.server));
+    REQUIRE_FALSE(prepared.has_value());
+
+    boost::beast::flat_buffer buffer;
+    http::response<http::string_body> response;
+    http::read(pair.client, buffer, response);
+    REQUIRE(response.result() == http::status::payload_too_large);
+    CHECK(nlohmann::json::parse(response.body()).at("error").at("code") == "payload_too_large");
+  };
+  reject("/projects/project-123/translations", translation_save_body_limit + 1);
+  reject("/projects/project-123/cards", default_request_body_limit + 1);
 }
 
 TEST_CASE("Session prepare_request classifies links reads as background lane", "[session]") {
