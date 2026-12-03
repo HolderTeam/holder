@@ -1,6 +1,7 @@
 #include "http_test_helpers.h"
 
 #include <algorithm>
+#include <string_view>
 
 namespace {
 
@@ -86,8 +87,8 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   const auto& tools = listed.at("tools");
   CHECK(tools.size() == 30);
   const auto tool_named = [&](std::string_view name) {
-    return std::ranges::find_if(tools, [name](const auto& tool) {
-      return tool.at("name") == name;
+    return std::ranges::find_if(tools, [name](const json& tool) {
+      return std::string_view{tool.at("name").get_ref<const std::string&>()} == name;
     });
   };
   const auto get_translation = tool_named("get_translation");
