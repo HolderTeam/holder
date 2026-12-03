@@ -23,6 +23,7 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 
 namespace {
 
@@ -189,6 +190,58 @@ TEST_CASE(
   REQUIRE(base);
   const auto original_blob = index_repo.read_blob_at(*base, extraction_path);
   REQUIRE(original_blob);
+  holder_context source_context(db, fts, &git);
+  const std::unique_ptr<holder_arena, decltype(&holder_arena_free)> translation_arena(
+      holder_arena_new(),
+      holder_arena_free
+  );
+  holder_translation_page translated_pages[] =
+      {{1, "Résumé traduit"}, {2, "Deuxième page"}, {3, ""}, {4, "Quatrième page"}};
+  holder_new_translation translation{
+      {saved.front().extraction_id.c_str(), base->c_str()},
+      "fr",
+      {translated_pages, 4},
+      {"test translator", "1", nullptr, "Preserve page boundaries"}
+  };
+  const holder_translation* stored_translation = nullptr;
+  const auto create_translation = [&] {
+    return holder_create_translation(
+        &source_context,
+        project.project_id.c_str(),
+        &translation,
+        translation_arena.get(),
+        &stored_translation,
+        nullptr
+    );
+  };
+  translated_pages[1].source_page_number = 1;
+  CHECK(create_translation() == HOLDER_ERROR_INVALID_ARGUMENT);
+  translated_pages[1].source_page_number = 2;
+  REQUIRE(create_translation() == HOLDER_OK);
+  REQUIRE(stored_translation);
+  const std::string translation_id = stored_translation->resource_id;
+  const holder_resource* renamed = nullptr;
+  const holder_resource_update rename{nullptr, "French translation", nullptr, nullptr};
+  REQUIRE(
+      holder_update_resource(
+          &source_context,
+          project.project_id.c_str(),
+          translation_id.c_str(),
+          &rename,
+          translation_arena.get(),
+          &renamed,
+          nullptr
+      ) == HOLDER_OK
+  );
+  REQUIRE(renamed);
+  CHECK(std::string(renamed->label) == "French translation");
+  const auto translation_path = holder::resource::resource_rel_path(translation_id);
+  const auto translation_blob = index_repo.read_blob_at(*index_repo.head_oid(), translation_path);
+  REQUIRE(translation_blob);
+  if (project.project_key_id) {
+    CHECK(translation_blob->starts_with("HolderPriv1\n"));
+    CHECK(translation_blob->find("Deuxième page") == std::string::npos);
+  }
   auto staged = holder::resource::ResourceRepo(db).get_bundle(saved.front().extraction_id).value();
   staged.resource.metadata.at("extraction.pages")[1] = "Staged correction";
   auto staged_blob = holder::resource::render_resource_manifest(staged);
@@ -245,6 +298,53 @@ TEST_CASE(
 
   holder::index::FtsIndexer second_fts(second_db);
   holder_context context(second_db, second_fts);
+  const auto received_translation = holder::resource::ResourceRepo(second_db).get(translation_id);
+  REQUIRE(received_translation);
+  CHECK(received_translation->label == "French translation");
+  const auto check_translation = [&](holder_context& checkout, const std::string& project_id) {
+    const holder_translation* result = nullptr;
+    REQUIRE(
+        holder_get_translation(
+            &checkout,
+            project_id.c_str(),
+            translation_id.c_str(),
+            translation_arena.get(),
+            &result,
+            nullptr
+        ) == HOLDER_OK
+    );
+    REQUIRE(result);
+    CHECK(std::string(result->source.resource_id) == saved.front().extraction_id);
+    CHECK(std::string(result->source.revision_oid) == *base);
+    CHECK(std::string(result->target_language) == "fr");
+    CHECK(std::string(result->provenance.processor) == "test translator");
+    CHECK(std::string(result->provenance.processor_version) == "1");
+    CHECK(result->provenance.model == nullptr);
+    CHECK(std::string(result->provenance.instructions) == "Preserve page boundaries");
+    REQUIRE(result->pages.count == 4);
+    for (std::size_t index = 0; index < result->pages.count; ++index) {
+      CHECK(
+          result->pages.items[index].source_page_number ==
+          translated_pages[index].source_page_number
+      );
+      CHECK(std::string(result->pages.items[index].text) == translated_pages[index].text);
+    }
+  };
+  const auto check_original_snapshot = [&] {
+    const auto snapshot = holder::contract::get_resource_history_snapshot(
+        context,
+        project.project_id,
+        saved.front().extraction_id,
+        *base
+    );
+    REQUIRE(snapshot.snapshot);
+    CHECK(snapshot.snapshot->metadata.at("extraction.pages")[1] == "Phrase on page two");
+    CHECK(
+        snapshot.snapshot->metadata.at("extraction.source.plaintext_sha256").front() ==
+        saved.front().source.plaintext_sha256
+    );
+  };
+  check_translation(context, project.project_id);
   const std::unique_ptr<holder_arena, decltype(&holder_arena_free)> arena(
       holder_arena_new(),
       holder_arena_free
@@ -310,6 +410,7 @@ TEST_CASE(
       receiver.head_oid(),
       {}
   ));
+  check_original_snapshot();
 
   const auto local_project = projects.get(project.project_id).value();
   holder::resource::ResourceStore(db, nullptr, &git).remove(saved.front().extraction_id);
@@ -335,4 +436,68 @@ TEST_CASE(
   REQUIRE(merged_second.size() == 1);
   CHECK(merged_second.front().extraction_id == alternative_id);
   CHECK_FALSE(holder::resource::needs_extraction(second_resources, extracted_source, operation));
+  check_translation(context, project.project_id);
+  check_original_snapshot();
+
+  // A receiving checkout with just the current translation can display it before receiving history.
+  const auto snapshot_root = dir / "snapshot";
+  holder::git::GitRepo snapshot_repo;
+  snapshot_repo.open_or_init(snapshot_root);
+  snapshot_repo.write_file(translation_path, *translation_blob);
+  snapshot_repo.stage_path(translation_path);
+  snapshot_repo.commit("Translation snapshot");
+  auto snapshot_db = holder::test::open_db_with_schema(dir / "snapshot.db");
+  project.root_path = snapshot_root.string();
+  holder::project::ProjectRepo(snapshot_db).create(project);
+  holder::store::Rebuilder(snapshot_db, nullptr).rebuild_project(project);
+  holder::index::FtsIndexer snapshot_fts(snapshot_db);
+  holder_context snapshot_context(snapshot_db, snapshot_fts);
+  REQUIRE_FALSE(snapshot_repo.head_contains_commit(*base));
+  CHECK_THROWS_AS(
+      holder::contract::get_resource_history_snapshot(
+          snapshot_context,
+          project.project_id,
+          saved.front().extraction_id,
+          *base
+      ),
+      holder::contract::NotFound
+  );
+  check_translation(snapshot_context, project.project_id);
+
+  const auto saved_bundle = holder::resource::ResourceRepo(snapshot_db).get_bundle(translation_id);
+  REQUIRE(saved_bundle);
+  const std::pair<const char*, const char*> invalid_fields[] = {
+      {"translation.source.revision_oid", "broken"},
+      {"translation.source.resource_id", "bad/id"},
+      {"translation.target_language", ""}
+  };
+  for (const auto& [field, value] : invalid_fields) {
+    CAPTURE(field);
+    auto corrupt = *saved_bundle;
+    corrupt.resource.metadata[field] = {value};
+    auto encoded = holder::resource::render_resource_manifest(corrupt);
+    if (project.project_key_id) {
+      encoded = holder::privacy::encrypt_project_blob(
+          project.project_id,
+          *project.project_key_id,
+          encoded
+      );
+    }
+    snapshot_repo.write_file(translation_path, encoded);
+    snapshot_repo.stage_path(translation_path);
+    snapshot_repo.commit("Corrupt translation fixture");
+    holder::store::Rebuilder(snapshot_db, nullptr).rebuild_project(project);
+    const holder_translation* result = nullptr;
+    CHECK(
+        holder_get_translation(
+            &snapshot_context,
+            project.project_id.c_str(),
+            translation_id.c_str(),
+            translation_arena.get(),
+            &result,
+            nullptr
+        ) == HOLDER_ERROR_DATA_CORRUPTED
+    );
+    CHECK(result == nullptr);
+  }
 }

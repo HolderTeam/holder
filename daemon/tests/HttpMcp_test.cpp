@@ -1,5 +1,8 @@
 #include "http_test_helpers.h"
 
+#include <algorithm>
+#include <string_view>
+
 namespace {
 
 namespace http = boost::beast::http;
@@ -81,7 +84,17 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   auto request = mcp_request("server/discover");
   CHECK(result(exchange(bound.port, request)).at("supportedVersions").at(0) == version);
   const auto listed = result(exchange(bound.port, mcp_request("tools/list")));
-  CHECK(listed.at("tools").size() == 29);
+  const auto& tools = listed.at("tools");
+  CHECK(tools.size() == 30);
+  const auto tool_named = [&](std::string_view name) {
+    return std::ranges::find_if(tools, [name](const json& tool) {
+      return std::string_view{tool.at("name").get_ref<const std::string&>()} == name;
+    });
+  };
+  const auto get_translation = tool_named("get_translation");
+  REQUIRE(get_translation != tools.end());
+  CHECK(get_translation->at("annotations").at("readOnlyHint") == true);
+  CHECK(tool_named("create_translation") == tools.end());
   CHECK(listed.at("ttlMs") == 0);
   CHECK(listed.at("cacheScope") == "private");
 

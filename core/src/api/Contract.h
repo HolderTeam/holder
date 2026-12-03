@@ -291,6 +291,37 @@ struct ResourceUpdate {
       updated_at; ///< When the resource was changed, for imports; omit for now.
 };
 
+/// A saved text resource at a particular revision of its project.
+struct DocumentRevision {
+  std::string resource_id; ///< The ID of the saved source resource.
+  std::string revision_oid; ///< The full lowercase hexadecimal Git commit ID containing the source
+                            ///< snapshot.
+};
+
+/// Text translated from one page of the pinned extraction.
+struct TranslationPage {
+  std::int32_t source_page_number{}; ///< The one-based page number in the pinned extraction.
+  std::string text; ///< The translated text for this page. It may be empty.
+};
+
+/// How the translation was generated, with commit history recording later edits.
+struct TranslationProvenance {
+  std::string processor; ///< The tool or provider that generated the translation.
+  std::string processor_version; ///< The tool or provider version used for the translation.
+  std::optional<std::string> model; ///< The model used by the processor, when recorded.
+  std::optional<std::string>
+      instructions; ///< The instructions used to guide the translation, when recorded.
+};
+
+/// The text and provenance to save as a new translation.
+struct NewTranslation {
+  DocumentRevision source; ///< The exact Extraction snapshot in this project.
+  std::string target_language; ///< The language tag for the translated text.
+  std::vector<TranslationPage>
+      pages; ///< One entry per source page, in order, including pages with empty text.
+  TranslationProvenance provenance; ///< The recorded generation details for this translation.
+};
+
 /// How the project's files are stored.
 enum class NewProjectPrivacyMode { EncryptedGit, Plain };
 
@@ -684,6 +715,13 @@ struct Resource {
   std::vector<ResourceAsset> assets; ///< The resource's files.
   long long created_at{}; ///< When the resource was made.
   long long updated_at{}; ///< When the resource was last changed.
+};
+
+/// A saved translation of one PDF extraction into the requested language.
+struct Translation : NewTranslation {
+  std::string resource_id; ///< The ID of the saved translation resource.
+  std::string project_id; ///< The project that owns the translation and its source.
+  long long created_at{}; ///< When the translation was first saved.
 };
 
 /// The exact asset bytes from which text was extracted.
@@ -1886,7 +1924,8 @@ Resource get_resource(holder_context& context, std::string project_id, std::stri
 
 /// Make a resource.
 /// A project that does not exist is not found. Resource IDs are unique on this device, so an ID
-/// already in use, in this project or another, is a Conflict.
+/// already in use, in this project or another, is a Conflict. Use the translation operation to
+/// create a translation resource.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
 Resource create_resource(
     holder_context& context,
@@ -1896,6 +1935,7 @@ Resource create_resource(
 
 /// Change a resource.
 /// Each field left out keeps its value. A resource in another project is not found.
+/// A resource update can rename a translation. Its type and metadata are protected.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
 Resource update_resource(
     holder_context& context,
@@ -1954,6 +1994,28 @@ std::vector<Resource> detach_card_resource(
     holder_context& context,
     std::string project_id,
     std::string card_id,
+    std::string resource_id
+);
+
+/// Save supplied translated pages as a new project resource.
+/// The source must identify a saved PDF extraction at a commit reachable from this project's HEAD.
+/// A missing or foreign source is not found. Submitted page numbers must exactly match the source
+/// pages, in order, including pages with empty text. Each successful call creates a separate
+/// resource.
+/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted
+Translation create_translation(
+    holder_context& context,
+    std::string project_id,
+    const NewTranslation& translation
+);
+
+/// Read saved translated pages, even if the PDF or the source commit is unavailable.
+/// The source reference can be passed to the resource history snapshot operation to read the
+/// original page text and PDF hash when project history is available.
+/// @throws NotFound, DataCorrupted
+Translation get_translation(
+    holder_context& context,
+    std::string project_id,
     std::string resource_id
 );
 

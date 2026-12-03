@@ -94,8 +94,8 @@ public class ResourcesController : Object {
     public async void update_resource(IHolderApi api,
                                       string project_id,
                                       string resource_id,
-                                      string kind,
-                                      string uri,
+                                      string? kind,
+                                      string? uri,
                                       string label,
                                       string? desc,
                                       Gee.HashMap<string, Gee.ArrayList<string>>? extra_metadata = null) throws Error {
@@ -289,8 +289,8 @@ public class ResourcesController : Object {
     public async ResourcesMutationResult update_resource_flow_scoped(IHolderApi? api,
                                                                      string resource_id,
                                                                      string? project_id,
-                                                                     string kind,
-                                                                     string uri,
+                                                                     string? kind,
+                                                                     string? uri,
                                                                      string label,
                                                                      string? desc,
                                                                      Gee.HashMap<string, Gee.ArrayList<string>>? extra_metadata = null) {

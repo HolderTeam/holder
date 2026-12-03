@@ -11590,7 +11590,7 @@
       },
       "post": {
         "summary": "Make a resource.",
-        "description": "A project that does not exist is not found. Resource IDs are unique on this device, so an ID already in use,\nin this project or another, is a Conflict.",
+        "description": "A project that does not exist is not found. Resource IDs are unique on this device, so an ID already in use,\nin this project or another, is a Conflict.\nUse the translation operation to create a translation resource.",
         "parameters": [
           {
             "name": "project_id",
@@ -11762,7 +11762,7 @@
       },
       "patch": {
         "summary": "Change a resource.",
-        "description": "Each field left out keeps its value. A resource in another project is not found.",
+        "description": "Each field left out keeps its value. A resource in another project is not found.\nA resource update can rename a translation. Its type and metadata are protected.",
         "parameters": [
           {
             "name": "project_id",
@@ -12104,6 +12104,180 @@
           },
           "500": {
             "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/translations": {
+      "post": {
+        "summary": "Save supplied translated pages as a new project resource.",
+        "description": "The source must identify a saved PDF extraction at a commit reachable from this project's HEAD.\nA missing or foreign source is not found. Submitted page numbers must exactly match the source\npages, in order, including pages with empty text. Each successful call creates a separate resource.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTranslation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt, or holds plaintext. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/translations/{resource_id}": {
+      "get": {
+        "summary": "Read saved translated pages, even if the PDF or the source commit is unavailable.",
+        "description": "The source reference can be passed to the resource history snapshot operation to read the\noriginal page text and PDF hash when project history is available.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt, or holds plaintext. Unexpected failure.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18505,6 +18679,29 @@
         "maxLength": 10,
         "minLength": 10
       },
+      "DocumentRevision": {
+        "properties": {
+          "resource_id": {
+            "$ref": "#/components/schemas/ResourceId",
+            "description": "The ID of the saved source resource."
+          },
+          "revision_oid": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40,
+            "title": "Revision Oid",
+            "description": "The full lowercase hexadecimal Git commit ID containing the source snapshot."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resource_id",
+          "revision_oid"
+        ],
+        "title": "DocumentRevision",
+        "description": "A saved text resource at a particular revision of its project."
+      },
       "DueSyncResult": {
         "properties": {
           "project_id": {
@@ -20352,6 +20549,43 @@
         ],
         "title": "NewStorageLocation",
         "description": "A portable location declaration to create."
+      },
+      "NewTranslation": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/DocumentRevision",
+            "description": "The exact Extraction snapshot in this project."
+          },
+          "target_language": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Target Language",
+            "description": "The language tag for the translated text."
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationPage"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Pages",
+            "description": "One entry per source page, in order, including pages with empty text."
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/TranslationProvenance",
+            "description": "The recorded generation details for this translation."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "target_language",
+          "pages",
+          "provenance"
+        ],
+        "title": "NewTranslation",
+        "description": "The text and provenance to save as a new translation."
       },
       "PostAiRunnerPullRequest": {
         "properties": {
@@ -22998,6 +23232,151 @@
         ],
         "title": "TagOccurrence",
         "description": "A tag written in a card's content."
+      },
+      "Translation": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/DocumentRevision",
+            "description": "The exact Extraction snapshot in this project."
+          },
+          "target_language": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Target Language",
+            "description": "The language tag for the translated text."
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationPage"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Pages",
+            "description": "One entry per source page, in order, including pages with empty text."
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/TranslationProvenance",
+            "description": "The recorded generation details for this translation."
+          },
+          "resource_id": {
+            "$ref": "#/components/schemas/ResourceId",
+            "description": "The ID of the saved translation resource."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project that owns the translation and its source."
+          },
+          "created_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Created At",
+            "description": "When the translation was first saved."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "target_language",
+          "pages",
+          "provenance",
+          "resource_id",
+          "project_id",
+          "created_at"
+        ],
+        "title": "Translation",
+        "description": "A saved translation of one PDF extraction into the requested language."
+      },
+      "TranslationPage": {
+        "properties": {
+          "source_page_number": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Source Page Number",
+            "description": "The one-based page number in the pinned extraction."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The translated text for this page. It may be empty."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_page_number",
+          "text"
+        ],
+        "title": "TranslationPage",
+        "description": "Text translated from one page of the pinned extraction."
+      },
+      "TranslationProvenance": {
+        "properties": {
+          "processor": {
+            "type": "string",
+            "title": "Processor",
+            "description": "The tool or provider that generated the translation."
+          },
+          "processor_version": {
+            "type": "string",
+            "title": "Processor Version",
+            "description": "The tool or provider version used for the translation."
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "The model used by the processor, when recorded."
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions",
+            "description": "The instructions used to guide the translation, when recorded."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "processor",
+          "processor_version"
+        ],
+        "title": "TranslationProvenance",
+        "description": "How the translation was generated, with commit history recording later edits."
+      },
+      "TranslationResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Translation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "TranslationResponse"
       },
       "TrashConflictCopyRequest": {
         "properties": {

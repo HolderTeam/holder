@@ -31,6 +31,7 @@ DECLARATION_ORDER = (
     "recovery.snapshot",
     "resources.models",
     "extractions.models",
+    "extractions.translations",
     "runtime.hosts",
     "runtime.models",
     "search.models",

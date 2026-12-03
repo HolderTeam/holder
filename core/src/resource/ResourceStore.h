@@ -13,6 +13,8 @@
 
 namespace holder::resource {
 
+inline constexpr auto translation_resource_type = "holder.translation";
+
 class ResourceStore {
  public:
   ResourceStore(

@@ -188,6 +188,14 @@ std::vector<Extraction> list_asset_extractions(holder_context& context, std::str
   context.invoke("list_asset_extractions");
   return {};
 }
+Translation create_translation(holder_context& context, std::string, const NewTranslation&) {
+  context.invoke("create_translation");
+  return {};
+}
+Translation get_translation(holder_context& context, std::string, std::string) {
+  context.invoke("get_translation");
+  return {};
+}
 Resource get_resource(holder_context& context, std::string, std::string) {
   context.invoke("get_resource");
   return {};

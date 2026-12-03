@@ -122,6 +122,11 @@ def from_c_value(types: CoreTypes, slot: Slot, source: str, label: str) -> str:
             cpp = f"std::vector<{types.instance(items, {}).qualified('contract::')}>"
             return f'({source} ? std::optional<{cpp}>(from_c_list(*{source}, "{label}")) : std::nullopt)'
         return f'from_c_list({source}, "{label}")'
+    if isinstance(t, NamedType):
+        if optional:
+            cpp = types.instance(t, {}).qualified("contract::")
+            return f'({source} ? std::optional<{cpp}>(from_c(*{source})) : std::nullopt)'
+        return f"from_c({source})"
     raise Unsupported(f"{label}: {t.kind} inputs")
 
 

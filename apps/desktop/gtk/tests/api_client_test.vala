@@ -2371,7 +2371,10 @@ private string start_local_soup_server_with_handler(Soup.Server server, string p
             (uint8[]) body.data
         );
     });
+    return listen_local_soup_server(server);
+}
 
+private string listen_local_soup_server(Soup.Server server) throws Error {
     var loopback = new InetSocketAddress(new InetAddress.from_string("127.0.0.1"), 0);
     bool listened = server.listen(loopback, (Soup.ServerListenOptions) 0);
     assert(listened);
@@ -2385,6 +2388,42 @@ private string start_local_soup_server_with_handler(Soup.Server server, string p
         base_url = base_url.substring(0, base_url.length - 1);
     }
     return base_url;
+}
+
+private void test_rename_resource_sends_only_label_in_patch_body() {
+    var server = new Soup.Server("server-header", "holder-linux-tests");
+    Bytes? body = null;
+    server.add_handler("/projects/p1/resources/r1", (srv, msg, path, query) => {
+        assert(msg.get_method() == "PATCH");
+        body = msg.get_request_body().flatten();
+        msg.set_status(200, null);
+        msg.set_response("application/json", Soup.MemoryUse.COPY, (uint8[]) "{\"ok\":true,\"data\":{}}".data);
+    });
+
+    string base_url;
+    try {
+        base_url = listen_local_soup_server(server);
+    } catch (Error e) {
+        Test.skip(e.message);
+        return;
+    }
+    var client = new HolderLinux.ApiClient(base_url, "token-123");
+    bool done = false;
+    bool updated = false;
+    client.update_resource.begin("p1", "r1", null, null, "French translation", null, null, null, (obj, res) => {
+        try {
+            client.update_resource.end(res);
+            updated = true;
+        } catch (Error e) {
+            Test.message("%s", e.message);
+        }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    server.disconnect();
+    assert(updated);
+    assert(body != null);
+    assert(((!) body).compare(new Bytes((uint8[]) "{\"label\":\"French translation\"}".data)) == 0);
 }
 
 private void test_soup_api_http_transport_send_and_read_uses_status_and_bytes() {
@@ -3053,6 +3092,8 @@ int main(string[] args) {
                   test_response_wrapper_objects_construct);
     Test.add_func("/api_client/soup_api_http_transport_send_and_read_uses_status_and_bytes",
                   test_soup_api_http_transport_send_and_read_uses_status_and_bytes);
+    Test.add_func("/api_client/rename_resource_sends_only_label_in_patch_body",
+                  test_rename_resource_sends_only_label_in_patch_body);
     Test.add_func("/api_client/soup_api_http_transport_send_returns_stream_and_status",
                   test_soup_api_http_transport_send_returns_stream_and_status);
     Test.add_func("/api_client/request_json_transport_error_maps_to_api_transport",

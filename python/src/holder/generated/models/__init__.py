@@ -150,6 +150,7 @@ from .conflict_version_edited_on import ConflictVersionEditedOn
 from .delete_projects_project_id_cards_card_id_children import (
     DeleteProjectsProjectIdCardsCardIdChildren,
 )
+from .document_revision import DocumentRevision
 from .due_sync_result import DueSyncResult
 from .due_sync_result_response import DueSyncResultResponse
 from .encryption_safety_check import EncryptionSafetyCheck
@@ -233,6 +234,7 @@ from .new_project import NewProject
 from .new_project_id_scheme import NewProjectIdScheme
 from .new_resource import NewResource
 from .new_storage_location import NewStorageLocation
+from .new_translation import NewTranslation
 from .post_ai_runner_pull_request import PostAiRunnerPullRequest
 from .preferred_location_request import PreferredLocationRequest
 from .privacy_mode import PrivacyMode
@@ -320,6 +322,10 @@ from .sync_state_response import SyncStateResponse
 from .tag_count import TagCount
 from .tag_count_list_response import TagCountListResponse
 from .tag_occurrence import TagOccurrence
+from .translation import Translation
+from .translation_page import TranslationPage
+from .translation_provenance import TranslationProvenance
+from .translation_response import TranslationResponse
 from .trash_conflict_copy_request import TrashConflictCopyRequest
 from .trash_delete_result import TrashDeleteResult
 from .trash_delete_result_response import TrashDeleteResultResponse
@@ -475,6 +481,7 @@ __all__ = (
     "ConflictResolutionResultResponse",
     "ConflictVersionEditedOn",
     "DeleteProjectsProjectIdCardsCardIdChildren",
+    "DocumentRevision",
     "DueSyncResult",
     "DueSyncResultResponse",
     "EncryptionSafetyCheck",
@@ -550,6 +557,7 @@ __all__ = (
     "NewProjectIdScheme",
     "NewResource",
     "NewStorageLocation",
+    "NewTranslation",
     "PostAiRunnerPullRequest",
     "PreferredLocationRequest",
     "PrivacyMode",
@@ -627,6 +635,10 @@ __all__ = (
     "TagCount",
     "TagCountListResponse",
     "TagOccurrence",
+    "Translation",
+    "TranslationPage",
+    "TranslationProvenance",
+    "TranslationResponse",
     "TrashConflictCopyRequest",
     "TrashDeleteResult",
     "TrashDeleteResultResponse",

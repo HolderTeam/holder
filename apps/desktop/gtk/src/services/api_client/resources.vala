@@ -120,7 +120,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
                                              string? uri,
                                              string? label,
                                              string? desc,
-                                             int64 updated_at,
+                                             int64? updated_at,
                                              Gee.HashMap<string, Gee.ArrayList<string>>? extra_metadata = null) throws Error {
         var body = new Json.Builder();
         body.begin_object();
@@ -132,22 +132,26 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
             body.set_member_name("label");
             body.add_string_value(label);
         }
-        body.set_member_name("metadata");
-        body.begin_object();
-        add_metadata_values(body, extra_metadata);
-        if (uri != null) {
-            body.set_member_name("identifier");
+        if (updated_at != null || kind != null || uri != null || desc != null || extra_metadata != null) {
+            body.set_member_name("metadata");
+            body.begin_object();
+            add_metadata_values(body, extra_metadata);
+            if (uri != null) {
+                body.set_member_name("identifier");
+                body.begin_array();
+                if (uri.strip().length > 0) body.add_string_value(uri);
+                body.end_array();
+            }
+            body.set_member_name("description");
             body.begin_array();
-            if (uri.strip().length > 0) body.add_string_value(uri);
+            if (desc != null && desc.strip().length > 0) body.add_string_value(desc);
             body.end_array();
+            body.end_object();
         }
-        body.set_member_name("description");
-        body.begin_array();
-        if (desc != null && desc.strip().length > 0) body.add_string_value(desc);
-        body.end_array();
-        body.end_object();
-        body.set_member_name("updated_at");
-        body.add_int_value(updated_at);
+        if (updated_at != null) {
+            body.set_member_name("updated_at");
+            body.add_int_value((!) updated_at);
+        }
         body.end_object();
 
         yield client.request_json( // LCOV_EXCL_BR_LINE: yield resume edge artifact

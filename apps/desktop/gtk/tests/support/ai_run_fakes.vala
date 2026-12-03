@@ -135,7 +135,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi {
                                       string? uri,
                                       string? label,
                                       string? desc,
-                                      int64 updated_at,
+                                      int64? updated_at,
                                       Gee.HashMap<string, Gee.ArrayList<string>>? extra_metadata = null) throws Error {}
     public async void delete_resource(string project_id, string resource_id) throws Error {}
     public async HolderLinux.CardLink create_card_link(string project_id,

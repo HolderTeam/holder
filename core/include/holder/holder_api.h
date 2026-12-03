@@ -427,6 +427,43 @@ typedef struct holder_resource_update {
       updated_at; /* When the resource was changed, for imports; omit for now. NULL when absent. */
 } holder_resource_update;
 
+/* A saved text resource at a particular revision of its project. */
+typedef struct holder_document_revision {
+  const char* resource_id; /* The ID of the saved source resource. */
+  const char* revision_oid; /* The full lowercase hexadecimal Git commit ID containing the source
+                               snapshot. */
+} holder_document_revision;
+
+/* Text translated from one page of the pinned extraction. */
+typedef struct holder_translation_page {
+  int32_t source_page_number; /* The one-based page number in the pinned extraction. */
+  const char* text; /* The translated text for this page. It may be empty. */
+} holder_translation_page;
+
+typedef struct holder_translation_page_list {
+  const holder_translation_page* items;
+  size_t count;
+} holder_translation_page_list;
+
+/* How the translation was generated, with commit history recording later edits. */
+typedef struct holder_translation_provenance {
+  const char* processor; /* The tool or provider that generated the translation. */
+  const char* processor_version; /* The tool or provider version used for the translation. */
+  const char* model; /* The model used by the processor, when recorded. May be NULL. */
+  const char* instructions; /* The instructions used to guide the translation, when recorded. May be
+                               NULL. */
+} holder_translation_provenance;
+
+/* The text and provenance to save as a new translation. */
+typedef struct holder_new_translation {
+  holder_document_revision source; /* The exact Extraction snapshot in this project. */
+  const char* target_language; /* The language tag for the translated text. */
+  holder_translation_page_list
+      pages; /* One entry per source page, in order, including pages with empty text. */
+  holder_translation_provenance
+      provenance; /* The recorded generation details for this translation. */
+} holder_new_translation;
+
 /* How the project's files are stored. */
 typedef enum holder_new_project_privacy_mode {
   HOLDER_NEW_PROJECT_PRIVACY_MODE_DEFAULT = 0, /* encrypted_git */
@@ -1017,6 +1054,19 @@ typedef struct holder_resource_list {
   const holder_resource* items;
   size_t count;
 } holder_resource_list;
+
+/* A saved translation of one PDF extraction into the requested language. */
+typedef struct holder_translation {
+  holder_document_revision source; /* The exact Extraction snapshot in this project. */
+  const char* target_language; /* The language tag for the translated text. */
+  holder_translation_page_list
+      pages; /* One entry per source page, in order, including pages with empty text. */
+  holder_translation_provenance
+      provenance; /* The recorded generation details for this translation. */
+  const char* resource_id; /* The ID of the saved translation resource. */
+  const char* project_id; /* The project that owns the translation and its source. */
+  int64_t created_at; /* When the translation was first saved. */
+} holder_translation;
 
 /* The exact asset bytes from which text was extracted. */
 typedef struct holder_extraction_source {
@@ -2647,9 +2697,9 @@ int holder_get_resource(
 
 /* Make a resource.
  * A project that does not exist is not found. Resource IDs are unique on this device, so an ID
- * already in use, in this project or another, is a Conflict. Errors: HOLDER_ERROR_NOT_FOUND,
- * HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * already in use, in this project or another, is a Conflict. Use the translation operation to
+ * create a translation resource. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_create_resource(
     holder_context* context,
@@ -2662,6 +2712,7 @@ int holder_create_resource(
 
 /* Change a resource.
  * Each field left out keeps its value. A resource in another project is not found.
+ * A resource update can rename a translation. Its type and metadata are protected.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
  * HOLDER_ERROR_DATA_CORRUPTED.
  */
@@ -2749,6 +2800,36 @@ int holder_detach_card_resource(
     const char* resource_id,
     holder_arena* arena,
     const holder_resource_list** out_resource_list,
+    holder_error** out_error
+);
+
+/* Save supplied translated pages as a new project resource.
+ * The source must identify a saved PDF extraction at a commit reachable from this project's HEAD.
+ * A missing or foreign source is not found. Submitted page numbers must exactly match the source
+ * pages, in order, including pages with empty text. Each successful call creates a separate
+ * resource. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_create_translation(
+    holder_context* context,
+    const char* project_id,
+    const holder_new_translation* translation,
+    holder_arena* arena,
+    const holder_translation** out_translation,
+    holder_error** out_error
+);
+
+/* Read saved translated pages, even if the PDF or the source commit is unavailable.
+ * The source reference can be passed to the resource history snapshot operation to read the
+ * original page text and PDF hash when project history is available.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_get_translation(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    holder_arena* arena,
+    const holder_translation** out_translation,
     holder_error** out_error
 );
 

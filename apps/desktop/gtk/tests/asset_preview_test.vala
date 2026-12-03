@@ -167,7 +167,7 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
                                       string? uri,
                                       string? label,
                                       string? desc,
-                                      int64 updated_at,
+                                      int64? updated_at,
                                       Gee.HashMap<string, Gee.ArrayList<string>>? extra_metadata = null) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }

@@ -158,9 +158,10 @@ inline std::span<const std::string_view> creation_receipt_fields(std::string_vie
 inline bool is_write_tool(std::string_view name) {
   return name == "add_card_link" || name == "add_card_milestone" || name == "add_card_tag" ||
          name == "attach_card_resource" || name == "create_card" || name == "create_resource" ||
-         name == "delete_project_trash_item" || name == "delete_resource" ||
-         name == "detach_card_resource" || name == "move_card" || name == "remove_card_link" ||
-         name == "remove_card_milestone" || name == "remove_card_tag" || name == "restore_card" ||
+         name == "create_translation" || name == "delete_project_trash_item" ||
+         name == "delete_resource" || name == "detach_card_resource" || name == "move_card" ||
+         name == "remove_card_link" || name == "remove_card_milestone" ||
+         name == "remove_card_tag" || name == "restore_card" ||
          name == "restore_card_history_snapshot" || name == "restore_resource_history_snapshot" ||
          name == "trash_card" || name == "update_card" || name == "update_card_milestone" ||
          name == "update_resource";
@@ -433,6 +434,29 @@ inline nlohmann::json invoke_tool(
     return json{
         {"data", encode(holder::contract::create_resource(context, std::move(project_id), resource))
         }
+    };
+  }
+  if (name == "create_translation") {
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "translation")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("translation")) throw std::invalid_argument("translation is required");
+    auto translation = codec<holder::contract::NewTranslation>::decode(arguments.at("translation"));
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::create_translation(context, std::move(project_id), translation))}
     };
   }
   if (name == "delete_project_trash_item") {
@@ -773,6 +797,37 @@ inline nlohmann::json invoke_tool(
              std::move(project_id),
              std::move(resource_id),
              std::move(oid)
+         ))}
+    };
+  }
+  if (name == "get_translation") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "resource_id")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("resource_id")) throw std::invalid_argument("resource_id is required");
+    auto resource_id = check_text(
+        decode_field<std::string>(arguments.at("resource_id"), "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::get_translation(
+             context,
+             std::move(project_id),
+             std::move(resource_id)
          ))}
     };
   }

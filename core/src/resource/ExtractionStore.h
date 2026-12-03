@@ -28,6 +28,10 @@ std::vector<holder::model::ResourceBundle> extraction_deletion_records(
 
 std::optional<std::string> suppressed_extraction_id(const holder::model::Resource& marker);
 
+std::optional<holder::contract::Extraction> decode_extraction(
+    const holder::model::Resource& resource
+);
+
 // Save the first automatic result, if the source is still the same asset in this project.
 bool save_extraction(
     holder::platform::Db& db,
