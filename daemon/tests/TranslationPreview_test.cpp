@@ -1,6 +1,8 @@
 #include "http_test_helpers.h"
 
 #include "api/TranslationPreviewJobs.h"
+#include "api/generated/ContractJson.h"
+#include "api/support/HttpBodyLimits.h"
 #include "capi/Context.h"
 #include "git/GitOps.h"
 #include "platform/Fs.h"
@@ -256,5 +258,97 @@ TEST_CASE(
             .at("data");
     CHECK(saved.at("source") == preview.at("source"));
     CHECK(saved.at("pages") == preview.at("pages"));
+  }
+
+  SECTION("the encoded save limit applies to completed HTTP previews") {
+    using namespace std::chrono_literals;
+    constexpr auto limit = holder::api::support::translation_save_body_limit;
+    const holder::contract::TranslationProvenance
+        provenance{"fixture-engine", "1", std::nullopt, std::nullopt, std::nullopt};
+    const std::string escaped_text = R"(A quote " and a backslash \)";
+    const auto base = holder::translation::prepare_translation(
+        holder::translation::pin_translation_source(db, project_id, extraction_id, "fi", "en"),
+        [&](auto, auto, auto) {
+          return holder::translation::EngineResult{{"x", escaped_text}, provenance};
+        }
+    );
+    const auto remaining = limit - contract_json::encode(base).dump().size();
+    std::string boundary_text = "x";
+    boundary_text.append(remaining / 2, '\n');
+    boundary_text.append(remaining % 2, 'x');
+    holder::api::TranslationPreviewJobs jobs([&](auto, auto, auto to) {
+      auto text = boundary_text;
+      if (to == "sv") text += 'x';
+      return holder::translation::EngineResult{{std::move(text), escaped_text}, provenance};
+    });
+    holder::card::CardStore cards(db, &fts);
+    holder::api::HttpServer server(
+        "127.0.0.1",
+        0,
+        db,
+        "translation-test-token",
+        &cards,
+        &fts,
+        &git,
+        nullptr,
+        {},
+        std::nullopt,
+        &jobs
+    );
+    const auto bound = server.start();
+    holder::core::SignalHandler signals;
+    holder::test::HttpServerThreadGuard guard(server, signals);
+    const auto send = [&](auto method, const std::string& path, const json& body, auto status) {
+      return holder::test::http_json_request(
+                 bound.bind,
+                 bound.port,
+                 "translation-test-token",
+                 method,
+                 path,
+                 body,
+                 status,
+                 limit + 1024
+      )
+          .at("data");
+    };
+    const auto project = "/projects/" + std::string(project_id);
+    const auto path = project + "/translation-previews";
+    const auto preview_for = [&](const char* target_language) {
+      const json request{
+          {"extraction_id", extraction_id},
+          {"source_language", "fi"},
+          {"target_language", target_language}
+      };
+      const auto queued = send(http::verb::post, path, request, http::status::accepted);
+      const auto job_path = path + "/" + queued.at("job_id").get<std::string>();
+      const auto deadline = std::chrono::steady_clock::now() + 15s;
+      while (true) {
+        auto state = send(http::verb::get, job_path, nullptr, http::status::ok);
+        if (state.at("status") == "completed" || state.at("status") == "failed") return state;
+        REQUIRE(std::chrono::steady_clock::now() < deadline);
+        std::this_thread::sleep_for(10ms);
+      }
+    };
+
+    const auto oversized = preview_for("sv");
+    REQUIRE(oversized.at("status") == "failed");
+    CHECK(oversized.at("result").is_null());
+    CHECK(oversized.at("error") == "The translation is too large to save");
+    CHECK(holder::resource::ResourceRepo(db).list(project_id).size() == 1);
+
+    const auto completed = preview_for("en");
+    REQUIRE(completed.at("status") == "completed");
+    const auto& preview = completed.at("result");
+    CHECK(preview.dump().size() == limit);
+    const auto save_path = project + "/translations";
+    const auto saved = send(http::verb::post, save_path, preview, http::status::created);
+    const auto read = send(
+        http::verb::get,
+        save_path + "/" + saved.at("resource_id").get<std::string>(),
+        nullptr,
+        http::status::ok
+    );
+    CHECK(read.at("source") == preview.at("source"));
+    CHECK(read.at("pages") == preview.at("pages"));
   }
 }

@@ -65,6 +65,12 @@ If the request exceeds these limits, the daemon sends a JSON error and closes
 that connection. An oversized target or request line returns `414 uri_too_long`.
 Oversized headers return `431 request_header_fields_too_large`.
 
+Request bodies are capped at 1 MiB. Saving a translation with
+`POST /projects/{project_id}/translations` has a 16 MiB budget for the full
+encoded JSON body. A translation preview completes only if its save payload
+fits that budget in the daemon's compact UTF-8 JSON encoding. An oversized
+request body is rejected with `413 payload_too_large`.
+
 ## Local MCP
 
 Set `HOLDER_MCP_PROJECT` to the ID of the project you want to share and

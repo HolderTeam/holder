@@ -2,6 +2,7 @@
 #include "api/GeneratedRoutes.h"
 #include "api/McpEndpoint.h"
 #include "api/support/HttpAuth.h"
+#include "api/support/HttpBodyLimits.h"
 #include "api/support/HttpResponses.h"
 
 #include <boost/asio/bind_executor.hpp>
@@ -35,6 +36,20 @@ namespace http = boost::beast::http;
 constexpr std::size_t request_target_limit = std::size_t{128} * 1024;
 constexpr std::size_t request_header_limit = std::size_t{16} * 1024;
 constexpr std::size_t request_line_limit = request_target_limit + 64;
+
+std::size_t request_body_limit(std::string_view method, std::string_view target) {
+  constexpr std::string_view projects_prefix = "/projects/";
+  const auto path = target.substr(0, target.find('?'));
+  if (method == "POST" && path.starts_with(projects_prefix)) {
+    const auto project_and_route = path.substr(projects_prefix.size());
+    const auto separator = project_and_route.find('/');
+    if (separator != 0 && separator != project_and_route.npos &&
+        project_and_route.substr(separator) == "/translations") {
+      return support::translation_save_body_limit;
+    }
+  }
+  return support::default_request_body_limit;
+}
 
 template <typename T> void ignore_result(T&&) noexcept {}
 
@@ -163,6 +178,9 @@ AsyncReadResult async_read_request(
                   boost::asio::bind_executor(
                       state->strand,
                       [finish](boost::system::error_code error, std::size_t) {
+                        if (error == http::error::body_limit) {
+                          return finish({}, http::status::payload_too_large);
+                        }
                         finish(error);
                       }
                   )
@@ -201,6 +219,8 @@ AsyncReadResult async_read_request(
                 return finish({}, http::status::uri_too_long);
               }
 
+              const auto target = line.substr(method_end + 1, target_end - method_end - 1);
+              state->parser.body_limit(request_body_limit(line.substr(0, method_end), target));
               read_headers(line_size);
             }
         )
@@ -360,12 +380,24 @@ std::optional<Session::PreparedRequest> Session::prepare_request(
   const auto request_started = std::chrono::steady_clock::now();
   auto read_result = async_read_request(std::move(socket), on_io_start, on_io_done);
   if (read_result.rejection != http::status::unknown) {
-    const bool target = read_result.rejection == http::status::uri_too_long;
-    auto response = support::error_response(
-        read_result.rejection,
-        target ? "uri_too_long" : "request_header_fields_too_large",
-        target ? "request target exceeds 128 KiB" : "request headers exceed 16 KiB"
-    );
+    const auto status = read_result.rejection;
+    auto response = [&] {
+      if (status == http::status::payload_too_large) {
+        return support::error_response(
+            status,
+            "payload_too_large",
+            "request body exceeds the size limit for this route"
+        );
+      }
+      if (status == http::status::uri_too_long) {
+        return support::error_response(status, "uri_too_long", "request target exceeds 128 KiB");
+      }
+      return support::error_response(
+          status,
+          "request_header_fields_too_large",
+          "request headers exceed 16 KiB"
+      );
+    }();
     write_prepared_response(
         {std::move(read_result.socket),
          std::move(read_result.req),

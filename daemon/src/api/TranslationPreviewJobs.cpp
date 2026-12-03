@@ -1,6 +1,8 @@
 #include "api/TranslationPreviewJobs.h"
 
 #include "api/TranslationPreviewRoutes.h"
+#include "api/generated/ContractJson.h"
+#include "api/support/HttpBodyLimits.h"
 #include "core/ActivityTracker.h"
 #include "identity/Uuid.h"
 
@@ -78,11 +80,14 @@ void TranslationPreviewJobs::run(
   TranslationPreviewJob outcome{id, "failed", std::nullopt, std::nullopt};
   try {
     auto preview = holder::translation::prepare_translation(std::move(source), engine_);
-    if (text_fits(preview.pages)) {
+    if (!text_fits(preview.pages)) {
+      outcome.error = "The translated text is too large for a preview";
+    } else if (contract_json::encode(preview).dump().size() >
+               support::translation_save_body_limit) {
+      outcome.error = "The translation is too large to save";
+    } else {
       outcome.status = "completed";
       outcome.result = std::move(preview);
-    } else {
-      outcome.error = "The translated text is too large for a preview";
     }
   } catch (...) {
     // Engine errors can contain private input or service details.

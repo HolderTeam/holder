@@ -310,7 +310,8 @@ inline nlohmann::json http_json_request(
     boost::beast::http::verb method,
     const std::string& target,
     const nlohmann::json& body,
-    boost::beast::http::status expected
+    boost::beast::http::status expected,
+    std::size_t response_body_limit = 8 * 1024 * 1024
 ) {
   namespace http = boost::beast::http;
   using tcp = boost::asio::ip::tcp;
@@ -339,8 +340,10 @@ inline nlohmann::json http_json_request(
   http::write(stream, req);
 
   boost::beast::flat_buffer buffer;
-  http::response<http::string_body> res;
-  http::read(stream, buffer, res);
+  http::response_parser<http::string_body> parser;
+  parser.body_limit(response_body_limit);
+  http::read(stream, buffer, parser);
+  const auto& res = parser.get();
 
   close_http_socket(stream.socket());
 
