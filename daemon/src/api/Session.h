@@ -20,6 +20,8 @@
 
 namespace holder::api {
 
+class TranslationPreviewJobs;
+
 namespace mcp {
 struct Access;
 }
@@ -70,7 +72,8 @@ class Session {
       holder::git::GitOps* git_ops = nullptr,
       holder::llm::RunnerRegistry* runner_registry = nullptr,
       holder::api::support::EventService* events = nullptr,
-      const mcp::Access* mcp_access = nullptr
+      const mcp::Access* mcp_access = nullptr,
+      TranslationPreviewJobs* translation_jobs = nullptr
   );
   Session(
       PreparedRequest prepared,
@@ -83,7 +86,8 @@ class Session {
       holder::git::GitOps* git_ops = nullptr,
       holder::llm::RunnerRegistry* runner_registry = nullptr,
       holder::api::support::EventService* events = nullptr,
-      const mcp::Access* mcp_access = nullptr
+      const mcp::Access* mcp_access = nullptr,
+      TranslationPreviewJobs* translation_jobs = nullptr
   );
 
   void run();
@@ -116,6 +120,7 @@ class Session {
   holder::llm::RunnerRegistry* runner_registry_ = nullptr;
   holder::api::support::EventService* events_ = nullptr;
   const mcp::Access* mcp_access_;
+  TranslationPreviewJobs* translation_jobs_;
   Request req_;
   std::chrono::steady_clock::time_point request_started_;
   std::string path_;

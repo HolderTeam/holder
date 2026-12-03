@@ -439,6 +439,25 @@ AssetImportJob get_import_job(std::string job_id) {
   return {std::move(job_id), "queued", std::nullopt, std::nullopt, false, false, std::nullopt};
 }
 
+TranslationPreviewJob start_translation_preview(
+    holder::platform::Db&, TranslationPreviewJobs*, std::string project_id,
+    TranslationPreviewRequest request
+) {
+  assert(project_id == "project");
+  assert(request.extraction_id == "example");
+  assert(request.source_language == "fi");
+  assert(request.target_language == "en");
+  return {"preview-job", "queued", std::nullopt, std::nullopt};
+}
+
+TranslationPreviewJob get_translation_preview_job(
+    TranslationPreviewJobs*, std::string project_id, std::string job_id
+) {
+  if (project_id != "project" || job_id != "preview-job")
+    throw TranslationPreviewNotFound("Missing preview");
+  return {std::move(job_id), "queued", std::nullopt, std::nullopt};
+}
+
 ExtractionPreview preview_pdf_extraction(
     holder::platform::Db&, holder::privacy::SecretStore*, holder::git::GitOps*,
     const std::function<std::string()>& uuid_v4, std::string project_id,
@@ -551,7 +570,23 @@ int main() {
     std::chrono::steady_clock::time_point started_at{};
     std::optional<std::string> host = "localhost:1234";
     holder::api::support::RequestSocket* socket = nullptr;
+    holder::api::TranslationPreviewJobs* translation_jobs = nullptr;
   } context;
+  const auto queued_preview = daemon_http::dispatch(
+      "POST", "/projects/project/translation-previews",
+      R"({"extraction_id":"example","source_language":"fi","target_language":"en"})", context
+  );
+  assert(queued_preview && queued_preview->status == 202);
+  assert(queued_preview->body["data"]["status"] == "queued");
+  const auto polled_preview = daemon_http::dispatch(
+      "GET", "/projects/project/translation-previews/preview-job", "", context
+  );
+  assert(polled_preview && polled_preview->status == 200);
+  assert(polled_preview->body == queued_preview->body);
+  const auto missing_preview = daemon_http::dispatch(
+      "GET", "/projects/other/translation-previews/preview-job", "", context
+  );
+  assert(missing_preview && missing_preview->status == 404);
   const auto model_config = daemon_http::dispatch("GET", "/ai/local-models/config", "", context);
   assert(model_config && model_config->status == 200);
   assert(model_config->body["data"]["fast_model"] == "fast");

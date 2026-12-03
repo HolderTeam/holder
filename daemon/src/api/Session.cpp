@@ -304,7 +304,8 @@ Session::Session(
     holder::git::GitOps* git_ops,
     holder::llm::RunnerRegistry* runner_registry,
     holder::api::support::EventService* events,
-    const mcp::Access* mcp_access
+    const mcp::Access* mcp_access,
+    TranslationPreviewJobs* translation_jobs
 )
     : socket_(std::move(socket)),
       db_(db),
@@ -316,7 +317,8 @@ Session::Session(
       git_ops_(git_ops),
       runner_registry_(runner_registry),
       events_(events),
-      mcp_access_(mcp_access) {}
+      mcp_access_(mcp_access),
+      translation_jobs_(translation_jobs) {}
 
 Session::Session(
     PreparedRequest prepared,
@@ -329,7 +331,8 @@ Session::Session(
     holder::git::GitOps* git_ops,
     holder::llm::RunnerRegistry* runner_registry,
     holder::api::support::EventService* events,
-    const mcp::Access* mcp_access
+    const mcp::Access* mcp_access,
+    TranslationPreviewJobs* translation_jobs
 )
     : socket_(std::move(prepared.socket)),
       db_(db),
@@ -342,6 +345,7 @@ Session::Session(
       runner_registry_(runner_registry),
       events_(events),
       mcp_access_(mcp_access),
+      translation_jobs_(translation_jobs),
       req_(std::move(prepared.req)),
       request_started_(prepared.request_started),
       path_(std::move(prepared.path)),
@@ -466,7 +470,8 @@ std::optional<Session::PreparedResponse> Session::process_loaded_request() {
                  events_,
                  &stream,
                  &socket_,
-                 &file
+                 &file,
+                 translation_jobs_
              )) {
     // Generated, or a 405 for a declared path with another method. A stream the generated
     // route has checked is written here, on this request's socket.

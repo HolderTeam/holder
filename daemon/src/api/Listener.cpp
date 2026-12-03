@@ -194,7 +194,8 @@ Listener::Listener(
     holder::git::GitOps* git_ops,
     holder::llm::RunnerRegistry* runner_registry,
     holder::api::ConcurrencyProfile concurrency,
-    const mcp::Access* mcp_access
+    const mcp::Access* mcp_access,
+    TranslationPreviewJobs* translation_jobs
 )
     : acceptor_(ioc_),
       bind_(std::move(bind)),
@@ -208,7 +209,8 @@ Listener::Listener(
       git_ops_(git_ops),
       runner_registry_(runner_registry),
       concurrency_(concurrency),
-      mcp_access_(mcp_access) {}
+      mcp_access_(mcp_access),
+      translation_jobs_(translation_jobs) {}
 
 Listener::BoundInfo Listener::start() {
   boost::system::error_code ec;
@@ -639,7 +641,8 @@ void Listener::run_save_worker() {
         request_git_ops_,
         context.runner_registry.get(),
         events_.get(),
-        mcp_access_
+        mcp_access_,
+        translation_jobs_
     );
     auto response = session.execute();
     if (response.has_value()) {
@@ -718,7 +721,8 @@ void Listener::run_general_worker() {
         request_git_ops_,
         context.runner_registry.get(),
         events_.get(),
-        mcp_access_
+        mcp_access_,
+        translation_jobs_
     );
     auto response = session.execute();
     if (response.has_value()) {

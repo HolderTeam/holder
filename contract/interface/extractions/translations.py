@@ -23,7 +23,7 @@ translations intact. Saved text and provenance follow the project's
 encryption and sync rules.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from authoring import Field, Int32, Record, Timestamp
 
@@ -86,3 +86,27 @@ class Translation(NewTranslation):
     """The project that owns the translation and its source."""
     created_at: Timestamp
     """When the translation was first saved."""
+
+
+class TranslationPreviewRequest(Record):
+    """The saved extraction and language pair to translate."""
+
+    extraction_id: ResourceId
+    """The ID of the saved extraction in the project."""
+    source_language: Annotated[str, Field(min_length=1)]
+    """The language tag for the saved source text."""
+    target_language: Annotated[str, Field(min_length=1)]
+    """The desired language tag for the translated text."""
+
+
+class TranslationPreviewJob(Record):
+    """An on-demand translation job held in daemon memory."""
+
+    job_id: str
+    """The ID used to poll the job in its project."""
+    status: Literal["queued", "running", "completed", "failed"]
+    """The current job state."""
+    result: NewTranslation | None
+    """The completed preview, which can be reviewed and submitted to create_translation."""
+    error: str | None
+    """The failure message, when the job failed."""

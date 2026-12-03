@@ -128,6 +128,7 @@ struct Context {
   std::chrono::steady_clock::time_point started_at;
   holder::card::CardStore* card_store;
   holder::api::support::EventService* events;
+  TranslationPreviewJobs* translation_jobs;
   // The request's Host header: where the caller reached this daemon.
   std::optional<std::string> host;
   // The request's connection, for a route that streams as it runs.
@@ -256,7 +257,8 @@ bool dispatch_generated_routes(
     holder::api::support::EventService* events,
     support::StreamServer* stream,
     boost::asio::ip::tcp::socket* socket,
-    std::optional<GeneratedFileResponse>* file
+    std::optional<GeneratedFileResponse>* file,
+    TranslationPreviewJobs* translation_jobs
 ) {
   const auto target = req.target();
   std::optional<support::RequestSocket> request_socket;
@@ -271,6 +273,7 @@ bool dispatch_generated_routes(
       started_at,
       card_store,
       events,
+      translation_jobs,
       req.count(http::field::host) > 0
           ? std::optional<std::string>(std::string(req[http::field::host]))
           : std::nullopt,

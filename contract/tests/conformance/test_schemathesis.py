@@ -31,7 +31,7 @@ from schemathesis.specs.openapi.checks import negative_data_rejection, positive_
 from holder_http import shared_daemon, validate_target_rejection
 from test_support.contract import extract
 from test_support.coverage_evidence import observe
-from test_support.schema_scope import SSE_SERVICE_ERRORS, positive_acceptance_limits, schema_routes
+from test_support.schema_scope import SERVICE_UNAVAILABLE_OPERATIONS, positive_acceptance_limits, schema_routes
 
 ROOT = Path(__file__).resolve().parents[3]
 IR = extract(ROOT / "contract", "interface")
@@ -125,8 +125,8 @@ def test_the_daemon_answers_as_its_document_says(case):
     excluded = [positive_data_acceptance] if stated_in_words(case) else []
     method = case.operation.method.upper()
     operation = ROUTES[method, case.operation.path]
-    if operation in SSE_SERVICE_ERRORS:
-        # These routes document 503 for an unavailable runner, provider or observer.
+    if operation in SERVICE_UNAVAILABLE_OPERATIONS:
+        # These routes document 503 when their required service is unavailable.
         excluded.append(not_a_server_error)
     if invalid_mutation_not_observed(case):
         excluded.append(negative_data_rejection)

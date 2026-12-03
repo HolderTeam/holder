@@ -11,10 +11,37 @@ from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
 from .models import Extraction, ExtractionDecision, ExtractionPreview
-from .translations import NewTranslation, Translation
+from .translations import NewTranslation, Translation, TranslationPreviewJob, TranslationPreviewRequest
 
 
 def register(contract: Contract) -> None:
+    @contract.route("POST", "/projects/{project_id}/translation-previews", core=False, status=202, responses={
+        404: {"model": ErrorResponse, "description": "Project or saved extraction not found."},
+        503: {"model": ErrorResponse, "description": "Engine, preview capacity or project key unavailable."},
+    })
+    def start_translation_preview(
+        project_id: Annotated[ProjectId, Path()],
+        request: Annotated[TranslationPreviewRequest, Body()],
+    ) -> TranslationPreviewJob:
+        """Pin a saved extraction and queue a translation preview.
+
+        The daemon reads the committed text before queuing work, including when the source PDF is offline.
+        The requested languages must contain text, and the extraction must contain translatable text.
+        Poll the job for its result. Creating a preview does not save a translation.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/translation-previews/{job_id}", core=False, responses={
+        404: {"model": ErrorResponse, "description": "The job is missing, expired or belongs to another project."},
+    })
+    def get_translation_preview_job(
+        project_id: Annotated[ProjectId, Path()],
+        job_id: Annotated[str, Path(min_length=1)],
+    ) -> TranslationPreviewJob:
+        """Poll a translation preview job in its project.
+
+        Completed and failed jobs are held for ten minutes. Restarting the daemon discards its jobs.
+        """
+
     @contract.route("POST", "/projects/{project_id}/translations", status=201,
                     authority=ProjectAuthority("write"), errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
     def create_translation(

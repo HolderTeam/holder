@@ -38,6 +38,7 @@ struct RequestSocket;
 } // namespace holder::api::support
 
 namespace holder::api {
+class TranslationPreviewJobs;
 struct AiLocalModelConfigData {
   std::optional<std::string> fast_model{};
   std::optional<std::string> strong_model{};
@@ -744,6 +745,19 @@ struct AssetImportJob {
   std::optional<std::string> error{};
 };
 
+struct TranslationPreviewRequest {
+  std::string extraction_id{};
+  std::string source_language{};
+  std::string target_language{};
+};
+
+struct TranslationPreviewJob {
+  std::string job_id{};
+  std::string status{};
+  std::optional<holder::contract::NewTranslation> result{};
+  std::optional<std::string> error{};
+};
+
 struct ExtractionPreview {
   std::string preview_id{};
   holder::contract::Extraction result{};
@@ -1110,6 +1124,19 @@ holder::api::AssetImportJob post_imports(
 );
 
 holder::api::AssetImportJob get_import_job(std::string job_id);
+
+holder::api::TranslationPreviewJob start_translation_preview(
+    holder::platform::Db& db,
+    holder::api::TranslationPreviewJobs* translation_jobs,
+    std::string project_id,
+    holder::api::TranslationPreviewRequest request
+);
+
+holder::api::TranslationPreviewJob get_translation_preview_job(
+    holder::api::TranslationPreviewJobs* translation_jobs,
+    std::string project_id,
+    std::string job_id
+);
 
 holder::api::ExtractionPreview preview_pdf_extraction(
     holder::platform::Db& db,

@@ -31,7 +31,10 @@ from ..common import Unsupported
 
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
-Service = Literal["db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket"]
+Service = Literal[
+    "db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket",
+    "translation_jobs",
+]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
     "secret_store": "holder::privacy::SecretStore*",
@@ -43,8 +46,9 @@ SERVICE_TYPES = {
     "git_ops": "holder::git::GitOps*",
     "uuid_v4": "const std::function<std::string()>&",
     "socket": "holder::api::support::RequestSocket*",
+    "translation_jobs": "holder::api::TranslationPreviewJobs*",
 }
-CORE_RECORDS = frozenset({"Extraction", "ProjectStorageLocation"})
+CORE_RECORDS = frozenset({"Extraction", "NewTranslation", "ProjectStorageLocation"})
 CONSTRAINTS = ("min_length", "max_length", "pattern", "ge", "le", "gt", "lt", "format")
 
 
@@ -687,6 +691,25 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             services=(),
             arguments=("job_id",),
             exceptions={"holder::api::AssetImportJobNotFound": 404},
+            response_mode="envelope",
+        ),
+        "start_translation_preview": BoundaryBinding(
+            handler="holder::api::start_translation_preview",
+            header="api/TranslationPreviewRoutes.h",
+            services=("db", "translation_jobs"),
+            arguments=("project_id", "request"),
+            exceptions={
+                "holder::api::TranslationPreviewNotFound": 404,
+                "holder::api::TranslationPreviewUnavailable": 503,
+            },
+            response_mode="envelope",
+        ),
+        "get_translation_preview_job": BoundaryBinding(
+            handler="holder::api::get_translation_preview_job",
+            header="api/TranslationPreviewRoutes.h",
+            services=("translation_jobs",),
+            arguments=("project_id", "job_id"),
+            exceptions={"holder::api::TranslationPreviewNotFound": 404},
             response_mode="envelope",
         ),
         "preview_pdf_extraction": BoundaryBinding(

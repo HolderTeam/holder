@@ -4,11 +4,12 @@ STREAM_EXCLUSIONS = {
     "stream_changes": "A successful change feed stays open. The native replay test exercises the stream over HTTP.",
 }
 
-SSE_SERVICE_ERRORS = {
+SERVICE_UNAVAILABLE_OPERATIONS = {
     "post_ai_runner_pull",
     "post_ai_runs",
     "get_ai_runs_run_id_events",
     "get_ai_runner_pull_job_id_events",
+    "start_translation_preview",
 }
 
 
@@ -34,6 +35,8 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "Resource IDs and metadata names must follow the declared domain rules."
     if operation == "create_translation" and "source" in body:
         yield "The source must use a valid resource ID and full lowercase Git commit ID, and pages must match the pinned extraction."
+    if operation == "start_translation_preview" and "extraction_id" in body:
+        yield "The project must have a saved extraction with translatable text and both languages must contain text."
     if "recovery_token" in body:
         yield "A recovery token must have a valid format and recovery prerequisites."
     if path.startswith("/search/") and "q" in query:

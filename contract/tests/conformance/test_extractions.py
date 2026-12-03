@@ -47,6 +47,24 @@ def test_extraction_reads_saved_pages_in_project():
     assert missing.value.kind == "NotFound"
 
 
+def test_translation_preview_requires_a_configured_engine():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    daemon = shared_daemon(binary)
+    api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+    project = api.create_project("Translation preview availability")
+    path = f"/projects/{project}/translation-previews"
+    status, body = daemon.request(
+        "POST", path, b'{"extraction_id":"sampo-extraction","source_language":"fi","target_language":"en"}',
+    )
+    assert status == 503
+    assert body["error"]["code"] == "translation_preview_unavailable"
+    status, body = daemon.request("GET", f"{path}/missing-job")
+    assert status == 404
+    assert body["error"]["code"] == "not_found"
+
+
 def write_pdf(path: Path) -> bytes:
     texts = [b"First page", b"Phrase on page two"]
     objects = [

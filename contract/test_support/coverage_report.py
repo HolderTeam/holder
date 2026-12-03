@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 from compiler.pipeline import Compiler, ContractSource
 
 from .coverage_catalog import BEHAVIOR_LIMITS, GAPS, NATIVE, OTHER_TRANSPORT_GAPS, SCENARIOS, STATE_MACHINE
-from .schema_scope import SSE_SERVICE_ERRORS, STREAM_EXCLUSIONS, positive_acceptance_limits
+from .schema_scope import SERVICE_UNAVAILABLE_OPERATIONS, STREAM_EXCLUSIONS, positive_acceptance_limits
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCATION_TEST = "test_location_binding"
@@ -120,7 +120,7 @@ def inventory(ir) -> list[Row]:
                 )
                 scenarios.setdefault((name, transport), []).append(evidence)
     gap_by_name = {name: reason for reason, names in GAPS.items() for name in names.split()}
-    extra = set(OTHER_TRANSPORT_GAPS) | set(BEHAVIOR_LIMITS) | STREAM_EXCLUSIONS.keys() | SSE_SERVICE_ERRORS
+    extra = set(OTHER_TRANSPORT_GAPS) | set(BEHAVIOR_LIMITS) | STREAM_EXCLUSIONS.keys() | SERVICE_UNAVAILABLE_OPERATIONS
     if stale_notes := sorted(extra - operations.keys()):
         raise ValueError(f"stale coverage notes: {stale_notes}")
 
@@ -132,7 +132,7 @@ def inventory(ir) -> list[Row]:
             raise ValueError(f"{name}: no public transport")
         if name in NATIVE and NATIVE[name][0] not in transports:
             raise ValueError(f"{name}: native evidence names an unavailable transport")
-        if (name in {LOCATION_OPERATION, *STREAM_EXCLUSIONS, *SSE_SERVICE_ERRORS}) and "HTTP" not in transports:
+        if (name in {LOCATION_OPERATION, *STREAM_EXCLUSIONS, *SERVICE_UNAVAILABLE_OPERATIONS}) and "HTTP" not in transports:
             raise ValueError(f"{name}: HTTP evidence names an unavailable transport")
         for transport in transports:
             schema = []
@@ -181,7 +181,7 @@ def inventory(ir) -> list[Row]:
                             name, binding.path, set(binding.query), set(binding.path_parameters), body_fields
                         )
                     )
-                    if name in SSE_SERVICE_ERRORS:
+                    if name in SERVICE_UNAVAILABLE_OPERATIONS:
                         schema_notes.append("The suite permits documented 503 responses when a service is unavailable.")
                 if name == LOCATION_OPERATION:
                     test = "test_real_daemon_binding_preserves_preview_and_keeps_secrets_private"
