@@ -2423,6 +2423,43 @@ class GitHubConnectionCoordinatorTest {
     }
 
     @Test
+    fun anotherDevicesKeyIsAddedWithItsOwnTitle() = runBlocking(Dispatchers.IO) {
+        val bodies = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val buffer = okio.Buffer()
+            request.body?.writeTo(buffer)
+            bodies += "${request.method} ${request.url.encodedPath} ${buffer.readUtf8()}"
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(201)
+                .message("test response")
+                .body("{}".toResponseBody())
+                .build()
+        }.build()
+        val request = team.holder.android.git.DeviceKeyRequest("ssh-ed25519 AAAATEST", deviceName = "Pixel 6")
+
+        val result = GitHubConnection.addDeployKeyWithAuthority(
+            context = fakeContext,
+            authority = controlPlaneAuthority(),
+            client = client,
+            installation = personalInstallation(),
+            owner = "alice",
+            repo = "holder-project",
+            publicKeyLine = request.publicKeyLine,
+            title = request.titleFor("holder-project"),
+        )
+
+        assertEquals(GitHubResult.Success(Unit), result)
+        assertEquals(1, bodies.size)
+        val sent = org.json.JSONObject(bodies.single().substringAfter("keys "))
+        assertEquals("Holder — holder-project — Pixel 6", sent.getString("title"))
+        assertEquals("ssh-ed25519 AAAATEST", sent.getString("key"))
+        assertEquals(false, sent.getBoolean("read_only"))
+    }
+
+    @Test
     fun disconnectBetweenDeployKeyPostAndVerificationPreventsTheGet() = runBlocking(Dispatchers.IO) {
         val requests = CopyOnWriteArrayList<String>()
         val authority = controlPlaneAuthority()
