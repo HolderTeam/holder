@@ -100,6 +100,11 @@ class RecordingGitOps final : public holder::git::GitOps {
     last_thread = std::this_thread::get_id();
     return {{"project.json"}};
   }
+  std::optional<std::string> fetched_remote_oid_hex(const std::string& name) override {
+    last_name = name;
+    last_thread = std::this_thread::get_id();
+    return "fetched";
+  }
   std::optional<std::string> read_blob_at(
       const std::string& commit_oid_hex,
       const std::filesystem::path& relative_path
@@ -198,6 +203,12 @@ TEST_CASE(
   CHECK(inner.last_remote_oid == "remote-history");
   CHECK(inner.last_thread == worker);
   CHECK(unrelated.conflicted_paths == std::vector<std::string>{"project.json"});
+
+  inner.last_thread = {};
+  inner.last_name.clear();
+  CHECK(git.fetched_remote_oid_hex("origin") == std::optional<std::string>("fetched"));
+  CHECK(inner.last_name == "origin");
+  CHECK(inner.last_thread == worker);
 
   const auto blob = git.read_blob_at("prior-local", merge.conflicted_paths.front());
   CHECK(inner.last_local_oid == "prior-local");

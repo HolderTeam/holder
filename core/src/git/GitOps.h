@@ -66,6 +66,11 @@ class GitOps {
   // which is correct for any adapter, only without the shorter lock.
   virtual void fetch_remote(const std::string& /*name*/) {}
   virtual void pull_fetched_ff_only(const std::string& name) { pull_remote_ff_only(name); }
+  // GitRepo::fetched_remote_oid_hex. Nothing when the adapter can't tell, as the defaults
+  // above fetch nothing.
+  virtual std::optional<std::string> fetched_remote_oid_hex(const std::string&) {
+    return std::nullopt;
+  }
   virtual RemoteProbeResult probe_remote(const std::string& name) = 0;
   // Probe an explicit URL without opening or changing a repository. Implementations
   // must reuse their configured credential provider. No fetch or ref updates occur.
@@ -125,6 +130,7 @@ class RealGitOps final : public GitOps {
   void pull_remote_ff_only(const std::string& name) override;
   void fetch_remote(const std::string& name) override;
   void pull_fetched_ff_only(const std::string& name) override;
+  std::optional<std::string> fetched_remote_oid_hex(const std::string& name) override;
   RemoteProbeResult probe_remote(const std::string& name) override;
   RemoteProbeResult probe_remote_url(const std::string& url) override;
   PushResult push_branch(const std::string& name, const std::string& branch, bool set_upstream)

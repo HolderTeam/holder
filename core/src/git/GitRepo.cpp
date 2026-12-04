@@ -1095,10 +1095,8 @@ void GitRepo::fetch_remote(const std::string& name) {
   if (!remote_branch.empty()) fetched_default_branch_[name] = remote_branch;
 }
 
-void GitRepo::pull_fetched_ff_only(const std::string& name) {
-  ensure_open();
+std::string GitRepo::fetched_remote_branch(const std::string& name) const {
   auto* repo = reinterpret_cast<git_repository*>(repo_);
-  int rc = 0;
   std::string remote_branch;
   if (const auto fetched = fetched_default_branch_.find(name);
       fetched != fetched_default_branch_.end()) {
@@ -1122,6 +1120,21 @@ void GitRepo::pull_fetched_ff_only(const std::string& name) {
     }
   }
 
+  return remote_branch;
+}
+
+std::string GitRepo::fetched_remote_oid_hex(const std::string& name) {
+  ensure_open();
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  const git_oid oid = remote_branch_target_oid_or_throw(repo, name, fetched_remote_branch(name));
+  return oid_to_hex(oid);
+}
+
+void GitRepo::pull_fetched_ff_only(const std::string& name) {
+  ensure_open();
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  int rc = 0;
+  const std::string remote_branch = fetched_remote_branch(name);
   const git_oid remote_oid = remote_branch_target_oid_or_throw(repo, name, remote_branch);
   check_pull_worktree(repo);
 

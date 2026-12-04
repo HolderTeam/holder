@@ -934,18 +934,20 @@ TEST_CASE(
   );
   const std::filesystem::path root =
       holder::project::ProjectRepo(f.target->db).get(f.project_id).value().root_path;
-  holder_new_card request{};
-  request.title = "Written here";
-  request.content = "before the first pull";
-  const holder_card* card = nullptr;
-  REQUIRE(
-      holder_create_card(f.target, f.project_id.c_str(), &request, f.arena, &card, &f.error) ==
-      HOLDER_OK
-  );
+  SECTION("after a card was written while it waited") {
+    holder_new_card request{};
+    request.title = "Written here";
+    request.content = "before the first pull";
+    const holder_card* card = nullptr;
+    REQUIRE(
+        holder_create_card(f.target, f.project_id.c_str(), &request, f.arena, &card, &f.error) ==
+        HOLDER_OK
+    );
+  }
+  SECTION("with nothing written, so its branch has no commits") {}
   holder::git::GitRepo target_git;
   target_git.open_existing(root);
   const auto before = target_git.head_oid();
-  REQUIRE(before);
 
   const auto other = f.data_dir / "other-project";
   holder::git::GitRepo other_git;
@@ -975,4 +977,5 @@ TEST_CASE(
   CHECK(std::string(pulled->pull.error_message).find("different project") != std::string::npos);
   CHECK(target_git.head_oid() == before);
   CHECK(std::filesystem::exists(root / holder::project::kPendingRecoveryPath));
+  CHECK_FALSE(std::filesystem::exists(root / holder::project::kProjectBootstrapPath));
 }

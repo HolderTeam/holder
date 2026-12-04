@@ -45,6 +45,10 @@ void RealGitOps::fetch_remote(const std::string& name) { repo_.fetch_remote(name
 
 void RealGitOps::pull_fetched_ff_only(const std::string& name) { repo_.pull_fetched_ff_only(name); }
 
+std::optional<std::string> RealGitOps::fetched_remote_oid_hex(const std::string& name) {
+  return repo_.fetched_remote_oid_hex(name);
+}
+
 RemoteProbeResult RealGitOps::probe_remote(const std::string& name) {
   return repo_.probe_remote(name);
 }

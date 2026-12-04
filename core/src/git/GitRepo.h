@@ -123,6 +123,9 @@ class GitRepo {
   // The local half: fast-forwards the current branch to what the last fetch_remote brought,
   // or throws NonFastForwardPullError as pull_remote_ff_only does. No network.
   void pull_fetched_ff_only(const std::string& name);
+  // The commit the last fetch_remote brought for the branch pull_fetched_ff_only would take,
+  // without changing anything.
+  std::string fetched_remote_oid_hex(const std::string& name);
   // Probe remote reachability and whether it has a default HEAD.
   RemoteProbeResult probe_remote(const std::string& name);
   // Uses a detached remote and the configured credentials; no repository is needed
@@ -248,6 +251,7 @@ class GitRepo {
   // Create author/committer signature.
   // Uses git config if present, otherwise falls back to placeholders.
   void make_signature(void** out_sig) const; // out_sig is git_signature*
+  std::string fetched_remote_branch(const std::string& name) const;
 
   void* repo_ = nullptr; // git_repository*
   std::filesystem::path repo_dir_;

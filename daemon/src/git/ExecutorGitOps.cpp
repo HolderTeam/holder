@@ -69,6 +69,12 @@ void ExecutorGitOps::pull_fetched_ff_only(const std::string& name) {
   });
 }
 
+std::optional<std::string> ExecutorGitOps::fetched_remote_oid_hex(const std::string& name) {
+  return executor_.call([&]() {
+    return inner_.fetched_remote_oid_hex(name);
+  });
+}
+
 RemoteProbeResult ExecutorGitOps::probe_remote(const std::string& name) {
   return executor_.call([&]() {
     return inner_.probe_remote(name);

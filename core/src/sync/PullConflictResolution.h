@@ -21,6 +21,12 @@ void reconcile_index_after_pull(
     const holder::model::Project& project
 );
 
+// While a recovered project waits for its first pull, every local commit was made on this device,
+// so the pull will take whatever the remote holds, related or not. Call this after the fetch and
+// before the pull: it throws UnrelatedHistoriesError when the fetched remote's clear-text bootstrap
+// names another project. Does nothing outside recovery.
+void check_recovery_remote(holder::git::GitOps& git, const holder::model::Project& project);
+
 // Older encrypted repositories can have a privacy bootstrap but no project manifest.
 // Finish recovery metadata after the pull and index reconciliation succeeded.
 void complete_recovery_manifest(

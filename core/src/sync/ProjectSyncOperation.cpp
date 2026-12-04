@@ -188,6 +188,7 @@ ProjectSyncResult run_project_sync(
         // "local already ahead" or, if the remote moved too, the diverged merge below. Either
         // way the saved commit is kept.
         try {
+          check_recovery_remote(git, project);
           git.pull_fetched_ff_only("origin");
         } catch (const holder::git::NonFastForwardPullError& diverged) {
           allow_push_after_pull_failure = false;
