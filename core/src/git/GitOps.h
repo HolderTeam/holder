@@ -91,6 +91,14 @@ class GitOps {
   ) {
     throw std::runtime_error("Diverged pull resolution is not supported by this Git adapter.");
   } // LCOV_EXCL_STOP
+  // GitRepo::merge_unrelated_remote_taking_theirs, for a recovered project's first pull.
+  virtual GitRepo::DivergedMergeResult merge_unrelated_remote_taking_theirs( // LCOV_EXCL_START
+      const std::string&,
+      const std::string&,
+      const std::string&
+  ) {
+    throw std::runtime_error("Diverged pull resolution is not supported by this Git adapter.");
+  } // LCOV_EXCL_STOP
   virtual std::optional<std::string> read_blob_at( // LCOV_EXCL_START
       const std::string&,
       const std::filesystem::path&
@@ -124,6 +132,11 @@ class RealGitOps final : public GitOps {
   std::filesystem::path repo_dir() const override;
 
   GitRepo::DivergedMergeResult merge_remote_taking_theirs_for_conflicts(
+      const std::string& name,
+      const std::string& local_oid_hex,
+      const std::string& remote_oid_hex
+  ) override;
+  GitRepo::DivergedMergeResult merge_unrelated_remote_taking_theirs(
       const std::string& name,
       const std::string& local_oid_hex,
       const std::string& remote_oid_hex

@@ -12,6 +12,8 @@
 #include "project/Rebuilder.h"
 #include "sync/CardMerge.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -90,11 +92,36 @@ int resolve_pull_conflicts(
     throw std::runtime_error("project not found: " + project.project_id);
   }
 
-  const auto merge_result = git.merge_remote_taking_theirs_for_conflicts(
-      "origin",
-      diverged.local_oid_hex,
-      diverged.remote_oid_hex
+  // Before a recovered project's first pull succeeds, its local commits were all made on this
+  // device since the import, so a history unrelated to the remote's is joined to it, unless the
+  // remote's clear-text bootstrap names another project. Outside recovery, unrelated histories
+  // may be two different projects, and the merge refuses them.
+  const bool recovering = std::filesystem::exists(
+      std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
   );
+  if (recovering) {
+    if (const auto bootstrap =
+            git.read_blob_at(diverged.remote_oid_hex, holder::project::kProjectBootstrapPath)) {
+      const auto body = nlohmann::json::parse(*bootstrap, nullptr, false);
+      const auto id = body.is_object() ? body.find("project_id") : body.end();
+      if (id == body.end() || !id->is_string() || id->get<std::string>() != project.project_id) {
+        throw holder::git::UnrelatedHistoriesError(
+            "The remote holds a different project, so Holder won't combine it with this one. "
+            "Check the remote address."
+        );
+      }
+    }
+  }
+  const auto merge_result = recovering ? git.merge_unrelated_remote_taking_theirs(
+                                             "origin",
+                                             diverged.local_oid_hex,
+                                             diverged.remote_oid_hex
+                                         )
+                                       : git.merge_remote_taking_theirs_for_conflicts(
+                                             "origin",
+                                             diverged.local_oid_hex,
+                                             diverged.remote_oid_hex
+                                         );
 
   const bool encrypted = project.privacy_mode == "encrypted_git" &&
                          project.project_key_id.has_value();

@@ -107,6 +107,16 @@ GitRepo::DivergedMergeResult ExecutorGitOps::merge_remote_taking_theirs_for_conf
   });
 }
 
+GitRepo::DivergedMergeResult ExecutorGitOps::merge_unrelated_remote_taking_theirs(
+    const std::string& name,
+    const std::string& local_oid_hex,
+    const std::string& remote_oid_hex
+) {
+  return executor_.call([&]() {
+    return inner_.merge_unrelated_remote_taking_theirs(name, local_oid_hex, remote_oid_hex);
+  });
+}
+
 std::optional<std::string> ExecutorGitOps::read_blob_at(
     const std::string& commit_oid_hex,
     const std::filesystem::path& relative_path

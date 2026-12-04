@@ -479,15 +479,18 @@ struct ChangedPath {
 
 // Relative paths that differ between two commits' trees -- used to classify a diverged pull's
 // changes into "local-only", "remote-only" and "both" (the conflict set), never to attempt a
-// line-level content merge.
+// line-level content merge. A null from_oid compares against an empty tree.
 static std::vector<ChangedPath> diff_changed_paths(
     git_repository* repo,
-    const git_oid& from_oid,
+    const git_oid* from_oid,
     const git_oid& to_oid
 ) {
   git_commit* from_commit = nullptr;
-  int rc = git_commit_lookup(&from_commit, repo, &from_oid);
-  if (rc != 0) throw git_err("git_commit_lookup (diff from) failed", rc);
+  int rc = 0;
+  if (from_oid != nullptr) {
+    rc = git_commit_lookup(&from_commit, repo, from_oid);
+    if (rc != 0) throw git_err("git_commit_lookup (diff from) failed", rc);
+  }
   git_commit* to_commit = nullptr;
   rc = git_commit_lookup(&to_commit, repo, &to_oid);
   if (rc != 0) {
@@ -499,7 +502,7 @@ static std::vector<ChangedPath> diff_changed_paths(
   }
 
   git_tree* from_tree = nullptr;
-  rc = git_commit_tree(&from_tree, from_commit);
+  if (from_commit != nullptr) rc = git_commit_tree(&from_tree, from_commit);
   if (rc != 0) {
     // LCOV_EXCL_START
     git_commit_free(from_commit);
@@ -1202,6 +1205,23 @@ GitRepo::DivergedMergeResult GitRepo::merge_remote_taking_theirs_for_conflicts(
     const std::string& local_oid_hex,
     const std::string& remote_oid_hex
 ) {
+  return merge_diverged(name, local_oid_hex, remote_oid_hex, false);
+}
+
+GitRepo::DivergedMergeResult GitRepo::merge_unrelated_remote_taking_theirs(
+    const std::string& name,
+    const std::string& local_oid_hex,
+    const std::string& remote_oid_hex
+) {
+  return merge_diverged(name, local_oid_hex, remote_oid_hex, true);
+}
+
+GitRepo::DivergedMergeResult GitRepo::merge_diverged(
+    const std::string& name,
+    const std::string& local_oid_hex,
+    const std::string& remote_oid_hex,
+    bool allow_unrelated
+) {
   ensure_open();
   auto* repo = reinterpret_cast<git_repository*>(repo_);
   check_pull_worktree(repo, true);
@@ -1217,10 +1237,18 @@ GitRepo::DivergedMergeResult GitRepo::merge_remote_taking_theirs_for_conflicts(
 
   git_oid merge_base_oid{};
   int rc = git_merge_base(&merge_base_oid, repo, &local_oid, &remote_oid);
-  if (rc != 0) throw git_err("git_merge_base failed", rc);
+  const bool unrelated = rc == GIT_ENOTFOUND;
+  if (unrelated && !allow_unrelated) {
+    throw UnrelatedHistoriesError(
+        "This project's history and the remote's have no commit in common, so Holder won't "
+        "combine them. Check that the remote belongs to this project."
+    );
+  }
+  if (!unrelated && rc != 0) throw git_err("git_merge_base failed", rc);
+  const git_oid* base = unrelated ? nullptr : &merge_base_oid;
 
-  const auto local_changes = diff_changed_paths(repo, merge_base_oid, local_oid);
-  const auto remote_changes = diff_changed_paths(repo, merge_base_oid, remote_oid);
+  const auto local_changes = diff_changed_paths(repo, base, local_oid);
+  const auto remote_changes = diff_changed_paths(repo, base, remote_oid);
 
   std::set<std::string> remote_changed_set;
   for (const auto& c : remote_changes)
@@ -1230,6 +1258,10 @@ GitRepo::DivergedMergeResult GitRepo::merge_remote_taking_theirs_for_conflicts(
   std::vector<ChangedPath> local_only;
   for (const auto& c : local_changes) {
     if (remote_changed_set.count(c.path) != 0) {
+      // Without a shared commit every path is "changed" on both sides; the same content is not
+      // a conflict, and the remote's copy is already the result.
+      if (unrelated && read_blob_at(local_oid_hex, c.path) == read_blob_at(remote_oid_hex, c.path))
+        continue;
       conflicted.push_back(c.path);
     } else {
       local_only.push_back(c);
@@ -1304,6 +1336,23 @@ GitRepo::DivergedMergeResult GitRepo::merge_remote_taking_theirs_for_conflicts(
     throw git_err("git_index_write failed", rc); // LCOV_EXCL_LINE
   }
 
+  // Unrelated local history that adds nothing the remote lacks is left behind: the branch takes
+  // the remote's commit, so the remote's history continues without the local commits in it.
+  if (unrelated && git_oid_equal(&tree_oid, git_commit_tree_id(remote_parent)) != 0) {
+    git_commit_free(local_parent);
+    git_commit_free(remote_parent);
+    git_reference* head = nullptr;
+    rc = git_repository_head(&head, repo);
+    if (rc != 0) throw git_err("git_repository_head failed", rc); // LCOV_EXCL_LINE
+    git_reference* moved = nullptr;
+    rc = git_reference_set_target(&moved, head, &remote_oid, "pull: adopt unrelated remote");
+    git_reference_free(head);
+    if (rc != 0) throw git_err("git_reference_set_target failed", rc); // LCOV_EXCL_LINE
+    git_reference_free(moved);
+    spdlog::info("Pulled {} (adopted the remote's unrelated history)", name);
+    return {conflicted, ""};
+  }
+
   git_tree* merged_tree = nullptr;
   rc = git_tree_lookup(&merged_tree, repo, &tree_oid);
   if (rc != 0) {
@@ -1347,7 +1396,7 @@ GitRepo::DivergedMergeResult GitRepo::merge_remote_taking_theirs_for_conflicts(
       local_only.size()
   ); // LCOV_EXCL_STOP
 
-  return {conflicted, oid_to_hex(merge_base_oid)};
+  return {conflicted, unrelated ? std::string{} : oid_to_hex(merge_base_oid)};
 }
 
 bool GitRepo::path_is_clean(const fs::path& relative_path) {

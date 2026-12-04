@@ -28,6 +28,11 @@ class ExecutorGitOps final : public GitOps {
       const std::string& local_oid_hex,
       const std::string& remote_oid_hex
   ) override;
+  GitRepo::DivergedMergeResult merge_unrelated_remote_taking_theirs(
+      const std::string& name,
+      const std::string& local_oid_hex,
+      const std::string& remote_oid_hex
+  ) override;
   std::optional<std::string> read_blob_at(
       const std::string& commit_oid_hex,
       const std::filesystem::path& relative_path
