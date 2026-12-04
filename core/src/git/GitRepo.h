@@ -59,6 +59,12 @@ class PullBlockedByLocalChanges : public std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+// Thrown by merge_remote_taking_theirs_for_conflicts when local and remote share no commit.
+class UnrelatedHistoriesError : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
+};
+
 enum class ChangeOrigin { ThisDevice, AnotherDevice, Unknown };
 
 class GitRepo {
@@ -117,6 +123,9 @@ class GitRepo {
   // The local half: fast-forwards the current branch to what the last fetch_remote brought,
   // or throws NonFastForwardPullError as pull_remote_ff_only does. No network.
   void pull_fetched_ff_only(const std::string& name);
+  // The commit the last fetch_remote brought for the branch pull_fetched_ff_only would take,
+  // without changing anything.
+  std::string fetched_remote_oid_hex(const std::string& name);
   // Probe remote reachability and whether it has a default HEAD.
   RemoteProbeResult probe_remote(const std::string& name);
   // Uses a detached remote and the configured credentials; no repository is needed
@@ -132,7 +141,8 @@ class GitRepo {
     // read_blob_at(local_oid_hex, path), using the local_oid_hex from the
     // NonFastForwardPullError this followed.
     std::vector<std::string> conflicted_paths;
-    // The last commit both sides share, for reading each conflicted card's common version.
+    // The last commit both sides share, for reading each conflicted card's common version;
+    // empty when they share none.
     std::string merge_base_oid_hex;
   };
 
@@ -143,8 +153,19 @@ class GitRepo {
   // Cards are combined afterwards from their parsed (and decrypted) versions, field by field and
   // line by line, by holder::sync::resolve_pull_conflicts.
   // Creates a real two-parent merge commit (parents: local_oid_hex, remote_oid_hex) and updates
-  // HEAD to it.
+  // HEAD to it. Throws UnrelatedHistoriesError when the two share no commit.
   DivergedMergeResult merge_remote_taking_theirs_for_conflicts(
+      const std::string& name,
+      const std::string& local_oid_hex,
+      const std::string& remote_oid_hex
+  );
+
+  // As merge_remote_taking_theirs_for_conflicts, but histories that share no commit are merged
+  // as if from an empty tree: a path on both sides with different content is a conflict, and one
+  // with the same content is not. When local adds nothing the remote lacks, HEAD moves to the
+  // remote commit instead of a merge, and merge_base_oid_hex is empty. Only for a recovered
+  // project whose first pull has not succeeded, whose local commits can't be another project's.
+  DivergedMergeResult merge_unrelated_remote_taking_theirs(
       const std::string& name,
       const std::string& local_oid_hex,
       const std::string& remote_oid_hex
@@ -220,9 +241,17 @@ class GitRepo {
 
   void ensure_open() const;
 
+  DivergedMergeResult merge_diverged(
+      const std::string& name,
+      const std::string& local_oid_hex,
+      const std::string& remote_oid_hex,
+      bool allow_unrelated
+  );
+
   // Create author/committer signature.
   // Uses git config if present, otherwise falls back to placeholders.
   void make_signature(void** out_sig) const; // out_sig is git_signature*
+  std::string fetched_remote_branch(const std::string& name) const;
 
   void* repo_ = nullptr; // git_repository*
   std::filesystem::path repo_dir_;

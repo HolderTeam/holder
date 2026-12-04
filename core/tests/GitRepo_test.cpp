@@ -719,6 +719,72 @@ TEST_CASE(
   REQUIRE(read_text_file(local_dir / "cards" / "shared.md") == "remote edit");
 }
 
+TEST_CASE("GitRepo merges a remote with unrelated history only when asked to", "[git]") {
+  const auto dir = make_temp_dir();
+  const auto remote_dir = dir / "remote";
+  const auto local_dir = dir / "local";
+
+  holder::git::GitRepo remote_repo;
+  remote_repo.open_or_init(remote_dir);
+  remote_repo.write_file("project.json", "remote manifest");
+  remote_repo.write_file("same.txt", "same on both sides");
+  remote_repo.write_file("cards/remote-only.md", "remote");
+  remote_repo.stage_path("project.json");
+  remote_repo.stage_path("same.txt");
+  remote_repo.stage_path("cards/remote-only.md");
+  remote_repo.commit("remote history");
+
+  // A separate first commit made here, as a recovered project could before its first pull.
+  holder::git::GitRepo local_repo;
+  local_repo.open_or_init(local_dir);
+  local_repo.write_file("project.json", "local manifest");
+  local_repo.write_file("same.txt", "same on both sides");
+  local_repo.stage_path("project.json");
+  local_repo.stage_path("same.txt");
+  const auto add_local_card = [&] {
+    local_repo.write_file("cards/local-only.md", "local");
+    local_repo.stage_path("cards/local-only.md");
+  };
+  SECTION("a local card is kept") { add_local_card(); }
+  SECTION("local metadata alone is left behind") {}
+  local_repo.commit("local history");
+  local_repo.set_remote("origin", remote_dir.string());
+
+  std::string local_oid;
+  std::string remote_oid;
+  try {
+    local_repo.pull_remote_ff_only("origin");
+    FAIL("Expected unrelated histories not to fast-forward");
+  } catch (const holder::git::NonFastForwardPullError& e) {
+    local_oid = e.local_oid_hex;
+    remote_oid = e.remote_oid_hex;
+  }
+
+  CHECK_THROWS_AS(
+      local_repo.merge_remote_taking_theirs_for_conflicts("origin", local_oid, remote_oid),
+      holder::git::UnrelatedHistoriesError
+  );
+  CHECK(local_repo.head_oid() == local_oid);
+  CHECK(read_text_file(local_dir / "project.json") == "local manifest");
+
+  const bool local_card = std::filesystem::exists(local_dir / "cards" / "local-only.md");
+  const auto result =
+      local_repo.merge_unrelated_remote_taking_theirs("origin", local_oid, remote_oid);
+  CHECK(result.conflicted_paths == std::vector<std::string>{"project.json"});
+  CHECK(result.merge_base_oid_hex.empty());
+  CHECK(read_text_file(local_dir / "project.json") == "remote manifest");
+  CHECK(read_text_file(local_dir / "cards" / "remote-only.md") == "remote");
+  if (local_card) {
+    CHECK(read_text_file(local_dir / "cards" / "local-only.md") == "local");
+    CHECK(local_repo.head_contains_commit(local_oid));
+    CHECK(local_repo.head_contains_commit(remote_oid));
+  } else {
+    CHECK(local_repo.head_oid() == remote_oid);
+  }
+  // Either way the remote's history now continues here, so the next pull is current.
+  REQUIRE_NOTHROW(local_repo.pull_remote_ff_only("origin"));
+}
+
 TEST_CASE("GitRepo commit falls back to placeholder signature without git config", "[git]") {
   const auto dir = make_temp_dir();
   const auto fake_home = dir / "fake_home";

@@ -12,6 +12,8 @@
 #include "project/Rebuilder.h"
 #include "sync/CardMerge.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -47,6 +49,26 @@ void reconcile_index_after_pull(
     (void)recovery_manifest_scheme(project);
   }
   holder::store::Rebuilder(db, fts).rebuild_project(project);
+}
+
+void check_recovery_remote(holder::git::GitOps& git, const holder::model::Project& project) {
+  if (!std::filesystem::exists(
+          std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
+      )) {
+    return;
+  }
+  const auto remote = git.fetched_remote_oid_hex("origin");
+  if (!remote.has_value()) return;
+  const auto bootstrap = git.read_blob_at(*remote, holder::project::kProjectBootstrapPath);
+  if (!bootstrap.has_value()) return;
+  const auto body = nlohmann::json::parse(*bootstrap, nullptr, false);
+  const auto id = body.is_object() ? body.find("project_id") : body.end();
+  if (id == body.end() || !id->is_string() || id->get<std::string>() != project.project_id) {
+    throw holder::git::UnrelatedHistoriesError(
+        "The remote holds a different project, so Holder won't combine it with this one. "
+        "Check the remote address."
+    );
+  }
 }
 
 void complete_recovery_manifest(
@@ -90,11 +112,23 @@ int resolve_pull_conflicts(
     throw std::runtime_error("project not found: " + project.project_id);
   }
 
-  const auto merge_result = git.merge_remote_taking_theirs_for_conflicts(
-      "origin",
-      diverged.local_oid_hex,
-      diverged.remote_oid_hex
+  // Before a recovered project's first pull succeeds, its local commits were all made on this
+  // device since the import, so a history unrelated to the remote's is joined to it; the caller
+  // has checked the remote with check_recovery_remote. Outside recovery, unrelated histories
+  // may be two different projects, and the merge refuses them.
+  const bool recovering = std::filesystem::exists(
+      std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
   );
+  const auto merge_result = recovering ? git.merge_unrelated_remote_taking_theirs(
+                                             "origin",
+                                             diverged.local_oid_hex,
+                                             diverged.remote_oid_hex
+                                         )
+                                       : git.merge_remote_taking_theirs_for_conflicts(
+                                             "origin",
+                                             diverged.local_oid_hex,
+                                             diverged.remote_oid_hex
+                                         );
 
   const bool encrypted = project.privacy_mode == "encrypted_git" &&
                          project.project_key_id.has_value();

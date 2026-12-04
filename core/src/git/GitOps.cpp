@@ -45,6 +45,10 @@ void RealGitOps::fetch_remote(const std::string& name) { repo_.fetch_remote(name
 
 void RealGitOps::pull_fetched_ff_only(const std::string& name) { repo_.pull_fetched_ff_only(name); }
 
+std::optional<std::string> RealGitOps::fetched_remote_oid_hex(const std::string& name) {
+  return repo_.fetched_remote_oid_hex(name);
+}
+
 RemoteProbeResult RealGitOps::probe_remote(const std::string& name) {
   return repo_.probe_remote(name);
 }
@@ -72,6 +76,14 @@ GitRepo::DivergedMergeResult RealGitOps::merge_remote_taking_theirs_for_conflict
     const std::string& remote_oid_hex
 ) {
   return repo_.merge_remote_taking_theirs_for_conflicts(name, local_oid_hex, remote_oid_hex);
+}
+
+GitRepo::DivergedMergeResult RealGitOps::merge_unrelated_remote_taking_theirs(
+    const std::string& name,
+    const std::string& local_oid_hex,
+    const std::string& remote_oid_hex
+) {
+  return repo_.merge_unrelated_remote_taking_theirs(name, local_oid_hex, remote_oid_hex);
 }
 
 std::optional<std::string> RealGitOps::read_blob_at(

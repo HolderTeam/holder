@@ -108,7 +108,9 @@ RecoveryTokenGlobalImportResult import_global(
       try {
         holder::model::PullChanges changes;
         try {
-          git.pull_remote_ff_only("origin");
+          git.fetch_remote("origin");
+          holder::sync::check_recovery_remote(git, restored_project);
+          git.pull_fetched_ff_only("origin");
         } catch (const holder::git::NonFastForwardPullError& diverged) {
           holder::sync::resolve_pull_conflicts(
               context.db,

@@ -19,11 +19,17 @@ class ExecutorGitOps final : public GitOps {
   void pull_remote_ff_only(const std::string& name) override;
   void fetch_remote(const std::string& name) override;
   void pull_fetched_ff_only(const std::string& name) override;
+  std::optional<std::string> fetched_remote_oid_hex(const std::string& name) override;
   RemoteProbeResult probe_remote(const std::string& name) override;
   RemoteProbeResult probe_remote_url(const std::string& url) override;
   PushResult push_branch(const std::string& name, const std::string& branch, bool set_upstream)
       override;
   GitRepo::DivergedMergeResult merge_remote_taking_theirs_for_conflicts(
+      const std::string& name,
+      const std::string& local_oid_hex,
+      const std::string& remote_oid_hex
+  ) override;
+  GitRepo::DivergedMergeResult merge_unrelated_remote_taking_theirs(
       const std::string& name,
       const std::string& local_oid_hex,
       const std::string& remote_oid_hex

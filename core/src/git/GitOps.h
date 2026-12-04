@@ -66,6 +66,11 @@ class GitOps {
   // which is correct for any adapter, only without the shorter lock.
   virtual void fetch_remote(const std::string& /*name*/) {}
   virtual void pull_fetched_ff_only(const std::string& name) { pull_remote_ff_only(name); }
+  // GitRepo::fetched_remote_oid_hex. Nothing when the adapter can't tell, as the defaults
+  // above fetch nothing.
+  virtual std::optional<std::string> fetched_remote_oid_hex(const std::string&) {
+    return std::nullopt;
+  }
   virtual RemoteProbeResult probe_remote(const std::string& name) = 0;
   // Probe an explicit URL without opening or changing a repository. Implementations
   // must reuse their configured credential provider. No fetch or ref updates occur.
@@ -85,6 +90,14 @@ class GitOps {
   // lightweight adapters source-compatible while making pull orchestration reusable
   // outside the C API's concrete RealGitOps path.
   virtual GitRepo::DivergedMergeResult merge_remote_taking_theirs_for_conflicts( // LCOV_EXCL_START - explicit unsupported adapter defaults.
+      const std::string&,
+      const std::string&,
+      const std::string&
+  ) {
+    throw std::runtime_error("Diverged pull resolution is not supported by this Git adapter.");
+  } // LCOV_EXCL_STOP
+  // GitRepo::merge_unrelated_remote_taking_theirs, for a recovered project's first pull.
+  virtual GitRepo::DivergedMergeResult merge_unrelated_remote_taking_theirs( // LCOV_EXCL_START
       const std::string&,
       const std::string&,
       const std::string&
@@ -117,6 +130,7 @@ class RealGitOps final : public GitOps {
   void pull_remote_ff_only(const std::string& name) override;
   void fetch_remote(const std::string& name) override;
   void pull_fetched_ff_only(const std::string& name) override;
+  std::optional<std::string> fetched_remote_oid_hex(const std::string& name) override;
   RemoteProbeResult probe_remote(const std::string& name) override;
   RemoteProbeResult probe_remote_url(const std::string& url) override;
   PushResult push_branch(const std::string& name, const std::string& branch, bool set_upstream)
@@ -124,6 +138,11 @@ class RealGitOps final : public GitOps {
   std::filesystem::path repo_dir() const override;
 
   GitRepo::DivergedMergeResult merge_remote_taking_theirs_for_conflicts(
+      const std::string& name,
+      const std::string& local_oid_hex,
+      const std::string& remote_oid_hex
+  ) override;
+  GitRepo::DivergedMergeResult merge_unrelated_remote_taking_theirs(
       const std::string& name,
       const std::string& local_oid_hex,
       const std::string& remote_oid_hex

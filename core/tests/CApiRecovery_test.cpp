@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace {
@@ -624,6 +625,97 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "A recovered project's first pull joins the remote after changes made while it waited",
+    "[capi][privacy]"
+) {
+  Fixture f;
+  REQUIRE(
+      f.restore()->pull_status == HOLDER_RECOVERY_TOKEN_GLOBAL_IMPORT_RESULT_PULL_STATUS_FAILED
+  );
+  const std::filesystem::path root =
+      holder::project::ProjectRepo(f.target->db).get(f.project_id).value().root_path;
+  holder::git::GitRepo target_git;
+  target_git.open_existing(root);
+
+  std::optional<std::string> local_card_id;
+  SECTION("changing the project's settings commits nothing") {
+    holder_project_update change{};
+    change.name = "Renamed while waiting";
+    const holder_project* updated = nullptr;
+    REQUIRE(
+        holder_update_project(
+            f.target,
+            f.project_id.c_str(),
+            &change,
+            f.arena,
+            &updated,
+            &f.error
+        ) == HOLDER_OK
+    );
+    CHECK(std::string(updated->name) == "Renamed while waiting");
+    CHECK_FALSE(target_git.head_oid());
+  }
+  SECTION("a card created here is kept") {
+    holder_new_card request{};
+    request.title = "Written here";
+    request.content = "before the first pull";
+    const holder_card* card = nullptr;
+    REQUIRE(
+        holder_create_card(f.target, f.project_id.c_str(), &request, f.arena, &card, &f.error) ==
+        HOLDER_OK
+    );
+    local_card_id = card->card_id;
+    CHECK(target_git.head_oid());
+  }
+
+  const auto remote_card_id = f.add_card("from the other device");
+  f.push();
+  const holder_sync_result* pulled = nullptr;
+  REQUIRE(
+      holder_pull_project(f.target, f.project_id.c_str(), f.arena, &pulled, &f.error) == HOLDER_OK
+  );
+  INFO("pull: " << (pulled->pull.error_message ? pulled->pull.error_message : "no error"));
+  REQUIRE(pulled->pull.status == HOLDER_PULL_PHASE_STATUS_SUCCEEDED);
+  CHECK_FALSE(std::filesystem::exists(root / holder::project::kPendingRecoveryPath));
+
+  const auto content = [&](const std::string& card_id) {
+    const holder_card* card = nullptr;
+    REQUIRE(
+        holder_get_card(
+            f.target,
+            f.project_id.c_str(),
+            card_id.c_str(),
+            f.arena,
+            &card,
+            &f.error
+        ) == HOLDER_OK
+    );
+    return std::string(card->content);
+  };
+  CHECK(content(remote_card_id) == "from the other device");
+
+  holder::git::GitRepo source_git;
+  source_git.open_existing(f.data_dir / "repo");
+  const auto remote_head = source_git.head_oid();
+  REQUIRE(remote_head);
+  CHECK(target_git.head_contains_commit(*remote_head));
+  if (local_card_id) {
+    CHECK(content(*local_card_id) == "before the first pull");
+    // The joined history pushes, so the other device can pull the card written here.
+    holder_push_options options{};
+    const holder_sync_result* pushed = nullptr;
+    REQUIRE(
+        holder_push_project(f.target, f.project_id.c_str(), &options, f.arena, &pushed, &f.error) ==
+        HOLDER_OK
+    );
+    CHECK(pushed->push.status == HOLDER_PUSH_PHASE_STATUS_PUSHED);
+  } else {
+    // This remote has no project manifest, so the pull writes one from the renamed row.
+    CHECK(holder::project::read_project_manifest(root).name == "Renamed while waiting");
+  }
+}
+
+TEST_CASE(
     "Recovery pull retries index reconciliation after a failed insert",
     "[capi][recovery-import-failures]"
 ) {
@@ -830,4 +922,60 @@ TEST_CASE(
   );
   REQUIRE(snapshot->snapshot.exists);
   REQUIRE(std::string(snapshot->snapshot.body) == "hidden");
+}
+
+TEST_CASE(
+    "A recovered project's first pull refuses a remote holding a different project",
+    "[capi][privacy]"
+) {
+  Fixture f;
+  REQUIRE(
+      f.restore()->pull_status == HOLDER_RECOVERY_TOKEN_GLOBAL_IMPORT_RESULT_PULL_STATUS_FAILED
+  );
+  const std::filesystem::path root =
+      holder::project::ProjectRepo(f.target->db).get(f.project_id).value().root_path;
+  SECTION("after a card was written while it waited") {
+    holder_new_card request{};
+    request.title = "Written here";
+    request.content = "before the first pull";
+    const holder_card* card = nullptr;
+    REQUIRE(
+        holder_create_card(f.target, f.project_id.c_str(), &request, f.arena, &card, &f.error) ==
+        HOLDER_OK
+    );
+  }
+  SECTION("with nothing written, so its branch has no commits") {}
+  holder::git::GitRepo target_git;
+  target_git.open_existing(root);
+  const auto before = target_git.head_oid();
+
+  const auto other = f.data_dir / "other-project";
+  holder::git::GitRepo other_git;
+  other_git.open_or_init(other);
+  other_git.write_file(
+      holder::project::kProjectBootstrapPath,
+      R"({"version": 1, "project_id": "another-project", "mode": "plain"})"
+  );
+  other_git.stage_path(holder::project::kProjectBootstrapPath);
+  other_git.commit("Another project");
+  holder_project_update change{};
+  const auto other_url = other.string();
+  change.git_remote_url = {HOLDER_SET, other_url.c_str()};
+  const holder_project* updated = nullptr;
+  REQUIRE(
+      holder_update_project(f.target, f.project_id.c_str(), &change, f.arena, &updated, &f.error) ==
+      HOLDER_OK
+  );
+
+  const holder_sync_result* pulled = nullptr;
+  REQUIRE(
+      holder_pull_project(f.target, f.project_id.c_str(), f.arena, &pulled, &f.error) == HOLDER_OK
+  );
+  REQUIRE(pulled->pull.status == HOLDER_PULL_PHASE_STATUS_FAILED);
+  REQUIRE(pulled->pull.error_message != nullptr);
+  INFO(pulled->pull.error_message);
+  CHECK(std::string(pulled->pull.error_message).find("different project") != std::string::npos);
+  CHECK(target_git.head_oid() == before);
+  CHECK(std::filesystem::exists(root / holder::project::kPendingRecoveryPath));
+  CHECK_FALSE(std::filesystem::exists(root / holder::project::kProjectBootstrapPath));
 }

@@ -195,8 +195,15 @@ Project update(
   if (name != project.name) repo.update_name(project_id, name, now);
   if (provider != project.git_provider) repo.update_git_provider(project_id, provider, now);
   const auto updated = find(context, project_id);
-  holder::project::write_project_manifest(git, updated);
-  git.commit("Update project metadata");
+  // A recovered project commits nothing before its first pull succeeds: a commit here would
+  // start a history unrelated to the remote's. That pull reads the remote's manifest, or writes
+  // one from this updated row.
+  if (!std::filesystem::exists(
+          std::filesystem::path(updated.root_path) / holder::project::kPendingRecoveryPath
+      )) {
+    holder::project::write_project_manifest(git, updated);
+    git.commit("Update project metadata");
+  }
   if (!context.registry_path.empty())
     holder::core::ProjectRegistry(context.registry_path).remember(repo.list());
   return to_project(updated);

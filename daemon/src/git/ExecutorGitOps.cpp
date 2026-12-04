@@ -69,6 +69,12 @@ void ExecutorGitOps::pull_fetched_ff_only(const std::string& name) {
   });
 }
 
+std::optional<std::string> ExecutorGitOps::fetched_remote_oid_hex(const std::string& name) {
+  return executor_.call([&]() {
+    return inner_.fetched_remote_oid_hex(name);
+  });
+}
+
 RemoteProbeResult ExecutorGitOps::probe_remote(const std::string& name) {
   return executor_.call([&]() {
     return inner_.probe_remote(name);
@@ -104,6 +110,16 @@ GitRepo::DivergedMergeResult ExecutorGitOps::merge_remote_taking_theirs_for_conf
 ) {
   return executor_.call([&]() {
     return inner_.merge_remote_taking_theirs_for_conflicts(name, local_oid_hex, remote_oid_hex);
+  });
+}
+
+GitRepo::DivergedMergeResult ExecutorGitOps::merge_unrelated_remote_taking_theirs(
+    const std::string& name,
+    const std::string& local_oid_hex,
+    const std::string& remote_oid_hex
+) {
+  return executor_.call([&]() {
+    return inner_.merge_unrelated_remote_taking_theirs(name, local_oid_hex, remote_oid_hex);
   });
 }
 
