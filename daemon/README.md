@@ -64,11 +64,15 @@ default language is `eng`. Set `HOLDER_OCR_LANGUAGE` to another installed
 language or a Tesseract language combination such as `eng+deu`. If the data
 is stored outside Tesseract's default location, point `TESSDATA_PREFIX` at
 the directory containing the `.traineddata` files. Attachment import and
-PDF embedded-text extraction continue if OCR data is unavailable.
+PDF embedded-text extraction continue if any requested language data is
+unavailable. The daemon retries those skipped PDF pages at startup and
+with backoff. It fills in deferred pages that are still blank and preserves
+the other saved text.
 
 An existing saved PDF extraction can pick up OCR through a reviewed rerun.
 After saving, `GET /projects/{project_id}/extractions/{resource_id}/ocr`
-reports the Tesseract version, language, and pages with recognized text.
+reports the Tesseract version, languages actually loaded, and pages with
+recognized text.
 
 ## HTTP Request Limits
 

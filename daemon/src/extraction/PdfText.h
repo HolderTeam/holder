@@ -16,6 +16,7 @@ struct ExtractedText {
   std::vector<holder::contract::ExtractionPage> pages;
   holder::contract::ExtractionProvenance provenance;
   std::optional<holder::contract::OcrProvenance> ocr;
+  std::vector<int> deferred_ocr_pages;
 };
 
 holder::contract::ExtractionProvenance pdf_provenance();

@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <memory>
+#include <ranges>
 #include <stdexcept>
 
 namespace holder::extraction {
@@ -42,8 +43,20 @@ class Ocr {
  public:
   Ocr() {
     const char* language = std::getenv("HOLDER_OCR_LANGUAGE");
-    provenance.language = language && *language ? language : "eng";
-    available = api.Init(nullptr, provenance.language.c_str(), tesseract::OEM_LSTM_ONLY) == 0;
+    const std::string requested = language && *language ? language : "eng";
+    if (api.Init(nullptr, requested.c_str(), tesseract::OEM_LSTM_ONLY) != 0) return;
+    std::vector<std::string> loaded;
+    api.GetLoadedLanguagesAsVector(&loaded);
+    for (const auto part : requested | std::views::split('+')) {
+      const std::string_view name(part.begin(), part.end());
+      if (!name.empty() && name.front() != '~' && std::ranges::find(loaded, name) == loaded.end())
+        return;
+    }
+    for (const auto& name : loaded) {
+      if (!provenance.language.empty()) provenance.language += '+';
+      provenance.language += name;
+    }
+    available = !provenance.language.empty();
     provenance.processor_version = tesseract::TessBaseAPI::Version();
   }
 
@@ -117,7 +130,7 @@ ExtractedText extract_pdf_text(const std::filesystem::path& file, const std::ato
   if (!doc || doc->is_locked() || doc->pages() <= 0)
     throw std::runtime_error("could not open PDF for extraction");
 
-  ExtractedText result{{}, pdf_provenance(), std::nullopt};
+  ExtractedText result{{}, pdf_provenance(), std::nullopt, {}};
   std::optional<Ocr> ocr;
   for (int index = 0; index < doc->pages(); ++index) {
     if (stop.load()) return {};
@@ -130,8 +143,12 @@ ExtractedText extract_pdf_text(const std::filesystem::path& file, const std::ato
     std::string recognized(text.begin(), text.end());
     if (blank(recognized)) {
       if (!ocr) ocr.emplace();
-      auto fallback = recognize_page(*page, *ocr, index + 1, stop);
-      if (fallback && !fallback->empty()) recognized = std::move(*fallback);
+      if (!ocr->available) {
+        result.deferred_ocr_pages.push_back(index + 1);
+      } else {
+        auto fallback = recognize_page(*page, *ocr, index + 1, stop);
+        if (fallback && !fallback->empty()) recognized = std::move(*fallback);
+      }
     }
     result.pages.push_back({index + 1, std::move(recognized)});
   }
@@ -169,7 +186,8 @@ ExtractedText extract_image_text(const std::filesystem::path& file, const std::a
        "tesseract",
        ocr.provenance.processor_version,
        "reading_order"},
-      std::nullopt
+      std::nullopt,
+      {}
   };
   if (!ocr.provenance.pages.empty()) result.ocr = std::move(ocr.provenance);
   return result;

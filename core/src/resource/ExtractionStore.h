@@ -63,7 +63,22 @@ bool save_extraction(
     holder::platform::Db& db,
     holder::git::GitOps& git,
     const holder::contract::Extraction& extraction,
-    const std::optional<holder::contract::OcrProvenance>& ocr = std::nullopt
+    const std::optional<holder::contract::OcrProvenance>& ocr = std::nullopt,
+    const std::vector<int>& deferred_ocr_pages = {}
+);
+
+std::optional<std::string> deferred_ocr_revision(
+    holder::platform::Db& db,
+    const ResourceRepo::AssetSource& source,
+    std::string_view operation
+);
+
+bool complete_deferred_ocr(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const holder::contract::Extraction& extraction,
+    const std::string& base_revision,
+    const std::optional<holder::contract::OcrProvenance>& ocr
 );
 
 enum class ExtractionSaveMode { Create, Replace, Alternative };

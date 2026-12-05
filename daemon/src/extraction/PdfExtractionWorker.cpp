@@ -83,7 +83,8 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
        std::move(text.provenance),
        std::move(text.pages),
        holder::api::support::now_epoch_seconds()},
-      std::move(text.ocr)
+      std::move(text.ocr),
+      std::move(text.deferred_ocr_pages)
   };
 }
 
@@ -147,11 +148,30 @@ void PdfExtractionWorker::run(
           const auto operation = source.media_type == "application/pdf"
                                      ? pdf_extraction_operation
                                      : holder::resource::image_ocr_operation;
-          if (!holder::resource::needs_extraction(repo, source, operation)) return;
+          const auto deferred = holder::resource::deferred_ocr_revision(db, source, operation);
+          if (!deferred && !holder::resource::needs_extraction(repo, source, operation)) return;
           if (const auto result = prepare_asset_extraction(db, secrets, git, source, stop_);
               result && !stop_.load()) {
             const holder::privacy::ProjectKeyScope keys;
-            if (holder::resource::save_extraction(db, git, result->extraction, result->ocr)) return;
+            if (deferred) {
+              if (result->deferred_ocr_pages.empty() && holder::resource::complete_deferred_ocr(
+                                                            db,
+                                                            git,
+                                                            result->extraction,
+                                                            *deferred,
+                                                            result->ocr
+                                                        ))
+                return;
+            } else if (holder::resource::save_extraction(
+                           db,
+                           git,
+                           result->extraction,
+                           result->ocr,
+                           result->deferred_ocr_pages
+                       ) &&
+                       result->deferred_ocr_pages.empty()) {
+              return;
+            }
           }
         } catch (const std::exception& error) {
           spdlog::debug("Text extraction failed for asset {}: {}", source.asset_id, error.what());

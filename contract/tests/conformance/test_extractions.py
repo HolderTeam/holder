@@ -188,6 +188,78 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(tmp_path
         daemon.close()
 
 
+@pytest.mark.parametrize("missing_all_data", [True, False], ids=["missing-pack", "incomplete-combination"])
+def test_pdf_retries_deferred_ocr_after_restart(tmp_path, monkeypatch, missing_all_data):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    tessdata = os.environ.get("TESSDATA_PREFIX")
+    if missing_all_data:
+        empty_data = tmp_path / "empty-tessdata"
+        empty_data.mkdir()
+        monkeypatch.setenv("TESSDATA_PREFIX", str(empty_data))
+    monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "eng" if missing_all_data else "eng+zz_missing")
+    pdf = tmp_path / "mixed.pdf"
+    scan = CONTRACT.parent / "daemon/tests/fixtures/ocr/walnut-market.jpg"
+    write_pdf(pdf, scan.read_bytes())
+
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("Deferred recognition")
+        card = api.call("create_card", project_id=project, card={"title": "Scan"})
+        location = api.expect(*daemon.request(
+            "POST", "/locations",
+            b'{"project_id":"%s","name":"Scans","provider":"local_directory","configuration":{}}'
+            % project.encode(),
+        ))["location_id"]
+        api.call("put_location_binding", location_id=location, request={
+            "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
+        })
+        job = api.call("start_asset_import", request={
+            "project_id": project, "card_id": card["card_id"],
+            "location_id": location, "source_path": str(pdf),
+        })
+        imported = eventually(
+            lambda: api.call("get_asset_import_job", job_id=job["job_id"]),
+            lambda job: job["status"] in ("completed", "failed"),
+        )
+        assert imported["status"] == "completed", imported
+
+        def saved():
+            return api.call("list_asset_extractions", project_id=project, asset_id=imported["asset_id"])
+
+        original, = eventually(saved, bool)
+        assert original["pages"] == [{"page_number": 1, "text": "First page"}, {"page_number": 2, "text": ""}]
+        resource_id = original["extraction_id"]
+        with pytest.raises(OperationError) as missing:
+            api.call("get_extraction_ocr", project_id=project, resource_id=resource_id)
+        assert missing.value.kind == "NotFound"
+        api.call("update_resource", project_id=project, resource_id=resource_id,
+                 update={"metadata": {"extraction.pages": ["Reviewed first page", ""]}})
+
+        if tessdata is None:
+            monkeypatch.delenv("TESSDATA_PREFIX", raising=False)
+        else:
+            monkeypatch.setenv("TESSDATA_PREFIX", tessdata)
+        monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "eng")
+        daemon.restart()
+
+        completed, = eventually(saved, lambda results: results and results[0]["pages"][1]["text"])
+        assert completed["extraction_id"] == resource_id
+        assert completed["source"] == original["source"]
+        assert completed["created_at"] == original["created_at"]
+        assert completed["pages"][0] == {"page_number": 1, "text": "Reviewed first page"}
+        assert "WALNUT MARKET 742" in " ".join(completed["pages"][1]["text"].upper().split())
+        ocr = api.call("get_extraction_ocr", project_id=project, resource_id=resource_id)
+        assert ocr["language"] == "eng"
+        assert ocr["pages"] == [{"page_number": 2}]
+        resource = api.call("get_resource", project_id=project, resource_id=resource_id)
+        assert "extraction.ocr.deferred_page_numbers" not in resource["metadata"]
+    finally:
+        daemon.close()
+
+
 def test_pdf_import_restart_review_and_suppression(tmp_path):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary:
