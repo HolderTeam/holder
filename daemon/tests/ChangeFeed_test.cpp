@@ -80,6 +80,39 @@ TEST_CASE("Change feed tracks Git-only commits without a database mutation", "[e
   REQUIRE(journal.read().events.size() == 1);
 }
 
+TEST_CASE("Change feed wakes PDF extraction only for committed PDF resources", "[events]") {
+  const auto dir = holder::test::make_temp_dir();
+  auto writer = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(writer, "p", (dir / "project").string());
+  holder::platform::Db observer;
+  observer.open(writer.path());
+  EventJournal journal;
+  ChangeFeed feed(observer, journal);
+  std::vector<std::string> resources;
+  const auto changed = [&](std::optional<std::string> resource_id) {
+    REQUIRE(resource_id);
+    resources.push_back(*resource_id);
+  };
+
+  writer.exec(
+      "BEGIN;"
+      "INSERT INTO resources VALUES ('pdf','p','file','PDF',1,1),"
+      "                             ('image','p','file','Image',1,1);"
+      "INSERT INTO assets VALUES ('pdf-asset','pdf','p','a.pdf','application/pdf',1,'pdf-hash',1,1),"
+      "                          ('image-asset','image','p','b.png','image/png',1,'image-hash',1,1);"
+  );
+  feed.poll(changed);
+  CHECK(resources.empty());
+  writer.exec("COMMIT;");
+  feed.poll(changed);
+  CHECK(resources == std::vector<std::string>{"pdf"});
+
+  resources.clear();
+  writer.exec("UPDATE resources SET label = 'Edited image' WHERE resource_id = 'image';");
+  feed.poll(changed);
+  CHECK(resources.empty());
+}
+
 TEST_CASE("Change feed can retry a snapshot after a required table is restored", "[events]") {
   const auto path = holder::test::make_temp_dir() / "holder.db";
   auto writer = holder::test::open_db_with_schema(path);

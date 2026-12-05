@@ -269,11 +269,33 @@ void Listener::run(const holder::core::SignalHandler& signals) {
     ai_runtime_executor_ = std::make_unique<holder::core::SerialExecutor>("request-ai-runtime", 16);
   }
 
+  std::shared_ptr<holder::extraction::PdfExtractionWorker> pdf_extractions;
+  if (secret_store_ && request_git_ops_) {
+    try {
+      pdf_extractions =
+          std::make_shared<holder::extraction::PdfExtractionWorker>(db_.path(), *secret_store_);
+    } catch (const std::system_error& error) {
+      spdlog::warn("Could not start the PDF extraction worker: {}", error.what());
+    }
+  }
   {
     std::lock_guard lock(event_service_mutex_);
-    events_ = std::make_shared<holder::api::support::EventService>(db_.path());
+    events_ = std::make_shared<holder::api::support::EventService>(
+        db_.path(),
+        [worker = std::weak_ptr(pdf_extractions)](std::optional<std::string> resource_id) {
+          if (const auto active = worker.lock()) {
+            if (resource_id) {
+              active->resource_changed(std::move(*resource_id));
+            } else {
+              active->discover();
+            }
+          }
+        }
+    );
     if (stop_requested_.load()) events_->stop();
   }
+  // Observe changes before discovery starts so writes during the sweep are also queued.
+  if (pdf_extractions) pdf_extractions->discover();
 
   ingress_workers_.clear();
   save_workers_.clear();
@@ -328,15 +350,6 @@ void Listener::run(const holder::core::SignalHandler& signals) {
     io_workers_.emplace_back([this]() {
       ioc_.run();
     });
-  }
-
-  std::optional<holder::extraction::PdfExtractionWorker> pdf_extractions;
-  if (secret_store_ && request_git_ops_) {
-    try {
-      pdf_extractions.emplace(db_.path(), *secret_store_);
-    } catch (const std::system_error& error) {
-      spdlog::warn("Could not start the PDF extraction worker: {}", error.what());
-    }
   }
 
   while (!stop_requested_.load() && !signals.is_requested() && !worker_failed.load()) {

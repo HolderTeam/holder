@@ -7,6 +7,7 @@
 
 #include <condition_variable>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <thread>
 
@@ -14,7 +15,9 @@ namespace holder::api::support {
 
 class EventService {
  public:
-  explicit EventService(const std::filesystem::path& database);
+  // A missing resource ID requests discovery after the observer recovers.
+  using PdfChanged = std::function<void(std::optional<std::string>)>;
+  explicit EventService(const std::filesystem::path& database, PdfChanged pdf_changed = {});
   ~EventService();
   void stop();
   std::shared_ptr<SseRegistry> streams() const { return streams_; }
