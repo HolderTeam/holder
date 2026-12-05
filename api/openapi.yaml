@@ -4601,7 +4601,7 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/extractions/preview:
     post:
-      summary: Rerun PDF extraction and return page text for review.
+      summary: Rerun extraction for a PDF, PNG or JPEG and return the text for review.
       description: 'Supply an extraction ID to review a replacement. This daemon holds the preview for
 
         up to ten minutes. Restarting the daemon discards its previews.'
@@ -4653,7 +4653,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '422':
-          description: The PDF could not be processed on this device.
+          description: The source asset could not be processed on this device.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4726,6 +4726,49 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '503':
           description: The extraction service or a project key is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/extractions/{resource_id}/ocr:
+    get:
+      summary: Read the saved recognition settings and OCR page numbers for an extraction.
+      description: 'An extraction without recognized text, or one outside the requested project, is not
+        found.
+
+        The original PDF or image need not be available on this device.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      - name: resource_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ResourceId'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OcrProvenanceResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
+            or holds plaintext. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -9770,13 +9813,13 @@ components:
     ExtractionPage:
       properties:
         page_number: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Page Number,
-          description: The one-based position of the page in the PDF.}
+          description: The one-based position of the page in the source.}
         text: {type: string, title: Text, description: The UTF-8 text extracted from the page.}
       additionalProperties: false
       type: object
       required: [page_number, text]
       title: ExtractionPage
-      description: Embedded text on one page. Image-only pages have empty text.
+      description: Text on a PDF page or the single page of an image asset.
     ExtractionPreview:
       properties:
         preview_id: {type: string, title: Preview Id, description: The daemon's temporary ID for this
@@ -9802,7 +9845,8 @@ components:
       title: ExtractionPreviewResponse
     ExtractionProvenance:
       properties:
-        operation: {type: string, title: Operation, description: 'The operation performed, such as pdf_embedded_text.'}
+        operation: {type: string, title: Operation, description: 'The operation performed, such as pdf_embedded_text
+            or image_ocr.'}
         processor: {type: string, title: Processor, description: The name of the tool that produced the
             text.}
         processor_version: {type: string, title: Processor Version, description: The tool's version when
@@ -10470,6 +10514,38 @@ components:
       required: [source, target_language, pages, provenance]
       title: NewTranslation
       description: The text and provenance to save as a new translation.
+    OcrPage:
+      properties:
+        page_number: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Page
+            Number, description: The one-based position of the recognized page.}
+      additionalProperties: false
+      type: object
+      required: [page_number]
+      title: OcrPage
+      description: A source page whose text came from OCR.
+    OcrProvenance:
+      properties:
+        processor_version: {type: string, minLength: 1, title: Processor Version, description: The Tesseract
+            version used to recognize the text.}
+        language: {type: string, minLength: 1, title: Language, description: The Tesseract language configuration
+            used for recognition.}
+        pages:
+          items: {$ref: '#/components/schemas/OcrPage'}
+          type: array
+          title: Pages
+          description: Source pages whose saved text came from OCR, in source order.
+      additionalProperties: false
+      type: object
+      required: [processor_version, language, pages]
+      title: OcrProvenance
+      description: Tesseract settings and source pages with recognized text.
+    OcrProvenanceResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/OcrProvenance'}
+      type: object
+      required: [ok, data]
+      title: OcrProvenanceResponse
     PostAiRunnerPullRequest:
       properties:
         model: {type: string, title: Model, description: The model.}

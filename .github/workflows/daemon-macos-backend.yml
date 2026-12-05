@@ -61,6 +61,7 @@ jobs:
             libgit2 \
             md4c \
             poppler \
+            tesseract \
             openssl@3 \
             ccache
 

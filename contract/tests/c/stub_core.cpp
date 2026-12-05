@@ -313,6 +313,10 @@ std::vector<Extraction> list_asset_extractions(holder_context&, std::string, std
   return {};
 }
 
+OcrProvenance get_extraction_ocr(holder_context&, std::string, std::string) {
+  return {"5", "eng", {{1}}};
+}
+
 Translation create_translation(holder_context&, std::string, const NewTranslation&) {
   return {};
 }

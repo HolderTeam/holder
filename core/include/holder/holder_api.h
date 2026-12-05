@@ -1079,15 +1079,15 @@ typedef struct holder_extraction_source {
 
 /* The operation, tool and settings that produced this revision. */
 typedef struct holder_extraction_provenance {
-  const char* operation; /* The operation performed, such as pdf_embedded_text. */
+  const char* operation; /* The operation performed, such as pdf_embedded_text or image_ocr. */
   const char* processor; /* The name of the tool that produced the text. */
   const char* processor_version; /* The tool's version when it processed the file. */
   const char* text_layout; /* The text ordering used by the processor. */
 } holder_extraction_provenance;
 
-/* Embedded text on one page. Image-only pages have empty text. */
+/* Text on a PDF page or the single page of an image asset. */
 typedef struct holder_extraction_page {
-  int32_t page_number; /* The one-based position of the page in the PDF. */
+  int32_t page_number; /* The one-based position of the page in the source. */
   const char* text; /* The UTF-8 text extracted from the page. */
 } holder_extraction_page;
 
@@ -1111,6 +1111,23 @@ typedef struct holder_extraction_list {
   const holder_extraction* items;
   size_t count;
 } holder_extraction_list;
+
+/* A source page whose text came from OCR. */
+typedef struct holder_ocr_page {
+  int32_t page_number; /* The one-based position of the recognized page. */
+} holder_ocr_page;
+
+typedef struct holder_ocr_page_list {
+  const holder_ocr_page* items;
+  size_t count;
+} holder_ocr_page_list;
+
+/* Tesseract settings and source pages with recognized text. */
+typedef struct holder_ocr_provenance {
+  const char* processor_version; /* The Tesseract version used to recognize the text. */
+  const char* language; /* The Tesseract language configuration used for recognition. */
+  holder_ocr_page_list pages; /* Source pages whose saved text came from OCR, in source order. */
+} holder_ocr_provenance;
 
 /* How the project's files are stored. */
 typedef enum holder_project_privacy_mode {
@@ -2846,6 +2863,20 @@ int holder_list_asset_extractions(
     const char* asset_id,
     holder_arena* arena,
     const holder_extraction_list** out_extraction_list,
+    holder_error** out_error
+);
+
+/* Read the saved recognition settings and OCR page numbers for an extraction.
+ * An extraction without recognized text, or one outside the requested project, is not found.
+ * The original PDF or image need not be available on this device.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_get_extraction_ocr(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    holder_arena* arena,
+    const holder_ocr_provenance** out_ocr_provenance,
     holder_error** out_error
 );
 

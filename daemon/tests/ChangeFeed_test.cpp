@@ -99,7 +99,7 @@ TEST_CASE("Change feed wakes PDF extraction only for committed PDF resources", "
       "INSERT INTO resources VALUES ('pdf','p','file','PDF',1,1),"
       "                             ('image','p','file','Image',1,1);"
       "INSERT INTO assets VALUES ('pdf-asset','pdf','p','a.pdf','application/pdf',1,'pdf-hash',1,1),"
-      "                          ('image-asset','image','p','b.png','image/png',1,'image-hash',1,1);"
+      "                          ('image-asset','image','p','b.gif','image/gif',1,'image-hash',1,1);"
   );
   feed.poll(changed);
   CHECK(resources.empty());

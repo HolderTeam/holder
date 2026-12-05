@@ -1,6 +1,7 @@
 #include "api/support/ChangeFeed.h"
 #include "api/generated/DaemonJson.h"
 #include "git/GitRepo.h"
+#include "resource/ExtractionStore.h"
 
 #include <openssl/evp.h>
 #include <sqlite3.h>
@@ -152,8 +153,9 @@ ChangeFeed::Snapshot ChangeFeed::snapshot() {
             value(stmt.get(), 0).get<std::string>(),
             value(stmt.get(), 1).get<std::string>()
         };
-        if (query.row_type == RowType::Asset && value(stmt.get(), 2) == "application/pdf") {
-          result.pdf_resources.emplace(std::get<2>(key), std::get<1>(key));
+        if (query.row_type == RowType::Asset &&
+            holder::resource::is_extractable(value(stmt.get(), 2).get<std::string>())) {
+          result.extractable_resources.emplace(std::get<2>(key), std::get<1>(key));
         } else if (query.row_type == RowType::ResourceMetadata &&
                    sqlite3_column_type(stmt.get(), 2) != SQLITE_NULL) {
           result.extraction_sources.emplace(key, value(stmt.get(), 2).get<std::string>());
@@ -201,7 +203,7 @@ ChangeFeed::Snapshot ChangeFeed::snapshot() {
   return result;
 }
 
-void ChangeFeed::poll(const std::function<void(std::optional<std::string>)>& pdf_changed) {
+void ChangeFeed::poll(const std::function<void(std::optional<std::string>)>& extraction_changed) {
   const auto current_version = data_version();
   auto current_revisions = read_revisions();
   if (current_version == version_ && current_revisions == revisions_) return;
@@ -219,7 +221,7 @@ void ChangeFeed::poll(const std::function<void(std::optional<std::string>)>& pdf
     if (!revisions_.contains(project) || revisions_[project] != revision)
       changed.insert(Key{"project", project, project});
   }
-  std::set<std::string> affected_pdfs;
+  std::set<std::string> affected_resources;
   for (const auto& key : changed) {
     const auto& [kind, id, project] = key;
     const auto revision = current_revisions.value(project, nlohmann::json(nullptr));
@@ -232,21 +234,22 @@ void ChangeFeed::poll(const std::function<void(std::optional<std::string>)>& pdf
                              : std::nullopt,
     };
     journal_.append(daemon_json::encode_event(kind + ".changed", data));
-    if (pdf_changed && kind == "resource") {
-      const auto queue_pdf = [&](const std::string& resource) {
-        if (current.pdf_resources.contains({project, resource})) affected_pdfs.insert(resource);
+    if (extraction_changed && kind == "resource") {
+      const auto queue_source = [&](const std::string& resource) {
+        if (current.extractable_resources.contains({project, resource}))
+          affected_resources.insert(resource);
       };
-      queue_pdf(id);
+      queue_source(id);
       // A removed extraction can make an untouched PDF eligible again. Look up its
       // source in the previous snapshot as well as any source in the current one.
       for (const auto* snapshot : {&previous_, &current}) {
         const auto source = snapshot->extraction_sources.find(key);
-        if (source != snapshot->extraction_sources.end()) queue_pdf(source->second);
+        if (source != snapshot->extraction_sources.end()) queue_source(source->second);
       }
     }
   }
-  for (const auto& id : affected_pdfs)
-    pdf_changed(id);
+  for (const auto& id : affected_resources)
+    extraction_changed(id);
   previous_ = std::move(current);
   version_ = current_version;
   revisions_ = std::move(current_revisions);

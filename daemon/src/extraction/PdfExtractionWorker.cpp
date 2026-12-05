@@ -26,7 +26,7 @@ using Clock = std::chrono::steady_clock;
 
 } // namespace
 
-std::optional<holder::contract::Extraction> prepare_pdf_extraction(
+std::optional<PreparedExtraction> prepare_asset_extraction(
     holder::platform::Db& db,
     holder::privacy::SecretStore& secrets,
     holder::git::GitOps& git,
@@ -42,7 +42,9 @@ std::optional<holder::contract::Extraction> prepare_pdf_extraction(
   );
   const auto* selected = std::get_if<holder::resource::SelectedAsset>(&lookup);
   if (!selected || selected->asset.plaintext_sha256 != source.plaintext_sha256 ||
-      selected->asset.byte_size <= 0 || selected->asset.byte_size > max_pdf_bytes) {
+      selected->asset.media_type != source.media_type ||
+      !holder::resource::is_extractable(source.media_type) || selected->asset.byte_size <= 0 ||
+      selected->asset.byte_size > max_extraction_bytes) {
     return std::nullopt;
   }
 
@@ -60,7 +62,7 @@ std::optional<holder::contract::Extraction> prepare_pdf_extraction(
           source.asset_id,
           placement.placement_id,
           source.project_id,
-          max_pdf_bytes
+          max_extraction_bytes
       );
       break;
     } catch (const holder::privacy::PrivacyError&) {
@@ -71,16 +73,17 @@ std::optional<holder::contract::Extraction> prepare_pdf_extraction(
   }
   if (!recovered || recovered->asset.plaintext_sha256 != source.plaintext_sha256)
     return std::nullopt;
-  auto pages = extract_pdf_text(recovered->path, stop);
-  if (pages.empty() || stop.load()) return std::nullopt;
-  auto provenance = pdf_provenance();
-  return holder::contract::Extraction{
-      holder::resource::extraction_id(source, provenance.operation),
-      source.project_id,
-      {source.resource_id, source.asset_id, source.plaintext_sha256},
-      std::move(provenance),
-      std::move(pages),
-      holder::api::support::now_epoch_seconds()
+  auto text = source.media_type == "application/pdf" ? extract_pdf_text(recovered->path, stop)
+                                                     : extract_image_text(recovered->path, stop);
+  if (text.pages.empty() || stop.load()) return std::nullopt;
+  return PreparedExtraction{
+      {holder::resource::extraction_id(source, text.provenance.operation),
+       source.project_id,
+       {source.resource_id, source.asset_id, source.plaintext_sha256},
+       std::move(text.provenance),
+       std::move(text.pages),
+       holder::api::support::now_epoch_seconds()},
+      std::move(text.ocr)
   };
 }
 
@@ -105,7 +108,6 @@ void PdfExtractionWorker::run(
     const std::filesystem::path& database,
     holder::privacy::SecretStore& secrets
 ) {
-  const auto provenance = pdf_provenance();
   holder::git::RealGitOps git;
   constexpr auto retry_delay = std::chrono::minutes(5);
   std::unordered_map<std::string, Clock::time_point> retry_after;
@@ -142,14 +144,17 @@ void PdfExtractionWorker::run(
       const auto extract = [&](const ResourceRepo::AssetSource& source) {
         if (stop_.load()) return;
         try {
-          if (!holder::resource::needs_extraction(repo, source, provenance.operation)) return;
-          if (const auto result = prepare_pdf_extraction(db, secrets, git, source, stop_);
+          const auto operation = source.media_type == "application/pdf"
+                                     ? pdf_extraction_operation
+                                     : holder::resource::image_ocr_operation;
+          if (!holder::resource::needs_extraction(repo, source, operation)) return;
+          if (const auto result = prepare_asset_extraction(db, secrets, git, source, stop_);
               result && !stop_.load()) {
             const holder::privacy::ProjectKeyScope keys;
-            if (holder::resource::save_extraction(db, git, *result)) return;
+            if (holder::resource::save_extraction(db, git, result->extraction, result->ocr)) return;
           }
         } catch (const std::exception& error) {
-          spdlog::debug("PDF extraction failed for asset {}: {}", source.asset_id, error.what());
+          spdlog::debug("Text extraction failed for asset {}: {}", source.asset_id, error.what());
         }
         retry_after.try_emplace(source.resource_id, Clock::now() + retry_delay);
       };
@@ -158,7 +163,7 @@ void PdfExtractionWorker::run(
         retry_after.clear();
         std::string cursor;
         while (!stop_.load()) {
-          const auto batch = repo.list_pdf_sources(cursor, 64);
+          const auto batch = repo.list_extraction_sources(cursor, 64);
           if (batch.empty()) break;
           cursor = batch.back().asset_id;
           for (const auto& source : batch)
@@ -171,18 +176,19 @@ void PdfExtractionWorker::run(
           const auto bundle = repo.get_bundle(id);
           if (!bundle) continue;
           for (const auto& asset : bundle->assets) {
-            if (asset.media_type == "application/pdf")
+            if (holder::resource::is_extractable(asset.media_type))
               extract(
                   {bundle->resource.project_id,
                    asset.resource_id,
                    asset.asset_id,
-                   asset.plaintext_sha256}
+                   asset.plaintext_sha256,
+                   asset.media_type}
               );
           }
         }
       }
     } catch (const std::exception& error) {
-      spdlog::debug("Could not look up PDFs for extraction: {}", error.what());
+      spdlog::debug("Could not look up assets for extraction: {}", error.what());
       if (discover) discover_after = Clock::now() + retry_delay;
       for (const auto& id : resources)
         retry_after.try_emplace(id, Clock::now() + retry_delay);

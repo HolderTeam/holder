@@ -16,8 +16,8 @@ namespace holder::api::support {
 class EventService {
  public:
   // A missing resource ID requests discovery after the observer recovers.
-  using PdfChanged = std::function<void(std::optional<std::string>)>;
-  explicit EventService(const std::filesystem::path& database, PdfChanged pdf_changed = {});
+  using ExtractionChanged = std::function<void(std::optional<std::string>)>;
+  explicit EventService(const std::filesystem::path& database, ExtractionChanged changed = {});
   ~EventService();
   void stop();
   std::shared_ptr<SseRegistry> streams() const { return streams_; }

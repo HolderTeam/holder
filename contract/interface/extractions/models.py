@@ -20,19 +20,37 @@ class ExtractionSource(Record):
 
 
 class ExtractionPage(Record):
-    """Embedded text on one page. Image-only pages have empty text."""
+    """Text on a PDF page or the single page of an image asset."""
 
     page_number: Annotated[Int32, Field(ge=1)]
-    """The one-based position of the page in the PDF."""
+    """The one-based position of the page in the source."""
     text: str
     """The UTF-8 text extracted from the page."""
+
+
+class OcrPage(Record):
+    """A source page whose text came from OCR."""
+
+    page_number: Int32
+    """The one-based position of the recognized page."""
+
+
+class OcrProvenance(Record):
+    """Tesseract settings and source pages with recognized text."""
+
+    processor_version: Annotated[str, Field(min_length=1)]
+    """The Tesseract version used to recognize the text."""
+    language: Annotated[str, Field(min_length=1)]
+    """The Tesseract language configuration used for recognition."""
+    pages: list[OcrPage]
+    """Source pages whose saved text came from OCR, in source order."""
 
 
 class ExtractionProvenance(Record):
     """The operation, tool and settings that produced this revision."""
 
     operation: str
-    """The operation performed, such as pdf_embedded_text."""
+    """The operation performed, such as pdf_embedded_text or image_ocr."""
     processor: str
     """The name of the tool that produced the text."""
     processor_version: str

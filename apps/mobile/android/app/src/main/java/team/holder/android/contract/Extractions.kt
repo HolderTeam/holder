@@ -61,7 +61,7 @@ data class ExtractionSource(
 
 /** The operation, tool and settings that produced this revision. */
 data class ExtractionProvenance(
-    /** The operation performed, such as pdf_embedded_text. */
+    /** The operation performed, such as pdf_embedded_text or image_ocr. */
     val operation: String,
     /** The name of the tool that produced the text. */
     val processor: String,
@@ -71,9 +71,9 @@ data class ExtractionProvenance(
     val textLayout: String,
 )
 
-/** Embedded text on one page. Image-only pages have empty text. */
+/** Text on a PDF page or the single page of an image asset. */
 data class ExtractionPage(
-    /** The one-based position of the page in the PDF. */
+    /** The one-based position of the page in the source. */
     val pageNumber: Int,
     /** The UTF-8 text extracted from the page. */
     val text: String,
@@ -93,6 +93,22 @@ data class Extraction(
     val pages: List<ExtractionPage>,
     /** When the extraction was saved. */
     val createdAt: Long,
+)
+
+/** A source page whose text came from OCR. */
+data class OcrPage(
+    /** The one-based position of the recognized page. */
+    val pageNumber: Int,
+)
+
+/** Tesseract settings and source pages with recognized text. */
+data class OcrProvenance(
+    /** The Tesseract version used to recognize the text. */
+    val processorVersion: String,
+    /** The Tesseract language configuration used for recognition. */
+    val language: String,
+    /** Source pages whose saved text came from OCR, in source order. */
+    val pages: List<OcrPage>,
 )
 
 /** The text and provenance to save as a new translation. */
@@ -146,4 +162,15 @@ object Extractions {
         projectId: String,
         assetId: String,
     ): List<Extraction>
+
+    /**
+     * Read the saved recognition settings and OCR page numbers for an extraction.
+     * An extraction without recognized text, or one outside the requested project, is not found.
+     * The original PDF or image need not be available on this device.
+     */
+    external fun getExtractionOcr(
+        contextHandle: Long,
+        projectId: String,
+        resourceId: String,
+    ): OcrProvenance
 }

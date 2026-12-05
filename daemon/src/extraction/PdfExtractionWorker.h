@@ -19,7 +19,12 @@ class GitOps;
 
 namespace holder::extraction {
 
-std::optional<holder::contract::Extraction> prepare_pdf_extraction(
+struct PreparedExtraction {
+  holder::contract::Extraction extraction;
+  std::optional<holder::contract::OcrProvenance> ocr;
+};
+
+std::optional<PreparedExtraction> prepare_asset_extraction(
     holder::platform::Db& db,
     holder::privacy::SecretStore& secrets,
     holder::git::GitOps& git,

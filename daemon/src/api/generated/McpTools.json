@@ -3701,6 +3701,108 @@
       }
     },
     {
+      "name": "get_extraction_ocr",
+      "description": "Read the saved recognition settings and OCR page numbers for an extraction.\n\nAn extraction without recognized text, or one outside the requested project, is not found.\nThe original PDF or image need not be available on this device.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "resource_id": {
+            "$ref": "#/$defs/ResourceId"
+          }
+        },
+        "required": [
+          "resource_id"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/OcrProvenance"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "OcrProvenance": {
+            "properties": {
+              "processor_version": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Processor Version",
+                "description": "The Tesseract version used to recognize the text."
+              },
+              "language": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Language",
+                "description": "The Tesseract language configuration used for recognition."
+              },
+              "pages": {
+                "items": {
+                  "$ref": "#/$defs/OcrPage"
+                },
+                "type": "array",
+                "title": "Pages",
+                "description": "Source pages whose saved text came from OCR, in source order."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "processor_version",
+              "language",
+              "pages"
+            ],
+            "title": "OcrProvenance",
+            "description": "Tesseract settings and source pages with recognized text."
+          },
+          "OcrPage": {
+            "properties": {
+              "page_number": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "format": "int32",
+                "title": "Page Number",
+                "description": "The one-based position of the recognized page."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "page_number"
+            ],
+            "title": "OcrPage",
+            "description": "A source page whose text came from OCR."
+          }
+        }
+      }
+    },
+    {
       "name": "get_resource",
       "description": "Fetch a resource.\n\nA resource in another project is not found.",
       "annotations": {
@@ -4455,7 +4557,7 @@
               "operation": {
                 "type": "string",
                 "title": "Operation",
-                "description": "The operation performed, such as pdf_embedded_text."
+                "description": "The operation performed, such as pdf_embedded_text or image_ocr."
               },
               "processor": {
                 "type": "string",
@@ -4492,7 +4594,7 @@
                 "minimum": 1,
                 "format": "int32",
                 "title": "Page Number",
-                "description": "The one-based position of the page in the PDF."
+                "description": "The one-based position of the page in the source."
               },
               "text": {
                 "type": "string",
@@ -4507,7 +4609,7 @@
               "text"
             ],
             "title": "ExtractionPage",
-            "description": "Embedded text on one page. Image-only pages have empty text."
+            "description": "Text on a PDF page or the single page of an image asset."
           }
         }
       }

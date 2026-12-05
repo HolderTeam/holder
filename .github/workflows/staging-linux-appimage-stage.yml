@@ -165,6 +165,8 @@ jobs:
             libgtk-4-bin \
             libgtk-4-dev \
             libpoppler-cpp-dev \
+            libtesseract-dev \
+            libleptonica-dev \
             libpoppler-glib-dev \
             libgtksourceview-5-dev \
             libjson-glib-dev \

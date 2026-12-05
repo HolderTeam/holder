@@ -66,22 +66,32 @@ def test_translation_preview_requires_a_configured_engine():
     assert body["error"]["code"] == "not_found"
 
 
-def write_pdf(path: Path) -> bytes:
+def write_pdf(path: Path, scan: bytes | None = None) -> bytes:
     texts = [b"First page", b"Phrase on page two"]
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
+    image_id = 4 + 2 * len(texts)
     for index, text in enumerate(texts):
-        stream = b"BT /F 14 Tf 10 30 Td (" + text + b") Tj ET"
+        scanned = scan is not None and index == 1
+        stream = (b"q 230 0 0 52 10 80 cm /Scan Do Q" if scanned else
+                  b"BT /F 14 Tf 10 30 Td (" + text + b") Tj ET")
+        xobjects = b"/XObject << /Scan %d 0 R >> " % image_id if scanned else b""
         objects.extend([
             (
                 b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 250 200] /Resources "
-                b"<< /Font << /F 3 0 R >> >> /Contents %d 0 R >>" % (5 + 2 * index)
+                b"<< /Font << /F 3 0 R >> %s>> /Contents %d 0 R >>" % (xobjects, 5 + 2 * index)
             ),
             b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
         ])
+    if scan is not None:
+        objects.append(
+            b"<< /Type /XObject /Subtype /Image /Width 800 /Height 180 "
+            b"/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\n"
+            b"stream\n%s\nendstream" % (len(scan), scan)
+        )
     data = bytearray(b"%PDF-1.4\n")
     offsets = []
     for number, body in enumerate(objects, 1):
@@ -104,6 +114,78 @@ def eventually(read, accepts, timeout=20):
             return value
         assert time.monotonic() < deadline, value
         time.sleep(0.1)
+
+
+def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(tmp_path, monkeypatch):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "eng")
+    fixtures = CONTRACT.parent / "daemon/tests/fixtures/ocr"
+    jpeg = fixtures / "walnut-market.jpg"
+    pdf = tmp_path / "mixed.pdf"
+    write_pdf(pdf, jpeg.read_bytes())
+
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("Scanned text")
+        card = api.call("create_card", project_id=project, card={"title": "Scans"})
+        location = api.expect(*daemon.request(
+            "POST", "/locations",
+            b'{"project_id":"%s","name":"Scans","provider":"local_directory","configuration":{}}'
+            % project.encode(),
+        ))["location_id"]
+        api.call("put_location_binding", location_id=location, request={
+            "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
+        })
+
+        saved = {}
+        for path, page_number, operation in (
+            (fixtures / "walnut-market.png", 1, "image_ocr"),
+            (jpeg, 1, "image_ocr"),
+            (pdf, 2, "pdf_embedded_text"),
+        ):
+            job = api.call("start_asset_import", request={
+                "project_id": project, "card_id": card["card_id"],
+                "location_id": location, "source_path": str(path),
+            })
+            imported = eventually(
+                lambda job_id=job["job_id"]: api.call("get_asset_import_job", job_id=job_id),
+                lambda job: job["status"] in ("completed", "failed"),
+            )
+            assert imported["status"] == "completed", imported
+            asset_id = imported["asset_id"]
+            result, = eventually(
+                lambda asset_id=asset_id: api.call("list_asset_extractions", project_id=project, asset_id=asset_id),
+                bool,
+            )
+            assert result["source"]["plaintext_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+            assert [page["page_number"] for page in result["pages"]] == list(range(1, page_number + 1))
+            assert "WALNUT MARKET 742" in " ".join(result["pages"][-1]["text"].upper().split())
+            assert result["provenance"]["operation"] == operation
+            ocr = api.call("get_extraction_ocr", project_id=project, resource_id=result["extraction_id"])
+            assert ocr["pages"] == [{"page_number": page_number}]
+            assert ocr["language"] == "eng"
+            assert ocr["processor_version"]
+            if path == pdf:
+                assert result["pages"][0] == {"page_number": 1, "text": "First page"}
+            else:
+                preview = api.call("preview_pdf_extraction", project_id=project,
+                                   resource_id=imported["resource_id"], asset_id=asset_id,
+                                   extraction_id=result["extraction_id"])
+                assert preview["result"]["pages"] == result["pages"]
+                reviewed = api.call("save_pdf_extraction_preview", project_id=project,
+                                    preview_id=preview["preview_id"], decision={"mode": "replace"})
+                assert reviewed == result
+            saved[asset_id] = (result, ocr)
+
+        api.call("rebuild_project", request={"project_id": project})
+        for asset_id, (result, ocr) in saved.items():
+            assert api.call("list_asset_extractions", project_id=project, asset_id=asset_id) == [result]
+            assert api.call("get_extraction_ocr", project_id=project, resource_id=result["extraction_id"]) == ocr
+    finally:
+        daemon.close()
 
 
 def test_pdf_import_restart_review_and_suppression(tmp_path):

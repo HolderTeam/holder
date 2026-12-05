@@ -251,6 +251,24 @@ Resource get_resource(holder_context& context, std::string project_id, std::stri
   });
 }
 
+OcrProvenance get_extraction_ocr(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id
+) {
+  return with_contract_errors([&] {
+    const auto bundle = bundle_in(context, project_id, resource_id);
+    std::optional<OcrProvenance> ocr;
+    try {
+      ocr = holder::resource::decode_extraction_ocr(bundle.resource);
+    } catch (const std::invalid_argument& error) {
+      throw DataCorrupted(error.what());
+    }
+    if (!ocr) throw NotFound("OCR provenance not found");
+    return std::move(*ocr);
+  });
+}
+
 Resource create_resource(
     holder_context& context,
     std::string project_id,
