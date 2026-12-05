@@ -413,10 +413,13 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     enabled = !isBusy && otherDeviceRequest.text.isNotBlank(),
                     modifier = Modifier.padding(top = 8.dp),
                     onClick = {
-                        val request = DeviceKeyRequest.parse(otherDeviceRequest.text.toString())
+                        val parsed = DeviceKeyRequest.parse(otherDeviceRequest.text.toString())
+                        val request = (parsed as? DeviceKeyRequest.Parsed.Found)?.request
                         val ownKey = pubkeyLine.trim().split(Regex("""\s+""")).take(2).joinToString(" ")
                         when {
-                            request == null -> statusMessage = "No SSH public key found in that text."
+                            parsed is DeviceKeyRequest.Parsed.Ambiguous ->
+                                statusMessage = "That text holds more than one device key request. Paste just one."
+                            request == null -> statusMessage = "No complete SSH public key found in that text."
                             request.repository != null && !request.repository.equals("$owner/$repo", ignoreCase = true) ->
                                 statusMessage = "That request is for ${request.repository}, not $owner/$repo."
                             request.publicKeyLine == ownKey ->
