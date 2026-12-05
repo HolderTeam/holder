@@ -226,7 +226,7 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         with pytest.raises(OperationError) as missing:
             api.call("get_translation", project_id=foreign, resource_id=translated["resource_id"])
         assert missing.value.kind == "NotFound"
-        # Check the startup pass and a subsequent ten-second discovery pass.
+        # Give startup discovery time to run and verify the synced suppression survives.
         deadline = time.monotonic() + 11
         while time.monotonic() < deadline:
             assert saved() == []

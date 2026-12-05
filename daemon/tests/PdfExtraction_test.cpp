@@ -94,6 +94,101 @@ TEST_CASE("PDF extraction preserves the page order and Unicode", "[extraction]")
   CHECK_THROWS(holder::extraction::extract_pdf_text(invalid, no_stop));
 }
 
+TEST_CASE("A Git pull wakes PDF extraction in a running daemon", "[extraction][resources]") {
+  using namespace std::chrono_literals;
+  namespace http = boost::beast::http;
+  const auto dir = holder::test::make_temp_dir();
+  holder::test::EnvGuard cache("XDG_CACHE_HOME", (dir / "cache").string());
+  holder::test::EnvGuard keystore("HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string());
+  const auto remote = dir / "remote";
+  const auto checkout = dir / "project";
+  auto source_db = holder::test::open_db_with_schema(dir / "source.db");
+  holder::test::create_project(source_db, "project-1", remote.string());
+  auto project = holder::project::ProjectRepo(source_db).get("project-1").value();
+  holder::git::RealGitOps source_git;
+  holder::index::FtsIndexer source_fts(source_db);
+  holder::card::CardStore source_cards(source_db, &source_fts);
+  holder::model::Card card;
+  card.card_id = holder::identity::uuid_v4();
+  card.project_id = project.project_id;
+  card.title = "PDF fixture";
+  source_cards.create(card, "");
+  const holder::model::Location
+      location{"location-1234", project.project_id, "PDF fixtures", "local_directory", {}, 1, 1};
+  holder::resource::LocationStore(source_db, nullptr, &source_git).put(location);
+
+  holder::git::GitRepo receiver;
+  receiver.open_or_init(checkout);
+  receiver.set_remote("origin", remote.string());
+  receiver.pull_remote_ff_only("origin");
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  project.root_path = checkout.string();
+  project.git_remote_url = remote.string();
+  holder::project::ProjectRepo(db).create(project);
+  holder::index::FtsIndexer fts(db);
+  holder::store::Rebuilder(db, &fts).rebuild_project(project);
+  auto secrets = holder::privacy::make_default_secret_store(dir / "server");
+  const auto objects = dir / "objects";
+  holder::resource::LocationBindingStore(*secrets).bind(
+      project.project_id,
+      location.location_id,
+      {1, "local_directory", {{"root_path", objects.string()}}},
+      location.name,
+      1
+  );
+  holder::card::CardStore cards(db, &fts);
+  holder::git::RealGitOps git;
+  holder::api::HttpServer server("127.0.0.1", 0, db, "pdf-event-test", &cards, &fts, &git);
+  const auto bound = server.start();
+  holder::core::SignalHandler signals;
+  holder::test::HttpServerThreadGuard guard(server, signals);
+  // A checkpoint requires the receiving daemon's observer to have taken its initial snapshot.
+  holder::test::http_json_request(
+      bound.bind,
+      bound.port,
+      "pdf-event-test",
+      http::verb::get,
+      "/events/cursor",
+      nullptr,
+      http::status::ok
+  );
+
+  holder::resource::LocalDirectoryProvider provider(objects);
+  const auto imported =
+      holder::resource::AssetImportService(
+          source_db,
+          dir / "staging",
+          holder::identity::uuid_v4,
+          nullptr,
+          &source_git
+      )
+          .import_file(
+              {project.project_id, card.card_id, location.location_id, make_pdf(dir), 2},
+              provider
+          );
+  REQUIRE_FALSE(holder::resource::ResourceRepo(db).get(imported.resource_id));
+  const auto pull = holder::test::http_json_request(
+      bound.bind,
+      bound.port,
+      "pdf-event-test",
+      http::verb::post,
+      "/projects/project-1/git/pull",
+      nullptr,
+      http::status::ok
+  );
+  INFO(pull.dump());
+  REQUIRE(pull.at("data").at("pull").at("status") == "succeeded");
+
+  const auto deadline = std::chrono::steady_clock::now() + 5s;
+  auto saved = holder::resource::read_extractions(db, project.project_id, imported.asset_id);
+  while (saved.empty() && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(20ms);
+    saved = holder::resource::read_extractions(db, project.project_id, imported.asset_id);
+  }
+  REQUIRE(saved.size() == 1);
+  check_pages(saved.front().pages);
+}
+
 TEST_CASE(
     "Daemon discovers an existing PDF and Core can read its result from a second checkout",
     "[extraction][resources]"
@@ -162,6 +257,7 @@ TEST_CASE(
   std::vector<holder::contract::Extraction> saved;
   {
     holder::extraction::PdfExtractionWorker worker(db.path(), *secrets);
+    worker.discover();
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     do {
       saved = holder::resource::read_extractions(db, project.project_id, asset.asset_id);

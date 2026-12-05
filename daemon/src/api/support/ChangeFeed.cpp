@@ -45,6 +45,7 @@ struct Query {
   const char* kind;
   const char* sql;
   const char* optional_table = nullptr;
+  bool asset_rows = false;
 };
 
 // IDs are for invalidation only. Related tables contribute to their owning
@@ -71,7 +72,10 @@ const Query kQueries[] = {
     {"resource",
      "SELECT m.resource_id, r.project_id, m.* FROM resource_metadata m JOIN resources r USING(resource_id) ORDER BY m.resource_id, property, value_index"
     },
-    {"resource", "SELECT resource_id, project_id, * FROM assets ORDER BY resource_id, asset_id"},
+    {"resource",
+     "SELECT resource_id, project_id, media_type, * FROM assets ORDER BY resource_id, asset_id",
+     nullptr,
+     true},
     {"resource",
      "SELECT a.resource_id, a.project_id, p.* FROM asset_placements p JOIN assets a USING(asset_id) ORDER BY a.resource_id, p.placement_id"
     },
@@ -141,6 +145,9 @@ ChangeFeed::Snapshot ChangeFeed::snapshot() {
             value(stmt.get(), 0).get<std::string>(),
             value(stmt.get(), 1).get<std::string>()
         };
+        if (query.asset_rows && value(stmt.get(), 2) == "application/pdf") {
+          result.pdf_resources.insert(std::get<1>(key));
+        }
         auto it = digests.find(key);
         if (it == digests.end()) {
           Digest digest(EVP_MD_CTX_new(), EVP_MD_CTX_free);
@@ -176,23 +183,27 @@ ChangeFeed::Snapshot ChangeFeed::snapshot() {
       // failure.
       throw std::runtime_error("Cannot finalize change-feed fingerprint");
     // LCOV_EXCL_STOP
-    result.emplace(key, std::string(reinterpret_cast<const char*>(bytes.data()), size));
+    result.fingerprints.emplace(
+        key,
+        std::string(reinterpret_cast<const char*>(bytes.data()), size)
+    );
   }
   return result;
 }
 
-void ChangeFeed::poll() {
+void ChangeFeed::poll(const std::function<void(std::optional<std::string>)>& pdf_changed) {
   const auto current_version = data_version();
   auto current_revisions = read_revisions();
   if (current_version == version_ && current_revisions == revisions_) return;
   auto current = current_version == version_ ? previous_ : snapshot();
   std::set<Key> changed;
-  for (const auto& [key, fingerprint] : current) {
-    const auto previous = previous_.find(key);
-    if (previous == previous_.end() || previous->second != fingerprint) changed.insert(key);
+  for (const auto& [key, fingerprint] : current.fingerprints) {
+    const auto previous = previous_.fingerprints.find(key);
+    if (previous == previous_.fingerprints.end() || previous->second != fingerprint)
+      changed.insert(key);
   }
-  for (const auto& [key, fingerprint] : previous_) {
-    if (!current.contains(key)) changed.insert(key);
+  for (const auto& [key, fingerprint] : previous_.fingerprints) {
+    if (!current.fingerprints.contains(key)) changed.insert(key);
   }
   for (const auto& [project, revision] : current_revisions.items()) {
     if (!revisions_.contains(project) || revisions_[project] != revision)
@@ -204,11 +215,14 @@ void ChangeFeed::poll() {
         kind,
         id,
         project.empty() ? std::nullopt : std::optional<std::string>(project),
-        !current.contains(Key{kind, id, project}),
+        !current.fingerprints.contains(Key{kind, id, project}),
         revision.is_string() ? std::optional<std::string>(revision.get<std::string>())
                              : std::nullopt,
     };
     journal_.append(daemon_json::encode_event(kind + ".changed", data));
+    if (pdf_changed && kind == "resource" && current.pdf_resources.contains(id)) {
+      pdf_changed(id);
+    }
   }
   previous_ = std::move(current);
   version_ = current_version;

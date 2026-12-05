@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <filesystem>
 #include <mutex>
+#include <set>
 #include <thread>
 
 namespace holder::privacy {
@@ -35,11 +36,17 @@ class PdfExtractionWorker {
   PdfExtractionWorker(const PdfExtractionWorker&) = delete;
   PdfExtractionWorker& operator=(const PdfExtractionWorker&) = delete;
 
+  // Request a full pass at startup or after change-feed recovery.
+  void discover();
+  void resource_changed(std::string resource_id);
+
  private:
   void run(const std::filesystem::path& database, holder::privacy::SecretStore& secrets);
   std::atomic<bool> stop_{false};
   std::mutex mutex_;
   std::condition_variable wake_;
+  bool discover_{false};
+  std::set<std::string> pending_;
   std::thread worker_;
 };
 

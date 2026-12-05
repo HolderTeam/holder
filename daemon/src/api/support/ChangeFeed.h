@@ -3,7 +3,10 @@
 #include "api/support/EventJournal.h"
 #include "platform/Db.h"
 
+#include <functional>
 #include <map>
+#include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 
@@ -15,12 +18,15 @@ namespace holder::api::support {
 class ChangeFeed {
  public:
   ChangeFeed(holder::platform::Db& db, EventJournal& journal);
-  void poll();
+  void poll(const std::function<void(std::optional<std::string>)>& pdf_changed = {});
   const nlohmann::json& revisions() const { return revisions_; }
 
  private:
   using Key = std::tuple<std::string, std::string, std::string>; // kind, id, project
-  using Snapshot = std::map<Key, std::string>;
+  struct Snapshot {
+    std::map<Key, std::string> fingerprints;
+    std::set<std::string> pdf_resources;
+  };
   Snapshot snapshot();
   long long data_version() const;
   nlohmann::json read_revisions();

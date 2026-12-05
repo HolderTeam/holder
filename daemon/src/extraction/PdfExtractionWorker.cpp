@@ -13,6 +13,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <chrono>
 #include <unordered_map>
 #include <utility>
@@ -106,47 +107,103 @@ void PdfExtractionWorker::run(
 ) {
   const auto provenance = pdf_provenance();
   holder::git::RealGitOps git;
+  constexpr auto retry_delay = std::chrono::minutes(5);
   std::unordered_map<std::string, Clock::time_point> retry_after;
+  auto discover_after = Clock::time_point::max();
   while (!stop_.load()) {
+    auto next = discover_after;
+    for (const auto& [resource_id, due] : retry_after)
+      next = std::min(next, due);
+    std::unique_lock lock(mutex_);
+    const auto ready = [this] {
+      return stop_.load() || discover_ || !pending_.empty();
+    };
+    if (next == Clock::time_point::max()) {
+      wake_.wait(lock, ready);
+    } else {
+      wake_.wait_until(lock, next, ready);
+    }
+    if (stop_.load()) return;
+    auto resources = std::exchange(pending_, {});
+    const auto now = Clock::now();
+    const bool discover = std::exchange(discover_, false) || discover_after <= now;
+    lock.unlock();
+    if (discover) discover_after = Clock::time_point::max();
+    std::erase_if(retry_after, [&](const auto& entry) {
+      if (entry.second > now) return false;
+      resources.insert(entry.first);
+      return true;
+    });
+
     try {
       holder::platform::Db db;
       db.open(database, holder::platform::DbOpen::ExistingOnly);
       ResourceRepo repo(db);
-      const auto now = Clock::now();
-      std::erase_if(retry_after, [now](const auto& failed) {
-        return failed.second <= now;
-      });
-      std::string cursor;
-      while (!stop_.load()) {
-        const auto batch = repo.list_pdf_sources(cursor, 64);
-        if (batch.empty()) break;
-        cursor = batch.back().asset_id;
-        for (const auto& source : batch) {
-          if (stop_.load()) break;
-          const auto id = holder::resource::extraction_id(source, provenance.operation);
-          if (retry_after.contains(id) ||
-              !holder::resource::needs_extraction(repo, source, provenance.operation))
-            continue;
-          try {
-            if (const auto result = prepare_pdf_extraction(db, secrets, git, source, stop_);
-                result && !stop_.load()) {
-              const holder::privacy::ProjectKeyScope keys;
-              if (holder::resource::save_extraction(db, git, *result)) continue;
-            }
-          } catch (const std::exception& error) {
-            spdlog::debug("PDF extraction failed for asset {}: {}", source.asset_id, error.what());
+      const auto extract = [&](const ResourceRepo::AssetSource& source) {
+        if (stop_.load()) return;
+        try {
+          if (!holder::resource::needs_extraction(repo, source, provenance.operation)) return;
+          if (const auto result = prepare_pdf_extraction(db, secrets, git, source, stop_);
+              result && !stop_.load()) {
+            const holder::privacy::ProjectKeyScope keys;
+            if (holder::resource::save_extraction(db, git, *result)) return;
           }
-          retry_after.emplace(id, Clock::now() + std::chrono::minutes(5));
+        } catch (const std::exception& error) {
+          spdlog::debug("PDF extraction failed for asset {}: {}", source.asset_id, error.what());
+        }
+        retry_after.try_emplace(source.resource_id, Clock::now() + retry_delay);
+      };
+
+      if (discover) {
+        retry_after.clear();
+        std::string cursor;
+        while (!stop_.load()) {
+          const auto batch = repo.list_pdf_sources(cursor, 64);
+          if (batch.empty()) break;
+          cursor = batch.back().asset_id;
+          for (const auto& source : batch)
+            extract(source);
+        }
+      } else {
+        for (const auto& id : resources) {
+          if (stop_.load()) break;
+          retry_after.erase(id);
+          const auto bundle = repo.get_bundle(id);
+          if (!bundle) continue;
+          for (const auto& asset : bundle->assets) {
+            if (asset.media_type == "application/pdf")
+              extract(
+                  {bundle->resource.project_id,
+                   asset.resource_id,
+                   asset.asset_id,
+                   asset.plaintext_sha256}
+              );
+          }
         }
       }
     } catch (const std::exception& error) {
-      spdlog::debug("Could not scan for PDF extractions: {}", error.what());
+      spdlog::debug("Could not look up PDFs for extraction: {}", error.what());
+      if (discover) discover_after = Clock::now() + retry_delay;
+      for (const auto& id : resources)
+        retry_after.try_emplace(id, Clock::now() + retry_delay);
     }
-    std::unique_lock lock(mutex_);
-    wake_.wait_for(lock, std::chrono::seconds(10), [this] {
-      return stop_.load();
-    });
   }
+}
+
+void PdfExtractionWorker::discover() {
+  {
+    const std::lock_guard lock(mutex_);
+    discover_ = true;
+  }
+  wake_.notify_one();
+}
+
+void PdfExtractionWorker::resource_changed(std::string resource_id) {
+  {
+    const std::lock_guard lock(mutex_);
+    pending_.insert(std::move(resource_id));
+  }
+  wake_.notify_one();
 }
 
 } // namespace holder::extraction
