@@ -1533,7 +1533,7 @@ private void test_on_card_selected_without_selection_keeps_committed_content() {
     });
 
     controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    assert(wait_for_condition(() => harness.card_store.get_n_items() > 0));
 
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
@@ -1637,7 +1637,7 @@ private void test_load_selected_card_failure_emits_error() {
         }
     });
     controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    assert(wait_for_condition(() => harness.card_store.get_n_items() > 0));
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => got_error));
@@ -1719,7 +1719,7 @@ private void test_load_selected_card_failure_keeps_previous_editor_content() {
     });
 
     controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    assert(wait_for_condition(() => harness.card_store.get_n_items() > 0));
 
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
