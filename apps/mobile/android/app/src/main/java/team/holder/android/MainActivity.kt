@@ -46,6 +46,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -164,6 +168,11 @@ class MainActivity : ComponentActivity() {
     // AndroidManifest.xml) -- mirrors pendingRecoveryToken exactly, same onCreate/onNewIntent
     // shape, same reason it's a plain mutableStateOf field rather than composable state.
     private var pendingSharedContent by mutableStateOf<PendingSharedContent?>(null)
+
+    // Set once saving the pending share has started. A plain field, so setting it doesn't
+    // restart the effect doing the save; onSaveInstanceState leaves a taken share out, so a
+    // rotation mid-save can't save it twice.
+    private var sharedContentTaken = false
 
     // Set from the "New card" static app shortcut (see res/xml/shortcuts.xml) -- same
     // onCreate/onNewIntent shape as pendingRecoveryToken/pendingSharedContent above, but a
@@ -296,7 +305,11 @@ class MainActivity : ComponentActivity() {
                         pendingDeviceKeyRequest = pendingDeviceKeyRequests.firstOrNull(),
                         onDeviceKeyRequestHandled = { pendingDeviceKeyRequests = pendingDeviceKeyRequests.drop(1) },
                         pendingSharedContent = pendingSharedContent,
-                        onSharedContentHandled = { pendingSharedContent = null },
+                        onSharedContentTaken = { sharedContentTaken = true },
+                        onSharedContentHandled = {
+                            pendingSharedContent = null
+                            sharedContentTaken = false
+                        },
                         pendingNewCardShortcut = pendingNewCardShortcut,
                         onNewCardShortcutHandled = { pendingNewCardShortcut = false },
                         pendingOpenDiagnostics = pendingOpenDiagnostics,
@@ -322,7 +335,7 @@ class MainActivity : ComponentActivity() {
             KEY_PENDING_DEVICE_KEY_REQUESTS,
             ArrayList(pendingDeviceKeyRequests.map { it.toText() }),
         )
-        when (val shared = pendingSharedContent) {
+        when (val shared = pendingSharedContent.takeUnless { sharedContentTaken }) {
             is PendingSharedContent.Text -> outState.putString(KEY_PENDING_SHARED_TEXT, shared.text)
             is PendingSharedContent.Files -> outState.putParcelableArrayList(KEY_PENDING_SHARED_FILES, ArrayList(shared.uris))
             null -> {}
@@ -351,7 +364,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         takeOpenedFile(intent)
-        sharedContentFromIntent(intent)?.let { pendingSharedContent = it }
+        sharedContentFromIntent(intent)?.let {
+            pendingSharedContent = it
+            sharedContentTaken = false
+        }
         if (isNewCardShortcutIntent(intent)) pendingNewCardShortcut = true
         if (isOpenDiagnosticsIntent(intent)) pendingOpenDiagnostics = true
     }
@@ -446,6 +462,46 @@ private fun <T> intentParcelableArrayListExtra(intent: Intent, name: String, cla
         raw as? List<T>
     }
 
+/** Finishes saving a share after the window that started it is gone (see handleSharedContent). */
+private object ShareSaveScope : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+private data class SavedShare(val cardId: String, val title: String)
+
+/** Creates a card in [projectId] from [shared]: text as its content, or files as attachments.
+ * Null when the card couldn't be created. */
+private suspend fun saveSharedContent(context: Context, shared: PendingSharedContent, projectId: String): SavedShare? =
+    when (shared) {
+        is PendingSharedContent.Text -> runCatching {
+            withContext(Dispatchers.IO) {
+                HolderNative.createCard(projectId, titleFromFirstLine(shared.text), shared.text)
+            }
+        }.getOrNull()?.let { SavedShare(it.cardId, it.title) }
+        is PendingSharedContent.Files -> {
+            val first = shared.uris.firstOrNull()
+            val title = first?.let { queryDisplayName(context, it) } ?: "Shared file"
+            val card = if (first == null) {
+                null
+            } else {
+                runCatching { withContext(Dispatchers.IO) { HolderNative.createCard(projectId, title, "") } }.getOrNull()
+            }
+            if (card != null) {
+                // Sequential, not parallel -- attachPickedFile does its own file copy + native
+                // import per URI, and updateCard below needs every reference collected first.
+                val references = shared.uris.mapNotNull { fileUri ->
+                    runCatching { attachPickedFile(context, projectId, card.cardId, fileUri) }.getOrNull()
+                }
+                if (references.isNotEmpty()) {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            HolderNative.updateCard(projectId, card.cardId, title, references.joinToString("\n"))
+                        }
+                    }
+                }
+            }
+            card?.let { SavedShare(it.cardId, title) }
+        }
+    }
+
 /** Same technique as AssetAttachment.kt's own private queryDisplayName (used by
  * [attachPickedFile]) -- duplicated here rather than exposed there for this one extra caller. */
 private fun queryDisplayName(context: Context, uri: Uri): String? {
@@ -466,6 +522,7 @@ private fun HolderNavHost(
     pendingDeviceKeyRequest: DeviceKeyRequest? = null,
     onDeviceKeyRequestHandled: () -> Unit = {},
     pendingSharedContent: PendingSharedContent? = null,
+    onSharedContentTaken: () -> Unit = {},
     onSharedContentHandled: () -> Unit = {},
     pendingNewCardShortcut: Boolean = false,
     onNewCardShortcutHandled: () -> Unit = {},
@@ -530,41 +587,28 @@ private fun HolderNavHost(
     // PendingSharedContent payload to share the same state with.
     var newCardShortcutProjectChoices by remember { mutableStateOf<List<HolderProject>?>(null) }
 
-    suspend fun handleSharedContent(shared: PendingSharedContent, projectId: String) {
-        when (shared) {
-            is PendingSharedContent.Text -> {
-                val card = runCatching {
-                    withContext(Dispatchers.IO) {
-                        HolderNative.createCard(projectId, titleFromFirstLine(shared.text), shared.text)
-                    }
-                }.getOrNull() ?: return
-                selectedCardTitle = card.title
-                cardListRefreshKey++
-                navController.navigate("projects/$projectId/cards/${card.cardId}")
-            }
-            is PendingSharedContent.Files -> {
-                val uri = shared.uris.firstOrNull() ?: return
-                val title = queryDisplayName(context, uri) ?: "Shared file"
-                val card = runCatching {
-                    withContext(Dispatchers.IO) { HolderNative.createCard(projectId, title, "") }
-                }.getOrNull() ?: return
-                // Sequential, not parallel -- attachPickedFile does its own file copy + native
-                // import per URI, and updateCard below needs every reference collected first.
-                val references = shared.uris.mapNotNull { fileUri ->
-                    runCatching { attachPickedFile(context, projectId, card.cardId, fileUri) }.getOrNull()
+    // Saves the share as a card in [project] and opens it. The save runs in ShareSaveScope, so
+    // a rotation midway doesn't stop it with the card half made; the rebuilt window then only
+    // says where the card went.
+    suspend fun handleSharedContent(shared: PendingSharedContent, project: HolderProject) {
+        onSharedContentTaken()
+        val appContext = context.applicationContext
+        val save = ShareSaveScope.async { saveSharedContent(appContext, shared, project.projectId) }
+        val card = try {
+            save.await()
+        } catch (cancelled: CancellationException) {
+            ShareSaveScope.launch {
+                if (save.await() != null) {
+                    // The rebuilt window's lists loaded before the card existed.
+                    HolderNative.notifyProjectDataChanged(project.projectId)
+                    Toast.makeText(appContext, "Saved to ${project.name}", Toast.LENGTH_SHORT).show()
                 }
-                if (references.isNotEmpty()) {
-                    runCatching {
-                        withContext(Dispatchers.IO) {
-                            HolderNative.updateCard(projectId, card.cardId, title, references.joinToString("\n"))
-                        }
-                    }
-                }
-                selectedCardTitle = title
-                cardListRefreshKey++
-                navController.navigate("projects/$projectId/cards/${card.cardId}")
             }
-        }
+            throw cancelled
+        } ?: return
+        selectedCardTitle = card.title
+        cardListRefreshKey++
+        navController.navigate("projects/${project.projectId}/cards/${card.cardId}")
     }
 
     // Jumps straight to Recover Project when launched (or resumed) via a .hrk file, rather
@@ -595,7 +639,7 @@ private fun HolderNavHost(
         when {
             projects == null || projects.isEmpty() -> Unit
             projects.size == 1 -> {
-                handleSharedContent(shared, projects.single().projectId)
+                handleSharedContent(shared, projects.single())
                 onSharedContentHandled()
             }
             else -> sharedContentProjectChoices = projects
@@ -614,7 +658,7 @@ private fun HolderNavHost(
                 onSelect = { project ->
                     sharedContentProjectChoices = null
                     scope.launch {
-                        handleSharedContent(shared, project.projectId)
+                        handleSharedContent(shared, project)
                         onSharedContentHandled()
                     }
                 },
@@ -725,11 +769,12 @@ private fun HolderNavHost(
     // Restore Backup if Auto Backup restored a snapshot before this install's first launch
     // (see RestoreOffer). Skipped entirely if a .hrk file already claimed the same first-launch
     // moment above -- opening one implies a real recovery path is already in hand, so this
-    // doesn't also compete for it. Unkeyed (LaunchedEffect(Unit)): once per process; across
+    // doesn't also compete for it. Only on a new window: a rebuilt one (after a rotation) keeps
+    // its screens, so the offer, or the import that held it back, is still where it was. Across
     // restarts, Restore Backup disarming the marker once it has read the snapshot is what
     // stops it firing again.
     LaunchedEffect(Unit) {
-        if (!launchedWithRecoveryKey && RestoreOffer.shouldOffer(context)) {
+        if (coldStart && !launchedWithRecoveryKey && RestoreOffer.shouldOffer(context)) {
             navController.navigate("restore-backup")
         }
     }
