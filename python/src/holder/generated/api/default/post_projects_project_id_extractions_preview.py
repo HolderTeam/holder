@@ -113,7 +113,7 @@ def sync_detailed(
     asset_id: str,
     extraction_id: None | str | Unset = UNSET,
 ) -> Response[ErrorResponse | ExtractionPreviewResponse]:
-    """Rerun PDF extraction and return page text for review.
+    """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
@@ -154,7 +154,7 @@ def sync(
     asset_id: str,
     extraction_id: None | str | Unset = UNSET,
 ) -> ErrorResponse | ExtractionPreviewResponse | None:
-    """Rerun PDF extraction and return page text for review.
+    """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
@@ -190,7 +190,7 @@ async def asyncio_detailed(
     asset_id: str,
     extraction_id: None | str | Unset = UNSET,
 ) -> Response[ErrorResponse | ExtractionPreviewResponse]:
-    """Rerun PDF extraction and return page text for review.
+    """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
@@ -229,7 +229,7 @@ async def asyncio(
     asset_id: str,
     extraction_id: None | str | Unset = UNSET,
 ) -> ErrorResponse | ExtractionPreviewResponse | None:
-    """Rerun PDF extraction and return page text for review.
+    """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
