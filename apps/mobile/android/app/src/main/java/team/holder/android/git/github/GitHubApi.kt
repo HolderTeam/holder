@@ -36,6 +36,33 @@ internal data class GitHubAuthenticatedUser(val id: Long, val login: String)
  * unlike [GitHubInstallation] which stays purely internal. */
 data class GitHubRepo(val ownerLogin: String, val name: String, val sshUrl: String)
 
+/** What the signed-in GitHub account may do with a repository, as GitHub reports it. */
+enum class RepositoryAccess {
+    /** Owner, or an organisation admin: can add deploy keys. */
+    Admin,
+
+    /** A collaborator who can push but not add deploy keys. */
+    Write,
+    Read,
+
+    /** GitHub doesn't show the repository to this account through Holder's app: no access, or
+     * the app hasn't been given the repository. */
+    NotVisible,
+
+    /** GitHub showed the repository without this account's permissions (it can, for a public
+     * one). */
+    Unknown,
+}
+
+/** Whether [login] can add devices to [owner]'s repository. [access] decides when GitHub
+ * answered; the owner's name only when it didn't ([access] null, the check failed) or didn't
+ * show the repository, where the owner still gets the route to grant Holder's app access. */
+fun canAddDevices(access: RepositoryAccess?, login: String, owner: String): Boolean = when (access) {
+    RepositoryAccess.Admin -> true
+    RepositoryAccess.Write, RepositoryAccess.Read -> false
+    RepositoryAccess.NotVisible, RepositoryAccess.Unknown, null -> login.equals(owner, ignoreCase = true)
+}
+
 internal sealed interface CreateRepositoryResponse {
     data class Created(val repository: GitHubRepo) : CreateRepositoryResponse
     data class NameAlreadyExists(val responseBody: String) : CreateRepositoryResponse
@@ -242,6 +269,33 @@ internal object GitHubApi {
                 }
             }
         }.getOrElse { networkFailure(it) }
+
+    /** `GET /repos/{owner}/{repo}`, for its `permissions`: whether the signed-in account can add
+     * deploy keys there, whatever the owner's name in the remote URL says (an organisation, or
+     * an account renamed since). */
+    fun repositoryAccess(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<RepositoryAccess> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo").build()
+            client.newCall(request).execute().use { response ->
+                repositoryAccessFrom(response.code, response.body.string())
+            }
+        }.getOrElse { networkFailure(it) }
+
+    internal fun repositoryAccessFrom(httpStatus: Int, body: String): GitHubResult<RepositoryAccess> = when {
+        httpStatus == 404 -> GitHubResult.Success(RepositoryAccess.NotVisible)
+        httpStatus !in 200..299 -> mapGenericError(httpStatus, body)
+        else -> {
+            val permissions = JSONObject(body).optJSONObject("permissions")
+            GitHubResult.Success(
+                when {
+                    permissions == null -> RepositoryAccess.Unknown
+                    permissions.optBoolean("admin") -> RepositoryAccess.Admin
+                    permissions.optBoolean("push") -> RepositoryAccess.Write
+                    else -> RepositoryAccess.Read
+                },
+            )
+        }
+    }
 
     private fun JSONObject.toGitHubRepo() = GitHubRepo(
         ownerLogin = getJSONObject("owner").getString("login"),

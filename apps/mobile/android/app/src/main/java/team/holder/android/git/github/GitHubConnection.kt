@@ -145,6 +145,14 @@ object GitHubConnection {
         }
     }
 
+    /** What the signed-in account may do with [owner]/[repo]; see [canAddDevices]. */
+    suspend fun repositoryAccess(context: Context, owner: String, repo: String): GitHubResult<RepositoryAccess> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.repositoryAccess(githubApiHttpClient, accessToken, owner, repo)
+        }
+    }
+
     /** Adds another device's key, from a [DeviceKeyRequest], to [owner]/[repo] as a deploy key
      * with write access. For the repository's owner: a collaborator's device can't add its own
      * key, because GitHub lets only the owner add deploy keys to a personal repository. */

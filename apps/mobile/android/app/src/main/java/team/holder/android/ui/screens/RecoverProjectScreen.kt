@@ -62,6 +62,7 @@ import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubError
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.git.github.canAddDevices
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.OpenedFile
 import team.holder.android.contract.RecoveryTokenInvalidException
@@ -232,7 +233,15 @@ fun RecoverProjectScreen(
             githubStatus = status
         }
 
-        if (status is GitHubStatus.Connected && !status.login.equals(owner, ignoreCase = true)) {
+        // GitHub says whether this account can add devices: the owner's name in the URL can be
+        // an organisation's, or out of date after a rename.
+        val access = if (status is GitHubStatus.Connected) {
+            (GitHubConnection.repositoryAccess(context, owner, repo) as? GitHubResult.Success)?.value
+        } else {
+            null
+        }
+        if (run != githubRun) return
+        if (status is GitHubStatus.Connected && !canAddDevices(access, status.login, owner)) {
             someoneElsesRepository = true
         } else if (status is GitHubStatus.Connected) {
             // Idempotent (no-ops after the first real time) -- see
