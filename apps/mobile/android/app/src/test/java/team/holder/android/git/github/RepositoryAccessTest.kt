@@ -14,7 +14,7 @@ class RepositoryAccessTest {
         assertEquals(RepositoryAccess.Admin, access(200, """{"permissions":{"admin":true,"push":true,"pull":true}}"""))
         assertEquals(RepositoryAccess.Write, access(200, """{"permissions":{"admin":false,"push":true,"pull":true}}"""))
         assertEquals(RepositoryAccess.Read, access(200, """{"permissions":{"admin":false,"push":false,"pull":true}}"""))
-        assertEquals(RepositoryAccess.Read, access(200, """{"name":"repo"}"""))
+        assertEquals(RepositoryAccess.Unknown, access(200, """{"name":"repo"}"""))
         assertEquals(RepositoryAccess.NotVisible, access(404, """{"message":"Not Found"}"""))
     }
 
@@ -37,6 +37,9 @@ class RepositoryAccessTest {
         // Not shown to the app: the owner still goes on to grant Holder's app access.
         assertTrue(canAddDevices(RepositoryAccess.NotVisible, "Alice", "alice"))
         assertFalse(canAddDevices(RepositoryAccess.NotVisible, "bob", "alice"))
+        // Shown without permissions, as GitHub can for a public repository.
+        assertTrue(canAddDevices(RepositoryAccess.Unknown, "alice", "alice"))
+        assertFalse(canAddDevices(RepositoryAccess.Unknown, "bob", "alice"))
         // The check itself failed.
         assertTrue(canAddDevices(null, "alice", "alice"))
         assertFalse(canAddDevices(null, "bob", "alice"))

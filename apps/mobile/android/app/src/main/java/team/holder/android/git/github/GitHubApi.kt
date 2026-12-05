@@ -48,6 +48,10 @@ enum class RepositoryAccess {
     /** GitHub doesn't show the repository to this account through Holder's app: no access, or
      * the app hasn't been given the repository. */
     NotVisible,
+
+    /** GitHub showed the repository without this account's permissions (it can, for a public
+     * one). */
+    Unknown,
 }
 
 /** Whether [login] can add devices to [owner]'s repository. [access] decides when GitHub
@@ -56,7 +60,7 @@ enum class RepositoryAccess {
 fun canAddDevices(access: RepositoryAccess?, login: String, owner: String): Boolean = when (access) {
     RepositoryAccess.Admin -> true
     RepositoryAccess.Write, RepositoryAccess.Read -> false
-    RepositoryAccess.NotVisible, null -> login.equals(owner, ignoreCase = true)
+    RepositoryAccess.NotVisible, RepositoryAccess.Unknown, null -> login.equals(owner, ignoreCase = true)
 }
 
 internal sealed interface CreateRepositoryResponse {
@@ -284,8 +288,9 @@ internal object GitHubApi {
             val permissions = JSONObject(body).optJSONObject("permissions")
             GitHubResult.Success(
                 when {
-                    permissions?.optBoolean("admin") == true -> RepositoryAccess.Admin
-                    permissions?.optBoolean("push") == true -> RepositoryAccess.Write
+                    permissions == null -> RepositoryAccess.Unknown
+                    permissions.optBoolean("admin") -> RepositoryAccess.Admin
+                    permissions.optBoolean("push") -> RepositoryAccess.Write
                     else -> RepositoryAccess.Read
                 },
             )
