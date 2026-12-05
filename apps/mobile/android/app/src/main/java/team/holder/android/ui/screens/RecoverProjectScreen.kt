@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -92,10 +93,10 @@ fun RecoverProjectScreen(
     LaunchedEffect(keyboardUp, typing, pin) {
         if (keyboardUp && typing) importButtonView.bringIntoView()
     }
-    // initialToken comes from opening a .hrk file directly (see MainActivity's ACTION_VIEW
-    // handling) rather than pasting one by hand -- seeded once, same as every other field here;
-    // still just an editable starting value, not a locked-in source of truth.
-    var token by remember { mutableStateOf(initialToken.orEmpty()) }
+    // initialToken comes from opening a .hrk file directly (see OpenFileActivity) rather than
+    // pasting one by hand -- seeded once, an editable starting value. Saveable, so rotating the
+    // phone keeps it: the opened file is handled only once.
+    var token by rememberSaveable { mutableStateOf(initialToken.orEmpty()) }
     var isBusy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<RecoveryTokenImportGlobalResult?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
