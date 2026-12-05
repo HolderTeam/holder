@@ -63,10 +63,10 @@ api_runtime::event<nlohmann::json> resync_required(
 
 } // namespace
 
-EventService::EventService(const std::filesystem::path& database) {
+EventService::EventService(const std::filesystem::path& database, PdfChanged pdf_changed) {
   auto ready = std::make_shared<std::promise<void>>();
   auto future = ready->get_future();
-  observer_ = std::thread([database, state = state_, ready] {
+  observer_ = std::thread([database, state = state_, ready, pdf_changed = std::move(pdf_changed)] {
     holder::platform::Db db;
     std::unique_ptr<ChangeFeed> feed;
     std::unique_lock lock(state->mutex);
@@ -78,9 +78,10 @@ EventService::EventService(const std::filesystem::path& database) {
           db.exec("PRAGMA query_only=ON");
           feed = std::make_unique<ChangeFeed>(db, state->changes);
         } else {
-          feed->poll();
+          feed->poll(pdf_changed);
         }
         state->revisions = feed->revisions();
+        if (!state->available && pdf_changed) pdf_changed(std::nullopt);
         state->available = true;
       } catch (const std::exception& ex) {
         if (state->available) {
