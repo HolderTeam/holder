@@ -188,6 +188,10 @@ std::vector<Extraction> list_asset_extractions(holder_context& context, std::str
   context.invoke("list_asset_extractions");
   return {};
 }
+OcrProvenance get_extraction_ocr(holder_context& context, std::string, std::string) {
+  context.invoke("get_extraction_ocr");
+  return {"5", "eng", {{1}}};
+}
 Translation create_translation(holder_context& context, std::string, const NewTranslation&) {
   context.invoke("create_translation");
   return {};
@@ -1057,6 +1061,22 @@ TEST_CASE(
             404,
             [] {
               throw holder::contract::NotFound("operation rejected");
+            }},
+       }},
+      {"get_extraction_ocr",
+       "GET",
+       "/projects/a/extractions/aaaa/ocr",
+       "",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+           {"data_corrupted",
+            500,
+            [] {
+              throw holder::contract::DataCorrupted("operation rejected");
             }},
        }},
       {"get_resource",

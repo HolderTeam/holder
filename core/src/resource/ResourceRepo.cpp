@@ -399,15 +399,16 @@ bool ResourceRepo::has_extraction_source(
   throw std::runtime_error(sqlite3_errmsg(db_.handle()));
 }
 
-std::vector<ResourceRepo::AssetSource> ResourceRepo::list_pdf_sources(
+std::vector<ResourceRepo::AssetSource> ResourceRepo::list_extraction_sources(
     const std::string& after_asset_id,
     int limit
 ) const {
   Statement stmt(
       db_.handle(),
-      "SELECT project_id, resource_id, asset_id, plaintext_sha256 FROM assets "
-      "WHERE asset_id > ? AND media_type = 'application/pdf' ORDER BY asset_id LIMIT ?;",
-      "prepare list PDF sources failed"
+      "SELECT project_id, resource_id, asset_id, plaintext_sha256, media_type FROM assets "
+      "WHERE asset_id > ? AND media_type IN ('application/pdf', 'image/png', 'image/jpeg') "
+      "ORDER BY asset_id LIMIT ?;",
+      "prepare list extraction sources failed"
   );
   bind_text(stmt.get(), 1, after_asset_id);
   bind_int64(stmt.get(), 2, limit);
@@ -418,7 +419,8 @@ std::vector<ResourceRepo::AssetSource> ResourceRepo::list_pdf_sources(
         {text_column(stmt.get(), 0),
          text_column(stmt.get(), 1),
          text_column(stmt.get(), 2),
-         text_column(stmt.get(), 3)}
+         text_column(stmt.get(), 3),
+         text_column(stmt.get(), 4)}
     );
   }
   if (rc != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_.handle()));

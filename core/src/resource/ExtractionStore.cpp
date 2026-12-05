@@ -12,6 +12,7 @@
 #include <openssl/sha.h>
 
 #include <algorithm>
+#include <charconv>
 #include <stdexcept>
 #include <utility>
 
@@ -26,11 +27,26 @@ constexpr auto processor = "extraction.processor";
 constexpr auto version = "extraction.processor_version";
 constexpr auto layout = "extraction.text_layout";
 constexpr auto pages = "extraction.pages";
+constexpr auto ocr_version = "extraction.ocr.processor_version";
+constexpr auto ocr_language = "extraction.ocr.language";
+constexpr auto ocr_pages = "extraction.ocr.page_numbers";
+constexpr auto deferred_ocr = "extraction.ocr.deferred_page_numbers";
 constexpr auto deleted_id = "extraction.deleted_id";
 
 std::string field(const holder::model::ResourceMetadata& metadata, const char* name) {
   const auto it = metadata.find(name);
   return it != metadata.end() && it->second.size() == 1 ? it->second.front() : "";
+}
+
+bool valid_ocr(const holder::contract::OcrProvenance& ocr, std::size_t page_count) {
+  return !ocr.processor_version.empty() && !ocr.language.empty() && !ocr.pages.empty() &&
+         ocr.pages.front().page_number > 0 &&
+         !std::cmp_greater(ocr.pages.back().page_number, page_count) &&
+         std::ranges::adjacent_find(
+             ocr.pages,
+             std::greater_equal{},
+             &holder::contract::OcrPage::page_number
+         ) == ocr.pages.end();
 }
 
 std::string scoped_id(
@@ -148,6 +164,21 @@ std::optional<std::string> extraction_revision(
   return head_with_extraction(*project, id);
 }
 
+std::optional<std::string> deferred_ocr_revision(
+    holder::platform::Db& db,
+    const ResourceRepo::AssetSource& asset,
+    std::string_view op
+) {
+  const auto id = extraction_id(asset, op);
+  const ResourceRepo repo(db);
+  const auto resource = repo.get(id);
+  if (!resource || !resource->metadata.contains(deferred_ocr) ||
+      field(resource->metadata, source_hash) != asset.plaintext_sha256 ||
+      repo.contains(scoped_id(extraction_suppression_type, asset.project_id, asset.asset_id, op)))
+    return std::nullopt;
+  return extraction_revision(db, asset, op, id);
+}
+
 namespace {
 
 std::optional<holder::contract::Extraction> save(
@@ -156,7 +187,10 @@ std::optional<holder::contract::Extraction> save(
     holder::contract::Extraction extraction,
     std::optional<ExtractionSaveMode> mode,
     const std::optional<std::string>& base_revision,
-    const std::string& alternative_id
+    const std::string& alternative_id,
+    const std::optional<holder::contract::OcrProvenance>& ocr,
+    const std::vector<int>& deferred_pages = {},
+    bool complete_ocr = false
 ) {
   const auto& source = extraction.source;
   const auto& provenance = extraction.provenance;
@@ -176,7 +210,8 @@ std::optional<holder::contract::Extraction> save(
       {id,
        extraction.project_id,
        "extraction",
-       "PDF text extraction",
+       provenance.operation == image_ocr_operation ? "Image text extraction"
+                                                   : "PDF text extraction",
        {{source_resource, {source.resource_id}},
         {source_asset, {source.asset_id}},
         {source_hash, {source.plaintext_sha256}},
@@ -194,6 +229,16 @@ std::optional<holder::contract::Extraction> save(
       throw std::invalid_argument("extraction pages must be contiguous and one-based");
     saved_pages.push_back(page.text);
   }
+  if (ocr) {
+    if (!valid_ocr(*ocr, saved_pages.size())) throw std::invalid_argument("invalid OCR provenance");
+    auto& metadata = bundle.resource.metadata;
+    metadata[ocr_version] = {ocr->processor_version};
+    metadata[ocr_language] = {ocr->language};
+    for (const auto& page : ocr->pages)
+      metadata[ocr_pages].push_back(std::to_string(page.page_number));
+  }
+  for (const auto page : deferred_pages)
+    bundle.resource.metadata[deferred_ocr].push_back(std::to_string(page));
   auto project = holder::project::ProjectRepo(db).get(extraction.project_id);
   if (!project) return std::nullopt;
   const auto guard = git.lock_operation(project->root_path);
@@ -205,7 +250,9 @@ std::optional<holder::contract::Extraction> save(
       std::none_of(owner->assets.begin(), owner->assets.end(), [&](const auto& stored) {
         return stored.asset_id == source.asset_id &&
                stored.plaintext_sha256 == source.plaintext_sha256 &&
-               stored.media_type == "application/pdf";
+               (provenance.operation == image_ocr_operation
+                    ? is_ocr_image(stored.media_type)
+                    : stored.media_type == "application/pdf");
       })) {
     return std::nullopt;
   }
@@ -216,6 +263,7 @@ std::optional<holder::contract::Extraction> save(
       provenance.operation
   );
   const auto marker = mode ? repo.get(suppression_id) : std::nullopt;
+  if (complete_ocr && marker) return std::nullopt;
   const bool clear_suppression = marker && marker->type == extraction_suppression_type &&
                                  marker->project_id == asset.project_id;
   if (mode == ExtractionSaveMode::Replace) {
@@ -232,8 +280,48 @@ std::optional<holder::contract::Extraction> save(
         !history.path_is_clean(path))
       return std::nullopt;
     auto updated = *existing;
-    for (auto& [name, values] : bundle.resource.metadata)
-      updated.resource.metadata.insert_or_assign(name, std::move(values));
+    if (complete_ocr) {
+      auto& metadata = updated.resource.metadata;
+      const auto pending = metadata.find(deferred_ocr);
+      const auto old_pages = metadata.find(pages);
+      if (id != automatic_id || field(metadata, source_hash) != source.plaintext_sha256 ||
+          pending == metadata.end() || pending->second.empty() || old_pages == metadata.end() ||
+          old_pages->second.size() != saved_pages.size() || metadata.contains(ocr_pages))
+        return std::nullopt;
+      std::vector<std::string> recognized;
+      int previous = 0;
+      for (const auto& value : pending->second) {
+        int number = 0;
+        const auto end = value.data() + value.size();
+        const auto parsed = std::from_chars(value.data(), end, number);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || number <= previous ||
+            std::cmp_greater(number, saved_pages.size()))
+          return std::nullopt;
+        previous = number;
+        auto& old_text = old_pages->second[number - 1];
+        if (old_text.find_first_not_of(" \t\r\n\f\v") != std::string::npos) continue;
+        old_text = saved_pages[number - 1];
+        if (ocr && std::ranges::binary_search(
+                       ocr->pages,
+                       number,
+                       {},
+                       &holder::contract::OcrPage::page_number
+                   ))
+          recognized.push_back(value);
+      }
+      if (!recognized.empty()) {
+        metadata[ocr_version] = {ocr->processor_version};
+        metadata[ocr_language] = {ocr->language};
+        metadata[ocr_pages] = std::move(recognized);
+      }
+    } else {
+      updated.resource.metadata.erase(ocr_version);
+      updated.resource.metadata.erase(ocr_language);
+      updated.resource.metadata.erase(ocr_pages);
+      for (auto& [name, values] : bundle.resource.metadata)
+        updated.resource.metadata.insert_or_assign(name, std::move(values));
+    }
+    updated.resource.metadata.erase(deferred_ocr);
     if (updated.resource.metadata == existing->resource.metadata && !clear_suppression) {
       extraction.created_at = existing->resource.created_at;
       return extraction;
@@ -290,8 +378,9 @@ std::optional<holder::contract::Extraction> save(
       paths,
       {},
       {{path, std::move(encoded)}},
-      mode == ExtractionSaveMode::Replace ? "Revise PDF text extraction"
-                                          : "Save PDF text extraction",
+      complete_ocr                          ? "Complete deferred PDF OCR"
+      : mode == ExtractionSaveMode::Replace ? "Revise text extraction"
+                                            : "Save text extraction",
       deletions
   );
   extraction.extraction_id = id;
@@ -304,9 +393,22 @@ std::optional<holder::contract::Extraction> save(
 bool save_extraction(
     holder::platform::Db& db,
     holder::git::GitOps& git,
-    const holder::contract::Extraction& extraction
+    const holder::contract::Extraction& extraction,
+    const std::optional<holder::contract::OcrProvenance>& ocr,
+    const std::vector<int>& deferred_pages
 ) {
-  return save(db, git, extraction, std::nullopt, std::nullopt, {}).has_value();
+  return save(db, git, extraction, std::nullopt, std::nullopt, {}, ocr, deferred_pages).has_value();
+}
+
+bool complete_deferred_ocr(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const holder::contract::Extraction& extraction,
+    const std::string& base_revision,
+    const std::optional<holder::contract::OcrProvenance>& ocr
+) {
+  return save(db, git, extraction, ExtractionSaveMode::Replace, base_revision, {}, ocr, {}, true)
+      .has_value();
 }
 
 std::optional<holder::contract::Extraction> save_reviewed_extraction(
@@ -315,9 +417,10 @@ std::optional<holder::contract::Extraction> save_reviewed_extraction(
     holder::contract::Extraction extraction,
     ExtractionSaveMode mode,
     const std::optional<std::string>& base_revision,
-    const std::string& alternative_id
+    const std::string& alternative_id,
+    const std::optional<holder::contract::OcrProvenance>& ocr
 ) {
-  return save(db, git, std::move(extraction), mode, base_revision, alternative_id);
+  return save(db, git, std::move(extraction), mode, base_revision, alternative_id, ocr);
 }
 
 std::optional<holder::contract::Extraction> decode_extraction(
@@ -349,6 +452,35 @@ std::optional<holder::contract::Extraction> decode_extraction(
   for (const auto& page : text->second)
     extraction.pages.push_back({++page_number, page});
   return extraction;
+}
+
+std::optional<holder::contract::OcrProvenance> decode_extraction_ocr(
+    const holder::model::Resource& resource
+) {
+  if (resource.type != "extraction") return std::nullopt;
+  const auto& metadata = resource.metadata;
+  const auto numbers = metadata.find(ocr_pages);
+  if (numbers == metadata.end() && !metadata.contains(ocr_language) &&
+      !metadata.contains(ocr_version))
+    return std::nullopt;
+  const auto text = metadata.find(pages);
+  if (numbers == metadata.end() || text == metadata.end())
+    throw std::invalid_argument("incomplete OCR provenance");
+  holder::contract::OcrProvenance ocr{
+      field(metadata, ocr_version),
+      field(metadata, ocr_language),
+      {}
+  };
+  for (const auto& value : numbers->second) {
+    int number = 0;
+    const auto end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, number);
+    if (parsed.ec != std::errc{} || parsed.ptr != end)
+      throw std::invalid_argument("invalid OCR page number");
+    ocr.pages.push_back({number});
+  }
+  if (!valid_ocr(ocr, text->second.size())) throw std::invalid_argument("invalid OCR provenance");
+  return ocr;
 }
 
 std::vector<holder::contract::Extraction> read_extractions(

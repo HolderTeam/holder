@@ -15,6 +15,16 @@ struct Project;
 
 namespace holder::resource {
 
+inline constexpr auto image_ocr_operation = "image_ocr";
+
+inline bool is_ocr_image(std::string_view media_type) {
+  return media_type == "image/png" || media_type == "image/jpeg";
+}
+
+inline bool is_extractable(std::string_view media_type) {
+  return media_type == "application/pdf" || is_ocr_image(media_type);
+}
+
 std::string extraction_id(const ResourceRepo::AssetSource& source, std::string_view operation);
 
 bool needs_extraction(
@@ -35,6 +45,9 @@ std::optional<std::string> suppressed_extraction_id(const holder::model::Resourc
 std::optional<holder::contract::Extraction> decode_extraction(
     const holder::model::Resource& resource
 );
+std::optional<holder::contract::OcrProvenance> decode_extraction_ocr(
+    const holder::model::Resource& resource
+);
 
 bool valid_extraction_reference(const holder::contract::DocumentRevision& source);
 
@@ -49,7 +62,23 @@ holder::contract::Extraction read_extraction_revision(
 bool save_extraction(
     holder::platform::Db& db,
     holder::git::GitOps& git,
-    const holder::contract::Extraction& extraction
+    const holder::contract::Extraction& extraction,
+    const std::optional<holder::contract::OcrProvenance>& ocr = std::nullopt,
+    const std::vector<int>& deferred_ocr_pages = {}
+);
+
+std::optional<std::string> deferred_ocr_revision(
+    holder::platform::Db& db,
+    const ResourceRepo::AssetSource& source,
+    std::string_view operation
+);
+
+bool complete_deferred_ocr(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const holder::contract::Extraction& extraction,
+    const std::string& base_revision,
+    const std::optional<holder::contract::OcrProvenance>& ocr
 );
 
 enum class ExtractionSaveMode { Create, Replace, Alternative };
@@ -67,7 +96,8 @@ std::optional<holder::contract::Extraction> save_reviewed_extraction(
     holder::contract::Extraction extraction,
     ExtractionSaveMode mode,
     const std::optional<std::string>& base_revision,
-    const std::string& alternative_id
+    const std::string& alternative_id,
+    const std::optional<holder::contract::OcrProvenance>& ocr = std::nullopt
 );
 
 std::vector<holder::contract::Extraction> read_extractions(

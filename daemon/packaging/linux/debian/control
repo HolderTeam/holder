@@ -17,6 +17,8 @@ Build-Depends: debhelper-compat (= 13),
  libgit2-dev,
  libmd4c-dev,
  libpoppler-cpp-dev,
+ libtesseract-dev,
+ libleptonica-dev,
  libsodium-dev,
  libsecret-1-dev,
  libcaste-dev,
@@ -32,6 +34,7 @@ Depends: init-system-helpers (>= 1.66~),
  libholder0 (<< ${libholder:Upstream}.~),
  ${shlibs:Depends},
  ${misc:Depends}
+Recommends: tesseract-ocr-eng
 Description: Local-first backend daemon for Holder
  Holderd stores card data, projects, search indexes, resources, git sync state,
  and AI workflow state for Holder frontends.

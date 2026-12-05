@@ -10,7 +10,7 @@ from authoring.routes import ErrorResponse
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
-from .models import Extraction, ExtractionDecision, ExtractionPreview
+from .models import Extraction, ExtractionDecision, ExtractionPreview, OcrProvenance
 from .translations import NewTranslation, Translation, TranslationPreviewJob, TranslationPreviewRequest
 
 
@@ -79,10 +79,22 @@ def register(contract: Contract) -> None:
         An asset with no saved results returns an empty list. A project that does not exist is not found.
         """
 
+    @contract.route("GET", "/projects/{project_id}/extractions/{resource_id}/ocr",
+                    authority=ProjectAuthority("read"), errors=[NotFound, DataCorrupted])
+    def get_extraction_ocr(
+        project_id: Annotated[ProjectId, Path()],
+        resource_id: Annotated[ResourceId, Path()],
+    ) -> OcrProvenance:
+        """Read the saved recognition settings and OCR page numbers for an extraction.
+
+        An extraction without recognized text, or one outside the requested project, is not found.
+        The original PDF or image need not be available on this device.
+        """
+
     @contract.route("POST", "/projects/{project_id}/extractions/preview", core=False, responses={
         404: {"model": ErrorResponse, "description": "Project, source asset or extraction not found."},
         409: {"model": ErrorResponse, "description": "The selected extraction no longer matches the source."},
-        422: {"model": ErrorResponse, "description": "The PDF could not be processed on this device."},
+        422: {"model": ErrorResponse, "description": "The source asset could not be processed on this device."},
         503: {"model": ErrorResponse, "description": "The extraction service or a project key is unavailable."},
     })
     def preview_pdf_extraction(
@@ -91,7 +103,7 @@ def register(contract: Contract) -> None:
         asset_id: Annotated[str, Query(min_length=1)],
         extraction_id: Annotated[ResourceId | None, Query()] = None,
     ) -> ExtractionPreview:
-        """Rerun PDF extraction and return page text for review.
+        """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 
         Supply an extraction ID to review a replacement. This daemon holds the preview for
         up to ten minutes. Restarting the daemon discards its previews.

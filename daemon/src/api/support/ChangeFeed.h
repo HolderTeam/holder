@@ -19,14 +19,14 @@ namespace holder::api::support {
 class ChangeFeed {
  public:
   ChangeFeed(holder::platform::Db& db, EventJournal& journal);
-  void poll(const std::function<void(std::optional<std::string>)>& pdf_changed = {});
+  void poll(const std::function<void(std::optional<std::string>)>& extraction_changed = {});
   const nlohmann::json& revisions() const { return revisions_; }
 
  private:
   using Key = std::tuple<std::string, std::string, std::string>; // kind, id, project
   struct Snapshot {
     std::map<Key, std::string> fingerprints;
-    std::set<std::pair<std::string, std::string>> pdf_resources; // project, resource
+    std::set<std::pair<std::string, std::string>> extractable_resources; // project, resource
     std::map<Key, std::string> extraction_sources;
   };
   Snapshot snapshot();

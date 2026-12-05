@@ -23,6 +23,7 @@ using holder::resource::ExtractionSaveMode;
 
 struct PendingPreview {
   ExtractionPreview preview;
+  std::optional<holder::contract::OcrProvenance> ocr;
   Clock::time_point expires;
   bool applying = false;
 };
@@ -63,44 +64,49 @@ ExtractionPreview preview_pdf_extraction(
   const auto lookup = holder::resource::find_resource_asset(db, resource_id, asset_id, project_id);
   const auto* selected = std::get_if<holder::resource::SelectedAsset>(&lookup);
   if (!selected) throw ExtractionNotFound("Source asset not found in this project.");
-  if (selected->asset.media_type != "application/pdf")
-    throw ExtractionUnprocessable("The source asset is not a PDF.");
+  if (!holder::resource::is_extractable(selected->asset.media_type))
+    throw ExtractionUnprocessable("The source asset must be a PDF, PNG or JPEG.");
   const holder::resource::ResourceRepo::AssetSource source{
       project_id,
       resource_id,
       asset_id,
-      selected->asset.plaintext_sha256
+      selected->asset.plaintext_sha256,
+      selected->asset.media_type
   };
   std::optional<std::string> base;
   if (extraction_id) {
     base = holder::resource::extraction_revision(
         db,
         source,
-        holder::extraction::pdf_provenance().operation,
+        source.media_type == "application/pdf" ? holder::extraction::pdf_extraction_operation
+                                               : holder::resource::image_ocr_operation,
         *extraction_id
     );
-    if (!base) throw ExtractionNotFound("Saved extraction not found for this PDF.");
+    if (!base) throw ExtractionNotFound("Saved extraction not found for this asset.");
   }
 
   const std::atomic<bool> stop{false};
-  std::optional<holder::contract::Extraction> result;
+  std::optional<holder::extraction::PreparedExtraction> result;
   try {
-    result = holder::extraction::prepare_pdf_extraction(db, *secret_store, *git_ops, source, stop);
+    result =
+        holder::extraction::prepare_asset_extraction(db, *secret_store, *git_ops, source, stop);
   } catch (const holder::privacy::PrivacyError&) {
     throw ExtractionUnavailable("The project key could not be used.");
   } catch (const std::runtime_error&) {
-    throw ExtractionUnprocessable("The PDF could not be processed.");
+    throw ExtractionUnprocessable("The source asset could not be processed.");
   }
   if (!result)
-    throw ExtractionUnprocessable("The PDF has no accessible supported copy on this device.");
+    throw ExtractionUnprocessable(
+        "No text could be extracted from an accessible copy of this asset."
+    );
   std::size_t byte_count = 0;
-  for (const auto& page : result->pages) {
+  for (const auto& page : result->extraction.pages) {
     byte_count += page.text.size();
     if (byte_count > 16U * 1024 * 1024)
       throw ExtractionUnprocessable("The extracted text is too large for a preview.");
   }
-  if (extraction_id) result->extraction_id = *extraction_id;
-  ExtractionPreview preview{uuid_v4(), std::move(*result), std::move(base)};
+  if (extraction_id) result->extraction.extraction_id = *extraction_id;
+  ExtractionPreview preview{uuid_v4(), std::move(result->extraction), std::move(base)};
   const std::lock_guard lock(preview_mutex);
   prune_previews();
   if (previews.size() >= 8)
@@ -108,7 +114,7 @@ ExtractionPreview preview_pdf_extraction(
   previews.emplace(
       preview.preview_id,
       std::make_shared<PendingPreview>(
-          PendingPreview{preview, Clock::now() + std::chrono::minutes(10)}
+          PendingPreview{preview, std::move(result->ocr), Clock::now() + std::chrono::minutes(10)}
       )
   );
   return preview;
@@ -146,7 +152,8 @@ holder::contract::Extraction save_pdf_extraction_preview(
         std::move(result),
         mode,
         entry->preview.base_revision,
-        preview_id
+        preview_id,
+        entry->ocr
     );
   };
   try {

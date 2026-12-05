@@ -85,13 +85,59 @@ TEST_CASE("PDF extraction preserves the page order and Unicode", "[extraction]")
   const auto dir = holder::test::make_temp_dir();
   const auto source = make_pdf(dir);
   const std::atomic<bool> no_stop{false};
-  check_pages(holder::extraction::extract_pdf_text(source, no_stop));
+  check_pages(holder::extraction::extract_pdf_text(source, no_stop).pages);
   CHECK_FALSE(holder::extraction::pdf_provenance().processor_version.empty());
   const std::atomic<bool> stop{true};
-  CHECK(holder::extraction::extract_pdf_text(source, stop).empty());
+  CHECK(holder::extraction::extract_pdf_text(source, stop).pages.empty());
   const auto invalid = dir / "invalid.pdf";
   std::ofstream(invalid) << "This is not a PDF.";
   CHECK_THROWS(holder::extraction::extract_pdf_text(invalid, no_stop));
+}
+
+TEST_CASE("Core reads OCR provenance through its public C API", "[extraction]") {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "project-1", (dir / "project").string());
+  holder::resource::ResourceRepo repo(db);
+  repo.put_bundle(
+      {{"extraction-1",
+        "project-1",
+        "extraction",
+        "Scan",
+        {{"extraction.pages", {"First page", "Scanned page"}},
+         {"extraction.ocr.processor_version", {"5"}},
+         {"extraction.ocr.language", {"eng"}},
+         {"extraction.ocr.page_numbers", {"2"}}},
+        1,
+        1},
+       {}}
+  );
+  holder::index::FtsIndexer fts(db);
+  holder_context context(db, fts);
+  const std::unique_ptr<holder_arena, decltype(&holder_arena_free)> arena(
+      holder_arena_new(),
+      holder_arena_free
+  );
+  const holder_ocr_provenance* ocr = nullptr;
+  REQUIRE(
+      holder_get_extraction_ocr(
+          &context,
+          "project-1",
+          "extraction-1",
+          arena.get(),
+          &ocr,
+          nullptr
+      ) == HOLDER_OK
+  );
+  REQUIRE(ocr);
+  CHECK(std::string(ocr->processor_version) == "5");
+  CHECK(std::string(ocr->language) == "eng");
+  REQUIRE(ocr->pages.count == 1);
+  CHECK(ocr->pages.items[0].page_number == 2);
+  CHECK(
+      holder_get_extraction_ocr(&context, "other", "extraction-1", arena.get(), &ocr, nullptr) ==
+      HOLDER_ERROR_NOT_FOUND
+  );
 }
 
 TEST_CASE("A Git pull wakes PDF extraction in a running daemon", "[extraction][resources]") {

@@ -59,6 +59,9 @@ NATIVE = {
     "list_asset_extractions": (
         "C", "daemon/tests/PdfExtraction_test.cpp", "Read saved pages through Core from a second Git checkout",
     ),
+    "get_extraction_ocr": (
+        "C", "daemon/tests/PdfExtraction_test.cpp", "Read OCR language, engine version and source pages through Core",
+    ),
     **{
         name: ("C", "daemon/tests/PdfExtraction_test.cpp", "Save and read translations across Git checkouts")
         for name in ("create_translation", "get_translation")
@@ -218,6 +221,9 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    ("test_extractions", "test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text",
+     "Recognize PDF and image text and read OCR provenance after rebuild", ("HTTP",),
+     ("get_extraction_ocr", "list_asset_extractions", "preview_pdf_extraction", "save_pdf_extraction_preview")),
     ("test_extractions", "test_pdf_import_restart_review_and_suppression",
      "Real PDF import, restart, review, stale-revision rejection and suppression", ("HTTP",),
      ("preview_pdf_extraction", "save_pdf_extraction_preview", "list_asset_extractions")),

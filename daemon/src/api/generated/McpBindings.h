@@ -737,6 +737,37 @@ inline nlohmann::json invoke_tool(
          )}
     };
   }
+  if (name == "get_extraction_ocr") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "resource_id")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("resource_id")) throw std::invalid_argument("resource_id is required");
+    auto resource_id = check_text(
+        decode_field<std::string>(arguments.at("resource_id"), "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::get_extraction_ocr(
+             context,
+             std::move(project_id),
+             std::move(resource_id)
+         ))}
+    };
+  }
   if (name == "get_resource") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "resource_id")

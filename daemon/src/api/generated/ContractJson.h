@@ -1063,6 +1063,14 @@ template <> struct codec<holder::contract::Extraction> {
   static json encode(const holder::contract::Extraction& value);
   static holder::contract::Extraction decode(const json& value);
 };
+template <> struct codec<holder::contract::OcrPage> {
+  static json encode(const holder::contract::OcrPage& value);
+  static holder::contract::OcrPage decode(const json& value);
+};
+template <> struct codec<holder::contract::OcrProvenance> {
+  static json encode(const holder::contract::OcrProvenance& value);
+  static holder::contract::OcrProvenance decode(const json& value);
+};
 template <> struct codec<holder::contract::Project> {
   static json encode(const holder::contract::Project& value);
   static holder::contract::Project decode(const json& value);
@@ -3695,6 +3703,73 @@ inline holder::contract::Extraction codec<holder::contract::Extraction>::decode(
     out.created_at = decode_field<long long>(item, "created_at");
   } else {
     throw std::invalid_argument("created_at is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::OcrPage>::encode(const holder::contract::OcrPage& value) {
+  json result = json::object();
+  result["page_number"] = codec<std::int32_t>::encode(value.page_number);
+  return result;
+}
+inline holder::contract::OcrPage codec<holder::contract::OcrPage>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a OcrPage object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "page_number") throw std::invalid_argument("OcrPage has no field " + it.key());
+  holder::contract::OcrPage out;
+  if (value.contains("page_number") && !value.at("page_number").is_null()) {
+    const auto& item = value.at("page_number");
+    out.page_number = decode_field<std::int32_t>(item, "page_number");
+  } else {
+    throw std::invalid_argument("page_number is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::OcrProvenance>::encode(
+    const holder::contract::OcrProvenance& value
+) {
+  json result = json::object();
+  result["processor_version"] = codec<std::string>::encode(value.processor_version);
+  result["language"] = codec<std::string>::encode(value.language);
+  result["pages"] = codec<std::vector<holder::contract::OcrPage>>::encode(value.pages);
+  return result;
+}
+inline holder::contract::OcrProvenance codec<holder::contract::OcrProvenance>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a OcrProvenance object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "processor_version" && it.key() != "language" && it.key() != "pages")
+      throw std::invalid_argument("OcrProvenance has no field " + it.key());
+  holder::contract::OcrProvenance out;
+  if (value.contains("processor_version") && !value.at("processor_version").is_null()) {
+    const auto& item = value.at("processor_version");
+    out.processor_version = check_text(
+        decode_field<std::string>(item, "processor_version"),
+        "processor_version",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("processor_version is required and must not be null");
+  }
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("language is required and must not be null");
+  }
+  if (value.contains("pages") && !value.at("pages").is_null()) {
+    const auto& item = value.at("pages");
+    out.pages = decode_field<std::vector<holder::contract::OcrPage>>(item, "pages");
+  } else {
+    throw std::invalid_argument("pages is required and must not be null");
   }
   return out;
 }

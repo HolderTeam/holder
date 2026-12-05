@@ -749,6 +749,9 @@ holder_extraction_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::Extraction>& values
 );
+holder_ocr_page to_c(holder_arena* arena, const contract::OcrPage& value);
+holder_ocr_page_list to_c_list(holder_arena* arena, const std::vector<contract::OcrPage>& values);
+holder_ocr_provenance to_c(holder_arena* arena, const contract::OcrProvenance& value);
 holder_project to_c(holder_arena* arena, const contract::Project& value);
 holder_home_project to_c(holder_arena* arena, const contract::HomeProject& value);
 holder_project_list_item to_c(holder_arena* arena, const contract::ProjectListItem& value);
@@ -1509,6 +1512,27 @@ holder_extraction_list to_c_list(
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
+}
+
+holder_ocr_page to_c(holder_arena*, const contract::OcrPage& value) {
+  holder_ocr_page out{};
+  out.page_number = value.page_number;
+  return out;
+}
+
+holder_ocr_page_list to_c_list(holder_arena* arena, const std::vector<contract::OcrPage>& values) {
+  auto* items = make<holder_ocr_page>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_ocr_provenance to_c(holder_arena* arena, const contract::OcrProvenance& value) {
+  holder_ocr_provenance out{};
+  out.processor_version = copy(arena, value.processor_version);
+  out.language = copy(arena, value.language);
+  out.pages = to_c_list(arena, value.pages);
+  return out;
 }
 
 holder_project to_c(holder_arena* arena, const contract::Project& value) {
@@ -4255,6 +4279,26 @@ int holder_list_asset_extractions(
         contract::list_asset_extractions(*context, project_id_value, asset_id_value)
     );
     *out_extraction_list = out;
+  });
+}
+
+int holder_get_extraction_ocr(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    holder_arena* arena,
+    const holder_ocr_provenance** out_ocr_provenance,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_ocr_provenance != nullptr, "out_ocr_provenance must not be null");
+    *out_ocr_provenance = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto resource_id_value = text(resource_id, "resource_id", 4, SIZE_MAX);
+    auto* out = make<holder_ocr_provenance>(arena);
+    *out = to_c(arena, contract::get_extraction_ocr(*context, project_id_value, resource_id_value));
+    *out_ocr_provenance = out;
   });
 }
 

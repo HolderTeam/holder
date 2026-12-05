@@ -53,6 +53,27 @@ HTTP route changes.
 
 Model catalog config lives at `config/models.yaml` and is served by the API at `/models.yaml`.
 
+## Text recognition
+
+The daemon uses Tesseract for PNG and JPEG attachments and for PDF pages with
+no embedded text. A recognized image is saved as a single page. PDF
+extractions keep their original page numbers and embedded text.
+
+Install Tesseract's language data on the machine running the daemon. The
+default language is `eng`. Set `HOLDER_OCR_LANGUAGE` to another installed
+language or a Tesseract language combination such as `eng+deu`. If the data
+is stored outside Tesseract's default location, point `TESSDATA_PREFIX` at
+the directory containing the `.traineddata` files. Attachment import and
+PDF embedded-text extraction continue if any requested language data is
+unavailable. The daemon retries those skipped PDF pages at startup and
+with backoff. It fills in deferred pages that are still blank and preserves
+the other saved text.
+
+An existing saved PDF extraction can pick up OCR through a reviewed rerun.
+After saving, `GET /projects/{project_id}/extractions/{resource_id}/ocr`
+reports the Tesseract version, languages actually loaded, and pages with
+recognized text.
+
 ## HTTP Request Limits
 
 The daemon accepts a request target of up to 128 KiB on the wire. This covers
@@ -194,6 +215,7 @@ sudo apt install -y \
   libssl-dev \
   libsqlite3-dev nlohmann-json3-dev libspdlog-dev libyaml-cpp-dev \
   libgit2-dev libmd4c-dev libpoppler-cpp-dev catch2 libsodium-dev \
+  libtesseract-dev libleptonica-dev tesseract-ocr-eng \
   libsecret-1-dev \
   lcov
 
@@ -212,6 +234,7 @@ sudo dnf install -y \
   gcc-c++ cmake ninja-build pkgconf-pkg-config git curl ccache python3 \
   boost-devel openssl-devel sqlite-devel json-devel spdlog-devel yaml-cpp-devel \
   'pkgconfig(libgit2)' md4c-devel catch-devel libsodium-devel libsecret-devel \
+  'pkgconfig(poppler-cpp)' 'pkgconfig(tesseract)' 'pkgconfig(lept)' tesseract-langpack-eng \
   clang18-tools-extra
 
 ./make.sh
@@ -274,7 +297,7 @@ sudo pkg install \
 ## Quick Start (Mac OS)
 
 ```sh
-brew install boost openssl@3 sqlite nlohmann-json spdlog yaml-cpp libgit2 md4c poppler catch2 libsodium lcov
+brew install boost openssl@3 sqlite nlohmann-json spdlog yaml-cpp libgit2 md4c poppler tesseract catch2 libsodium lcov
 
 ./make.sh
 ```

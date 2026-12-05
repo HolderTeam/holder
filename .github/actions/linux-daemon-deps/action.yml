@@ -24,4 +24,7 @@ runs:
           libgit2-dev \
           libmd4c-dev \
           libpoppler-cpp-dev \
+          libtesseract-dev \
+          libleptonica-dev \
+          tesseract-ocr-eng \
           libsecret-1-dev

@@ -735,15 +735,15 @@ struct ExtractionSource {
 
 /// The operation, tool and settings that produced this revision.
 struct ExtractionProvenance {
-  std::string operation; ///< The operation performed, such as pdf_embedded_text.
+  std::string operation; ///< The operation performed, such as pdf_embedded_text or image_ocr.
   std::string processor; ///< The name of the tool that produced the text.
   std::string processor_version; ///< The tool's version when it processed the file.
   std::string text_layout; ///< The text ordering used by the processor.
 };
 
-/// Embedded text on one page. Image-only pages have empty text.
+/// Text on a PDF page or the single page of an image asset.
 struct ExtractionPage {
-  std::int32_t page_number{}; ///< The one-based position of the page in the PDF.
+  std::int32_t page_number{}; ///< The one-based position of the page in the source.
   std::string text; ///< The UTF-8 text extracted from the page.
 };
 
@@ -756,6 +756,18 @@ struct Extraction {
   std::vector<ExtractionPage>
       pages; ///< All pages in source order, including pages with empty text.
   long long created_at{}; ///< When the extraction was saved.
+};
+
+/// A source page whose text came from OCR.
+struct OcrPage {
+  std::int32_t page_number{}; ///< The one-based position of the recognized page.
+};
+
+/// Tesseract settings and source pages with recognized text.
+struct OcrProvenance {
+  std::string processor_version; ///< The Tesseract version used to recognize the text.
+  std::string language; ///< The Tesseract language configuration used for recognition.
+  std::vector<OcrPage> pages; ///< Source pages whose saved text came from OCR, in source order.
 };
 
 /// How the project's files are stored.
@@ -2030,6 +2042,16 @@ std::vector<Extraction> list_asset_extractions(
     holder_context& context,
     std::string project_id,
     std::string asset_id
+);
+
+/// Read the saved recognition settings and OCR page numbers for an extraction.
+/// An extraction without recognized text, or one outside the requested project, is not found.
+/// The original PDF or image need not be available on this device.
+/// @throws NotFound, DataCorrupted
+OcrProvenance get_extraction_ocr(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id
 );
 
 /// Make Home, with its welcome card, on a device that has no project; otherwise do nothing.

@@ -40,8 +40,10 @@ class ResourceRepo {
     std::string resource_id;
     std::string asset_id;
     std::string plaintext_sha256;
+    std::string media_type = "application/pdf";
   };
-  std::vector<AssetSource> list_pdf_sources(const std::string& after_asset_id, int limit) const;
+  std::vector<AssetSource> list_extraction_sources(const std::string& after_asset_id, int limit)
+      const;
   // Authoritative live-card attachment join; unrelated link kinds/types are excluded.
   std::vector<holder::model::Resource> list_for_card(
       const std::string& project_id,

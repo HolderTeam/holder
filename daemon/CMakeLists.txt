@@ -115,9 +115,15 @@ if(HOLDER_USE_PKG_CONFIG_DEPS)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(POPPLER_CPP REQUIRED IMPORTED_TARGET poppler-cpp>=0.88)
   set(HOLDER_POPPLER_CPP_TARGET PkgConfig::POPPLER_CPP)
+  pkg_check_modules(TESSERACT REQUIRED IMPORTED_TARGET tesseract>=5)
+  pkg_check_modules(LEPTONICA REQUIRED IMPORTED_TARGET lept)
+  set(HOLDER_OCR_TARGETS PkgConfig::TESSERACT PkgConfig::LEPTONICA)
 else()
   find_package(unofficial-poppler CONFIG REQUIRED)
   set(HOLDER_POPPLER_CPP_TARGET unofficial::poppler::poppler-cpp)
+  find_package(Tesseract 5 CONFIG REQUIRED)
+  find_package(Leptonica CONFIG REQUIRED)
+  set(HOLDER_OCR_TARGETS Tesseract::libtesseract ${Leptonica_LIBRARIES})
 endif()
 find_path(HOLDER_POPPLER_CPP_INCLUDE_ROOT NAMES poppler/cpp/poppler-document.h
   HINTS "${POPPLER_CPP_INCLUDEDIR}" REQUIRED)
@@ -547,6 +553,7 @@ endif()
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 target_link_libraries(holderd PRIVATE
   ${HOLDER_POPPLER_CPP_TARGET}
+  ${HOLDER_OCR_TARGETS}
   ${HOLDER_CORE_TARGET}
   Boost::filesystem
   OpenSSL::SSL

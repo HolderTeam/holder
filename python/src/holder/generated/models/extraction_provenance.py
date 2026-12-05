@@ -14,7 +14,7 @@ class ExtractionProvenance:
     """The operation, tool and settings that produced this revision.
 
     Attributes:
-        operation (str): The operation performed, such as pdf_embedded_text.
+        operation (str): The operation performed, such as pdf_embedded_text or image_ocr.
         processor (str): The name of the tool that produced the text.
         processor_version (str): The tool's version when it processed the file.
         text_layout (str): The text ordering used by the processor.

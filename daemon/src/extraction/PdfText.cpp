@@ -1,33 +1,128 @@
 #include "extraction/PdfText.h"
+#include "resource/ExtractionStore.h"
 
+#include <leptonica/allheaders.h>
 #include <poppler/cpp/poppler-document.h>
+#include <poppler/cpp/poppler-page-renderer.h>
 #include <poppler/cpp/poppler-page.h>
 #include <poppler/cpp/poppler-version.h>
+#include <tesseract/baseapi.h>
+#include <tesseract/ocrclass.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <memory>
+#include <ranges>
 #include <stdexcept>
 
 namespace holder::extraction {
+namespace {
 
-holder::contract::ExtractionProvenance pdf_provenance() {
-  return {"pdf_embedded_text", "poppler-cpp", poppler::version_string(), "reading_order"};
-}
+constexpr int max_raster_side = 4096;
+constexpr std::int64_t max_image_pixels = std::int64_t{max_raster_side} * max_raster_side;
 
-std::vector<holder::contract::ExtractionPage> extract_pdf_text(
-    const std::filesystem::path& file,
-    const std::atomic<bool>& stop
-) {
-  if (stop.load()) return {};
-  // Read with a native filesystem path. The byte buffer also avoids Poppler's narrow file
-  // name API on Windows and must outlive the document.
+std::vector<char> read_input(const std::filesystem::path& file) {
   std::ifstream input(file, std::ios::binary | std::ios::ate);
   const auto size = input.tellg();
-  if (size <= 0 || size > max_pdf_bytes) throw std::runtime_error("unsupported PDF input size");
+  if (size <= 0 || size > max_extraction_bytes)
+    throw std::runtime_error("unsupported extraction input size");
   std::vector<char> bytes(static_cast<std::size_t>(size));
   input.seekg(0);
   if (!input.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
-    throw std::runtime_error("could not read PDF input");
+    throw std::runtime_error("could not read extraction input");
+  return bytes;
+}
+
+bool blank(std::string_view text) {
+  return text.find_first_not_of(" \t\r\n\f\v") == std::string_view::npos;
+}
+
+class Ocr {
+ public:
+  Ocr() {
+    const char* language = std::getenv("HOLDER_OCR_LANGUAGE");
+    const std::string requested = language && *language ? language : "eng";
+    if (api.Init(nullptr, requested.c_str(), tesseract::OEM_LSTM_ONLY) != 0) return;
+    std::vector<std::string> loaded;
+    api.GetLoadedLanguagesAsVector(&loaded);
+    for (const auto part : requested | std::views::split('+')) {
+      const std::string_view name(part.begin(), part.end());
+      if (!name.empty() && name.front() != '~' && std::ranges::find(loaded, name) == loaded.end())
+        return;
+    }
+    for (const auto& name : loaded) {
+      if (!provenance.language.empty()) provenance.language += '+';
+      provenance.language += name;
+    }
+    available = !provenance.language.empty();
+    provenance.processor_version = tesseract::TessBaseAPI::Version();
+  }
+
+  std::optional<std::string> recognize(int page, const std::atomic<bool>& stop) {
+    tesseract::ETEXT_DESC monitor;
+    monitor.set_deadline_msecs(30000);
+    monitor.cancel_this = this;
+    stop_ = &stop;
+    monitor.cancel = [](void* context, int) {
+      return static_cast<Ocr*>(context)->stop_->load();
+    };
+    if (api.Recognize(&monitor) != 0 || stop.load()) return std::nullopt;
+    const std::unique_ptr<char[]> result(api.GetUTF8Text());
+    if (!result) return std::nullopt;
+    if (blank(result.get())) return std::string{};
+    std::string text(result.get());
+    text.erase(text.find_last_not_of("\r\n\f") + 1);
+    provenance.pages.push_back({page});
+    return text;
+  }
+
+  tesseract::TessBaseAPI api;
+  holder::contract::OcrProvenance provenance;
+  bool available = false;
+
+ private:
+  const std::atomic<bool>* stop_ = nullptr;
+};
+
+std::optional<std::string> recognize_page(
+    const poppler::page& page,
+    Ocr& ocr,
+    int number,
+    const std::atomic<bool>& stop
+) {
+  if (!ocr.available) return {};
+  const auto bounds = page.page_rect();
+  if (bounds.width() <= 0 || bounds.height() <= 0) return {};
+  const auto extent = std::max(bounds.width(), bounds.height());
+  if (!std::isfinite(extent) || extent <= 0) return {};
+  const auto dpi = std::min(200.0, (max_raster_side - 1) * 72.0 / extent);
+  poppler::page_renderer renderer;
+  renderer.set_image_format(poppler::image::format_gray8);
+  const auto image = renderer.render_page(&page, dpi, dpi);
+  if (!image.is_valid() || stop.load()) return {};
+  ocr.api.SetImage(
+      reinterpret_cast<const unsigned char*>(image.const_data()),
+      image.width(),
+      image.height(),
+      1,
+      image.bytes_per_row()
+  );
+  return ocr.recognize(number, stop);
+}
+
+} // namespace
+
+holder::contract::ExtractionProvenance pdf_provenance() {
+  return {pdf_extraction_operation, "poppler-cpp", poppler::version_string(), "reading_order"};
+}
+
+ExtractedText extract_pdf_text(const std::filesystem::path& file, const std::atomic<bool>& stop) {
+  if (stop.load()) return {};
+  // Read with a native filesystem path. The byte buffer also avoids Poppler's narrow file
+  // name API on Windows and must outlive the document.
+  const auto bytes = read_input(file);
   if (stop.load()) return {};
   const std::unique_ptr<poppler::document> doc(
       poppler::document::load_from_raw_data(bytes.data(), static_cast<int>(bytes.size()))
@@ -35,7 +130,8 @@ std::vector<holder::contract::ExtractionPage> extract_pdf_text(
   if (!doc || doc->is_locked() || doc->pages() <= 0)
     throw std::runtime_error("could not open PDF for extraction");
 
-  std::vector<holder::contract::ExtractionPage> pages;
+  ExtractedText result{{}, pdf_provenance(), std::nullopt, {}};
+  std::optional<Ocr> ocr;
   for (int index = 0; index < doc->pages(); ++index) {
     if (stop.load()) return {};
     const std::unique_ptr<poppler::page> page(doc->create_page(index));
@@ -44,9 +140,57 @@ std::vector<holder::contract::ExtractionPage> extract_pdf_text(
     // Poppler's text output adds page separators. The result stores those boundaries explicitly.
     while (!text.empty() && (text.back() == '\f' || text.back() == '\n' || text.back() == '\r'))
       text.pop_back();
-    pages.push_back({index + 1, std::string(text.begin(), text.end())});
+    std::string recognized(text.begin(), text.end());
+    if (blank(recognized)) {
+      if (!ocr) ocr.emplace();
+      if (!ocr->available) {
+        result.deferred_ocr_pages.push_back(index + 1);
+      } else {
+        auto fallback = recognize_page(*page, *ocr, index + 1, stop);
+        if (fallback && !fallback->empty()) recognized = std::move(*fallback);
+      }
+    }
+    result.pages.push_back({index + 1, std::move(recognized)});
   }
-  return pages;
+  if (stop.load()) return {};
+  if (ocr && !ocr->provenance.pages.empty()) result.ocr = std::move(ocr->provenance);
+  return result;
+}
+
+ExtractedText extract_image_text(const std::filesystem::path& file, const std::atomic<bool>& stop) {
+  if (stop.load()) return {};
+  const auto bytes = read_input(file);
+  const auto* data = reinterpret_cast<const unsigned char*>(bytes.data());
+  int format = 0;
+  int width = 0;
+  int height = 0;
+  if (pixReadHeaderMem(data, bytes.size(), &format, &width, &height, nullptr, nullptr, nullptr) !=
+          0 ||
+      (format != IFF_PNG && format != IFF_JFIF_JPEG) || width <= 0 || height <= 0 ||
+      std::int64_t{width} * height > max_image_pixels)
+    throw std::runtime_error("unsupported OCR image");
+  if (stop.load()) return {};
+  Ocr ocr;
+  if (!ocr.available) return {};
+  const auto destroy = [](PIX* pix) {
+    pixDestroy(&pix);
+  };
+  const std::unique_ptr<PIX, decltype(destroy)> image(pixReadMem(data, bytes.size()), destroy);
+  if (!image) throw std::runtime_error("could not decode OCR image");
+  ocr.api.SetImage(image.get());
+  auto text = ocr.recognize(1, stop);
+  if (!text) return {};
+  ExtractedText result{
+      {{1, std::move(*text)}},
+      {holder::resource::image_ocr_operation,
+       "tesseract",
+       ocr.provenance.processor_version,
+       "reading_order"},
+      std::nullopt,
+      {}
+  };
+  if (!ocr.provenance.pages.empty()) result.ocr = std::move(ocr.provenance);
+  return result;
 }
 
 } // namespace holder::extraction

@@ -11,10 +11,10 @@ T = TypeVar("T", bound="ExtractionPage")
 
 @_attrs_define
 class ExtractionPage:
-    """Embedded text on one page. Image-only pages have empty text.
+    """Text on a PDF page or the single page of an image asset.
 
     Attributes:
-        page_number (int): The one-based position of the page in the PDF.
+        page_number (int): The one-based position of the page in the source.
         text (str): The UTF-8 text extracted from the page.
     """
 
