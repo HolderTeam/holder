@@ -29,6 +29,9 @@ data class DeviceKeyRequest(
         data object NoKey : Parsed
         /** The text holds more than one request, so which details go with the key is unclear. */
         data object Ambiguous : Parsed
+        /** Beside a complete key, the text holds one that is cut off or damaged, whose request's
+         * details could otherwise be taken for the complete key's. */
+        data object Incomplete : Parsed
     }
 
     companion object {
@@ -37,7 +40,8 @@ data class DeviceKeyRequest(
         private const val MAX_KEY_LINES = 12
         private val KEY_START = Regex(
             """(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com|""" +
-                """sk-ecdsa-sha2-nistp256@openssh\.com)[ \t]+(?=[A-Za-z0-9+/])""",
+                // Every key's Base64 starts with AAAA, the high bytes of its type name's length.
+                """sk-ecdsa-sha2-nistp256@openssh\.com)[ \t]+(?=AAAA)""",
         )
         private val BASE64_RUN = Regex("""^[A-Za-z0-9+/=]+""")
         // Fields and wrapped lines may be quoted ("> ") by a mail client that forwards the request.
@@ -48,10 +52,14 @@ data class DeviceKeyRequest(
          * owner doesn't need. A key a mail client wrapped onto several lines is joined back, and
          * only a key that decodes completely counts, so a cut-off one is never accepted. */
         fun parse(text: String): Parsed {
-            val keys = KEY_START.findAll(text).mapNotNull { start ->
+            // Every key in the text must be the same complete key: then the details, wherever
+            // they are, can only belong to it.
+            val found = KEY_START.findAll(text).map { start ->
                 completeKey(start.groupValues[1], text, start.range.last + 1)
-            }.toSet()
+            }.toList()
+            val keys = found.filterNotNull().toSet()
             if (keys.isEmpty()) return Parsed.NoKey
+            if (null in found) return Parsed.Incomplete
             val fields = FIELD.findAll(text).groupBy({ it.groupValues[1] }, { it.groupValues[2] })
                 .mapValues { (_, values) -> values.filter { it.isNotBlank() }.toSet() }
             if (keys.size > 1 || fields.values.any { it.size > 1 }) return Parsed.Ambiguous

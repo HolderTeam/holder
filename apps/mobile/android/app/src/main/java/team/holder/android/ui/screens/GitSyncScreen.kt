@@ -419,6 +419,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         when {
                             parsed is DeviceKeyRequest.Parsed.Ambiguous ->
                                 statusMessage = "That text holds more than one device key request. Paste just one."
+                            parsed is DeviceKeyRequest.Parsed.Incomplete ->
+                                statusMessage = "One of the keys in that text is incomplete. Paste just one complete request."
                             request == null -> statusMessage = "No complete SSH public key found in that text."
                             request.repository != null && !request.repository.equals("$owner/$repo", ignoreCase = true) ->
                                 statusMessage = "That request is for ${request.repository}, not $owner/$repo."

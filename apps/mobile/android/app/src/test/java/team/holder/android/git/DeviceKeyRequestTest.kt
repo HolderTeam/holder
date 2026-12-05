@@ -83,6 +83,21 @@ class DeviceKeyRequestTest {
     }
 
     @Test
+    fun aCompleteKeyBesideACutOffRequestIsRefused() {
+        // The quoted request's details must not be taken for the bare key's.
+        val cutOff = DeviceKeyRequest(otherKey, deviceName = "Phone B", repository = "owner/b").toText()
+            .replace(otherKey, otherKey.dropLast(20))
+        val paste = "$ed25519\n" + cutOff.lines().joinToString("\n") { "> $it" }
+
+        assertEquals(Parsed.Incomplete, DeviceKeyRequest.parse(paste))
+        // Prose naming a key type isn't a key.
+        assertEquals(
+            found(DeviceKeyRequest(ed25519)),
+            DeviceKeyRequest.parse("Use ssh-ed25519 keys, please:\n$ed25519"),
+        )
+    }
+
+    @Test
     fun theSameRequestQuotedTwiceIsAccepted() {
         val request = DeviceKeyRequest(key, deviceName = "Pixel 6", repository = "owner/holder-notes")
         val text = request.toText() + "\n\n" + request.toText().lines().joinToString("\n") { "> $it" }
