@@ -72,6 +72,8 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:pathPattern=".*\\.hrk" />
+                <!-- A device key request (team.holder.android.git.DeviceKeyRequest). -->
+                <data android:pathPattern=".*\\.hdk" />
             </intent-filter>
 
             <!-- Covers a content:// URI whose path is an opaque document/attachment id rather

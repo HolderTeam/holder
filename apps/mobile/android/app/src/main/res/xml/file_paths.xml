@@ -5,4 +5,6 @@
 <paths>
     <cache-path name="resource_attachments" path="resource-attachments/" />
     <cache-path name="captures" path="captures/" />
+    <!-- Files Holder writes to send through the share sheet (see team.holder.android.ShareFile). -->
+    <cache-path name="shared_files" path="shared-files/" />
 </paths>
