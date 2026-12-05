@@ -1,6 +1,7 @@
 package team.holder.android
 
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -33,7 +34,14 @@ fun shareFile(
         clipData = ClipData.newRawUri(fileName, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(send, chooserTitle))
+    // Holder accepts shared files as new cards, which isn't where these are going.
+    val ownTargets = context.packageManager.queryIntentActivities(send, 0)
+        .map { it.activityInfo }
+        .filter { it.packageName == context.packageName }
+        .map { ComponentName(it.packageName, it.name) }
+    context.startActivity(
+        Intent.createChooser(send, chooserTitle).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, ownTargets.toTypedArray()),
+    )
 }
 
 /** [name] with anything but letters, digits, dots, dashes and underscores replaced by `-`,

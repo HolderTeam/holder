@@ -72,8 +72,7 @@ fun DeviceKeyApprovalDialog(request: DeviceKeyRequest, onDismiss: () -> Unit) {
                         "That's this phone's own key for ${found.project.name}."
                     } else {
                         "It will be able to read and change ${found.owner}/${found.repo}, the repository " +
-                            "${found.project.name} syncs with. Only add devices you trust. Only the " +
-                            "repository's owner can add it."
+                            "${found.project.name} syncs with. Only add devices you trust."
                     }
                     DeviceKeyApproval.NoRepository ->
                         "This request doesn't name a GitHub repository. Add the key below to the project's " +
