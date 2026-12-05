@@ -103,6 +103,7 @@ import java.io.File
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import androidx.browser.auth.AuthTabIntent
 import team.holder.android.git.github.GitHubActivityBrowserLauncher
 import team.holder.android.git.github.GitHubConnection
@@ -121,9 +122,17 @@ private const val KEY_PENDING_OPEN_DIAGNOSTICS = "pendingOpenDiagnostics"
  * rather than a single "text or uris" shape so a future ACTION_PROCESS_TEXT branch (selected
  * text -> "Holder" in the text-selection toolbar) can fold into [Text] without a third case. */
 sealed class PendingSharedContent {
-    data class Text(val text: String) : PendingSharedContent()
-    data class Files(val uris: List<Uri>) : PendingSharedContent()
+    /** Sets each share apart from any other, even one with the same contents, so sharing the
+     * same link twice is two shares: Compose state and effects compare shares by equality. */
+    abstract val id: Long
+
+    data class Text(val text: String, override val id: Long = nextShareId()) : PendingSharedContent()
+    data class Files(val uris: List<Uri>, override val id: Long = nextShareId()) : PendingSharedContent()
 }
+
+private val shareIds = AtomicLong()
+
+private fun nextShareId(): Long = shareIds.incrementAndGet()
 
 private sealed interface StoreState {
     data object Opening : StoreState
