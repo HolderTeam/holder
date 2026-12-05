@@ -57,7 +57,9 @@ import team.holder.android.git.backup.SnapshotScheduler
 import team.holder.android.git.backup.snapshotFile
 import team.holder.android.resource.attachPickedFile
 import team.holder.android.sync.GitSyncScheduler
+import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.ui.CenteredMessage
+import team.holder.android.ui.DeviceKeyApprovalDialog
 import team.holder.android.ui.ProjectPickerDialog
 import team.holder.android.editor.EditorRecoveryStore
 import team.holder.android.editor.HolderCardWriter
@@ -147,6 +149,10 @@ class MainActivity : ComponentActivity() {
     // writable from onNewIntent, which runs outside the setContent{} composition entirely.
     private var pendingRecoveryToken by mutableStateOf<String?>(null)
 
+    // Set from a device key request file (.hdk) opened the same way, for the repository owner
+    // to approve; see DeviceKeyApprovalDialog.
+    private var pendingDeviceKeyRequest by mutableStateOf<DeviceKeyRequest?>(null)
+
     // Set from another app's Share action (see the SEND/SEND_MULTIPLE intent-filters in
     // AndroidManifest.xml) -- mirrors pendingRecoveryToken exactly, same onCreate/onNewIntent
     // shape, same reason it's a plain mutableStateOf field rather than composable state.
@@ -196,7 +202,7 @@ class MainActivity : ComponentActivity() {
         GitHubConnection.restoreAuthTabOutstandingAttemptId(
             authTabOutstandingAttemptId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
         )
-        pendingRecoveryToken = recoveryTokenFromIntent(intent)
+        takeOpenedFile(intent)
         pendingSharedContent = sharedContentFromIntent(intent)
         pendingNewCardShortcut = isNewCardShortcutIntent(intent)
         pendingOpenDiagnostics = isOpenDiagnosticsIntent(intent)
@@ -270,6 +276,8 @@ class MainActivity : ComponentActivity() {
                     StoreState.Ready -> HolderNavHost(
                         coldStart = savedInstanceState == null,
                         pendingRecoveryToken = pendingRecoveryToken,
+                        pendingDeviceKeyRequest = pendingDeviceKeyRequest,
+                        onDeviceKeyRequestHandled = { pendingDeviceKeyRequest = null },
                         pendingSharedContent = pendingSharedContent,
                         onSharedContentHandled = { pendingSharedContent = null },
                         pendingNewCardShortcut = pendingNewCardShortcut,
@@ -300,17 +308,29 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        recoveryTokenFromIntent(intent)?.let { pendingRecoveryToken = it }
+        takeOpenedFile(intent)
         sharedContentFromIntent(intent)?.let { pendingSharedContent = it }
         if (isNewCardShortcutIntent(intent)) pendingNewCardShortcut = true
         if (isOpenDiagnosticsIntent(intent)) pendingOpenDiagnostics = true
     }
 
-    /** Reads a .hrk file's content when this activity was opened via ACTION_VIEW on one (Files
-     * app, an email attachment, etc. -- see AndroidManifest.xml's intent-filter). Null for any
-     * other launch (the normal case: tapping the launcher icon), including a VIEW intent whose
-     * content can't be read for some reason -- never a fatal error, just nothing to pre-fill. */
-    private fun recoveryTokenFromIntent(intent: Intent?): String? {
+    /** Sorts a file this activity was opened on into a device key request or a recovery token,
+     * by its contents: a recovery token never holds an SSH key. Does nothing for any other
+     * launch. */
+    private fun takeOpenedFile(intent: Intent?) {
+        val text = openedFileText(intent) ?: return
+        when (val parsed = DeviceKeyRequest.parse(text)) {
+            is DeviceKeyRequest.Parsed.Found -> pendingDeviceKeyRequest = parsed.request
+            DeviceKeyRequest.Parsed.NoKey -> pendingRecoveryToken = text
+            else -> Toast.makeText(this, "That device key request can't be read. Ask for a new one.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Reads a .hrk or .hdk file's content when this activity was opened via ACTION_VIEW on one
+     * (Files app, an email attachment, etc. -- see AndroidManifest.xml's intent-filter). Null for
+     * any other launch (the normal case: tapping the launcher icon), including a VIEW intent
+     * whose content can't be read for some reason -- never a fatal error, just nothing to open. */
+    private fun openedFileText(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val uri = intent.data ?: return null
         return runCatching {
@@ -402,6 +422,8 @@ private fun HolderNavHost(
     // editor's text come back on their own then, so there's nothing to replay or reopen.
     coldStart: Boolean = true,
     pendingRecoveryToken: String? = null,
+    pendingDeviceKeyRequest: DeviceKeyRequest? = null,
+    onDeviceKeyRequestHandled: () -> Unit = {},
     pendingSharedContent: PendingSharedContent? = null,
     onSharedContentHandled: () -> Unit = {},
     pendingNewCardShortcut: Boolean = false,
@@ -507,6 +529,10 @@ private fun HolderNavHost(
         if (pendingRecoveryToken != null) {
             navController.navigate("recover-project")
         }
+    }
+
+    pendingDeviceKeyRequest?.let { request ->
+        DeviceKeyApprovalDialog(request = request, onDismiss = onDeviceKeyRequestHandled)
     }
 
     // Shares text/URL/files straight into a new card, then jumps to it so the user can tidy
@@ -621,7 +647,7 @@ private fun HolderNavHost(
             ).show()
         }
         val session = HolderSettings.editorSession(context).first() ?: return@LaunchedEffect
-        val elsewhere = pendingRecoveryToken != null || pendingSharedContent != null ||
+        val elsewhere = pendingRecoveryToken != null || pendingDeviceKeyRequest != null || pendingSharedContent != null ||
             pendingNewCardShortcut || pendingOpenDiagnostics
         val cardId = session.cardId ?: outcomes.firstOrNull { it.key == session.recoveryKey }?.cardId
         val exists = cardId != null && runCatching {

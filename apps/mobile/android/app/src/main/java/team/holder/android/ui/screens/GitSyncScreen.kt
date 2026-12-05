@@ -3,7 +3,6 @@ package team.holder.android.ui.screens
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import android.os.PersistableBundle
 import android.provider.Settings
@@ -71,6 +70,7 @@ import team.holder.android.GitSyncStatus
 import team.holder.android.HolderNative
 import team.holder.android.HolderProject
 import team.holder.android.R
+import team.holder.android.shareFile
 import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.GitIdentity
 import team.holder.android.git.github.GitHubConnection
@@ -156,19 +156,22 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     val otherDeviceRequest = remember(project.projectId) { TextFieldState() }
 
     /** Sends this device's key, through the share sheet, to whoever can add it to the
-     * repository. */
+     * repository: as a file their Holder opens, with the same text as the message for anyone
+     * adding it by hand. */
     fun shareKeyRequest() {
         val request = DeviceKeyRequest(
             publicKeyLine = pubkeyLine.trim().split(Regex("""\s+""")).take(2).joinToString(" "),
             deviceName = deviceName(context),
             repository = githubOwnerRepo?.let { (owner, repo) -> "$owner/$repo" },
         )
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Holder device key request")
-            putExtra(Intent.EXTRA_TEXT, request.toText())
-        }
-        context.startActivity(Intent.createChooser(send, "Send device key request"))
+        shareFile(
+            context,
+            fileName = request.fileName(),
+            content = request.toText(),
+            chooserTitle = "Send device key request",
+            subject = "Holder device key request",
+            text = request.toText(),
+        )
     }
     val localNetwork = rememberLocalNetworkPermission()
     LocalNetworkPermissionDialog(localNetwork)
@@ -522,6 +525,12 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 LaunchedEffect(keyboardUp, pinFocused, pinInput) {
                     if (keyboardUp && pinFocused) exportButtonView.bringIntoView()
                 }
+                Text(
+                    "To send the key as a file, use a PIN of a few words rather than a short number, " +
+                        "and give the PIN by another route, such as a phone call.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
                 OutlinedSecureTextField(
                     state = pinField,
                     label = { Text("PIN") },
@@ -559,6 +568,20 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                             Icon(painterResource(R.drawable.ic_copy), contentDescription = "Copy recovery key")
                         }
                     }
+                    // The same file desktop writes, which Holder on another device opens.
+                    Button(
+                        modifier = Modifier.padding(top = 8.dp),
+                        onClick = {
+                            shareFile(
+                                context,
+                                fileName = "${project.name}-recovery.hrk",
+                                content = token,
+                                chooserTitle = "Send recovery key",
+                                subject = "Holder recovery key for ${project.name}",
+                                text = "Open the attached file with Holder. I'll give you the PIN separately.",
+                            )
+                        },
+                    ) { Text("Send as file") }
                 }
             }
         }

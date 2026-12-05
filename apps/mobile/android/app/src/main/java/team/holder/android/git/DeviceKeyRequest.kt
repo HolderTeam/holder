@@ -20,6 +20,9 @@ data class DeviceKeyRequest(
         append("Add this key to the repository as a deploy key with write access.")
     }
 
+    /** The name of the file this request travels as, which Holder opens (see the manifest). */
+    fun fileName(): String = "${deviceName ?: "device"}-key-request.$FILE_EXTENSION"
+
     /** The deploy key's title on the host, naming the device when known. */
     fun titleFor(repo: String): String =
         listOfNotNull("Holder", repo, deviceName?.take(MAX_DEVICE_NAME)).joinToString(" — ")
@@ -35,6 +38,7 @@ data class DeviceKeyRequest(
     }
 
     companion object {
+        const val FILE_EXTENSION = "hdk"
         private const val MAX_DEVICE_NAME = 60
         // Lines a wrapped key may continue onto; a key is at most a few hundred characters.
         private const val MAX_KEY_LINES = 12
