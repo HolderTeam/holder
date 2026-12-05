@@ -683,7 +683,7 @@ TEST_CASE("Listener test hook can enqueue a pending socket", "[listener]") {
 }
 
 TEST_CASE("Listener drops accepted sockets when ingress queue is full", "[listener]") {
-  using tcp = boost::asio::ip::tcp;
+  using namespace std::chrono_literals;
 
   const auto dir = make_temp_dir();
   const auto db_path = dir / "holder.db";
@@ -717,38 +717,26 @@ TEST_CASE("Listener drops accepted sockets when ingress queue is full", "[listen
     SKIP(std::string("Socket bind not available in test environment: ") + ex.what());
   }
 
-  holder::core::SignalHandler signals;
-  auto run_future = std::async(std::launch::async, [&listener, &signals]() {
-    listener.run(signals);
-  });
-  REQUIRE(wait_for_http_listener(bound.bind, bound.port));
-
-  boost::asio::io_context ioc;
-  std::vector<tcp::socket> sockets;
-  sockets.reserve(65);
+  // With ingress workers disabled, prefill the queue so the next real connection
+  // exercises the accept loop's overflow path regardless of startup timing.
   for (int i = 0; i < 64; ++i) {
-    sockets.emplace_back(connect_test_socket(ioc, bound.bind, bound.port));
-  }
-
-  for (int i = 0; i < 50 && listener.pending_socket_count() < 64; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    listener.enqueue_pending_socket_for_test();
   }
   REQUIRE(listener.pending_socket_count() == 64);
 
-  auto overflow_socket = connect_test_socket(ioc, bound.bind, bound.port);
-
-  const std::string request = "GET /health HTTP/1.1\r\nHost: " + bound.bind + "\r\n\r\n";
-  boost::system::error_code write_ec;
-  boost::asio::write(overflow_socket, boost::asio::buffer(request), write_ec);
-
-  for (int i = 0; i < 100 && listener.dropped_socket_count_for_test() == 0; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  holder::core::SignalHandler signals;
+  ListenerRunGuard guard(listener, std::thread([&] {
+                           listener.run(signals);
+                         }));
+  boost::asio::io_context ioc;
+  const auto overflow_socket = connect_test_socket(ioc, bound.bind, bound.port);
+  const auto deadline = std::chrono::steady_clock::now() + 5s;
+  while (listener.dropped_socket_count_for_test() == 0 &&
+         std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(10ms);
   }
-
-  listener.stop();
-  REQUIRE(run_future.wait_for(std::chrono::seconds(3)) == std::future_status::ready);
-  run_future.get();
-  REQUIRE(listener.dropped_socket_count_for_test() > 0);
+  REQUIRE(listener.dropped_socket_count_for_test() == 1);
+  CHECK(listener.pending_socket_count() == 64);
 }
 
 TEST_CASE("Listener rejects background requests when lane queue is full", "[listener]") {
