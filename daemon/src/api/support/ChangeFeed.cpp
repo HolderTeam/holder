@@ -41,11 +41,13 @@ nlohmann::json value(sqlite3_stmt* stmt, int column) {
   }
 }
 
+enum class RowType { Generic, Asset, ResourceMetadata };
+
 struct Query {
   const char* kind;
   const char* sql;
   const char* optional_table = nullptr;
-  bool asset_rows = false;
+  RowType row_type = RowType::Generic;
 };
 
 // IDs are for invalidation only. Related tables contribute to their owning
@@ -70,12 +72,17 @@ const Query kQueries[] = {
     {"run", "SELECT run_id, COALESCE(project_id, ''), * FROM ai_runs ORDER BY run_id"},
     {"resource", "SELECT resource_id, project_id, * FROM resources ORDER BY resource_id"},
     {"resource",
-     "SELECT m.resource_id, r.project_id, m.* FROM resource_metadata m JOIN resources r USING(resource_id) ORDER BY m.resource_id, property, value_index"
-    },
+     "SELECT m.resource_id, r.project_id, "
+     "CASE WHEN r.type = 'extraction' AND m.property = 'extraction.source.resource_id' "
+     "AND m.value_index = 0 THEN m.value END, m.* "
+     "FROM resource_metadata m JOIN resources r USING(resource_id) "
+     "ORDER BY m.resource_id, property, value_index",
+     nullptr,
+     RowType::ResourceMetadata},
     {"resource",
      "SELECT resource_id, project_id, media_type, * FROM assets ORDER BY resource_id, asset_id",
      nullptr,
-     true},
+     RowType::Asset},
     {"resource",
      "SELECT a.resource_id, a.project_id, p.* FROM asset_placements p JOIN assets a USING(asset_id) ORDER BY a.resource_id, p.placement_id"
     },
@@ -145,8 +152,11 @@ ChangeFeed::Snapshot ChangeFeed::snapshot() {
             value(stmt.get(), 0).get<std::string>(),
             value(stmt.get(), 1).get<std::string>()
         };
-        if (query.asset_rows && value(stmt.get(), 2) == "application/pdf") {
-          result.pdf_resources.insert(std::get<1>(key));
+        if (query.row_type == RowType::Asset && value(stmt.get(), 2) == "application/pdf") {
+          result.pdf_resources.emplace(std::get<2>(key), std::get<1>(key));
+        } else if (query.row_type == RowType::ResourceMetadata &&
+                   sqlite3_column_type(stmt.get(), 2) != SQLITE_NULL) {
+          result.extraction_sources.emplace(key, value(stmt.get(), 2).get<std::string>());
         }
         auto it = digests.find(key);
         if (it == digests.end()) {
@@ -209,21 +219,34 @@ void ChangeFeed::poll(const std::function<void(std::optional<std::string>)>& pdf
     if (!revisions_.contains(project) || revisions_[project] != revision)
       changed.insert(Key{"project", project, project});
   }
-  for (const auto& [kind, id, project] : changed) {
+  std::set<std::string> affected_pdfs;
+  for (const auto& key : changed) {
+    const auto& [kind, id, project] = key;
     const auto revision = current_revisions.value(project, nlohmann::json(nullptr));
     const holder::api::ChangeEventData data{
         kind,
         id,
         project.empty() ? std::nullopt : std::optional<std::string>(project),
-        !current.fingerprints.contains(Key{kind, id, project}),
+        !current.fingerprints.contains(key),
         revision.is_string() ? std::optional<std::string>(revision.get<std::string>())
                              : std::nullopt,
     };
     journal_.append(daemon_json::encode_event(kind + ".changed", data));
-    if (pdf_changed && kind == "resource" && current.pdf_resources.contains(id)) {
-      pdf_changed(id);
+    if (pdf_changed && kind == "resource") {
+      const auto queue_pdf = [&](const std::string& resource) {
+        if (current.pdf_resources.contains({project, resource})) affected_pdfs.insert(resource);
+      };
+      queue_pdf(id);
+      // A removed extraction can make an untouched PDF eligible again. Look up its
+      // source in the previous snapshot as well as any source in the current one.
+      for (const auto* snapshot : {&previous_, &current}) {
+        const auto source = snapshot->extraction_sources.find(key);
+        if (source != snapshot->extraction_sources.end()) queue_pdf(source->second);
+      }
     }
   }
+  for (const auto& id : affected_pdfs)
+    pdf_changed(id);
   previous_ = std::move(current);
   version_ = current_version;
   revisions_ = std::move(current_revisions);

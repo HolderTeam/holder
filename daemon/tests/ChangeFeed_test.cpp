@@ -111,6 +111,18 @@ TEST_CASE("Change feed wakes PDF extraction only for committed PDF resources", "
   writer.exec("UPDATE resources SET label = 'Edited image' WHERE resource_id = 'image';");
   feed.poll(changed);
   CHECK(resources.empty());
+
+  writer.exec(
+      "INSERT INTO resources VALUES ('extracted','p','extraction','Extracted text',1,1);"
+      "INSERT INTO resource_metadata VALUES ('extracted','extraction.source.resource_id',0,'pdf');"
+  );
+  feed.poll(changed);
+  CHECK(resources == std::vector<std::string>{"pdf"});
+
+  resources.clear();
+  writer.exec("DELETE FROM resources WHERE resource_id = 'extracted';");
+  feed.poll(changed);
+  CHECK(resources == std::vector<std::string>{"pdf"});
 }
 
 TEST_CASE("Change feed can retry a snapshot after a required table is restored", "[events]") {

@@ -9,6 +9,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <utility>
 
 namespace holder::api::support {
 
@@ -25,7 +26,8 @@ class ChangeFeed {
   using Key = std::tuple<std::string, std::string, std::string>; // kind, id, project
   struct Snapshot {
     std::map<Key, std::string> fingerprints;
-    std::set<std::string> pdf_resources;
+    std::set<std::pair<std::string, std::string>> pdf_resources; // project, resource
+    std::map<Key, std::string> extraction_sources;
   };
   Snapshot snapshot();
   long long data_version() const;

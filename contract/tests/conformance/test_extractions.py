@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -140,6 +141,23 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         assert original["source"]["plaintext_sha256"] == expected_hash
         assert original["pages"][1] == {"page_number": 2, "text": "Phrase on page two"}
         document = original["extraction_id"]
+        root = api.call("get_project", project_id=project)["root_path"]
+        extraction_commit = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+        # Ensure the change feed has observed the saved extraction before reverting it.
+        eventually(
+            lambda: api.expect(*daemon.request("GET", f"/events/cursor?project_id={project}"))["git_revisions"][project],
+            lambda revision: revision == extraction_commit,
+        )
+        subprocess.run(
+            ["git", "-C", root, "-c", "user.name=Holder Test", "-c", "user.email=test@example.invalid",
+             "revert", "--no-edit", extraction_commit],
+            check=True, capture_output=True,
+        )
+        api.call("rebuild_project", request={"project_id": project})
+        regenerated, = eventually(saved, bool, timeout=5)
+        assert regenerated["extraction_id"] == document
+        assert regenerated["pages"] == original["pages"]
+        original = regenerated
         daemon.restart()
         assert saved() == [original]
 
@@ -217,6 +235,12 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
             api.call("delete_resource", project_id=project, resource_id=result["extraction_id"])
         attached = api.call("list_card_resources", project_id=project, card_id=card["card_id"])
         assert [resource["resource_id"] for resource in attached] == [imported["resource_id"]]
+        api.call("rebuild_project", request={"project_id": project})
+        # Let the running worker reconsider the PDF after the deletion and rebuild.
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            assert saved() == []
+            time.sleep(0.1)
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=translated["resource_id"]) == translated
         pinned = api.call("get_resource_history_snapshot", project_id=project, resource_id=document,
