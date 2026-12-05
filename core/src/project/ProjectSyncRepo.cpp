@@ -304,14 +304,17 @@ void ProjectSyncRepo::record_push_result(
     const std::string& status,
     bool success,
     const std::optional<std::string>& error_message,
-    long long now
+    long long now,
+    bool reached_remote
 ) {
   holder::model::ProjectSyncState state =
       get(project_id).value_or(holder::model::ProjectSyncState{});
   state.project_id = project_id;
   state.last_push_status = status;
   state.updated_at = now;
-  if (success) {
+  if (success && !reached_remote) {
+    state.last_push_at = now;
+  } else if (success) {
     state.last_push_at = now;
     state.last_sync_error.reset();
     state.last_sync_error_at.reset();

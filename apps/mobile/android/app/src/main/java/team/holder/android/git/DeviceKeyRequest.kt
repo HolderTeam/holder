@@ -20,8 +20,10 @@ data class DeviceKeyRequest(
         append("Add this key to the repository as a deploy key with write access.")
     }
 
-    /** The name of the file this request travels as, which Holder opens (see the manifest). */
-    fun fileName(): String = "${deviceName ?: "device"}-key-request.$FILE_EXTENSION"
+    /** The name of the file this request travels as, which Holder opens (see the manifest).
+     * Names the project, so one device's requests for several projects are told apart. */
+    fun fileName(projectName: String? = null): String =
+        listOfNotNull(projectName, deviceName ?: "device", "key-request").joinToString("-") + ".$FILE_EXTENSION"
 
     /** The deploy key's title on the host, naming the device when known. */
     fun titleFor(repo: String): String =

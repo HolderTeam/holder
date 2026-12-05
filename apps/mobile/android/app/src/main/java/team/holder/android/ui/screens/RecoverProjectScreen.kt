@@ -1,5 +1,7 @@
 package team.holder.android.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -60,7 +62,11 @@ import team.holder.android.git.github.GitHubError
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
 import team.holder.android.git.github.parseGitHubOwnerRepo
+import team.holder.android.OpenedFile
+import team.holder.android.contract.RecoveryTokenInvalidException
+import team.holder.android.readSmallTextFile
 import team.holder.android.ui.GitHubBackfillDialog
+import team.holder.android.ui.shareDeviceKeyRequest
 import team.holder.android.ui.githubCheckFailureReason
 import team.holder.android.ui.githubErrorMessage
 import team.holder.android.ui.openUrlExternally
@@ -120,8 +126,29 @@ fun RecoverProjectScreen(
     // Non-null only while the one-time "sync your existing projects?" offer is showing --
     // see GitHubBackfill.checkAndMarkOfferedOnce, called from continueGithubRecovery below.
     var backfillCandidates by remember { mutableStateOf<List<HolderProject>?>(null) }
+    // Signed in as someone other than the repository's owner: only the owner can add this
+    // device, so the screen offers a device key request instead of registering.
+    var someoneElsesRepository by remember { mutableStateOf(false) }
+    val chooseKeyFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        when (val opened = runCatching { readSmallTextFile(context, uri) }.getOrNull()?.let(OpenedFile::of)) {
+            is OpenedFile.RecoveryToken -> {
+                token = opened.text
+                error = null
+            }
+            null -> error = "Couldn't read that file."
+            else -> error = "That file isn't a Holder recovery key."
+        }
+    }
 
     val scope = rememberCoroutineScope()
+
+    suspend fun shareRequest(projectId: String, owner: String, repo: String) {
+        val name = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrNull()
+            ?.firstOrNull { it.projectId == projectId }?.name ?: repo
+        runCatching { shareDeviceKeyRequest(context, projectId, name, owner to repo) }
+            .onFailure { githubError = "Couldn't send the request: ${it.message ?: it::class.java.simpleName}" }
+    }
     val requestNotificationPermission = rememberSyncNotificationPermissionRequest()
 
     /** Registers this device's key against [owner]/[repo] and retries the pull -- the
@@ -197,7 +224,9 @@ fun RecoverProjectScreen(
             githubStatus = status
         }
 
-        if (status is GitHubStatus.Connected) {
+        if (status is GitHubStatus.Connected && !status.login.equals(owner, ignoreCase = true)) {
+            someoneElsesRepository = true
+        } else if (status is GitHubStatus.Connected) {
             // Idempotent (no-ops after the first real time) -- see
             // GitHubBackfill.checkAndMarkOfferedOnce's doc comment on why it's safe and
             // correct to call this from every place a screen learns status is Connected,
@@ -264,6 +293,8 @@ fun RecoverProjectScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 160.dp)
                     .onFocusChanged { typing = it.isFocused },
             )
+            // Some file apps can't hand a .hrk to Holder; the system picker can.
+            TextButton(onClick = { chooseKeyFile.launch(arrayOf("*/*")) }) { Text("Choose file…") }
             Button(
                 enabled = !isBusy && pin.isNotBlank() && token.isNotBlank(),
                 modifier = Modifier.padding(top = 16.dp).bringIntoViewRequester(importButtonView),
@@ -275,6 +306,7 @@ fun RecoverProjectScreen(
                         githubOwnerRepo = null
                         githubStatus = null
                         githubError = null
+                        someoneElsesRepository = false
                         scope.launch {
                             runCatching {
                                 withContext(Dispatchers.IO) {
@@ -302,7 +334,14 @@ fun RecoverProjectScreen(
                                         }
                                     }
                                 },
-                                onFailure = { error = it.message ?: it::class.java.simpleName },
+                                onFailure = {
+                                    error = if (it is RecoveryTokenInvalidException) {
+                                        "That PIN doesn't open this recovery key, or the key is damaged. " +
+                                            "Check the PIN, or ask for a new key."
+                                    } else {
+                                        it.message ?: it::class.java.simpleName
+                                    }
+                                },
                             )
                             isBusy = false
                         }
@@ -353,7 +392,19 @@ fun RecoverProjectScreen(
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-                    GitHubRecoverySection(
+                    if (someoneElsesRepository) {
+                        Text("GitHub sync", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "This repository belongs to $owner, so only they can add this device. " +
+                                "Send them a device key request to add from their Holder.",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Button(
+                            modifier = Modifier.padding(top = 8.dp),
+                            onClick = { scope.launch { shareRequest(r.projectId, owner, repo) } },
+                        ) { Text("Send device key request") }
+                    } else GitHubRecoverySection(
                         status = githubStatus,
                         busy = githubBusy,
                         error = githubError,
@@ -377,6 +428,17 @@ fun RecoverProjectScreen(
                         onCheckInstallation = { scope.launch { continueGithubRecovery(r.projectId, owner, repo) } },
                         onRetry = { scope.launch { continueGithubRecovery(r.projectId, owner, repo) } },
                     )
+                    if (!someoneElsesRepository) {
+                        Text(
+                            "No GitHub account, or someone else owns this repository? Send its owner a " +
+                                "device key request instead.",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                        TextButton(onClick = { scope.launch { shareRequest(r.projectId, owner, repo) } }) {
+                            Text("Send device key request")
+                        }
+                    }
 
                     backfillCandidates?.let { candidates ->
                         GitHubBackfillDialog(
