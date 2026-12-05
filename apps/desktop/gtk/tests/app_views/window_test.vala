@@ -306,7 +306,7 @@ private class WindowFixture : Object {
         var dialog = wait_for_dialog(previous);
         foreach (var widget in av_descendants(dialog)) {
             var entry = widget as Gtk.Entry;
-            if (entry != null && ((!) entry).get_placeholder_text() == "PIN") {
+            if (entry != null && ((!) entry).get_placeholder_text() == "Password") {
                 ((!) entry).set_text(pin);
             }
         }

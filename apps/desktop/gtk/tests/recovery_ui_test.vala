@@ -159,7 +159,7 @@ private void test_validate_pin_and_export_prepare_behaviour() {
     });
 
     assert(!controller.validate_pin("   "));
-    assert(last_toast == "PIN is required.");
+    assert(last_toast == "Password is required.");
     assert(controller.validate_pin("1234"));
 
     var export_no_project_done = new BoolFlag();

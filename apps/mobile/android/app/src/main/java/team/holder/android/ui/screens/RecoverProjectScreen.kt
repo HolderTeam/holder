@@ -268,13 +268,13 @@ fun RecoverProjectScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                "Paste the recovery key below, and enter its PIN, to import the project onto this device.",
+                "Paste the recovery key below, or choose its file, and enter its password to import the project onto this device.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 8.dp),
             )
             OutlinedSecureTextField(
                 state = pinField,
-                label = { Text("PIN") },
+                label = { Text("Password") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp).onFocusChanged { typing = it.isFocused },
             )
@@ -336,8 +336,8 @@ fun RecoverProjectScreen(
                                 },
                                 onFailure = {
                                     error = if (it is RecoveryTokenInvalidException) {
-                                        "That PIN doesn't open this recovery key, or the key is damaged. " +
-                                            "Check the PIN, or ask for a new key."
+                                        "That password doesn't open this recovery key, or the key is damaged. " +
+                                            "Check the password, or ask for a new key."
                                     } else {
                                         it.message ?: it::class.java.simpleName
                                     }

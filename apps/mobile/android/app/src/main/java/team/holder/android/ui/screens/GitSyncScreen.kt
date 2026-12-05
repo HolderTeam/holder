@@ -496,7 +496,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
 
                 Text("Encryption recovery", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "This project's cards are encrypted. Export a PIN-protected recovery key " +
+                    "This project's cards are encrypted. Export a password-protected recovery key " +
                         "and keep it somewhere safe -- it's the only way to read this project's " +
                         "cards on another device.",
                     style = MaterialTheme.typography.bodySmall,
@@ -514,7 +514,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         }.fold(
                             onSuccess = {
                                 exportedToken = it.recoveryToken
-                                // The PIN's keyboard would otherwise cover the key.
+                                // The password's keyboard would otherwise cover the key.
                                 keyboard?.hide()
                             },
                             onFailure = {
@@ -533,15 +533,17 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 LaunchedEffect(keyboardUp, pinFocused, pinInput) {
                     if (keyboardUp && pinFocused) exportButtonView.bringIntoView()
                 }
-                Text(
-                    "To send the key as a file, use a PIN of a few words rather than a short number, " +
-                        "and give the PIN by another route, such as a phone call.",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
                 OutlinedSecureTextField(
                     state = pinField,
-                    label = { Text("PIN") },
+                    label = { Text("Password") },
+                    // Advice, not a rule: the person chooses how strong a password their project needs.
+                    supportingText = {
+                        Text(
+                            "Note: Longer passwords offer better protection. A few unrelated words are " +
+                                "harder to guess than a short number. For added security, share the " +
+                                "password separately, such as by phone.",
+                        )
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     onKeyboardAction = { exportKey() },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp).onFocusChanged { pinFocused = it.isFocused },
@@ -586,7 +588,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                 content = token,
                                 chooserTitle = "Send recovery key",
                                 subject = "Holder recovery key for ${project.name}",
-                                text = "Open the attached file with Holder. I'll give you the PIN separately.",
+                                text = "Open the attached file with Holder. I'll give you the password separately.",
                             )
                         },
                     ) { Text("Send as file") }
