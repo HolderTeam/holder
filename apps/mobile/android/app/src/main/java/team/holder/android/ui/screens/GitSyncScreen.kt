@@ -79,6 +79,8 @@ import team.holder.android.git.GitIdentity
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.git.github.RepositoryAccess
+import team.holder.android.git.github.canAddDevices
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.network.LocalNetworkAccess
 import team.holder.android.ui.LocalNetworkPermissionDialog
@@ -155,11 +157,20 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     val otherDeviceRequest = remember(project.projectId) { TextFieldState() }
     // Shown under Add device, where the owner is looking, not with the sync status at the top.
     var addDeviceMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
-    // Signed in to GitHub as someone other than the repository's owner: registering this
-    // device can only fail, so only the key request is offered.
+    // Signed in to GitHub as an account that can't add devices to the repository: registering
+    // this device can only fail, so only the key request is offered. GitHub's answer decides;
+    // until it comes, or if it can't be had, the owner's name in the URL does.
     val githubStatus by GitHubConnection.statusFlow.collectAsState()
-    val signedInAsSomeoneElse = githubOwnerRepo != null && (githubStatus as? GitHubStatus.Connected)
-        ?.let { !it.login.equals(githubOwnerRepo.first, ignoreCase = true) } == true
+    val connectedLogin = (githubStatus as? GitHubStatus.Connected)?.login
+    var repositoryAccess by remember(project.projectId) { mutableStateOf<RepositoryAccess?>(null) }
+    LaunchedEffect(connectedLogin, githubOwnerRepo) {
+        repositoryAccess = null
+        val (owner, repo) = githubOwnerRepo ?: return@LaunchedEffect
+        if (connectedLogin == null) return@LaunchedEffect
+        repositoryAccess = (GitHubConnection.repositoryAccess(context, owner, repo) as? GitHubResult.Success)?.value
+    }
+    val signedInAsSomeoneElse = githubOwnerRepo != null && connectedLogin != null &&
+        !canAddDevices(repositoryAccess, connectedLogin, githubOwnerRepo.first)
     val chooseRequestFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { readSmallTextFile(context, uri) }.getOrNull()
