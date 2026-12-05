@@ -50,47 +50,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Lets Files/Downloads/an email client offer "Open with Holder" for a .hrk
-                 recovery-key export (see holder-desktop's recovery_service.vala, which produces
-                 that same extension), straight to Recover Project with the token pre-filled,
-                 rather than the user having to copy its text out by hand. singleTop above means
-                 an already-running Holder gets this via onNewIntent rather than a second
-                 instance.
-
-                 Two independent filters, deliberately not combined into one: mixing a
-                 mimeType constraint and a pathPattern constraint in the same intent-filter's
-                 data set made real-device matching inconsistent (a MediaStore-backed content://
-                 URI matched; a DocumentsProvider-backed one, what Files/Downloads actually hand
-                 off, didn't). Keeping them apart avoids Android combining them into one
-                 stricter, harder-to-satisfy requirement. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data android:scheme="content" />
-                <data android:scheme="file" />
-                <data android:pathPattern=".*\\.hrk" />
-                <!-- A device key request (team.holder.android.git.DeviceKeyRequest). -->
-                <data android:pathPattern=".*\\.hdk" />
-            </intent-filter>
-
-            <!-- Covers a content:// URI whose path is an opaque document/attachment id rather
-                 than the real filename (the common case for Files/Downloads/an email client),
-                 where pathPattern above can't match at all. application/octet-stream is what
-                 most such providers fall back to for a .hrk file, since it's not a MIME type
-                 Android has any built-in association for. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data android:scheme="content" />
-                <data android:mimeType="application/octet-stream" />
-            </intent-filter>
-
             <!-- Lets another app's Share action send text/a URL (URLs travel as text/plain
                  too) straight into Holder as a new card; see MainActivity's
                  sharedContentFromIntent. Kept apart from the */* filter below on the same
@@ -131,6 +90,58 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- Opens .hrk and .hdk files; see OpenFileActivity. Its own empty affinity and no
+             recents entry, since it only reads the file and finishes. -->
+        <activity
+            android:name=".OpenFileActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <!-- Lets Files/Downloads/an email client offer "Open with Holder" for a .hrk
+                 recovery-key export (see holder-desktop's recovery_service.vala, which produces
+                 that same extension), straight to Recover Project with the token pre-filled,
+                 rather than the user having to copy its text out by hand. This activity hands
+                 the text on to MainActivity in Holder's own task, so an already-running Holder
+                 gets it via onNewIntent rather than a second window opening in the file app.
+
+                 Two independent filters, deliberately not combined into one: mixing a
+                 mimeType constraint and a pathPattern constraint in the same intent-filter's
+                 data set made real-device matching inconsistent (a MediaStore-backed content://
+                 URI matched; a DocumentsProvider-backed one, what Files/Downloads actually hand
+                 off, didn't). Keeping them apart avoids Android combining them into one
+                 stricter, harder-to-satisfy requirement. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:pathPattern=".*\\.hrk" />
+                <!-- A device key request (team.holder.android.git.DeviceKeyRequest). -->
+                <data android:pathPattern=".*\\.hdk" />
+            </intent-filter>
+
+            <!-- Covers a content:// URI whose path is an opaque document/attachment id rather
+                 than the real filename (the common case for Files/Downloads/an email client),
+                 where pathPattern above can't match at all. application/octet-stream is what
+                 most such providers fall back to for a .hrk file, since it's not a MIME type
+                 Android has any built-in association for. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+
         </activity>
 
         <!-- The sole exported App Link boundary. Both http and https declarations are required

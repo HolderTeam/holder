@@ -189,10 +189,10 @@ fun RecoverProjectScreen(
      * whatever the current status turns out to be -- see the plan's wiring point 3:
      * "authorize → install → register device → resync all happen on this one screen... no
      * detour through Settings." Checks status; if it's [GitHubStatus.NotConnected] or
-     * [GitHubStatus.AuthorizationRequired], immediately runs [GitHubConnection.connect]
-     * itself (per direct steer: skip the extra "Connect to GitHub" tap when a failed pull
-     * already told us she needs this -- no reason to make her ask twice), then re-checks;
-     * once [GitHubStatus.Connected] either way, continues straight into
+     * [GitHubStatus.AuthorizationRequired], runs [GitHubConnection.connect] when [connect]
+     * is set (a tap on Connect or Retry). Right after import it isn't: someone without
+     * GitHub, or who doesn't own the repository, sends a device key request instead, so
+     * sign-in waits to be chosen. Once [GitHubStatus.Connected], continues straight into
      * [registerAndRetryPull]. [GitHubStatus.InstallationRequired] is left alone here --
      * unlike Connect, "finish installing" opens a heavier one-time GitHub page and stays an
      * explicit tap (`GitHubRecoverySection`'s own button), so a stale/failed attempt here
@@ -203,7 +203,7 @@ fun RecoverProjectScreen(
      * forward-reference each other in a Composable body, and a single linear chain reads
      * more clearly here anyway. Called right after a GitHub-eligible import failure, and by
      * the explicit "check again"/"Retry" buttons alike. */
-    suspend fun continueGithubRecovery(projectId: String, owner: String, repo: String) {
+    suspend fun continueGithubRecovery(projectId: String, owner: String, repo: String, connect: Boolean = true) {
         val run = ++githubRun
         githubError = null
         githubActionUrl = null
@@ -216,7 +216,7 @@ fun RecoverProjectScreen(
             .getOrNull()
         githubStatus = status
 
-        if (status is GitHubStatus.NotConnected || status is GitHubStatus.AuthorizationRequired) {
+        if (connect && (status is GitHubStatus.NotConnected || status is GitHubStatus.AuthorizationRequired)) {
             val connectOutcome = runCatching { GitHubConnection.connect(context, browserLauncher) }
             if (run != githubRun) return
             connectOutcome.onFailure { failure -> githubError = failure.message ?: "Could not connect to GitHub" }
@@ -337,7 +337,7 @@ fun RecoverProjectScreen(
                                         val ownerRepo = remoteUrl?.let(::parseGitHubOwnerRepo)
                                         if (ownerRepo != null) {
                                             githubOwnerRepo = ownerRepo
-                                            continueGithubRecovery(imported.projectId, ownerRepo.first, ownerRepo.second)
+                                            continueGithubRecovery(imported.projectId, ownerRepo.first, ownerRepo.second, connect = false)
                                         }
                                     }
                                 },
@@ -422,9 +422,6 @@ fun RecoverProjectScreen(
                         busy = githubBusy,
                         error = githubError,
                         actionUrl = githubActionUrl,
-                        // Only reachable if continueGithubRecovery's own auto-connect attempt
-                        // (see its doc comment) already failed -- a manual fallback, not the
-                        // primary path.
                         onConnect = { scope.launch { continueGithubRecovery(r.projectId, owner, repo) } },
                         onCancel = {
                             githubRun++
@@ -490,8 +487,8 @@ private fun GitHubRecoverySection(
         when (status) {
             null -> "Checking GitHub..."
             GitHubStatus.NotConnected, is GitHubStatus.AuthorizationRequired ->
-                "This project syncs through GitHub. Connect your GitHub account to finish " +
-                    "importing it on this device."
+                "This project syncs through GitHub. If the repository is yours, connect your " +
+                    "GitHub account to add this device."
             is GitHubStatus.InstallationRequired ->
                 "Signed in to GitHub -- one more step is needed before this device can sync."
             is GitHubStatus.Connected -> "Registering this device with GitHub..."

@@ -143,8 +143,8 @@ private fun OpeningStore() {
 }
 
 class MainActivity : ComponentActivity() {
-    // Set from a .hrk file opened directly (Files app, email attachment, etc. -- see the
-    // ACTION_VIEW intent-filter in AndroidManifest.xml) rather than a token pasted by hand.
+    // Set from a .hrk file opened directly (Files app, email attachment, etc. -- see
+    // OpenFileActivity) rather than a token pasted by hand.
     // A regular property with Compose's `by` delegate, not composable state: it needs to be
     // writable from onNewIntent, which runs outside the setContent{} composition entirely.
     private var pendingRecoveryToken by mutableStateOf<String?>(null)
@@ -305,8 +305,8 @@ class MainActivity : ComponentActivity() {
         outState.putString(KEY_AUTH_TAB_OUTSTANDING_ATTEMPT_ID, authTabOutstandingAttemptId)
     }
 
-    // Fires when a .hrk file is opened while this activity is already running (launchMode
-    // "singleTop" in the manifest routes it here instead of spinning up a second instance).
+    // Fires when a .hrk file is opened while this activity is already running (OpenFileActivity
+    // starts it in Holder's own task, and launchMode "singleTop" routes it here).
     // GitHub App Link returns have their own narrow exported GitHubCallbackActivity.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -332,14 +332,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Reads a .hrk or .hdk file's content when this activity was opened via ACTION_VIEW on one
-     * (Files app, an email attachment, etc. -- see AndroidManifest.xml's intent-filter). Null for
-     * any other launch (the normal case: tapping the launcher icon), including a VIEW intent
-     * whose content can't be read for some reason -- never a fatal error, just nothing to open. */
+    /** A .hrk or .hdk file's text, read by [OpenFileActivity] from a file app or an email
+     * attachment. Null for any other launch (the normal case: tapping the launcher icon). */
     private fun openedFileText(intent: Intent?): String? {
-        if (intent?.action != Intent.ACTION_VIEW) return null
-        val uri = intent.data ?: return null
-        return runCatching { readSmallTextFile(this, uri) }.getOrNull()?.takeIf { it.isNotBlank() }
+        if (intent?.action != OpenFileActivity.ACTION_OPEN_FILE_TEXT) return null
+        return intent.getStringExtra(OpenFileActivity.EXTRA_FILE_TEXT)?.takeIf { it.isNotBlank() }
     }
 
     /** True when this activity was opened via the "New card" static app shortcut (see
