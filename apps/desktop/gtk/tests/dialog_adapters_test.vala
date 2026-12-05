@@ -54,7 +54,7 @@ private class FakeRecoveryDialogOps : Object, HolderLinux.IRecoveryDialogOps {
         if (HolderLinux.RecoveryDialogPin.is_submittable(pin)) {
             return true;
         }
-        toasts.add("PIN is required.");
+        toasts.add("Password is required.");
         return false;
     }
 
@@ -383,7 +383,7 @@ private void test_pin_dialog_only_enables_continue_for_a_non_blank_pin() {
     assert_responses(dialog, "cancel", "continue", "continue", "cancel");
     assert(dialog.get_response_appearance("continue") == Adw.ResponseAppearance.SUGGESTED);
     var entry = entry_in(dialog);
-    assert(entry.get_placeholder_text() == "PIN");
+    assert(entry.get_placeholder_text() == "Password");
     assert(!entry.get_visibility());
     assert(entry.get_activates_default());
     assert(!dialog.get_response_enabled("continue"));
@@ -394,6 +394,29 @@ private void test_pin_dialog_only_enables_continue_for_a_non_blank_pin() {
     assert(dialog.get_response_enabled("continue"));
     entry.set_text("");
     assert(!dialog.get_response_enabled("continue"));
+}
+
+// The labels directly in the dialog's content, not those inside the password field.
+private string[] label_texts(Gtk.Widget content) {
+    string[] texts = {};
+    for (var child = content.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
+        if (child is Gtk.Label) {
+            texts += ((Gtk.Label) child).get_label();
+        }
+    }
+    return texts;
+}
+
+private void test_pin_dialog_shows_a_note_only_when_given() {
+    var plain = new RecoveryFixture();
+    plain.adapter.request_pin("Unlock", "Enter it.", (pin) => {});
+    var plain_labels = label_texts((!) plain.host.wait_for_dialog().get_extra_child());
+    assert(plain_labels.length == 1 && plain_labels[0] == "Password");
+
+    var f = new RecoveryFixture();
+    f.adapter.request_pin("Export", "Set one.", (pin) => {}, "Note: longer is better.");
+    var labels = label_texts((!) f.host.wait_for_dialog().get_extra_child());
+    assert(labels.length == 2 && labels[1] == "Note: longer is better.");
 }
 
 private void test_pin_dialog_hands_over_the_trimmed_pin_only_on_continue() {
@@ -421,7 +444,7 @@ private void test_pin_dialog_refuses_a_blank_pin_even_if_the_response_is_forced(
     dialog.response("continue");
 
     assert(!accepted);
-    assert(f.toasts.size == 1 && f.toasts[0] == "PIN is required.");
+    assert(f.toasts.size == 1 && f.toasts[0] == "Password is required.");
 }
 
 private HolderLinux.RecoveryTokenImportResult import_result() {
@@ -453,7 +476,7 @@ private void test_importing_a_key_asks_for_its_pin_and_hands_over_the_payload() 
     assert(f.picker.requests.size == 1 && f.picker.requests[0] == "file|Import Recovery Key|any");
     assert(f.ui.loaded_from == f.picker.choice.get_path());
     assert(dialog.get_heading() == "Unlock Recovery Key");
-    assert(dialog.get_body() == "Set your recovery key PIN to unlock and import this `.hrk` file.");
+    assert(dialog.get_body() == "Enter the recovery key password to unlock and import this `.hrk` file.");
     assert(pin == null);
 
     entry_in(dialog).set_text("9876");
@@ -663,6 +686,7 @@ public static int main(string[] args) {
     var recovery = "/holder/dialog-adapters/recovery/";
     Test.add_func(recovery + "pin-gating", test_pin_dialog_only_enables_continue_for_a_non_blank_pin);
     Test.add_func(recovery + "pin-continue", test_pin_dialog_hands_over_the_trimmed_pin_only_on_continue);
+    Test.add_func(recovery + "pin-note", test_pin_dialog_shows_a_note_only_when_given);
     Test.add_func(recovery + "pin-forced-blank", test_pin_dialog_refuses_a_blank_pin_even_if_the_response_is_forced);
     Test.add_func(recovery + "summary", test_import_summary_dialog_shows_the_controllers_summary);
     Test.add_func(recovery + "import", test_importing_a_key_asks_for_its_pin_and_hands_over_the_payload);

@@ -259,7 +259,9 @@ ProjectSyncResult run_project_sync(
           holder::git::push_status_name(push.status),
           push_succeeded(push.status),
           result.push.error_message,
-          request.now
+          request.now,
+          // A branch without commits is "up to date" without contacting the remote.
+          !push.local_head_commit.empty()
       );
     } catch (const std::exception& ex) {
       result.push.status = holder::git::PushStatus::UnknownError;

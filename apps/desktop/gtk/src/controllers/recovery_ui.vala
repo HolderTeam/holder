@@ -31,7 +31,7 @@ internal class RecoveryUiController : Object, IRecoveryDialogOps {
         if (RecoveryDialogPin.is_submittable(pin)) {
             return true;
         }
-        toast_requested("PIN is required.");
+        toast_requested("Password is required.");
         return false;
     }
 

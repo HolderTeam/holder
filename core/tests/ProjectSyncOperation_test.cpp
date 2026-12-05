@@ -352,6 +352,43 @@ TEST_CASE(
   REQUIRE(state->last_pull_status == "succeeded");
 }
 
+TEST_CASE(
+    "A push with nothing to send keeps an earlier sync error, and a real push clears it",
+    "[sync][operation]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  create_project(db, "proj-1", dir / "project", "git@github.com:owner/repo.git");
+  holder::project::ProjectSyncRepo(db)
+      .record_pull_result("proj-1", "failed", false, std::string{"authentication required"}, 100);
+  RecordingGitOps git;
+  // A branch without commits: "up to date" without contacting the remote.
+  git.push_result = {holder::git::PushStatus::UpToDate, 0, 0, "", {}};
+  const holder::sync::ProjectSyncRequest push_only{
+      .pull = false,
+      .push = true,
+      .push_after_failed_pull = false,
+      .branch = "",
+      .set_upstream = true,
+      .now = 200
+  };
+
+  REQUIRE(holder::sync::run_project_sync(db, &fts, git, "proj-1", push_only).succeeded());
+  auto state = holder::project::ProjectSyncRepo(db).get("proj-1");
+  REQUIRE(state.has_value());
+  CHECK(state->last_push_status == "up_to_date");
+  CHECK(state->last_sync_error == std::optional<std::string>{"authentication required"});
+
+  git.push_result = {holder::git::PushStatus::UpToDate, 0, 0, "abc123", {}};
+  auto later = push_only;
+  later.now = 300;
+  REQUIRE(holder::sync::run_project_sync(db, &fts, git, "proj-1", later).succeeded());
+  state = holder::project::ProjectSyncRepo(db).get("proj-1");
+  REQUIRE(state.has_value());
+  CHECK_FALSE(state->last_sync_error.has_value());
+}
+
 TEST_CASE("ProjectSyncOperation records an unexpected push failure", "[sync][operation]") {
   const auto dir = holder::test::make_temp_dir();
   auto db = holder::test::open_db_with_schema(dir / "holder.db");

@@ -2,10 +2,9 @@ package team.holder.android.ui.screens
 
 import android.content.ClipData
 import android.content.ClipDescription
-import android.content.Context
-import android.os.Build
 import android.os.PersistableBundle
-import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,11 +71,14 @@ import team.holder.android.GitSyncStatus
 import team.holder.android.HolderNative
 import team.holder.android.HolderProject
 import team.holder.android.R
+import team.holder.android.readSmallTextFile
 import team.holder.android.shareFile
+import team.holder.android.ui.shareDeviceKeyRequest
 import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.GitIdentity
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubResult
+import team.holder.android.git.github.GitHubStatus
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.network.LocalNetworkAccess
 import team.holder.android.ui.LocalNetworkPermissionDialog
@@ -82,11 +86,6 @@ import team.holder.android.ui.githubErrorMessage
 import team.holder.android.ui.rememberLocalNetworkPermission
 
 private val TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("MMM d, HH:mm").withZone(ZoneId.systemDefault())
-
-/** The name the user gave this phone in Settings, or its model. */
-private fun deviceName(context: Context): String =
-    Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
-        ?: Build.MODEL
 
 private fun formatEpochSeconds(epochSeconds: Long?): String =
     epochSeconds?.let { TIMESTAMP_FORMAT.format(Instant.ofEpochSecond(it)) } ?: "never"
@@ -154,24 +153,28 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     // Shown once registering this device has failed: the owner may be someone else.
     var offerKeyRequest by remember(project.projectId) { mutableStateOf(false) }
     val otherDeviceRequest = remember(project.projectId) { TextFieldState() }
+    // Signed in to GitHub as someone other than the repository's owner: registering this
+    // device can only fail, so only the key request is offered.
+    val githubStatus by GitHubConnection.statusFlow.collectAsState()
+    val signedInAsSomeoneElse = githubOwnerRepo != null && (githubStatus as? GitHubStatus.Connected)
+        ?.let { !it.login.equals(githubOwnerRepo.first, ignoreCase = true) } == true
+    val chooseRequestFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = runCatching { readSmallTextFile(context, uri) }.getOrNull()
+        if (text == null) {
+            // Never leave an earlier request ready to add in place of the one chosen.
+            otherDeviceRequest.clearText()
+            statusMessage = "Couldn't read that file."
+        } else {
+            otherDeviceRequest.setTextAndPlaceCursorAtEnd(text)
+        }
+    }
 
-    /** Sends this device's key, through the share sheet, to whoever can add it to the
-     * repository: as a file their Holder opens, with the same text as the message for anyone
-     * adding it by hand. */
     fun shareKeyRequest() {
-        val request = DeviceKeyRequest(
-            publicKeyLine = pubkeyLine.trim().split(Regex("""\s+""")).take(2).joinToString(" "),
-            deviceName = deviceName(context),
-            repository = githubOwnerRepo?.let { (owner, repo) -> "$owner/$repo" },
-        )
-        shareFile(
-            context,
-            fileName = request.fileName(),
-            content = request.toText(),
-            chooserTitle = "Send device key request",
-            subject = "Holder device key request",
-            text = request.toText(),
-        )
+        scope.launch {
+            runCatching { shareDeviceKeyRequest(context, project.projectId, project.name, githubOwnerRepo) }
+                .onFailure { statusMessage = "Couldn't send the request: ${it.message ?: it::class.java.simpleName}" }
+        }
     }
     val localNetwork = rememberLocalNetworkPermission()
     LocalNetworkPermissionDialog(localNetwork)
@@ -274,7 +277,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 // key section above (which stays collapsed for a GitHub remote regardless, see
                 // defaultShowDeviceKey). Covers exactly the case a pre-per-project-key-fix
                 // project actually hits: a genuinely new key that was simply never registered.
-                if (githubOwnerRepo != null && lastErrorKind?.offersRegisterDevice == true) {
+                if (githubOwnerRepo != null && lastErrorKind?.offersRegisterDevice == true && !signedInAsSomeoneElse) {
                     val (owner, repo) = githubOwnerRepo
                     Button(
                         enabled = !isBusy,
@@ -296,10 +299,15 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         },
                     ) { Text("Register device with GitHub") }
                 }
-                if (offerKeyRequest) {
+                if (offerKeyRequest || (githubOwnerRepo != null && lastErrorKind?.offersRegisterDevice == true)) {
                     Text(
-                        "If someone else owns this repository, only they can add this device. " +
-                            "Send them a device key request to add from their Holder.",
+                        if (signedInAsSomeoneElse) {
+                            "This repository belongs to ${githubOwnerRepo?.first}, so only they can add this " +
+                                "device. Send them a device key request to add from their Holder."
+                        } else {
+                            "If someone else owns this repository, only they can add this device. " +
+                                "Send them a device key request to add from their Holder."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -412,6 +420,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
+                // Some file apps can't hand a request file to Holder; the system picker can.
+                TextButton(onClick = { chooseRequestFile.launch(arrayOf("*/*")) }) { Text("Choose file…") }
                 Button(
                     enabled = !isBusy && otherDeviceRequest.text.isNotBlank(),
                     modifier = Modifier.padding(top = 8.dp),
@@ -488,7 +498,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
 
                 Text("Encryption recovery", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "This project's cards are encrypted. Export a PIN-protected recovery key " +
+                    "This project's cards are encrypted. Export a password-protected recovery key " +
                         "and keep it somewhere safe -- it's the only way to read this project's " +
                         "cards on another device.",
                     style = MaterialTheme.typography.bodySmall,
@@ -506,7 +516,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         }.fold(
                             onSuccess = {
                                 exportedToken = it.recoveryToken
-                                // The PIN's keyboard would otherwise cover the key.
+                                // The password's keyboard would otherwise cover the key.
                                 keyboard?.hide()
                             },
                             onFailure = {
@@ -525,15 +535,17 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 LaunchedEffect(keyboardUp, pinFocused, pinInput) {
                     if (keyboardUp && pinFocused) exportButtonView.bringIntoView()
                 }
-                Text(
-                    "To send the key as a file, use a PIN of a few words rather than a short number, " +
-                        "and give the PIN by another route, such as a phone call.",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
                 OutlinedSecureTextField(
                     state = pinField,
-                    label = { Text("PIN") },
+                    label = { Text("Password") },
+                    // Advice, not a rule: the person chooses how strong a password their project needs.
+                    supportingText = {
+                        Text(
+                            "Note: Longer passwords offer better protection. A few unrelated words are " +
+                                "harder to guess than a short number. For added security, share the " +
+                                "password separately, such as by phone.",
+                        )
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     onKeyboardAction = { exportKey() },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp).onFocusChanged { pinFocused = it.isFocused },
@@ -578,7 +590,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                 content = token,
                                 chooserTitle = "Send recovery key",
                                 subject = "Holder recovery key for ${project.name}",
-                                text = "Open the attached file with Holder. I'll give you the PIN separately.",
+                                text = "Open the attached file with Holder. I'll give you the password separately.",
                             )
                         },
                     ) { Text("Send as file") }
