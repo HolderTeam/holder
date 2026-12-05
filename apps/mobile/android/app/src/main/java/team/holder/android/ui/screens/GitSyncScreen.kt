@@ -153,6 +153,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     // Shown once registering this device has failed: the owner may be someone else.
     var offerKeyRequest by remember(project.projectId) { mutableStateOf(false) }
     val otherDeviceRequest = remember(project.projectId) { TextFieldState() }
+    // Shown under Add device, where the owner is looking, not with the sync status at the top.
+    var addDeviceMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
     // Signed in to GitHub as someone other than the repository's owner: registering this
     // device can only fail, so only the key request is offered.
     val githubStatus by GitHubConnection.statusFlow.collectAsState()
@@ -164,9 +166,10 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
         if (text == null) {
             // Never leave an earlier request ready to add in place of the one chosen.
             otherDeviceRequest.clearText()
-            statusMessage = "Couldn't read that file."
+            addDeviceMessage = "Couldn't read that file."
         } else {
             otherDeviceRequest.setTextAndPlaceCursorAtEnd(text)
+            addDeviceMessage = null
         }
     }
 
@@ -207,20 +210,21 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
         label: String,
         remote: String? = currentRemoteUrl,
         stopIfBlocked: Boolean = true,
+        show: (String?) -> Unit = { statusMessage = it },
         action: suspend () -> String,
     ) {
         if (isBusy) return
         isBusy = true
-        statusMessage = null
+        show(null)
         scope.launch {
             val blocked = localNetwork.ensureAllowed(remote?.let(LocalNetworkAccess::hostOfGitRemote))
-            statusMessage = if (blocked != null && stopIfBlocked) {
+            show(if (blocked != null && stopIfBlocked) {
                 "$label: $blocked"
             } else {
                 runCatching { withContext(Dispatchers.IO) { action() } }
                     .getOrElse { "$label failed: ${it.message ?: it::class.java.simpleName}" } +
                     (blocked?.let { "\n$it" } ?: "")
-            }
+            })
             refreshSyncStatus()
             isBusy = false
         }
@@ -431,15 +435,15 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         val ownKey = pubkeyLine.trim().split(Regex("""\s+""")).take(2).joinToString(" ")
                         when {
                             parsed is DeviceKeyRequest.Parsed.Ambiguous ->
-                                statusMessage = "That text holds more than one device key request. Paste just one."
+                                addDeviceMessage = "That text holds more than one device key request. Paste just one."
                             parsed is DeviceKeyRequest.Parsed.Incomplete ->
-                                statusMessage = "One of the keys in that text is incomplete. Paste just one complete request."
-                            request == null -> statusMessage = "No complete SSH public key found in that text."
+                                addDeviceMessage = "One of the keys in that text is incomplete. Paste just one complete request."
+                            request == null -> addDeviceMessage = "No complete SSH public key found in that text."
                             request.repository != null && !request.repository.equals("$owner/$repo", ignoreCase = true) ->
-                                statusMessage = "That request is for ${request.repository}, not $owner/$repo."
+                                addDeviceMessage = "That request is for ${request.repository}, not $owner/$repo."
                             request.publicKeyLine == ownKey ->
-                                statusMessage = "That's this device's own key. Use Register device with GitHub instead."
-                            else -> runAction("Add device") {
+                                addDeviceMessage = "That's this device's own key. Use Register device with GitHub instead."
+                            else -> runAction("Add device", show = { addDeviceMessage = it }) {
                                 when (val result = GitHubConnection.addOtherDeviceKey(context, owner, repo, request)) {
                                     is GitHubResult.Success -> {
                                         otherDeviceRequest.clearText()
@@ -451,6 +455,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         }
                     },
                 ) { Text("Add device") }
+                addDeviceMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
