@@ -149,9 +149,9 @@ class MainActivity : ComponentActivity() {
     // writable from onNewIntent, which runs outside the setContent{} composition entirely.
     private var pendingRecoveryToken by mutableStateOf<String?>(null)
 
-    // Set from a device key request file (.hdk) opened the same way, for the repository owner
-    // to approve; see DeviceKeyApprovalDialog.
-    private var pendingDeviceKeyRequest by mutableStateOf<DeviceKeyRequest?>(null)
+    // Device key request files (.hdk) opened the same way, for the repository owner to approve
+    // one after another; see DeviceKeyApprovalDialog. A list, so opening several at once loses none.
+    private var pendingDeviceKeyRequests by mutableStateOf<List<DeviceKeyRequest>>(emptyList())
 
     // Set from another app's Share action (see the SEND/SEND_MULTIPLE intent-filters in
     // AndroidManifest.xml) -- mirrors pendingRecoveryToken exactly, same onCreate/onNewIntent
@@ -203,6 +203,9 @@ class MainActivity : ComponentActivity() {
             authTabOutstandingAttemptId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
         )
         takeOpenedFile(intent)
+        lifecycleScope.launch(Dispatchers.IO) {
+            pruneShares(File(cacheDir, "shared-files"), System.currentTimeMillis())
+        }
         pendingSharedContent = sharedContentFromIntent(intent)
         pendingNewCardShortcut = isNewCardShortcutIntent(intent)
         pendingOpenDiagnostics = isOpenDiagnosticsIntent(intent)
@@ -276,8 +279,8 @@ class MainActivity : ComponentActivity() {
                     StoreState.Ready -> HolderNavHost(
                         coldStart = savedInstanceState == null,
                         pendingRecoveryToken = pendingRecoveryToken,
-                        pendingDeviceKeyRequest = pendingDeviceKeyRequest,
-                        onDeviceKeyRequestHandled = { pendingDeviceKeyRequest = null },
+                        pendingDeviceKeyRequest = pendingDeviceKeyRequests.firstOrNull(),
+                        onDeviceKeyRequestHandled = { pendingDeviceKeyRequests = pendingDeviceKeyRequests.drop(1) },
                         pendingSharedContent = pendingSharedContent,
                         onSharedContentHandled = { pendingSharedContent = null },
                         pendingNewCardShortcut = pendingNewCardShortcut,
@@ -320,7 +323,9 @@ class MainActivity : ComponentActivity() {
         val text = openedFileText(intent) ?: return
         fun tell(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         when (val opened = OpenedFile.of(text)) {
-            is OpenedFile.KeyRequest -> pendingDeviceKeyRequest = opened.request
+            is OpenedFile.KeyRequest -> if (opened.request !in pendingDeviceKeyRequests) {
+                pendingDeviceKeyRequests = pendingDeviceKeyRequests + opened.request
+            }
             is OpenedFile.RecoveryToken -> pendingRecoveryToken = opened.text
             OpenedFile.DamagedKeyRequest -> tell("That device key request is incomplete. Ask for a new one.")
             OpenedFile.Unknown -> tell("This file isn't a Holder recovery key or device key request.")
@@ -334,9 +339,7 @@ class MainActivity : ComponentActivity() {
     private fun openedFileText(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val uri = intent.data ?: return null
-        return runCatching {
-            contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull()?.takeIf { it.isNotBlank() }
+        return runCatching { readSmallTextFile(this, uri) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     /** True when this activity was opened via the "New card" static app shortcut (see
@@ -526,8 +529,12 @@ private fun HolderNavHost(
     // file's content. Keyed on the token itself: re-fires on a genuinely new file (a second
     // ACTION_VIEW while already on this screen re-triggers just like the first), but not on
     // every recomposition once here.
+    // The recovery key from an opened file goes to the screen that file opens, once: Import
+    // Project opened later by hand starts empty.
+    var openedRecoveryToken by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(pendingRecoveryToken) {
         if (pendingRecoveryToken != null) {
+            openedRecoveryToken = pendingRecoveryToken
             navController.navigate("recover-project")
         }
     }
@@ -738,7 +745,10 @@ private fun HolderNavHost(
                     selectedProjectForSync = project
                     navController.navigate("projects/${project.projectId}/git-sync")
                 },
-                onRecoverProjectClick = { navController.navigate("recover-project") },
+                onRecoverProjectClick = {
+                    openedRecoveryToken = null
+                    navController.navigate("recover-project")
+                },
                 onSettingsClick = { navController.navigate("settings") },
             )
         }
@@ -752,7 +762,10 @@ private fun HolderNavHost(
                 onStorageClick = { navController.navigate("settings/storage") },
                 onDiagnosticsClick = { navController.navigate("settings/diagnostics") },
                 onAboutClick = { navController.navigate("settings/about") },
-                onRecoverProjectClick = { navController.navigate("recover-project") },
+                onRecoverProjectClick = {
+                    openedRecoveryToken = null
+                    navController.navigate("recover-project")
+                },
             )
         }
         composable("settings/appearance") {
@@ -786,7 +799,7 @@ private fun HolderNavHost(
             RecoverProjectScreen(
                 onBack = { navController.popBackStack() },
                 browserLauncher = githubBrowserLauncher,
-                initialToken = pendingRecoveryToken,
+                initialToken = openedRecoveryToken,
             )
         }
         composable("projects/{projectId}/git-sync") {

@@ -30,8 +30,10 @@ class DeviceKeyApprovalTest {
     }
 
     @Test
-    fun aRequestFileIsNamedAfterItsDevice() {
+    fun aRequestFileIsNamedAfterItsProjectAndDevice() {
         assertEquals("Pixel 6-key-request.hdk", DeviceKeyRequest(key, deviceName = "Pixel 6").fileName())
         assertEquals("device-key-request.hdk", DeviceKeyRequest(key).fileName())
+        // One device's requests for several projects are told apart by the project's name.
+        assertEquals("Notes-Pixel 6-key-request.hdk", DeviceKeyRequest(key, deviceName = "Pixel 6").fileName("Notes"))
     }
 }

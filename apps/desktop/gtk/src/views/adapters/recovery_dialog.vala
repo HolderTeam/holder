@@ -20,7 +20,11 @@ internal class RecoveryDialogAdapter : Object {
         this.file_picker = file_picker ?? new GtkFilePicker();
     }
 
-    public void request_pin(string title, string body, owned RecoveryPinAccepted on_pin) {
+    // note, when given, is advice shown in small text under the password field.
+    public void request_pin(string title,
+                            string body,
+                            owned RecoveryPinAccepted on_pin,
+                            string? note = null) {
         var dialog = new Adw.AlertDialog(title, body);
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("continue", "Continue");
@@ -30,15 +34,21 @@ internal class RecoveryDialogAdapter : Object {
         var handlers = SignalScope.until_closed(dialog);
 
         var pin_entry = new Gtk.Entry();
-        pin_entry.set_placeholder_text("PIN");
+        pin_entry.set_placeholder_text("Password");
         pin_entry.set_input_purpose(Gtk.InputPurpose.PASSWORD);
         pin_entry.set_visibility(false);
         pin_entry.set_activates_default(true);
 
         var content = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
-        var pin_label = new Gtk.Label("PIN") { xalign = 0.0f };
+        var pin_label = new Gtk.Label("Password") { xalign = 0.0f };
         content.append(pin_label);
         content.append(pin_entry);
+        if (note != null) {
+            var note_label = new Gtk.Label((!) note) { xalign = 0.0f, wrap = true };
+            note_label.add_css_class("caption");
+            note_label.add_css_class("dim-label");
+            content.append(note_label);
+        }
         dialog.set_extra_child(content);
         dialog.set_response_enabled("continue", false);
         handlers.add(pin_entry, pin_entry.changed.connect(() => {
@@ -74,7 +84,7 @@ internal class RecoveryDialogAdapter : Object {
             }
             request_pin(
                 "Unlock Recovery Key",
-                "Set your recovery key PIN to unlock and import this `.hrk` file.",
+                "Enter the recovery key password to unlock and import this `.hrk` file.",
                 (pin) => {
                     on_import_ready(pin, recovery_token);
                 }

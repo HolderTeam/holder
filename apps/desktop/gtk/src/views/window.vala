@@ -1843,23 +1843,31 @@ public class MainWindow : Adw.ApplicationWindow {
         share_controller.send_card_as_email(card, body_text);
     }
 
+    // Advice, not a rule: the person chooses how strong a password their project needs.
+    private const string RECOVERY_PASSWORD_NOTE =
+            "Note: Longer passwords offer better protection. A few unrelated words are harder to " +
+            "guess than a short number. For added security, share the password separately, " +
+            "such as by phone.";
+
     internal void request_send_recovery_key_as_email() {
         recovery_dialog_adapter.request_pin(
             "Email Recovery Key",
-            "Set a recovery key PIN to export and email your `.hrk` file.",
+            "Set a recovery key password to export and email your `.hrk` file.",
             (pin) => {
                 send_recovery_key_as_email.begin(pin);
-            }
+            },
+            RECOVERY_PASSWORD_NOTE
         );
     }
 
     internal void request_save_recovery_key_to_usb() {
         recovery_dialog_adapter.request_pin(
             "Save Recovery Key",
-            "Set a recovery key PIN to export a `.hrk` file.",
+            "Set a recovery key password to export a `.hrk` file.",
             (pin) => {
                 save_recovery_key_to_usb.begin(pin);
-            }
+            },
+            RECOVERY_PASSWORD_NOTE
         );
     }
 

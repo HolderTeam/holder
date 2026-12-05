@@ -20,12 +20,16 @@ class ProjectSyncRepo {
 
   std::optional<holder::model::ProjectSyncState> get(const std::string& project_id) const;
 
+  // A successful push clears the last sync error, unless it didn't reach the remote
+  // (reached_remote false: a branch without commits has nothing to send), when an earlier
+  // error such as a refused pull still stands.
   void record_push_result(
       const std::string& project_id,
       const std::string& status,
       bool success,
       const std::optional<std::string>& error_message,
-      long long now
+      long long now,
+      bool reached_remote = true
   );
   // A successful pull whose changes are not empty also becomes the project's last pull changes.
   // Pulls that change nothing leave the previous ones in place.
