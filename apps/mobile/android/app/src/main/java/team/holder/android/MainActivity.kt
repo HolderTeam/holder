@@ -305,10 +305,14 @@ class MainActivity : ComponentActivity() {
                         pendingDeviceKeyRequest = pendingDeviceKeyRequests.firstOrNull(),
                         onDeviceKeyRequestHandled = { pendingDeviceKeyRequests = pendingDeviceKeyRequests.drop(1) },
                         pendingSharedContent = pendingSharedContent,
-                        onSharedContentTaken = { sharedContentTaken = true },
-                        onSharedContentHandled = {
-                            pendingSharedContent = null
-                            sharedContentTaken = false
+                        // Each acts only on the share it names (compared by identity): a newer share
+                        // that arrived meanwhile stays waiting.
+                        onSharedContentTaken = { shared -> if (pendingSharedContent === shared) sharedContentTaken = true },
+                        onSharedContentHandled = { shared ->
+                            if (pendingSharedContent === shared) {
+                                pendingSharedContent = null
+                                sharedContentTaken = false
+                            }
                         },
                         pendingNewCardShortcut = pendingNewCardShortcut,
                         onNewCardShortcutHandled = { pendingNewCardShortcut = false },
@@ -522,8 +526,8 @@ private fun HolderNavHost(
     pendingDeviceKeyRequest: DeviceKeyRequest? = null,
     onDeviceKeyRequestHandled: () -> Unit = {},
     pendingSharedContent: PendingSharedContent? = null,
-    onSharedContentTaken: () -> Unit = {},
-    onSharedContentHandled: () -> Unit = {},
+    onSharedContentTaken: (PendingSharedContent) -> Unit = {},
+    onSharedContentHandled: (PendingSharedContent) -> Unit = {},
     pendingNewCardShortcut: Boolean = false,
     onNewCardShortcutHandled: () -> Unit = {},
     pendingOpenDiagnostics: Boolean = false,
@@ -591,7 +595,7 @@ private fun HolderNavHost(
     // a rotation midway doesn't stop it with the card half made; the rebuilt window then only
     // says where the card went.
     suspend fun handleSharedContent(shared: PendingSharedContent, project: HolderProject) {
-        onSharedContentTaken()
+        onSharedContentTaken(shared)
         val appContext = context.applicationContext
         val save = ShareSaveScope.async { saveSharedContent(appContext, shared, project.projectId) }
         val card = try {
@@ -640,7 +644,7 @@ private fun HolderNavHost(
             projects == null || projects.isEmpty() -> Unit
             projects.size == 1 -> {
                 handleSharedContent(shared, projects.single())
-                onSharedContentHandled()
+                onSharedContentHandled(shared)
             }
             else -> sharedContentProjectChoices = projects
         }
@@ -659,12 +663,12 @@ private fun HolderNavHost(
                     sharedContentProjectChoices = null
                     scope.launch {
                         handleSharedContent(shared, project)
-                        onSharedContentHandled()
+                        onSharedContentHandled(shared)
                     }
                 },
                 onDismiss = {
                     sharedContentProjectChoices = null
-                    onSharedContentHandled()
+                    onSharedContentHandled(shared)
                 },
             )
         }
