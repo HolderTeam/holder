@@ -162,6 +162,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { readSmallTextFile(context, uri) }.getOrNull()
         if (text == null) {
+            // Never leave an earlier request ready to add in place of the one chosen.
+            otherDeviceRequest.clearText()
             statusMessage = "Couldn't read that file."
         } else {
             otherDeviceRequest.setTextAndPlaceCursorAtEnd(text)

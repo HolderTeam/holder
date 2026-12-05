@@ -136,8 +136,15 @@ fun RecoverProjectScreen(
                 token = opened.text
                 error = null
             }
-            null -> error = "Couldn't read that file."
-            else -> error = "That file isn't a Holder recovery key."
+            // Never leave an earlier key ready to import in place of the one chosen.
+            null -> {
+                token = ""
+                error = "Couldn't read that file."
+            }
+            else -> {
+                token = ""
+                error = "That file isn't a Holder recovery key."
+            }
         }
     }
 
@@ -402,8 +409,14 @@ fun RecoverProjectScreen(
                         )
                         Button(
                             modifier = Modifier.padding(top = 8.dp),
-                            onClick = { scope.launch { shareRequest(r.projectId, owner, repo) } },
+                            onClick = {
+                                githubError = null
+                                scope.launch { shareRequest(r.projectId, owner, repo) }
+                            },
                         ) { Text("Send device key request") }
+                        githubError?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
+                        }
                     } else GitHubRecoverySection(
                         status = githubStatus,
                         busy = githubBusy,
