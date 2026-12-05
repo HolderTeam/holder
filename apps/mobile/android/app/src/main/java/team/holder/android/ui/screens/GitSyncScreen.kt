@@ -2,7 +2,11 @@ package team.holder.android.ui.screens
 
 import android.content.ClipData
 import android.content.ClipDescription
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.PersistableBundle
+import android.provider.Settings
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +24,9 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -65,6 +71,7 @@ import team.holder.android.GitSyncStatus
 import team.holder.android.HolderNative
 import team.holder.android.HolderProject
 import team.holder.android.R
+import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.GitIdentity
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubResult
@@ -75,6 +82,11 @@ import team.holder.android.ui.githubErrorMessage
 import team.holder.android.ui.rememberLocalNetworkPermission
 
 private val TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("MMM d, HH:mm").withZone(ZoneId.systemDefault())
+
+/** The name the user gave this phone in Settings, or its model. */
+private fun deviceName(context: Context): String =
+    Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
+        ?: Build.MODEL
 
 private fun formatEpochSeconds(epochSeconds: Long?): String =
     epochSeconds?.let { TIMESTAMP_FORMAT.format(Instant.ofEpochSecond(it)) } ?: "never"
@@ -139,6 +151,25 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     }
     val context = LocalContext.current
     val githubOwnerRepo = currentRemoteUrl?.let(::parseGitHubOwnerRepo)
+    // Shown once registering this device has failed: the owner may be someone else.
+    var offerKeyRequest by remember(project.projectId) { mutableStateOf(false) }
+    val otherDeviceRequest = remember(project.projectId) { TextFieldState() }
+
+    /** Sends this device's key, through the share sheet, to whoever can add it to the
+     * repository. */
+    fun shareKeyRequest() {
+        val request = DeviceKeyRequest(
+            publicKeyLine = pubkeyLine.trim().split(Regex("""\s+""")).take(2).joinToString(" "),
+            deviceName = deviceName(context),
+            repository = githubOwnerRepo?.let { (owner, repo) -> "$owner/$repo" },
+        )
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Holder device key request")
+            putExtra(Intent.EXTRA_TEXT, request.toText())
+        }
+        context.startActivity(Intent.createChooser(send, "Send device key request"))
+    }
     val localNetwork = rememberLocalNetworkPermission()
     LocalNetworkPermissionDialog(localNetwork)
 
@@ -253,11 +284,27 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                         "Registered this device with GitHub -- retry pull: ${retry.status}" +
                                             (retry.errorMessage?.let { " -- $it" } ?: "")
                                     }
-                                    is GitHubResult.Failure -> "Couldn't register device: ${githubErrorMessage(result.error)}"
+                                    is GitHubResult.Failure -> {
+                                        offerKeyRequest = true
+                                        "Couldn't register device: ${githubErrorMessage(result.error)}"
+                                    }
                                 }
                             }
                         },
                     ) { Text("Register device with GitHub") }
+                }
+                if (offerKeyRequest) {
+                    Text(
+                        "If someone else owns this repository, only they can add this device. " +
+                            "Send them a device key request to add from their Holder.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Button(
+                        enabled = pubkeyLine.isNotBlank(),
+                        onClick = { shareKeyRequest() },
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) { Text("Send device key request") }
                 }
             }
             statusMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
@@ -344,6 +391,55 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 ) { Text("Test connection") }
             }
 
+            // GitHub lets only a personal repository's owner add deploy keys, so the owner's
+            // Holder adds the keys of other devices: a collaborator's, or the owner's own laptop.
+            if (githubOwnerRepo != null) {
+                val (owner, repo) = githubOwnerRepo
+                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                Text("Add another device", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Paste a device key request, or another device's SSH public key, to let it sync " +
+                        "with $owner/$repo. Only the repository's owner can add it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                OutlinedTextField(
+                    state = otherDeviceRequest,
+                    placeholder = { Text("Holder device key request…") },
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                Button(
+                    enabled = !isBusy && otherDeviceRequest.text.isNotBlank(),
+                    modifier = Modifier.padding(top = 8.dp),
+                    onClick = {
+                        val parsed = DeviceKeyRequest.parse(otherDeviceRequest.text.toString())
+                        val request = (parsed as? DeviceKeyRequest.Parsed.Found)?.request
+                        val ownKey = pubkeyLine.trim().split(Regex("""\s+""")).take(2).joinToString(" ")
+                        when {
+                            parsed is DeviceKeyRequest.Parsed.Ambiguous ->
+                                statusMessage = "That text holds more than one device key request. Paste just one."
+                            parsed is DeviceKeyRequest.Parsed.Incomplete ->
+                                statusMessage = "One of the keys in that text is incomplete. Paste just one complete request."
+                            request == null -> statusMessage = "No complete SSH public key found in that text."
+                            request.repository != null && !request.repository.equals("$owner/$repo", ignoreCase = true) ->
+                                statusMessage = "That request is for ${request.repository}, not $owner/$repo."
+                            request.publicKeyLine == ownKey ->
+                                statusMessage = "That's this device's own key. Use Register device with GitHub instead."
+                            else -> runAction("Add device") {
+                                when (val result = GitHubConnection.addOtherDeviceKey(context, owner, repo, request)) {
+                                    is GitHubResult.Success -> {
+                                        otherDeviceRequest.clearText()
+                                        "Added ${request.deviceName ?: "the device"} to $owner/$repo. It can sync now."
+                                    }
+                                    is GitHubResult.Failure -> "Couldn't add the device: ${githubErrorMessage(result.error)}"
+                                }
+                            }
+                        }
+                    },
+                ) { Text("Add device") }
+            }
+
             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
             // Hidden by default once a GitHub remote or a working non-GitHub remote makes it
@@ -378,6 +474,10 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         Icon(painterResource(R.drawable.ic_copy), contentDescription = "Copy public key")
                     }
                 }
+                TextButton(
+                    enabled = pubkeyLine.isNotBlank(),
+                    onClick = { shareKeyRequest() },
+                ) { Text("Send device key request") }
             }
 
             if (project.privacyMode == "encrypted_git") {

@@ -8,6 +8,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.StateFlow
 import okhttp3.OkHttpClient
 import team.holder.android.HolderProject
+import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.GitIdentity
 
 /** A single shared client for direct calls to api.github.com -- separate from the
@@ -144,6 +145,30 @@ object GitHubConnection {
         }
     }
 
+    /** Adds another device's key, from a [DeviceKeyRequest], to [owner]/[repo] as a deploy key
+     * with write access. For the repository's owner: a collaborator's device can't add its own
+     * key, because GitHub lets only the owner add deploy keys to a personal repository. */
+    suspend fun addOtherDeviceKey(
+        context: Context,
+        owner: String,
+        repo: String,
+        request: DeviceKeyRequest,
+    ): GitHubResult<Unit> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return withPersonalInstallation(context, authority) { installation ->
+            addDeployKeyWithAuthority(
+                context = context,
+                authority = authority,
+                client = githubApiHttpClient,
+                installation = installation,
+                owner = owner,
+                repo = repo,
+                publicKeyLine = request.publicKeyLine,
+                title = request.titleFor(repo),
+            )
+        }
+    }
+
     /** The actual paved-road compound operation: [createRepository] then [registerDeployKey],
      * returning the resulting `ssh_url` for `HolderNative.updateProjectGitRemote`. Safe to
      * call repeatedly for the same project -- every step underneath is idempotent, so a
@@ -235,6 +260,7 @@ object GitHubConnection {
         owner: String,
         repo: String,
         publicKeyLine: String,
+        title: String = "Holder — $repo",
         beforeVerification: suspend () -> Unit = {},
     ): GitHubResult<Unit> {
         val postResult = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
@@ -243,7 +269,7 @@ object GitHubConnection {
                 accessToken = accessToken,
                 owner = owner,
                 repo = repo,
-                title = "Holder — $repo",
+                title = title,
                 publicKeyLine = publicKeyLine,
                 installationSettingsUrl = installation.settingsUrl,
             )
