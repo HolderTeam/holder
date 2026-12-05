@@ -6,11 +6,21 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import java.io.File
+import java.util.UUID
+
+/** Long enough for a slow upload or a message sent later from its draft. */
+internal const val SHARE_LIFETIME_MS = 60 * 60 * 1000L
+
+/** Deletes everything in [root] last changed more than [SHARE_LIFETIME_MS] before [now]. */
+internal fun pruneShares(root: File, now: Long) {
+    root.listFiles()?.filter { now - it.lastModified() > SHARE_LIFETIME_MS }?.forEach { it.deleteRecursively() }
+}
 
 /** Sends [content] as a file named [fileName] through the share sheet, so it can go by email,
  * a messenger, Drive or Nearby Share. [text], when given, travels beside it as the message
- * body, for apps that drop attachments. Only the most recently shared file is kept: each
- * share replaces the last, since a recovery key shouldn't linger in the cache. */
+ * body, for apps that drop attachments. Each share gets its own folder, so an app still sending
+ * an earlier file keeps reading that file; shares older than [SHARE_LIFETIME_MS] are deleted,
+ * since a recovery key shouldn't linger in the cache. */
 fun shareFile(
     context: Context,
     fileName: String,
@@ -19,9 +29,9 @@ fun shareFile(
     subject: String? = null,
     text: String? = null,
 ) {
-    val dir = File(context.cacheDir, "shared-files")
-    dir.deleteRecursively()
-    dir.mkdirs()
+    val root = File(context.cacheDir, "shared-files")
+    pruneShares(root, System.currentTimeMillis())
+    val dir = File(root, UUID.randomUUID().toString()).apply { mkdirs() }
     val file = File(dir, safeFileName(fileName))
     file.writeText(content)
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)

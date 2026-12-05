@@ -314,15 +314,16 @@ class MainActivity : ComponentActivity() {
         if (isOpenDiagnosticsIntent(intent)) pendingOpenDiagnostics = true
     }
 
-    /** Sorts a file this activity was opened on into a device key request or a recovery token,
-     * by its contents: a recovery token never holds an SSH key. Does nothing for any other
-     * launch. */
+    /** Sorts a file this activity was opened on into a device key request or a recovery token
+     * (see [OpenedFile]), and says so when it's neither. Does nothing for any other launch. */
     private fun takeOpenedFile(intent: Intent?) {
         val text = openedFileText(intent) ?: return
-        when (val parsed = DeviceKeyRequest.parse(text)) {
-            is DeviceKeyRequest.Parsed.Found -> pendingDeviceKeyRequest = parsed.request
-            DeviceKeyRequest.Parsed.NoKey -> pendingRecoveryToken = text
-            else -> Toast.makeText(this, "That device key request can't be read. Ask for a new one.", Toast.LENGTH_LONG).show()
+        fun tell(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        when (val opened = OpenedFile.of(text)) {
+            is OpenedFile.KeyRequest -> pendingDeviceKeyRequest = opened.request
+            is OpenedFile.RecoveryToken -> pendingRecoveryToken = opened.text
+            OpenedFile.DamagedKeyRequest -> tell("That device key request is incomplete. Ask for a new one.")
+            OpenedFile.Unknown -> tell("This file isn't a Holder recovery key or device key request.")
         }
     }
 

@@ -13,7 +13,7 @@ data class DeviceKeyRequest(
     val repository: String? = null,
 ) {
     fun toText(): String = buildString {
-        appendLine("Holder device key request")
+        appendLine(HEADER)
         repository?.let { appendLine("Repository: $it") }
         deviceName?.let { appendLine("Device: $it") }
         appendLine("Key: $publicKeyLine")
@@ -39,6 +39,7 @@ data class DeviceKeyRequest(
 
     companion object {
         const val FILE_EXTENSION = "hdk"
+        private const val HEADER = "Holder device key request"
         private const val MAX_DEVICE_NAME = 60
         // Lines a wrapped key may continue onto; a key is at most a few hundred characters.
         private const val MAX_KEY_LINES = 12
@@ -51,6 +52,10 @@ data class DeviceKeyRequest(
         // Fields and wrapped lines may be quoted ("> ") by a mail client that forwards the request.
         private val QUOTE = Regex("""^[\s>]*""")
         private val FIELD = Regex("""^[\s>]*(Repository|Device):\s*(.+?)\s*$""", RegexOption.MULTILINE)
+
+        /** Whether [text] looks like a device key request or a public key, complete or not. */
+        fun looksLikeRequest(text: String): Boolean =
+            text.contains(HEADER) || KEY_START.containsMatchIn(text)
 
         /** The request in [text]. A key comment is dropped: it can carry a user or host name the
          * owner doesn't need. A key a mail client wrapped onto several lines is joined back, and
