@@ -923,6 +923,17 @@ int main() {
   );
   assert(oauth_callback && oauth_callback->status == 400);
   assert(std::any_cast<std::string>(oauth_callback->hosted) == "HTML page");
+  const auto ocr_preview = daemon_http::dispatch(
+      "POST", "/projects/demo/extractions/preview?resource_id=source&asset_id=asset&ocr_language=deu",
+      "", context
+  );
+  assert(ocr_preview && ocr_preview->status == 200);
+  const auto bad_ocr_language = daemon_http::dispatch(
+      "POST", "/projects/demo/extractions/preview?resource_id=source&asset_id=asset&ocr_language=0000",
+      "", context
+  );
+  assert(bad_ocr_language && bad_ocr_language->status == 400);
+
   const auto ping = daemon_http::dispatch("GET", "/ping", "", context);
   assert(ping && ping->status == 200 && ping->text && ping->text->value == "pong");
   const auto bad_ping = daemon_http::dispatch("GET", "/ping?unexpected=1", "", context);

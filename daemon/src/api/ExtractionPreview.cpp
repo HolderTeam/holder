@@ -59,14 +59,6 @@ ExtractionPreview preview_pdf_extraction(
     std::optional<std::string> extraction_id,
     std::optional<std::string> ocr_language
 ) {
-  if (ocr_language) {
-    constexpr std::string_view letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-    constexpr std::string_view code_chars =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_";
-    if (ocr_language->empty() || letters.find(ocr_language->front()) == std::string_view::npos ||
-        ocr_language->find_first_not_of(code_chars) != std::string::npos)
-      throw std::invalid_argument("ocr_language must be a single language code");
-  }
   if (!secret_store || !git_ops) throw ExtractionUnavailable("PDF extraction is unavailable.");
   const std::unique_lock processing(preview_worker, std::try_to_lock);
   if (!processing) throw ExtractionConflict("Another PDF preview is being prepared.");

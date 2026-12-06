@@ -844,7 +844,7 @@ class BoundaryPlan:
                     and self.resolve(ref.value).kind == "string"
                 ):
                     inner = self.resolve(ref.value)
-                    if stream and parameter.name in binding.query:
+                    if parameter.name in binding.query and inner.pattern is not None:
                         inner = inner.model_copy(update={"pattern": None})
                     self.reach(inner)
                     if parameter.name in binding.headers and any(

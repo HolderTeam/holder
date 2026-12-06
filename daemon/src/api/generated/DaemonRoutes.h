@@ -1968,6 +1968,9 @@ std::optional<response> dispatch(
       std::optional<std::string> arg_ocr_language;
       if (const auto found = values.find("ocr_language"); found != values.end())
         arg_ocr_language = daemon_json::check_text(found->second, "ocr_language", 1, 32);
+      static const std::regex pattern_ocr_language("^[A-Za-z][A-Za-z0-9_]*$");
+      if (arg_ocr_language && !std::regex_match(*arg_ocr_language, pattern_ocr_language))
+        throw std::invalid_argument("invalid ocr_language");
       auto result = holder::api::preview_pdf_extraction(
           context.db,
           context.secret_store,

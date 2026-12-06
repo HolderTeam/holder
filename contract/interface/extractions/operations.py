@@ -10,7 +10,7 @@ from authoring.routes import ErrorResponse
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
-from .models import Extraction, ExtractionDecision, ExtractionPreview, OcrProvenance
+from .models import Extraction, ExtractionDecision, ExtractionPreview, OcrLanguageCode, OcrProvenance
 from .translations import (
     NewTranslation,
     Translation,
@@ -120,7 +120,7 @@ def register(contract: Contract) -> None:
         resource_id: Annotated[ResourceId, Query()],
         asset_id: Annotated[str, Query(min_length=1)],
         extraction_id: Annotated[ResourceId | None, Query()] = None,
-        ocr_language: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        ocr_language: Annotated[OcrLanguageCode | None, Query(min_length=1, max_length=32)] = None,
     ) -> ExtractionPreview:
         """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 

@@ -8752,15 +8752,14 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 32
+                  "$ref": "#/components/schemas/OcrLanguageCode"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Ocr Language"
+              "title": "Ocr Language",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
             }
           }
         ],
@@ -20974,6 +20973,12 @@
         ],
         "title": "NewTranslation",
         "description": "The text and provenance to save as a new translation."
+      },
+      "OcrLanguageCode": {
+        "type": "string",
+        "maxLength": 32,
+        "minLength": 1,
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
       },
       "OcrPage": {
         "properties": {

@@ -4636,9 +4636,10 @@ paths:
         required: false
         schema:
           anyOf:
-          - {type: string, minLength: 1, maxLength: 32}
+          - {$ref: '#/components/schemas/OcrLanguageCode'}
           - {type: 'null'}
           title: Ocr Language
+          pattern: ^[A-Za-z][A-Za-z0-9_]*$
       responses:
         '200':
           description: Successful Response
@@ -10595,6 +10596,7 @@ components:
       required: [source, target_language, pages, provenance]
       title: NewTranslation
       description: The text and provenance to save as a new translation.
+    OcrLanguageCode: {type: string, maxLength: 32, minLength: 1, pattern: '^[A-Za-z][A-Za-z0-9_]*$'}
     OcrPage:
       properties:
         page_number: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Page
