@@ -73,9 +73,9 @@ fun DeviceRequestOffer(
     val scope = rememberCoroutineScope()
     val repository = "$owner/$repo"
     var number by remember(projectId, repository) { mutableStateOf(DeviceRequestStore.issueNumber(context, projectId, repository)) }
-    var state by remember(projectId) { mutableStateOf<DeviceRequestState?>(null) }
-    var busy by remember(projectId) { mutableStateOf(false) }
-    var message by remember(projectId) { mutableStateOf<String?>(null) }
+    var state by remember(projectId, repository) { mutableStateOf<DeviceRequestState?>(null) }
+    var busy by remember(projectId, repository) { mutableStateOf(false) }
+    var message by remember(projectId, repository) { mutableStateOf<String?>(null) }
     // How syncing went once the request was closed as added; null while checking.
     var check by remember(projectId, repository) { mutableStateOf<AddedCheck?>(null) }
     var checkRun by remember(projectId, repository) { mutableStateOf(0) }
@@ -93,7 +93,7 @@ fun DeviceRequestOffer(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // Checked again while waiting, so the device syncs once the owner adds it.
-    LaunchedEffect(number, checkRun) {
+    LaunchedEffect(projectId, repository, number, checkRun) {
         state = null
         check = null
         val filed = number ?: return@LaunchedEffect
@@ -101,6 +101,8 @@ fun DeviceRequestOffer(
             state = (GitHubConnection.deviceRequestState(context, owner, repo, filed) as? GitHubResult.Success)?.value ?: state
             if (state == DeviceRequestState.Added) {
                 check = onAdded()
+                // Confirmed: nothing left to wait for, so the Sync screen stops showing it.
+                if (check == AddedCheck.Synced) DeviceRequestStore.set(context, projectId, repository, null)
                 break
             }
             if (state == DeviceRequestState.Declined) break

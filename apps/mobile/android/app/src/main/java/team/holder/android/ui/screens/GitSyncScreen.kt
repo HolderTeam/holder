@@ -77,6 +77,7 @@ import team.holder.android.ui.shareDeviceKeyRequest
 import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.GitIdentity
 import team.holder.android.git.github.GitHubConnection
+import team.holder.android.git.github.DeviceRequestStore
 import team.holder.android.ui.DeviceRequestOffer
 import team.holder.android.ui.addedCheck
 import androidx.compose.runtime.mutableIntStateOf
@@ -334,7 +335,11 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         },
                     ) { Text("Register device with GitHub") }
                 }
-                if (signedInAsSomeoneElse && githubOwnerRepo != null && lastErrorKind?.offersRegisterDevice == true) {
+                // Also while this device's request awaits confirmation: the sync that checks it
+                // can fail for other reasons, such as no connection, and Retry must stay.
+                val requestPending = githubOwnerRepo != null &&
+                    DeviceRequestStore.issueNumber(context, project.projectId, "${githubOwnerRepo.first}/${githubOwnerRepo.second}") != null
+                if (signedInAsSomeoneElse && githubOwnerRepo != null && (lastErrorKind?.offersRegisterDevice == true || requestPending)) {
                     DeviceRequestOffer(project.projectId, githubOwnerRepo.first, githubOwnerRepo.second, repositoryAccess, onAdded = {
                         val result = runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) } }.getOrNull()
                         if (result != null) {
