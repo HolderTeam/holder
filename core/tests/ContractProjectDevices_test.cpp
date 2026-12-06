@@ -66,7 +66,10 @@ std::string read(const std::filesystem::path& path) {
 std::string head(const contract::Project& project) {
   git_repository* raw = nullptr;
   REQUIRE(git_repository_open(&raw, project.root_path.c_str()) == 0);
-  const std::unique_ptr<git_repository, decltype(&git_repository_free)> repo(raw, git_repository_free);
+  const std::unique_ptr<git_repository, decltype(&git_repository_free)> repo(
+      raw,
+      git_repository_free
+  );
   git_oid oid{};
   REQUIRE(git_reference_name_to_id(&oid, repo.get(), "HEAD") == 0);
   return git_oid_tostr_s(&oid);
@@ -105,7 +108,10 @@ TEST_CASE("A recorded device is committed in the project and listed back", "[con
   );
 }
 
-TEST_CASE("Devices list oldest first, and a second record for a key replaces it", "[contract][devices]") {
+TEST_CASE(
+    "Devices list oldest first, and a second record for a key replaces it",
+    "[contract][devices]"
+) {
   Host host;
   const auto project = host.make(contract::NewProjectPrivacyMode::Plain);
   contract::record_project_device(host.context, project.project_id, pixel(202, 2000));
@@ -151,7 +157,8 @@ TEST_CASE("Removing a device's record deletes and commits it", "[contract][devic
   host.git.open_or_init(project.root_path);
   CHECK_FALSE(host.git.read_blob_at(head(project), ".holder/devices/101.json").has_value());
   CHECK_THROWS_AS(
-      contract::remove_project_device(host.context, project.project_id, 101), contract::NotFound
+      contract::remove_project_device(host.context, project.project_id, 101),
+      contract::NotFound
   );
 }
 
@@ -175,7 +182,8 @@ TEST_CASE("A damaged device record is reported, not skipped", "[contract][device
   std::ofstream(record_file(project, 101), std::ios::trunc) << "{not json";
 
   CHECK_THROWS_AS(
-      contract::list_project_devices(host.context, project.project_id), contract::DataCorrupted
+      contract::list_project_devices(host.context, project.project_id),
+      contract::DataCorrupted
   );
 }
 
@@ -183,19 +191,22 @@ TEST_CASE("An unknown project's devices are NotFound", "[contract][devices]") {
   Host host;
   CHECK_THROWS_AS(contract::list_project_devices(host.context, "missing"), contract::NotFound);
   CHECK_THROWS_AS(
-      contract::record_project_device(host.context, "missing", pixel()), contract::NotFound
+      contract::record_project_device(host.context, "missing", pixel()),
+      contract::NotFound
   );
 }
 
 TEST_CASE("A recovered project that hasn't pulled can't record devices", "[contract][devices]") {
   Host host;
   const auto project = host.make(contract::NewProjectPrivacyMode::Plain);
-  const auto pending = std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath;
+  const auto pending = std::filesystem::path(project.root_path) /
+                       holder::project::kPendingRecoveryPath;
   std::filesystem::create_directories(pending.parent_path());
   std::ofstream(pending) << "pending";
 
   CHECK_THROWS_AS(
-      contract::record_project_device(host.context, project.project_id, pixel()), contract::Conflict
+      contract::record_project_device(host.context, project.project_id, pixel()),
+      contract::Conflict
   );
   CHECK_FALSE(std::filesystem::exists(record_file(project, 101)));
 }

@@ -75,7 +75,8 @@ ProjectDevice parse(const holder::model::Project& project, const std::filesystem
     text = holder::privacy::decrypt_project_blob(project.project_id, *project.project_key_id, text);
   try {
     const auto body = nlohmann::json::parse(text);
-    if (body.value("version", 0) != 1) throw DataCorrupted("unknown device record version: " + path.string());
+    if (body.value("version", 0) != 1)
+      throw DataCorrupted("unknown device record version: " + path.string());
     ProjectDevice device;
     device.deploy_key_id = body.at("deploy_key_id").get<long long>();
     device.key_fingerprint = body.at("key_fingerprint").get<std::string>();
@@ -141,7 +142,11 @@ std::vector<ProjectDevice> list_project_devices(holder_context& context, std::st
   });
 }
 
-void remove_project_device(holder_context& context, std::string project_id, long long deploy_key_id) {
+void remove_project_device(
+    holder_context& context,
+    std::string project_id,
+    long long deploy_key_id
+) {
   with_contract_errors([&] {
     auto project = find(context, project_id);
     std::optional<holder::git::RealGitOps> own_git;
