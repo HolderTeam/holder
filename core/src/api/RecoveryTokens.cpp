@@ -22,6 +22,23 @@
 namespace holder::contract {
 namespace {
 
+// A remote as it may travel in a file: an http(s) remote loses any user and password in it, which
+// could be a token. Other remotes, such as git@github.com:..., name only a user.
+std::optional<std::string> remote_for_sharing(const std::optional<std::string>& url) {
+  if (!url) return url;
+  for (const char* scheme : {"https://", "http://"}) {
+    const std::string prefix = scheme;
+    if (url->rfind(prefix, 0) != 0) continue;
+    const auto host_start = prefix.size();
+    const auto path_start = url->find('/', host_start);
+    const auto at =
+        url->rfind('@', path_start == std::string::npos ? std::string::npos : path_start);
+    if (at == std::string::npos || at < host_start) return url;
+    return prefix + url->substr(at + 1);
+  }
+  return url;
+}
+
 holder::model::Project find_project(holder::platform::Db& db, const std::string& id) {
   auto project = holder::project::ProjectRepo(db).get(id);
   if (!project) throw NotFound("project not found: " + id);
@@ -53,7 +70,8 @@ RecoveryTokenGlobalImportResult import_global(
   const auto now = now_epoch_seconds();
   auto project = repo.get(metadata.project_id);
   if (project && (project->privacy_mode == "encrypted_git") == metadata.plain)
-    throw RecoveryTokenInvalid("that file is for a project of another kind than this device's copy"
+    throw RecoveryTokenInvalid(
+        "that file is for a project of another kind than this device's copy"
     );
   const bool created = !project;
   if (created) {
@@ -79,7 +97,9 @@ RecoveryTokenGlobalImportResult import_global(
   auto operation = git.lock_operation(project->root_path);
   if (created) repo.create(*project);
   if (metadata.plain) {
-    repo.update_git_remote(metadata.project_id, *metadata.git_remote_url, now);
+    // Only fills in a missing remote, as for an encrypted project's token.
+    if (!project->git_remote_url || project->git_remote_url->empty())
+      repo.update_git_remote(metadata.project_id, *metadata.git_remote_url, now);
   } else {
     holder::privacy::import_recovery_token(
         repo,
@@ -90,7 +110,11 @@ RecoveryTokenGlobalImportResult import_global(
     );
   }
 
-  const bool has_remote = metadata.git_remote_url && !metadata.git_remote_url->empty();
+  // The remote step runs only for a token that names one, and uses the project's own remote: the
+  // token's, unless this device already had one.
+  const auto remote_url = find_project(context.db, metadata.project_id).git_remote_url;
+  const bool has_remote = metadata.git_remote_url && !metadata.git_remote_url->empty() &&
+                          remote_url && !remote_url->empty();
   bool configured = false;
   auto pull_status = RecoveryTokenGlobalImportResultPullStatus::NotAttempted;
   std::optional<std::string> remote_error;
@@ -107,7 +131,7 @@ RecoveryTokenGlobalImportResult import_global(
       if (!marker) throw std::runtime_error("cannot mark project recovery pending");
     }
     try {
-      git.set_remote("origin", *metadata.git_remote_url);
+      git.set_remote("origin", *remote_url);
       configured = true;
     } catch (const std::exception& error) {
       remote_error = error.what();
@@ -173,7 +197,7 @@ RecoveryTokenGlobalImportResult import_global(
   return {
       {metadata.project_id},
       created,
-      has_remote,
+      metadata.git_remote_url && !metadata.git_remote_url->empty(),
       configured,
       remote_error,
       pull_status,
@@ -200,7 +224,7 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
           holder::privacy::export_plain_project_token(
               project_id,
               project.name,
-              *project.git_remote_url,
+              *remote_for_sharing(project.git_remote_url),
               project.id_scheme
           )
       };
@@ -212,7 +236,7 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
         *project.project_key_id,
         request.pin,
         project.name,
-        project.git_remote_url,
+        remote_for_sharing(project.git_remote_url),
         project.id_scheme
     );
     return ProjectRecoveryTokenExportResult{

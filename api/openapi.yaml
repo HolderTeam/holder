@@ -6111,7 +6111,10 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/recovery-token/export:
     post:
-      summary: Wrap an encrypted project's key in a portable token protected by a PIN.
+      summary: 'Wrap an encrypted project''s key in a portable token protected by a PIN. An http(s) remote
+        travels without
+
+        any user or password in it.'
       description: 'A plain project''s token holds no key and needs no PIN: it names the project and its
         Git remote, so another
 
@@ -6893,8 +6896,10 @@ paths:
   /recovery-token/import:
     post:
       summary: Restore a token, finding its project here or making one from the token's metadata.
-      description: 'If the token names a Git remote, configure it and attempt a pull. Remote and pull
-        failures
+      description: 'If the token names a Git remote, configure it and attempt a pull. A project this device
+        already has keeps its
+
+        own remote: the token''s only fills in a missing one. Remote and pull failures
 
         are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project''s
         token

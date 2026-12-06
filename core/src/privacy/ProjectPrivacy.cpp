@@ -475,7 +475,11 @@ void import_recovery_token(
         payload.project_key_material_b64
     );
     repo.update_project_key_id(project_id, payload.metadata.project_key_id, updated_at);
-    if (payload.metadata.git_remote_url.has_value()) {
+    // A token's remote only fills in a missing one: an old token mustn't send syncing back to
+    // a repository the project has moved from.
+    const auto current = repo.get(project_id);
+    const bool has_remote = current && current->git_remote_url && !current->git_remote_url->empty();
+    if (payload.metadata.git_remote_url.has_value() && !has_remote) {
       const auto& remote = payload.metadata.git_remote_url.value();
       if (!remote.empty()) {
         repo.update_git_remote(project_id, remote, updated_at);
