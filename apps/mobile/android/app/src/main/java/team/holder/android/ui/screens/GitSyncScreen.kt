@@ -77,6 +77,11 @@ import team.holder.android.ui.shareDeviceKeyRequest
 import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.GitIdentity
 import team.holder.android.git.github.GitHubConnection
+import team.holder.android.git.github.DeviceRequestStore
+import team.holder.android.ui.DeviceRequestOffer
+import team.holder.android.ui.addedCheck
+import androidx.compose.runtime.mutableIntStateOf
+import team.holder.android.git.github.DeviceRequestIssue
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
 import team.holder.android.git.github.RepositoryAccess
@@ -171,6 +176,22 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     }
     val signedInAsSomeoneElse = githubOwnerRepo != null && connectedLogin != null &&
         !canAddDevices(repositoryAccess, connectedLogin, githubOwnerRepo.first)
+
+    // Other devices' requests, for an account that can add them.
+    var otherRequests by remember(project.projectId) { mutableStateOf<List<DeviceRequestIssue>>(emptyList()) }
+    var otherRequestsReload by remember(project.projectId) { mutableIntStateOf(0) }
+    // Added or declined here: hidden at once, since GitHub's list of open issues can take a
+    // moment to drop one just closed.
+    // Keyed `owner/repo#number`: issue numbers are per repository.
+    var handledRequests by remember(project.projectId) { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(repositoryAccess, otherRequestsReload, githubOwnerRepo) {
+        // Never shown against another repository: issue numbers are per repository.
+        if (otherRequests.any { it.repository != githubOwnerRepo?.let { (o, r) -> "$o/$r" } }) otherRequests = emptyList()
+        val (owner, repo) = githubOwnerRepo ?: return@LaunchedEffect
+        if (repositoryAccess != RepositoryAccess.Admin) return@LaunchedEffect
+        // A failed reload keeps the rows shown, so a retry stays possible during an outage.
+        (GitHubConnection.openDeviceRequests(context, owner, repo) as? GitHubResult.Success)?.value?.let { otherRequests = it }
+    }
     val chooseRequestFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { readSmallTextFile(context, uri) }.getOrNull()
@@ -314,6 +335,26 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         },
                     ) { Text("Register device with GitHub") }
                 }
+                // Also while this device's request awaits confirmation: the sync that checks it
+                // can fail for other reasons, such as no connection, and Retry must stay.
+                val requestPending = githubOwnerRepo != null &&
+                    DeviceRequestStore.issueNumber(context, project.projectId, "${githubOwnerRepo.first}/${githubOwnerRepo.second}") != null
+                if (signedInAsSomeoneElse && githubOwnerRepo != null && (lastErrorKind?.offersRegisterDevice == true || requestPending)) {
+                    DeviceRequestOffer(project.projectId, githubOwnerRepo.first, githubOwnerRepo.second, repositoryAccess, onAdded = {
+                        val result = runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) } }.getOrNull()
+                        if (result != null) {
+                            statusMessage = syncNowOutcome(
+                                pullAttempted = result.pullAttempted,
+                                pullError = result.pullError,
+                                pushAttempted = result.pushAttempted,
+                                pushError = result.pushError,
+                                conflictsSuffix = conflictsSuffix(result.pullConflictsResolved),
+                            )
+                        }
+                        refreshSyncStatus()
+                        addedCheck(result != null && result.pullAttempted && result.pullError == null, result?.pullError)
+                    })
+                }
                 if (offerKeyRequest || (githubOwnerRepo != null && lastErrorKind?.offersRegisterDevice == true)) {
                     Text(
                         if (signedInAsSomeoneElse) {
@@ -419,7 +460,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
 
             // GitHub lets only a personal repository's owner add deploy keys, so the owner's
             // Holder adds the keys of other devices: a collaborator's, or the owner's own laptop.
-            if (githubOwnerRepo != null) {
+            // Hidden for an account that can't add them.
+            if (githubOwnerRepo != null && !signedInAsSomeoneElse) {
                 val (owner, repo) = githubOwnerRepo
                 HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                 Text("Add another device", style = MaterialTheme.typography.titleMedium)
@@ -429,6 +471,58 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                // Requests collaborators' devices filed on GitHub. Adding one checks with GitHub
+                // that its author can still push here.
+                otherRequests.filter { "${it.repository}#${it.number}" !in handledRequests }.forEach { issue ->
+                    val device = issue.request?.deviceName ?: "a device"
+                    Text(
+                        if (issue.request != null) "${issue.authorLogin} asks to add $device." else
+                            "${issue.authorLogin}'s request #${issue.number} can't be read.",
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Row {
+                        if (issue.request != null) {
+                            Button(enabled = !isBusy, onClick = {
+                                runAction("Add $device", show = {
+                                addDeviceMessage = it
+                                if (it != null) otherRequestsReload++
+                            }) {
+                                    val message = when (val outcome = GitHubConnection.approveDeviceRequest(context, issue)) {
+                                        is GitHubConnection.ApproveOutcome.Added -> {
+                                            withContext(Dispatchers.Main) { handledRequests = handledRequests + "${issue.repository}#${issue.number}" }
+                                            "Added $device for ${outcome.login}. It can sync now."
+                                        }
+                                        is GitHubConnection.ApproveOutcome.NotAllowed ->
+                                            "${outcome.login} can't push to ${issue.repository}, so $device wasn't added."
+                                        GitHubConnection.ApproveOutcome.Unreadable -> "That request isn't for ${issue.repository}."
+                                        GitHubConnection.ApproveOutcome.Changed ->
+                                            "That request was closed or changed on GitHub since it was shown, so $device wasn't added."
+                                        is GitHubConnection.ApproveOutcome.AddedNotClosed ->
+                                            "Added $device for ${outcome.login}, but couldn't close the request on GitHub " +
+                                                "(${githubErrorMessage(outcome.error)}). Tap Add again to retry."
+                                        is GitHubConnection.ApproveOutcome.Failed -> "Couldn't add $device: ${githubErrorMessage(outcome.error)}"
+                                    }
+                                    message
+                                }
+                            }) { Text("Add") }
+                        }
+                        TextButton(enabled = !isBusy, onClick = {
+                            runAction("Decline", show = {
+                                addDeviceMessage = it
+                                if (it != null) otherRequestsReload++
+                            }) {
+                                val message = when (val declined = GitHubConnection.declineDeviceRequest(context, issue)) {
+                                    is GitHubResult.Success -> {
+                                        withContext(Dispatchers.Main) { handledRequests = handledRequests + "${issue.repository}#${issue.number}" }
+                                        "Declined $device."
+                                    }
+                                    is GitHubResult.Failure -> "Couldn't decline: ${githubErrorMessage(declined.error)}"
+                                }
+                                message
+                            }
+                        }) { Text("Decline") }
+                    }
+                }
                 OutlinedTextField(
                     state = otherDeviceRequest,
                     placeholder = { Text("Holder device key request…") },
