@@ -2,6 +2,31 @@ namespace HolderLinux {
 
 public delegate void AiRunEventHandler(string event_name, Json.Object data);
 
+public enum LanguagePackKind {
+    OCR,
+    TRANSLATION
+}
+
+public class LanguagePackState : Object {
+    public string status { get; private set; }
+    public int64 download_bytes { get; private set; }
+    public int64 received_bytes { get; private set; }
+    public string? failure { get; private set; }
+
+    public LanguagePackState(string status, int64 download_bytes,
+                             int64 received_bytes = 0, string? failure = null) {
+        this.status = status;
+        this.download_bytes = download_bytes;
+        this.received_bytes = received_bytes;
+        this.failure = failure;
+    }
+}
+
+public interface ILanguagePackApi : Object {
+    public abstract async LanguagePackState? get_language_pack(LanguagePackKind kind, string id) throws Error;
+    public abstract async LanguagePackState install_language_pack(LanguagePackKind kind, string id) throws Error;
+}
+
 public interface IHolderApi : Object {
     public abstract async void health_check() throws Error;
     public abstract async HealthInfo get_health_info() throws Error;

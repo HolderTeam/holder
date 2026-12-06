@@ -315,8 +315,52 @@ private void test_default_api_factory_create_returns_api_client() {
     assert(api is HolderLinux.ApiClient);
 }
 
+private async void check_language_pack_requests() throws Error {
+    var transport = new FakeApiHttpTransport();
+    var client = make_client(transport);
+    transport.enqueue_read(200, """{"ok":true,"data":{"packs":[
+        {"pack_id":"deu","download_bytes":300,"status":"available"}]}}""");
+    var ocr = yield client.get_language_pack(HolderLinux.LanguagePackKind.OCR, "deu");
+    assert(ocr != null && ocr.download_bytes == 300 && ocr.status == "available");
+    assert(transport.last_uri.has_suffix("/ocr-packs"));
+    assert(transport.last_auth == "Bearer token-123");
+
+    transport.enqueue_read(200, """{"ok":true,"data":{"packs":[]}}""");
+    var missing = yield client.get_language_pack(HolderLinux.LanguagePackKind.TRANSLATION, "de-en");
+    assert(missing == null);
+    assert(transport.last_uri.has_suffix("/translation-packs"));
+
+    transport.enqueue_read(202, """{"ok":true,"data":{"pack_id":"de-en","download_bytes":800,
+        "status":"installing","received_bytes":200,"error":null}}""");
+    var translation = yield client.install_language_pack(HolderLinux.LanguagePackKind.TRANSLATION, "de-en");
+    assert(translation.status == "installing" && translation.received_bytes == 200);
+    assert(transport.last_method == "POST");
+    assert(transport.last_uri.has_suffix("/translation-packs/de-en/install"));
+
+    transport.enqueue_read(200, """{"ok":true,"data":{"pack_id":"deu","download_bytes":300,"status":"installed"}}""");
+    var installed = yield client.install_language_pack(HolderLinux.LanguagePackKind.OCR, "deu");
+    assert(installed.status == "installed");
+    assert(transport.last_method == "POST");
+    assert(transport.last_uri.has_suffix("/ocr-packs/deu/install"));
+}
+
+private void test_language_pack_requests() {
+    bool done = false;
+    check_language_pack_requests.begin((obj, result) => {
+        try {
+            check_language_pack_requests.end(result);
+        } catch (Error e) {
+            Test.message(e.message);
+            Test.fail();
+        }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/holder/api-client/core/language-packs", test_language_pack_requests);
 
     Test.add_func("/api_client_core/request_json_unwrapped_for_tests_and_json_builder",
                   test_core_request_json_unwrapped_for_tests_and_json_builder);
