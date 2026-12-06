@@ -99,9 +99,15 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenExportRequest,
 ) -> Response[ErrorResponse | ProjectRecoveryTokenExportResultResponse]:
-    """Wrap an encrypted project's key in a portable token protected by a PIN.
+    """Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels
+    without
+    any user or password in it.
 
-     Wrap an encrypted project's key in a portable token protected by a PIN.
+     A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so
+    another
+    device with access to that remote can add the project. A plain project without a remote is
+    InvalidArgument, as
+    is an encrypted project with an empty PIN.
 
     Args:
         project_id (str):
@@ -133,9 +139,15 @@ def sync(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenExportRequest,
 ) -> ErrorResponse | ProjectRecoveryTokenExportResultResponse | None:
-    """Wrap an encrypted project's key in a portable token protected by a PIN.
+    """Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels
+    without
+    any user or password in it.
 
-     Wrap an encrypted project's key in a portable token protected by a PIN.
+     A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so
+    another
+    device with access to that remote can add the project. A plain project without a remote is
+    InvalidArgument, as
+    is an encrypted project with an empty PIN.
 
     Args:
         project_id (str):
@@ -162,9 +174,15 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenExportRequest,
 ) -> Response[ErrorResponse | ProjectRecoveryTokenExportResultResponse]:
-    """Wrap an encrypted project's key in a portable token protected by a PIN.
+    """Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels
+    without
+    any user or password in it.
 
-     Wrap an encrypted project's key in a portable token protected by a PIN.
+     A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so
+    another
+    device with access to that remote can add the project. A plain project without a remote is
+    InvalidArgument, as
+    is an encrypted project with an empty PIN.
 
     Args:
         project_id (str):
@@ -194,9 +212,15 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenExportRequest,
 ) -> ErrorResponse | ProjectRecoveryTokenExportResultResponse | None:
-    """Wrap an encrypted project's key in a portable token protected by a PIN.
+    """Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels
+    without
+    any user or password in it.
 
-     Wrap an encrypted project's key in a portable token protected by a PIN.
+     A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so
+    another
+    device with access to that remote can add the project. A plain project without a remote is
+    InvalidArgument, as
+    is an encrypted project with an empty PIN.
 
     Args:
         project_id (str):

@@ -59,6 +59,11 @@ def _parse_response(
 
         return response_401
 
+    if response.status_code == 404:
+        response_404 = ErrorResponse.from_dict(response.json())
+
+        return response_404
+
     if response.status_code == 500:
         response_500 = ErrorResponse.from_dict(response.json())
 
@@ -93,8 +98,14 @@ def sync_detailed(
 ) -> Response[ErrorResponse | RecoveryTokenGlobalImportResultResponse]:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     If the token names a Git remote, configure it and attempt a pull. Remote and pull failures
-    are reported in the result. Returns 201 when the project was created, otherwise 200.
+     If the token names a Git remote, configure it and attempt a pull. A project this device already has
+    keeps its
+    own remote: the token's only fills in a missing one. Remote and pull failures
+    are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
+    project's token
+    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
+    A project
+    removed from this device while the import waited is NotFound.
 
     Args:
         body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
@@ -125,8 +136,14 @@ def sync(
 ) -> ErrorResponse | RecoveryTokenGlobalImportResultResponse | None:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     If the token names a Git remote, configure it and attempt a pull. Remote and pull failures
-    are reported in the result. Returns 201 when the project was created, otherwise 200.
+     If the token names a Git remote, configure it and attempt a pull. A project this device already has
+    keeps its
+    own remote: the token's only fills in a missing one. Remote and pull failures
+    are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
+    project's token
+    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
+    A project
+    removed from this device while the import waited is NotFound.
 
     Args:
         body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
@@ -152,8 +169,14 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | RecoveryTokenGlobalImportResultResponse]:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     If the token names a Git remote, configure it and attempt a pull. Remote and pull failures
-    are reported in the result. Returns 201 when the project was created, otherwise 200.
+     If the token names a Git remote, configure it and attempt a pull. A project this device already has
+    keeps its
+    own remote: the token's only fills in a missing one. Remote and pull failures
+    are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
+    project's token
+    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
+    A project
+    removed from this device while the import waited is NotFound.
 
     Args:
         body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
@@ -182,8 +205,14 @@ async def asyncio(
 ) -> ErrorResponse | RecoveryTokenGlobalImportResultResponse | None:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     If the token names a Git remote, configure it and attempt a pull. Remote and pull failures
-    are reported in the result. Returns 201 when the project was created, otherwise 200.
+     If the token names a Git remote, configure it and attempt a pull. A project this device already has
+    keeps its
+    own remote: the token's only fills in a missing one. Remote and pull failures
+    are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
+    project's token
+    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
+    A project
+    removed from this device while the import waited is NotFound.
 
     Args:
         body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.

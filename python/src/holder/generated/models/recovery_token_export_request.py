@@ -14,7 +14,9 @@ class RecoveryTokenExportRequest:
     """PIN used to wrap the project key.
 
     Attributes:
-        pin (str): User-provided PIN used to wrap or unwrap the key.
+        pin (str): User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project,
+            whose file holds
+            no key.
     """
 
     pin: str
