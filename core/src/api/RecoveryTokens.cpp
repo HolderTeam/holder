@@ -53,8 +53,7 @@ RecoveryTokenGlobalImportResult import_global(
   const auto now = now_epoch_seconds();
   auto project = repo.get(metadata.project_id);
   if (project && (project->privacy_mode == "encrypted_git") == metadata.plain)
-    throw RecoveryTokenInvalid(
-        "that file is for a project of another kind than this device's copy"
+    throw RecoveryTokenInvalid("that file is for a project of another kind than this device's copy"
     );
   const bool created = !project;
   if (created) {
