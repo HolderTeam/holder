@@ -525,6 +525,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                                     }
                                             }
                                             InviteResult.AlreadyCollaborator -> "$login can already push to $owner/$repo."
+                                            InviteResult.GrantedPush -> "$login already had access to $owner/$repo, and can now push."
                                             InviteResult.NoSuchAccount -> "GitHub has no account called $login."
                                         }
                                         is GitHubResult.Failure -> "Couldn't invite $login: ${githubErrorMessage(result.error)}"

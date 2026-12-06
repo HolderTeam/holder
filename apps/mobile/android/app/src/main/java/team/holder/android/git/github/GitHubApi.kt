@@ -76,7 +76,9 @@ internal sealed interface CreateRepositoryResponse {
     data class NameAlreadyExists(val responseBody: String) : CreateRepositoryResponse
 }
 
-enum class InviteResult { Invited, AlreadyCollaborator, NoSuchAccount }
+/** [GrantedPush]: they had other access, as an organization's read role, and GitHub gave them
+ * push access at once instead of inviting them. */
+enum class InviteResult { Invited, AlreadyCollaborator, GrantedPush, NoSuchAccount }
 
 /** GitHub's answer to an invitation; [Refused] for a refusal that may only mean no such account. */
 sealed interface InviteResponse {

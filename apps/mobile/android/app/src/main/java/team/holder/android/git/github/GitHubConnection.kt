@@ -179,7 +179,8 @@ object GitHubConnection {
             is GitHubResult.Failure -> return invited
             is GitHubResult.Success -> when (val response = invited.value) {
                 InviteResponse.Invited -> return GitHubResult.Success(InviteResult.Invited)
-                InviteResponse.AlreadyCollaborator -> return GitHubResult.Success(InviteResult.AlreadyCollaborator)
+                // They couldn't push a moment ago, so GitHub has just let them.
+                InviteResponse.AlreadyCollaborator -> return GitHubResult.Success(InviteResult.GrantedPush)
                 is InviteResponse.Refused -> response.error
             }
         }
