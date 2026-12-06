@@ -480,6 +480,8 @@ inline std::optional<response> dispatch(
           contract_json::encode(result),
           "import_recovery_token_global"
       );
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "import_recovery_token_global");
     } catch (const holder::contract::RecoveryTokenInvalid& error) {
       return failure(400, "recovery_token_invalid", error.what(), "import_recovery_token_global");
     } catch (const holder::contract::KeyringUnavailable& error) {

@@ -3216,7 +3216,8 @@ int holder_import_project_recovery_token(
  * has keeps its own remote: the token's only fills in a missing one. Remote and pull failures are
  * reported in the result. Returns 201 when the project was created, otherwise 200. A plain
  * project's token needs no PIN; one for a project this device holds in the other privacy mode is
- * RecoveryTokenInvalid. Errors: HOLDER_ERROR_RECOVERY_TOKEN_INVALID,
+ * RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_RECOVERY_TOKEN_INVALID,
  * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_import_recovery_token_global(

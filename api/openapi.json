@@ -12724,7 +12724,7 @@
     "/recovery-token/import": {
       "post": {
         "summary": "Restore a token, finding its project here or making one from the token's metadata.",
-        "description": "If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its\nown remote: the token's only fills in a missing one. Remote and pull failures\nare reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token\nneeds no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.",
+        "description": "If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its\nown remote: the token's only fills in a missing one. Remote and pull failures\nare reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token\nneeds no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project\nremoved from this device while the import waited is NotFound.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12768,6 +12768,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
             "content": {
               "application/json": {
                 "schema": {

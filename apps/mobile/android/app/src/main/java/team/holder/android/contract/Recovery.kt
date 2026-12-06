@@ -326,7 +326,8 @@ object Recovery {
      * If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its
      * own remote: the token's only fills in a missing one. Remote and pull failures
      * are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token
-     * needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
+     * needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project
+     * removed from this device while the import waited is NotFound.
      */
     external fun importRecoveryTokenGlobal(
         contextHandle: Long,

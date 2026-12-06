@@ -2271,8 +2271,8 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
 /// has keeps its own remote: the token's only fills in a missing one. Remote and pull failures are
 /// reported in the result. Returns 201 when the project was created, otherwise 200. A plain
 /// project's token needs no PIN; one for a project this device holds in the other privacy mode is
-/// RecoveryTokenInvalid.
-/// @throws RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted
+/// RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
+/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted
 RecoveryTokenGlobalImportResult import_recovery_token_global(
     holder_context& context,
     const RecoveryTokenImportRequest& request
