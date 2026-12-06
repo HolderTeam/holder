@@ -47,10 +47,18 @@ sealed interface OpenedFile {
             else -> DamagedKeyRequest
         }
 
-        /** A recovery token is a JSON object carrying the PIN's key derivation and the wrapped key. */
+        /** A recovery token is a JSON object carrying the PIN's key derivation and the wrapped
+         * key, or a plain project's file, which names the project and its remote. */
         private fun isRecoveryToken(text: String): Boolean = try {
             val token = JSONObject(text.trim())
-            token.has("kdf") && token.has("cipher")
+            (token.has("kdf") && token.has("cipher")) || token.has("plain_project")
+        } catch (_: JSONException) {
+            false
+        }
+
+        /** Whether [text] is a plain project's file, which needs no password. */
+        fun isPlainProjectFile(text: String): Boolean = try {
+            JSONObject(text.trim()).has("plain_project")
         } catch (_: JSONException) {
             false
         }
