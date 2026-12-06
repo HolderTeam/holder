@@ -78,6 +78,13 @@ internal sealed interface CreateRepositoryResponse {
 
 enum class InviteResult { Invited, AlreadyCollaborator, NoSuchAccount }
 
+/** GitHub's answer to an invitation; [Refused] for a refusal that may only mean no such account. */
+sealed interface InviteResponse {
+    data object Invited : InviteResponse
+    data object AlreadyCollaborator : InviteResponse
+    data class Refused(val error: GitHubError) : InviteResponse
+}
+
 /** A deploy key as GitHub has it: [key] is `<algorithm> <base64>`. */
 data class GitHubDeployKey(val title: String, val key: String)
 
@@ -370,10 +377,9 @@ internal object GitHubApi {
     }.getOrElse { networkFailure(it) }
 
     /** The repository's open issues labelled [DEVICE_REQUEST_LABEL]. */
-    /** `PUT /repos/{owner}/{repo}/collaborators/{login}` with push access: [InviteResult.Invited]
-     * when GitHub made an invitation, [InviteResult.AlreadyCollaborator] when there was nothing
-     * to invite (204), [InviteResult.NoSuchAccount] when GitHub refused and has no such account. */
-    fun inviteCollaborator(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<InviteResult> =
+    /** `PUT /repos/{owner}/{repo}/collaborators/{login}` with push access. GitHub also changes
+     * an existing collaborator's role with this, so it's only for someone who can't push yet. */
+    fun inviteCollaborator(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<InviteResponse> =
         runCatching {
             val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/collaborators/$login")
                 .put(JSONObject().put("permission", "push").toString().toRequestBody(JSON_MEDIA_TYPE))
@@ -381,14 +387,28 @@ internal object GitHubApi {
             client.newCall(request).execute().use { response ->
                 val text = response.body.string()
                 when (response.code) {
-                    201 -> GitHubResult.Success(InviteResult.Invited)
-                    204 -> GitHubResult.Success(InviteResult.AlreadyCollaborator)
-                    else -> {
+                    201 -> GitHubResult.Success(InviteResponse.Invited)
+                    204 -> GitHubResult.Success(InviteResponse.AlreadyCollaborator)
+                    // Refusals that may only mean there's no such account.
+                    403, 404, 422 -> {
                         Log.w("GitHubApi", "inviteCollaborator: $owner/$repo returned HTTP ${response.code}: $text")
-                        // GitHub's refusal doesn't always say whether the account exists, so ask.
-                        val missing = client.newCall(authedRequest(accessToken, "$API_BASE/users/$login").build()).execute().use { it.code == 404 }
-                        if (missing) GitHubResult.Success(InviteResult.NoSuchAccount) else mapGenericError(response.code, text)
+                        GitHubResult.Success(InviteResponse.Refused((mapGenericError<Unit>(response.code, text) as GitHubResult.Failure).error))
                     }
+                    else -> mapGenericError(response.code, text)
+                }
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** Whether GitHub has an account called [login]: false only for a 404. */
+    fun accountExists(client: OkHttpClient, accessToken: String, login: String): GitHubResult<Boolean> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/users/$login").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when {
+                    response.isSuccessful -> GitHubResult.Success(true)
+                    response.code == 404 -> GitHubResult.Success(false)
+                    else -> mapGenericError(response.code, text)
                 }
             }
         }.getOrElse { networkFailure(it) }
