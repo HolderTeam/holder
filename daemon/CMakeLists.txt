@@ -565,6 +565,13 @@ if(HOLDER_ENABLE_NATIVE_TRANSLATION)
     COMPILE_DEFINITIONS HOLDER_CTRANSLATE2_VERSION="${ctranslate2_VERSION}")
   target_link_libraries(holderd PRIVATE CTranslate2::ctranslate2 ICU::i18n ICU::uc absl::status
     "${HOLDER_SENTENCEPIECE_LIBRARY}")
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_custom_command(TARGET holderd PRE_LINK
+      COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}"
+        "-DLIBRARY=$<TARGET_FILE:CTranslate2::ctranslate2>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCTranslate2Elf.cmake"
+      VERBATIM)
+  endif()
 endif()
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 target_link_libraries(holderd PRIVATE

@@ -444,12 +444,18 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
             },
         })
 
-        def translate(target):
-            job = api.call("start_translation_preview", project_id=project, request={
+        def queue(target):
+            return api.call("start_translation_preview", project_id=project, request={
                 "extraction_id": extraction["resource_id"], "source_language": "de", "target_language": target,
             })
+
+        def poll(job):
+            return api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"])
+
+        def translate(target):
+            job = queue(target)
             return eventually(
-                lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
+                lambda: poll(job),
                 lambda status: status["status"] in ("completed", "failed"),
             )
 
@@ -472,6 +478,26 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         assert translate("fr")["status"] == "failed"
 
         saved = api.call("create_translation", project_id=project, translation=result)
+        api.call("update_resource", project_id=project, resource_id=extraction["resource_id"], update={
+            "metadata": {"extraction.pages": ["Guten Morgen.", "", " ".join(["Bibliothek"] * 200) + "."]},
+        })
+        overlong = translate("en")
+        assert overlong["status"] == "failed"
+        assert overlong["result"] is None
+        assert overlong["error"] == "Page 3 contains a sentence that exceeds the 150-token limit."
+
+        api.call("update_resource", project_id=project, resource_id=extraction["resource_id"], update={
+            "metadata": {"extraction.pages": ["Bitte bringen Sie Ihren Ausweis mit. " * 20] * 20},
+        })
+        active = queue("en")
+        eventually(lambda: poll(active), lambda job: job["status"] == "running")
+        queued = queue("en")
+        assert poll(queued)["status"] == "queued"
+        if os.name != "nt":
+            daemon.process.terminate()
+            assert daemon.process.wait(timeout=5) == 0
+            assert "holder shutdown complete." in (daemon.directory / "daemon.log").read_text()
+
         monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR")
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved

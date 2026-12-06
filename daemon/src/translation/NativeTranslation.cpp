@@ -17,6 +17,11 @@ namespace {
 
 using Tokens = std::vector<std::string>;
 constexpr std::size_t sentence_token_limit = 150;
+constexpr std::size_t batch_token_budget = 32;
+
+void check_stop(const std::atomic<bool>& stop) {
+  if (stop.load()) throw std::runtime_error("Translation cancelled");
+}
 
 template <typename Tokenizer>
 bool decode_tokens(const Tokenizer& tokenizer, const Tokens& tokens, std::string& text) {
@@ -52,38 +57,43 @@ class NativeModel {
   }
 
   EngineResult translate(
-      std::span<const std::string_view> segments,
+      std::span<const TranslationSegment> segments,
       std::string_view source,
-      std::string_view target
+      std::string_view target,
+      const std::atomic<bool>& stop
   ) {
     if (source != source_ || target != target_)
       throw std::runtime_error("The installed model is for a different language pair");
-    UErrorCode status = U_ZERO_ERROR;
-    std::unique_ptr<icu::BreakIterator> boundaries(
-        icu::BreakIterator::createSentenceInstance(icu::Locale(source_.c_str()), status)
-    );
-    if (U_FAILURE(status) || !boundaries)
-      throw std::runtime_error("Could not find sentence boundaries");
     EngineResult result{{}, provenance_};
     result.text.reserve(segments.size());
     for (const auto segment : segments)
-      result.text.push_back(translate_segment(segment, *boundaries));
+      result.text.push_back(translate_segment(segment, stop));
     return result;
   }
 
  private:
-  std::string translate_segment(std::string_view text, icu::BreakIterator& boundaries) {
+  std::string translate_segment(TranslationSegment segment, const std::atomic<bool>& stop) {
+    check_stop(stop);
+    const auto text = segment.text;
     if (text.size() > static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
       throw std::runtime_error("A page is too large for translation");
     const auto unicode = icu::UnicodeString::fromUTF8(
         icu::StringPiece(text.data(), static_cast<int32_t>(text.size()))
     );
-    boundaries.setText(unicode);
-    std::vector<Tokens> batch;
+    UErrorCode status = U_ZERO_ERROR;
+    // ICU keeps a reference to unicode. Destroy the iterator before its input.
+    std::unique_ptr<icu::BreakIterator> boundaries(
+        icu::BreakIterator::createSentenceInstance(icu::Locale(source_.c_str()), status)
+    );
+    if (U_FAILURE(status) || !boundaries)
+      throw std::runtime_error("Could not find sentence boundaries");
+    boundaries->setText(unicode);
+    std::vector<Tokens> sentences;
     std::vector<std::string> whitespace(1);
-    auto start = boundaries.first();
-    for (auto end = boundaries.next(); end != icu::BreakIterator::DONE;
-         start = end, end = boundaries.next()) {
+    auto start = boundaries->first();
+    for (auto end = boundaries->next(); end != icu::BreakIterator::DONE;
+         start = end, end = boundaries->next()) {
+      check_stop(stop);
       auto first = start;
       auto last = end;
       while (first < last && unicode.charAt(first) <= u' ')
@@ -94,35 +104,48 @@ class NativeModel {
       if (first == last) continue;
       std::string sentence;
       unicode.tempSubStringBetween(first, last).toUTF8String(sentence);
-      auto& tokens = batch.emplace_back();
-      if (!tokenizer_.Encode(sentence, &tokens).ok() || tokens.empty() ||
-          tokens.size() > sentence_token_limit)
-        throw std::runtime_error("Could not encode a sentence within the model token limit");
+      auto& tokens = sentences.emplace_back();
+      if (!tokenizer_.Encode(sentence, &tokens).ok() || tokens.empty())
+        throw std::runtime_error("Could not encode a sentence");
+      if (tokens.size() > sentence_token_limit)
+        throw SentenceTooLong(segment.source_page_number, sentence_token_limit);
       unicode.tempSubStringBetween(last, end).toUTF8String(whitespace.emplace_back());
     }
-    if (batch.empty()) return {};
+    if (sentences.empty()) return {};
 
     ctranslate2::TranslationOptions options;
     options.beam_size = 4;
     options.length_penalty = 0.2F;
     options.replace_unknowns = true;
     options.max_input_length = 0;
-    const auto results =
-        translator_->translate_batch(batch, options, 32, ctranslate2::BatchType::Tokens);
-    if (results.size() != batch.size()) throw std::runtime_error("Incomplete translation batch");
     std::string output = std::move(whitespace.front());
-    for (std::size_t index = 0; index < results.size(); ++index) {
-      const auto& tokens = results[index].hypotheses.at(0);
-      std::string sentence;
-      if (tokens.empty() || tokens.size() >= options.max_decoding_length ||
-          !decode_tokens(tokenizer_, tokens, sentence))
-        throw std::runtime_error("Could not decode a complete translation");
-      auto decoded = icu::UnicodeString::fromUTF8(sentence);
-      decoded.findAndReplace(icu::UnicodeString(u"\u2581"), icu::UnicodeString(u" "));
-      decoded.trim();
-      if (decoded.isEmpty()) throw std::runtime_error("Empty translated sentence");
-      decoded.toUTF8String(output);
-      output += whitespace[index + 1];
+    for (std::size_t next = 0; next < sentences.size();) {
+      check_stop(stop);
+      const auto first = next;
+      std::size_t token_count = sentences[next].size();
+      std::vector<Tokens> batch;
+      batch.push_back(std::move(sentences[next++]));
+      while (next < sentences.size() && token_count + sentences[next].size() <= batch_token_budget
+      ) {
+        token_count += sentences[next].size();
+        batch.push_back(std::move(sentences[next++]));
+      }
+      const auto results = translator_->translate_batch(batch, options);
+      check_stop(stop);
+      if (results.size() != batch.size()) throw std::runtime_error("Incomplete translation batch");
+      for (std::size_t index = 0; index < results.size(); ++index) {
+        const auto& tokens = results[index].hypotheses.at(0);
+        std::string sentence;
+        if (tokens.empty() || tokens.size() >= options.max_decoding_length ||
+            !decode_tokens(tokenizer_, tokens, sentence))
+          throw std::runtime_error("Could not decode a complete translation");
+        auto decoded = icu::UnicodeString::fromUTF8(sentence);
+        decoded.findAndReplace(icu::UnicodeString(u"\u2581"), icu::UnicodeString(u" "));
+        decoded.trim();
+        if (decoded.isEmpty()) throw std::runtime_error("Empty translated sentence");
+        decoded.toUTF8String(output);
+        output += whitespace[first + index + 1];
+      }
     }
     return output;
   }
@@ -139,12 +162,14 @@ class NativeModel {
 TranslateSegments make_native_translation_engine(std::filesystem::path package) {
   auto model = std::make_shared<std::optional<NativeModel>>();
   return [package = std::move(package), model = std::move(model)](
-             std::span<const std::string_view> segments,
+             std::span<const TranslationSegment> segments,
              std::string_view source,
-             std::string_view target
+             std::string_view target,
+             const std::atomic<bool>& stop
          ) {
+    check_stop(stop);
     if (!*model) model->emplace(package);
-    return (*model)->translate(segments, source, target);
+    return (*model)->translate(segments, source, target, stop);
   };
 }
 

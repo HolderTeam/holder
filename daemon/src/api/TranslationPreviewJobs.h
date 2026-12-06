@@ -14,6 +14,9 @@ namespace holder::api {
 class TranslationPreviewJobs {
  public:
   explicit TranslationPreviewJobs(holder::translation::TranslateSegments engine);
+  ~TranslationPreviewJobs();
+  void request_stop();
+  void stop();
   TranslationPreviewJob enqueue(
       std::string project_id,
       holder::translation::PinnedTranslationSource source
@@ -33,9 +36,10 @@ class TranslationPreviewJobs {
   void run(const std::string& id, holder::translation::PinnedTranslationSource source);
 
   holder::translation::TranslateSegments engine_;
+  std::atomic<bool> stop_{false};
   std::mutex mutex_;
   std::unordered_map<std::string, Job> jobs_;
-  // Join queued work before destroying the engine and job states.
+  // Join active work before destroying the engine and job states.
   holder::core::SerialExecutor worker_{"translation-previews"};
 };
 

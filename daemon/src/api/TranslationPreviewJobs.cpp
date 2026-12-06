@@ -32,6 +32,18 @@ TranslationPreviewJobs::TranslationPreviewJobs(holder::translation::TranslateSeg
   if (!engine_) throw std::invalid_argument("A translation engine is required");
 }
 
+TranslationPreviewJobs::~TranslationPreviewJobs() { stop(); }
+
+void TranslationPreviewJobs::request_stop() { stop_.store(true); }
+
+void TranslationPreviewJobs::stop() {
+  request_stop();
+  worker_.stop(holder::core::SerialExecutor::Shutdown::DiscardPending);
+  const std::lock_guard lock(mutex_);
+  jobs_.clear();
+  engine_ = {};
+}
+
 void TranslationPreviewJobs::prune() {
   const auto now = Clock::now();
   std::erase_if(jobs_, [now](const auto& item) {
@@ -47,6 +59,7 @@ TranslationPreviewJob TranslationPreviewJobs::enqueue(
   if (!text_fits(source.pages))
     throw std::invalid_argument("The extraction is too large for a preview");
   const std::lock_guard lock(mutex_);
+  if (stop_.load()) throw TranslationPreviewUnavailable("The translation service is shutting down");
   prune();
   if (jobs_.size() >= max_jobs)
     throw TranslationPreviewUnavailable("Too many translation preview jobs");
@@ -75,11 +88,13 @@ void TranslationPreviewJobs::run(
 ) {
   {
     const std::lock_guard lock(mutex_);
+    if (stop_.load()) return;
     jobs_.at(id).state.status = "running";
   }
   TranslationPreviewJob outcome{id, "failed", std::nullopt, std::nullopt};
   try {
-    auto preview = holder::translation::prepare_translation(std::move(source), engine_);
+    auto preview = holder::translation::prepare_translation(std::move(source), engine_, stop_);
+    if (stop_.load()) return;
     if (!text_fits(preview.pages)) {
       outcome.error = "The translated text is too large for a preview";
     } else if (contract_json::encode(preview).dump().size() >
@@ -89,6 +104,8 @@ void TranslationPreviewJobs::run(
       outcome.status = "completed";
       outcome.result = std::move(preview);
     }
+  } catch (const holder::translation::SentenceTooLong& error) {
+    outcome.error = error.what();
   } catch (...) {
     // Engine errors can contain private input or service details.
     outcome.error = "The translation engine could not complete the preview";

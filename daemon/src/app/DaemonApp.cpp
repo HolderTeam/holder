@@ -561,6 +561,7 @@ int run_daemon(int argc, char* argv[]) {
   StopFlagThreadGuard idle_monitor(idle_monitor_stop_requested, std::move(idle_monitor_thread));
 
   server.run(signals);
+  if (translation_jobs) translation_jobs->stop();
   idle_monitor.stop_and_join();
   database_health_monitor.stop_and_join();
   const bool shutdown_signal_received = signals.is_requested();

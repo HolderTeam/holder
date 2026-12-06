@@ -20,6 +20,12 @@ bool blank(std::string_view text) {
 
 } // namespace
 
+SentenceTooLong::SentenceTooLong(int page, std::size_t token_limit)
+    : std::runtime_error(
+          "Page " + std::to_string(page) + " contains a sentence that exceeds the " +
+          std::to_string(token_limit) + "-token limit."
+      ) {}
+
 PinnedTranslationSource pin_translation_source(
     holder::platform::Db& db,
     const std::string& project_id,
@@ -63,16 +69,17 @@ PinnedTranslationSource pin_translation_source(
 
 holder::contract::NewTranslation prepare_translation(
     PinnedTranslationSource source,
-    const TranslateSegments& translate
+    const TranslateSegments& translate,
+    const std::atomic<bool>& stop
 ) {
-  std::vector<std::string_view> segments;
+  std::vector<TranslationSegment> segments;
   for (const auto& page : source.pages) {
-    if (!blank(page.text)) segments.emplace_back(page.text);
+    if (!blank(page.text)) segments.push_back({page.page_number, page.text});
   }
   if (segments.empty())
     throw holder::contract::InvalidArgument("Saved extraction contains no text to translate");
 
-  auto result = translate(segments, source.source_language, source.target_language);
+  auto result = translate(segments, source.source_language, source.target_language, stop);
   if (result.text.size() != segments.size() || std::ranges::any_of(result.text, blank))
     throw std::runtime_error("Translation engine returned incomplete segments");
   if (blank(result.provenance.processor) || blank(result.provenance.processor_version))

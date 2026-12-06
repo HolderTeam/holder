@@ -88,6 +88,24 @@ and `libicu-dev`. On Fedora they are `sentencepiece-devel`,
 `abseil-cpp-devel`, and `libicu-devel`. The normal daemon build leaves
 this option off.
 
+On Linux, use an isolated shared build of CTranslate2. Its bundled spdlog and
+fmt must stay private to the library so they can coexist with the daemon's
+logging libraries. The daemon build checks the library's exports. From the
+Holder repository root, build upstream CTranslate2 v4.9.1 with its submodules
+initialised and point Holder's CMake configuration at the resulting prefix.
+
+```sh
+cmake -S "$ct2_source" -B "$ct2_build" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_PREFIX="$ct2_prefix" \
+  -DBUILD_SHARED_LIBS=ON -DBUILD_CLI=OFF -DWITH_MKL=OFF -DWITH_RUY=ON \
+  -DRUY_MINIMAL_BUILD=ON -DOPENMP_RUNTIME=NONE \
+  "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--version-script=$PWD/daemon/cmake/ctranslate2-elf.map"
+cmake --build "$ct2_build" --parallel
+cmake --install "$ct2_build"
+cmake -S daemon -B daemon/build -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
+  -DCMAKE_PREFIX_PATH="$ct2_prefix"
+```
+
 Point `HOLDER_TRANSLATION_MODEL_DIR` at an unpacked, trusted Argos package
 on the machine running the daemon. The package must use SentencePiece and
 contain `metadata.json`, `sentencepiece.model`, and the CTranslate2 `model/`

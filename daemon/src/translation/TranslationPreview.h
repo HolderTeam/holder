@@ -2,8 +2,10 @@
 
 #include "api/Contract.h"
 
+#include <atomic>
 #include <functional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,11 +21,21 @@ struct EngineResult {
   holder::contract::TranslationProvenance provenance;
 };
 
+struct TranslationSegment {
+  int source_page_number;
+  std::string_view text;
+};
+
+struct SentenceTooLong : std::runtime_error {
+  SentenceTooLong(int page, std::size_t token_limit);
+};
+
 // The engine returns one translated string per segment, in input order.
 using TranslateSegments = std::function<EngineResult(
-    std::span<const std::string_view> segments,
+    std::span<const TranslationSegment> segments,
     std::string_view source_language,
-    std::string_view target_language
+    std::string_view target_language,
+    const std::atomic<bool>& stop
 )>;
 
 struct PinnedTranslationSource {
@@ -44,7 +56,8 @@ PinnedTranslationSource pin_translation_source(
 // Runs without a database connection or project lock. The result is ready for review.
 holder::contract::NewTranslation prepare_translation(
     PinnedTranslationSource source,
-    const TranslateSegments& translate
+    const TranslateSegments& translate,
+    const std::atomic<bool>& stop = std::atomic<bool>{false}
 );
 
 } // namespace holder::translation
