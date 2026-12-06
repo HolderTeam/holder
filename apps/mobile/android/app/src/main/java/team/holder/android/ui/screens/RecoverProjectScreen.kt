@@ -291,16 +291,20 @@ fun RecoverProjectScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                "Paste the recovery key below, or choose its file, and enter its password to import the project onto this device.",
+                "Paste the recovery key below, or choose its file, and enter its password if it has one, to import the project onto this device.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            OutlinedSecureTextField(
-                state = pinField,
-                label = { Text("Password") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp).onFocusChanged { typing = it.isFocused },
-            )
+            // A plain project's file holds no key, so it has no password.
+            val plainFile = OpenedFile.isPlainProjectFile(token)
+            if (!plainFile) {
+                OutlinedSecureTextField(
+                    state = pinField,
+                    label = { Text("Password") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).onFocusChanged { typing = it.isFocused },
+                )
+            }
             OutlinedTextField(
                 value = token,
                 onValueChange = { token = it },
@@ -319,7 +323,7 @@ fun RecoverProjectScreen(
             // Some file apps can't hand a .hrk to Holder; the system picker can.
             TextButton(onClick = { chooseKeyFile.launch(arrayOf("*/*")) }) { Text("Choose file…") }
             Button(
-                enabled = !isBusy && pin.isNotBlank() && token.isNotBlank(),
+                enabled = !isBusy && (plainFile || pin.isNotBlank()) && token.isNotBlank(),
                 modifier = Modifier.padding(top = 16.dp).bringIntoViewRequester(importButtonView),
                 onClick = {
                     if (!isBusy) {
@@ -334,7 +338,7 @@ fun RecoverProjectScreen(
                         scope.launch {
                             runCatching {
                                 withContext(Dispatchers.IO) {
-                                    HolderNative.importRecoveryTokenGlobal(pin, token)
+                                    HolderNative.importRecoveryTokenGlobal(if (plainFile) "" else pin, token)
                                 }
                             }.fold(
                                 onSuccess = { imported ->
@@ -359,7 +363,9 @@ fun RecoverProjectScreen(
                                     }
                                 },
                                 onFailure = {
-                                    error = if (it is RecoveryTokenInvalidException) {
+                                    error = if (it is RecoveryTokenInvalidException && plainFile) {
+                                        "That project file is damaged. Ask for a new one."
+                                    } else if (it is RecoveryTokenInvalidException) {
                                         "That password doesn't open this recovery key, or the key is damaged. " +
                                             "Check the password, or ask for a new key."
                                     } else {
