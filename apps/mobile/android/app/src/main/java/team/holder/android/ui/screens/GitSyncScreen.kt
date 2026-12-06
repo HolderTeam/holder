@@ -61,6 +61,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -169,6 +170,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     var offerKeyRequest by remember(project.projectId) { mutableStateOf(false) }
     val otherDeviceRequest = remember(project.projectId) { TextFieldState() }
     val inviteLogin = remember(project.projectId) { TextFieldState() }
+    val invitePassword = remember(project.projectId) { TextFieldState() }
+    val focusManager = LocalFocusManager.current
     var inviteMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
     // Shown under Add device, where the owner is looking, not with the sync status at the top.
     var addDeviceMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
@@ -489,10 +492,12 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 val (owner, repo) = githubOwnerRepo
                 if (repositoryAccess == RepositoryAccess.Admin) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                    val encryptedProject = project.privacyMode == "encrypted_git"
                     Text("Invite someone", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Invite someone by their GitHub username to sync this project with $owner/$repo. " +
-                            "They accept on GitHub, then their Holder asks you to add their device.",
+                        "Invite someone by their GitHub username, and send them this project. They accept on " +
+                            "GitHub, open the file in Holder, then their Holder asks you to add their device." +
+                            if (encryptedProject) " The file is locked with a password you send them separately." else "",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -502,33 +507,63 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         lineLimits = TextFieldLineLimits.SingleLine,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
+                    if (encryptedProject) {
+                        OutlinedSecureTextField(
+                            state = invitePassword,
+                            label = { Text("Password for the file") },
+                            supportingText = { Text("A few unrelated words are harder to guess than a short number.") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        )
+                    }
                     Button(
-                        enabled = !isBusy && inviteLogin.text.isNotBlank(),
+                        enabled = !isBusy && inviteLogin.text.isNotBlank() &&
+                            (!encryptedProject || invitePassword.text.isNotBlank()),
                         modifier = Modifier.padding(top = 8.dp),
                         onClick = {
                             val login = DeviceRequests.loginName(inviteLogin.text.toString())
+                            val password = if (encryptedProject) invitePassword.text.toString() else ""
                             if (login == null) {
                                 inviteMessage = "That isn't a GitHub username."
                             } else {
                                 runAction("Invite", show = { inviteMessage = it }) {
-                                    when (val result = GitHubConnection.inviteCollaborator(context, owner, repo, login)) {
-                                        is GitHubResult.Success -> when (result.value) {
-                                            InviteResult.Invited -> {
-                                                withContext(Dispatchers.Main) { inviteLogin.clearText() }
-                                                "Invited $login. They accept in GitHub's email, or at " +
-                                                    "github.com/$owner/$repo/invitations, then send a device request from their Holder." +
-                                                    if (project.privacyMode == "encrypted_git") {
-                                                        " This project is encrypted, so also send them a recovery key (below), " +
-                                                            "and its password separately."
-                                                    } else {
-                                                        ""
-                                                    }
-                                            }
-                                            InviteResult.AlreadyCollaborator -> "$login can already push to $owner/$repo."
-                                            InviteResult.GrantedPush -> "$login already had access to $owner/$repo, and can now push."
-                                            InviteResult.NoSuchAccount -> "GitHub has no account called $login."
+                                    val invited = when (val result = GitHubConnection.inviteCollaborator(context, owner, repo, login)) {
+                                        is GitHubResult.Success -> result.value
+                                        is GitHubResult.Failure -> return@runAction "Couldn't invite $login: ${githubErrorMessage(result.error)}"
+                                    }
+                                    val access = when (invited) {
+                                        InviteResult.Invited -> "Invited $login."
+                                        InviteResult.AlreadyCollaborator -> "$login can already push to $owner/$repo."
+                                        InviteResult.GrantedPush -> "$login already had access to $owner/$repo, and can now push."
+                                        InviteResult.NoSuchAccount -> return@runAction "GitHub has no account called $login."
+                                    }
+                                    // Sent only once they're invited, or already can push.
+                                    val file = runCatching { HolderNative.exportRecoveryToken(project.projectId, password) }
+                                        .getOrElse {
+                                            return@runAction "$access Couldn't make the project's file " +
+                                                "(${it.message ?: it::class.java.simpleName}), so nothing was sent."
                                         }
-                                        is GitHubResult.Failure -> "Couldn't invite $login: ${githubErrorMessage(result.error)}"
+                                    withContext(Dispatchers.Main) {
+                                        // Otherwise the keyboard returns with the field's focus once the
+                                        // share sheet closes, and covers the message below.
+                                        focusManager.clearFocus()
+                                        keyboard?.hide()
+                                        shareFile(
+                                            context,
+                                            fileName = "${project.name}.hrk",
+                                            content = file.recoveryToken,
+                                            chooserTitle = "Send ${project.name}",
+                                            subject = "Holder project: ${project.name}",
+                                            text = inviteText(project.name, owner, repo, invited, encryptedProject),
+                                        )
+                                        inviteLogin.clearText()
+                                        invitePassword.clearText()
+                                    }
+                                    access + if (encryptedProject) {
+                                        " Send them the password some other way, such as by text or in person: " +
+                                            "never with the file."
+                                    } else {
+                                        ""
                                     }
                                 }
                             }
@@ -894,4 +929,14 @@ internal fun deviceDetails(device: ProjectDevice, current: String): String {
     val repository = GitHubConnection.deviceRepository(device, current) ?: "a repository whose name can't be read"
     val elsewhere = if (repository.equals(current, ignoreCase = true)) "" else ", on $repository"
     return "$who$added$elsewhere"
+}
+
+/** What goes with a project's file to the person invited: their steps, in order. */
+internal fun inviteText(projectName: String, owner: String, repo: String, invited: InviteResult, encrypted: Boolean): String {
+    val steps = listOfNotNull(
+        if (invited == InviteResult.Invited) "Accept the invitation: https://github.com/$owner/$repo/invitations" else null,
+        "Open the attached file in Holder." + if (encrypted) " I'll send you its password separately." else "",
+    )
+    val numbered = if (steps.size == 1) steps.single() else steps.mapIndexed { i, step -> "${i + 1}. $step" }.joinToString("\n")
+    return "I've shared my Holder project \"$projectName\" with you.\n$numbered"
 }

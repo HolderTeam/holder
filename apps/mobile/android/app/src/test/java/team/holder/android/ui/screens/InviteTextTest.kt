@@ -1,0 +1,37 @@
+package team.holder.android.ui.screens
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import team.holder.android.OpenedFile
+import team.holder.android.git.github.InviteResult
+
+class InviteTextTest {
+    @Test
+    fun `someone invited is told to accept first, then open the file`() {
+        assertEquals(
+            "I've shared my Holder project \"Family\" with you.\n" +
+                "1. Accept the invitation: https://github.com/alice/family/invitations\n" +
+                "2. Open the attached file in Holder. I'll send you its password separately.",
+            inviteText("Family", "alice", "family", InviteResult.Invited, encrypted = true),
+        )
+    }
+
+    @Test
+    fun `someone who can already push only opens the file, with no password for a plain project`() {
+        assertEquals(
+            "I've shared my Holder project \"Family\" with you.\nOpen the attached file in Holder.",
+            inviteText("Family", "alice", "family", InviteResult.AlreadyCollaborator, encrypted = false),
+        )
+    }
+
+    @Test
+    fun `a plain project's file is recognised, and needs no password`() {
+        val plain = """{"version":1,"plain_project":{"project_id":"p","git_remote_url":"git@github.com:a/b.git"}}"""
+        assertTrue(OpenedFile.of(plain) is OpenedFile.RecoveryToken)
+        assertTrue(OpenedFile.isPlainProjectFile(plain))
+        assertFalse(OpenedFile.isPlainProjectFile("""{"version":1,"kdf":{},"cipher":{}}"""))
+        assertFalse(OpenedFile.isPlainProjectFile("not json"))
+    }
+}

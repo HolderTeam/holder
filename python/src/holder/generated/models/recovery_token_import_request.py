@@ -14,7 +14,9 @@ class RecoveryTokenImportRequest:
     """PIN and serialized .hrk token to restore.
 
     Attributes:
-        pin (str): User-provided PIN used to wrap or unwrap the key.
+        pin (str): User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project,
+            whose file holds
+            no key.
         recovery_token (str): Serialized .hrk token JSON.
     """
 

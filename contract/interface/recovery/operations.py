@@ -87,7 +87,13 @@ def register(contract: Contract) -> None:
     def export_project_recovery_token(
         project_id: Annotated[ProjectId, Path()], request: Annotated[RecoveryTokenExportRequest, Body()],
     ) -> ProjectRecoveryTokenExportResult:
-        """Wrap an encrypted project's key in a portable token protected by a PIN."""
+        """Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels without
+        any user or password in it.
+
+        A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so another
+        device with access to that remote can add the project. A plain project without a remote is InvalidArgument, as
+        is an encrypted project with an empty PIN.
+        """
 
 
     @contract.route("POST", "/projects/{project_id}/recovery-token/import",
@@ -95,15 +101,19 @@ def register(contract: Contract) -> None:
     def import_project_recovery_token(
         project_id: Annotated[ProjectId, Path()], request: Annotated[RecoveryTokenImportRequest, Body()],
     ) -> ProjectRecoveryTokenImportResult:
-        """Restore an encrypted project's key from a token for that project."""
+        """Restore an encrypted project's key from a token for that project. A plain project's token holds no key, so
+        it's RecoveryTokenInvalid."""
 
 
     @contract.route("POST", "/recovery-token/import",
-                    errors=[RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted],
+                    errors=[NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted],
                     created_when="project_created")
     def import_recovery_token_global(request: Annotated[RecoveryTokenImportRequest, Body()]) -> RecoveryTokenGlobalImportResult:
         """Restore a token, finding its project here or making one from the token's metadata.
 
-        If the token names a Git remote, configure it and attempt a pull. Remote and pull failures
-        are reported in the result. Returns 201 when the project was created, otherwise 200.
+        If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its
+        own remote: the token's only fills in a missing one. Remote and pull failures
+        are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token
+        needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project
+        removed from this device while the import waited is NotFound.
         """

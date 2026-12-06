@@ -8800,7 +8800,7 @@ inline holder::contract::RecoveryTokenExportRequest codec<
     out.pin = check_text(
         decode_field<std::string>(item, "pin"),
         "pin",
-        1,
+        0,
         std::numeric_limits<std::size_t>::max()
     );
   } else {
@@ -8830,7 +8830,7 @@ inline holder::contract::RecoveryTokenImportRequest codec<
     out.pin = check_text(
         decode_field<std::string>(item, "pin"),
         "pin",
-        1,
+        0,
         std::numeric_limits<std::size_t>::max()
     );
   } else {

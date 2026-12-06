@@ -94,9 +94,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenImportRequest,
 ) -> Response[ErrorResponse | ProjectRecoveryTokenImportResultResponse]:
-    """Restore an encrypted project's key from a token for that project.
+    """Restore an encrypted project's key from a token for that project. A plain project's token holds no
+    key, so
+    it's RecoveryTokenInvalid.
 
-     Restore an encrypted project's key from a token for that project.
+     Restore an encrypted project's key from a token for that project. A plain project's token holds no
+    key, so
+    it's RecoveryTokenInvalid.
 
     Args:
         project_id (str):
@@ -128,9 +132,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenImportRequest,
 ) -> ErrorResponse | ProjectRecoveryTokenImportResultResponse | None:
-    """Restore an encrypted project's key from a token for that project.
+    """Restore an encrypted project's key from a token for that project. A plain project's token holds no
+    key, so
+    it's RecoveryTokenInvalid.
 
-     Restore an encrypted project's key from a token for that project.
+     Restore an encrypted project's key from a token for that project. A plain project's token holds no
+    key, so
+    it's RecoveryTokenInvalid.
 
     Args:
         project_id (str):
@@ -157,9 +165,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenImportRequest,
 ) -> Response[ErrorResponse | ProjectRecoveryTokenImportResultResponse]:
-    """Restore an encrypted project's key from a token for that project.
+    """Restore an encrypted project's key from a token for that project. A plain project's token holds no
+    key, so
+    it's RecoveryTokenInvalid.
 
-     Restore an encrypted project's key from a token for that project.
+     Restore an encrypted project's key from a token for that project. A plain project's token holds no
+    key, so
+    it's RecoveryTokenInvalid.
 
     Args:
         project_id (str):
@@ -189,9 +201,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenImportRequest,
 ) -> ErrorResponse | ProjectRecoveryTokenImportResultResponse | None:
-    """Restore an encrypted project's key from a token for that project.
+    """Restore an encrypted project's key from a token for that project. A plain project's token holds no
+    key, so
+    it's RecoveryTokenInvalid.
 
-     Restore an encrypted project's key from a token for that project.
+     Restore an encrypted project's key from a token for that project. A plain project's token holds no
+    key, so
+    it's RecoveryTokenInvalid.
 
     Args:
         project_id (str):

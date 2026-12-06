@@ -1,0 +1,248 @@
+// A plain project's file: it names the project and its remote, with no key and no PIN, so another
+// device with access to the remote can add the project.
+#if __has_include(<catch2/catch_test_macros.hpp>)
+#include <catch2/catch_test_macros.hpp>
+#else
+#include <catch2/catch.hpp>
+#endif
+
+#include "api/Contract.h"
+#include "capi/Context.h"
+#include "core_test_helpers.h"
+#include "git/GitOps.h"
+
+#include <git2.h>
+
+#include <filesystem>
+#include <optional>
+#include <string>
+
+namespace {
+
+namespace contract = holder::contract;
+
+struct Host {
+  std::filesystem::path dir = holder::test::make_temp_dir();
+  holder::platform::Db db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts{db};
+  holder::git::RealGitOps git;
+  holder_context context{db, fts, &git};
+
+  Host() {
+    context.projects_root = dir / "projects";
+    context.registry_path = dir / "projects.json";
+  }
+};
+
+std::string bare_remote(const std::filesystem::path& dir) {
+  const auto path = dir / "remote.git";
+  git_repository* repo = nullptr;
+  REQUIRE(git_repository_init(&repo, path.string().c_str(), 1) == 0);
+  git_repository_free(repo);
+  return path.string();
+}
+
+contract::Project make(
+    Host& host,
+    contract::NewProjectPrivacyMode mode,
+    const std::optional<std::string>& remote
+) {
+  contract::NewProject request;
+  request.name = "Family";
+  request.privacy_mode = mode;
+  const auto made = contract::create_project(host.context, request);
+  if (remote) {
+    contract::ProjectUpdate update;
+    update.git_remote_url = std::optional<std::string>(*remote);
+    contract::update_project(host.context, made.project_id, update);
+  }
+  return made;
+}
+
+contract::RecoveryTokenImportRequest import_request(
+    const std::string& token,
+    std::string pin = ""
+) {
+  contract::RecoveryTokenImportRequest request;
+  request.pin = std::move(pin);
+  request.recovery_token = token;
+  return request;
+}
+
+} // namespace
+
+TEST_CASE("A plain project's file brings the project to another device", "[contract][recovery]") {
+  Host owner;
+  const auto remote = bare_remote(owner.dir);
+  const auto project = make(owner, contract::NewProjectPrivacyMode::Plain, remote);
+  contract::NewCard card;
+  card.title = "Shopping";
+  card.content = "milk";
+  const auto made = contract::create_card(owner.context, project.project_id, card);
+  REQUIRE(
+      contract::push_project(owner.context, project.project_id, contract::PushOptions{}).status ==
+      contract::SyncResultStatus::Succeeded
+  );
+
+  // No PIN: nothing in it is secret.
+  const auto exported =
+      contract::export_project_recovery_token(owner.context, project.project_id, {""});
+  CHECK(exported.key_id.empty());
+  // The remote travels in it: checked below, where the other device syncs with it. (A Windows
+  // path's backslashes are escaped in the file, so it isn't searched for here.)
+  CHECK(exported.recovery_token.find("plain_project") != std::string::npos);
+
+  Host other;
+  const auto imported = contract::import_recovery_token_global(
+      other.context,
+      import_request(exported.recovery_token)
+  );
+  CHECK(imported.project_id == project.project_id);
+  CHECK(imported.project_created);
+  CHECK(imported.remote_configured);
+  REQUIRE(imported.pull_status == contract::RecoveryTokenGlobalImportResultPullStatus::Succeeded);
+  const auto there = contract::get_project(other.context, project.project_id);
+  CHECK(there.name == "Family");
+  CHECK(there.privacy_mode == contract::ProjectPrivacyMode::Plain);
+  CHECK(there.git_remote_url == remote);
+  CHECK(contract::get_card(other.context, project.project_id, made.card_id).content == "milk");
+
+  // Importing it again finds the project rather than making another.
+  const auto again = contract::import_recovery_token_global(
+      other.context,
+      import_request(exported.recovery_token, "any")
+  );
+  CHECK_FALSE(again.project_created);
+}
+
+TEST_CASE("A plain project without a remote has nothing to share", "[contract][recovery]") {
+  Host owner;
+  const auto project = make(owner, contract::NewProjectPrivacyMode::Plain, std::nullopt);
+  CHECK_THROWS_AS(
+      contract::export_project_recovery_token(owner.context, project.project_id, {""}),
+      contract::InvalidArgument
+  );
+}
+
+TEST_CASE("An encrypted project's file still needs a PIN", "[contract][recovery]") {
+  Host owner;
+  const auto project = make(owner, contract::NewProjectPrivacyMode::EncryptedGit, std::nullopt);
+  CHECK_THROWS_AS(
+      contract::export_project_recovery_token(owner.context, project.project_id, {""}),
+      contract::InvalidArgument
+  );
+  const auto exported =
+      contract::export_project_recovery_token(owner.context, project.project_id, {"1234"});
+  CHECK_FALSE(exported.key_id.empty());
+
+  Host other;
+  CHECK_THROWS_AS(
+      contract::import_recovery_token_global(
+          other.context,
+          import_request(exported.recovery_token)
+      ),
+      contract::RecoveryTokenInvalid
+  );
+}
+
+TEST_CASE("A plain project's file is refused where it can't apply", "[contract][recovery]") {
+  Host owner;
+  const auto remote = bare_remote(owner.dir);
+  const auto plain = make(owner, contract::NewProjectPrivacyMode::Plain, remote);
+  const auto token =
+      contract::export_project_recovery_token(owner.context, plain.project_id, {""}).recovery_token;
+
+  // It holds no key, so it can't restore one.
+  CHECK_THROWS_AS(
+      contract::import_project_recovery_token(
+          owner.context,
+          plain.project_id,
+          import_request(token, "1234")
+      ),
+      contract::RecoveryTokenInvalid
+  );
+
+  // A damaged one is invalid, not taken for an encrypted project's.
+  CHECK_THROWS_AS(
+      contract::import_recovery_token_global(
+          owner.context,
+          import_request(R"({"version":1,"plain_project":{"project_id":""}})")
+      ),
+      contract::RecoveryTokenInvalid
+  );
+}
+
+TEST_CASE(
+    "Opening a project's file keeps the remote this device already has",
+    "[contract][recovery]"
+) {
+  Host owner;
+  const auto remote = bare_remote(owner.dir);
+  const auto project = make(owner, contract::NewProjectPrivacyMode::Plain, remote);
+  REQUIRE(
+      contract::push_project(owner.context, project.project_id, contract::PushOptions{}).status ==
+      contract::SyncResultStatus::Succeeded
+  );
+  const auto old_file =
+      contract::export_project_recovery_token(owner.context, project.project_id, {""})
+          .recovery_token;
+
+  Host other;
+  contract::import_recovery_token_global(other.context, import_request(old_file));
+  // The repository moved, and this device was told.
+  const auto moved = (other.dir / "moved.git").string();
+  contract::ProjectUpdate update;
+  update.git_remote_url = std::optional<std::string>(moved);
+  contract::update_project(other.context, project.project_id, update);
+
+  // An old file opened later doesn't send syncing back.
+  const auto again =
+      contract::import_recovery_token_global(other.context, import_request(old_file));
+  CHECK(again.remote_hint_present);
+  CHECK(contract::get_project(other.context, project.project_id).git_remote_url == moved);
+}
+
+TEST_CASE("A project's file never carries a password from its remote", "[contract][recovery]") {
+  Host owner;
+  const auto plain = make(
+      owner,
+      contract::NewProjectPrivacyMode::Plain,
+      std::string("https://alice:ghp_secret@github.com/alice/family.git")
+  );
+  const auto file =
+      contract::export_project_recovery_token(owner.context, plain.project_id, {""}).recovery_token;
+  CHECK(file.find("ghp_secret") == std::string::npos);
+  CHECK(file.find("alice:") == std::string::npos);
+  CHECK(file.find("https://github.com/alice/family.git") != std::string::npos);
+
+  // Whatever the scheme's case.
+  const auto shouting = make(
+      owner,
+      contract::NewProjectPrivacyMode::Plain,
+      std::string("HTTPS://alice:ghp_secret@github.com/alice/family.git")
+  );
+  CHECK(
+      contract::export_project_recovery_token(owner.context, shouting.project_id, {""})
+          .recovery_token.find("ghp_secret") == std::string::npos
+  );
+
+  // A token alone as the user goes too; an SSH remote's user stays.
+  const auto token_only = make(
+      owner,
+      contract::NewProjectPrivacyMode::Plain,
+      std::string("https://ghp_secret@github.com/alice/family.git")
+  );
+  CHECK(
+      contract::export_project_recovery_token(owner.context, token_only.project_id, {""})
+          .recovery_token.find("ghp_secret") == std::string::npos
+  );
+  const auto ssh = make(
+      owner,
+      contract::NewProjectPrivacyMode::Plain,
+      std::string("git@github.com:alice/family.git")
+  );
+  CHECK(
+      contract::export_project_recovery_token(owner.context, ssh.project_id, {""})
+          .recovery_token.find("git@github.com:alice/family.git") != std::string::npos
+  );
+}
