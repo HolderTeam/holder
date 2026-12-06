@@ -57,7 +57,7 @@ object DeviceRequestCheck {
             for (issue in requests) {
                 val key = "${issue.repository}#${issue.number}"
                 if (issue.request != null && DeviceRequestStore.autoApprove(context, project.projectId, repository)) {
-                    when (val outcome = GitHubConnection.approveDeviceRequest(context, issue, requireUnedited = true)) {
+                    when (val outcome = GitHubConnection.approveDeviceRequest(context, project.projectId, issue, requireUnedited = true)) {
                         is GitHubConnection.ApproveOutcome.Added, is GitHubConnection.ApproveOutcome.AddedNotClosed -> {
                             notifyAdded(context, project, issue)
                             continue
@@ -65,6 +65,8 @@ object DeviceRequestCheck {
                         // Not added: the owner decides, as without automatic approval.
                         is GitHubConnection.ApproveOutcome.NotAllowed, GitHubConnection.ApproveOutcome.Unreadable,
                         GitHubConnection.ApproveOutcome.Changed, GitHubConnection.ApproveOutcome.Edited,
+                        // Added but not recorded: the request stays open, and the next check retries.
+                        is GitHubConnection.ApproveOutcome.AddedNotRecorded,
                         is GitHubConnection.ApproveOutcome.Failed,
                         -> Unit
                     }

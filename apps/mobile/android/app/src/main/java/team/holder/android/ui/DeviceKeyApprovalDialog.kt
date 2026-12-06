@@ -107,13 +107,14 @@ fun DeviceKeyApprovalDialog(request: DeviceKeyRequest, onDismiss: () -> Unit) {
                         scope.launch {
                             val result = runCatching {
                                 withContext(Dispatchers.IO) {
-                                    GitHubConnection.addOtherDeviceKey(context, add.owner, add.repo, request)
+                                    GitHubConnection.addOtherDeviceKey(context, add.project.projectId, add.owner, add.repo, request)
                                 }
                             }
                             outcome = result.fold(
                                 onSuccess = {
                                     when (it) {
-                                        is GitHubResult.Success -> "Added $device to ${add.project.name}. It can sync now."
+                                        is GitHubResult.Success -> "Added $device to ${add.project.name}. It can sync now." +
+                                            (it.value.error?.let { error -> " Couldn't record it in the project ($error)." } ?: "")
                                         is GitHubResult.Failure -> "Couldn't add $device: ${githubErrorMessage(it.error)}"
                                     }
                                 },

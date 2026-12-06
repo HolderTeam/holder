@@ -512,7 +512,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                 addDeviceMessage = it
                                 if (it != null) otherRequestsReload++
                             }) {
-                                    val message = when (val outcome = GitHubConnection.approveDeviceRequest(context, issue)) {
+                                    val message = when (val outcome = GitHubConnection.approveDeviceRequest(context, project.projectId, issue)) {
                                         is GitHubConnection.ApproveOutcome.Added -> {
                                             withContext(Dispatchers.Main) { handledRequests = handledRequests + "${issue.repository}#${issue.number}" }
                                             "Added $device for ${outcome.login}. It can sync now."
@@ -520,6 +520,9 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                         is GitHubConnection.ApproveOutcome.NotAllowed ->
                                             "${outcome.login} can't push to ${issue.repository}, so $device wasn't added."
                                         GitHubConnection.ApproveOutcome.Unreadable -> "That request isn't for ${issue.repository}."
+                                        is GitHubConnection.ApproveOutcome.AddedNotRecorded ->
+                                            "Added $device for ${outcome.login}, but couldn't record it in this project " +
+                                                "(${outcome.message}), so Holder can't remove it later. Tap Add again to retry."
                                         GitHubConnection.ApproveOutcome.Edited ->
                                             "That request was edited after it was filed, so $device wasn't added."
                                         GitHubConnection.ApproveOutcome.Changed ->
@@ -576,10 +579,11 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                             request.publicKeyLine == ownKey ->
                                 addDeviceMessage = "That's this device's own key. Use Register device with GitHub instead."
                             else -> runAction("Add device", show = { addDeviceMessage = it }) {
-                                when (val result = GitHubConnection.addOtherDeviceKey(context, owner, repo, request)) {
+                                when (val result = GitHubConnection.addOtherDeviceKey(context, project.projectId, owner, repo, request)) {
                                     is GitHubResult.Success -> {
                                         otherDeviceRequest.clearText()
-                                        "Added ${request.deviceName ?: "the device"} to $owner/$repo. It can sync now."
+                                        "Added ${request.deviceName ?: "the device"} to $owner/$repo. It can sync now." +
+                                            (result.value.error?.let { " Couldn't record it in this project ($it)." } ?: "")
                                     }
                                     is GitHubResult.Failure -> "Couldn't add the device: ${githubErrorMessage(result.error)}"
                                 }

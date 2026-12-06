@@ -14,6 +14,7 @@ import team.holder.android.contract.Cards
 import team.holder.android.contract.Change
 import team.holder.android.contract.ConflictComparison
 import team.holder.android.contract.ConflictResolution
+import team.holder.android.contract.ProjectDevice
 import team.holder.android.contract.TrashConflictCopyRequest
 import team.holder.android.contract.ConflictCopyLinkTarget
 import team.holder.android.contract.ConflictCopyLinkTargetTargetType
@@ -1273,6 +1274,19 @@ object HolderNative {
             val change = if (remoteUrl.isNullOrEmpty()) Change.Clear else Change.Set(remoteUrl)
             Projects.updateProject(it, projectId, ProjectUpdate(gitRemoteUrl = change))
         })
+
+    /** Records [device] in [projectId]'s files and commits it, for the next sync to share. */
+    fun recordProjectDevice(projectId: String, device: ProjectDevice): ProjectDevice =
+        saveLane.call { Projects.recordProjectDevice(it, projectId, device) }
+
+    /** The devices recorded in [projectId], oldest first. */
+    fun listProjectDevices(projectId: String): List<ProjectDevice> =
+        saveLane.call { Projects.listProjectDevices(it, projectId) }
+
+    /** Removes the record of the device with [deployKeyId] from [projectId] and commits that. */
+    fun removeProjectDevice(projectId: String, deployKeyId: Long) {
+        saveLane.call { Projects.removeProjectDevice(it, projectId, deployKeyId) }
+    }
 
     /** Re-registers the background lane's native git signer with [projectId]'s own key --
      * must only ever be called on the background lane, immediately before the one native call

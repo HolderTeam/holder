@@ -64,13 +64,21 @@ fun canAddDevices(access: RepositoryAccess?, login: String, owner: String): Bool
     RepositoryAccess.NotVisible, RepositoryAccess.Unknown, null -> login.equals(owner, ignoreCase = true)
 }
 
+/** Whether a key is a deploy key on a repository, and its ID there when known. */
+internal data class KeyOnRepo(val found: Boolean, val keyId: Long?) {
+    companion object {
+        val NotFound = KeyOnRepo(found = false, keyId = null)
+    }
+}
+
 internal sealed interface CreateRepositoryResponse {
     data class Created(val repository: GitHubRepo) : CreateRepositoryResponse
     data class NameAlreadyExists(val responseBody: String) : CreateRepositoryResponse
 }
 
 internal sealed interface AddDeployKeyResponse {
-    data object Added : AddDeployKeyResponse
+    /** [keyId] is the new key's ID, or null if GitHub's answer didn't give one. */
+    data class Added(val keyId: Long?) : AddDeployKeyResponse
     data class KeyAlreadyInUse(val responseBody: String) : AddDeployKeyResponse
 }
 
@@ -208,7 +216,7 @@ internal object GitHubApi {
             when {
                 response.isSuccessful -> {
                     Log.d("GitHubApi", "addDeployKey: POST /repos/$owner/$repo/keys succeeded")
-                    GitHubResult.Success(AddDeployKeyResponse.Added)
+                    GitHubResult.Success(AddDeployKeyResponse.Added(keyIdIn(runCatching { JSONObject(body) }.getOrNull())))
                 }
                 // GitHub's actual message for this case (same reconfirm-against-a-live-
                 // response caveat as createRepository's collision check above): an
@@ -233,30 +241,33 @@ internal object GitHubApi {
      * `"<algorithm> <base64>"`, no comment, so compare against [publicKeyLine]'s own first two
      * space-separated fields, never the raw strings (our own line always carries a trailing
      * comment the list response never does). Fails closed: any error listing the repo's keys
-     * (network, auth, whatever) means "not verified," never "assume it's fine." */
-    fun verifyKeyAlreadyOnThisRepo(
+     * (network, auth, whatever) means "not verified," never "assume it's fine." Found, it
+     * also gives that key's ID, or null if the list didn't say. */
+    fun findKeyOnThisRepo(
         client: OkHttpClient,
         accessToken: String,
         owner: String,
         repo: String,
         publicKeyLine: String,
-    ): Boolean {
+    ): KeyOnRepo {
         val ourKeyValue = publicKeyLine.trim().split(Regex("\\s+")).take(2).joinToString(" ")
         val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/keys").build()
         return runCatching {
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching false
+                if (!response.isSuccessful) return@runCatching KeyOnRepo.NotFound
                 val keys = JSONArray(response.body.string())
-                (0 until keys.length()).any { index ->
-                    val theirKeyValue = keys.getJSONObject(index).getString("key").trim().split(Regex("\\s+")).take(2).joinToString(" ")
-                    theirKeyValue == ourKeyValue
-                }
+                (0 until keys.length()).map { keys.getJSONObject(it) }
+                    .firstOrNull { it.getString("key").trim().split(Regex("\\s+")).take(2).joinToString(" ") == ourKeyValue }
+                    ?.let { KeyOnRepo(found = true, keyId = keyIdIn(it)) }
+                    ?: KeyOnRepo.NotFound
             }
         }.getOrElse {
-            Log.w("GitHubApi", "verifyKeyAlreadyOnThisRepo: couldn't list $owner/$repo's keys to verify", it)
-            false
+            Log.w("GitHubApi", "findKeyOnThisRepo: couldn't list $owner/$repo's keys to verify", it)
+            KeyOnRepo.NotFound
         }
     }
+
+    private fun keyIdIn(key: JSONObject?): Long? = key?.optLong("id", 0L)?.takeIf { it > 0 }
 
     fun getRepository(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<GitHubRepo> =
         runCatching {
