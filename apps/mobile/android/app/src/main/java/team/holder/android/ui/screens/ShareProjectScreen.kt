@@ -37,6 +37,7 @@ import team.holder.android.HolderNative
 import team.holder.android.HolderProject
 import team.holder.android.git.github.DeviceRequests
 import team.holder.android.git.github.GitHubConnection
+import team.holder.android.git.github.GitHubError
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
 import team.holder.android.git.github.InviteResult
@@ -68,7 +69,7 @@ fun ShareProjectScreen(projectId: String, onBack: () -> Unit, onSetUpSync: () ->
 /** What was last done: the access GitHub gave, kept even when the file then couldn't be made, and
  * the file once made, so it can be sent again (say the share sheet was closed) without inviting
  * again or retyping the password. */
-private class Sent(val login: String?, val invited: InviteResult?, val file: String?)
+internal class Sent(val login: String?, val invited: InviteResult?, val file: String?)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,7 +96,15 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
     LaunchedEffect(repository, connectedLogin, accessCheck) {
         access = null
         if (repository != null && connectedLogin != null) {
-            access = GitHubConnection.repositoryAccess(context, repository.first, repository.second)
+            // Reading the stored sign-in can itself fail: that's a check that couldn't be made,
+            // which leaves Send project, not a crash.
+            access = try {
+                GitHubConnection.repositoryAccess(context, repository.first, repository.second)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                GitHubResult.Failure(GitHubError.Unexpected(null, error.message ?: error::class.java.simpleName))
+            }
         }
     }
 
@@ -127,6 +136,8 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
         false
     }
 
+    fun owedFile(login: String?): Sent? = owedFile(sent, login)
+
     /** Invites [login] when given, then sends the project's file: never the file to someone
      * who couldn't be invited. */
     fun inviteAndSend(label: String, login: String?) {
@@ -136,9 +147,19 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
         val pin = if (encrypted) password.text.toString() else ""
         scope.launch {
             try {
-                val invited = if (login != null && repository != null) {
+                val owed = owedFile(login)
+                val invited = if (owed != null) {
+                    owed.invited
+                } else if (login != null && repository != null) {
                     val (owner, repo) = repository
-                    when (val result = GitHubConnection.inviteCollaborator(context, owner, repo, login)) {
+                    val result = try {
+                        GitHubConnection.inviteCollaborator(context, owner, repo, login)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        GitHubResult.Failure(GitHubError.Unexpected(null, error.message ?: error::class.java.simpleName))
+                    }
+                    when (result) {
                         is GitHubResult.Failure -> {
                             output.add(label, Output.needsYou("Couldn't invite $login: ${githubErrorMessage(result.error)}"))
                             return@launch
@@ -154,14 +175,14 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
                     null
                 }
                 // Said at once: GitHub has changed who can push, whatever happens to the file.
-                sentSummary(login, invited)?.let { output.add(label, Output.done(it)) }
+                if (owed == null) sentSummary(login, invited)?.let { output.add(label, Output.done(it)) }
                 sent = Sent(login, invited, file = null)
                 val file = try {
                     withContext(Dispatchers.IO) { HolderNative.exportRecoveryToken(project.projectId, pin) }.recoveryToken
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    val retry = if (login != null) " Tap Invite again to retry." else " Try again."
+                    val retry = if (login != null) " Tap Send to $login to try again." else " Try again."
                     output.add(
                         label,
                         Output.needsYou("Couldn't make the project's file, so nothing was sent.$retry", error.message ?: error::class.java.simpleName),
@@ -221,6 +242,8 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
         )
     }
     if (canSend) {
+        // A file still owed to the person in the field: the button only makes and sends it.
+        val owedTo = if (canInvite) owedFile(DeviceRequests.loginName(username.text.toString()))?.login else null
         val passwordReady = !encrypted || password.text.isNotBlank()
         Button(
             enabled = !working && passwordReady && (!canInvite || username.text.isNotBlank()),
@@ -230,7 +253,7 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
                     if (login == null) {
                         output.add("Invite", Output.needsYou("That isn't a GitHub username."))
                     } else {
-                        inviteAndSend("Invite", login)
+                        inviteAndSend(if (owedTo != null) "Send" else "Invite", login)
                     }
                 } else {
                     inviteAndSend("Send", null)
@@ -240,7 +263,8 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
         ) {
             Text(
                 when {
-                    working -> if (canInvite) "Inviting…" else "Preparing…"
+                    working -> if (canInvite && owedTo == null) "Inviting…" else "Preparing…"
+                    owedTo != null -> "Send to $owedTo"
                     canInvite -> "Invite"
                     else -> "Send project"
                 },
@@ -259,6 +283,11 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
         }
     }
 }
+
+/** What GitHub already said about [login] when their file couldn't be made: retrying needs only
+ * the file. */
+internal fun owedFile(sent: Sent?, login: String?): Sent? =
+    sent?.takeIf { it.file == null && it.invited != null && login != null && it.login.equals(login, ignoreCase = true) }
 
 /** What the invite did, as the page and the output say it: only what's known, since the share
  * sheet doesn't say whether the file went. */
