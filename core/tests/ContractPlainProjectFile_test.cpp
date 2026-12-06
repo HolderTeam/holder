@@ -88,7 +88,9 @@ TEST_CASE("A plain project's file brings the project to another device", "[contr
   const auto exported =
       contract::export_project_recovery_token(owner.context, project.project_id, {""});
   CHECK(exported.key_id.empty());
-  CHECK(exported.recovery_token.find(remote) != std::string::npos);
+  // The remote travels in it: checked below, where the other device syncs with it. (A Windows
+  // path's backslashes are escaped in the file, so it isn't searched for here.)
+  CHECK(exported.recovery_token.find("plain_project") != std::string::npos);
 
   Host other;
   const auto imported = contract::import_recovery_token_global(
