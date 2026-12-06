@@ -57,27 +57,29 @@ object DeviceRequestCheck {
             for (issue in requests) {
                 val key = "${issue.repository}#${issue.number}"
                 if (issue.request != null && DeviceRequestStore.autoApprove(context, project.projectId, repository)) {
-                    when (val outcome = GitHubConnection.approveDeviceRequest(context, issue)) {
+                    when (val outcome = GitHubConnection.approveDeviceRequest(context, issue, requireUnedited = true)) {
                         is GitHubConnection.ApproveOutcome.Added, is GitHubConnection.ApproveOutcome.AddedNotClosed -> {
                             notifyAdded(context, project, issue)
                             continue
                         }
                         // Not added: the owner decides, as without automatic approval.
                         is GitHubConnection.ApproveOutcome.NotAllowed, GitHubConnection.ApproveOutcome.Unreadable,
-                        GitHubConnection.ApproveOutcome.Changed, is GitHubConnection.ApproveOutcome.Failed,
+                        GitHubConnection.ApproveOutcome.Changed, GitHubConnection.ApproveOutcome.Edited,
+                        is GitHubConnection.ApproveOutcome.Failed,
                         -> Unit
                     }
                 }
-                keep += key
-                if (key !in notified) notifyRequest(context, project, issue)
+                // Recorded only once a notification was really shown, so turning notifications
+                // on later still brings it up.
+                if (key in notified || notifyRequest(context, project, issue)) keep += key
             }
         }
         DeviceRequestStore.setNotified(context, keep)
     }
 
-    private fun notifyRequest(context: Context, project: HolderProject, issue: DeviceRequestIssue) {
+    private fun notifyRequest(context: Context, project: HolderProject, issue: DeviceRequestIssue): Boolean {
         val device = issue.request?.deviceName ?: "a device"
-        post(context, project, issue, "${issue.authorLogin} asks to add $device", "To ${project.name}. Add or decline it on the Sync screen.")
+        return post(context, project, issue, "${issue.authorLogin} asks to add $device", "To ${project.name}. Add or decline it on the Sync screen.")
     }
 
     private fun notifyAdded(context: Context, project: HolderProject, issue: DeviceRequestIssue) {
@@ -85,12 +87,14 @@ object DeviceRequestCheck {
         post(context, project, issue, "Added $device for ${issue.authorLogin}", "To ${project.name}, as automatic approval is on.")
     }
 
-    private fun post(context: Context, project: HolderProject, issue: DeviceRequestIssue, title: String, text: String) {
+    /** Shows the notification; false when Holder's notifications are off, so nothing was shown. */
+    private fun post(context: Context, project: HolderProject, issue: DeviceRequestIssue, title: String, text: String): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
         }
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Device requests", NotificationManager.IMPORTANCE_DEFAULT),
         )
@@ -109,5 +113,8 @@ object DeviceRequestCheck {
             .setContentIntent(pendingIntent)
             .build()
         NotificationManagerCompat.from(context).notify(id, notification)
+        // A channel the user turned off shows nothing either.
+        val channel = context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(CHANNEL_ID)
+        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 }

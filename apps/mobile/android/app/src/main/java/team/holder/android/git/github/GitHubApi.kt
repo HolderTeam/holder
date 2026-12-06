@@ -11,6 +11,7 @@ import org.json.JSONObject
 
 private val API_BASE = GitHubEnvironment.API_BASE_URL
 private val JSON_MEDIA_TYPE = "application/json; charset=UTF-8".toMediaType()
+private val GRAPHQL_URL = GitHubEnvironment.API_BASE_URL + "/graphql"
 
 internal data class GitHubInstallation(
     val id: Long,
@@ -362,6 +363,28 @@ internal object GitHubApi {
                 }
             }
         }.getOrElse { networkFailure(it) }
+
+    /** Whether issue [number]'s title or body was edited after it was filed, from GraphQL's
+     * `lastEditedAt`: anyone with write access can edit an issue, so an unattended approval
+     * takes the key only from one its author filed unchanged. */
+    fun issueEdited(client: OkHttpClient, accessToken: String, owner: String, repo: String, number: Int): GitHubResult<Boolean> =
+        runCatching {
+            val query = "query(\$owner:String!,\$repo:String!,\$number:Int!){repository(owner:\$owner,name:\$repo){issue(number:\$number){lastEditedAt}}}"
+            val payload = JSONObject()
+                .put("query", query)
+                .put("variables", JSONObject().put("owner", owner).put("repo", repo).put("number", number))
+            val request = authedRequest(accessToken, GRAPHQL_URL).post(payload.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                if (!response.isSuccessful) return@use mapGenericError(response.code, text)
+                issueEditedFrom(text)?.let { GitHubResult.Success(it) } ?: GitHubResult.Failure(GitHubError.Unexpected(response.code, text))
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** Whether a GraphQL `lastEditedAt` answer says the issue was edited; null when the answer
+     * has no issue (an error, or no access). */
+    internal fun issueEditedFrom(json: String): Boolean? =
+        JSONObject(json).optJSONObject("data")?.optJSONObject("repository")?.optJSONObject("issue")?.let { !it.isNull("lastEditedAt") }
 
     /** The current login of the account with the immutable [id], from `GET /user/{id}`. */
     fun loginForId(client: OkHttpClient, accessToken: String, id: Long): GitHubResult<String> =

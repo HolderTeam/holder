@@ -520,6 +520,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                         is GitHubConnection.ApproveOutcome.NotAllowed ->
                                             "${outcome.login} can't push to ${issue.repository}, so $device wasn't added."
                                         GitHubConnection.ApproveOutcome.Unreadable -> "That request isn't for ${issue.repository}."
+                                        GitHubConnection.ApproveOutcome.Edited ->
+                                            "That request was edited after it was filed, so $device wasn't added."
                                         GitHubConnection.ApproveOutcome.Changed ->
                                             "That request was closed or changed on GitHub since it was shown, so $device wasn't added."
                                         is GitHubConnection.ApproveOutcome.AddedNotClosed ->

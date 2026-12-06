@@ -930,10 +930,18 @@ private fun HolderNavHost(
                 initialToken = openedRecoveryToken,
             )
         }
-        composable("projects/{projectId}/git-sync") {
-            selectedProjectForSync?.let { project ->
-                GitSyncScreen(project = project, onBack = { navController.popBackStack() })
+        composable("projects/{projectId}/git-sync") { backStackEntry ->
+            // From this destination's own argument, not the shared selection: a notification can
+            // open another project's Sync screen on top, and Back must return to this one's.
+            val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+            var project by remember(projectId) { mutableStateOf(selectedProjectForSync?.takeIf { it.projectId == projectId }) }
+            LaunchedEffect(projectId) {
+                if (project == null) {
+                    project = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrNull()
+                        ?.firstOrNull { it.projectId == projectId }
+                }
             }
+            project?.let { GitSyncScreen(project = it, onBack = { navController.popBackStack() }) }
         }
         composable("projects/{projectId}/cards") { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()

@@ -198,6 +198,10 @@ object GitHubConnection {
         /** The issue was closed, relabelled or edited since it was shown, so nothing was added. */
         data object Changed : ApproveOutcome
 
+        /** Not added unattended: the issue was edited after it was filed, so its key may not be
+         * the author's. The owner decides. */
+        data object Edited : ApproveOutcome
+
         /** The requester can't push to the repository (any more), so nothing was added. */
         data class NotAllowed(val login: String) : ApproveOutcome
 
@@ -209,7 +213,7 @@ object GitHubConnection {
     /** Adds [issue]'s device to its repository, after checking with GitHub that the issue is
      * still the request shown and that its author, found by their immutable ID, can push there
      * now; then comments and closes it. */
-    suspend fun approveDeviceRequest(context: Context, issue: DeviceRequestIssue): ApproveOutcome {
+    suspend fun approveDeviceRequest(context: Context, issue: DeviceRequestIssue, requireUnedited: Boolean = false): ApproveOutcome {
         val (owner, repo) = issue.repository.split('/', limit = 2).takeIf { it.size == 2 } ?: return ApproveOutcome.Unreadable
         val request = issue.request
         if (request == null || (request.repository != null && !request.repository.equals(issue.repository, ignoreCase = true))) {
@@ -223,6 +227,16 @@ object GitHubConnection {
         ) {
             is GitHubResult.Failure -> return ApproveOutcome.Failed(now.error)
             is GitHubResult.Success -> if (!DeviceRequests.unchanged(issue, now.value)) return ApproveOutcome.Changed
+        }
+        if (requireUnedited) {
+            when (
+                val edited = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                    GitHubApi.issueEdited(githubApiHttpClient, accessToken, owner, repo, issue.number)
+                }
+            ) {
+                is GitHubResult.Failure -> return ApproveOutcome.Failed(edited.error)
+                is GitHubResult.Success -> if (edited.value) return ApproveOutcome.Edited
+            }
         }
         val login = when (
             val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
