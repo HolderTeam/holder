@@ -381,10 +381,16 @@ internal object GitHubApi {
             }
         }.getOrElse { networkFailure(it) }
 
-    /** Whether a GraphQL `lastEditedAt` answer says the issue was edited; null when the answer
-     * has no issue (an error, or no access). */
-    internal fun issueEditedFrom(json: String): Boolean? =
-        JSONObject(json).optJSONObject("data")?.optJSONObject("repository")?.optJSONObject("issue")?.let { !it.isNull("lastEditedAt") }
+    /** Whether a GraphQL `lastEditedAt` answer says the issue was edited. Unedited only for an
+     * explicit null in an answer without errors; null (can't tell) for any error, or a missing
+     * issue or field, so missing evidence never passes as unedited. */
+    internal fun issueEditedFrom(json: String): Boolean? {
+        val answer = JSONObject(json)
+        if ((answer.optJSONArray("errors")?.length() ?: 0) > 0) return null
+        val issue = answer.optJSONObject("data")?.optJSONObject("repository")?.optJSONObject("issue") ?: return null
+        if (!issue.has("lastEditedAt")) return null
+        return issue.get("lastEditedAt") != JSONObject.NULL
+    }
 
     /** The current login of the account with the immutable [id], from `GET /user/{id}`. */
     fun loginForId(client: OkHttpClient, accessToken: String, id: Long): GitHubResult<String> =
