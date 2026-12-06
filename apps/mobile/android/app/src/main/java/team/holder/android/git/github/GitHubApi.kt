@@ -76,6 +76,8 @@ internal sealed interface CreateRepositoryResponse {
     data class NameAlreadyExists(val responseBody: String) : CreateRepositoryResponse
 }
 
+enum class InviteResult { Invited, AlreadyCollaborator, NoSuchAccount }
+
 internal sealed interface AddDeployKeyResponse {
     /** [keyId] is the new key's ID, or null if GitHub's answer didn't give one. */
     data class Added(val keyId: Long?) : AddDeployKeyResponse
@@ -330,6 +332,29 @@ internal object GitHubApi {
     }.getOrElse { networkFailure(it) }
 
     /** The repository's open issues labelled [DEVICE_REQUEST_LABEL]. */
+    /** `PUT /repos/{owner}/{repo}/collaborators/{login}` with push access: [InviteResult.Invited]
+     * when GitHub made an invitation, [InviteResult.AlreadyCollaborator] when there was nothing
+     * to invite (204), [InviteResult.NoSuchAccount] when GitHub refused and has no such account. */
+    fun inviteCollaborator(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<InviteResult> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/collaborators/$login")
+                .put(JSONObject().put("permission", "push").toString().toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when (response.code) {
+                    201 -> GitHubResult.Success(InviteResult.Invited)
+                    204 -> GitHubResult.Success(InviteResult.AlreadyCollaborator)
+                    else -> {
+                        Log.w("GitHubApi", "inviteCollaborator: $owner/$repo returned HTTP ${response.code}: $text")
+                        // GitHub's refusal doesn't always say whether the account exists, so ask.
+                        val missing = client.newCall(authedRequest(accessToken, "$API_BASE/users/$login").build()).execute().use { it.code == 404 }
+                        if (missing) GitHubResult.Success(InviteResult.NoSuchAccount) else mapGenericError(response.code, text)
+                    }
+                }
+            }
+        }.getOrElse { networkFailure(it) }
+
     fun openDeviceRequests(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<DeviceRequestIssue>> =
         runCatching {
             val label = java.net.URLEncoder.encode(DEVICE_REQUEST_LABEL, "UTF-8")

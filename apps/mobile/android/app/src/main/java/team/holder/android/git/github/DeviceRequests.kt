@@ -78,6 +78,10 @@ object DeviceRequests {
         }
     }
 
+    /** [text] as a GitHub login, without a leading `@`; null when it can't be one. */
+    fun loginName(text: String): String? =
+        text.trim().removePrefix("@").takeIf { Regex("""[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})""").matches(it) }
+
     /** Whether a collaborator `permission` (admin, write, read, none) lets them push. */
     internal fun canPush(permission: String?): Boolean = permission == "admin" || permission == "write"
 }

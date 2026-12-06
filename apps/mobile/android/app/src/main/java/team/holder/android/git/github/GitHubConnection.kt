@@ -158,6 +158,15 @@ object GitHubConnection {
         }
     }
 
+    /** Invites [login] to [owner]/[repo] with push access, for the repository's admin. They
+     * accept on GitHub; then their Holder can see the repository and ask to add its device. */
+    suspend fun inviteCollaborator(context: Context, owner: String, repo: String, login: String): GitHubResult<InviteResult> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.inviteCollaborator(githubApiHttpClient, accessToken, owner, repo, login)
+        }
+    }
+
     /** Files this device's [request] as a labelled issue on [owner]/[repo], for the owner's
      * Holder to find; the issue's number. Needs the invitation accepted first: until then
      * GitHub doesn't show the repository to Holder's app. */
