@@ -224,6 +224,9 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    ("test_extractions", "test_reviewed_rerun_can_choose_an_installed_ocr_language",
+     "Choose the recognition language for a mixed PDF or an image and save it after review", ("HTTP",),
+     ("preview_pdf_extraction", "save_pdf_extraction_preview", "get_extraction_ocr")),
     ("test_extractions", "test_translation_pack_catalog_and_unknown_id",
      "Read the daemon's package catalog and reject unsupported installation requests", ("HTTP",),
      ("list_translation_packs", "install_translation_pack")),

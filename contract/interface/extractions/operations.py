@@ -120,11 +120,15 @@ def register(contract: Contract) -> None:
         resource_id: Annotated[ResourceId, Query()],
         asset_id: Annotated[str, Query(min_length=1)],
         extraction_id: Annotated[ResourceId | None, Query()] = None,
+        ocr_language: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
     ) -> ExtractionPreview:
         """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 
         Supply an extraction ID to review a replacement. This daemon holds the preview for
         up to ten minutes. Restarting the daemon discards its previews.
+
+        Optionally select one installed OCR language code, such as deu. This applies only to
+        the preview. If recognition is needed and that language is unavailable, the preview fails.
         """
 
     @contract.route("POST", "/projects/{project_id}/extractions/preview/{preview_id}",

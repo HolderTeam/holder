@@ -1171,7 +1171,8 @@ holder::api::ExtractionPreview preview_pdf_extraction(
     std::string project_id,
     std::string resource_id,
     std::string asset_id,
-    std::optional<std::string> extraction_id
+    std::optional<std::string> extraction_id,
+    std::optional<std::string> ocr_language
 );
 
 holder::contract::Extraction save_pdf_extraction_preview(

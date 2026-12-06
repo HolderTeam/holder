@@ -8701,7 +8701,7 @@
     "/projects/{project_id}/extractions/preview": {
       "post": {
         "summary": "Rerun extraction for a PDF, PNG or JPEG and return the text for review.",
-        "description": "Supply an extraction ID to review a replacement. This daemon holds the preview for\nup to ten minutes. Restarting the daemon discards its previews.",
+        "description": "Supply an extraction ID to review a replacement. This daemon holds the preview for\nup to ten minutes. Restarting the daemon discards its previews.\n\nOptionally select one installed OCR language code, such as deu. This applies only to\nthe preview. If recognition is needed and that language is unavailable, the preview fails.",
         "parameters": [
           {
             "name": "project_id",
@@ -8743,6 +8743,24 @@
                 }
               ],
               "title": "Extraction Id"
+            }
+          },
+          {
+            "name": "ocr_language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ocr Language"
             }
           }
         ],

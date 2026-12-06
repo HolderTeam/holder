@@ -4,6 +4,8 @@
 
 #include <atomic>
 #include <filesystem>
+#include <stdexcept>
+#include <string_view>
 #include <vector>
 
 namespace holder::extraction {
@@ -19,8 +21,20 @@ struct ExtractedText {
   std::vector<int> deferred_ocr_pages;
 };
 
+struct OcrLanguageUnavailable : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
 holder::contract::ExtractionProvenance pdf_provenance();
-ExtractedText extract_pdf_text(const std::filesystem::path& file, const std::atomic<bool>& stop);
-ExtractedText extract_image_text(const std::filesystem::path& file, const std::atomic<bool>& stop);
+ExtractedText extract_pdf_text(
+    const std::filesystem::path& file,
+    const std::atomic<bool>& stop,
+    std::optional<std::string_view> language = std::nullopt
+);
+ExtractedText extract_image_text(
+    const std::filesystem::path& file,
+    const std::atomic<bool>& stop,
+    std::optional<std::string_view> language = std::nullopt
+);
 
 } // namespace holder::extraction

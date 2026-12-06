@@ -31,7 +31,8 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
     holder::privacy::SecretStore& secrets,
     holder::git::GitOps& git,
     const ResourceRepo::AssetSource& source,
-    const std::atomic<bool>& stop
+    const std::atomic<bool>& stop,
+    std::optional<std::string_view> language
 ) {
   const holder::privacy::ProjectKeyScope keys;
   const auto lookup = holder::resource::find_resource_asset(
@@ -73,8 +74,9 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
   }
   if (!recovered || recovered->asset.plaintext_sha256 != source.plaintext_sha256)
     return std::nullopt;
-  auto text = source.media_type == "application/pdf" ? extract_pdf_text(recovered->path, stop)
-                                                     : extract_image_text(recovered->path, stop);
+  auto text = source.media_type == "application/pdf"
+                  ? extract_pdf_text(recovered->path, stop, language)
+                  : extract_image_text(recovered->path, stop, language);
   if (text.pages.empty() || stop.load()) return std::nullopt;
   return PreparedExtraction{
       {holder::resource::extraction_id(source, text.provenance.operation),

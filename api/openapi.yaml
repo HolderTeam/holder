@@ -4604,7 +4604,12 @@ paths:
       summary: Rerun extraction for a PDF, PNG or JPEG and return the text for review.
       description: 'Supply an extraction ID to review a replacement. This daemon holds the preview for
 
-        up to ten minutes. Restarting the daemon discards its previews.'
+        up to ten minutes. Restarting the daemon discards its previews.
+
+
+        Optionally select one installed OCR language code, such as deu. This applies only to
+
+        the preview. If recognition is needed and that language is unavailable, the preview fails.'
       parameters:
       - name: project_id
         in: path
@@ -4626,6 +4631,14 @@ paths:
           - {$ref: '#/components/schemas/ResourceId'}
           - {type: 'null'}
           title: Extraction Id
+      - name: ocr_language
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {type: string, minLength: 1, maxLength: 32}
+          - {type: 'null'}
+          title: Ocr Language
       responses:
         '200':
           description: Successful Response

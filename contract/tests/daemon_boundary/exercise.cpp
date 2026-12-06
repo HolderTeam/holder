@@ -467,7 +467,8 @@ TranslationPreviewJob get_translation_preview_job(
 ExtractionPreview preview_pdf_extraction(
     holder::platform::Db&, holder::privacy::SecretStore*, holder::git::GitOps*,
     const std::function<std::string()>& uuid_v4, std::string project_id,
-    std::string resource_id, std::string asset_id, std::optional<std::string> extraction_id
+    std::string resource_id, std::string asset_id, std::optional<std::string> extraction_id,
+    std::optional<std::string>
 ) {
   holder::contract::Extraction result;
   result.project_id = std::move(project_id);

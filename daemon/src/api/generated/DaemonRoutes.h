@@ -1929,7 +1929,10 @@ std::optional<response> dispatch(
   if (method == "POST" && std::regex_match(route_path, match, route_72)) {
     try {
       const auto values = contract_http::decode_query(query);
-      contract_http::check_query_names(values, {"resource_id", "asset_id", "extraction_id"});
+      contract_http::check_query_names(
+          values,
+          {"resource_id", "asset_id", "extraction_id", "ocr_language"}
+      );
       auto arg_project_id = daemon_json::check_text(
           contract_http::decode_uri_component(match[1].str(), false),
           "project_id",
@@ -1962,6 +1965,9 @@ std::optional<response> dispatch(
             4,
             std::numeric_limits<std::size_t>::max()
         );
+      std::optional<std::string> arg_ocr_language;
+      if (const auto found = values.find("ocr_language"); found != values.end())
+        arg_ocr_language = daemon_json::check_text(found->second, "ocr_language", 1, 32);
       auto result = holder::api::preview_pdf_extraction(
           context.db,
           context.secret_store,
@@ -1970,7 +1976,8 @@ std::optional<response> dispatch(
           std::move(arg_project_id),
           std::move(arg_resource_id),
           std::move(arg_asset_id),
-          std::move(arg_extraction_id)
+          std::move(arg_extraction_id),
+          std::move(arg_ocr_language)
       );
       return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
     } catch (const holder::api::ExtractionNotFound& error) {
