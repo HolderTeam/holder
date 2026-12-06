@@ -1494,23 +1494,25 @@ jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_
 jobject to_java_holder_project_device(JNIEnv* env, const holder_project_device& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/ProjectDevice");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/Integer;JLjava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/Integer;JLjava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[8] = {};
+  jvalue args[9] = {};
   args[0].j = static_cast<jlong>(value.deploy_key_id);
   args[1].l = locals.add(string(env, value.key_fingerprint));
   if (env->ExceptionCheck()) return nullptr;
-  args[2].l = locals.add(string(env, value.device_name));
+  args[2].l = locals.add(string(env, value.repository));
   if (env->ExceptionCheck()) return nullptr;
-  args[3].l = locals.add((value.host_user_id ? box_int64(env, *value.host_user_id) : nullptr));
+  args[3].l = locals.add(string(env, value.device_name));
   if (env->ExceptionCheck()) return nullptr;
-  args[4].l = locals.add(string(env, value.host_login));
+  args[4].l = locals.add((value.host_user_id ? box_int64(env, *value.host_user_id) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
-  args[5].l = locals.add((value.request_number ? box_int32(env, *value.request_number) : nullptr));
+  args[5].l = locals.add(string(env, value.host_login));
   if (env->ExceptionCheck()) return nullptr;
-  args[6].j = static_cast<jlong>(value.added_at);
-  args[7].l = locals.add(string(env, value.added_by));
+  args[6].l = locals.add((value.request_number ? box_int32(env, *value.request_number) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  args[7].j = static_cast<jlong>(value.added_at);
+  args[8].l = locals.add(string(env, value.added_by));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -2652,6 +2654,7 @@ bool from_java_holder_project_device(JNIEnv* env, jobject object, holder_project
   if (!type) return false;
   static const jfieldID field_deploy_key_id = env->GetFieldID(type, "deployKeyId", "J");
   static const jfieldID field_key_fingerprint = env->GetFieldID(type, "keyFingerprint", "Ljava/lang/String;");
+  static const jfieldID field_repository = env->GetFieldID(type, "repository", "Ljava/lang/String;");
   static const jfieldID field_device_name = env->GetFieldID(type, "deviceName", "Ljava/lang/String;");
   static const jfieldID field_host_user_id = env->GetFieldID(type, "hostUserId", "Ljava/lang/Long;");
   static const jfieldID field_host_login = env->GetFieldID(type, "hostLogin", "Ljava/lang/String;");
@@ -2665,6 +2668,12 @@ bool from_java_holder_project_device(JNIEnv* env, jobject object, holder_project
     jobject item = locals.add(env->GetObjectField(object, field_key_fingerprint));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.key_fingerprint)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_repository));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.repository)) return false;
   }
   {
     Locals locals(env);

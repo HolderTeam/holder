@@ -16,6 +16,9 @@ class ProjectDevice(Record):
     """The access key's ID on the Git host."""
     key_fingerprint: Annotated[str, Field(min_length=1)]
     """The fingerprint of the device's public key, such as SHA256:..."""
+    repository: str | None
+    """The repository the key was added to, such as owner/repo on the Git host, since a project's remote can change;
+    null when unknown, so taken as the project's remote."""
     device_name: str | None
     """The device's name as its request gave it; null when it gave none."""
     host_user_id: Int64 | None
