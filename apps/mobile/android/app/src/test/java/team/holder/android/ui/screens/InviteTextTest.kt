@@ -43,6 +43,15 @@ class InviteTextTest {
     }
 
     @Test
+    fun `an owed file stays retryable when the page can no longer invite`() {
+        val owed = Sent("bob", InviteResult.Invited, file = null)
+        assertEquals(owed, owedRetry(owed, canInvite = false, typed = null))
+        assertEquals(owed, owedRetry(owed, canInvite = true, typed = "bob"))
+        assertEquals(null, owedRetry(owed, canInvite = true, typed = "carol"))
+        assertEquals(null, owedRetry(Sent(null, null, file = null), canInvite = false, typed = null))
+    }
+
+    @Test
     fun `a plain project's file is recognised, and needs no password`() {
         val plain = """{"version":1,"plain_project":{"project_id":"p","git_remote_url":"git@github.com:a/b.git"}}"""
         assertTrue(OpenedFile.of(plain) is OpenedFile.RecoveryToken)

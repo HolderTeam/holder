@@ -192,7 +192,11 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
                 sent = Sent(login, invited, file)
                 username.clearText()
                 password.clearText()
-                if (share(label, file, invited) && invited == null) output.add(label, Output.done("Opened the share sheet."))
+                // Unless the invite's outcome was just said, say the sheet opened, so the pane
+                // never stops at "Working…".
+                if (share(label, file, invited) && (owed != null || invited == null)) {
+                    output.add(label, Output.done("Opened the share sheet."))
+                }
             } finally {
                 working = false
             }
@@ -242,18 +246,21 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
         )
     }
     if (canSend) {
-        // A file still owed to the person in the field: the button only makes and sends it.
-        val owedTo = if (canInvite) owedFile(DeviceRequests.loginName(username.text.toString()))?.login else null
+        // A file still owed after an invite: the button only makes and sends it. Kept whatever
+        // GitHub says now, since the invitation already happened.
+        val owedTo = owedRetry(sent, canInvite, DeviceRequests.loginName(username.text.toString()))?.login
         val passwordReady = !encrypted || password.text.isNotBlank()
         Button(
-            enabled = !working && passwordReady && (!canInvite || username.text.isNotBlank()),
+            enabled = !working && passwordReady && (!canInvite || owedTo != null || username.text.isNotBlank()),
             onClick = {
-                if (canInvite) {
+                if (owedTo != null) {
+                    inviteAndSend("Send", owedTo)
+                } else if (canInvite) {
                     val login = DeviceRequests.loginName(username.text.toString())
                     if (login == null) {
                         output.add("Invite", Output.needsYou("That isn't a GitHub username."))
                     } else {
-                        inviteAndSend(if (owedTo != null) "Send" else "Invite", login)
+                        inviteAndSend("Invite", login)
                     }
                 } else {
                     inviteAndSend("Send", null)
@@ -288,6 +295,12 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
  * the file. */
 internal fun owedFile(sent: Sent?, login: String?): Sent? =
     sent?.takeIf { it.file == null && it.invited != null && login != null && it.login.equals(login, ignoreCase = true) }
+
+/** The file the button retries: for the person in the field ([typed]) when the page can invite,
+ * so typing someone else means a new invite; otherwise whoever's file is owed, since the field is
+ * gone. */
+internal fun owedRetry(sent: Sent?, canInvite: Boolean, typed: String?): Sent? =
+    if (canInvite) owedFile(sent, typed) else owedFile(sent, sent?.login)
 
 /** What the invite did, as the page and the output say it: only what's known, since the share
  * sheet doesn't say whether the file went. */
