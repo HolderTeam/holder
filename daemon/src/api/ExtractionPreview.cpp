@@ -56,7 +56,8 @@ ExtractionPreview preview_pdf_extraction(
     std::string project_id,
     std::string resource_id,
     std::string asset_id,
-    std::optional<std::string> extraction_id
+    std::optional<std::string> extraction_id,
+    std::optional<std::string> ocr_language
 ) {
   if (!secret_store || !git_ops) throw ExtractionUnavailable("PDF extraction is unavailable.");
   const std::unique_lock processing(preview_worker, std::try_to_lock);
@@ -88,10 +89,18 @@ ExtractionPreview preview_pdf_extraction(
   const std::atomic<bool> stop{false};
   std::optional<holder::extraction::PreparedExtraction> result;
   try {
-    result =
-        holder::extraction::prepare_asset_extraction(db, *secret_store, *git_ops, source, stop);
+    result = holder::extraction::prepare_asset_extraction(
+        db,
+        *secret_store,
+        *git_ops,
+        source,
+        stop,
+        ocr_language
+    );
   } catch (const holder::privacy::PrivacyError&) {
     throw ExtractionUnavailable("The project key could not be used.");
+  } catch (const holder::extraction::OcrLanguageUnavailable& error) {
+    throw ExtractionUnprocessable(error.what());
   } catch (const std::runtime_error&) {
     throw ExtractionUnprocessable("The source asset could not be processed.");
   }

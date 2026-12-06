@@ -7,6 +7,9 @@ from authoring import Field, Int32, Record, Timestamp
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
 
+type OcrLanguageCode = Annotated[str, Field(pattern="^[A-Za-z][A-Za-z0-9_]*$")]
+"""One installed OCR language identifier."""
+
 
 class ExtractionSource(Record):
     """The exact asset bytes from which text was extracted."""

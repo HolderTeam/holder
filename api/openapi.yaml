@@ -4604,7 +4604,12 @@ paths:
       summary: Rerun extraction for a PDF, PNG or JPEG and return the text for review.
       description: 'Supply an extraction ID to review a replacement. This daemon holds the preview for
 
-        up to ten minutes. Restarting the daemon discards its previews.'
+        up to ten minutes. Restarting the daemon discards its previews.
+
+
+        Optionally select one installed OCR language code, such as deu. This applies only to
+
+        the preview. If recognition is needed and that language is unavailable, the preview fails.'
       parameters:
       - name: project_id
         in: path
@@ -4626,6 +4631,15 @@ paths:
           - {$ref: '#/components/schemas/ResourceId'}
           - {type: 'null'}
           title: Extraction Id
+      - name: ocr_language
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {$ref: '#/components/schemas/OcrLanguageCode'}
+          - {type: 'null'}
+          title: Ocr Language
+          pattern: ^[A-Za-z][A-Za-z0-9_]*$
       responses:
         '200':
           description: Successful Response
@@ -10582,6 +10596,7 @@ components:
       required: [source, target_language, pages, provenance]
       title: NewTranslation
       description: The text and provenance to save as a new translation.
+    OcrLanguageCode: {type: string, maxLength: 32, minLength: 1, pattern: '^[A-Za-z][A-Za-z0-9_]*$'}
     OcrPage:
       properties:
         page_number: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Page

@@ -70,6 +70,11 @@ with backoff. It fills in deferred pages that are still blank and preserves
 the other saved text.
 
 An existing saved PDF extraction can pick up OCR through a reviewed rerun.
+The extraction preview API accepts an optional `ocr_language` query
+parameter with one installed language code such as `deu`. It applies to
+that preview and leaves automatic OCR on the daemon's configured language.
+If recognition is needed and the selected language data is unavailable,
+the preview returns an error. Accept a preview to save its recognized text.
 After saving, `GET /projects/{project_id}/extractions/{resource_id}/ocr`
 reports the Tesseract version, languages actually loaded, and pages with
 recognized text.

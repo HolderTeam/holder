@@ -206,6 +206,77 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(tmp_path
         daemon.close()
 
 
+def test_reviewed_rerun_can_choose_an_installed_ocr_language(tmp_path, monkeypatch):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    language = os.environ.get("HOLDER_TEST_RERUN_OCR_LANGUAGE", "eng")
+    monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "zz_missing_default")
+    fixtures = CONTRACT.parent / "daemon/tests/fixtures/ocr"
+    image = fixtures / "walnut-market.png"
+    pdf = tmp_path / "mixed.pdf"
+    write_pdf(pdf, (fixtures / "walnut-market.jpg").read_bytes())
+
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("OCR language selection")
+        card = api.call("create_card", project_id=project, card={"title": "Scans"})
+        location = api.expect(*daemon.request(
+            "POST", "/locations",
+            b'{"project_id":"%s","name":"Scans","provider":"local_directory","configuration":{}}'
+            % project.encode(),
+        ))["location_id"]
+        api.call("put_location_binding", location_id=location, request={
+            "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
+        })
+
+        for path, ocr_page in ((pdf, 2), (image, 1)):
+            job = api.call("start_asset_import", request={
+                "project_id": project, "card_id": card["card_id"],
+                "location_id": location, "source_path": str(path),
+            })
+            imported = eventually(
+                lambda job_id=job["job_id"]: api.call("get_asset_import_job", job_id=job_id),
+                lambda state: state["status"] in ("completed", "failed"),
+            )
+            assert imported["status"] == "completed", imported
+            asset_id = imported["asset_id"]
+            resource_id = imported["resource_id"]
+
+            def saved(asset_id=asset_id):
+                return api.call("list_asset_extractions", project_id=project, asset_id=asset_id)
+
+            original = eventually(saved, bool) if path == pdf else []
+            arguments = {"project_id": project, "resource_id": resource_id, "asset_id": asset_id}
+            if original:
+                arguments["extraction_id"] = original[0]["extraction_id"]
+                assert original[0]["pages"] == [
+                    {"page_number": 1, "text": "First page"}, {"page_number": 2, "text": ""},
+                ]
+            target = f"/projects/{project}/extractions/preview?resource_id={resource_id}&asset_id={asset_id}"
+            status, body = daemon.request("POST", f"{target}&ocr_language=zz_missing_requested")
+            assert status == 422
+            assert "OCR language data is unavailable" in body["error"]["message"]
+            status, _ = daemon.request("POST", f"{target}&ocr_language=..%2Feng")
+            assert status == 400
+
+            preview = api.call("preview_pdf_extraction", **arguments, ocr_language=language)
+            assert "WALNUT MARKET 742" in " ".join(preview["result"]["pages"][-1]["text"].upper().split())
+            assert saved() == original
+            result = api.call("save_pdf_extraction_preview", project_id=project, preview_id=preview["preview_id"],
+                              decision={"mode": "replace" if original else "create"})
+            if original:
+                assert result["extraction_id"] == original[0]["extraction_id"]
+                assert result["pages"][0] == original[0]["pages"][0]
+            ocr = api.call("get_extraction_ocr", project_id=project, resource_id=result["extraction_id"])
+            assert ocr["language"] == language
+            assert ocr["pages"] == [{"page_number": ocr_page}]
+            assert saved() == [result]
+    finally:
+        daemon.close()
+
+
 @pytest.mark.parametrize("missing_all_data", [True, False], ids=["missing-pack", "incomplete-combination"])
 def test_pdf_retries_deferred_ocr_after_restart(tmp_path, monkeypatch, missing_all_data):
     binary = os.environ.get("HOLDER_DAEMON")

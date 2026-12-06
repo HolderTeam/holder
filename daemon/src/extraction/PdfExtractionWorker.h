@@ -30,7 +30,8 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
     holder::privacy::SecretStore& secrets,
     holder::git::GitOps& git,
     const holder::resource::ResourceRepo::AssetSource& source,
-    const std::atomic<bool>& stop
+    const std::atomic<bool>& stop,
+    std::optional<std::string_view> language = std::nullopt
 );
 
 // One worker discovers missing results from the local project projection. Its database

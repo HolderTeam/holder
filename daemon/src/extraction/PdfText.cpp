@@ -41,23 +41,12 @@ bool blank(std::string_view text) {
 
 class Ocr {
  public:
-  Ocr() {
-    const char* language = std::getenv("HOLDER_OCR_LANGUAGE");
-    const std::string requested = language && *language ? language : "eng";
-    if (api.Init(nullptr, requested.c_str(), tesseract::OEM_LSTM_ONLY) != 0) return;
-    std::vector<std::string> loaded;
-    api.GetLoadedLanguagesAsVector(&loaded);
-    for (const auto part : requested | std::views::split('+')) {
-      const std::string_view name(part.begin(), part.end());
-      if (!name.empty() && name.front() != '~' && std::ranges::find(loaded, name) == loaded.end())
-        return;
-    }
-    for (const auto& name : loaded) {
-      if (!provenance.language.empty()) provenance.language += '+';
-      provenance.language += name;
-    }
-    available = !provenance.language.empty();
-    provenance.processor_version = tesseract::TessBaseAPI::Version();
+  explicit Ocr(std::optional<std::string_view> language) {
+    const char* configured = std::getenv("HOLDER_OCR_LANGUAGE");
+    const std::string requested(language.value_or(configured && *configured ? configured : "eng"));
+    available = load(requested);
+    if (!available && language)
+      throw OcrLanguageUnavailable("The requested OCR language data is unavailable.");
   }
 
   std::optional<std::string> recognize(int page, const std::atomic<bool>& stop) {
@@ -83,6 +72,23 @@ class Ocr {
   bool available = false;
 
  private:
+  bool load(const std::string& requested) {
+    if (api.Init(nullptr, requested.c_str(), tesseract::OEM_LSTM_ONLY) != 0) return false;
+    std::vector<std::string> loaded;
+    api.GetLoadedLanguagesAsVector(&loaded);
+    for (const auto part : requested | std::views::split('+')) {
+      const std::string_view name(part.begin(), part.end());
+      if (!name.empty() && name.front() != '~' && std::ranges::find(loaded, name) == loaded.end())
+        return false;
+    }
+    for (const auto& name : loaded) {
+      if (!provenance.language.empty()) provenance.language += '+';
+      provenance.language += name;
+    }
+    provenance.processor_version = tesseract::TessBaseAPI::Version();
+    return !provenance.language.empty();
+  }
+
   const std::atomic<bool>* stop_ = nullptr;
 };
 
@@ -118,7 +124,11 @@ holder::contract::ExtractionProvenance pdf_provenance() {
   return {pdf_extraction_operation, "poppler-cpp", poppler::version_string(), "reading_order"};
 }
 
-ExtractedText extract_pdf_text(const std::filesystem::path& file, const std::atomic<bool>& stop) {
+ExtractedText extract_pdf_text(
+    const std::filesystem::path& file,
+    const std::atomic<bool>& stop,
+    std::optional<std::string_view> language
+) {
   if (stop.load()) return {};
   // Read with a native filesystem path. The byte buffer also avoids Poppler's narrow file
   // name API on Windows and must outlive the document.
@@ -142,7 +152,7 @@ ExtractedText extract_pdf_text(const std::filesystem::path& file, const std::ato
       text.pop_back();
     std::string recognized(text.begin(), text.end());
     if (blank(recognized)) {
-      if (!ocr) ocr.emplace();
+      if (!ocr) ocr.emplace(language);
       if (!ocr->available) {
         result.deferred_ocr_pages.push_back(index + 1);
       } else {
@@ -157,7 +167,11 @@ ExtractedText extract_pdf_text(const std::filesystem::path& file, const std::ato
   return result;
 }
 
-ExtractedText extract_image_text(const std::filesystem::path& file, const std::atomic<bool>& stop) {
+ExtractedText extract_image_text(
+    const std::filesystem::path& file,
+    const std::atomic<bool>& stop,
+    std::optional<std::string_view> language
+) {
   if (stop.load()) return {};
   const auto bytes = read_input(file);
   const auto* data = reinterpret_cast<const unsigned char*>(bytes.data());
@@ -170,7 +184,7 @@ ExtractedText extract_image_text(const std::filesystem::path& file, const std::a
       std::int64_t{width} * height > max_image_pixels)
     throw std::runtime_error("unsupported OCR image");
   if (stop.load()) return {};
-  Ocr ocr;
+  Ocr ocr(language);
   if (!ocr.available) return {};
   const auto destroy = [](PIX* pix) {
     pixDestroy(&pix);

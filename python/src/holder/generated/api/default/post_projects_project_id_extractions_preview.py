@@ -17,6 +17,7 @@ def _get_kwargs(
     resource_id: str,
     asset_id: str,
     extraction_id: None | str | Unset = UNSET,
+    ocr_language: None | str | Unset = UNSET,
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
@@ -31,6 +32,13 @@ def _get_kwargs(
     else:
         json_extraction_id = extraction_id
     params["extraction_id"] = json_extraction_id
+
+    json_ocr_language: None | str | Unset
+    if isinstance(ocr_language, Unset):
+        json_ocr_language = UNSET
+    else:
+        json_ocr_language = ocr_language
+    params["ocr_language"] = json_ocr_language
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -112,17 +120,22 @@ def sync_detailed(
     resource_id: str,
     asset_id: str,
     extraction_id: None | str | Unset = UNSET,
+    ocr_language: None | str | Unset = UNSET,
 ) -> Response[ErrorResponse | ExtractionPreviewResponse]:
     """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
 
+    Optionally select one installed OCR language code, such as deu. This applies only to
+    the preview. If recognition is needed and that language is unavailable, the preview fails.
+
     Args:
         project_id (str):
         resource_id (str):
         asset_id (str):
         extraction_id (None | str | Unset):
+        ocr_language (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -137,6 +150,7 @@ def sync_detailed(
         resource_id=resource_id,
         asset_id=asset_id,
         extraction_id=extraction_id,
+        ocr_language=ocr_language,
     )
 
     response = client.get_httpx_client().request(
@@ -153,17 +167,22 @@ def sync(
     resource_id: str,
     asset_id: str,
     extraction_id: None | str | Unset = UNSET,
+    ocr_language: None | str | Unset = UNSET,
 ) -> ErrorResponse | ExtractionPreviewResponse | None:
     """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
 
+    Optionally select one installed OCR language code, such as deu. This applies only to
+    the preview. If recognition is needed and that language is unavailable, the preview fails.
+
     Args:
         project_id (str):
         resource_id (str):
         asset_id (str):
         extraction_id (None | str | Unset):
+        ocr_language (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -179,6 +198,7 @@ def sync(
         resource_id=resource_id,
         asset_id=asset_id,
         extraction_id=extraction_id,
+        ocr_language=ocr_language,
     ).parsed
 
 
@@ -189,17 +209,22 @@ async def asyncio_detailed(
     resource_id: str,
     asset_id: str,
     extraction_id: None | str | Unset = UNSET,
+    ocr_language: None | str | Unset = UNSET,
 ) -> Response[ErrorResponse | ExtractionPreviewResponse]:
     """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
 
+    Optionally select one installed OCR language code, such as deu. This applies only to
+    the preview. If recognition is needed and that language is unavailable, the preview fails.
+
     Args:
         project_id (str):
         resource_id (str):
         asset_id (str):
         extraction_id (None | str | Unset):
+        ocr_language (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -214,6 +239,7 @@ async def asyncio_detailed(
         resource_id=resource_id,
         asset_id=asset_id,
         extraction_id=extraction_id,
+        ocr_language=ocr_language,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -228,17 +254,22 @@ async def asyncio(
     resource_id: str,
     asset_id: str,
     extraction_id: None | str | Unset = UNSET,
+    ocr_language: None | str | Unset = UNSET,
 ) -> ErrorResponse | ExtractionPreviewResponse | None:
     """Rerun extraction for a PDF, PNG or JPEG and return the text for review.
 
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
 
+    Optionally select one installed OCR language code, such as deu. This applies only to
+    the preview. If recognition is needed and that language is unavailable, the preview fails.
+
     Args:
         project_id (str):
         resource_id (str):
         asset_id (str):
         extraction_id (None | str | Unset):
+        ocr_language (None | str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -255,5 +286,6 @@ async def asyncio(
             resource_id=resource_id,
             asset_id=asset_id,
             extraction_id=extraction_id,
+            ocr_language=ocr_language,
         )
     ).parsed
