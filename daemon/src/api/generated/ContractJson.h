@@ -4038,6 +4038,8 @@ inline json codec<holder::contract::ProjectDevice>::encode(
   json result = json::object();
   result["deploy_key_id"] = codec<long long>::encode(value.deploy_key_id);
   result["key_fingerprint"] = codec<std::string>::encode(value.key_fingerprint);
+  result["repository"] = value.repository ? codec<std::string>::encode(*value.repository)
+                                          : json(nullptr);
   result["device_name"] = value.device_name ? codec<std::string>::encode(*value.device_name)
                                             : json(nullptr);
   result["host_user_id"] = value.host_user_id ? codec<long long>::encode(*value.host_user_id)
@@ -4056,9 +4058,9 @@ inline holder::contract::ProjectDevice codec<holder::contract::ProjectDevice>::d
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a ProjectDevice object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "deploy_key_id" && it.key() != "key_fingerprint" && it.key() != "device_name" &&
-        it.key() != "host_user_id" && it.key() != "host_login" && it.key() != "request_number" &&
-        it.key() != "added_at" && it.key() != "added_by")
+    if (it.key() != "deploy_key_id" && it.key() != "key_fingerprint" && it.key() != "repository" &&
+        it.key() != "device_name" && it.key() != "host_user_id" && it.key() != "host_login" &&
+        it.key() != "request_number" && it.key() != "added_at" && it.key() != "added_by")
       throw std::invalid_argument("ProjectDevice has no field " + it.key());
   holder::contract::ProjectDevice out;
   if (value.contains("deploy_key_id") && !value.at("deploy_key_id").is_null()) {
@@ -4082,6 +4084,15 @@ inline holder::contract::ProjectDevice codec<holder::contract::ProjectDevice>::d
     );
   } else {
     throw std::invalid_argument("key_fingerprint is required and must not be null");
+  }
+  if (value.contains("repository") && !value.at("repository").is_null()) {
+    const auto& item = value.at("repository");
+    out.repository = check_text(
+        decode_field<std::string>(item, "repository"),
+        "repository",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   if (value.contains("device_name") && !value.at("device_name").is_null()) {
     const auto& item = value.at("device_name");

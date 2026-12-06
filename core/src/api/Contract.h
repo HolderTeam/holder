@@ -372,6 +372,10 @@ struct ProjectDevice {
   long long deploy_key_id{}; ///< The access key's ID on the Git host.
   std::string key_fingerprint; ///< The fingerprint of the device's public key, such as SHA256:...
   std::optional<std::string>
+      repository; ///< The repository the key was added to, such as owner/repo on the Git host,
+                  ///< since a project's remote can change; null when unknown, so taken as the
+                  ///< project's remote.
+  std::optional<std::string>
       device_name; ///< The device's name as its request gave it; null when it gave none.
   std::optional<long long>
       host_user_id; ///< The numeric ID of the account on the Git host that asked for the device,

@@ -82,6 +82,27 @@ object DeviceRequests {
     fun loginName(text: String): String? =
         text.trim().removePrefix("@").takeIf { Regex("""[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})""").matches(it) }
 
+    /** A deploy key's title for [base] added for [login]: it ends with the account's
+     * immutable ID. Only the repository's admins can set a key's title, so that, unlike anything
+     * in the repository, says whose device the key is. */
+    fun keyTitle(base: String, login: String, userId: Long): String = "$base ($login, #$userId)"
+
+    /** The account ID that [keyTitle] put at the end of [title]; null for any title not shaped as
+     * approval writes it (`Holder — … (login, #ID)`), such as a key added by hand or by anything
+     * else. Only the end counts: the device name before it is the requester's. */
+    fun keyTitleUserId(title: String): Long? {
+        if (!title.startsWith("Holder — ")) return null
+        return Regex("""\([A-Za-z0-9-]+, #([0-9]+)\)$""").find(title)?.groupValues?.get(1)?.toLongOrNull()
+    }
+
+    /** [repository] as exactly a GitHub owner and repository name, or null: it may come from a
+     * device record, which anyone who can push could have written, and goes into API paths. */
+    fun repositoryName(repository: String): Pair<String, String>? {
+        val match = Regex("""([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)""").matchEntire(repository) ?: return null
+        val (owner, repo) = match.destructured
+        return if (repo == "." || repo == "..") null else owner to repo
+    }
+
     /** Whether a collaborator `permission` (admin, write, read, none) lets them push. */
     internal fun canPush(permission: String?): Boolean = permission == "admin" || permission == "write"
 }

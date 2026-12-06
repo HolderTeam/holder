@@ -25,9 +25,11 @@ data class DeviceKeyRequest(
     fun fileName(projectName: String? = null): String =
         listOfNotNull(projectName, deviceName ?: "device", "key-request").joinToString("-") + ".$FILE_EXTENSION"
 
-    /** The deploy key's title on the host, naming the device when known. */
+    /** The deploy key's title on the host, naming the device when known. The name comes from
+     * the request, so it loses any `#`: only Holder's own suffix may name an account by ID (see
+     * DeviceRequests.keyTitle). */
     fun titleFor(repo: String): String =
-        listOfNotNull("Holder", repo, deviceName?.take(MAX_DEVICE_NAME)).joinToString(" — ")
+        listOfNotNull("Holder", repo, deviceName?.replace("#", "")?.take(MAX_DEVICE_NAME)).joinToString(" — ")
 
     sealed interface Parsed {
         data class Found(val request: DeviceKeyRequest) : Parsed

@@ -98,6 +98,8 @@ data class ProjectDevice(
     val deployKeyId: Long,
     /** The fingerprint of the device's public key, such as SHA256:... */
     val keyFingerprint: String,
+    /** The repository the key was added to, such as owner/repo on the Git host, since a project's remote can change; null when unknown, so taken as the project's remote. */
+    val repository: String? = null,
     /** The device's name as its request gave it; null when it gave none. */
     val deviceName: String? = null,
     /** The numeric ID of the account on the Git host that asked for the device, which never changes; null when the request came without one, such as a key pasted by hand. */

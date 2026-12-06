@@ -52,6 +52,7 @@ std::string render(const holder::model::Project& project, const ProjectDevice& d
       {"key_fingerprint", device.key_fingerprint},
       {"added_at", device.added_at},
   };
+  put(body, "repository", device.repository);
   put(body, "device_name", device.device_name);
   put(body, "host_user_id", device.host_user_id);
   put(body, "host_login", device.host_login);
@@ -81,6 +82,7 @@ ProjectDevice parse(const holder::model::Project& project, const std::filesystem
     device.deploy_key_id = body.at("deploy_key_id").get<long long>();
     device.key_fingerprint = body.at("key_fingerprint").get<std::string>();
     device.added_at = body.at("added_at").get<long long>();
+    device.repository = optional_field<std::string>(body, "repository");
     device.device_name = optional_field<std::string>(body, "device_name");
     device.host_user_id = optional_field<long long>(body, "host_user_id");
     device.host_login = optional_field<std::string>(body, "host_login");
@@ -124,6 +126,7 @@ ProjectDevice record_project_device(
     const auto existing = std::filesystem::path(project.root_path) / path;
     if (std::filesystem::exists(existing)) {
       const auto before = parse(project, existing);
+      if (!merged.repository) merged.repository = before.repository;
       if (!merged.device_name) merged.device_name = before.device_name;
       if (!merged.host_user_id) merged.host_user_id = before.host_user_id;
       if (!merged.host_login) merged.host_login = before.host_login;
