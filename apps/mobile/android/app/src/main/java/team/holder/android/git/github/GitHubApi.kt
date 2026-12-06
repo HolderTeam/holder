@@ -413,6 +413,36 @@ internal object GitHubApi {
             }
         }.getOrElse { networkFailure(it) }
 
+    /** The login of the account with [id] now; null when GitHub has no such account, as once
+     * it's deleted. */
+    fun accountLogin(client: OkHttpClient, accessToken: String, id: Long): GitHubResult<String?> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/user/$id").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when {
+                    response.isSuccessful -> GitHubResult.Success(JSONObject(text).getString("login"))
+                    response.code == 404 -> GitHubResult.Success(null)
+                    else -> mapGenericError(response.code, text)
+                }
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** `DELETE /repos/{owner}/{repo}/keys/{id}`: true once deleted, false when the repository
+     * has no such key (already deleted, or never there). */
+    fun deleteDeployKey(client: OkHttpClient, accessToken: String, owner: String, repo: String, keyId: Long): GitHubResult<Boolean> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/keys/$keyId").delete().build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when {
+                    response.isSuccessful -> GitHubResult.Success(true)
+                    response.code == 404 -> GitHubResult.Success(false)
+                    else -> mapGenericError(response.code, text)
+                }
+            }
+        }.getOrElse { networkFailure(it) }
+
     /** Comments [comment] on issue [number], then closes it as completed or not planned. */
     fun commentAndClose(
         client: OkHttpClient,

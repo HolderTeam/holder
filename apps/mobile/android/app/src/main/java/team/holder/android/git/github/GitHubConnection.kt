@@ -8,6 +8,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.StateFlow
 import okhttp3.OkHttpClient
 import team.holder.android.sync.GitSyncScheduler
+import team.holder.android.contract.NotFoundException
 import team.holder.android.contract.ProjectDevice
 import team.holder.android.HolderNative
 import kotlinx.coroutines.withContext
@@ -317,6 +318,90 @@ object GitHubConnection {
         }
     }
 
+    /** Whether the account that asked for a recorded device can still push to [owner]/[repo],
+     * found by its immutable ID, so a renamed account keeps its devices. */
+    sealed interface DeviceAccess {
+        data class Kept(val login: String) : DeviceAccess
+
+        /** It can't push there now; [login] is null when the account no longer exists. */
+        data class Lost(val login: String?) : DeviceAccess
+
+        /** Added without a requester, such as a pasted key: only removed by hand. */
+        data object NoRequester : DeviceAccess
+        data class Unknown(val error: GitHubError) : DeviceAccess
+    }
+
+    suspend fun deviceAccess(context: Context, owner: String, repo: String, device: ProjectDevice): DeviceAccess {
+        val userId = device.hostUserId ?: return DeviceAccess.NoRequester
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        val login = when (
+            val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.accountLogin(githubApiHttpClient, accessToken, userId)
+            }
+        ) {
+            is GitHubResult.Failure -> return DeviceAccess.Unknown(found.error)
+            is GitHubResult.Success -> found.value ?: return DeviceAccess.Lost(null)
+        }
+        return when (
+            val permission = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.collaboratorPermission(githubApiHttpClient, accessToken, owner, repo, login)
+            }
+        ) {
+            is GitHubResult.Failure -> DeviceAccess.Unknown(permission.error)
+            is GitHubResult.Success -> if (DeviceRequests.canPush(permission.value)) DeviceAccess.Kept(login) else DeviceAccess.Lost(login)
+        }
+    }
+
+    sealed interface RemoveOutcome {
+        /** Its key deleted from the repository, and its record from the project. */
+        data object Removed : RemoveOutcome
+
+        /** The repository has no such key, so nothing was deleted there, and the record stays. */
+        data object KeyNotFound : RemoveOutcome
+
+        /** Its key deleted, but not its record ([message] says why); removing again retries. */
+        data class KeyRemovedNotRecorded(val message: String) : RemoveOutcome
+        data class Failed(val error: GitHubError) : RemoveOutcome
+    }
+
+    /** The repository a recorded device's key is on: the one recorded, or for an older record,
+     * [current], the project's remote. */
+    fun deviceRepository(device: ProjectDevice, current: String): String = device.repository ?: current
+
+    /** Deletes a recorded device's key from its repository, then its record from [projectId],
+     * and syncs to share that. For an account that administers [current], the project's
+     * repository (`owner/repo`): there, a key GitHub doesn't have was already deleted, so its
+     * record goes too. Elsewhere GitHub's "not found" may only mean no access, so it stays. */
+    suspend fun removeDevice(context: Context, projectId: String, current: String, device: ProjectDevice): RemoveOutcome {
+        val (owner, repo) = deviceRepository(device, current).split('/', limit = 2).takeIf { it.size == 2 }
+            ?: return RemoveOutcome.KeyNotFound
+        val forgetMissing = "$owner/$repo".equals(current, ignoreCase = true)
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        when (
+            val deleted = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.deleteDeployKey(githubApiHttpClient, accessToken, owner, repo, device.deployKeyId)
+            }
+        ) {
+            is GitHubResult.Failure -> return RemoveOutcome.Failed(deleted.error)
+            is GitHubResult.Success -> if (!deleted.value && !forgetMissing) return RemoveOutcome.KeyNotFound
+        }
+        return runCatching { withContext(Dispatchers.IO) { HolderNative.removeProjectDevice(projectId, device.deployKeyId) } }
+            .fold(
+                onSuccess = {
+                    GitSyncScheduler.syncAfterChange(context)
+                    RemoveOutcome.Removed
+                },
+                onFailure = {
+                    // Already gone, as when another of the owner's devices removed it first.
+                    if (it is NotFoundException) {
+                        RemoveOutcome.Removed
+                    } else {
+                        RemoveOutcome.KeyRemovedNotRecorded(it.message ?: it::class.java.simpleName)
+                    }
+                },
+            )
+    }
+
     /** Adds another device's key, from a [DeviceKeyRequest], to [owner]/[repo] as a deploy key
      * with write access. For the repository's owner: a collaborator's device can't add its own
      * key, because GitHub lets only the owner add deploy keys to a personal repository. */
@@ -388,6 +473,7 @@ object GitHubConnection {
             ProjectDevice(
                 deployKeyId = keyId,
                 keyFingerprint = DeviceKeyRequest.fingerprint(request.publicKeyLine),
+                repository = "$owner/$repo",
                 deviceName = request.deviceName,
                 hostUserId = hostUserId,
                 hostLogin = hostLogin,
