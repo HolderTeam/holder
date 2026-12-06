@@ -83,10 +83,13 @@ object DeviceRequests {
      * in the repository, says whose device the key is. */
     fun keyTitle(base: String, login: String, userId: Long): String = "$base ($login, #$userId)"
 
-    /** The account ID that [keyTitle] put at the end of [title]; null for any other title, such
-     * as a key added by hand. Only the end counts: the device name before it is the requester's. */
-    fun keyTitleUserId(title: String): Long? =
-        Regex("""\([A-Za-z0-9-]+, #([0-9]+)\)$""").find(title)?.groupValues?.get(1)?.toLongOrNull()
+    /** The account ID that [keyTitle] put at the end of [title]; null for any title not shaped as
+     * approval writes it (`Holder — … (login, #ID)`), such as a key added by hand or by anything
+     * else. Only the end counts: the device name before it is the requester's. */
+    fun keyTitleUserId(title: String): Long? {
+        if (!title.startsWith("Holder — ")) return null
+        return Regex("""\([A-Za-z0-9-]+, #([0-9]+)\)$""").find(title)?.groupValues?.get(1)?.toLongOrNull()
+    }
 
     /** [repository] as exactly a GitHub owner and repository name, or null: it may come from a
      * device record, which anyone who can push could have written, and goes into API paths. */

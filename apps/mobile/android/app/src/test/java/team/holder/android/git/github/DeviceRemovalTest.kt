@@ -32,6 +32,9 @@ class DeviceRemovalTest {
         assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family — Phone (carol, #1) (zeth)"))
         assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family — Pixel 6 (zeth)"))
         assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family"))
+        // Only titles shaped as approval writes them.
+        assertEquals(null, DeviceRequests.keyTitleUserId("External CI key (fixture, #42)"))
+        assertEquals(null, DeviceRequests.keyTitleUserId("Holder deploy (fixture, #42)"))
     }
 
     @Test
