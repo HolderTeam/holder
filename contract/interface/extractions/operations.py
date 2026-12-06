@@ -11,10 +11,28 @@ from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
 from .models import Extraction, ExtractionDecision, ExtractionPreview, OcrProvenance
-from .translations import NewTranslation, Translation, TranslationPreviewJob, TranslationPreviewRequest
+from .translations import (
+    NewTranslation,
+    Translation,
+    TranslationPack,
+    TranslationPackCatalog,
+    TranslationPreviewJob,
+    TranslationPreviewRequest,
+)
 
 
 def register(contract: Contract) -> None:
+    @contract.route("GET", "/translation-packs", core=False)
+    def list_translation_packs() -> TranslationPackCatalog:
+        """List downloadable models and their local status. An unsupported build returns an empty list."""
+
+    @contract.route("POST", "/translation-packs/{pack_id}/install", core=False, status=202, responses={
+        404: {"model": ErrorResponse, "description": "The pack is not in the catalog."},
+        503: {"model": ErrorResponse, "description": "Pack installation is unavailable."},
+    })
+    def install_translation_pack(pack_id: Annotated[str, Path(min_length=1)]) -> TranslationPack:
+        """Start installing an approved model. Repeating a request returns the current install state."""
+
     @contract.route("POST", "/projects/{project_id}/translation-previews", core=False, status=202, responses={
         404: {"model": ErrorResponse, "description": "Project or saved extraction not found."},
         503: {"model": ErrorResponse, "description": "Engine, preview capacity or project key unavailable."},

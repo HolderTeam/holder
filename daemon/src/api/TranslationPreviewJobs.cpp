@@ -27,21 +27,48 @@ bool text_fits(const auto& pages) {
 
 } // namespace
 
-TranslationPreviewJobs::TranslationPreviewJobs(holder::translation::TranslateSegments engine)
-    : engine_(std::move(engine)) {
+TranslationPreviewJobs::TranslationPreviewJobs(
+    holder::translation::TranslateSegments engine,
+    std::unique_ptr<TranslationPackService> packs,
+    bool manual_model
+)
+    : engine_(std::move(engine)),
+      packs_(std::move(packs)),
+      manual_model_(manual_model) {
   if (!engine_) throw std::invalid_argument("A translation engine is required");
 }
 
 TranslationPreviewJobs::~TranslationPreviewJobs() { stop(); }
 
-void TranslationPreviewJobs::request_stop() { stop_.store(true); }
+void TranslationPreviewJobs::request_stop() {
+  stop_.store(true);
+  if (packs_) packs_->request_stop();
+}
 
 void TranslationPreviewJobs::stop() {
   request_stop();
   worker_.stop(holder::core::SerialExecutor::Shutdown::DiscardPending);
+  if (packs_) packs_->stop();
   const std::lock_guard lock(mutex_);
   jobs_.clear();
   engine_ = {};
+}
+
+bool TranslationPreviewJobs::ready() const {
+  return !stop_.load() && (!packs_ || manual_model_ || packs_->status().status == "installed");
+}
+
+TranslationPackCatalog list_translation_packs(TranslationPreviewJobs* jobs) {
+  if (jobs && jobs->packs()) return {{jobs->packs()->status()}};
+  return {};
+}
+
+TranslationPack install_translation_pack(TranslationPreviewJobs* jobs, std::string pack_id) {
+  if (!jobs || !jobs->packs())
+    throw TranslationPreviewUnavailable("Translation pack installation is unavailable");
+  if (jobs->packs()->status().pack_id != pack_id)
+    throw TranslationPreviewNotFound("Translation pack not found");
+  return jobs->packs()->install();
 }
 
 void TranslationPreviewJobs::prune() {
@@ -134,7 +161,7 @@ TranslationPreviewJob start_translation_preview(
     std::string project_id,
     TranslationPreviewRequest request
 ) {
-  if (!jobs) throw TranslationPreviewUnavailable("No translation engine is configured");
+  if (!jobs || !jobs->ready()) throw TranslationPreviewUnavailable("No translation model is ready");
   try {
     auto source = holder::translation::pin_translation_source(
         db,

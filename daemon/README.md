@@ -83,10 +83,9 @@ translation and engine provenance once accepted.
 
 Enable `HOLDER_ENABLE_NATIVE_TRANSLATION` at CMake configure time with a
 CPU build of CTranslate2 4.9 and the development packages for SentencePiece,
-Abseil, and ICU. On Ubuntu these are `libsentencepiece-dev`, `libabsl-dev`,
-and `libicu-dev`. On Fedora they are `sentencepiece-devel`,
-`abseil-cpp-devel`, and `libicu-devel`. The normal daemon build leaves
-this option off.
+Abseil, ICU, libcurl and libarchive. On Ubuntu these include
+`libsentencepiece-dev`, `libabsl-dev`, `libicu-dev`, `libcurl4-openssl-dev`,
+and `libarchive-dev`. The normal daemon build leaves this option off.
 
 On Linux, use an isolated shared build of CTranslate2. Its bundled spdlog and
 fmt must stay private to the library so they can coexist with the daemon's
@@ -106,7 +105,19 @@ cmake -S daemon -B daemon/build -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
   -DCMAKE_PREFIX_PATH="$ct2_prefix"
 ```
 
-Point `HOLDER_TRANSLATION_MODEL_DIR` at an unpacked, trusted Argos package
+With the native-enabled daemon running, list and install language packs on demand.
+
+```sh
+holderctl translation packs list
+holderctl translation packs install de-en
+```
+
+The daemon downloads and verifies the pack, makes it available to previews
+without a restart, and records its version and archive hash when saving a
+translation. Translation uses the installed model locally. The HTTP catalog
+reports install status and bytes received, and the CLI accepts `--json`.
+
+For a manual model override, point `HOLDER_TRANSLATION_MODEL_DIR` at an unpacked, trusted Argos package
 on the machine running the daemon. The package must use SentencePiece and
 contain `metadata.json`, `sentencepiece.model`, and the CTranslate2 `model/`
 directory. This configuration serves the language pair declared by that
@@ -121,6 +132,10 @@ With `HOLDER_DAEMON` set to the native-enabled build, set
 `python -m pytest contract/tests/conformance/test_extractions.py -k native_german`
 from the repository root. The test uses the existing preview, save, and
 read operations.
+
+Set `HOLDER_TEST_INSTALL_TRANSLATION_PACK=1` and run the
+`managed_translation_pack` conformance case to exercise the real download
+and the same preview flow against a fresh daemon data directory.
 
 ## HTTP Request Limits
 

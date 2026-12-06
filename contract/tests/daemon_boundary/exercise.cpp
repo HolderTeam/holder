@@ -439,6 +439,12 @@ AssetImportJob get_import_job(std::string job_id) {
   return {std::move(job_id), "queued", std::nullopt, std::nullopt, false, false, std::nullopt};
 }
 
+TranslationPackCatalog list_translation_packs(TranslationPreviewJobs*) { return {}; }
+
+TranslationPack install_translation_pack(TranslationPreviewJobs*, std::string) {
+  throw TranslationPreviewUnavailable("Translation pack installation is unavailable");
+}
+
 TranslationPreviewJob start_translation_preview(
     holder::platform::Db&, TranslationPreviewJobs*, std::string project_id,
     TranslationPreviewRequest request

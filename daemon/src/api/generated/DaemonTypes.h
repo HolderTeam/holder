@@ -745,6 +745,22 @@ struct AssetImportJob {
   std::optional<std::string> error{};
 };
 
+struct TranslationPack {
+  std::string pack_id{};
+  std::string source_language{};
+  std::string target_language{};
+  std::string version{};
+  std::string sha256{};
+  long long download_bytes{};
+  std::string status{};
+  long long received_bytes{};
+  std::optional<std::string> error{};
+};
+
+struct TranslationPackCatalog {
+  std::vector<holder::api::TranslationPack> packs{};
+};
+
 struct TranslationPreviewRequest {
   std::string extraction_id{};
   std::string source_language{};
@@ -1124,6 +1140,15 @@ holder::api::AssetImportJob post_imports(
 );
 
 holder::api::AssetImportJob get_import_job(std::string job_id);
+
+holder::api::TranslationPackCatalog list_translation_packs(
+    holder::api::TranslationPreviewJobs* translation_jobs
+);
+
+holder::api::TranslationPack install_translation_pack(
+    holder::api::TranslationPreviewJobs* translation_jobs,
+    std::string pack_id
+);
 
 holder::api::TranslationPreviewJob start_translation_preview(
     holder::platform::Db& db,

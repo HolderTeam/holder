@@ -557,13 +557,17 @@ if(HOLDER_ENABLE_NATIVE_TRANSLATION)
   find_path(HOLDER_SENTENCEPIECE_INCLUDE_DIR sentencepiece_processor.h REQUIRED)
   find_library(HOLDER_SENTENCEPIECE_LIBRARY sentencepiece REQUIRED)
   find_package(absl CONFIG REQUIRED)
-  target_sources(holderd PRIVATE src/translation/NativeTranslation.cpp)
+  find_package(CURL 7.85 REQUIRED)
+  find_package(LibArchive REQUIRED)
+  target_sources(holderd PRIVATE src/translation/NativeTranslation.cpp
+    src/translation/NativeTranslationPacks.cpp)
   target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_SENTENCEPIECE_INCLUDE_DIR}")
   set_property(SOURCE src/app/DaemonApp.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS HOLDER_ENABLE_NATIVE_TRANSLATION=1)
   set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS HOLDER_CTRANSLATE2_VERSION="${ctranslate2_VERSION}")
   target_link_libraries(holderd PRIVATE CTranslate2::ctranslate2 ICU::i18n ICU::uc absl::status
+    CURL::libcurl LibArchive::LibArchive
     "${HOLDER_SENTENCEPIECE_LIBRARY}")
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_property(TARGET holderd APPEND PROPERTY LINK_DEPENDS

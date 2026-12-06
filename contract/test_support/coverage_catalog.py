@@ -123,6 +123,9 @@ NATIVE = {
 }
 
 GAPS = {
+    "A native-enabled build exercises the pinned upstream pack in an opt-in live HTTP test.": """
+list_translation_packs install_translation_pack
+""",
     "Exercise PDF rerun and review decisions through the running daemon.": """
 preview_pdf_extraction save_pdf_extraction_preview
 """,
@@ -221,6 +224,12 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    ("test_extractions", "test_translation_pack_catalog_and_unknown_id",
+     "Read the daemon's package catalog and reject unsupported installation requests", ("HTTP",),
+     ("list_translation_packs", "install_translation_pack")),
+    ("test_extractions", "test_managed_translation_pack_download_and_preview",
+     "Download the pinned archive and translate with the managed pack across daemon restart", ("HTTP",),
+     ("list_translation_packs", "install_translation_pack", "start_translation_preview")),
     ("test_extractions", "test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text",
      "Recognize PDF and image text and read OCR provenance after rebuild", ("HTTP",),
      ("get_extraction_ocr", "list_asset_extractions", "preview_pdf_extraction", "save_pdf_extraction_preview")),

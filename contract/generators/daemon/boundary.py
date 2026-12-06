@@ -693,6 +693,25 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             exceptions={"holder::api::AssetImportJobNotFound": 404},
             response_mode="envelope",
         ),
+        "list_translation_packs": BoundaryBinding(
+            handler="holder::api::list_translation_packs",
+            header="api/TranslationPreviewRoutes.h",
+            services=("translation_jobs",),
+            arguments=(),
+            exceptions={},
+            response_mode="envelope",
+        ),
+        "install_translation_pack": BoundaryBinding(
+            handler="holder::api::install_translation_pack",
+            header="api/TranslationPreviewRoutes.h",
+            services=("translation_jobs",),
+            arguments=("pack_id",),
+            exceptions={
+                "holder::api::TranslationPreviewNotFound": 404,
+                "holder::api::TranslationPreviewUnavailable": 503,
+            },
+            response_mode="envelope",
+        ),
         "start_translation_preview": BoundaryBinding(
             handler="holder::api::start_translation_preview",
             header="api/TranslationPreviewRoutes.h",

@@ -1,6 +1,7 @@
 """Read a saved extraction through the daemon contract."""
 
 import hashlib
+import json
 import os
 import subprocess
 import time
@@ -64,6 +65,23 @@ def test_translation_preview_requires_a_configured_engine():
     status, body = daemon.request("GET", f"{path}/missing-job")
     assert status == 404
     assert body["error"]["code"] == "not_found"
+
+
+def test_translation_pack_catalog_and_unknown_id():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    daemon = shared_daemon(binary)
+    api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+    packs = api.call("list_translation_packs")["packs"]
+    if packs:
+        pack, = packs
+        assert pack["pack_id"] == "de-en"
+        assert (pack["source_language"], pack["target_language"]) == ("de", "en")
+        assert pack["download_bytes"] > 0
+        assert pack["status"] == "available"
+    status, _ = daemon.request("POST", "/translation-packs/unknown/install")
+    assert status == (404 if packs else 503)
 
 
 def write_pdf(path: Path, scan: bytes | None = None) -> bytes:
@@ -501,5 +519,88 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR")
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
+    finally:
+        daemon.close()
+
+
+def test_managed_translation_pack_download_and_preview(monkeypatch):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary or not os.environ.get("HOLDER_TEST_INSTALL_TRANSLATION_PACK"):
+        pytest.skip("set HOLDER_TEST_INSTALL_TRANSLATION_PACK to exercise the upstream download")
+    monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR", raising=False)
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+
+        def pack():
+            model, = api.call("list_translation_packs")["packs"]
+            return model
+
+        initial = pack()
+        assert initial["status"] == "available"
+        assert initial["received_bytes"] == 0
+        cli = daemon.binary_path.with_stem("holderctl")
+        cli_env = {
+            **os.environ,
+            "XDG_DATA_HOME": str(daemon.directory / "data"),
+            "XDG_CONFIG_HOME": str(daemon.directory / "config"),
+        }
+        if cli.is_file():
+            listed = subprocess.check_output(
+                [str(cli), "translation", "packs", "list", "--json"], env=cli_env, timeout=10,
+            )
+            assert json.loads(listed) == [initial]
+        queued = api.call("install_translation_pack", pack_id="de-en")
+        assert queued["status"] == "installing"
+        assert api.call("install_translation_pack", pack_id="de-en")["status"] in ("installing", "installed")
+        if cli.is_file():
+            installed = subprocess.check_output(
+                [str(cli), "translation", "packs", "install", "de-en", "--json"], env=cli_env, timeout=120,
+            )
+            assert json.loads(installed) == pack()
+        ready = eventually(pack, lambda state: state["status"] in ("installed", "failed"), timeout=120)
+        assert ready["status"] == "installed", ready
+        assert ready["received_bytes"] == ready["download_bytes"]
+        assert len(ready["sha256"]) == 64
+
+        project = api.create_project("Managed translation pack")
+        extraction = api.call("create_resource", project_id=project, resource={
+            "type": "extraction", "label": "German PDF",
+            "metadata": {
+                "extraction.source.resource_id": ["pdf-source"],
+                "extraction.source.asset_id": ["pdf-asset"],
+                "extraction.source.plaintext_sha256": ["a" * 64],
+                "extraction.operation": ["pdf_embedded_text"],
+                "extraction.processor": ["poppler-cpp"],
+                "extraction.processor_version": ["1"],
+                "extraction.text_layout": ["reading_order"],
+                "extraction.pages": ["Die Bibliothek öffnet am Montag um neun Uhr."],
+            },
+        })
+        def translate():
+            job = api.call("start_translation_preview", project_id=project, request={
+                "extraction_id": extraction["resource_id"], "source_language": "de", "target_language": "en",
+            })
+            return eventually(
+                lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
+                lambda state: state["status"] in ("completed", "failed"),
+            )
+
+        preview = translate()
+        assert preview["status"] == "completed", preview
+        result = preview["result"]
+        assert result["pages"] == [{
+            "source_page_number": 1, "text": "The library opens on Monday at nine o'clock.",
+        }]
+        assert result["provenance"]["model"] == f"argos:de-en@1.3#sha256={ready['sha256']}"
+        saved = api.call("create_translation", project_id=project, translation=result)
+        daemon.restart()
+        assert pack() == ready
+        assert api.call("install_translation_pack", pack_id="de-en") == ready
+        assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
+        reopened = translate()
+        assert reopened["status"] == "completed", reopened
+        assert reopened["result"]["pages"] == result["pages"]
+        assert reopened["result"]["provenance"] == result["provenance"]
     finally:
         daemon.close()

@@ -25,7 +25,7 @@ encryption and sync rules.
 
 from typing import Annotated, Literal
 
-from authoring import Field, Int32, Record, Timestamp
+from authoring import Field, Int32, Int64, Record, Timestamp
 
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
@@ -110,3 +110,33 @@ class TranslationPreviewJob(Record):
     """The completed preview, which can be reviewed and submitted to create_translation."""
     error: str | None
     """The failure message, when the job failed."""
+
+
+class TranslationPack(Record):
+    """A downloadable translation model and its state on this daemon."""
+
+    pack_id: str
+    """The catalog ID, such as de-en."""
+    source_language: str
+    """The source language tag."""
+    target_language: str
+    """The target language tag."""
+    version: str
+    """The catalog model version."""
+    sha256: str
+    """The SHA-256 of the approved archive."""
+    download_bytes: Int64
+    """The size of the approved archive in bytes."""
+    status: Literal["available", "installing", "installed", "failed"]
+    """The local installation state."""
+    received_bytes: Int64
+    """Bytes downloaded in the current or most recent install."""
+    error: str | None
+    """A message describing the last failed install."""
+
+
+class TranslationPackCatalog(Record):
+    """The translation packages supported by this daemon."""
+
+    packs: list[TranslationPack]
+    """The supported packages and their local installation state."""

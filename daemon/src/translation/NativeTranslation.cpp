@@ -35,7 +35,7 @@ bool decode_tokens(const Tokenizer& tokenizer, const Tokens& tokens, std::string
 
 class NativeModel {
  public:
-  explicit NativeModel(const std::filesystem::path& package) {
+  NativeModel(const std::filesystem::path& package, const std::string& archive_sha256) {
     std::ifstream manifest(package / "metadata.json");
     const auto metadata = nlohmann::json::parse(manifest);
     source_ = metadata.at("from_code").get<std::string>();
@@ -46,6 +46,7 @@ class NativeModel {
     provenance_.processor = "ctranslate2";
     provenance_.processor_version = HOLDER_CTRANSLATE2_VERSION;
     provenance_.model = "argos:" + source_ + "-" + target_ + "@" + version;
+    if (!archive_sha256.empty()) *provenance_.model += "#sha256=" + archive_sha256;
     if (!tokenizer_.Load((package / "sentencepiece.model").string()).ok())
       throw std::runtime_error("Could not load the translation tokenizer");
     ctranslate2::models::ModelLoader loader((package / "model").string());
@@ -159,16 +160,20 @@ class NativeModel {
 
 } // namespace
 
-TranslateSegments make_native_translation_engine(std::filesystem::path package) {
+TranslateSegments make_native_translation_engine(
+    std::filesystem::path package,
+    std::string archive_sha256
+) {
   auto model = std::make_shared<std::optional<NativeModel>>();
-  return [package = std::move(package), model = std::move(model)](
-             std::span<const TranslationSegment> segments,
+  return [package = std::move(package),
+          archive_sha256 = std::move(archive_sha256),
+          model = std::move(model
+          )](std::span<const TranslationSegment> segments,
              std::string_view source,
              std::string_view target,
-             const std::atomic<bool>& stop
-         ) {
+             const std::atomic<bool>& stop) {
     check_stop(stop);
-    if (!*model) model->emplace(package);
+    if (!*model) model->emplace(package, archive_sha256);
     return (*model)->translate(segments, source, target, stop);
   };
 }

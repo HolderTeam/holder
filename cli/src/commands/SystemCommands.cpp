@@ -7,14 +7,79 @@
 #include <boost/process/v2/environment.hpp>
 #include <boost/process/v2/process.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <vector>
 
 namespace holder::cli {
+
+int command_translation(const holder::core::Paths& paths, int argc, char* argv[]) {
+  namespace http = boost::beast::http;
+  const bool json = json_output_requested(argc, argv);
+  std::vector<std::string> args;
+  for (int index = 2; index < argc; ++index)
+    if (std::string_view(argv[index]) != "--json") args.emplace_back(argv[index]);
+  const auto catalog = [&] {
+    return card_api_request(paths, http::verb::get, "/translation-packs").at("data").at("packs");
+  };
+  if (args == std::vector<std::string>{"packs", "list"}) {
+    const auto packs = catalog();
+    if (json) {
+      std::cout << packs.dump(2) << '\n';
+    } else {
+      for (const auto& pack : packs) {
+        std::cout << json_string(pack, "pack_id") << "  " << json_string(pack, "status") << "  "
+                  << pack.at("download_bytes").get<long long>() << " bytes";
+        if (json_string(pack, "status") == "installing")
+          std::cout << " (" << pack.at("received_bytes").get<long long>() << " downloaded)";
+        std::cout << '\n';
+      }
+      if (packs.empty()) std::cout << "No translation packs are available for this daemon.\n";
+    }
+    return 0;
+  }
+  if (args.size() != 3 || args[0] != "packs" || args[1] != "install")
+    throw std::invalid_argument("Use holderctl translation packs list or packs install <pack-id>");
+  const auto& id = args[2];
+  auto pack = card_api_request(
+                  paths,
+                  http::verb::post,
+                  "/translation-packs/" + url_encode_component(id) + "/install",
+                  nlohmann::json::object(),
+                  http::status::accepted
+  )
+                  .at("data");
+  if (!json && json_string(pack, "status") == "installing")
+    std::cerr << "Installing " << id << " (" << pack.at("download_bytes").get<long long>()
+              << " bytes).\n";
+  while (json_string(pack, "status") == "installing") {
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    const auto packs = catalog();
+    const auto found = std::ranges::find_if(packs, [&](const auto& candidate) {
+      return json_string(candidate, "pack_id") == id;
+    });
+    if (found == packs.end()) throw std::runtime_error("Translation pack is no longer available");
+    pack = *found;
+  }
+  if (json_string(pack, "status") != "installed")
+    throw CliError(
+        "translation_pack_install_failed",
+        json_string(pack, "error", "Could not install the translation pack"),
+        pack
+    );
+  if (json)
+    std::cout << pack.dump(2) << '\n';
+  else
+    std::cout << "Installed " << id << ".\n";
+  return 0;
+}
 
 std::string openapi_url(const holder::core::Paths& paths) {
   try {
