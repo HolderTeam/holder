@@ -526,6 +526,9 @@ typedef struct holder_project_update {
 typedef struct holder_project_device {
   int64_t deploy_key_id; /* The access key's ID on the Git host. */
   const char* key_fingerprint; /* The fingerprint of the device's public key, such as SHA256:... */
+  const char* repository; /* The repository the key was added to, such as owner/repo on the Git
+                             host, since a project's remote can change; null when unknown, so taken
+                             as the project's remote. May be NULL. */
   const char* device_name; /* The device's name as its request gave it; null when it gave none. May
                               be NULL. */
   const int64_t* host_user_id; /* The numeric ID of the account on the Git host that asked for the

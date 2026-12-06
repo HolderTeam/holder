@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,6 +74,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.GitSyncStatus
 import team.holder.android.HolderNative
+import team.holder.android.contract.ProjectDevice
 import team.holder.android.HolderProject
 import team.holder.android.R
 import team.holder.android.readSmallTextFile
@@ -171,6 +173,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     // until it comes, or if it can't be had, the owner's name in the URL does.
     val githubStatus by GitHubConnection.statusFlow.collectAsState()
     val connectedLogin = (githubStatus as? GitHubStatus.Connected)?.login
+    // Loaded here too: a notification can open this screen before any other has loaded it.
+    LaunchedEffect(Unit) { runCatching { GitHubConnection.status(context) } }
     var repositoryAccess by remember(project.projectId) { mutableStateOf<RepositoryAccess?>(null) }
     LaunchedEffect(connectedLogin, githubOwnerRepo) {
         repositoryAccess = null
@@ -195,6 +199,18 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
         if (repositoryAccess != RepositoryAccess.Admin) return@LaunchedEffect
         // A failed reload keeps the rows shown, so a retry stays possible during an outage.
         (GitHubConnection.openDeviceRequests(context, owner, repo) as? GitHubResult.Success)?.value?.let { otherRequests = it }
+    }
+    // The devices recorded in this project, for an account that can remove them.
+    var devices by remember(project.projectId) { mutableStateOf<List<ProjectDevice>>(emptyList()) }
+    var devicesReload by remember(project.projectId) { mutableIntStateOf(0) }
+    // A device to remove, with its key as GitHub has it, for the owner to confirm.
+    var confirmRemove by remember(project.projectId) { mutableStateOf<Pair<ProjectDevice, GitHubConnection.KeyLookup>?>(null) }
+    var devicesMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(repositoryAccess, devicesReload) {
+        if (repositoryAccess != RepositoryAccess.Admin) return@LaunchedEffect
+        runCatching { withContext(Dispatchers.IO) { HolderNative.listProjectDevices(project.projectId) } }
+            .onSuccess { devices = it }
+            .onFailure { devicesMessage = "Couldn't read this project's devices: ${it.message ?: it::class.java.simpleName}" }
     }
     val chooseRequestFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -592,6 +608,81 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     },
                 ) { Text("Add device") }
                 addDeviceMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
+
+                if (repositoryAccess == RepositoryAccess.Admin && (devices.isNotEmpty() || devicesMessage != null)) {
+                    val repository = "$owner/$repo"
+                    Text("Devices given access", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+                    Text(
+                        "Added from Holder. A device is removed by itself once its owner can't push to $repository.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    devices.forEach { device ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(device.deviceName ?: "A device")
+                                Text(deviceDetails(device, repository), style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(enabled = !isBusy, onClick = {
+                                runAction("Remove", show = { devicesMessage = it?.takeIf(String::isNotEmpty) }) {
+                                    when (val lookup = GitHubConnection.lookUpDeviceKey(context, repository, device)) {
+                                        is GitHubConnection.KeyLookup.Failed -> "Couldn't check the device's key on GitHub: ${githubErrorMessage(lookup.error)}"
+                                        else -> {
+                                            withContext(Dispatchers.Main) { confirmRemove = device to lookup }
+                                            ""
+                                        }
+                                    }
+                                }
+                            }) { Text("Remove") }
+                        }
+                    }
+                    devicesMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
+                    confirmRemove?.let { (device, lookup) ->
+                        val name = device.deviceName ?: "this device"
+                        // Checked when looked up, and what's shown is what's deleted.
+                        val target = when (lookup) {
+                            is GitHubConnection.KeyLookup.Found -> lookup.target
+                            is GitHubConnection.KeyLookup.Gone -> lookup.target
+                            is GitHubConnection.KeyLookup.Failed -> return@let
+                        }
+                        AlertDialog(
+                            onDismissRequest = { confirmRemove = null },
+                            title = { Text(if (lookup is GitHubConnection.KeyLookup.Found) "Remove this key?" else "Remove $name's record?") },
+                            text = {
+                                // What GitHub has, not what the record says: the record could have been changed.
+                                Text(
+                                    when (lookup) {
+                                        is GitHubConnection.KeyLookup.Found ->
+                                            "The device with this key won't be able to sync with ${target.repository} any more.\n\n" +
+                                                "${lookup.key.title}\n${lookup.fingerprint}"
+                                        else -> "Its key is no longer on ${target.repository}, " +
+                                            "so only this project's record of it is left."
+                                    },
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    confirmRemove = null
+                                    runAction("Remove $name", show = {
+                                        devicesMessage = it
+                                        if (it != null) devicesReload++
+                                    }) {
+                                        when (val outcome = GitHubConnection.removeDevice(context, project.projectId, target)) {
+                                            GitHubConnection.RemoveOutcome.Removed -> "Removed $name."
+                                            GitHubConnection.RemoveOutcome.KeyNotFound ->
+                                                "GitHub wouldn't remove $name's key from ${target.repository}, " +
+                                                    "so it was left as it is."
+                                            is GitHubConnection.RemoveOutcome.KeyRemovedNotRecorded ->
+                                                "Removed $name from GitHub, but not from this project (${outcome.message}). Tap Remove again to retry."
+                                            is GitHubConnection.RemoveOutcome.Failed -> "Couldn't remove $name: ${githubErrorMessage(outcome.error)}"
+                                        }
+                                    }
+                                }) { Text("Remove") }
+                            },
+                            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel") } },
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
@@ -739,4 +830,15 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
             }
         }
     }
+}
+
+/** Who a recorded device is for, when it was added, and its repository when that isn't the
+ * project's now. */
+internal fun deviceDetails(device: ProjectDevice, current: String): String {
+    val added = DateTimeFormatter.ofPattern("d MMM yyyy").withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochSecond(device.addedAt))
+    val who = device.hostLogin?.let { "For $it, added " } ?: "Added by hand on "
+    val repository = GitHubConnection.deviceRepository(device, current) ?: "a repository whose name can't be read"
+    val elsewhere = if (repository.equals(current, ignoreCase = true)) "" else ", on $repository"
+    return "$who$added$elsewhere"
 }

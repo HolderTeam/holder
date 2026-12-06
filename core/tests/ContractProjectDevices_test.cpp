@@ -48,6 +48,7 @@ contract::ProjectDevice pixel(long long key_id = 101, long long added_at = 1000)
   contract::ProjectDevice device;
   device.deploy_key_id = key_id;
   device.key_fingerprint = "SHA256:abc" + std::to_string(key_id);
+  device.repository = "alice/family";
   device.device_name = "Pixel 6";
   device.host_user_id = 945574;
   device.host_login = "bob";
@@ -109,6 +110,7 @@ TEST_CASE("A recorded device is committed in the project and listed back", "[con
   REQUIRE(devices.size() == 1);
   CHECK(devices[0].deploy_key_id == 101);
   CHECK(devices[0].key_fingerprint == "SHA256:abc101");
+  CHECK(devices[0].repository == std::optional<std::string>("alice/family"));
   CHECK(devices[0].device_name == std::optional<std::string>("Pixel 6"));
   CHECK(devices[0].host_user_id == std::optional<long long>(945574));
   CHECK(devices[0].host_login == std::optional<std::string>("bob"));
@@ -155,6 +157,7 @@ TEST_CASE("A device without a requester keeps its optional fields empty", "[cont
 
   const auto devices = contract::list_project_devices(host.context, project.project_id);
   REQUIRE(devices.size() == 1);
+  CHECK_FALSE(devices[0].repository.has_value());
   CHECK_FALSE(devices[0].device_name.has_value());
   CHECK_FALSE(devices[0].host_user_id.has_value());
   CHECK_FALSE(devices[0].host_login.has_value());
@@ -253,6 +256,7 @@ TEST_CASE("Recording a key again keeps what the earlier record knew", "[contract
   CHECK(devices[0].host_user_id == std::optional<long long>(945574));
   CHECK(devices[0].host_login == std::optional<std::string>("bob"));
   CHECK(devices[0].request_number == std::optional<std::int32_t>(7));
+  CHECK(devices[0].repository == std::optional<std::string>("alice/family"));
   CHECK(devices[0].device_name == std::optional<std::string>("Pixel 6"));
   CHECK(devices[0].added_by == std::optional<std::string>("carol"));
   CHECK(devices[0].added_at == 1000);

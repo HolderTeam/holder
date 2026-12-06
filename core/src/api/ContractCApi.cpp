@@ -1592,6 +1592,7 @@ holder_project_device to_c(holder_arena* arena, const contract::ProjectDevice& v
   holder_project_device out{};
   out.deploy_key_id = value.deploy_key_id;
   out.key_fingerprint = copy(arena, value.key_fingerprint);
+  out.repository = copy_text(arena, value.repository);
   out.device_name = copy_text(arena, value.device_name);
   out.host_user_id = copy_value<int64_t>(arena, value.host_user_id);
   out.host_login = copy_text(arena, value.host_login);
@@ -2827,6 +2828,7 @@ contract::ProjectDevice from_c(const holder_project_device& value) {
       std::numeric_limits<long long>::max()
   );
   out.key_fingerprint = text(value.key_fingerprint, "project_device.key_fingerprint", 1, SIZE_MAX);
+  out.repository = optional_text(value.repository, "project_device.repository", 0, SIZE_MAX);
   out.device_name = optional_text(value.device_name, "project_device.device_name", 0, SIZE_MAX);
   out.host_user_id =
       (value.host_user_id ? std::optional<long long>(*value.host_user_id) : std::nullopt);

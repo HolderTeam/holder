@@ -78,9 +78,11 @@ object PendingDeviceRecords {
             val items = JSONArray(text)
             (0 until items.length()).map { index ->
                 val item = items.getJSONObject(index)
+                val repository = item.getString("repository")
                 PendingDeviceRecord(
-                    repository = item.getString("repository"),
+                    repository = repository,
                     device = ProjectDevice(
+                        repository = repository,
                         deployKeyId = item.getLong("deploy_key_id"),
                         keyFingerprint = item.getString("key_fingerprint"),
                         deviceName = item.optStringOrNull("device_name"),

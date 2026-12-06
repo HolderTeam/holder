@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import team.holder.android.HolderNative
 import team.holder.android.HolderProject
 import team.holder.android.MainActivity
 import team.holder.android.R
@@ -32,7 +33,8 @@ private const val CHANNEL_ID = "device_requests"
 
 /** The owner's side of device requests, from background sync: finds open requests on the
  * repositories this account can add devices to, and either notifies about each new one or, where
- * the owner turned on automatic approval, adds it with the same checks as the Sync screen. */
+ * the owner turned on automatic approval, adds it with the same checks as the Sync screen. It
+ * also removes recorded devices whose requester can no longer push there. */
 object DeviceRequestCheck {
     suspend fun run(context: Context, projects: List<HolderProject>, now: Long = System.currentTimeMillis()) {
         // Devices already added whose record failed: every run, as their keys are already live.
@@ -57,6 +59,7 @@ object DeviceRequestCheck {
             } else {
                 null
             }
+            if (access == RepositoryAccess.Admin) removeLostDevices(context, project, repository)
             if (requests == null) {
                 // Not checked this time: keep what was notified for this repository.
                 keep += notified.filter { it.startsWith("$repository#", ignoreCase = true) }
@@ -87,18 +90,51 @@ object DeviceRequestCheck {
         DeviceRequestStore.setNotified(context, keep)
     }
 
+    /** Removes the devices of [project] on [repository] whose key, by its title on GitHub, was
+     * added for an account that can't push there any more; anything GitHub can't answer is left
+     * for the next check. A key whose title names no account is only removed by hand. */
+    private suspend fun removeLostDevices(context: Context, project: HolderProject, repository: String) {
+        val devices = runCatching { HolderNative.listProjectDevices(project.projectId) }.getOrNull() ?: return
+        val (owner, repo) = repository.split('/', limit = 2)
+        for (device in devices) {
+            // Another repository's key, or a name that isn't one: not this repository's to judge.
+            if (!repository.equals(GitHubConnection.deviceRepository(device, repository), ignoreCase = true)) continue
+            val target = GitHubConnection.DeviceKeyTarget(owner, repo, device.deployKeyId)
+            val lost = when (val access = GitHubConnection.deviceAccess(context, owner, repo, device)) {
+                is GitHubConnection.DeviceAccess.Lost -> access
+                // Its key is already gone, so only the record is left to tidy.
+                GitHubConnection.DeviceAccess.KeyGone -> {
+                    GitHubConnection.removeDevice(context, project.projectId, target)
+                    continue
+                }
+                else -> continue
+            }
+            if (GitHubConnection.removeDevice(context, project.projectId, target) is GitHubConnection.RemoveOutcome.Removed) {
+                val name = device.deviceName ?: "a device"
+                val who = lost.login ?: "a deleted account"
+                post(
+                    context,
+                    project,
+                    "removed $repository ${device.deployKeyId}",
+                    "Removed $name for $who",
+                    "From ${project.name}: they can't push to $repository any more.",
+                )
+            }
+        }
+    }
+
     private fun notifyRequest(context: Context, project: HolderProject, issue: DeviceRequestIssue): Boolean {
         val device = issue.request?.deviceName ?: "a device"
-        return post(context, project, issue, "${issue.authorLogin} asks to add $device", "To ${project.name}. Add or decline it on the Sync screen.")
+        return post(context, project, "${issue.repository}#${issue.number}", "${issue.authorLogin} asks to add $device", "To ${project.name}. Add or decline it on the Sync screen.")
     }
 
     private fun notifyAdded(context: Context, project: HolderProject, issue: DeviceRequestIssue) {
         val device = issue.request?.deviceName ?: "a device"
-        post(context, project, issue, "Added $device for ${issue.authorLogin}", "To ${project.name}, as automatic approval is on.")
+        post(context, project, "${issue.repository}#${issue.number}", "Added $device for ${issue.authorLogin}", "To ${project.name}, as automatic approval is on.")
     }
 
     /** Shows the notification; false when Holder's notifications are off, so nothing was shown. */
-    private fun post(context: Context, project: HolderProject, issue: DeviceRequestIssue, title: String, text: String): Boolean {
+    private fun post(context: Context, project: HolderProject, key: String, title: String, text: String): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -108,7 +144,7 @@ object DeviceRequestCheck {
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Device requests", NotificationManager.IMPORTANCE_DEFAULT),
         )
-        val id = "${issue.repository}#${issue.number}".hashCode()
+        val id = key.hashCode()
         val intent = Intent(context, MainActivity::class.java).apply {
             action = ACTION_OPEN_PROJECT_SYNC
             putExtra(EXTRA_PROJECT_ID, project.projectId)
