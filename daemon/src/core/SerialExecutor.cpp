@@ -13,18 +13,21 @@ SerialExecutor::SerialExecutor(std::string name, std::size_t max_pending_tasks)
 
 SerialExecutor::~SerialExecutor() { stop(); }
 
-void SerialExecutor::stop() {
+void SerialExecutor::stop(Shutdown shutdown) {
   bool already_stopped = false;
+  std::deque<std::function<void()>> discarded;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     already_stopped = stop_requested_;
     stop_requested_ = true;
+    if (shutdown == Shutdown::DiscardPending) tasks_.swap(discarded);
   }
   if (already_stopped) {
     return;
   }
   cv_.notify_all();
   space_cv_.notify_all();
+  discarded.clear();
   if (worker_.joinable() && worker_.get_id() != std::this_thread::get_id()) {
     worker_.join();
   }

@@ -1,6 +1,7 @@
 #include "http_test_helpers.h"
 
 #include "api/TranslationPreviewJobs.h"
+#include "api/TranslationPreviewRoutes.h"
 #include "api/generated/ContractJson.h"
 #include "api/support/HttpBodyLimits.h"
 #include "capi/Context.h"
@@ -9,6 +10,7 @@
 #include "resource/ResourceStore.h"
 #include "translation/TranslationPreview.h"
 
+#include <atomic>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <future>
 #include <mutex>
@@ -29,6 +31,41 @@ std::vector<std::string> poem_pages(const char* filename, std::string_view secon
 }
 
 } // namespace
+
+TEST_CASE(
+    "Stopping translation previews cancels active work and discards queued jobs",
+    "[translation]"
+) {
+  using namespace std::chrono_literals;
+  std::atomic<int> calls{0};
+  std::promise<void> started;
+  auto active = started.get_future();
+  holder::api::TranslationPreviewJobs jobs([&](auto, auto, auto, const std::atomic<bool>& stop) {
+    if (++calls == 1) {
+      started.set_value();
+      const auto deadline = std::chrono::steady_clock::now() + 5s;
+      while (!stop.load() && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(1ms);
+    }
+    return holder::translation::EngineResult{};
+  });
+  const holder::translation::PinnedTranslationSource source{
+      {"extraction", "revision"},
+      {{1, "Text"}},
+      "de",
+      "en"
+  };
+  jobs.enqueue("project", source);
+  REQUIRE(active.wait_for(5s) == std::future_status::ready);
+  const auto queued = jobs.enqueue("project", source);
+  const auto before_stop = std::chrono::steady_clock::now();
+  jobs.request_stop();
+  CHECK_THROWS_AS(jobs.enqueue("project", source), holder::api::TranslationPreviewUnavailable);
+  jobs.stop();
+  CHECK(std::chrono::steady_clock::now() - before_stop < 4s);
+  CHECK(calls.load() == 1);
+  CHECK_THROWS_AS(jobs.get("project", queued.job_id), holder::api::TranslationPreviewNotFound);
+}
 
 TEST_CASE(
     "Translation previews pin the source and restore page boundaries around engine output",
@@ -71,14 +108,17 @@ TEST_CASE(
   holder_context context(db, fts, &git);
 
   SECTION("an in-flight translation keeps its original revision when the extraction is corrected") {
-    const auto engine = [&](std::span<const std::string_view> segments,
+    const auto engine = [&](std::span<const holder::translation::TranslationSegment> segments,
                             std::string_view from,
-                            std::string_view to) {
+                            std::string_view to,
+                            const std::atomic<bool>&) {
       CHECK(from == "fi");
       CHECK(to == "en");
       REQUIRE(segments.size() == 2);
-      CHECK(segments[0] == finnish[0]);
-      CHECK(segments[1] == finnish[2]);
+      CHECK(segments[0].source_page_number == 1);
+      CHECK(segments[1].source_page_number == 3);
+      CHECK(segments[0].text == finnish[0]);
+      CHECK(segments[1].text == finnish[2]);
 
       const auto mutex = holder::git::repo_mutex_for(root);
       bool repository_unlocked = false;
@@ -128,7 +168,7 @@ TEST_CASE(
   }
 
   SECTION("incomplete engine output cannot produce a preview or write a translation") {
-    const auto incomplete = [&](auto, auto, auto) {
+    const auto incomplete = [&](auto, auto, auto, const auto&) {
       return holder::translation::EngineResult{
           {english[0]},
           {"fixture-engine", "1", std::nullopt, std::nullopt, std::nullopt}
@@ -149,12 +189,12 @@ TEST_CASE(
     using namespace std::chrono_literals;
     std::promise<void> allow_translation;
     auto may_translate = allow_translation.get_future();
-    holder::api::TranslationPreviewJobs jobs([&](auto segments, auto from, auto to) {
+    holder::api::TranslationPreviewJobs jobs([&](auto segments, auto from, auto to, const auto&) {
       const holder::contract::TranslationProvenance
           provenance{"fixture-engine", "1", std::nullopt, std::nullopt, std::nullopt};
       if (to == "sv") return holder::translation::EngineResult{{english[0]}, provenance};
-      if (from != "fi" || to != "en" || segments.size() != 2 || segments[0] != finnish[0] ||
-          segments[1] != finnish[2])
+      if (from != "fi" || to != "en" || segments.size() != 2 || segments[0].text != finnish[0] ||
+          segments[1].text != finnish[2])
         throw std::runtime_error("Unexpected engine input");
       if (may_translate.wait_for(10s) != std::future_status::ready)
         throw std::runtime_error("Test did not release the engine");
@@ -268,7 +308,7 @@ TEST_CASE(
     const std::string escaped_text = R"(A quote " and a backslash \)";
     const auto base = holder::translation::prepare_translation(
         holder::translation::pin_translation_source(db, project_id, extraction_id, "fi", "en"),
-        [&](auto, auto, auto) {
+        [&](auto, auto, auto, const auto&) {
           return holder::translation::EngineResult{{"x", escaped_text}, provenance};
         }
     );
@@ -276,7 +316,7 @@ TEST_CASE(
     std::string boundary_text = "x";
     boundary_text.append(remaining / 2, '\n');
     boundary_text.append(remaining % 2, 'x');
-    holder::api::TranslationPreviewJobs jobs([&](auto, auto, auto to) {
+    holder::api::TranslationPreviewJobs jobs([&](auto, auto, auto to, const auto&) {
       auto text = boundary_text;
       if (to == "sv") text += 'x';
       return holder::translation::EngineResult{{std::move(text), escaped_text}, provenance};

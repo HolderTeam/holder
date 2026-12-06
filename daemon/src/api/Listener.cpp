@@ -1,6 +1,7 @@
 #include "api/Listener.h"
 #include "api/AssetImportWrite.h"
 
+#include "api/TranslationPreviewJobs.h"
 #include "api/support/HttpResponses.h"
 #include "core/ActivityTracker.h"
 #include "extraction/PdfExtractionWorker.h"
@@ -407,6 +408,7 @@ void Listener::stop() {
     return;
   }
 
+  if (translation_jobs_) translation_jobs_->request_stop();
   {
     std::lock_guard lock(event_service_mutex_);
     if (events_) events_->stop();

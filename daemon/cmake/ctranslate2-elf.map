@@ -1,0 +1,6 @@
+/* CTranslate2 4.9 bundles a private spdlog and fmt. Keep both out of the ELF ABI. */
+{
+  local:
+    *6spdlog*;
+    *3fmt*;
+};

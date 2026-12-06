@@ -61,6 +61,7 @@ include(GNUInstallDirs)
 option(CARD_SERVER_ENABLE_MD4C "Enable markdown parsing via md4c" ON)
 option(CARD_SERVER_ENABLE_LIBGIT2 "Enable git support via libgit2" ON)
 option(HOLDER_ENABLE_ENCRYPTED_GIT "Enable encrypted_git feature paths" ON)
+option(HOLDER_ENABLE_NATIVE_TRANSLATION "Enable the experimental local CTranslate2 engine" OFF)
 option(HOLDER_USE_SYSTEM_CASTE "Use packaged libcaste instead of submodules/caste" OFF)
 option(HOLDER_USE_SYSTEM_CORE "Link packaged shared libholder instead of the canonical SDK" OFF)
 option(HOLDER_CATCH_DISCOVER_TESTS "Discover Catch2 tests as individual CTest tests" ON)
@@ -550,6 +551,30 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 # Link libs
+if(HOLDER_ENABLE_NATIVE_TRANSLATION)
+  find_package(ctranslate2 4.9 CONFIG REQUIRED)
+  find_package(ICU REQUIRED COMPONENTS i18n uc)
+  find_path(HOLDER_SENTENCEPIECE_INCLUDE_DIR sentencepiece_processor.h REQUIRED)
+  find_library(HOLDER_SENTENCEPIECE_LIBRARY sentencepiece REQUIRED)
+  find_package(absl CONFIG REQUIRED)
+  target_sources(holderd PRIVATE src/translation/NativeTranslation.cpp)
+  target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_SENTENCEPIECE_INCLUDE_DIR}")
+  set_property(SOURCE src/app/DaemonApp.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS HOLDER_ENABLE_NATIVE_TRANSLATION=1)
+  set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS HOLDER_CTRANSLATE2_VERSION="${ctranslate2_VERSION}")
+  target_link_libraries(holderd PRIVATE CTranslate2::ctranslate2 ICU::i18n ICU::uc absl::status
+    "${HOLDER_SENTENCEPIECE_LIBRARY}")
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_property(TARGET holderd APPEND PROPERTY LINK_DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCTranslate2Elf.cmake")
+    add_custom_command(TARGET holderd PRE_LINK
+      COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}"
+        "-DLIBRARY=$<TARGET_FILE:CTranslate2::ctranslate2>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCTranslate2Elf.cmake"
+      VERBATIM)
+  endif()
+endif()
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 target_link_libraries(holderd PRIVATE
   ${HOLDER_POPPLER_CPP_TARGET}

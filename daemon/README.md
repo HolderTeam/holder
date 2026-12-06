@@ -74,6 +74,54 @@ After saving, `GET /projects/{project_id}/extractions/{resource_id}/ocr`
 reports the Tesseract version, languages actually loaded, and pages with
 recognized text.
 
+## Local translation previews
+
+The experimental native engine translates saved extraction pages through the
+existing preview API. It runs on the daemon's translation worker. Holder
+keeps page numbers and blank pages, pins the source revision, and saves the
+translation and engine provenance once accepted.
+
+Enable `HOLDER_ENABLE_NATIVE_TRANSLATION` at CMake configure time with a
+CPU build of CTranslate2 4.9 and the development packages for SentencePiece,
+Abseil, and ICU. On Ubuntu these are `libsentencepiece-dev`, `libabsl-dev`,
+and `libicu-dev`. On Fedora they are `sentencepiece-devel`,
+`abseil-cpp-devel`, and `libicu-devel`. The normal daemon build leaves
+this option off.
+
+On Linux, use an isolated shared build of CTranslate2. Its bundled spdlog and
+fmt must stay private to the library so they can coexist with the daemon's
+logging libraries. The daemon build checks the library's exports. From the
+Holder repository root, build upstream CTranslate2 v4.9.1 with its submodules
+initialised and point Holder's CMake configuration at the resulting prefix.
+
+```sh
+cmake -S "$ct2_source" -B "$ct2_build" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_PREFIX="$ct2_prefix" \
+  -DBUILD_SHARED_LIBS=ON -DBUILD_CLI=OFF -DWITH_MKL=OFF -DWITH_RUY=ON \
+  -DRUY_MINIMAL_BUILD=ON -DOPENMP_RUNTIME=NONE \
+  "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--version-script=$PWD/daemon/cmake/ctranslate2-elf.map"
+cmake --build "$ct2_build" --parallel
+cmake --install "$ct2_build"
+cmake -S daemon -B daemon/build -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
+  -DCMAKE_PREFIX_PATH="$ct2_prefix"
+```
+
+Point `HOLDER_TRANSLATION_MODEL_DIR` at an unpacked, trusted Argos package
+on the machine running the daemon. The package must use SentencePiece and
+contain `metadata.json`, `sentencepiece.model`, and the CTranslate2 `model/`
+directory. This configuration serves the language pair declared by that
+package. The first preview loads the model from disk. To change packages,
+set the new path and restart the daemon.
+
+The Linux test uses the upstream German → English Argos 1.3 archive
+(`translate-de_en-1_3.argosmodel`, SHA-256
+`becc2b0011f8249fcb89be9ecb75ba0d876b1fab93c28ee6ff0420936897d637`).
+With `HOLDER_DAEMON` set to the native-enabled build, set
+`HOLDER_TEST_TRANSLATION_MODEL_DIR` to that unpacked directory and run
+`python -m pytest contract/tests/conformance/test_extractions.py -k native_german`
+from the repository root. The test uses the existing preview, save, and
+read operations.
+
 ## HTTP Request Limits
 
 The daemon accepts a request target of up to 128 KiB on the wire. This covers
