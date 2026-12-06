@@ -62,7 +62,9 @@ import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubError
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.canAddDevices
+import team.holder.android.ui.DeviceRequestOffer
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.OpenedFile
 import team.holder.android.contract.RecoveryTokenInvalidException
@@ -131,6 +133,8 @@ fun RecoverProjectScreen(
     // Signed in as someone other than the repository's owner: only the owner can add this
     // device, so the screen offers a device key request instead of registering.
     var someoneElsesRepository by remember { mutableStateOf(false) }
+    // GitHub's answer on what the signed-in account may do with the repository.
+    var githubAccess by remember { mutableStateOf<RepositoryAccess?>(null) }
     val chooseKeyFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         when (val opened = runCatching { readSmallTextFile(context, uri) }.getOrNull()?.let(OpenedFile::of)) {
@@ -241,6 +245,7 @@ fun RecoverProjectScreen(
             null
         }
         if (run != githubRun) return
+        githubAccess = access
         if (status is GitHubStatus.Connected && !canAddDevices(access, status.login, owner)) {
             someoneElsesRepository = true
         } else if (status is GitHubStatus.Connected) {
@@ -324,6 +329,7 @@ fun RecoverProjectScreen(
                         githubStatus = null
                         githubError = null
                         someoneElsesRepository = false
+                        githubAccess = null
                         scope.launch {
                             runCatching {
                                 withContext(Dispatchers.IO) {
@@ -417,6 +423,13 @@ fun RecoverProjectScreen(
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(top = 4.dp),
                         )
+                        DeviceRequestOffer(r.projectId, owner, repo, githubAccess, onAdded = {
+                            runCatching { withContext(Dispatchers.IO) { HolderNative.pullGit(r.projectId) } }
+                                .onSuccess { retried ->
+                                    pullStatus = retried.status
+                                    pullError = retried.errorMessage
+                                }
+                        })
                         Button(
                             modifier = Modifier.padding(top = 8.dp),
                             onClick = {

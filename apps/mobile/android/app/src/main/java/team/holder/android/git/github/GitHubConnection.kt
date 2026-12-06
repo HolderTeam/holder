@@ -153,6 +153,114 @@ object GitHubConnection {
         }
     }
 
+    /** Files this device's [request] as a labelled issue on [owner]/[repo], for the owner's
+     * Holder to find; the issue's number. Needs the invitation accepted first: until then
+     * GitHub doesn't show the repository to Holder's app. */
+    suspend fun fileDeviceRequest(context: Context, owner: String, repo: String, request: DeviceKeyRequest): GitHubResult<Int> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.createIssue(
+                githubApiHttpClient,
+                accessToken,
+                owner,
+                repo,
+                DeviceRequests.title(request),
+                DeviceRequests.body(request, UUID.randomUUID().toString()),
+                DEVICE_REQUEST_LABEL,
+            )
+        }
+    }
+
+    /** Where this device's request, issue [number], stands. */
+    suspend fun deviceRequestState(context: Context, owner: String, repo: String, number: Int): GitHubResult<DeviceRequestState> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.deviceRequestState(githubApiHttpClient, accessToken, owner, repo, number)
+        }
+    }
+
+    /** Other devices' open requests on [owner]/[repo], for its owner to add or decline. */
+    suspend fun openDeviceRequests(context: Context, owner: String, repo: String): GitHubResult<List<DeviceRequestIssue>> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.openDeviceRequests(githubApiHttpClient, accessToken, owner, repo)
+        }
+    }
+
+    sealed interface ApproveOutcome {
+        /** Added as a deploy key, and the issue closed. */
+        data class Added(val login: String) : ApproveOutcome
+
+        /** The requester can't push to the repository (any more), so nothing was added. */
+        data class NotAllowed(val login: String) : ApproveOutcome
+
+        /** The issue isn't a complete request for this repository. */
+        data object Unreadable : ApproveOutcome
+        data class Failed(val error: GitHubError) : ApproveOutcome
+    }
+
+    /** Adds [issue]'s device to [owner]/[repo], after checking with GitHub that the issue's
+     * author, found by their immutable ID, can push there now; then comments and closes it. */
+    suspend fun approveDeviceRequest(context: Context, owner: String, repo: String, issue: DeviceRequestIssue): ApproveOutcome {
+        val request = issue.request
+        if (request == null || (request.repository != null && !request.repository.equals("$owner/$repo", ignoreCase = true))) {
+            return ApproveOutcome.Unreadable
+        }
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        val login = when (
+            val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.loginForId(githubApiHttpClient, accessToken, issue.authorId)
+            }
+        ) {
+            is GitHubResult.Failure -> return ApproveOutcome.Failed(found.error)
+            is GitHubResult.Success -> found.value
+        }
+        when (
+            val permission = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.collaboratorPermission(githubApiHttpClient, accessToken, owner, repo, login)
+            }
+        ) {
+            is GitHubResult.Failure -> return ApproveOutcome.Failed(permission.error)
+            is GitHubResult.Success -> if (!DeviceRequests.canPush(permission.value)) return ApproveOutcome.NotAllowed(login)
+        }
+        val added = withPersonalInstallation(context, authority) { installation ->
+            addDeployKeyWithAuthority(
+                context = context,
+                authority = authority,
+                client = githubApiHttpClient,
+                installation = installation,
+                owner = owner,
+                repo = repo,
+                publicKeyLine = request.publicKeyLine,
+                title = "${request.titleFor(repo)} ($login)",
+            )
+        }
+        if (added is GitHubResult.Failure) return ApproveOutcome.Failed(added.error)
+        val device = request.deviceName ?: "the device"
+        val closed = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.commentAndClose(
+                githubApiHttpClient,
+                accessToken,
+                owner,
+                repo,
+                issue.number,
+                "Added $device for $login. It can sync now.",
+                completed = true,
+            )
+        }
+        // The key is in; a request left open is only shown again, and adding it again is harmless.
+        if (closed is GitHubResult.Failure) Log.w("GitHubConnection", "approveDeviceRequest: added, but couldn't close #${issue.number}")
+        return ApproveOutcome.Added(login)
+    }
+
+    /** Declines [issue]: comments and closes it as not planned, adding nothing. */
+    suspend fun declineDeviceRequest(context: Context, owner: String, repo: String, issue: DeviceRequestIssue): GitHubResult<Unit> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.commentAndClose(githubApiHttpClient, accessToken, owner, repo, issue.number, "Not added.", completed = false)
+        }
+    }
+
     /** Adds another device's key, from a [DeviceKeyRequest], to [owner]/[repo] as a deploy key
      * with write access. For the repository's owner: a collaborator's device can't add its own
      * key, because GitHub lets only the owner add deploy keys to a personal repository. */

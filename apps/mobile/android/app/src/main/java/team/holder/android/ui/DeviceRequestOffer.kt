@@ -1,0 +1,136 @@
+package team.holder.android.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import team.holder.android.git.DeviceKeyRequest
+import team.holder.android.git.GitIdentity
+import team.holder.android.git.github.DeviceRequestState
+import team.holder.android.git.github.DeviceRequestStore
+import team.holder.android.git.github.GitHubConnection
+import team.holder.android.git.github.GitHubResult
+import team.holder.android.git.github.RepositoryAccess
+
+private const val REQUEST_CHECK_INTERVAL_MS = 30_000L
+
+/** For a device whose GitHub account can't add it to [owner]/[repo]: asks the owner through an
+ * issue on the repository once the account can push there, or points to the invitation on
+ * GitHub when the repository isn't visible yet. Shows how an earlier request stands. */
+@Composable
+fun DeviceRequestOffer(
+    projectId: String,
+    owner: String,
+    repo: String,
+    access: RepositoryAccess?,
+    onAdded: suspend () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var number by remember(projectId) { mutableStateOf(DeviceRequestStore.issueNumber(context, projectId)) }
+    var state by remember(projectId) { mutableStateOf<DeviceRequestState?>(null) }
+    var busy by remember(projectId) { mutableStateOf(false) }
+    var message by remember(projectId) { mutableStateOf<String?>(null) }
+    // Checked again while waiting, so the device syncs once the owner adds it.
+    LaunchedEffect(number) {
+        state = null
+        val filed = number ?: return@LaunchedEffect
+        while (true) {
+            state = (GitHubConnection.deviceRequestState(context, owner, repo, filed) as? GitHubResult.Success)?.value ?: state
+            if (state == DeviceRequestState.Added) {
+                onAdded()
+                break
+            }
+            if (state == DeviceRequestState.Declined) break
+            delay(REQUEST_CHECK_INTERVAL_MS)
+        }
+    }
+
+    Column {
+        val filed = number
+        when {
+            filed != null -> {
+                Text(
+                    when (state) {
+                        DeviceRequestState.Waiting, null -> "This device's request (#$filed) is waiting for $owner to add it."
+                        DeviceRequestState.Added -> "$owner added this device. It can sync now."
+                        DeviceRequestState.Declined -> "$owner declined this device's request."
+                    },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                if (state == DeviceRequestState.Declined) {
+                    TextButton(onClick = {
+                        DeviceRequestStore.set(context, projectId, null)
+                        number = null
+                    }) { Text("Ask again") }
+                }
+            }
+            access == RepositoryAccess.Write -> {
+                Text(
+                    "You can push to $owner/$repo, but only $owner can add devices. Ask them here: their " +
+                        "Holder finds the request on GitHub.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Button(
+                    enabled = !busy,
+                    modifier = Modifier.padding(top = 4.dp),
+                    onClick = {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val key = GitIdentity.sshPublicKeyLine(alias = GitIdentity.aliasForProject(projectId))
+                                    val request = DeviceKeyRequest(
+                                        publicKeyLine = key.trim().split(Regex("""\s+""")).take(2).joinToString(" "),
+                                        deviceName = deviceName(context),
+                                        repository = "$owner/$repo",
+                                    )
+                                    GitHubConnection.fileDeviceRequest(context, owner, repo, request)
+                                }
+                            }
+                            when (val filedResult = result.getOrNull()) {
+                                is GitHubResult.Success -> {
+                                    DeviceRequestStore.set(context, projectId, filedResult.value)
+                                    number = filedResult.value
+                                }
+                                is GitHubResult.Failure -> message = "Couldn't ask $owner: ${githubErrorMessage(filedResult.error)}"
+                                null -> message = "Couldn't ask $owner: ${result.exceptionOrNull()?.message}"
+                            }
+                            busy = false
+                        }
+                    },
+                ) { Text("Ask $owner to add this device") }
+            }
+            access == RepositoryAccess.NotVisible -> {
+                Text(
+                    "If $owner invited you to the repository, accept the invitation on GitHub, then come back " +
+                        "here to ask them to add this device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                TextButton(onClick = { openUrlExternally(context, "https://github.com/$owner/$repo/invitations") }) {
+                    Text("Open the invitation on GitHub")
+                }
+            }
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
+    }
+}

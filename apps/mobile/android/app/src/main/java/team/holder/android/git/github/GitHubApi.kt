@@ -297,6 +297,99 @@ internal object GitHubApi {
         }
     }
 
+    /** `POST /repos/{owner}/{repo}/issues` with [label]; the new issue's number. */
+    fun createIssue(
+        client: OkHttpClient,
+        accessToken: String,
+        owner: String,
+        repo: String,
+        title: String,
+        body: String,
+        label: String,
+    ): GitHubResult<Int> = runCatching {
+        val payload = JSONObject().put("title", title).put("body", body).put("labels", JSONArray().put(label))
+        val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/issues")
+            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val text = response.body.string()
+            if (response.isSuccessful) GitHubResult.Success(JSONObject(text).getInt("number")) else mapGenericError(response.code, text)
+        }
+    }.getOrElse { networkFailure(it) }
+
+    /** The repository's open issues labelled [DEVICE_REQUEST_LABEL]. */
+    fun openDeviceRequests(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<DeviceRequestIssue>> =
+        runCatching {
+            val label = java.net.URLEncoder.encode(DEVICE_REQUEST_LABEL, "UTF-8")
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/issues?state=open&labels=$label&per_page=50").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                if (response.isSuccessful) GitHubResult.Success(DeviceRequests.parseList(text)) else mapGenericError(response.code, text)
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** `GET /repos/{owner}/{repo}/issues/{number}`, read as a device request's state. */
+    fun deviceRequestState(client: OkHttpClient, accessToken: String, owner: String, repo: String, number: Int): GitHubResult<DeviceRequestState> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/issues/$number").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                if (response.isSuccessful) GitHubResult.Success(DeviceRequests.parseState(text)) else mapGenericError(response.code, text)
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** The account [login]'s permission on the repository right now: admin, write, read or
+     * none. A login that isn't a collaborator is none. */
+    fun collaboratorPermission(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<String> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/collaborators/$login/permission").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when {
+                    response.isSuccessful -> GitHubResult.Success(JSONObject(text).optString("permission", "none"))
+                    response.code == 404 -> GitHubResult.Success("none")
+                    else -> mapGenericError(response.code, text)
+                }
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** The current login of the account with the immutable [id], from `GET /user/{id}`. */
+    fun loginForId(client: OkHttpClient, accessToken: String, id: Long): GitHubResult<String> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/user/$id").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                if (response.isSuccessful) GitHubResult.Success(JSONObject(text).getString("login")) else mapGenericError(response.code, text)
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** Comments [comment] on issue [number], then closes it as completed or not planned. */
+    fun commentAndClose(
+        client: OkHttpClient,
+        accessToken: String,
+        owner: String,
+        repo: String,
+        number: Int,
+        comment: String,
+        completed: Boolean,
+    ): GitHubResult<Unit> = runCatching {
+        val commentRequest = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/issues/$number/comments")
+            .post(JSONObject().put("body", comment).toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val commented = client.newCall(commentRequest).execute().use { response ->
+            if (response.isSuccessful) null else mapGenericError<Unit>(response.code, response.body.string())
+        }
+        commented ?: run {
+            val close = JSONObject().put("state", "closed").put("state_reason", if (completed) "completed" else "not_planned")
+            val closeRequest = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/issues/$number")
+                .patch(close.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+            client.newCall(closeRequest).execute().use { response ->
+                if (response.isSuccessful) GitHubResult.Success(Unit) else mapGenericError(response.code, response.body.string())
+            }
+        }
+    }.getOrElse { networkFailure(it) }
+
     private fun JSONObject.toGitHubRepo() = GitHubRepo(
         ownerLogin = getJSONObject("owner").getString("login"),
         name = getString("name"),
