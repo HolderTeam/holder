@@ -7699,9 +7699,8 @@ inline json codec<holder::contract::SearchResource>::encode(
   result["label"] = codec<std::string>::encode(value.label);
   result["snippet"] = codec<std::string>::encode(value.snippet);
   result["rank"] = codec<double>::encode(value.rank);
-  result["pdf_page"] = value.pdf_page
-                           ? codec<holder::contract::SearchPdfPage>::encode(*value.pdf_page)
-                           : json(nullptr);
+  if (value.pdf_page)
+    result["pdf_page"] = codec<holder::contract::SearchPdfPage>::encode(*value.pdf_page);
   return result;
 }
 inline holder::contract::SearchResource codec<holder::contract::SearchResource>::decode(
@@ -7755,6 +7754,8 @@ inline holder::contract::SearchResource codec<holder::contract::SearchResource>:
   if (value.contains("pdf_page") && !value.at("pdf_page").is_null()) {
     const auto& item = value.at("pdf_page");
     out.pdf_page = codec<holder::contract::SearchPdfPage>::decode(item);
+  } else if (value.contains("pdf_page")) {
+    throw std::invalid_argument("pdf_page must not be null");
   }
   return out;
 }

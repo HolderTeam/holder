@@ -1452,6 +1452,7 @@ struct SearchResource {
   std::string snippet; ///< A highlighted excerpt from the matching metadata or page.
   double rank{}; ///< The FTS relevance score. Lower scores rank first.
   std::optional<SearchPdfPage> pdf_page; ///< The attachment and page for a PDF passage match.
+                                         ///< Omitted for resource metadata matches.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.

@@ -49,7 +49,7 @@ data class SearchResource(
     val snippet: String,
     /** The FTS relevance score. Lower scores rank first. */
     val rank: Double,
-    /** The attachment and page for a PDF passage match. */
+    /** The attachment and page for a PDF passage match. Omitted for resource metadata matches. */
     val pdfPage: SearchPdfPage? = null,
 )
 

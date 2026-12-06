@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
@@ -24,18 +24,16 @@ class SearchResource:
         label (str): The resource's current label.
         snippet (str): A highlighted excerpt from the matching metadata or page.
         rank (float): The FTS relevance score. Lower scores rank first.
-        pdf_page (None | SearchPdfPage | Unset): The attachment and page for a PDF passage match.
+        pdf_page (SearchPdfPage | Unset): The location of a match in a saved PDF extraction.
     """
 
     resource_id: str
     label: str
     snippet: str
     rank: float
-    pdf_page: None | SearchPdfPage | Unset = UNSET
+    pdf_page: SearchPdfPage | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
-        from ..models.search_pdf_page import SearchPdfPage
-
         resource_id = self.resource_id
 
         label = self.label
@@ -44,13 +42,9 @@ class SearchResource:
 
         rank = self.rank
 
-        pdf_page: dict[str, Any] | None | Unset
-        if isinstance(self.pdf_page, Unset):
-            pdf_page = UNSET
-        elif isinstance(self.pdf_page, SearchPdfPage):
+        pdf_page: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.pdf_page, Unset):
             pdf_page = self.pdf_page.to_dict()
-        else:
-            pdf_page = self.pdf_page
 
         field_dict: dict[str, Any] = {}
 
@@ -80,22 +74,12 @@ class SearchResource:
 
         rank = d.pop("rank")
 
-        def _parse_pdf_page(data: object) -> None | SearchPdfPage | Unset:
-            if data is None:
-                return data
-            if isinstance(data, Unset):
-                return data
-            try:
-                if not isinstance(data, dict):
-                    raise TypeError()
-                pdf_page_type_0 = SearchPdfPage.from_dict(data)
-
-                return pdf_page_type_0
-            except (TypeError, ValueError, AttributeError, KeyError):
-                pass
-            return cast(None | SearchPdfPage | Unset, data)
-
-        pdf_page = _parse_pdf_page(d.pop("pdf_page", UNSET))
+        _pdf_page = d.pop("pdf_page", UNSET)
+        pdf_page: SearchPdfPage | Unset
+        if isinstance(_pdf_page, Unset):
+            pdf_page = UNSET
+        else:
+            pdf_page = SearchPdfPage.from_dict(_pdf_page)
 
         search_resource = cls(
             resource_id=resource_id,

@@ -1490,6 +1490,39 @@ def test_resource_search_on_both_backends(shared_card_session):
         assert invalid.value.code == "invalid_argument"
 
 
+def test_pdf_search_returns_page_on_both_backends(shared_card_session, tmp_path):
+    source = Path(__file__).resolve().parents[2] / (
+        "daemon/docs/pdf-demonstrations/langlois-seignobos-historical-method-1899.pdf"
+    )
+    with shared_card_session as session:
+        project = session.create_plain_project(name="PDF search")["project_id"]
+        card = session.card_operations.create_card(project, {"title": "Historical methods"})
+        location_id = session.create_local_storage_location(project, name="Books")["location_id"]
+        if isinstance(session, Holder):
+            session.bind_local_storage_location(project, location_id, tmp_path / "books")
+        imported = session.import_asset_file(project, card["card_id"], source, location_id=location_id)
+        session.create_resource(project, {
+            "type": "extraction",
+            "label": "Saved extraction",
+            "metadata": {
+                "extraction.source.resource_id": [imported["resource_id"]],
+                "extraction.source.asset_id": [imported["asset_id"]],
+                "extraction.source.plaintext_sha256": [hashlib.sha256(source.read_bytes()).hexdigest()],
+                "extraction.operation": ["pdf_embedded_text"],
+                "extraction.processor": ["poppler-cpp"],
+                "extraction.processor_version": ["1"],
+                "extraction.text_layout": ["reading_order"],
+                "extraction.pages": ["", "Sapphire passage"],
+            },
+        })
+
+        (hit,) = session.search_resources(project, "sapphire")
+        assert hit["resource_id"] == imported["resource_id"]
+        assert hit["pdf_page"] == {
+            "asset_id": imported["asset_id"], "filename": source.name, "page_number": 2,
+        }
+
+
 def test_shared_resource_lifecycle(shared_card_session):
     with shared_card_session as session:
         project_id = session.create_plain_project(name="Resource writes")["project_id"]

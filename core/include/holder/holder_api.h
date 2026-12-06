@@ -2043,7 +2043,8 @@ typedef struct holder_search_resource {
   const char* snippet; /* A highlighted excerpt from the matching metadata or page. */
   double rank; /* The FTS relevance score. Lower scores rank first. */
   const holder_search_pdf_page*
-      pdf_page; /* The attachment and page for a PDF passage match. May be NULL. */
+      pdf_page; /* The attachment and page for a PDF passage match. Omitted for resource metadata
+                   matches. NULL when absent. */
 } holder_search_resource;
 
 typedef struct holder_search_resource_list {

@@ -11687,11 +11687,8 @@ components:
             or page.}
         rank: {type: number, format: double, title: Rank, description: The FTS relevance score. Lower
             scores rank first.}
-        pdf_page:
-          anyOf:
-          - {$ref: '#/components/schemas/SearchPdfPage'}
-          - {type: 'null'}
-          description: The attachment and page for a PDF passage match.
+        pdf_page: {$ref: '#/components/schemas/SearchPdfPage', description: The attachment and page for
+            a PDF passage match. Omitted for resource metadata matches.}
       additionalProperties: false
       type: object
       required: [resource_id, label, snippet, rank]

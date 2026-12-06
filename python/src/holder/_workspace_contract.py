@@ -212,7 +212,7 @@ class SearchResource(TypedDict):
     label: str
     snippet: str
     rank: float
-    pdf_page: NotRequired[SearchPdfPage | None]
+    pdf_page: NotRequired[SearchPdfPage]
 
 
 class Link(TypedDict):

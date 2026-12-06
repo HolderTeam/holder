@@ -23470,15 +23470,8 @@
             "description": "The FTS relevance score. Lower scores rank first."
           },
           "pdf_page": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SearchPdfPage"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The attachment and page for a PDF passage match."
+            "$ref": "#/components/schemas/SearchPdfPage",
+            "description": "The attachment and page for a PDF passage match. Omitted for resource metadata matches."
           }
         },
         "additionalProperties": false,

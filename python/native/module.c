@@ -1090,6 +1090,16 @@ Context_search_resources(ContextObject *self, PyObject *args, PyObject *kwargs)
         PyObject *record = Py_BuildValue("{s:s,s:s,s:s,s:d}",
             "resource_id", item->resource_id, "label", item->label,
             "snippet", item->snippet, "rank", item->rank);
+        if (record != NULL && item->pdf_page != NULL) {
+            const holder_search_pdf_page *page = item->pdf_page;
+            PyObject *pdf_page = Py_BuildValue("{s:s,s:s,s:i}",
+                "asset_id", page->asset_id, "filename", page->filename,
+                "page_number", (int)page->page_number);
+            if (pdf_page == NULL || PyDict_SetItemString(record, "pdf_page", pdf_page) < 0) {
+                Py_CLEAR(record);
+            }
+            Py_XDECREF(pdf_page);
+        }
         if (record == NULL || PyList_Append(records, record) < 0) {
             Py_XDECREF(record);
             Py_CLEAR(records);

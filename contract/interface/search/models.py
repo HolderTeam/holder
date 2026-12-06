@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from authoring import Field, Float64, Int32, Record, Timestamp
+from authoring import MISSING, Field, Float64, Int32, Record, Timestamp
 
 
 class SearchCard(Record):
@@ -57,5 +57,5 @@ class SearchResource(Record):
     """A highlighted excerpt from the matching metadata or page."""
     rank: Float64
     """The FTS relevance score. Lower scores rank first."""
-    pdf_page: SearchPdfPage | None = None
-    """The attachment and page for a PDF passage match."""
+    pdf_page: SearchPdfPage | MISSING = MISSING
+    """The attachment and page for a PDF passage match. Omitted for resource metadata matches."""
