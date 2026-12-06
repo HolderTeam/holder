@@ -1,5 +1,6 @@
 package team.holder.android.ui.screens
 
+import android.content.ClipData
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -30,6 +31,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
@@ -42,6 +45,8 @@ import team.holder.android.network.LocalNetworkAccess
 import team.holder.android.ui.LocalNetworkPermissionDialog
 import team.holder.android.ui.Output
 import team.holder.android.ui.OutputKind
+import team.holder.android.ui.OutputLog
+import team.holder.android.ui.OutputPane
 import team.holder.android.ui.TextInputDialog
 import team.holder.android.ui.rememberLocalNetworkPermission
 
@@ -52,13 +57,12 @@ fun ProjectSettingsScreen(
     onRemoteSettings: () -> Unit,
     onRecoveryKey: () -> Unit,
 ) {
-    ProjectPage(projectId, "Project settings", onBack) { project ->
+    ProjectPage(projectId, "Project settings", onBack) { project, output ->
         val scope = rememberCoroutineScope()
         var name by remember(project) { mutableStateOf(project.name) }
         var renaming by remember { mutableStateOf(false) }
         var confirmingDeletion by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf<String?>(null) }
         val encrypted = project.privacyMode == "encrypted_git"
 
         Text("Project name", style = MaterialTheme.typography.titleMedium)
@@ -83,7 +87,6 @@ fun ProjectSettingsScreen(
         TextButton(onClick = { confirmingDeletion = true }, enabled = !busy) {
             Text("Delete project", color = MaterialTheme.colorScheme.error)
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
 
         if (renaming) {
             TextInputDialog(
@@ -95,16 +98,16 @@ fun ProjectSettingsScreen(
                     if (!busy) {
                         busy = true
                         renaming = false
-                        error = null
                         scope.launch {
                             try {
                                 name = withContext(Dispatchers.IO) {
                                     HolderNative.renameProject(projectId, updatedName)
                                 }.name
+                                output.add("Rename", Output.done("Renamed to $name."))
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
-                                error = "Couldn't rename this project. ${failure.message.orEmpty()}"
+                                output.add("Rename", Output.needsYou("Couldn't rename this project.", failure.message))
                             } finally {
                                 busy = false
                             }
@@ -125,7 +128,6 @@ fun ProjectSettingsScreen(
                         if (!busy) {
                             busy = true
                             confirmingDeletion = false
-                            error = null
                             scope.launch {
                                 try {
                                     withContext(Dispatchers.IO) { HolderNative.deleteProject(projectId) }
@@ -133,7 +135,7 @@ fun ProjectSettingsScreen(
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (failure: Exception) {
-                                    error = "Couldn't delete this project. ${failure.message.orEmpty()}"
+                                    output.add("Delete", Output.needsYou("Couldn't delete this project.", failure.message))
                                 } finally {
                                     busy = false
                                 }
@@ -151,27 +153,26 @@ fun ProjectSettingsScreen(
 
 @Composable
 fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
-    ProjectPage(projectId, "Remote repository", onBack) { project ->
+    ProjectPage(projectId, "Remote repository", onBack) { project, output ->
         var savedRemote by remember(project) { mutableStateOf(project.gitRemoteUrl.orEmpty()) }
         var draft by rememberSaveable(projectId) { mutableStateOf(project.gitRemoteUrl.orEmpty()) }
         var busy by remember { mutableStateOf(false) }
         var confirmingRemoval by remember { mutableStateOf(false) }
-        var output by remember { mutableStateOf<Output?>(null) }
         val scope = rememberCoroutineScope()
         val localNetwork = rememberLocalNetworkPermission()
         LocalNetworkPermissionDialog(localNetwork)
 
-        fun runAction(action: suspend () -> Output) {
+        fun runAction(label: String, action: suspend () -> Output) {
             if (busy) return
             busy = true
-            output = null
+            output.add(label, OutputKind.Progress, "Working…")
             scope.launch {
                 try {
-                    output = action()
+                    output.add(label, action())
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    output = Output.needsYou("Couldn't complete the operation.", error.message)
+                    output.add(label, Output.needsYou("Failed.", error.message ?: error::class.java.simpleName))
                 } finally {
                     busy = false
                 }
@@ -190,7 +191,6 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
             value = draft,
             onValueChange = {
                 draft = it
-                output = null
             },
             label = { Text("Remote URL") },
             placeholder = { Text("ssh://git@host/path/repo.git") },
@@ -201,7 +201,7 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
         Button(
             enabled = !busy && candidate.isNotBlank() && candidate != savedRemote,
             onClick = {
-                runAction {
+                runAction("Save") {
                     val blocked = localNetwork.ensureAllowed(LocalNetworkAccess.hostOfGitRemote(candidate))
                     val updated = withContext(Dispatchers.IO) {
                         HolderNative.updateProjectGitRemote(projectId, candidate)
@@ -216,7 +216,7 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
         TextButton(
             enabled = !busy && candidate.isNotBlank(),
             onClick = {
-                runAction {
+                runAction("Test") {
                     val blocked = localNetwork.ensureAllowed(LocalNetworkAccess.hostOfGitRemote(candidate))
                     if (blocked != null) {
                         Output.needsYou(blocked)
@@ -231,15 +231,6 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
         if (savedRemote.isNotBlank()) {
             TextButton(onClick = { confirmingRemoval = true }, enabled = !busy) { Text("Remove remote") }
         }
-        if (busy) Text("Working…", modifier = Modifier.padding(top = 8.dp))
-        output?.let {
-            Text(
-                it.text,
-                color = if (it.kind == OutputKind.NeedsYou) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            it.detail?.let { detail -> Text(detail, style = MaterialTheme.typography.bodySmall) }
-        }
         if (confirmingRemoval) {
             AlertDialog(
                 onDismissRequest = { confirmingRemoval = false },
@@ -248,7 +239,7 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
                 confirmButton = {
                     TextButton(onClick = {
                         confirmingRemoval = false
-                        runAction {
+                        runAction("Remove") {
                             withContext(Dispatchers.IO) { HolderNative.updateProjectGitRemote(projectId, null) }
                             savedRemote = ""
                             draft = ""
@@ -268,9 +259,13 @@ internal fun ProjectPage(
     projectId: String,
     title: String,
     onBack: () -> Unit,
-    content: @Composable (HolderProject) -> Unit,
+    content: @Composable (HolderProject, OutputLog) -> Unit,
 ) {
     val loaded = rememberProjectLoad(projectId)
+    // What the page's actions report goes here, so its controls stay put.
+    val output = remember(projectId) { OutputLog() }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -281,6 +276,11 @@ internal fun ProjectPage(
                     }
                 },
             )
+        },
+        bottomBar = {
+            OutputPane(output, onCopy = { text ->
+                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Output", text))) }
+            })
         },
     ) { innerPadding ->
         Column(
@@ -296,7 +296,7 @@ internal fun ProjectPage(
             if (project == null) {
                 Text(if (loaded == null) "Loading project…" else "Couldn't open this project.")
             } else {
-                content(project)
+                content(project, output)
             }
         }
     }

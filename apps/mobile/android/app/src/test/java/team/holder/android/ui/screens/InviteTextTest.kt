@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import team.holder.android.OpenedFile
+import team.holder.android.git.github.InviteResult
 
 class InviteTextTest {
     @Test
@@ -23,6 +24,13 @@ class InviteTextTest {
             "I've shared my Holder project \"Family\" with you.\nOpen the attached file in Holder.",
             shareProjectMessage("Family", invitationUrl = null, encrypted = false),
         )
+    }
+
+    @Test
+    fun `the page says what was done`() {
+        assertEquals("Invited bob.", sentSummary("bob", InviteResult.Invited))
+        assertEquals("bob can already push.", sentSummary("bob", InviteResult.AlreadyCollaborator))
+        assertEquals(null, sentSummary(null, null))
     }
 
     @Test

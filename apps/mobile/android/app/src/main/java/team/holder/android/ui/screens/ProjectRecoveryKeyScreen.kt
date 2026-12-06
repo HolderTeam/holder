@@ -50,11 +50,12 @@ import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
 import team.holder.android.R
 import team.holder.android.shareFile
+import team.holder.android.ui.Output
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProjectRecoveryKeyScreen(projectId: String, onBack: () -> Unit) {
-    ProjectPage(projectId, "Export recovery key", onBack) { project ->
+    ProjectPage(projectId, "Export recovery key", onBack) { project, output ->
         if (project.privacyMode != "encrypted_git") {
             Text("This project has no encryption key to export.")
             return@ProjectPage
@@ -70,14 +71,12 @@ fun ProjectRecoveryKeyScreen(projectId: String, onBack: () -> Unit) {
         var exportedToken by remember(projectId) { mutableStateOf<String?>(null) }
         var passwordFocused by remember { mutableStateOf(false) }
         var exporting by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf<String?>(null) }
 
         fun exportKey() {
             val pin = password.text.toString()
             if (exporting || pin.isBlank()) return
             exporting = true
             exportedToken = null
-            error = null
             scope.launch {
                 try {
                     exportedToken = withContext(Dispatchers.IO) { HolderNative.exportRecoveryToken(projectId, pin) }.recoveryToken
@@ -85,7 +84,7 @@ fun ProjectRecoveryKeyScreen(projectId: String, onBack: () -> Unit) {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    error = "Couldn't export the recovery key. ${failure.message.orEmpty()}"
+                    output.add("Export", Output.needsYou("Couldn't export the recovery key.", failure.message))
                 } finally {
                     exporting = false
                 }
@@ -141,7 +140,6 @@ fun ProjectRecoveryKeyScreen(projectId: String, onBack: () -> Unit) {
             Button(
                 modifier = Modifier.padding(top = 8.dp),
                 onClick = {
-                    error = null
                     runCatching {
                         shareFile(
                             context,
@@ -151,10 +149,9 @@ fun ProjectRecoveryKeyScreen(projectId: String, onBack: () -> Unit) {
                             subject = "Holder recovery key for ${project.name}",
                             text = "Open the attached file with Holder. I'll give you the password separately.",
                         )
-                    }.onFailure { error = "Couldn't share the recovery key. ${it.message.orEmpty()}" }
+                    }.onFailure { output.add("Send as file", Output.needsYou("Couldn't share the recovery key.", it.message)) }
                 },
             ) { Text("Send as file") }
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
     }
 }

@@ -4,10 +4,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,11 +43,14 @@ import team.holder.android.git.github.InviteResult
 import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.shareFile
+import team.holder.android.ui.Output
+import team.holder.android.ui.OutputKind
+import team.holder.android.ui.OutputLog
 import team.holder.android.ui.githubErrorMessage
 
 @Composable
 fun ShareProjectScreen(projectId: String, onBack: () -> Unit, onSetUpSync: () -> Unit) {
-    ProjectPage(projectId, "Share project", onBack) { project ->
+    ProjectPage(projectId, "Share project", onBack) { project, output ->
         Text(project.name, style = MaterialTheme.typography.titleLarge)
         val remote = project.gitRemoteUrl?.takeIf(String::isNotBlank)
         if (remote == null) {
@@ -58,14 +60,18 @@ fun ShareProjectScreen(projectId: String, onBack: () -> Unit, onSetUpSync: () ->
             )
             TextButton(onClick = onSetUpSync) { Text("Set up sync") }
         } else {
-            ShareProjectActions(project, remote)
+            ShareProjectActions(project, remote, output)
         }
     }
 }
 
+/** What was last sent, so it can be sent again (say the share sheet was closed) without
+ * inviting again or retyping the password. */
+private class Sent(val login: String?, val invited: InviteResult?, val file: String)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShareProjectActions(project: HolderProject, remote: String) {
+private fun ShareProjectActions(project: HolderProject, remote: String, output: OutputLog) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -87,144 +93,156 @@ private fun ShareProjectActions(project: HolderProject, remote: String) {
         }
     }
 
-    var username by rememberSaveable(project.projectId, remote) { mutableStateOf("") }
-    var invitedLogin by rememberSaveable(project.projectId, remote) { mutableStateOf<String?>(null) }
-    var grantMessage by rememberSaveable(project.projectId, remote) { mutableStateOf<String?>(null) }
-    var grantError by rememberSaveable(project.projectId, remote) { mutableStateOf<String?>(null) }
-    var granting by remember { mutableStateOf(false) }
+    val username = remember(project.projectId, remote) { TextFieldState() }
     val password = remember(project.projectId) { TextFieldState() }
-    var sending by remember { mutableStateOf(false) }
-    var sendError by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf(false) }
+    var sent by remember(project.projectId, remote) { mutableStateOf<Sent?>(null) }
 
-    Text("Grant access", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
-    val repositoryAccess = access
-    when {
-        repository == null -> Text("Give the recipient access through your Git provider.")
-        connectedLogin == null -> Text("Sign in to GitHub in Settings to grant access from Holder.")
-        repositoryAccess == null -> Text("Checking repository access…")
-        repositoryAccess is GitHubResult.Failure -> {
-            Text("Couldn't check repository access. ${githubErrorMessage(repositoryAccess.error)}")
-            TextButton(onClick = { accessCheck++ }) { Text("Try again") }
-        }
-        (repositoryAccess as? GitHubResult.Success)?.value != RepositoryAccess.Admin ->
-            Text("Ask the repository administrator to grant access on GitHub.")
-        else -> {
-            val (owner, repo) = repository
-            Text(
-                "Grant push access to $owner/$repo. GitHub may grant it immediately to someone who already has access.",
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            OutlinedTextField(
-                value = username,
-                onValueChange = { username = it },
-                enabled = !granting && !sending,
-                label = { Text("GitHub username") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
-            Button(
-                enabled = !granting && !sending && username.isNotBlank(),
-                onClick = {
-                    val login = DeviceRequests.loginName(username)
-                    grantError = null
-                    if (login == null) {
-                        grantError = "Enter a valid GitHub username."
-                    } else {
-                        granting = true
-                        scope.launch {
-                            try {
-                                when (val result = GitHubConnection.inviteCollaborator(context, owner, repo, login)) {
-                                    is GitHubResult.Success -> when (result.value) {
-                                        InviteResult.Invited -> {
-                                            invitedLogin = login
-                                            grantMessage = "Invited $login. They need to accept on GitHub."
-                                        }
-                                        InviteResult.AlreadyCollaborator, InviteResult.GrantedPush -> {
-                                            if (login.equals(invitedLogin, ignoreCase = true)) invitedLogin = null
-                                            grantMessage = if (result.value == InviteResult.GrantedPush) {
-                                                "$login now has push access."
-                                            } else {
-                                                "$login already has push access."
-                                            }
-                                        }
-                                        InviteResult.NoSuchAccount -> grantError = "GitHub has no account called $login."
-                                    }
-                                    is GitHubResult.Failure -> grantError = "Couldn't grant access to $login. ${githubErrorMessage(result.error)}"
-                                }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                grantError = "Couldn't grant access to $login. ${error.message ?: error::class.java.simpleName}"
-                            } finally {
-                                granting = false
-                            }
+    fun share(file: String, invited: InviteResult?) {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        shareFile(
+            context,
+            fileName = "${project.name}.hrk",
+            content = file,
+            chooserTitle = "Send ${project.name}",
+            subject = "Holder project: ${project.name}",
+            text = shareProjectMessage(
+                project.name,
+                invitationUrl = repository?.takeIf { invited == InviteResult.Invited }
+                    ?.let { (owner, repo) -> "https://github.com/$owner/$repo/invitations" },
+                encrypted = encrypted,
+            ),
+        )
+    }
+
+    /** Invites [login] when given, then sends the project's file: never the file to someone
+     * who couldn't be invited. */
+    fun inviteAndSend(label: String, login: String?) {
+        if (working) return
+        working = true
+        output.add(label, OutputKind.Progress, "Working…")
+        val pin = if (encrypted) password.text.toString() else ""
+        scope.launch {
+            try {
+                val invited = if (login != null && repository != null) {
+                    val (owner, repo) = repository
+                    when (val result = GitHubConnection.inviteCollaborator(context, owner, repo, login)) {
+                        is GitHubResult.Failure -> {
+                            output.add(label, Output.needsYou("Couldn't invite $login: ${githubErrorMessage(result.error)}"))
+                            return@launch
+                        }
+                        is GitHubResult.Success -> if (result.value == InviteResult.NoSuchAccount) {
+                            output.add(label, Output.needsYou("GitHub has no account called $login."))
+                            return@launch
+                        } else {
+                            result.value
                         }
                     }
-                },
-                modifier = Modifier.padding(top = 8.dp),
-            ) { Text(if (granting) "Granting access…" else "Grant access") }
+                } else {
+                    null
+                }
+                val file = withContext(Dispatchers.IO) { HolderNative.exportRecoveryToken(project.projectId, pin) }.recoveryToken
+                sent = Sent(login, invited, file)
+                share(file, invited)
+                username.clearText()
+                password.clearText()
+                output.add(label, Output.done(sentSummary(login, invited) ?: "Opened the share sheet."))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                output.add(label, Output.needsYou("Couldn't make the project's file, so nothing was sent.", error.message ?: error::class.java.simpleName))
+            } finally {
+                working = false
+            }
         }
     }
-    grantMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
-    grantError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
 
-    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-    Text("Send project file", style = MaterialTheme.typography.titleMedium)
+    val repositoryAccess = access
+    val canInvite = repository != null && (repositoryAccess as? GitHubResult.Success)?.value == RepositoryAccess.Admin
     Text(
-        "Send a file the recipient can open in Holder. They’ll need access to the remote repository.",
-        modifier = Modifier.padding(top = 4.dp),
+        when {
+            canInvite -> "Invite someone by their GitHub username, and send them this project. They accept on " +
+                "GitHub, open the file in Holder, then their Holder asks you to add their device."
+            repository == null -> "Send this project to someone who can already reach its repository. They open the file in Holder."
+            connectedLogin == null -> "Sign in to GitHub in Settings to invite someone from Holder."
+            repositoryAccess == null -> "Checking what you can do with this repository…"
+            repositoryAccess is GitHubResult.Failure -> "Couldn't reach GitHub. ${githubErrorMessage(repositoryAccess.error)}"
+            else -> "Only the repository's owner can invite someone. You can send this project to someone who can already push to it."
+        },
+        modifier = Modifier.padding(top = 8.dp),
     )
-    if (encrypted) {
+    if (repositoryAccess is GitHubResult.Failure) {
+        TextButton(onClick = { accessCheck++ }) { Text("Try again") }
+    }
+    if (canInvite) {
+        OutlinedTextField(
+            state = username,
+            enabled = !working,
+            placeholder = { Text("GitHub username") },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+    }
+    val canSend = canInvite || repository == null || (repositoryAccess is GitHubResult.Success)
+    if (canSend && encrypted) {
         OutlinedSecureTextField(
             state = password,
-            enabled = !sending,
+            enabled = !working,
             label = { Text("Password for the file") },
-            supportingText = {
-                Text("A few unrelated words make a stronger password. Send it separately from the file.")
-            },
+            supportingText = { Text("A few unrelated words are harder to guess than a short number.") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
     }
-    Button(
-        enabled = !granting && !sending && (!encrypted || password.text.isNotBlank()),
-        onClick = {
-            val pin = if (encrypted) password.text.toString() else ""
-            val invitationUrl = if (invitedLogin != null && invitedLogin.equals(username.trim(), ignoreCase = true)) {
-                repository?.let { (owner, repo) -> "https://github.com/$owner/$repo/invitations" }
-            } else {
-                null
-            }
-            sendError = null
-            sending = true
-            scope.launch {
-                try {
-                    val file = withContext(Dispatchers.IO) { HolderNative.exportRecoveryToken(project.projectId, pin) }
-                    focusManager.clearFocus()
-                    keyboard?.hide()
-                    shareFile(
-                        context,
-                        fileName = "${project.name}.hrk",
-                        content = file.recoveryToken,
-                        chooserTitle = "Send ${project.name}",
-                        subject = "Holder project: ${project.name}",
-                        text = shareProjectMessage(project.name, invitationUrl, encrypted),
-                    )
-                    password.clearText()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    sendError = "Couldn't prepare or share the project file. ${error.message ?: error::class.java.simpleName}"
-                } finally {
-                    sending = false
+    if (canSend) {
+        val passwordReady = !encrypted || password.text.isNotBlank()
+        Button(
+            enabled = !working && passwordReady && (!canInvite || username.text.isNotBlank()),
+            onClick = {
+                if (canInvite) {
+                    val login = DeviceRequests.loginName(username.text.toString())
+                    if (login == null) {
+                        output.add("Invite", Output.needsYou("That isn't a GitHub username."))
+                    } else {
+                        inviteAndSend("Invite", login)
+                    }
+                } else {
+                    inviteAndSend("Send", null)
                 }
-            }
-        },
-        modifier = Modifier.padding(top = 8.dp),
-    ) { Text(if (sending) "Preparing file…" else "Send project file") }
-    sendError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+            },
+            modifier = Modifier.padding(top = 8.dp),
+        ) {
+            Text(
+                when {
+                    working -> if (canInvite) "Inviting…" else "Preparing…"
+                    canInvite -> "Invite"
+                    else -> "Send project"
+                },
+            )
+        }
+    }
+    // What was done stays on the page, with a way to send the same file again.
+    sent?.let { last ->
+        val said = listOfNotNull(
+            sentSummary(last.login, last.invited),
+            if (encrypted) "Send the password some other way, such as by text or in person: never with the file." else null,
+        )
+        if (said.isNotEmpty()) Text(said.joinToString(" "), modifier = Modifier.padding(top = 16.dp))
+        TextButton(enabled = !working, onClick = { share(last.file, last.invited) }) { Text("Send the file again") }
+    }
 }
 
+/** What the invite did, as the page and the output say it: only what's known, since the share
+ * sheet doesn't say whether the file went. */
+internal fun sentSummary(login: String?, invited: InviteResult?): String? = when (invited) {
+    InviteResult.Invited -> "Invited $login."
+    InviteResult.AlreadyCollaborator -> "$login can already push."
+    InviteResult.GrantedPush -> "$login can now push."
+    InviteResult.NoSuchAccount, null -> null
+}
+
+/** What goes with a project's file: the recipient's steps, in order. */
 internal fun shareProjectMessage(projectName: String, invitationUrl: String?, encrypted: Boolean): String {
     val openFile = "Open the attached file in Holder." + if (encrypted) " I'll send you its password separately." else ""
     val instructions = if (invitationUrl == null) openFile else "1. Accept the invitation: $invitationUrl\n2. $openFile"

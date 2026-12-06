@@ -142,11 +142,11 @@ class WholeAppSmokeTest {
             awaitTextField()
             composeRule.onNode(hasSetTextAction()).performTextReplacement(remote)
             composeRule.onNodeWithText("Save remote").performClick()
-            awaitText("Remote saved.")
+            awaitText("Remote saved.", substring = true)
             composeRule.onNodeWithContentDescription("Back").performClick()
 
-            awaitText("Give the recipient access through your Git provider.")
-            composeRule.onNode(hasText("Send project file") and hasClickAction()).assertIsEnabled()
+            awaitText("Send this project to someone who can already reach its repository.", substring = true)
+            composeRule.onNode(hasText("Send project") and hasClickAction()).assertIsEnabled()
         } finally {
             HolderNative.deleteProject(project.projectId)
         }
