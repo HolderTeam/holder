@@ -67,6 +67,18 @@ class DeviceRequestsTest {
     }
 
     @Test
+    fun graphQlSaysWhetherAnIssueWasEdited() {
+        assertEquals(false, GitHubApi.issueEditedFrom("""{"data":{"repository":{"issue":{"lastEditedAt":null}}}}"""))
+        assertEquals(true, GitHubApi.issueEditedFrom("""{"data":{"repository":{"issue":{"lastEditedAt":"2026-12-06T01:00:00Z"}}}}"""))
+        assertNull(GitHubApi.issueEditedFrom("""{"data":{"repository":null},"errors":[{"message":"Not found"}]}"""))
+        // Missing evidence never passes as unedited.
+        assertNull(GitHubApi.issueEditedFrom("""{"data":{"repository":{"issue":{}}}}"""))
+        assertNull(
+            GitHubApi.issueEditedFrom("""{"data":{"repository":{"issue":{"lastEditedAt":null}}},"errors":[{"message":"partial"}]}"""),
+        )
+    }
+
+    @Test
     fun onlyAdminAndWriteCanPush() {
         assertTrue(DeviceRequests.canPush("admin"))
         assertTrue(DeviceRequests.canPush("write"))

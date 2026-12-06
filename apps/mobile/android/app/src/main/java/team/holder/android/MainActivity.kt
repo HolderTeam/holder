@@ -56,6 +56,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.diagnostics.ACTION_OPEN_DIAGNOSTICS
+import team.holder.android.sync.ACTION_OPEN_PROJECT_SYNC
+import team.holder.android.sync.EXTRA_PROJECT_ID
 import team.holder.android.git.backup.RestoreOffer
 import team.holder.android.git.backup.SnapshotProtection
 import team.holder.android.git.backup.SnapshotScheduler
@@ -116,6 +118,7 @@ private const val KEY_PENDING_SHARED_TEXT = "pendingSharedText"
 private const val KEY_PENDING_SHARED_FILES = "pendingSharedFiles"
 private const val KEY_PENDING_NEW_CARD_SHORTCUT = "pendingNewCardShortcut"
 private const val KEY_PENDING_OPEN_DIAGNOSTICS = "pendingOpenDiagnostics"
+private const val KEY_PENDING_OPEN_PROJECT_SYNC = "pendingOpenProjectSync"
 
 /** What another app's Share action handed off (see the SEND/SEND_MULTIPLE intent-filters in
  * AndroidManifest.xml), read by [MainActivity.sharedContentFromIntent]. Kept as two cases
@@ -193,6 +196,9 @@ class MainActivity : ComponentActivity() {
     // pendingNewCardShortcut above.
     private var pendingOpenDiagnostics by mutableStateOf(false)
 
+    // The project whose Sync screen a device request notification opens (see DeviceRequestCheck).
+    private var pendingOpenProjectSync by mutableStateOf<String?>(null)
+
     // Whether HolderNative.initialize has finished, set from onCreate's background open.
     private var storeState by mutableStateOf<StoreState>(StoreState.Opening)
 
@@ -232,6 +238,7 @@ class MainActivity : ComponentActivity() {
             pendingSharedContent = sharedContentFromIntent(intent)
             pendingNewCardShortcut = isNewCardShortcutIntent(intent)
             pendingOpenDiagnostics = isOpenDiagnosticsIntent(intent)
+            pendingOpenProjectSync = openProjectSyncIntentProject(intent)
         } else {
             // Rebuilt after a rotation or a restart: the intent that opened this activity was
             // handled already, so only what was still waiting carries over.
@@ -327,6 +334,8 @@ class MainActivity : ComponentActivity() {
                         onNewCardShortcutHandled = { pendingNewCardShortcut = false },
                         pendingOpenDiagnostics = pendingOpenDiagnostics,
                         onOpenDiagnosticsHandled = { pendingOpenDiagnostics = false },
+                        pendingOpenProjectSync = pendingOpenProjectSync,
+                        onOpenProjectSyncHandled = { pendingOpenProjectSync = null },
                         githubBrowserLauncher = githubBrowserLauncher,
                     )
                 }
@@ -355,6 +364,7 @@ class MainActivity : ComponentActivity() {
         }
         outState.putBoolean(KEY_PENDING_NEW_CARD_SHORTCUT, pendingNewCardShortcut)
         outState.putBoolean(KEY_PENDING_OPEN_DIAGNOSTICS, pendingOpenDiagnostics)
+        outState.putString(KEY_PENDING_OPEN_PROJECT_SYNC, pendingOpenProjectSync)
     }
 
     /** Brings back what [onSaveInstanceState] kept that the app hadn't got to yet: an opened
@@ -368,6 +378,7 @@ class MainActivity : ComponentActivity() {
                 ?.let { PendingSharedContent.Files(it) }
         pendingNewCardShortcut = state.getBoolean(KEY_PENDING_NEW_CARD_SHORTCUT)
         pendingOpenDiagnostics = state.getBoolean(KEY_PENDING_OPEN_DIAGNOSTICS)
+        pendingOpenProjectSync = state.getString(KEY_PENDING_OPEN_PROJECT_SYNC)
     }
 
     // Fires when a .hrk file is opened while this activity is already running (OpenFileActivity
@@ -383,6 +394,7 @@ class MainActivity : ComponentActivity() {
         }
         if (isNewCardShortcutIntent(intent)) pendingNewCardShortcut = true
         if (isOpenDiagnosticsIntent(intent)) pendingOpenDiagnostics = true
+        openProjectSyncIntentProject(intent)?.let { pendingOpenProjectSync = it }
     }
 
     /** Sorts a file this activity was opened on into a device key request or a recovery token
@@ -414,6 +426,10 @@ class MainActivity : ComponentActivity() {
 
     /** True when this activity was opened via a background-reliability notification's tap
      * target (see [team.holder.android.diagnostics.ReliabilityNotifier]). */
+    /** The project to open the Sync screen of, when opened from a device request notification. */
+    private fun openProjectSyncIntentProject(intent: Intent?): String? =
+        intent?.takeIf { it.action == ACTION_OPEN_PROJECT_SYNC }?.getStringExtra(EXTRA_PROJECT_ID)
+
     private fun isOpenDiagnosticsIntent(intent: Intent?): Boolean =
         intent?.action == ACTION_OPEN_DIAGNOSTICS
 
@@ -541,6 +557,8 @@ private fun HolderNavHost(
     onNewCardShortcutHandled: () -> Unit = {},
     pendingOpenDiagnostics: Boolean = false,
     onOpenDiagnosticsHandled: () -> Unit = {},
+    pendingOpenProjectSync: String? = null,
+    onOpenProjectSyncHandled: () -> Unit = {},
     githubBrowserLauncher: GitHubConnectionCoordinator.GitHubBrowserLauncher,
 ) {
     val navController = rememberNavController()
@@ -550,7 +568,7 @@ private fun HolderNavHost(
     val launchedWithRecoveryKey = remember { pendingRecoveryToken != null }
     val launchedWithSomewhereToGo = remember {
         pendingRecoveryToken != null || pendingDeviceKeyRequest != null || pendingSharedContent != null ||
-            pendingNewCardShortcut || pendingOpenDiagnostics
+            pendingNewCardShortcut || pendingOpenDiagnostics || pendingOpenProjectSync != null
     }
 
     // rememberSaveable: these back the app-bar titles on CardListScreen/CardViewScreen, which
@@ -754,7 +772,7 @@ private fun HolderNavHost(
         }
         val session = HolderSettings.editorSession(context).first() ?: return@LaunchedEffect
         val elsewhere = launchedWithSomewhereToGo || pendingRecoveryToken != null || pendingDeviceKeyRequest != null ||
-            pendingSharedContent != null || pendingNewCardShortcut || pendingOpenDiagnostics
+            pendingSharedContent != null || pendingNewCardShortcut || pendingOpenDiagnostics || pendingOpenProjectSync != null
         val cardId = session.cardId ?: outcomes.firstOrNull { it.key == session.recoveryKey }?.cardId
         val exists = cardId != null && runCatching {
             withContext(Dispatchers.IO) { HolderNative.getCard(session.projectId, cardId).deletedAt == null }
@@ -769,6 +787,17 @@ private fun HolderNavHost(
         pendingEditCursorOffset = null
         navController.navigate("projects/${session.projectId}/cards/$cardId")
         navController.navigate("projects/${session.projectId}/cards/$cardId/edit")
+    }
+
+    LaunchedEffect(pendingOpenProjectSync) {
+        val projectId = pendingOpenProjectSync ?: return@LaunchedEffect
+        val project = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrNull()
+            ?.firstOrNull { it.projectId == projectId }
+        if (project != null) {
+            selectedProjectForSync = project
+            navController.navigate("projects/${project.projectId}/git-sync")
+        }
+        onOpenProjectSyncHandled()
     }
 
     LaunchedEffect(pendingOpenDiagnostics) {
@@ -901,10 +930,18 @@ private fun HolderNavHost(
                 initialToken = openedRecoveryToken,
             )
         }
-        composable("projects/{projectId}/git-sync") {
-            selectedProjectForSync?.let { project ->
-                GitSyncScreen(project = project, onBack = { navController.popBackStack() })
+        composable("projects/{projectId}/git-sync") { backStackEntry ->
+            // From this destination's own argument, not the shared selection: a notification can
+            // open another project's Sync screen on top, and Back must return to this one's.
+            val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+            var project by remember(projectId) { mutableStateOf(selectedProjectForSync?.takeIf { it.projectId == projectId }) }
+            LaunchedEffect(projectId) {
+                if (project == null) {
+                    project = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrNull()
+                        ?.firstOrNull { it.projectId == projectId }
+                }
             }
+            project?.let { GitSyncScreen(project = it, onBack = { navController.popBackStack() }) }
         }
         composable("projects/{projectId}/cards") { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
