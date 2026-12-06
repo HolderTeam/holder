@@ -34,6 +34,7 @@ internal class IntelligenceLanguagesView : Object {
     private ILanguagePackApi? api;
     private uint connection = 0;
     private uint poll = 0;
+    private bool active;
     private Gtk.MenuButton chooser;
     private Gtk.Button add_german;
     private Gtk.Label offer;
@@ -45,8 +46,8 @@ internal class IntelligenceLanguagesView : Object {
 
     public IntelligenceLanguagesView() {
         widget = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
-        widget.map.connect(() => refresh());
-        widget.unmap.connect(() => stop_polling());
+        widget.map.connect(() => set_active(true));
+        widget.unmap.connect(() => set_active(false));
 
         chooser = new Gtk.MenuButton() { label = "Add languages", halign = Gtk.Align.START };
         var popover = new Gtk.Popover();
@@ -93,8 +94,17 @@ internal class IntelligenceLanguagesView : Object {
         refresh();
     }
 
+    internal void set_active(bool active) {
+        this.active = active;
+        if (active) {
+            refresh();
+        } else {
+            stop_polling();
+        }
+    }
+
     public void refresh() {
-        if (api == null || !widget.get_mapped()) {
+        if (api == null || !active) {
             return;
         }
         update.begin(scans);
@@ -142,7 +152,7 @@ internal class IntelligenceLanguagesView : Object {
     }
 
     private void schedule_poll() {
-        if (poll != 0 || !widget.get_mapped() || !translation.installing() || translation.error != null) {
+        if (poll != 0 || !active || !translation.installing() || translation.error != null) {
             return;
         }
         poll = Timeout.add_seconds(1, () => {

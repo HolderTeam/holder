@@ -693,13 +693,13 @@ private Gtk.Stack? find_languages_stack(Gtk.Widget root) {
 private void test_add_german_downloads_missing_support_and_retries_only_failed_support() {
     var api = new GermanLanguageApi();
     var panel = new HolderLinux.AiPanel();
-    panel.set_api_client(api);
-    var window = new Gtk.Window() { child = panel.widget };
-    var stack = (!) find_languages_stack(panel.widget);
-    stack.set_visible_child_name("languages");
-    window.present();
+    assert(find_languages_stack(panel.widget) != null);
+    var view = new HolderLinux.IntelligenceLanguagesView();
+    view.set_api_client(api);
+    // Exercise the activation used by map/unmap without presenting a native window.
+    view.set_active(true);
 
-    var languages = (!) stack.get_child_by_name("languages");
+    var languages = view.widget;
     var chooser = (Gtk.MenuButton) languages.get_first_child();
     assert(chooser.get_label() == "Add languages");
     var choices = chooser.get_popover();
@@ -721,14 +721,14 @@ private void test_add_german_downloads_missing_support_and_retries_only_failed_s
 
     var scans_only = new GermanLanguageApi();
     scans_only.translation_supported = false;
-    panel.set_api_client(scans_only);
+    view.set_api_client(scans_only);
     assert(wait_for_condition(() => add.get_sensitive()));
     assert("100 bytes download" in collect_widget_text(choices));
     add.clicked();
     assert(wait_for_condition(() => "Read text in scans — Ready" in collect_widget_text(languages)));
     assert("Translate to English — Unavailable" in collect_widget_text(languages));
     assert(scans_only.scan_installs == 1 && scans_only.translation_installs == 0);
-    window.destroy();
+    view.set_active(false);
 }
 
 public static int main(string[] args) {
