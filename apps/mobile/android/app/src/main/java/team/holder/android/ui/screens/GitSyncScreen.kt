@@ -73,6 +73,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import team.holder.android.GitSyncNowResult
 import team.holder.android.GitSyncStatus
 import team.holder.android.HolderNative
 import team.holder.android.contract.ProjectDevice
@@ -98,6 +99,10 @@ import team.holder.android.git.github.canAddDevices
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.network.LocalNetworkAccess
 import team.holder.android.ui.LocalNetworkPermissionDialog
+import team.holder.android.ui.Output
+import team.holder.android.ui.OutputKind
+import team.holder.android.ui.OutputLog
+import team.holder.android.ui.OutputPane
 import team.holder.android.ui.githubErrorMessage
 import team.holder.android.ui.rememberLocalNetworkPermission
 
@@ -138,14 +143,14 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     var currentRemoteUrl by remember(project.projectId) { mutableStateOf(project.gitRemoteUrl) }
     var pubkeyLine by remember { mutableStateOf("") }
     var syncStatus by remember(project.projectId) { mutableStateOf<GitSyncStatus?>(null) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
+    // Everything the screen's actions report goes to the output pane, so the controls stay put.
+    val output = remember(project.projectId) { OutputLog() }
     var isBusy by remember { mutableStateOf(false) }
     val pinField = remember(project.projectId) { TextFieldState() }
     val pinInput = pinField.text.toString()
     var exportedToken by remember(project.projectId) { mutableStateOf<String?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
     val exportedTokenView = remember { BringIntoViewRequester() }
-    var exportError by remember(project.projectId) { mutableStateOf<String?>(null) }
     var showDeviceKey by remember(project.projectId) { mutableStateOf(false) }
     // Once the user has explicitly toggled it themselves this screen visit, their choice wins
     // -- refreshSyncStatus() re-running after every Push/Pull/Sync action must never silently
@@ -172,9 +177,6 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     val inviteLogin = remember(project.projectId) { TextFieldState() }
     val invitePassword = remember(project.projectId) { TextFieldState() }
     val focusManager = LocalFocusManager.current
-    var inviteMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
-    // Shown under Add device, where the owner is looking, not with the sync status at the top.
-    var addDeviceMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
     // Signed in to GitHub as an account that can't add devices to the repository: registering
     // this device can only fail, so only the key request is offered. GitHub's answer decides;
     // until it comes, or if it can't be had, the owner's name in the URL does.
@@ -212,12 +214,11 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     var devicesReload by remember(project.projectId) { mutableIntStateOf(0) }
     // A device to remove, with its key as GitHub has it, for the owner to confirm.
     var confirmRemove by remember(project.projectId) { mutableStateOf<Pair<ProjectDevice, GitHubConnection.KeyLookup>?>(null) }
-    var devicesMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
     LaunchedEffect(repositoryAccess, devicesReload) {
         if (repositoryAccess != RepositoryAccess.Admin) return@LaunchedEffect
         runCatching { withContext(Dispatchers.IO) { HolderNative.listProjectDevices(project.projectId) } }
             .onSuccess { devices = it }
-            .onFailure { devicesMessage = "Couldn't read this project's devices: ${it.message ?: it::class.java.simpleName}" }
+            .onFailure { output.add("Devices", Output.needsYou("Couldn't read this project's devices.", it.message ?: it::class.java.simpleName)) }
     }
     val chooseRequestFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -225,17 +226,16 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
         if (text == null) {
             // Never leave an earlier request ready to add in place of the one chosen.
             otherDeviceRequest.clearText()
-            addDeviceMessage = "Couldn't read that file."
+            output.add("Add device", Output.needsYou("Couldn't read that file."))
         } else {
             otherDeviceRequest.setTextAndPlaceCursorAtEnd(text)
-            addDeviceMessage = null
         }
     }
 
     fun shareKeyRequest() {
         scope.launch {
             runCatching { shareDeviceKeyRequest(context, project.projectId, project.name, githubOwnerRepo) }
-                .onFailure { statusMessage = "Couldn't send the request: ${it.message ?: it::class.java.simpleName}" }
+                .onFailure { output.add("Device key request", Output.needsYou("Couldn't send the request.", it.message ?: it::class.java.simpleName)) }
         }
     }
     val localNetwork = rememberLocalNetworkPermission()
@@ -264,28 +264,31 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     /** Runs [action] against [remote] (the saved remote unless given), first asking for local
      * network access if that remote needs it: without it, Android 17 drops the connection and
      * the action only fails after a long timeout. If access is refused, an action that needs
-     * the connection ([stopIfBlocked]) is not run. */
+     * the connection ([stopIfBlocked]) is not run. What it reports goes to the output pane under
+     * [label] (nothing for null), and [after] runs once it's done. */
     fun runAction(
         label: String,
         remote: String? = currentRemoteUrl,
         stopIfBlocked: Boolean = true,
-        show: (String?) -> Unit = { statusMessage = it },
-        action: suspend () -> String,
+        after: () -> Unit = {},
+        action: suspend () -> Output?,
     ) {
         if (isBusy) return
         isBusy = true
-        show(null)
+        output.add(label, OutputKind.Progress, "Working…")
         scope.launch {
             val blocked = localNetwork.ensureAllowed(remote?.let(LocalNetworkAccess::hostOfGitRemote))
-            show(if (blocked != null && stopIfBlocked) {
-                "$label: $blocked"
+            if (blocked != null && stopIfBlocked) {
+                output.add(label, Output.needsYou(blocked))
             } else {
                 runCatching { withContext(Dispatchers.IO) { action() } }
-                    .getOrElse { "$label failed: ${it.message ?: it::class.java.simpleName}" } +
-                    (blocked?.let { "\n$it" } ?: "")
-            })
+                    .getOrElse { Output.needsYou("Failed.", it.message ?: it::class.java.simpleName) }
+                    ?.let { output.add(label, it) }
+                blocked?.let { output.add(label, Output.needsYou(it)) }
+            }
             refreshSyncStatus()
             isBusy = false
+            after()
         }
     }
 
@@ -300,6 +303,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 },
             )
         },
+        bottomBar = { OutputPane(output, onCopy = { copy("Output", it) }) },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -350,12 +354,15 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                 when (val result = GitHubConnection.registerDeployKey(context, project.projectId, owner, repo)) {
                                     is GitHubResult.Success -> {
                                         val retry = HolderNative.pullGit(project.projectId)
-                                        "Registered this device with GitHub -- retry pull: ${retry.status}" +
-                                            (retry.errorMessage?.let { " -- $it" } ?: "")
+                                        if (retry.errorMessage == null) {
+                                            Output.done("Registered this device with GitHub, and pulled.")
+                                        } else {
+                                            Output.needsYou("Registered this device with GitHub, but the pull failed.", retry.errorMessage)
+                                        }
                                     }
                                     is GitHubResult.Failure -> {
                                         offerKeyRequest = true
-                                        "Couldn't register device: ${githubErrorMessage(result.error)}"
+                                        Output.needsYou("Couldn't register this device: ${githubErrorMessage(result.error)}")
                                     }
                                 }
                             }
@@ -369,15 +376,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 if (signedInAsSomeoneElse && githubOwnerRepo != null && (lastErrorKind?.offersRegisterDevice == true || requestPending)) {
                     DeviceRequestOffer(project.projectId, githubOwnerRepo.first, githubOwnerRepo.second, repositoryAccess, onAdded = {
                         val result = runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) } }.getOrNull()
-                        if (result != null) {
-                            statusMessage = syncNowOutcome(
-                                pullAttempted = result.pullAttempted,
-                                pullError = result.pullError,
-                                pushAttempted = result.pushAttempted,
-                                pushError = result.pushError,
-                                conflictsSuffix = conflictsSuffix(result.pullConflictsResolved),
-                            )
-                        }
+                        if (result != null) output.add("Sync", syncNowOutput(result))
                         refreshSyncStatus()
                         addedCheck(result != null && result.pullAttempted && result.pullError == null, result?.pullError)
                     })
@@ -401,7 +400,6 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     ) { Text("Send device key request") }
                 }
             }
-            statusMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
 
             Row(modifier = Modifier.padding(top = 8.dp)) {
                 Button(
@@ -409,7 +407,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     onClick = {
                         runAction("Push") {
                             val result = HolderNative.pushGit(project.projectId)
-                            "Push: ${result.status}" + (result.errorMessage?.let { " -- $it" } ?: "")
+                            result.errorMessage?.let { Output.needsYou(statusText(result.status), it) } ?: Output.done(statusText(result.status))
                         }
                     },
                 ) { Text("Push") }
@@ -418,8 +416,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     onClick = {
                         runAction("Pull") {
                             val result = HolderNative.pullGit(project.projectId)
-                            "Pull: ${result.status}" + conflictsSuffix(result.conflictsResolved) +
-                                (result.errorMessage?.let { " -- $it" } ?: "")
+                            val text = statusText(result.status, conflictsSuffix(result.conflictsResolved))
+                            result.errorMessage?.let { Output.needsYou(text, it) } ?: Output.done(text)
                         }
                     },
                     modifier = Modifier.padding(start = 8.dp),
@@ -431,14 +429,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                             // A single forced pull-then-push operation, not two independent
                             // calls -- a failed pull always skips the push phase, so this can
                             // never push on top of a pull that didn't actually succeed.
-                            val result = HolderNative.gitSyncNow(project.projectId)
-                            syncNowOutcome(
-                                pullAttempted = result.pullAttempted,
-                                pullError = result.pullError,
-                                pushAttempted = result.pushAttempted,
-                                pushError = result.pushError,
-                                conflictsSuffix = conflictsSuffix(result.pullConflictsResolved),
-                            )
+                            syncNowOutput(HolderNative.gitSyncNow(project.projectId))
                         }
                     },
                     modifier = Modifier.padding(start = 8.dp),
@@ -469,7 +460,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                             // rather than honoring a toggle choice made about the old one.
                             deviceKeyManuallyToggled = false
                             showDeviceKey = defaultShowDeviceKey(currentRemoteUrl, syncStatus)
-                            "Remote saved"
+                            Output.done("Remote saved.")
                         }
                     },
                 ) { Text("Save") }
@@ -478,7 +469,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     onClick = {
                         runAction("Test", remote = remoteUrlInput.trim()) {
                             val result = HolderNative.probeRemoteUrl(project.projectId, remoteUrlInput.trim())
-                            "Test: ${result.status}" + (result.errorMessage?.let { " -- $it" } ?: "")
+                            result.errorMessage?.let { Output.needsYou(statusText(result.status), it) }
+                                ?: Output.done(statusText(result.status))
                         }
                     },
                     modifier = Modifier.padding(start = 8.dp),
@@ -524,28 +516,31 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                             val login = DeviceRequests.loginName(inviteLogin.text.toString())
                             val password = if (encryptedProject) invitePassword.text.toString() else ""
                             if (login == null) {
-                                inviteMessage = "That isn't a GitHub username."
+                                output.add("Invite", Output.needsYou("That isn't a GitHub username."))
                             } else {
-                                runAction("Invite", show = { inviteMessage = it }) {
+                                runAction("Invite") {
                                     val invited = when (val result = GitHubConnection.inviteCollaborator(context, owner, repo, login)) {
                                         is GitHubResult.Success -> result.value
-                                        is GitHubResult.Failure -> return@runAction "Couldn't invite $login: ${githubErrorMessage(result.error)}"
+                                        is GitHubResult.Failure ->
+                                            return@runAction Output.needsYou("Couldn't invite $login: ${githubErrorMessage(result.error)}")
                                     }
                                     val access = when (invited) {
                                         InviteResult.Invited -> "Invited $login."
                                         InviteResult.AlreadyCollaborator -> "$login can already push to $owner/$repo."
                                         InviteResult.GrantedPush -> "$login already had access to $owner/$repo, and can now push."
-                                        InviteResult.NoSuchAccount -> return@runAction "GitHub has no account called $login."
+                                        InviteResult.NoSuchAccount -> return@runAction Output.needsYou("GitHub has no account called $login.")
                                     }
                                     // Sent only once they're invited, or already can push.
                                     val file = runCatching { HolderNative.exportRecoveryToken(project.projectId, password) }
                                         .getOrElse {
-                                            return@runAction "$access Couldn't make the project's file " +
-                                                "(${it.message ?: it::class.java.simpleName}), so nothing was sent."
+                                            return@runAction Output.needsYou(
+                                                "$access Couldn't make the project's file, so nothing was sent.",
+                                                it.message ?: it::class.java.simpleName,
+                                            )
                                         }
                                     withContext(Dispatchers.Main) {
                                         // Otherwise the keyboard returns with the field's focus once the
-                                        // share sheet closes, and covers the message below.
+                                        // share sheet closes.
                                         focusManager.clearFocus()
                                         keyboard?.hide()
                                         shareFile(
@@ -559,17 +554,19 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                         inviteLogin.clearText()
                                         invitePassword.clearText()
                                     }
-                                    access + if (encryptedProject) {
-                                        " Send them the password some other way, such as by text or in person: " +
-                                            "never with the file."
-                                    } else {
-                                        ""
-                                    }
+                                    // An instruction more than output: it belongs in the flow itself, later.
+                                    Output.done(
+                                        access + if (encryptedProject) {
+                                            " Send them the password some other way, such as by text or in person: " +
+                                                "never with the file."
+                                        } else {
+                                            ""
+                                        },
+                                    )
                                 }
                             }
                         },
                     ) { Text("Invite") }
-                    inviteMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                 Text("Add another device", style = MaterialTheme.typography.titleMedium)
@@ -612,47 +609,43 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     Row {
                         if (issue.request != null) {
                             Button(enabled = !isBusy, onClick = {
-                                runAction("Add $device", show = {
-                                addDeviceMessage = it
-                                if (it != null) otherRequestsReload++
-                            }) {
-                                    val message = when (val outcome = GitHubConnection.approveDeviceRequest(context, project.projectId, issue)) {
+                                runAction("Add $device", after = { otherRequestsReload++ }) {
+                                    when (val outcome = GitHubConnection.approveDeviceRequest(context, project.projectId, issue)) {
                                         is GitHubConnection.ApproveOutcome.Added -> {
                                             withContext(Dispatchers.Main) { handledRequests = handledRequests + "${issue.repository}#${issue.number}" }
-                                            "Added $device for ${outcome.login}. It can sync now." + outcome.record.note
+                                            Output.done("Added $device for ${outcome.login}. It can sync now." + outcome.record.note)
                                         }
                                         is GitHubConnection.ApproveOutcome.NotAllowed ->
-                                            "${outcome.login} can't push to ${issue.repository}, so $device wasn't added."
-                                        GitHubConnection.ApproveOutcome.Unreadable -> "That request isn't for ${issue.repository}."
-                                        is GitHubConnection.ApproveOutcome.AddedNotRecorded ->
-                                            "Added $device for ${outcome.login}, but couldn't record it in this project " +
-                                                "(${outcome.message}), so Holder can't remove it later. Tap Add again to retry."
+                                            Output.needsYou("${outcome.login} can't push to ${issue.repository}, so $device wasn't added.")
+                                        GitHubConnection.ApproveOutcome.Unreadable -> Output.needsYou("That request isn't for ${issue.repository}.")
+                                        is GitHubConnection.ApproveOutcome.AddedNotRecorded -> Output.needsYou(
+                                            "Added $device for ${outcome.login}, but couldn't record it in this project, " +
+                                                "so Holder can't remove it later. Tap Add again to retry.",
+                                            outcome.message,
+                                        )
                                         GitHubConnection.ApproveOutcome.Edited ->
-                                            "That request was edited after it was filed, so $device wasn't added."
+                                            Output.needsYou("That request was edited after it was filed, so $device wasn't added.")
                                         GitHubConnection.ApproveOutcome.Changed ->
-                                            "That request was closed or changed on GitHub since it was shown, so $device wasn't added."
-                                        is GitHubConnection.ApproveOutcome.AddedNotClosed ->
+                                            Output.needsYou("That request was closed or changed on GitHub since it was shown, so $device wasn't added.")
+                                        is GitHubConnection.ApproveOutcome.AddedNotClosed -> Output.needsYou(
                                             "Added $device for ${outcome.login}, but couldn't close the request on GitHub " +
-                                                "(${githubErrorMessage(outcome.error)}). Tap Add again to retry." + outcome.record.note
-                                        is GitHubConnection.ApproveOutcome.Failed -> "Couldn't add $device: ${githubErrorMessage(outcome.error)}"
+                                                "(${githubErrorMessage(outcome.error)}). Tap Add again to retry." + outcome.record.note,
+                                        )
+                                        is GitHubConnection.ApproveOutcome.Failed ->
+                                            Output.needsYou("Couldn't add $device: ${githubErrorMessage(outcome.error)}")
                                     }
-                                    message
                                 }
                             }) { Text("Add") }
                         }
                         TextButton(enabled = !isBusy, onClick = {
-                            runAction("Decline", show = {
-                                addDeviceMessage = it
-                                if (it != null) otherRequestsReload++
-                            }) {
-                                val message = when (val declined = GitHubConnection.declineDeviceRequest(context, issue)) {
+                            runAction("Decline", after = { otherRequestsReload++ }) {
+                                when (val declined = GitHubConnection.declineDeviceRequest(context, issue)) {
                                     is GitHubResult.Success -> {
                                         withContext(Dispatchers.Main) { handledRequests = handledRequests + "${issue.repository}#${issue.number}" }
-                                        "Declined $device."
+                                        Output.done("Declined $device.")
                                     }
-                                    is GitHubResult.Failure -> "Couldn't decline: ${githubErrorMessage(declined.error)}"
+                                    is GitHubResult.Failure -> Output.needsYou("Couldn't decline: ${githubErrorMessage(declined.error)}")
                                 }
-                                message
                             }
                         }) { Text("Decline") }
                     }
@@ -674,30 +667,28 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         val ownKey = pubkeyLine.trim().split(Regex("""\s+""")).take(2).joinToString(" ")
                         when {
                             parsed is DeviceKeyRequest.Parsed.Ambiguous ->
-                                addDeviceMessage = "That text holds more than one device key request. Paste just one."
+                                output.add("Add device", Output.needsYou("That text holds more than one device key request. Paste just one."))
                             parsed is DeviceKeyRequest.Parsed.Incomplete ->
-                                addDeviceMessage = "One of the keys in that text is incomplete. Paste just one complete request."
-                            request == null -> addDeviceMessage = "No complete SSH public key found in that text."
+                                output.add("Add device", Output.needsYou("One of the keys in that text is incomplete. Paste just one complete request."))
+                            request == null -> output.add("Add device", Output.needsYou("No complete SSH public key found in that text."))
                             request.repository != null && !request.repository.equals("$owner/$repo", ignoreCase = true) ->
-                                addDeviceMessage = "That request is for ${request.repository}, not $owner/$repo."
+                                output.add("Add device", Output.needsYou("That request is for ${request.repository}, not $owner/$repo."))
                             request.publicKeyLine == ownKey ->
-                                addDeviceMessage = "That's this device's own key. Use Register device with GitHub instead."
-                            else -> runAction("Add device", show = { addDeviceMessage = it }) {
+                                output.add("Add device", Output.needsYou("That's this device's own key. Use Register device with GitHub instead."))
+                            else -> runAction("Add device") {
                                 when (val result = GitHubConnection.addOtherDeviceKey(context, project.projectId, owner, repo, request)) {
                                     is GitHubResult.Success -> {
                                         otherDeviceRequest.clearText()
-                                        "Added ${request.deviceName ?: "the device"} to $owner/$repo. It can sync now." +
-                                            result.value.note
+                                        Output.done("Added ${request.deviceName ?: "the device"} to $owner/$repo. It can sync now." + result.value.note)
                                     }
-                                    is GitHubResult.Failure -> "Couldn't add the device: ${githubErrorMessage(result.error)}"
+                                    is GitHubResult.Failure -> Output.needsYou("Couldn't add the device: ${githubErrorMessage(result.error)}")
                                 }
                             }
                         }
                     },
                 ) { Text("Add device") }
-                addDeviceMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
 
-                if (repositoryAccess == RepositoryAccess.Admin && (devices.isNotEmpty() || devicesMessage != null)) {
+                if (repositoryAccess == RepositoryAccess.Admin && devices.isNotEmpty()) {
                     val repository = "$owner/$repo"
                     Text("Devices given access", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
                     Text(
@@ -712,19 +703,19 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                 Text(deviceDetails(device, repository), style = MaterialTheme.typography.bodySmall)
                             }
                             TextButton(enabled = !isBusy, onClick = {
-                                runAction("Remove", show = { devicesMessage = it?.takeIf(String::isNotEmpty) }) {
+                                runAction("Remove") {
                                     when (val lookup = GitHubConnection.lookUpDeviceKey(context, repository, device)) {
-                                        is GitHubConnection.KeyLookup.Failed -> "Couldn't check the device's key on GitHub: ${githubErrorMessage(lookup.error)}"
+                                        is GitHubConnection.KeyLookup.Failed ->
+                                            Output.needsYou("Couldn't check the device's key on GitHub: ${githubErrorMessage(lookup.error)}")
                                         else -> {
                                             withContext(Dispatchers.Main) { confirmRemove = device to lookup }
-                                            ""
+                                            Output.done("Checked the device's key on GitHub.")
                                         }
                                     }
                                 }
                             }) { Text("Remove") }
                         }
                     }
-                    devicesMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
                     confirmRemove?.let { (device, lookup) ->
                         val name = device.deviceName ?: "this device"
                         // Checked when looked up, and what's shown is what's deleted.
@@ -751,18 +742,18 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                             confirmButton = {
                                 TextButton(onClick = {
                                     confirmRemove = null
-                                    runAction("Remove $name", show = {
-                                        devicesMessage = it
-                                        if (it != null) devicesReload++
-                                    }) {
+                                    runAction("Remove $name", after = { devicesReload++ }) {
                                         when (val outcome = GitHubConnection.removeDevice(context, project.projectId, target)) {
-                                            GitHubConnection.RemoveOutcome.Removed -> "Removed $name."
-                                            GitHubConnection.RemoveOutcome.KeyNotFound ->
-                                                "GitHub wouldn't remove $name's key from ${target.repository}, " +
-                                                    "so it was left as it is."
-                                            is GitHubConnection.RemoveOutcome.KeyRemovedNotRecorded ->
-                                                "Removed $name from GitHub, but not from this project (${outcome.message}). Tap Remove again to retry."
-                                            is GitHubConnection.RemoveOutcome.Failed -> "Couldn't remove $name: ${githubErrorMessage(outcome.error)}"
+                                            GitHubConnection.RemoveOutcome.Removed -> Output.done("Removed $name.")
+                                            GitHubConnection.RemoveOutcome.KeyNotFound -> Output.needsYou(
+                                                "GitHub wouldn't remove $name's key from ${target.repository}, so it was left as it is.",
+                                            )
+                                            is GitHubConnection.RemoveOutcome.KeyRemovedNotRecorded -> Output.needsYou(
+                                                "Removed $name from GitHub, but not from this project. Tap Remove again to retry.",
+                                                outcome.message,
+                                            )
+                                            is GitHubConnection.RemoveOutcome.Failed ->
+                                                Output.needsYou("Couldn't remove $name: ${githubErrorMessage(outcome.error)}")
                                         }
                                     }
                                 }) { Text("Remove") }
@@ -826,8 +817,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 fun exportKey() {
                     if (isBusy || pinInput.isBlank()) return
                     isBusy = true
-                    exportError = null
                     exportedToken = null
+                    output.add("Export recovery key", OutputKind.Progress, "Working…")
                     scope.launch {
                         runCatching {
                             withContext(Dispatchers.IO) {
@@ -838,9 +829,13 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                 exportedToken = it.recoveryToken
                                 // The password's keyboard would otherwise cover the key.
                                 keyboard?.hide()
+                                output.add("Export recovery key", Output.done("Exported."))
                             },
                             onFailure = {
-                                exportError = it.message ?: it::class.java.simpleName
+                                output.add(
+                                    "Export recovery key",
+                                    Output.needsYou("Couldn't export the recovery key.", it.message ?: it::class.java.simpleName),
+                                )
                             },
                         )
                         isBusy = false
@@ -876,9 +871,6 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     onClick = { exportKey() },
                 ) { Text("Export recovery key") }
 
-                exportError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
-                }
                 exportedToken?.let { token ->
                     LaunchedEffect(token) { exportedTokenView.bringIntoView() }
                     Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp).bringIntoViewRequester(exportedTokenView)) {
@@ -940,3 +932,20 @@ internal fun inviteText(projectName: String, owner: String, repo: String, invite
     val numbered = if (steps.size == 1) steps.single() else steps.mapIndexed { i, step -> "${i + 1}. $step" }.joinToString("\n")
     return "I've shared my Holder project \"$projectName\" with you.\n$numbered"
 }
+
+/** A sync's outcome for the output pane: anything that failed needs the person. */
+internal fun syncNowOutput(result: GitSyncNowResult): Output {
+    val text = syncNowOutcome(
+        pullAttempted = result.pullAttempted,
+        pullError = result.pullError,
+        pushAttempted = result.pushAttempted,
+        pushError = result.pushError,
+        conflictsSuffix = conflictsSuffix(result.pullConflictsResolved),
+    )
+    val error = listOfNotNull(result.pullError, result.pushError).joinToString("\n").ifEmpty { null }
+    return if (error == null) Output.done(text) else Output.needsYou(text, error)
+}
+
+/** A result's status as a line: "nothing_to_push" reads "Nothing to push." */
+internal fun statusText(status: String, suffix: String = ""): String =
+    status.replace('_', ' ').replaceFirstChar(Char::uppercaseChar) + suffix + "."
