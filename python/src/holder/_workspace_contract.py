@@ -197,6 +197,14 @@ class SearchCard(TypedDict):
     rank: float
 
 
+class SearchPdfPage(TypedDict):
+    """The location of a match in a saved PDF extraction."""
+
+    asset_id: str
+    filename: str
+    page_number: int
+
+
 class SearchResource(TypedDict):
     """A match in a resource's descriptive metadata or a saved PDF page."""
 
