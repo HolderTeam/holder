@@ -383,12 +383,8 @@ object GitHubConnection {
         addedBy: String?,
     ): RecordOutcome {
         if (keyId == null) return RecordOutcome.NotSaved("GitHub didn't give the key's ID")
-        val repository = "$owner/$repo"
-        if (!repository.equals(currentRepository(projectId), ignoreCase = true)) {
-            return RecordOutcome.NotSaved("the project doesn't sync with $repository any more")
-        }
         val pending = PendingDeviceRecord(
-            repository,
+            "$owner/$repo",
             ProjectDevice(
                 deployKeyId = keyId,
                 keyFingerprint = DeviceKeyRequest.fingerprint(request.publicKeyLine),
@@ -400,52 +396,63 @@ object GitHubConnection {
                 addedBy = addedBy,
             ),
         )
+        val elsewhere = RecordOutcome.NotSaved("the project doesn't sync with ${pending.repository} any more")
         if (!PendingDeviceRecords.add(context, projectId, pending)) {
             // Not queued: record it now, or not at all.
-            return runCatching { withContext(Dispatchers.IO) { HolderNative.recordProjectDevice(projectId, pending.device) } }
-                .fold(
-                    onSuccess = {
+            return runCatching { writeRecord(projectId, pending) }.fold(
+                onSuccess = { written ->
+                    if (written) {
                         GitSyncScheduler.syncAfterChange(context)
                         RecordOutcome.Recorded
-                    },
-                    onFailure = { RecordOutcome.NotSaved(it.message ?: it::class.java.simpleName) },
-                )
+                    } else {
+                        elsewhere
+                    }
+                },
+                onFailure = { RecordOutcome.NotSaved(it.message ?: it::class.java.simpleName) },
+            )
         }
-        val error = recordPendingDevices(context, projectId)
-        val stillQueued = PendingDeviceRecords.pending(context, projectId).any {
-            it.repository.equals(repository, ignoreCase = true) && it.device.deployKeyId == keyId
+        val run = recordPendingDevices(context, projectId)
+        val mine = { it: PendingDeviceRecord -> it.repository.equals(pending.repository, ignoreCase = true) && it.device.deployKeyId == keyId }
+        return when {
+            run.written.any(mine) -> RecordOutcome.Recorded
+            // Kept queued, but the issue stays open: this project may never sync there again.
+            run.elsewhere.any(mine) -> elsewhere
+            else -> RecordOutcome.Queued(run.error ?: "not written yet")
         }
-        return if (stillQueued) RecordOutcome.Queued(error ?: "not written yet") else RecordOutcome.Recorded
     }
 
-    /** `owner/repo` of the GitHub repository [projectId] syncs with now; null when none. */
-    private suspend fun currentRepository(projectId: String): String? = withContext(Dispatchers.IO) {
-        HolderNative.listProjects().firstOrNull { it.projectId == projectId }
-            ?.gitRemoteUrl?.let(::parseGitHubOwnerRepo)?.let { (owner, repo) -> "$owner/$repo" }
-    }
+    private suspend fun writeRecord(projectId: String, pending: PendingDeviceRecord): Boolean =
+        withContext(Dispatchers.IO) { HolderNative.recordProjectDeviceFor(projectId, pending.repository, pending.device) }
 
-    /** Records [projectId]'s queued devices, and syncs to share them; null when none failed,
-     * otherwise why the first that did. A device queued for a repository the project no longer
-     * syncs with is dropped: its record would describe another repository's key. */
-    suspend fun recordPendingDevices(context: Context, projectId: String): String? {
-        val current = currentRepository(projectId)
-        var recorded = false
+    /** What a [recordPendingDevices] run did: the records it [written], those it left queued as
+     * the project syncs [elsewhere] now, and why the first that failed did, if any. */
+    class PendingRecordRun(
+        val written: List<PendingDeviceRecord>,
+        val elsewhere: List<PendingDeviceRecord>,
+        val error: String?,
+    )
+
+    /** Records [projectId]'s queued devices, and syncs to share them. One queued for a
+     * repository the project doesn't sync with now stays queued, in case it does again: its key
+     * is still live there, and its record would describe another repository's key here. */
+    suspend fun recordPendingDevices(context: Context, projectId: String): PendingRecordRun {
+        val written = mutableListOf<PendingDeviceRecord>()
+        val elsewhere = mutableListOf<PendingDeviceRecord>()
         var error: String? = null
         for (pending in PendingDeviceRecords.pending(context, projectId)) {
-            if (!pending.repository.equals(current, ignoreCase = true)) {
-                Log.w("GitHubConnection", "dropped a device record for ${pending.repository}: the project syncs elsewhere now")
-                PendingDeviceRecords.remove(context, projectId, pending)
-                continue
-            }
-            runCatching { withContext(Dispatchers.IO) { HolderNative.recordProjectDevice(projectId, pending.device) } }
-                .onSuccess {
-                    PendingDeviceRecords.remove(context, projectId, pending)
-                    recorded = true
+            runCatching { writeRecord(projectId, pending) }
+                .onSuccess { ok ->
+                    if (ok) {
+                        PendingDeviceRecords.remove(context, projectId, pending)
+                        written += pending
+                    } else {
+                        elsewhere += pending
+                    }
                 }
                 .onFailure { if (error == null) error = it.message ?: it::class.java.simpleName }
         }
-        if (recorded) GitSyncScheduler.syncAfterChange(context)
-        return error
+        if (written.isNotEmpty()) GitSyncScheduler.syncAfterChange(context)
+        return PendingRecordRun(written, elsewhere, error)
     }
 
     /** The actual paved-road compound operation: [createRepository] then [registerDeployKey],
