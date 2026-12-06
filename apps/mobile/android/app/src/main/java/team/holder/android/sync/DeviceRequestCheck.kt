@@ -97,18 +97,19 @@ object DeviceRequestCheck {
         val devices = runCatching { HolderNative.listProjectDevices(project.projectId) }.getOrNull() ?: return
         val (owner, repo) = repository.split('/', limit = 2)
         for (device in devices) {
-            // Another repository's key: its access isn't this repository's to judge.
-            if (!GitHubConnection.deviceRepository(device, repository).equals(repository, ignoreCase = true)) continue
+            // Another repository's key, or a name that isn't one: not this repository's to judge.
+            if (!repository.equals(GitHubConnection.deviceRepository(device, repository), ignoreCase = true)) continue
+            val target = GitHubConnection.DeviceKeyTarget(owner, repo, device.deployKeyId)
             val lost = when (val access = GitHubConnection.deviceAccess(context, owner, repo, device)) {
                 is GitHubConnection.DeviceAccess.Lost -> access
                 // Its key is already gone, so only the record is left to tidy.
                 GitHubConnection.DeviceAccess.KeyGone -> {
-                    GitHubConnection.removeDevice(context, project.projectId, repository, device)
+                    GitHubConnection.removeDevice(context, project.projectId, target)
                     continue
                 }
                 else -> continue
             }
-            if (GitHubConnection.removeDevice(context, project.projectId, repository, device) is GitHubConnection.RemoveOutcome.Removed) {
+            if (GitHubConnection.removeDevice(context, project.projectId, target) is GitHubConnection.RemoveOutcome.Removed) {
                 val name = device.deviceName ?: "a device"
                 val who = lost.login ?: "a deleted account"
                 post(

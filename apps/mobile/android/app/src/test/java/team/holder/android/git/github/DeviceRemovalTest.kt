@@ -43,4 +43,14 @@ class DeviceRemovalTest {
         // As approval titles it: only Holder's suffix counts.
         assertEquals(945574L, DeviceRequests.keyTitleUserId(DeviceRequests.keyTitle(request.titleFor("family"), "zeth", 945574)))
     }
+
+    @Test
+    fun `a recorded repository is used only as exactly an owner and a name`() {
+        assertEquals("alice" to "family.notes", DeviceRequests.repositoryName("alice/family.notes"))
+        for (bad in listOf("alice/../bob", "alice/..", "alice/.", "alice", "alice/family/keys", "../alice/family", "alice/fam ily", "alice/family?x=1")) {
+            assertEquals(bad, null, DeviceRequests.repositoryName(bad))
+        }
+        assertEquals(null, GitHubConnection.deviceRepository(device.copy(repository = "alice/../bob"), "alice/family"))
+        assertEquals("alice/family", GitHubConnection.deviceRepository(device, "alice/family"))
+    }
 }

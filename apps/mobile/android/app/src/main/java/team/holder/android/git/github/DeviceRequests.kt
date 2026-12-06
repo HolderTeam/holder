@@ -88,6 +88,14 @@ object DeviceRequests {
     fun keyTitleUserId(title: String): Long? =
         Regex("""\([A-Za-z0-9-]+, #([0-9]+)\)$""").find(title)?.groupValues?.get(1)?.toLongOrNull()
 
+    /** [repository] as exactly a GitHub owner and repository name, or null: it may come from a
+     * device record, which anyone who can push could have written, and goes into API paths. */
+    fun repositoryName(repository: String): Pair<String, String>? {
+        val match = Regex("""([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)""").matchEntire(repository) ?: return null
+        val (owner, repo) = match.destructured
+        return if (repo == "." || repo == "..") null else owner to repo
+    }
+
     /** Whether a collaborator `permission` (admin, write, read, none) lets them push. */
     internal fun canPush(permission: String?): Boolean = permission == "admin" || permission == "write"
 }

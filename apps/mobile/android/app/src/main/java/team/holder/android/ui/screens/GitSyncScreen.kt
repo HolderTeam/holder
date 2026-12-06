@@ -639,6 +639,12 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     devicesMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
                     confirmRemove?.let { (device, lookup) ->
                         val name = device.deviceName ?: "this device"
+                        // Checked when looked up, and what's shown is what's deleted.
+                        val target = when (lookup) {
+                            is GitHubConnection.KeyLookup.Found -> lookup.target
+                            is GitHubConnection.KeyLookup.Gone -> lookup.target
+                            is GitHubConnection.KeyLookup.Failed -> return@let
+                        }
                         AlertDialog(
                             onDismissRequest = { confirmRemove = null },
                             title = { Text(if (lookup is GitHubConnection.KeyLookup.Found) "Remove this key?" else "Remove $name's record?") },
@@ -647,9 +653,9 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                 Text(
                                     when (lookup) {
                                         is GitHubConnection.KeyLookup.Found ->
-                                            "The device with this key won't be able to sync with ${lookup.repository} any more.\n\n" +
+                                            "The device with this key won't be able to sync with ${target.repository} any more.\n\n" +
                                                 "${lookup.key.title}\n${lookup.fingerprint}"
-                                        else -> "Its key is no longer on ${GitHubConnection.deviceRepository(device, repository)}, " +
+                                        else -> "Its key is no longer on ${target.repository}, " +
                                             "so only this project's record of it is left."
                                     },
                                 )
@@ -661,10 +667,10 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                         devicesMessage = it
                                         if (it != null) devicesReload++
                                     }) {
-                                        when (val outcome = GitHubConnection.removeDevice(context, project.projectId, repository, device)) {
+                                        when (val outcome = GitHubConnection.removeDevice(context, project.projectId, target)) {
                                             GitHubConnection.RemoveOutcome.Removed -> "Removed $name."
                                             GitHubConnection.RemoveOutcome.KeyNotFound ->
-                                                "GitHub wouldn't remove $name's key from ${GitHubConnection.deviceRepository(device, repository)}, " +
+                                                "GitHub wouldn't remove $name's key from ${target.repository}, " +
                                                     "so it was left as it is."
                                             is GitHubConnection.RemoveOutcome.KeyRemovedNotRecorded ->
                                                 "Removed $name from GitHub, but not from this project (${outcome.message}). Tap Remove again to retry."
@@ -832,7 +838,7 @@ internal fun deviceDetails(device: ProjectDevice, current: String): String {
     val added = DateTimeFormatter.ofPattern("d MMM yyyy").withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochSecond(device.addedAt))
     val who = device.hostLogin?.let { "For $it, added " } ?: "Added by hand on "
-    val repository = GitHubConnection.deviceRepository(device, current)
+    val repository = GitHubConnection.deviceRepository(device, current) ?: "a repository whose name can't be read"
     val elsewhere = if (repository.equals(current, ignoreCase = true)) "" else ", on $repository"
     return "$who$added$elsewhere"
 }

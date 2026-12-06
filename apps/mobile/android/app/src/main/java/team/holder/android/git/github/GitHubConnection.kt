@@ -340,7 +340,7 @@ object GitHubConnection {
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         val key = when (val found = keyOnGitHub(context, authority, owner, repo, device.deployKeyId)) {
             is KeyLookup.Failed -> return DeviceAccess.Unknown(found.error)
-            KeyLookup.Gone -> return DeviceAccess.KeyGone
+            is KeyLookup.Gone -> return DeviceAccess.KeyGone
             is KeyLookup.Found -> found.key
         }
         val userId = DeviceRequests.keyTitleUserId(key.title) ?: return DeviceAccess.NoRequester
@@ -366,19 +366,24 @@ object GitHubConnection {
      * record, which anyone who can push could have changed, this is the key [removeDevice]
      * deletes, since a key's ID and contents never change. */
     sealed interface KeyLookup {
-        data class Found(val repository: String, val key: GitHubDeployKey) : KeyLookup {
+        data class Found(val target: DeviceKeyTarget, val key: GitHubDeployKey) : KeyLookup {
             val fingerprint: String get() = DeviceKeyRequest.fingerprint(key.key)
         }
 
         /** The repository's key list, read in full, doesn't have it. */
-        data object Gone : KeyLookup
+        data class Gone(val target: DeviceKeyTarget) : KeyLookup
         data class Failed(val error: GitHubError) : KeyLookup
+    }
+
+    /** A deploy key on a repository whose name was checked: what [removeDevice] deletes. */
+    data class DeviceKeyTarget(val owner: String, val repo: String, val keyId: Long) {
+        val repository: String get() = "$owner/$repo"
     }
 
     /** Looks up [device]'s key on its repository (recorded, or [current], the project's). */
     suspend fun lookUpDeviceKey(context: Context, current: String, device: ProjectDevice): KeyLookup {
-        val (owner, repo) = deviceRepository(device, current).split('/', limit = 2).takeIf { it.size == 2 }
-            ?: return KeyLookup.Failed(GitHubError.Unexpected(0, "no repository"))
+        val (owner, repo) = deviceRepository(device, current)?.let(DeviceRequests::repositoryName)
+            ?: return KeyLookup.Failed(GitHubError.Unexpected(0, "the record's repository isn't a GitHub repository name"))
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         return keyOnGitHub(context, authority, owner, repo, device.deployKeyId)
     }
@@ -395,12 +400,12 @@ object GitHubConnection {
         }
         return when (found) {
             is GitHubResult.Failure -> KeyLookup.Failed(found.error)
-            is GitHubResult.Success -> found.value?.let { KeyLookup.Found("$owner/$repo", it) }
+            is GitHubResult.Success -> found.value?.let { KeyLookup.Found(DeviceKeyTarget(owner, repo, keyId), it) }
                 // A 404 may only mean no access: gone only if the full list agrees.
                 ?: when (val listed = keyListed(context, authority, owner, repo, keyId)) {
                     is GitHubResult.Failure -> KeyLookup.Failed(listed.error)
                     is GitHubResult.Success ->
-                        if (listed.value) KeyLookup.Failed(GitHubError.Unexpected(404, "")) else KeyLookup.Gone
+                        if (listed.value) KeyLookup.Failed(GitHubError.Unexpected(404, "")) else KeyLookup.Gone(DeviceKeyTarget(owner, repo, keyId))
                 }
         }
     }
@@ -427,32 +432,35 @@ object GitHubConnection {
         data class Failed(val error: GitHubError) : RemoveOutcome
     }
 
-    /** The repository a recorded device's key is on: the one recorded, or for an older record,
-     * [current], the project's remote. */
-    fun deviceRepository(device: ProjectDevice, current: String): String = device.repository ?: current
+    /** The repository a recorded device's key is on, as `owner/repo`: the one recorded, or for an
+     * older record, [current], the project's remote; null when the recorded one isn't a GitHub
+     * repository name. */
+    fun deviceRepository(device: ProjectDevice, current: String): String? {
+        val recorded = device.repository ?: return current
+        return DeviceRequests.repositoryName(recorded)?.let { (owner, repo) -> "$owner/$repo" }
+    }
 
-    /** Deletes a recorded device's key from its repository (recorded, or [current], the
-     * project's `owner/repo`), then its record from [projectId], and syncs to share that. GitHub
-     * answers "not found" without access too, so a key it won't delete only loses its record once
-     * the repository's full key list shows it's gone. */
-    suspend fun removeDevice(context: Context, projectId: String, current: String, device: ProjectDevice): RemoveOutcome {
-        val (owner, repo) = deviceRepository(device, current).split('/', limit = 2).takeIf { it.size == 2 }
-            ?: return RemoveOutcome.KeyNotFound
+    /** Deletes [target], a key the owner confirmed or the background check looked up, then the
+     * record of it from [projectId], and syncs to share that. GitHub answers "not found" without
+     * access too, so a key it won't delete only loses its record once the repository's full key
+     * list shows it's gone. */
+    suspend fun removeDevice(context: Context, projectId: String, target: DeviceKeyTarget): RemoveOutcome {
+        val (owner, repo, keyId) = target
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         when (
             val deleted = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-                GitHubApi.deleteDeployKey(githubApiHttpClient, accessToken, owner, repo, device.deployKeyId)
+                GitHubApi.deleteDeployKey(githubApiHttpClient, accessToken, owner, repo, keyId)
             }
         ) {
             is GitHubResult.Failure -> return RemoveOutcome.Failed(deleted.error)
             is GitHubResult.Success -> if (!deleted.value) {
-                when (val listed = keyListed(context, authority, owner, repo, device.deployKeyId)) {
+                when (val listed = keyListed(context, authority, owner, repo, keyId)) {
                     is GitHubResult.Failure -> return RemoveOutcome.Failed(listed.error)
                     is GitHubResult.Success -> if (listed.value) return RemoveOutcome.KeyNotFound
                 }
             }
         }
-        return runCatching { withContext(Dispatchers.IO) { HolderNative.removeProjectDevice(projectId, device.deployKeyId) } }
+        return runCatching { withContext(Dispatchers.IO) { HolderNative.removeProjectDevice(projectId, keyId) } }
             .fold(
                 onSuccess = {
                     GitSyncScheduler.syncAfterChange(context)
