@@ -74,6 +74,36 @@ After saving, `GET /projects/{project_id}/extractions/{resource_id}/ocr`
 reports the Tesseract version, languages actually loaded, and pages with
 recognized text.
 
+## Local translation previews
+
+The experimental native engine translates saved extraction pages through the
+existing preview API. It runs on the daemon's translation worker. Holder
+keeps page numbers and blank pages, pins the source revision, and saves the
+translation and engine provenance once accepted.
+
+Enable `HOLDER_ENABLE_NATIVE_TRANSLATION` at CMake configure time with a
+CPU build of CTranslate2 4.9 and the development packages for SentencePiece,
+Abseil, and ICU. On Ubuntu these are `libsentencepiece-dev`, `libabsl-dev`,
+and `libicu-dev`. On Fedora they are `sentencepiece-devel`,
+`abseil-cpp-devel`, and `libicu-devel`. The normal daemon build leaves
+this option off.
+
+Point `HOLDER_TRANSLATION_MODEL_DIR` at an unpacked, trusted Argos package
+on the machine running the daemon. The package must use SentencePiece and
+contain `metadata.json`, `sentencepiece.model`, and the CTranslate2 `model/`
+directory. This configuration serves the language pair declared by that
+package. The first preview loads the model from disk. To change packages,
+set the new path and restart the daemon.
+
+The Linux test uses the upstream German → English Argos 1.3 archive
+(`translate-de_en-1_3.argosmodel`, SHA-256
+`becc2b0011f8249fcb89be9ecb75ba0d876b1fab93c28ee6ff0420936897d637`).
+With `HOLDER_DAEMON` set to the native-enabled build, set
+`HOLDER_TEST_TRANSLATION_MODEL_DIR` to that unpacked directory and run
+`python -m pytest contract/tests/conformance/test_extractions.py -k native_german`
+from the repository root. The test uses the existing preview, save, and
+read operations.
+
 ## HTTP Request Limits
 
 The daemon accepts a request target of up to 128 KiB on the wire. This covers

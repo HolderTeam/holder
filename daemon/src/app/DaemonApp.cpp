@@ -6,6 +6,7 @@
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadStateDurability.h"
 #include "api/HttpServer.h"
+#include "api/TranslationPreviewJobs.h"
 #include "api/support/CloudQuota.h"
 #include "app/Bootstrap.h"
 #include "app/RuntimeGuards.h"
@@ -35,6 +36,10 @@
 #include "project/ProjectRepo.h"
 #include "project/StartupRecovery.h"
 #include "sync/ProjectSyncWorker.h"
+
+#ifdef HOLDER_ENABLE_NATIVE_TRANSLATION
+#include "translation/NativeTranslation.h"
+#endif
 
 #include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
@@ -423,6 +428,14 @@ int run_daemon(int argc, char* argv[]) {
       concurrency.general_workers,
       concurrency.writer_workers
   );
+  std::unique_ptr<holder::api::TranslationPreviewJobs> translation_jobs;
+#ifdef HOLDER_ENABLE_NATIVE_TRANSLATION
+  if (const auto* package = std::getenv("HOLDER_TRANSLATION_MODEL_DIR"); package && *package) {
+    translation_jobs = std::make_unique<holder::api::TranslationPreviewJobs>(
+        holder::translation::make_native_translation_engine(package)
+    );
+  }
+#endif
   holder::api::HttpServer server(
       bind,
       port,
@@ -433,7 +446,8 @@ int run_daemon(int argc, char* argv[]) {
       nullptr,
       &runner_registry,
       concurrency,
-      std::move(mcp_access)
+      std::move(mcp_access),
+      translation_jobs.get()
   );
   const auto bound = server.start();
 

@@ -413,3 +413,67 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         assert saved()[0]["pages"] == original["pages"]
     finally:
         daemon.close()
+
+
+def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
+    binary = os.environ.get("HOLDER_DAEMON")
+    model = os.environ.get("HOLDER_TEST_TRANSLATION_MODEL_DIR")
+    if not binary or not model:
+        pytest.skip("set HOLDER_DAEMON and HOLDER_TEST_TRANSLATION_MODEL_DIR for the native engine test")
+    monkeypatch.setenv("HOLDER_TRANSLATION_MODEL_DIR", model)
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("Native translation")
+        extraction = api.call("create_resource", project_id=project, resource={
+            "type": "extraction",
+            "label": "Saved German extraction",
+            "metadata": {
+                "extraction.source.resource_id": ["pdf-source"],
+                "extraction.source.asset_id": ["pdf-asset"],
+                "extraction.source.plaintext_sha256": ["a" * 64],
+                "extraction.operation": ["pdf_embedded_text"],
+                "extraction.processor": ["poppler-cpp"],
+                "extraction.processor_version": ["1"],
+                "extraction.text_layout": ["reading_order"],
+                "extraction.pages": [
+                    "Die Bibliothek öffnet am Montag um neun Uhr.\n\nBitte bringen Sie Ihren Ausweis mit.",
+                    "",
+                    "Der letzte Bus fährt um 22 Uhr.",
+                ],
+            },
+        })
+
+        def translate(target):
+            job = api.call("start_translation_preview", project_id=project, request={
+                "extraction_id": extraction["resource_id"], "source_language": "de", "target_language": target,
+            })
+            return eventually(
+                lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
+                lambda status: status["status"] in ("completed", "failed"),
+            )
+
+        preview = translate("en")
+        assert preview["status"] == "completed", preview
+        result = preview["result"]
+        assert result["source"]["resource_id"] == extraction["resource_id"]
+        assert len(result["source"]["revision_oid"]) == 40
+        assert result["pages"] == [
+            {"source_page_number": 1, "text": (
+                "The library opens on Monday at nine o'clock.\n\nPlease bring your ID with you."
+            )},
+            {"source_page_number": 2, "text": ""},
+            {"source_page_number": 3, "text": "The last bus leaves at 10 p.m."},
+        ]
+        assert result["provenance"]["processor"] == "ctranslate2"
+        assert result["provenance"]["processor_version"]
+        assert result["provenance"]["model"] == "argos:de-en@1.3"
+        assert result["provenance"]["source_language"] == "de"
+        assert translate("fr")["status"] == "failed"
+
+        saved = api.call("create_translation", project_id=project, translation=result)
+        monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR")
+        daemon.restart()
+        assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
+    finally:
+        daemon.close()
