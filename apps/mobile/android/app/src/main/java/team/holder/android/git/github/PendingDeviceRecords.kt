@@ -36,10 +36,6 @@ object PendingDeviceRecords {
         save(context, projectId, pending(context, projectId).filter { it != record })
     }
 
-    fun clear(context: Context, projectId: String) {
-        prefs(context).edit().remove(projectId).commit()
-    }
-
     private fun save(context: Context, projectId: String, records: List<PendingDeviceRecord>): Boolean =
         prefs(context).edit().apply {
             if (records.isEmpty()) remove(projectId) else putString(projectId, encode(records))

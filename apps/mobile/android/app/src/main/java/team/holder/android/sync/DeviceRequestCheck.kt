@@ -37,13 +37,10 @@ object DeviceRequestCheck {
     suspend fun run(context: Context, projects: List<HolderProject>, now: Long = System.currentTimeMillis()) {
         // Devices already added whose record failed: every run, as their keys are already live.
         val known = projects.map { it.projectId }.toSet()
+        // A project removed from this device keeps its queue: it can be imported again, and
+        // its keys stay live meanwhile.
         for (projectId in PendingDeviceRecords.projects(context)) {
-            // A project since removed has nothing to record into.
-            if (projectId in known) {
-                GitHubConnection.recordPendingDevices(context, projectId)
-            } else {
-                PendingDeviceRecords.clear(context, projectId)
-            }
+            if (projectId in known) GitHubConnection.recordPendingDevices(context, projectId)
         }
         val github = projects.mapNotNull { project -> project.gitRemoteUrl?.let(::parseGitHubOwnerRepo)?.let { project to it } }
         if (github.isEmpty() || !DeviceRequestStore.takeCheck(context, now, CHECK_INTERVAL_MS)) return
