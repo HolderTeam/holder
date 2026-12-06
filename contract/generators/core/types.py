@@ -137,7 +137,12 @@ class CoreTypes:
         self.abi = CAbi(contract)
         self.outputs: list[Instance] = []
         self.inputs: list[Instance] = []
+        # Records that appear in lists, in either direction (the C header declares their list
+        # types), and in inputs and in outputs separately, so the glue converts a list only the
+        # way it travels: a record can be an input alone and an output in a list.
         self.listed: set[Instance] = set()
+        self.listed_inputs: set[Instance] = set()
+        self.listed_outputs: set[Instance] = set()
         # Each map's type, by its alias: a map is named for the alias it is declared with.
         self.maps: dict[str, MapType] = {}
         for op in self.operations:
@@ -182,7 +187,9 @@ class CoreTypes:
         elif isinstance(ref, ListType):
             items = self.resolve(ref.items).type
             if isinstance(items, NamedType | ParameterType):
-                self.listed.add(self.instance(items, bindings))
+                listed = self.instance(items, bindings)
+                self.listed.add(listed)
+                (self.listed_inputs if into is self.inputs else self.listed_outputs).add(listed)
             self.collect(ref.items, into, bindings)
         elif isinstance(ref, UnionType):
             for alternative in ref.alternatives:
