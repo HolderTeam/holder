@@ -65,6 +65,7 @@ import team.holder.android.git.github.GitHubStatus
 import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.canAddDevices
 import team.holder.android.ui.DeviceRequestOffer
+import team.holder.android.ui.addedCheck
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.OpenedFile
 import team.holder.android.contract.RecoveryTokenInvalidException
@@ -424,12 +425,13 @@ fun RecoverProjectScreen(
                             modifier = Modifier.padding(top = 4.dp),
                         )
                         DeviceRequestOffer(r.projectId, owner, repo, githubAccess, onAdded = {
-                            runCatching { withContext(Dispatchers.IO) { HolderNative.pullGit(r.projectId) } }
+                            val retried = runCatching { withContext(Dispatchers.IO) { HolderNative.pullGit(r.projectId) } }
                                 .onSuccess { retried ->
                                     pullStatus = retried.status
                                     pullError = retried.errorMessage
                                 }
-                                .getOrNull()?.status == "succeeded"
+                                .getOrNull()
+                            addedCheck(retried?.status == "succeeded", retried?.errorMessage)
                         })
                         Button(
                             modifier = Modifier.padding(top = 8.dp),

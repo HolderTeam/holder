@@ -32,8 +32,29 @@ import team.holder.android.git.github.DeviceRequestStore
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.RepositoryAccess
+import team.holder.android.ui.screens.offersRegisterDevice
+import team.holder.android.ui.screens.syncErrorKind
 
 private const val REQUEST_CHECK_INTERVAL_MS = 30_000L
+
+/** What syncing showed after a request was closed as added. */
+enum class AddedCheck {
+    Synced,
+
+    /** GitHub still refused this device: the key wasn't added. */
+    Refused,
+
+    /** Sync failed for another reason, such as no connection: not known yet. */
+    Unconfirmed,
+}
+
+/** Reads a sync attempt after a request was closed as added: refused only when GitHub refused
+ * the device, never for a lost connection. */
+fun addedCheck(succeeded: Boolean, error: String?): AddedCheck = when {
+    succeeded -> AddedCheck.Synced
+    error != null && syncErrorKind(error).offersRegisterDevice -> AddedCheck.Refused
+    else -> AddedCheck.Unconfirmed
+}
 
 /** For a device whose GitHub account can't add it to [owner]/[repo]: asks the owner through an
  * issue on the repository once the account can push there, or points to the invitation on
@@ -44,19 +65,20 @@ fun DeviceRequestOffer(
     owner: String,
     repo: String,
     access: RepositoryAccess?,
-    /** Syncs once the request is closed as added; true when it worked. Only that proves the
+    /** Syncs once the request is closed as added (see [addedCheck]). Only a sync proves the
      * owner added the key: an issue's author can close it as completed too. */
-    onAdded: suspend () -> Boolean = { true },
+    onAdded: suspend () -> AddedCheck = { AddedCheck.Synced },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var number by remember(projectId) { mutableStateOf(DeviceRequestStore.issueNumber(context, projectId)) }
+    val repository = "$owner/$repo"
+    var number by remember(projectId, repository) { mutableStateOf(DeviceRequestStore.issueNumber(context, projectId, repository)) }
     var state by remember(projectId) { mutableStateOf<DeviceRequestState?>(null) }
     var busy by remember(projectId) { mutableStateOf(false) }
     var message by remember(projectId) { mutableStateOf<String?>(null) }
-    // Closed as added, yet the device still can't sync.
-    var notActuallyAdded by remember(projectId) { mutableStateOf(false) }
-    var checkingAdded by remember(projectId) { mutableStateOf(false) }
+    // How syncing went once the request was closed as added; null while checking.
+    var check by remember(projectId, repository) { mutableStateOf<AddedCheck?>(null) }
+    var checkRun by remember(projectId, repository) { mutableStateOf(0) }
     // Asked again on return to Holder, as someone sent to accept an invitation comes back.
     var currentAccess by remember(projectId, access) { mutableStateOf(access) }
     suspend fun checkAccess() {
@@ -71,16 +93,14 @@ fun DeviceRequestOffer(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // Checked again while waiting, so the device syncs once the owner adds it.
-    LaunchedEffect(number) {
+    LaunchedEffect(number, checkRun) {
         state = null
-        notActuallyAdded = false
+        check = null
         val filed = number ?: return@LaunchedEffect
         while (true) {
             state = (GitHubConnection.deviceRequestState(context, owner, repo, filed) as? GitHubResult.Success)?.value ?: state
             if (state == DeviceRequestState.Added) {
-                checkingAdded = true
-                notActuallyAdded = !onAdded()
-                checkingAdded = false
+                check = onAdded()
                 break
             }
             if (state == DeviceRequestState.Declined) break
@@ -95,22 +115,24 @@ fun DeviceRequestOffer(
                 Text(
                     when (state) {
                         DeviceRequestState.Waiting, null -> "This device's request (#$filed) is waiting for $owner to add it."
-                        DeviceRequestState.Added -> if (checkingAdded) {
-                            "Request #$filed was closed. Checking that this device can sync…"
-                        } else if (notActuallyAdded) {
-                            "Request #$filed was closed, but this device still can't sync, so it wasn't added."
-                        } else {
-                            "$owner added this device. It can sync now."
+                        DeviceRequestState.Added -> when (check) {
+                            null -> "Request #$filed was closed. Checking that this device can sync…"
+                            AddedCheck.Refused -> "Request #$filed was closed, but GitHub still refuses this device, so it wasn't added."
+                            AddedCheck.Unconfirmed -> "Request #$filed was closed as added, but Holder couldn't reach GitHub to confirm."
+                            AddedCheck.Synced -> "$owner added this device. It can sync now."
                         }
                         DeviceRequestState.Declined -> "$owner declined this device's request."
                     },
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                if (state == DeviceRequestState.Declined || notActuallyAdded) {
+                if (state == DeviceRequestState.Declined || check == AddedCheck.Refused) {
                     TextButton(onClick = {
-                        DeviceRequestStore.set(context, projectId, null)
+                        DeviceRequestStore.set(context, projectId, repository, null)
                         number = null
                     }) { Text("Ask again") }
+                }
+                if (check == AddedCheck.Unconfirmed) {
+                    TextButton(onClick = { checkRun++ }) { Text("Retry") }
                 }
             }
             currentAccess == RepositoryAccess.Write -> {
@@ -140,7 +162,7 @@ fun DeviceRequestOffer(
                             }
                             when (val filedResult = result.getOrNull()) {
                                 is GitHubResult.Success -> {
-                                    DeviceRequestStore.set(context, projectId, filedResult.value)
+                                    DeviceRequestStore.set(context, projectId, repository, filedResult.value)
                                     number = filedResult.value
                                 }
                                 is GitHubResult.Failure -> message = "Couldn't ask $owner: ${githubErrorMessage(filedResult.error)}"
