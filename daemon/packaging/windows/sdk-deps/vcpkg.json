@@ -9,6 +9,7 @@
     "boost-interprocess",
     "boost-process",
     "boost-uuid",
+    { "name": "curl", "default-features": false, "features": ["ssl"] },
     { "name": "poppler", "version>=": "26.4.0#1" },
     "tesseract"
   ]

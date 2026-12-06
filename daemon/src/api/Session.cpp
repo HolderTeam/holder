@@ -580,12 +580,13 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
                              path.find("/backlinks") != std::string::npos;
   const bool is_forced_sync_route = path.ends_with("/git/pull") || path.ends_with("/git/sync");
   const bool is_extraction_preview = path.ends_with("/extractions/preview");
+  const bool is_ocr_pack_install = path.starts_with("/ocr-packs/") && path.ends_with("/install");
 
   if (is_card_route && !is_get_like && !is_link_route) {
     return RequestLane::Save;
   }
   if (is_ai_route || is_history_route || is_link_route || is_forced_sync_route ||
-      is_extraction_preview) {
+      is_extraction_preview || is_ocr_pack_install) {
     return RequestLane::Background;
   }
   return RequestLane::Foreground;

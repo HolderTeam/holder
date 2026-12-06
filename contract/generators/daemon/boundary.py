@@ -693,6 +693,26 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             exceptions={"holder::api::AssetImportJobNotFound": 404},
             response_mode="envelope",
         ),
+        "list_ocr_packs": BoundaryBinding(
+            handler="holder::api::list_ocr_packs",
+            header="api/OcrPacks.h",
+            services=(),
+            arguments=(),
+            exceptions={},
+            response_mode="envelope",
+        ),
+        "install_ocr_pack": BoundaryBinding(
+            handler="holder::api::install_ocr_pack",
+            header="api/OcrPacks.h",
+            services=(),
+            arguments=("pack_id",),
+            exceptions={
+                "holder::api::OcrPackNotFound": 404,
+                "holder::api::OcrPackConflict": 409,
+                "holder::api::OcrPackUnavailable": 503,
+            },
+            response_mode="envelope",
+        ),
         "list_translation_packs": BoundaryBinding(
             handler="holder::api::list_translation_packs",
             header="api/TranslationPreviewRoutes.h",

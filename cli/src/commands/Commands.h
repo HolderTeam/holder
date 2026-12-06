@@ -12,6 +12,7 @@ int command_start(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_paths(const holder::core::Paths& paths);
 int command_openapi(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_translation(const holder::core::Paths& paths, int argc, char* argv[]);
+int command_ocr(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_restart();
 int command_database(int argc, char* argv[], const char* holderctl_path);
 int command_logs(const holder::core::Paths& paths, int argc, char* argv[]);

@@ -25,6 +25,7 @@ runs:
           libmd4c-dev \
           libpoppler-cpp-dev \
           libtesseract-dev \
+          libcurl4-openssl-dev \
           libleptonica-dev \
           tesseract-ocr-eng \
           libsecret-1-dev

@@ -1,0 +1,194 @@
+from http import HTTPStatus
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from ... import errors
+from ...client import AuthenticatedClient, Client
+from ...models.error_response import ErrorResponse
+from ...models.ocr_pack_response import OcrPackResponse
+from ...types import Response
+
+
+def _get_kwargs(
+    pack_id: str,
+) -> dict[str, Any]:
+
+    _kwargs: dict[str, Any] = {
+        "method": "post",
+        "url": "/ocr-packs/{pack_id}/install".format(
+            pack_id=quote(str(pack_id), safe=""),
+        ),
+    }
+
+    return _kwargs
+
+
+def _parse_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> ErrorResponse | OcrPackResponse | None:
+    if response.status_code == 200:
+        response_200 = OcrPackResponse.from_dict(response.json())
+
+        return response_200
+
+    if response.status_code == 400:
+        response_400 = ErrorResponse.from_dict(response.json())
+
+        return response_400
+
+    if response.status_code == 401:
+        response_401 = ErrorResponse.from_dict(response.json())
+
+        return response_401
+
+    if response.status_code == 404:
+        response_404 = ErrorResponse.from_dict(response.json())
+
+        return response_404
+
+    if response.status_code == 409:
+        response_409 = ErrorResponse.from_dict(response.json())
+
+        return response_409
+
+    if response.status_code == 500:
+        response_500 = ErrorResponse.from_dict(response.json())
+
+        return response_500
+
+    if response.status_code == 503:
+        response_503 = ErrorResponse.from_dict(response.json())
+
+        return response_503
+
+    if client.raise_on_unexpected_status:
+        raise errors.UnexpectedStatus(response.status_code, response.content)
+    else:
+        return None
+
+
+def _build_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> Response[ErrorResponse | OcrPackResponse]:
+    return Response(
+        status_code=HTTPStatus(response.status_code),
+        content=response.content,
+        headers=response.headers,
+        parsed=_parse_response(client=client, response=response),
+    )
+
+
+def sync_detailed(
+    pack_id: str,
+    *,
+    client: AuthenticatedClient | Client,
+) -> Response[ErrorResponse | OcrPackResponse]:
+    """Install a verified OCR pack and make it available to the next preview.
+
+     Install a verified OCR pack and make it available to the next preview.
+
+    Args:
+        pack_id (str):
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        Response[ErrorResponse | OcrPackResponse]
+    """
+
+    kwargs = _get_kwargs(
+        pack_id=pack_id,
+    )
+
+    response = client.get_httpx_client().request(
+        **kwargs,
+    )
+
+    return _build_response(client=client, response=response)
+
+
+def sync(
+    pack_id: str,
+    *,
+    client: AuthenticatedClient | Client,
+) -> ErrorResponse | OcrPackResponse | None:
+    """Install a verified OCR pack and make it available to the next preview.
+
+     Install a verified OCR pack and make it available to the next preview.
+
+    Args:
+        pack_id (str):
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        ErrorResponse | OcrPackResponse
+    """
+
+    return sync_detailed(
+        pack_id=pack_id,
+        client=client,
+    ).parsed
+
+
+async def asyncio_detailed(
+    pack_id: str,
+    *,
+    client: AuthenticatedClient | Client,
+) -> Response[ErrorResponse | OcrPackResponse]:
+    """Install a verified OCR pack and make it available to the next preview.
+
+     Install a verified OCR pack and make it available to the next preview.
+
+    Args:
+        pack_id (str):
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        Response[ErrorResponse | OcrPackResponse]
+    """
+
+    kwargs = _get_kwargs(
+        pack_id=pack_id,
+    )
+
+    response = await client.get_async_httpx_client().request(**kwargs)
+
+    return _build_response(client=client, response=response)
+
+
+async def asyncio(
+    pack_id: str,
+    *,
+    client: AuthenticatedClient | Client,
+) -> ErrorResponse | OcrPackResponse | None:
+    """Install a verified OCR pack and make it available to the next preview.
+
+     Install a verified OCR pack and make it available to the next preview.
+
+    Args:
+        pack_id (str):
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        ErrorResponse | OcrPackResponse
+    """
+
+    return (
+        await asyncio_detailed(
+            pack_id=pack_id,
+            client=client,
+        )
+    ).parsed

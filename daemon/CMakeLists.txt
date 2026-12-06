@@ -129,6 +129,7 @@ endif()
 find_path(HOLDER_POPPLER_CPP_INCLUDE_ROOT NAMES poppler/cpp/poppler-document.h
   HINTS "${POPPLER_CPP_INCLUDEDIR}" REQUIRED)
 find_package(OpenSSL REQUIRED)
+find_package(CURL 7.85 REQUIRED)
 find_package(Threads REQUIRED)
 
 # Boost: Beast/Asio/System are header-only for our usage; Filesystem still
@@ -443,6 +444,8 @@ add_executable(holderd
   src/api/support/AssetImportJobs.cpp
   src/api/support/StorageErrors.cpp
   src/api/support/StorageProviders.cpp
+  src/api/support/VerifiedDownload.cpp
+  src/api/OcrPacks.cpp
   src/api/support/RunEventStore.cpp
   src/api/support/EventJournal.cpp
   src/api/support/SseStream.cpp
@@ -557,7 +560,6 @@ if(HOLDER_ENABLE_NATIVE_TRANSLATION)
   find_path(HOLDER_SENTENCEPIECE_INCLUDE_DIR sentencepiece_processor.h REQUIRED)
   find_library(HOLDER_SENTENCEPIECE_LIBRARY sentencepiece REQUIRED)
   find_package(absl CONFIG REQUIRED)
-  find_package(CURL 7.85 REQUIRED)
   find_package(LibArchive REQUIRED)
   target_sources(holderd PRIVATE src/translation/NativeTranslation.cpp
     src/translation/NativeTranslationPacks.cpp)
@@ -567,7 +569,7 @@ if(HOLDER_ENABLE_NATIVE_TRANSLATION)
   set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS HOLDER_CTRANSLATE2_VERSION="${ctranslate2_VERSION}")
   target_link_libraries(holderd PRIVATE CTranslate2::ctranslate2 ICU::i18n ICU::uc absl::status
-    CURL::libcurl LibArchive::LibArchive
+    LibArchive::LibArchive
     "${HOLDER_SENTENCEPIECE_LIBRARY}")
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_property(TARGET holderd APPEND PROPERTY LINK_DEPENDS
@@ -583,6 +585,7 @@ target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_
 target_link_libraries(holderd PRIVATE
   ${HOLDER_POPPLER_CPP_TARGET}
   ${HOLDER_OCR_TARGETS}
+  CURL::libcurl
   ${HOLDER_CORE_TARGET}
   Boost::filesystem
   OpenSSL::SSL

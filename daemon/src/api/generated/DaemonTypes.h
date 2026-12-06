@@ -745,6 +745,19 @@ struct AssetImportJob {
   std::optional<std::string> error{};
 };
 
+struct OcrPack {
+  std::string pack_id{};
+  std::string language{};
+  std::string version{};
+  std::string sha256{};
+  std::int32_t download_bytes{};
+  std::string status{};
+};
+
+struct OcrPackCatalog {
+  std::vector<holder::api::OcrPack> packs{};
+};
+
 struct TranslationPack {
   std::string pack_id{};
   std::string source_language{};
@@ -1140,6 +1153,10 @@ holder::api::AssetImportJob post_imports(
 );
 
 holder::api::AssetImportJob get_import_job(std::string job_id);
+
+holder::api::OcrPackCatalog list_ocr_packs();
+
+holder::api::OcrPack install_ocr_pack(std::string pack_id);
 
 holder::api::TranslationPackCatalog list_translation_packs(
     holder::api::TranslationPreviewJobs* translation_jobs

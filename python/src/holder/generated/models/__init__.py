@@ -235,6 +235,11 @@ from .new_project_id_scheme import NewProjectIdScheme
 from .new_resource import NewResource
 from .new_storage_location import NewStorageLocation
 from .new_translation import NewTranslation
+from .ocr_pack import OcrPack
+from .ocr_pack_catalog import OcrPackCatalog
+from .ocr_pack_catalog_response import OcrPackCatalogResponse
+from .ocr_pack_response import OcrPackResponse
+from .ocr_pack_status import OcrPackStatus
 from .ocr_page import OcrPage
 from .ocr_provenance import OcrProvenance
 from .ocr_provenance_response import OcrProvenanceResponse
@@ -570,6 +575,11 @@ __all__ = (
     "NewResource",
     "NewStorageLocation",
     "NewTranslation",
+    "OcrPack",
+    "OcrPackCatalog",
+    "OcrPackCatalogResponse",
+    "OcrPackResponse",
+    "OcrPackStatus",
     "OcrPage",
     "OcrProvenance",
     "OcrProvenanceResponse",

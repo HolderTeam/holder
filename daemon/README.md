@@ -69,6 +69,18 @@ unavailable. The daemon retries those skipped PDF pages at startup and
 with backoff. It fills in deferred pages that are still blank and preserves
 the other saved text.
 
+The daemon can also install the German recognition model on demand.
+
+```sh
+holderctl ocr packs list
+holderctl ocr packs install deu
+```
+
+The daemon verifies the pinned model and stores it in its local data
+directory. Choose `deu` for a reviewed preview to use it immediately.
+Set `HOLDER_TEST_INSTALL_OCR_PACK=1` when running the extraction HTTP
+conformance tests to exercise the real download.
+
 An existing saved PDF extraction can pick up OCR through a reviewed rerun.
 The extraction preview API accepts an optional `ocr_language` query
 parameter with one installed language code such as `deu`. It applies to
@@ -286,7 +298,7 @@ sudo apt install -y \
   libssl-dev \
   libsqlite3-dev nlohmann-json3-dev libspdlog-dev libyaml-cpp-dev \
   libgit2-dev libmd4c-dev libpoppler-cpp-dev catch2 libsodium-dev \
-  libtesseract-dev libleptonica-dev tesseract-ocr-eng \
+  libtesseract-dev libleptonica-dev tesseract-ocr-eng libcurl4-openssl-dev \
   libsecret-1-dev \
   lcov
 
@@ -305,7 +317,7 @@ sudo dnf install -y \
   gcc-c++ cmake ninja-build pkgconf-pkg-config git curl ccache python3 \
   boost-devel openssl-devel sqlite-devel json-devel spdlog-devel yaml-cpp-devel \
   'pkgconfig(libgit2)' md4c-devel catch-devel libsodium-devel libsecret-devel \
-  'pkgconfig(poppler-cpp)' 'pkgconfig(tesseract)' 'pkgconfig(lept)' tesseract-langpack-eng \
+  'pkgconfig(poppler-cpp)' 'pkgconfig(tesseract)' 'pkgconfig(lept)' tesseract-langpack-eng libcurl-devel \
   clang18-tools-extra
 
 ./make.sh
@@ -368,9 +380,9 @@ sudo pkg install \
 ## Quick Start (Mac OS)
 
 ```sh
-brew install boost openssl@3 sqlite nlohmann-json spdlog yaml-cpp libgit2 md4c poppler tesseract catch2 libsodium lcov
+brew install boost openssl@3 sqlite nlohmann-json spdlog yaml-cpp libgit2 md4c poppler tesseract curl catch2 libsodium lcov
 
-./make.sh
+CMAKE_PREFIX_PATH="$(brew --prefix curl)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}" ./make.sh
 ```
 
 ## Quick Start (Windows)

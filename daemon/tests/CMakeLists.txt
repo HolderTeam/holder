@@ -200,6 +200,8 @@ add_executable(holder_daemon_tests
   ../src/api/TranslationPreviewJobs.cpp
   ../src/extraction/PdfText.cpp
   ../src/extraction/PdfExtractionWorker.cpp
+  ../src/api/OcrPacks.cpp
+  ../src/api/support/VerifiedDownload.cpp
   ../src/translation/TranslationPreview.cpp
   ../src/api/EventCursor.cpp
   ../src/api/Streams.cpp
@@ -296,6 +298,7 @@ target_link_libraries(holder_daemon_tests PRIVATE
   ${HOLDER_CORE_TARGET}
   ${HOLDER_POPPLER_CPP_TARGET}
   ${HOLDER_OCR_TARGETS}
+  CURL::libcurl
   Boost::filesystem
   OpenSSL::SSL
   OpenSSL::Crypto

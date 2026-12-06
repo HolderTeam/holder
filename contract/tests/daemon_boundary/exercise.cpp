@@ -439,6 +439,10 @@ AssetImportJob get_import_job(std::string job_id) {
   return {std::move(job_id), "queued", std::nullopt, std::nullopt, false, false, std::nullopt};
 }
 
+OcrPackCatalog list_ocr_packs() { return {}; }
+
+OcrPack install_ocr_pack(std::string) { throw OcrPackNotFound("OCR pack not found"); }
+
 TranslationPackCatalog list_translation_packs(TranslationPreviewJobs*) { return {}; }
 
 TranslationPack install_translation_pack(TranslationPreviewJobs*, std::string) {

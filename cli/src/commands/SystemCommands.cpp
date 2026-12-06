@@ -20,14 +20,24 @@
 
 namespace holder::cli {
 
-int command_translation(const holder::core::Paths& paths, int argc, char* argv[]) {
-  namespace http = boost::beast::http;
+namespace {
+
+namespace http = boost::beast::http;
+
+int command_packs(
+    const holder::core::Paths& paths,
+    int argc,
+    char* argv[],
+    const std::string& kind,
+    http::status install_status
+) {
+  const std::string endpoint = "/" + kind + "-packs";
   const bool json = json_output_requested(argc, argv);
   std::vector<std::string> args;
   for (int index = 2; index < argc; ++index)
     if (std::string_view(argv[index]) != "--json") args.emplace_back(argv[index]);
   const auto catalog = [&] {
-    return card_api_request(paths, http::verb::get, "/translation-packs").at("data").at("packs");
+    return card_api_request(paths, http::verb::get, endpoint).at("data").at("packs");
   };
   if (args == std::vector<std::string>{"packs", "list"}) {
     const auto packs = catalog();
@@ -41,19 +51,19 @@ int command_translation(const holder::core::Paths& paths, int argc, char* argv[]
           std::cout << " (" << pack.at("received_bytes").get<long long>() << " downloaded)";
         std::cout << '\n';
       }
-      if (packs.empty()) std::cout << "No translation packs are available for this daemon.\n";
+      if (packs.empty()) std::cout << "No " << kind << " packs are available for this daemon.\n";
     }
     return 0;
   }
   if (args.size() != 3 || args[0] != "packs" || args[1] != "install")
-    throw std::invalid_argument("Use holderctl translation packs list or packs install <pack-id>");
+    throw std::invalid_argument("Use holderctl " + kind + " packs list or packs install <pack-id>");
   const auto& id = args[2];
   auto pack = card_api_request(
                   paths,
                   http::verb::post,
-                  "/translation-packs/" + url_encode_component(id) + "/install",
+                  endpoint + "/" + url_encode_component(id) + "/install",
                   nlohmann::json::object(),
-                  http::status::accepted
+                  install_status
   )
                   .at("data");
   if (!json && json_string(pack, "status") == "installing")
@@ -65,13 +75,13 @@ int command_translation(const holder::core::Paths& paths, int argc, char* argv[]
     const auto found = std::ranges::find_if(packs, [&](const auto& candidate) {
       return json_string(candidate, "pack_id") == id;
     });
-    if (found == packs.end()) throw std::runtime_error("Translation pack is no longer available");
+    if (found == packs.end()) throw std::runtime_error("The pack is no longer available");
     pack = *found;
   }
   if (json_string(pack, "status") != "installed")
     throw CliError(
-        "translation_pack_install_failed",
-        json_string(pack, "error", "Could not install the translation pack"),
+        kind + "_pack_install_failed",
+        json_string(pack, "error", "Could not install the " + kind + " pack"),
         pack
     );
   if (json)
@@ -79,6 +89,16 @@ int command_translation(const holder::core::Paths& paths, int argc, char* argv[]
   else
     std::cout << "Installed " << id << ".\n";
   return 0;
+}
+
+} // namespace
+
+int command_translation(const holder::core::Paths& paths, int argc, char* argv[]) {
+  return command_packs(paths, argc, argv, "translation", http::status::accepted);
+}
+
+int command_ocr(const holder::core::Paths& paths, int argc, char* argv[]) {
+  return command_packs(paths, argc, argv, "ocr", http::status::ok);
 }
 
 std::string openapi_url(const holder::core::Paths& paths) {

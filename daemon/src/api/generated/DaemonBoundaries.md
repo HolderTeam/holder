@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-74 complete daemon-only HTTP boundaries.
+76 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -79,6 +79,8 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `stream_changes` | `GET /events` | `holder::api::get_events` | db, events |
 | `start_asset_import` | `POST /imports` | `holder::api::post_imports` | db, secret_store, git_ops, uuid_v4 |
 | `get_asset_import_job` | `GET /imports/{job_id}` | `holder::api::get_import_job` |  |
+| `list_ocr_packs` | `GET /ocr-packs` | `holder::api::list_ocr_packs` |  |
+| `install_ocr_pack` | `POST /ocr-packs/{pack_id}/install` | `holder::api::install_ocr_pack` |  |
 | `list_translation_packs` | `GET /translation-packs` | `holder::api::list_translation_packs` | translation_jobs |
 | `install_translation_pack` | `POST /translation-packs/{pack_id}/install` | `holder::api::install_translation_pack` | translation_jobs |
 | `start_translation_preview` | `POST /projects/{project_id}/translation-previews` | `holder::api::start_translation_preview` | db, translation_jobs |

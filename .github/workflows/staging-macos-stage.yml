@@ -166,6 +166,7 @@ jobs:
             libadwaita \
             poppler \
             tesseract \
+            curl \
             gtksourceview5 \
             libspelling \
             libgee \

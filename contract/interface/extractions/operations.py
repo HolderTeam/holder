@@ -10,7 +10,15 @@ from authoring.routes import ErrorResponse
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
-from .models import Extraction, ExtractionDecision, ExtractionPreview, OcrLanguageCode, OcrProvenance
+from .models import (
+    Extraction,
+    ExtractionDecision,
+    ExtractionPreview,
+    OcrLanguageCode,
+    OcrPack,
+    OcrPackCatalog,
+    OcrProvenance,
+)
 from .translations import (
     NewTranslation,
     Translation,
@@ -22,6 +30,18 @@ from .translations import (
 
 
 def register(contract: Contract) -> None:
+    @contract.route("GET", "/ocr-packs", core=False)
+    def list_ocr_packs() -> OcrPackCatalog:
+        """List downloadable OCR packs and their local installation state."""
+
+    @contract.route("POST", "/ocr-packs/{pack_id}/install", core=False, responses={
+        404: {"model": ErrorResponse, "description": "The OCR pack is not in the catalog."},
+        409: {"model": ErrorResponse, "description": "Another OCR pack installation is running."},
+        503: {"model": ErrorResponse, "description": "The OCR pack could not be downloaded or installed."},
+    })
+    def install_ocr_pack(pack_id: Annotated[str, Path(min_length=1)]) -> OcrPack:
+        """Install a verified OCR pack and make it available to the next preview."""
+
     @contract.route("GET", "/translation-packs", core=False)
     def list_translation_packs() -> TranslationPackCatalog:
         """List downloadable models and their local status. An unsupported build returns an empty list."""

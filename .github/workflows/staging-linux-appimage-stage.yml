@@ -166,6 +166,7 @@ jobs:
             libgtk-4-dev \
             libpoppler-cpp-dev \
             libtesseract-dev \
+            libcurl4-openssl-dev \
             libleptonica-dev \
             libpoppler-glib-dev \
             libgtksourceview-5-dev \

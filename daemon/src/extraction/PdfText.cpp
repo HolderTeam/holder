@@ -1,4 +1,5 @@
 #include "extraction/PdfText.h"
+#include "extraction/ManagedOcrData.h"
 #include "resource/ExtractionStore.h"
 
 #include <leptonica/allheaders.h>
@@ -40,6 +41,8 @@ bool blank(std::string_view text) {
 }
 
 class Ocr {
+  std::vector<char> managed_model_;
+
  public:
   explicit Ocr(std::optional<std::string_view> language) {
     const char* configured = std::getenv("HOLDER_OCR_LANGUAGE");
@@ -73,7 +76,22 @@ class Ocr {
 
  private:
   bool load(const std::string& requested) {
-    if (api.Init(nullptr, requested.c_str(), tesseract::OEM_LSTM_ONLY) != 0) return false;
+    managed_model_ = load_managed_ocr_data(requested);
+    const auto initialized = managed_model_.empty()
+                                 ? api.Init(nullptr, requested.c_str(), tesseract::OEM_LSTM_ONLY)
+                                 : api.Init(
+                                       managed_model_.data(),
+                                       static_cast<int>(managed_model_.size()),
+                                       requested.c_str(),
+                                       tesseract::OEM_LSTM_ONLY,
+                                       nullptr,
+                                       0,
+                                       nullptr,
+                                       nullptr,
+                                       false,
+                                       nullptr
+                                   );
+    if (initialized != 0) return false;
     std::vector<std::string> loaded;
     api.GetLoadedLanguagesAsVector(&loaded);
     for (const auto part : requested | std::views::split('+')) {

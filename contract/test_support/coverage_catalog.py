@@ -131,6 +131,9 @@ NATIVE = {
 }
 
 GAPS = {
+    "An opt-in live HTTP test exercises the pinned upstream OCR language download.": """
+list_ocr_packs install_ocr_pack
+""",
     "A native-enabled build exercises the pinned upstream pack in an opt-in live HTTP test.": """
 list_translation_packs install_translation_pack
 """,
@@ -232,7 +235,13 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
-    ("test_extractions", "test_reviewed_rerun_can_choose_an_installed_ocr_language",
+    ("test_extractions", "test_ocr_pack_catalog_and_unknown_id",
+     "Read the OCR catalog and reject an unlisted pack", ("HTTP",),
+     ("list_ocr_packs", "install_ocr_pack")),
+    ("test_extractions", "test_reviewed_rerun_can_choose_an_installed_ocr_language[managed]",
+     "Install and verify an OCR pack and use it in a preview without restarting", ("HTTP",),
+     ("install_ocr_pack", "preview_pdf_extraction", "get_extraction_ocr")),
+    ("test_extractions", "test_reviewed_rerun_can_choose_an_installed_ocr_language[system]",
      "Choose the recognition language for a mixed PDF or an image and save it after review", ("HTTP",),
      ("preview_pdf_extraction", "save_pdf_extraction_preview", "get_extraction_ocr")),
     ("test_extractions", "test_translation_pack_catalog_and_unknown_id",

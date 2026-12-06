@@ -1,13 +1,12 @@
 #include "translation/NativeTranslationPacks.h"
 
 #include "api/TranslationPreviewRoutes.h"
+#include "api/support/VerifiedDownload.h"
 #include "core/ActivityTracker.h"
 #include "translation/NativeTranslation.h"
 
 #include <archive.h>
 #include <archive_entry.h>
-#include <curl/curl.h>
-#include <sodium.h>
 
 #include <algorithm>
 #include <array>
@@ -62,90 +61,6 @@ void ensure_running(const std::atomic<bool>& stop) {
   if (stop.load()) throw std::runtime_error("Translation pack installation cancelled");
 }
 
-struct Transfer {
-  std::ofstream output;
-  std::atomic<long long>& received;
-  const std::atomic<bool>& stop;
-};
-
-std::size_t write_download(char* data, std::size_t size, std::size_t count, void* user) {
-  auto& transfer = *static_cast<Transfer*>(user);
-  const auto bytes = size * count;
-  const auto written = transfer.received.load();
-  if (transfer.stop.load() || std::cmp_greater(bytes, download_bytes - written)) return 0;
-  transfer.output.write(data, static_cast<std::streamsize>(bytes));
-  if (!transfer.output) return 0;
-  transfer.received.fetch_add(static_cast<long long>(bytes));
-  return bytes;
-}
-
-int download_progress(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
-  return static_cast<const Transfer*>(user)->stop.load() ? 1 : 0;
-}
-
-void download_pack(
-    const fs::path& archive_path,
-    std::atomic<long long>& received,
-    const std::atomic<bool>& stop
-) {
-  static const auto curl_status = curl_global_init(CURL_GLOBAL_DEFAULT);
-  if (curl_status != CURLE_OK) throw std::runtime_error("Could not initialize pack download");
-  const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(
-      curl_easy_init(),
-      curl_easy_cleanup
-  );
-  Transfer transfer{std::ofstream(archive_path, std::ios::binary), received, stop};
-  if (!curl || !transfer.output) throw std::runtime_error("Could not open pack download");
-  curl_easy_setopt(curl.get(), CURLOPT_URL, url);
-  curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "https");
-  curl_easy_setopt(curl.get(), CURLOPT_REDIR_PROTOCOLS_STR, "https");
-  curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 1L);
-  curl_easy_setopt(curl.get(), CURLOPT_MAXREDIRS, 3L);
-  curl_easy_setopt(curl.get(), CURLOPT_FAILONERROR, 1L);
-  curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);
-  curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT, 15L);
-  curl_easy_setopt(curl.get(), CURLOPT_LOW_SPEED_LIMIT, 1L);
-  curl_easy_setopt(curl.get(), CURLOPT_LOW_SPEED_TIME, 20L);
-  curl_easy_setopt(curl.get(), CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(download_bytes));
-  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, write_download);
-  curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &transfer);
-  curl_easy_setopt(curl.get(), CURLOPT_NOPROGRESS, 0L);
-  curl_easy_setopt(curl.get(), CURLOPT_XFERINFOFUNCTION, download_progress);
-  curl_easy_setopt(curl.get(), CURLOPT_XFERINFODATA, &transfer);
-  const auto result = curl_easy_perform(curl.get());
-  transfer.output.close();
-  if (result != CURLE_OK || !transfer.output)
-    throw std::runtime_error("Could not download the translation pack");
-  if (received.load() != download_bytes)
-    throw std::runtime_error("Translation pack download size does not match the catalog");
-}
-
-bool matches_checksum(
-    const fs::path& path,
-    std::string_view expected,
-    const std::atomic<bool>& stop
-) {
-  crypto_hash_sha256_state state;
-  crypto_hash_sha256_init(&state);
-  std::ifstream input(path, std::ios::binary);
-  std::array<unsigned char, 64 * 1024> buffer;
-  while (input) {
-    ensure_running(stop);
-    input.read(reinterpret_cast<char*>(buffer.data()), buffer.size());
-    crypto_hash_sha256_update(
-        &state,
-        buffer.data(),
-        static_cast<unsigned long long>(input.gcount())
-    );
-  }
-  if (!input.eof() || input.bad()) return false;
-  std::array<unsigned char, crypto_hash_sha256_BYTES> digest;
-  crypto_hash_sha256_final(&state, digest.data());
-  std::array<char, crypto_hash_sha256_BYTES * 2 + 1> hex;
-  sodium_bin2hex(hex.data(), hex.size(), digest.data(), digest.size());
-  return std::string_view(hex.data()) == expected;
-}
-
 bool valid_installed_pack(const fs::path& model, const std::atomic<bool>& stop) {
   std::ifstream verified(model / receipt, std::ios::binary);
   std::array<char, 64> hash{};
@@ -157,7 +72,7 @@ bool valid_installed_pack(const fs::path& model, const std::atomic<bool>& stop) 
            std::error_code error;
            return fs::is_regular_file(fs::symlink_status(path, error)) &&
                   fs::file_size(path, error) == entry.size &&
-                  matches_checksum(path, entry.sha256, stop);
+                  holder::api::support::matches_file_checksum(path, entry.sha256, stop);
          });
 }
 
@@ -327,8 +242,12 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
       fs::create_directory(staging);
       const Stage stage{staging};
       const auto archive_path = stage.path / "download.zip";
-      download_pack(archive_path, received_, stop_);
-      if (!matches_checksum(archive_path, checksum, stop_))
+      try {
+        holder::api::support::download_file(url, download_bytes, archive_path, received_, stop_);
+      } catch (const std::runtime_error&) {
+        throw std::runtime_error("Could not download the translation pack");
+      }
+      if (!holder::api::support::matches_file_checksum(archive_path, checksum, stop_))
         throw std::runtime_error("Translation pack checksum does not match the catalog");
       const auto model = stage.path / "pack";
       unpack_model(archive_path, model, stop_);

@@ -84,6 +84,19 @@ def test_translation_pack_catalog_and_unknown_id():
     assert status == (404 if packs else 503)
 
 
+def test_ocr_pack_catalog_and_unknown_id():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    daemon = shared_daemon(binary)
+    api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+    pack, = api.call("list_ocr_packs")["packs"]
+    assert pack["pack_id"] == pack["language"] == "deu"
+    assert pack["download_bytes"] > 0
+    assert pack["status"] == "available"
+    assert daemon.request("POST", "/ocr-packs/unknown/install")[0] == 404
+
+
 def write_pdf(path: Path, scan: bytes | None = None) -> bytes:
     texts = [b"First page", b"Phrase on page two"]
     objects = [
@@ -206,11 +219,18 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(tmp_path
         daemon.close()
 
 
-def test_reviewed_rerun_can_choose_an_installed_ocr_language(tmp_path, monkeypatch):
+@pytest.mark.parametrize("managed", [False, True], ids=["system", "managed"])
+def test_reviewed_rerun_can_choose_an_installed_ocr_language(tmp_path, monkeypatch, managed):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary:
         pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
-    language = os.environ.get("HOLDER_TEST_RERUN_OCR_LANGUAGE", "eng")
+    if managed and not os.environ.get("HOLDER_TEST_INSTALL_OCR_PACK"):
+        pytest.skip("set HOLDER_TEST_INSTALL_OCR_PACK to test the pinned upstream download")
+    language = "deu" if managed else os.environ.get("HOLDER_TEST_RERUN_OCR_LANGUAGE", "eng")
+    if managed:
+        empty_data = tmp_path / "empty-tessdata"
+        empty_data.mkdir()
+        monkeypatch.setenv("TESSDATA_PREFIX", str(empty_data))
     monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "zz_missing_default")
     fixtures = CONTRACT.parent / "daemon/tests/fixtures/ocr"
     image = fixtures / "walnut-market.png"
@@ -261,6 +281,25 @@ def test_reviewed_rerun_can_choose_an_installed_ocr_language(tmp_path, monkeypat
             status, _ = daemon.request("POST", f"{target}&ocr_language=..%2Feng")
             assert status == 400
 
+            if managed and path == pdf:
+                assert daemon.request("POST", f"{target}&ocr_language=deu")[0] == 422
+                pack, = api.call("list_ocr_packs")["packs"]
+                assert pack["status"] == "available"
+                cli = daemon.binary_path.with_stem("holderctl")
+                if cli.is_file():
+                    installed = subprocess.check_output(
+                        [str(cli), "ocr", "packs", "install", "deu", "--json"],
+                        env={**os.environ, "XDG_DATA_HOME": str(daemon.directory / "data"),
+                             "XDG_CONFIG_HOME": str(daemon.directory / "config")},
+                        timeout=30,
+                    )
+                    assert json.loads(installed)["status"] == "installed"
+                installed = api.call("install_ocr_pack", pack_id="deu")
+                assert installed["status"] == "installed"
+                assert api.call("list_ocr_packs")["packs"] == [installed]
+                file = daemon.directory / "data/holder/ocr-packs/deu.traineddata"
+                assert hashlib.sha256(file.read_bytes()).hexdigest() == installed["sha256"]
+
             preview = api.call("preview_pdf_extraction", **arguments, ocr_language=language)
             assert "WALNUT MARKET 742" in " ".join(preview["result"]["pages"][-1]["text"].upper().split())
             assert saved() == original
@@ -273,6 +312,17 @@ def test_reviewed_rerun_can_choose_an_installed_ocr_language(tmp_path, monkeypat
             assert ocr["language"] == language
             assert ocr["pages"] == [{"page_number": ocr_page}]
             assert saved() == [result]
+
+        if managed:
+            file = daemon.directory / "data/holder/ocr-packs/deu.traineddata"
+            file.write_bytes(b"truncated data")
+            assert api.call("list_ocr_packs")["packs"][0]["status"] == "available"
+            assert daemon.request("POST", f"{target}&ocr_language=deu")[0] == 422
+            repaired = api.call("install_ocr_pack", pack_id="deu")
+            assert repaired["status"] == "installed"
+            assert hashlib.sha256(file.read_bytes()).hexdigest() == repaired["sha256"]
+            daemon.restart()
+            assert api.call("list_ocr_packs")["packs"] == [repaired]
     finally:
         daemon.close()
 
