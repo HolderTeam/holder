@@ -198,12 +198,13 @@ class SearchCard(TypedDict):
 
 
 class SearchResource(TypedDict):
-    """A resource whose descriptive metadata matches a full-text query."""
+    """A match in a resource's descriptive metadata or a saved PDF page."""
 
     resource_id: str
     label: str
     snippet: str
     rank: float
+    pdf_page: NotRequired[SearchPdfPage | None]
 
 
 class Link(TypedDict):

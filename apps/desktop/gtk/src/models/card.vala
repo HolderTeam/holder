@@ -250,6 +250,20 @@ public class SearchCardResult : Object {
     }
 }
 
+public class SearchPdfResult : SearchCardResult {
+    public string resource_id { get; private set; }
+    public string asset_id { get; private set; }
+    public int page_number { get; private set; }
+
+    public SearchPdfResult(string resource_id, string asset_id, string filename,
+                           int page_number, string snippet, double rank) {
+        base("", "%s · Page %d".printf(filename, page_number), 0, 0, snippet, rank);
+        this.resource_id = resource_id;
+        this.asset_id = asset_id;
+        this.page_number = page_number;
+    }
+}
+
 public class CardMoveResult : Object {
     public string card_id { get; construct; }
     public string? parent_card_id { get; construct; }

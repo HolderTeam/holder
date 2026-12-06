@@ -29,16 +29,28 @@ data class SearchMessage(
     val rank: Double,
 )
 
-/** A resource whose descriptive metadata matches a full-text query. */
+/** The location of a match in a saved PDF extraction. */
+data class SearchPdfPage(
+    /** The attached PDF's asset ID. */
+    val assetId: String,
+    /** The original filename of the PDF. */
+    val filename: String,
+    /** The one-based page position in the PDF. */
+    val pageNumber: Int,
+)
+
+/** A match in a resource's descriptive metadata or a saved PDF page. */
 data class SearchResource(
     /** The matching resource's ID. */
     val resourceId: String,
     /** The resource's current label. */
     val label: String,
-    /** A highlighted excerpt from the matching metadata. */
+    /** A highlighted excerpt from the matching metadata or page. */
     val snippet: String,
     /** The FTS relevance score. Lower scores rank first. */
     val rank: Double,
+    /** The attachment and page for a PDF passage match. */
+    val pdfPage: SearchPdfPage? = null,
 )
 
 /** The search operations of core's C API. Each fails with a [ContractException]. */
@@ -65,7 +77,7 @@ object Search {
         offset: Int = 0,
     ): List<SearchMessage>
 
-    /** Search a project's resource metadata, ordered by relevance, best first. */
+    /** Search a project's resource metadata and saved PDF pages, ordered by relevance, best first. */
     external fun searchResources(
         contextHandle: Long,
         projectId: String,

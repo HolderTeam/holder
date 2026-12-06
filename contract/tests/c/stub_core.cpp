@@ -739,7 +739,7 @@ std::vector<SearchResource> search_resources(holder_context& context, std::strin
   (void)q;
   (void)limit;
   (void)offset;
-  return {{"resource-one", "Found resource", "[found]", -1.0}};
+  return {{"resource-one", "Found resource", "[found]", -1.0, std::nullopt}};
 }
 
 ProjectRecoveryTokenExportResult export_project_recovery_token(

@@ -1438,12 +1438,20 @@ struct SearchMessage {
   double rank{}; ///< The FTS relevance score; lower scores rank first.
 };
 
-/// A resource whose descriptive metadata matches a full-text query.
+/// The location of a match in a saved PDF extraction.
+struct SearchPdfPage {
+  std::string asset_id; ///< The attached PDF's asset ID.
+  std::string filename; ///< The original filename of the PDF.
+  std::int32_t page_number{}; ///< The one-based page position in the PDF.
+};
+
+/// A match in a resource's descriptive metadata or a saved PDF page.
 struct SearchResource {
   std::string resource_id; ///< The matching resource's ID.
   std::string label; ///< The resource's current label.
-  std::string snippet; ///< A highlighted excerpt from the matching metadata.
+  std::string snippet; ///< A highlighted excerpt from the matching metadata or page.
   double rank{}; ///< The FTS relevance score. Lower scores rank first.
+  std::optional<SearchPdfPage> pdf_page; ///< The attachment and page for a PDF passage match.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.
@@ -2566,9 +2574,9 @@ std::vector<SearchMessage> search_ai_messages(
     std::int32_t offset
 );
 
-/// Search a project's resource metadata, ordered by relevance, best first.
+/// Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
 /// @param project_id The project to search.
-/// @param q An SQLite FTS5 query for resource labels, types and metadata values.
+/// @param q An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.
 std::vector<SearchResource> search_resources(
     holder_context& context,
     std::string project_id,

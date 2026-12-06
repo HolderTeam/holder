@@ -968,6 +968,7 @@ holder_search_message_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::SearchMessage>& values
 );
+holder_search_pdf_page to_c(holder_arena* arena, const contract::SearchPdfPage& value);
 holder_search_resource to_c(holder_arena* arena, const contract::SearchResource& value);
 holder_search_resource_list to_c_list(
     holder_arena* arena,
@@ -2447,12 +2448,24 @@ holder_search_message_list to_c_list(
   return {items, values.size()};
 }
 
+holder_search_pdf_page to_c(holder_arena* arena, const contract::SearchPdfPage& value) {
+  holder_search_pdf_page out{};
+  out.asset_id = copy(arena, value.asset_id);
+  out.filename = copy(arena, value.filename);
+  out.page_number = value.page_number;
+  return out;
+}
+
 holder_search_resource to_c(holder_arena* arena, const contract::SearchResource& value) {
   holder_search_resource out{};
   out.resource_id = copy(arena, value.resource_id);
   out.label = copy(arena, value.label);
   out.snippet = copy(arena, value.snippet);
   out.rank = value.rank;
+  out.pdf_page =
+      copy_optional<holder_search_pdf_page>(arena, value.pdf_page, [&](const auto& item) {
+        return to_c(arena, item);
+      });
   return out;
 }
 

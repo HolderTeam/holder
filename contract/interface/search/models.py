@@ -1,6 +1,8 @@
 """Relevance-ranked matches from a project's full-text index."""
 
-from authoring import Float64, Record, Timestamp
+from typing import Annotated
+
+from authoring import Field, Float64, Int32, Record, Timestamp
 
 
 class SearchCard(Record):
@@ -33,14 +35,27 @@ class SearchMessage(Record):
     """The FTS relevance score; lower scores rank first."""
 
 
+class SearchPdfPage(Record):
+    """The location of a match in a saved PDF extraction."""
+
+    asset_id: str
+    """The attached PDF's asset ID."""
+    filename: str
+    """The original filename of the PDF."""
+    page_number: Annotated[Int32, Field(ge=1)]
+    """The one-based page position in the PDF."""
+
+
 class SearchResource(Record):
-    """A resource whose descriptive metadata matches a full-text query."""
+    """A match in a resource's descriptive metadata or a saved PDF page."""
 
     resource_id: str
     """The matching resource's ID."""
     label: str
     """The resource's current label."""
     snippet: str
-    """A highlighted excerpt from the matching metadata."""
+    """A highlighted excerpt from the matching metadata or page."""
     rank: Float64
     """The FTS relevance score. Lower scores rank first."""
+    pdf_page: SearchPdfPage | None = None
+    """The attachment and page for a PDF passage match."""

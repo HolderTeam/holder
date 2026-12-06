@@ -491,6 +491,19 @@ private void test_invalid_pdf_keeps_the_original_available() {
     assert(pane_button_with_label(pane.widget, "Export…").get_sensitive());
 }
 
+private void test_pdf_preview_opens_at_the_search_page() {
+    var pane = new HolderLinux.AssetPreviewPane();
+    var fixture = Environment.get_variable("HOLDER_PDF_SEARCH_DEMO");
+    assert(fixture != null && FileUtils.test(fixture, FileTest.IS_REGULAR));
+    var attachment = pane_attachment("match", "historical-method.pdf", "application/pdf");
+    pane.show_pdf(attachment, fixture, 11);
+    assert(pane_stack(pane.widget).get_visible_child_name() == "pdf");
+    assert(pane_has_label_text(pane.widget, "Page 11 of 11"));
+    pane.show_pdf(attachment, fixture, 12);
+    assert(pane_stack(pane.widget).get_visible_child_name() == "error");
+    assert(pane_error_label(pane.widget).get_text().contains("requested page"));
+}
+
 private void test_show_empty_resets_the_page() {
     var pane = new HolderLinux.AssetPreviewPane();
     var root = pane.widget;
@@ -550,6 +563,7 @@ public static int main(string[] args) {
     Test.add_func(prefix + "zoom", test_zoom_buttons_step_clamp_and_reset);
     Test.add_func(prefix + "zoom-without-image", test_zoom_does_nothing_without_an_image);
     Test.add_func(prefix + "invalid-pdf", test_invalid_pdf_keeps_the_original_available);
+    Test.add_func(prefix + "open-search-page", test_pdf_preview_opens_at_the_search_page);
     Test.add_func(prefix + "show-document", test_show_document_describes_the_file);
     Test.add_func(prefix + "document-after-image", test_show_document_after_an_image_drops_the_picture);
     Test.add_func(prefix + "show-loading", test_show_loading_disables_the_actions);

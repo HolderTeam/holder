@@ -2729,7 +2729,9 @@ asset_preview_pane_test_exe = executable(
   install: false,
 )
 
-test('holder-gtk-asset-preview-pane-tests', asset_preview_pane_test_exe)
+pdf_search_demo = meson.project_source_root() / '../../../daemon/docs/pdf-demonstrations/langlois-seignobos-historical-method-1899.pdf'
+test('holder-gtk-asset-preview-pane-tests', asset_preview_pane_test_exe,
+     env: ['HOLDER_PDF_SEARCH_DEMO=' + pdf_search_demo])
 
 tool_scope_presenter_test_exe = executable(
   'holder-gtk-tool-scope-presenter-tests',
@@ -4021,6 +4023,7 @@ app_views_test_exe = executable(
 )
 
 app_views_test_env = environment()
+app_views_test_env.set('HOLDER_PDF_SEARCH_DEMO', pdf_search_demo)
 # Installed, the app's Markdown language is among the data directories; the tests point at the source.
 app_views_test_env.set(
   'HOLDER_MARKDOWN_LANGUAGE_DIR',

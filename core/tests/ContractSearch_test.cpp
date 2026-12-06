@@ -8,6 +8,8 @@
 #include "capi/Context.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "platform/Migrations.h"
+#include "resource/ResourceRepo.h"
 
 #include "ai/AiMessageRepo.h"
 #include "ai/AiThreadRepo.h"
@@ -64,4 +66,72 @@ TEST_CASE("Contract Search finds card and AI message matches", "[contract][searc
       holder::contract::search_ai_messages(context, project.project_id, "\"unbalanced", 20, 0),
       holder::contract::InvalidArgument
   );
+}
+
+TEST_CASE(
+    "Resource search returns PDF matches by source attachment and page",
+    "[contract][search]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  db.exec(R"sql(
+INSERT INTO projects(project_id, name, root_path, created_at, updated_at)
+VALUES ('library', 'Library', '/library', 1, 1), ('other', 'Other', '/other', 1, 1);
+INSERT INTO resources(resource_id, project_id, type, label, created_at, updated_at)
+VALUES ('books', 'library', 'book', 'Field notes', 1, 1),
+       ('extraction-1', 'library', 'extraction', 'PDF extraction', 1, 1),
+       ('other-books', 'other', 'book', 'Other notes', 1, 1),
+       ('extraction-2', 'other', 'extraction', 'PDF extraction', 1, 1);
+INSERT INTO assets(asset_id, resource_id, project_id, original_filename, media_type,
+                   byte_size, plaintext_sha256, created_at, updated_at)
+VALUES ('appendix', 'books', 'library', 'Appendix.pdf', 'application/pdf', 5, 'other-hash', 1, 1),
+       ('first', 'books', 'library', 'Notes.pdf', 'application/pdf', 5, 'hash', 1, 1),
+       ('second', 'other-books', 'other', 'Other.pdf', 'application/pdf', 5, 'hash', 1, 1);
+INSERT INTO resource_metadata(resource_id, property, value_index, value)
+VALUES ('books', 'topic', 0, 'Longitudes'),
+       ('extraction-1', 'extraction.operation', 0, 'pdf_embedded_text'),
+       ('extraction-1', 'extraction.source.resource_id', 0, 'books'),
+       ('extraction-1', 'extraction.source.asset_id', 0, 'first'),
+       ('extraction-1', 'extraction.source.plaintext_sha256', 0, 'hash'),
+       ('extraction-1', 'extraction.pages', 0, ''),
+       ('extraction-1', 'extraction.pages', 1, 'A searchable sapphire phrase'),
+       ('extraction-1', 'extraction.pages', 2, 'Page three'),
+       ('extraction-2', 'extraction.operation', 0, 'pdf_embedded_text'),
+       ('extraction-2', 'extraction.source.resource_id', 0, 'other-books'),
+       ('extraction-2', 'extraction.source.asset_id', 0, 'second'),
+       ('extraction-2', 'extraction.source.plaintext_sha256', 0, 'hash'),
+       ('extraction-2', 'extraction.pages', 0, 'A searchable sapphire phrase');
+UPDATE schema_version SET version = 9;
+)sql");
+  REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
+  holder::index::FtsIndexer fts(db);
+  holder_context context(db, fts);
+  const auto search = [&](const std::string& project, const std::string& query) {
+    return holder::contract::search_resources(context, project, query, 20, 0);
+  };
+  const auto hits = search("library", "\"searchable sapphire phrase\"");
+  REQUIRE(hits.size() == 1);
+  CHECK(hits.front().resource_id == "books");
+  CHECK(hits.front().label == "Field notes");
+  CHECK(hits.front().snippet.find("[searchable sapphire phrase]") != std::string::npos);
+  REQUIRE(hits.front().pdf_page);
+  CHECK(hits.front().pdf_page->asset_id == "first");
+  CHECK(hits.front().pdf_page->filename == "Notes.pdf");
+  CHECK(hits.front().pdf_page->page_number == 2);
+  const auto other = search("other", "sapphire");
+  REQUIRE(other.size() == 1);
+  REQUIRE(other.front().pdf_page);
+  CHECK(other.front().pdf_page->asset_id == "second");
+  CHECK(other.front().pdf_page->page_number == 1);
+  CHECK(search("library", "\"phrase page\"").empty());
+
+  const auto metadata = search("library", "metadata:Longitudes");
+  REQUIRE(metadata.size() == 1);
+  CHECK_FALSE(metadata.front().pdf_page);
+  db.exec("UPDATE assets SET plaintext_sha256 = 'new-revision' WHERE asset_id = 'first';");
+  CHECK(search("library", "sapphire").empty());
+  db.exec("UPDATE assets SET plaintext_sha256 = 'hash' WHERE asset_id = 'first';");
+  holder::resource::ResourceRepo(db).remove("extraction-1");
+  CHECK(search("library", "sapphire").empty());
+  CHECK(search("other", "sapphire").size() == 1);
 }

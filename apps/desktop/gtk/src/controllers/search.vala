@@ -2,16 +2,20 @@ namespace HolderLinux {
 
 internal class SearchController : Object {
     private MainController owner; // LCOV_EXCL_LINE: field declaration-only coverage artifact
+    private uint search_serial;
 
     public SearchController(MainController owner) {
         this.owner = owner;
     }
 
     public async void run_search() {
-        if (owner.api == null) {
+        var api = owner.api;
+        var project = owner.current_project;
+        var serial = ++search_serial;
+        if (api == null) {
             return;
         }
-        if (owner.current_project == null) {
+        if (project == null) {
             owner.error_reported("Search unavailable", "No project selected.");
             return;
         }
@@ -31,13 +35,41 @@ internal class SearchController : Object {
         );
         owner.status_changed("Searching for \"%s\"...".printf(query_text));
         try {
-            var results = yield owner.api.search_cards(owner.current_project.project_id, query_text);
+            // FTS5 needs punctuation such as the hyphen in cross-references quoted.
+            // Leave explicit quoted phrases and query operators alone.
+            var punctuation = new Regex("\"(?:[^\"]|\"\")*\"|[\\p{L}\\p{N}_]+(?:[-'’][\\p{L}\\p{N}_]+)+");
+            var query = punctuation.replace_eval(query_text, -1, 0, 0, (match, output) => {
+                var word = match.fetch(0);
+                output.append(word.has_prefix("\"") ? word : "\"%s\"".printf(word));
+                return false;
+            });
+            var results = yield api.search_cards(project.project_id, query);
+            var pdf_search = api as IPdfPageSearchApi;
+            string? pdf_error = null;
+            if (pdf_search != null && serial == search_serial) {
+                try {
+                    foreach (var match in yield pdf_search.search_pdf_pages(project.project_id, query)) {
+                        results.add(match);
+                    }
+                } catch (Error e) {
+                    pdf_error = e.message;
+                }
+            }
+            if (serial != search_serial || owner.api != api ||
+                owner.current_project?.project_id != project.project_id ||
+                owner.search_text.get_text().strip() != query_text) {
+                return;
+            }
             owner.replace_search_results(results);
             owner.search_summary_changed("%d result(s) for \"%s\"".printf(results.size, query_text));
             owner.show_search_requested();
-            owner.status_changed("Search complete");
+            owner.status_changed(pdf_error == null ? "Search complete" : "PDF search unavailable. " + pdf_error);
         } catch (Error e) {
-            owner.error_reported("Search failed", e.message);
+            if (serial == search_serial && owner.api == api &&
+                owner.current_project?.project_id == project.project_id &&
+                owner.search_text.get_text().strip() == query_text) {
+                owner.error_reported("Search failed", e.message);
+            }
         }
     }
 
@@ -61,13 +93,14 @@ internal class SearchController : Object {
     }
 
     public void clear_search_results() {
+        search_serial++;
         owner.search_store.remove_all();
         owner.search_summary_changed("Search results will appear here.");
     }
 
     public async string? prepare_search_result_card_at(uint position) {
         var item = owner.search_store.get_item(position) as SearchCardResult;
-        if (item == null) {
+        if (item == null || item is SearchPdfResult) {
             return null;
         }
 

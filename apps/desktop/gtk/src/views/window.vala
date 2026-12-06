@@ -98,6 +98,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private uint applying_state_depth = 0; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private uint rendered_sidebar_data_version = uint.MAX; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private uint git_refresh_serial = 0;
+    private uint search_open_serial = 0;
     // Pull reports are announced once each; only pulls finished after the window opened are news.
     private GitPullReportTracker pull_reports = new GitPullReportTracker(new DateTime.now_utc().to_unix());
     // Background pulls that may have brought cards this window does not show yet.
@@ -460,6 +461,7 @@ public class MainWindow : Adw.ApplicationWindow {
             load_attachment.begin((int) index);
         });
         asset_preview.attach_requested.connect(() => pick_attachment.begin());
+        asset_preview.linked_cards_requested.connect((resource) => controller.show_resource_references(resource));
         asset_preview.open_external_requested.connect(() => {
             open_selected_asset_externally.begin();
         });
@@ -878,7 +880,46 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     internal void on_workspace_search_result_activated(uint position) {
+        var serial = ++search_open_serial;
+        var pdf = search_store.get_item(position) as SearchPdfResult;
+        if (pdf != null) {
+            open_pdf_search_result.begin(pdf, serial);
+            return;
+        }
         selection_intent_orchestrator.on_search_result_activation.begin(position);
+    }
+
+    private async void open_pdf_search_result(SearchPdfResult result, uint serial) {
+        var api = controller.get_api_client();
+        var project_id = controller.get_current_project()?.project_id;
+        if (api == null || project_id == null) {
+            return;
+        }
+        try {
+            var resources = yield api.list_resources(project_id);
+            if (serial != search_open_serial || controller.get_current_project()?.project_id != project_id ||
+                api != controller.get_api_client()) {
+                return;
+            }
+            foreach (var resource in resources) {
+                if (resource.resource_id != result.resource_id) {
+                    continue;
+                }
+                foreach (var asset in resource.assets) {
+                    if (asset.asset_id == result.asset_id && asset.media_type == "application/pdf") {
+                        preview_resource(resource, asset, result.page_number);
+                        return;
+                    }
+                }
+                break;
+            }
+            add_toast("This PDF attachment is no longer in the project.");
+        } catch (Error e) {
+            if (serial == search_open_serial && controller.get_current_project()?.project_id == project_id &&
+                api == controller.get_api_client()) {
+                show_error("Could not open PDF", e.message);
+            }
+        }
     }
 
     internal void on_workspace_find_next_requested() {
@@ -1141,17 +1182,17 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
-    private void preview_resource(ProjectResource resource, ResourceAsset asset) {
+    private void preview_resource(ProjectResource resource, ResourceAsset asset, int page_number = 1) {
         var card = controller.get_current_card();
         attachment_selection.show_single(
             new CardAttachment(card != null ? card.card_id : "", resource, asset)
         );
         asset_preview.set_attachments(attachment_selection.attachments, 0);
         workspace.set_asset_preview_visible(true);
-        load_attachment.begin(0);
+        load_attachment.begin(0, page_number);
     }
 
-    private async void load_attachment(int index) {
+    private async void load_attachment(int index, int page_number = 1) {
         var ticket = attachment_selection.begin_load(index);
         if (ticket == null) {
             return;
@@ -1167,7 +1208,7 @@ public class MainWindow : Adw.ApplicationWindow {
             if (AttachmentSelection.is_image(attachment)) {
                 asset_preview.show_image(attachment, cached_path);
             } else if (attachment.asset.media_type == "application/pdf") {
-                asset_preview.show_pdf(attachment, cached_path);
+                asset_preview.show_pdf(attachment, cached_path, page_number);
             } else {
                 asset_preview.show_document(attachment);
             }

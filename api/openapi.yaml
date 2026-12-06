@@ -7223,8 +7223,9 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /search/resources:
     get:
-      summary: Search a project's resource metadata, ordered by relevance, best first.
-      description: Search a project's resource metadata, ordered by relevance, best first.
+      summary: Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
+      description: Search a project's resource metadata and saved PDF pages, ordered by relevance, best
+        first.
       parameters:
       - name: project_id
         in: query
@@ -7234,9 +7235,9 @@ paths:
       - name: q
         in: query
         required: true
-        schema: {type: string, minLength: 1, description: 'An SQLite FTS5 query for resource labels, types
-            and metadata values.', title: Q}
-        description: An SQLite FTS5 query for resource labels, types and metadata values.
+        schema: {type: string, minLength: 1, description: 'An SQLite FTS5 query for resource labels, types,
+            metadata and saved PDF text.', title: Q}
+        description: An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.
       - name: limit
         in: query
         required: false
@@ -11667,18 +11668,35 @@ components:
       type: object
       required: [ok, data]
       title: SearchMessageListResponse
+    SearchPdfPage:
+      properties:
+        asset_id: {type: string, title: Asset Id, description: The attached PDF's asset ID.}
+        filename: {type: string, title: Filename, description: The original filename of the PDF.}
+        page_number: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Page Number,
+          description: The one-based page position in the PDF.}
+      additionalProperties: false
+      type: object
+      required: [asset_id, filename, page_number]
+      title: SearchPdfPage
+      description: The location of a match in a saved PDF extraction.
     SearchResource:
       properties:
         resource_id: {type: string, title: Resource Id, description: The matching resource's ID.}
         label: {type: string, title: Label, description: The resource's current label.}
-        snippet: {type: string, title: Snippet, description: A highlighted excerpt from the matching metadata.}
+        snippet: {type: string, title: Snippet, description: A highlighted excerpt from the matching metadata
+            or page.}
         rank: {type: number, format: double, title: Rank, description: The FTS relevance score. Lower
             scores rank first.}
+        pdf_page:
+          anyOf:
+          - {$ref: '#/components/schemas/SearchPdfPage'}
+          - {type: 'null'}
+          description: The attachment and page for a PDF passage match.
       additionalProperties: false
       type: object
       required: [resource_id, label, snippet, rank]
       title: SearchResource
-      description: A resource whose descriptive metadata matches a full-text query.
+      description: A match in a resource's descriptive metadata or a saved PDF page.
     SearchResourceListResponse:
       properties:
         ok: {type: boolean, const: true, title: Ok}

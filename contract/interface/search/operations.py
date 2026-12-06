@@ -39,6 +39,6 @@ def register(contract: Contract) -> None:
         Resource,
         "search",
         match=SearchResource,
-        query_description="An SQLite FTS5 query for resource labels, types and metadata values.",
-        doc="Search a project's resource metadata, ordered by relevance, best first.",
+        query_description="An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.",
+        doc="Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.",
     )

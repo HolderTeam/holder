@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -145,6 +146,87 @@ def eventually(read, accepts, timeout=20):
             return value
         assert time.monotonic() < deadline, value
         time.sleep(0.1)
+
+
+def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    daemon = shared_daemon(binary)
+    ir = extract(CONTRACT, "interface")
+    contract = load_contract(CONTRACT, "interface")
+    api = Http(ir, contract, daemon)
+    remote = tmp_path / "metadata-remote"
+    source = api.call("create_project", project={
+        "name": "PDF passage search", "privacy_mode": "encrypted_git", "git_remote_url": str(remote),
+    })
+    project = source["project_id"]
+    other = api.create_project("Other PDF passage search")
+    books = CONTRACT.parent / "daemon/docs/pdf-demonstrations"
+    french = books / "langlois-seignobos-historical-method-1899.pdf"
+
+    def import_book(project_id, card_id, location_id, book):
+        job = api.call("start_asset_import", request={
+            "project_id": project_id, "card_id": card_id,
+            "location_id": location_id, "source_path": str(book),
+        })
+        result = eventually(
+            lambda: api.call("get_asset_import_job", job_id=job["job_id"]),
+            lambda state: state["status"] in ("completed", "failed"),
+        )
+        assert result["status"] == "completed", result
+        return result
+
+    def setup(project_id, directory):
+        card = api.call("create_card", project_id=project_id, card={"title": "Historical methods"})
+        location = api.expect(*daemon.request("POST", "/locations", json.dumps({
+            "project_id": project_id, "name": "Books", "provider": "local_directory", "configuration": {},
+        }).encode()))["location_id"]
+        api.call("put_location_binding", location_id=location, request={
+            "values": {"root_path": str(tmp_path / directory)}, "preview": "Local books",
+        })
+        return card["card_id"], location
+
+    card, location = setup(project, "books")
+    other_card, other_location = setup(other, "other-books")
+    import_book(project, card, location, books / "locke-commonplace-books-1706.pdf")
+    target = import_book(project, card, location, french)
+    other_target = import_book(other, other_card, other_location, french)
+
+    def search(project_id):
+        return api.call("search_resources", project_id=project_id, q='"cross-references"')
+
+    hit, = eventually(lambda: search(project), bool)
+    assert hit["resource_id"] == target["resource_id"]
+    assert hit["pdf_page"] == {
+        "asset_id": target["asset_id"], "filename": french.name, "page_number": 11,
+    }
+    assert "[cross-references]" in hit["snippet"]
+    other_hit, = eventually(lambda: search(other), bool)
+    assert other_hit["pdf_page"]["asset_id"] == other_target["asset_id"]
+    assert other_hit["resource_id"] != hit["resource_id"]
+    api.call("rebuild_project", request={"project_id": project})
+    rebuilt, = search(project)
+    assert rebuilt["pdf_page"] == hit["pdf_page"]
+    assert rebuilt["snippet"] == hit["snippet"]
+
+    token = api.call("export_project_recovery_token", project_id=project, request={"pin": "1234"})
+    shutil.copytree(source["root_path"], remote)
+    receiver = Daemon(binary)
+    try:
+        received = Http(ir, contract, receiver)
+        recovered = received.call("import_recovery_token_global", request={
+            "pin": "1234", "recovery_token": token["recovery_token"],
+        })
+        assert recovered["pull_status"] == "succeeded", recovered
+        synced, = received.call("search_resources", project_id=project, q='"cross-references"')
+        assert synced["resource_id"] == target["resource_id"]
+        assert synced["pdf_page"] == hit["pdf_page"]
+        assert synced["snippet"] == hit["snippet"]
+        asset_path = f"/resources/{target['resource_id']}/assets/{target['asset_id']}/content"
+        assert receiver.exchange("GET", asset_path)[0] == 409
+    finally:
+        receiver.close()
 
 
 def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(tmp_path, monkeypatch):

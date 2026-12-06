@@ -45,7 +45,7 @@ private const string WINDOW_PNG_BASE64 =
 
 // The fake API with resource storage: a local Storage Location, imports that finish at once (or
 // fail), and assets that download as a one-pixel PNG (or fail).
-private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceStorageApi {
+private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceStorageApi, HolderLinux.IPdfPageSearchApi {
     public string? preferred_location = "loc1";
     public bool fail_import = false;
     public bool fail_download = false;
@@ -53,6 +53,16 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     public string? picked_path;
     public int imports = 0;
     public int downloads = 0;
+    public string? downloaded_asset;
+    public string? pdf_search_query;
+    public Gee.ArrayList<HolderLinux.SearchPdfResult> pdf_search_results =
+        new Gee.ArrayList<HolderLinux.SearchPdfResult>();
+
+    public async Gee.ArrayList<HolderLinux.SearchPdfResult> search_pdf_pages(string project_id,
+                                                                            string query_text) throws Error {
+        pdf_search_query = query_text;
+        return pdf_search_results;
+    }
 
     public async HolderLinux.StorageLocationList list_storage_locations(string project_id) throws Error {
         return make_location_list({ make_location("loc1", "local", true) }, preferred_location);
@@ -103,6 +113,7 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
 
     public async void download_asset(string resource_id, string asset_id, string destination_path) throws Error {
         downloads++;
+        downloaded_asset = asset_id;
         if (fail_download) {
             throw new IOError.FAILED("offline");
         }
@@ -592,6 +603,53 @@ private void test_searching_runs_shows_and_clears_results() {
     w.on_workspace_search_cleared();
     assert(workspace.search_entry.get_text() == "");
     assert(f.window.search_store_for_tests.get_n_items() == 0);
+    f.destroy();
+}
+
+private void test_pdf_search_opens_the_matching_attachment_and_page() {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    var fixture = Environment.get_variable("HOLDER_PDF_SEARCH_DEMO");
+    assert(fixture != null);
+    uint8[] bytes;
+    try {
+        FileUtils.get_data(fixture, out bytes);
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    var filename = "History.pdf";
+    var assets = new Gee.ArrayList<HolderLinux.ResourceAsset>();
+    assets.add(new HolderLinux.ResourceAsset("different-asset", "historical", "Appendix.pdf",
+        "application/pdf", 2, "unused"));
+    assets.add(new HolderLinux.ResourceAsset("matching-asset", "historical", filename,
+        "application/pdf", bytes.length, Checksum.compute_for_data(ChecksumType.SHA256, bytes)));
+    var references = new Gee.ArrayList<HolderLinux.ResourceCardReference>();
+    references.add(new HolderLinux.ResourceCardReference("c1", "Card 1", 1));
+    api.picked_resource = new HolderLinux.ProjectResource("historical", "p1", "document", "", "History",
+        null, 1, 1, null, assets, references);
+    api.picked_path = fixture;
+    api.resources.add(api.picked_resource);
+    api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
+        "historical", "matching-asset", filename, 11, "[cross-references]", -1.0
+    ));
+    f.api = api;
+    f.open_loaded();
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    workspace.search_entry.set_text("cross-references");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1 &&
+        f.shows_label("History.pdf · Page 11")));
+    assert(api.pdf_search_query == "\"cross-references\"");
+    w.on_workspace_search_result_activated(0);
+    assert(wait_for_condition(() => f.preview_state() == "pdf" && f.shows_label("Page 11 of 11")));
+    assert(api.downloaded_asset == "matching-asset");
+
+    preview_button(workspace.asset_preview, "Show linked cards").clicked();
+    assert(wait_for_condition(() => {
+        var row = w.search_store_for_tests.get_item(0) as HolderLinux.SearchCardResult;
+        return row != null && row.card_id == "c1";
+    }));
     f.destroy();
 }
 
@@ -2392,6 +2450,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/recovery_draft", test_a_recovery_draft_can_be_restored_or_discarded);
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
+    av_add_test("/app_views/window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
     av_add_test("/app_views/window/find_replace", test_find_and_replace_edit_the_card);
     av_add_test("/app_views/window/reported_state", test_the_window_shows_what_the_controller_reports);
     av_add_test("/app_views/window/sync_now_refresh", test_sync_now_refreshes_remote_edits_and_deletions);

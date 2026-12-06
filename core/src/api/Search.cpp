@@ -4,6 +4,7 @@
 #include "index/FtsIndexer.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -63,7 +64,21 @@ std::vector<SearchResource> search_resources(
   try {
     std::vector<SearchResource> items;
     for (auto& row : context.fts.search_resources(project_id, q, limit, offset)) {
-      items.push_back({std::move(row.id), std::move(row.title), std::move(row.snippet), row.rank});
+      std::optional<SearchPdfPage> page;
+      if (row.pdf_page) {
+        page = SearchPdfPage{
+            std::move(row.pdf_page->asset_id),
+            std::move(row.pdf_page->filename),
+            row.pdf_page->page_number
+        };
+      }
+      items.push_back(
+          {std::move(row.id),
+           std::move(row.title),
+           std::move(row.snippet),
+           row.rank,
+           std::move(page)}
+      );
     }
     return items;
   } catch (const holder::index::FtsQueryError& error) {

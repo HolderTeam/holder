@@ -2029,12 +2029,21 @@ typedef struct holder_search_message_list {
   size_t count;
 } holder_search_message_list;
 
-/* A resource whose descriptive metadata matches a full-text query. */
+/* The location of a match in a saved PDF extraction. */
+typedef struct holder_search_pdf_page {
+  const char* asset_id; /* The attached PDF's asset ID. */
+  const char* filename; /* The original filename of the PDF. */
+  int32_t page_number; /* The one-based page position in the PDF. */
+} holder_search_pdf_page;
+
+/* A match in a resource's descriptive metadata or a saved PDF page. */
 typedef struct holder_search_resource {
   const char* resource_id; /* The matching resource's ID. */
   const char* label; /* The resource's current label. */
-  const char* snippet; /* A highlighted excerpt from the matching metadata. */
+  const char* snippet; /* A highlighted excerpt from the matching metadata or page. */
   double rank; /* The FTS relevance score. Lower scores rank first. */
+  const holder_search_pdf_page*
+      pdf_page; /* The attachment and page for a PDF passage match. May be NULL. */
 } holder_search_resource;
 
 typedef struct holder_search_resource_list {
@@ -3663,9 +3672,9 @@ int holder_search_ai_messages(
     holder_error** out_error
 );
 
-/* Search a project's resource metadata, ordered by relevance, best first.
+/* Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
  * project_id: The project to search.
- * q: An SQLite FTS5 query for resource labels, types and metadata values.
+ * q: An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.
  * limit: NULL for 20.
  */
 int holder_search_resources(

@@ -24,10 +24,36 @@ INSERT INTO resources_fts(resource_id, project_id, label, type, metadata)
 SELECT r.resource_id, r.project_id, r.label, r.type,
        COALESCE((SELECT group_concat(value, char(10)) FROM (
          SELECT value FROM resource_metadata
-         WHERE resource_id = r.resource_id ORDER BY property, value_index
+         WHERE resource_id = r.resource_id
+           AND NOT (r.type = 'extraction' AND property = 'extraction.pages' AND EXISTS (
+             SELECT 1 FROM resource_metadata op WHERE op.resource_id = r.resource_id
+               AND op.property = 'extraction.operation' AND op.value_index = 0
+               AND op.value = 'pdf_embedded_text'
+           ))
+         ORDER BY property, value_index
        )), '')
 FROM resources r
 WHERE r.type <> 'extraction_suppression'
+)sql";
+
+constexpr const char* INSERT_PDF_SEARCH = R"sql(
+INSERT INTO resources_fts(resource_id, project_id, metadata, source_resource_id,
+                          asset_id, source_hash, page_number)
+SELECT r.resource_id, r.project_id, page.value, source.value, asset.value, hash.value,
+       page.value_index + 1
+FROM resources r
+JOIN resource_metadata op ON op.resource_id = r.resource_id
+    AND op.property = 'extraction.operation' AND op.value_index = 0
+    AND op.value = 'pdf_embedded_text'
+JOIN resource_metadata source ON source.resource_id = r.resource_id
+    AND source.property = 'extraction.source.resource_id' AND source.value_index = 0
+JOIN resource_metadata asset ON asset.resource_id = r.resource_id
+    AND asset.property = 'extraction.source.asset_id' AND asset.value_index = 0
+JOIN resource_metadata hash ON hash.resource_id = r.resource_id
+    AND hash.property = 'extraction.source.plaintext_sha256' AND hash.value_index = 0
+JOIN resource_metadata page ON page.resource_id = r.resource_id
+    AND page.property = 'extraction.pages'
+WHERE r.type = 'extraction' AND page.value <> ''
 )sql";
 
 void write_resource_search(sqlite3* db, const char* sql, const std::string& key) {
@@ -190,7 +216,9 @@ void FtsIndexer::delete_message(const std::string& message_id) {
 
 void FtsIndexer::insert_resource(const std::string& resource_id) {
   static const std::string sql = std::string(INSERT_RESOURCE_SEARCH) + "AND r.resource_id = ?;";
+  static const std::string pages = std::string(INSERT_PDF_SEARCH) + "AND r.resource_id = ?;";
   write_resource_search(db_.handle(), sql.c_str(), resource_id);
+  write_resource_search(db_.handle(), pages.c_str(), resource_id);
 }
 
 void FtsIndexer::delete_resource(const std::string& resource_id) {
@@ -212,6 +240,7 @@ void FtsIndexer::delete_project_resources(const std::string& project_id) {
 void FtsIndexer::rebuild_resources() {
   db_.exec("DELETE FROM resources_fts;");
   db_.exec(INSERT_RESOURCE_SEARCH);
+  db_.exec(INSERT_PDF_SEARCH);
 }
 
 std::vector<FtsIndexer::SearchRow> FtsIndexer::search_cards(
@@ -301,12 +330,18 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_resources(
 ) {
   static constexpr const char* SQL = R"sql(
 SELECT r.resource_id, r.label, bm25(resources_fts) AS score,
-       snippet(resources_fts, -1, '[', ']', '...', 10)
+       snippet(resources_fts, -1, '[', ']', '...', 10),
+       a.asset_id, a.original_filename, resources_fts.page_number
 FROM resources_fts
-JOIN resources r ON r.resource_id = resources_fts.resource_id
+JOIN resources r ON r.resource_id = COALESCE(resources_fts.source_resource_id, resources_fts.resource_id)
                 AND r.project_id = resources_fts.project_id
+LEFT JOIN assets a ON a.asset_id = resources_fts.asset_id
+                AND a.resource_id = r.resource_id AND a.project_id = r.project_id
+                AND a.plaintext_sha256 = resources_fts.source_hash
+                AND a.media_type = 'application/pdf'
 WHERE resources_fts.project_id = ? AND resources_fts MATCH ?
-ORDER BY score, r.resource_id
+  AND (resources_fts.page_number IS NULL OR a.asset_id IS NOT NULL)
+ORDER BY score, r.resource_id, a.asset_id, resources_fts.page_number, resources_fts.resource_id
 LIMIT ? OFFSET ?;
 )sql";
   return search_project(
@@ -324,6 +359,13 @@ LIMIT ? OFFSET ?;
         row.rank = sqlite3_column_double(stmt, 2);
         const auto* text = sqlite3_column_text(stmt, 3);
         row.snippet = text ? reinterpret_cast<const char*>(text) : "";
+        if (sqlite3_column_type(stmt, 4) != SQLITE_NULL) {
+          row.pdf_page = PdfPage{
+              reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4)),
+              reinterpret_cast<const char*>(sqlite3_column_text(stmt, 5)),
+              sqlite3_column_int(stmt, 6)
+          };
+        }
         return row;
       }
   );
