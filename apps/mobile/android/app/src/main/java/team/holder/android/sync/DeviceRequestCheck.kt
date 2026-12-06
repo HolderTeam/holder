@@ -19,6 +19,7 @@ import team.holder.android.git.github.DeviceRequestStore
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.git.github.PendingDeviceRecords
 import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.parseGitHubOwnerRepo
 
@@ -34,6 +35,16 @@ private const val CHANNEL_ID = "device_requests"
  * the owner turned on automatic approval, adds it with the same checks as the Sync screen. */
 object DeviceRequestCheck {
     suspend fun run(context: Context, projects: List<HolderProject>, now: Long = System.currentTimeMillis()) {
+        // Devices already added whose record failed: every run, as their keys are already live.
+        val known = projects.map { it.projectId }.toSet()
+        for (projectId in PendingDeviceRecords.projects(context)) {
+            // A project since removed has nothing to record into.
+            if (projectId in known) {
+                GitHubConnection.recordPendingDevices(context, projectId)
+            } else {
+                PendingDeviceRecords.clear(context, projectId)
+            }
+        }
         val github = projects.mapNotNull { project -> project.gitRemoteUrl?.let(::parseGitHubOwnerRepo)?.let { project to it } }
         if (github.isEmpty() || !DeviceRequestStore.takeCheck(context, now, CHECK_INTERVAL_MS)) return
         if (GitHubConnection.status(context) !is GitHubStatus.Connected) return
@@ -65,8 +76,6 @@ object DeviceRequestCheck {
                         // Not added: the owner decides, as without automatic approval.
                         is GitHubConnection.ApproveOutcome.NotAllowed, GitHubConnection.ApproveOutcome.Unreadable,
                         GitHubConnection.ApproveOutcome.Changed, GitHubConnection.ApproveOutcome.Edited,
-                        // Added but not recorded: the request stays open, and the next check retries.
-                        is GitHubConnection.ApproveOutcome.AddedNotRecorded,
                         is GitHubConnection.ApproveOutcome.Failed,
                         -> Unit
                     }

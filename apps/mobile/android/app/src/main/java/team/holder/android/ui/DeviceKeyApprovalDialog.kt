@@ -114,7 +114,7 @@ fun DeviceKeyApprovalDialog(request: DeviceKeyRequest, onDismiss: () -> Unit) {
                                 onSuccess = {
                                     when (it) {
                                         is GitHubResult.Success -> "Added $device to ${add.project.name}. It can sync now." +
-                                            (it.value.error?.let { error -> " Couldn't record it in the project ($error)." } ?: "")
+                                            it.value.note
                                         is GitHubResult.Failure -> "Couldn't add $device: ${githubErrorMessage(it.error)}"
                                     }
                                 },
