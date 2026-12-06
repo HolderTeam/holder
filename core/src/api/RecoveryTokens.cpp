@@ -14,6 +14,8 @@
 #include "project/ProjectSyncRepo.h"
 #include "sync/PullConflictResolution.h"
 
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -21,6 +23,28 @@
 
 namespace holder::contract {
 namespace {
+
+// A remote as it may travel in a file: an http(s) remote loses any user and password in it, which
+// could be a token. Other remotes, such as git@github.com:..., name only a user.
+std::optional<std::string> remote_for_sharing(const std::optional<std::string>& url) {
+  if (!url) return url;
+  for (const char* scheme : {"https://", "http://"}) {
+    const std::string prefix = scheme;
+    if (url->size() < prefix.size() ||
+        !std::equal(prefix.begin(), prefix.end(), url->begin(), [](char a, char b) {
+          return std::tolower(static_cast<unsigned char>(a)) ==
+                 std::tolower(static_cast<unsigned char>(b));
+        }))
+      continue;
+    const auto host_start = prefix.size();
+    const auto path_start = url->find('/', host_start);
+    const auto at =
+        url->rfind('@', path_start == std::string::npos ? std::string::npos : path_start);
+    if (at == std::string::npos || at < host_start) return url;
+    return url->substr(0, host_start) + url->substr(at + 1);
+  }
+  return url;
+}
 
 holder::model::Project find_project(holder::platform::Db& db, const std::string& id) {
   auto project = holder::project::ProjectRepo(db).get(id);
@@ -45,12 +69,16 @@ RecoveryTokenGlobalImportResult import_global(
     holder_context& context,
     const RecoveryTokenImportRequest& request
 ) {
+  const auto plain = holder::privacy::inspect_plain_project_token(request.recovery_token);
   const auto metadata =
-      holder::privacy::inspect_recovery_token(request.pin, request.recovery_token);
+      plain ? *plain : holder::privacy::inspect_recovery_token(request.pin, request.recovery_token);
   holder::project::ProjectRepo repo(context.db);
   holder::project::ProjectSyncRepo sync_repo(context.db);
   const auto now = now_epoch_seconds();
   auto project = repo.get(metadata.project_id);
+  if (project && (project->privacy_mode == "encrypted_git") == metadata.plain)
+    throw RecoveryTokenInvalid("that file is for a project of another kind than this device's copy"
+    );
   const bool created = !project;
   if (created) {
     holder::model::Project recovered;
@@ -59,7 +87,7 @@ RecoveryTokenGlobalImportResult import_global(
     recovered.name = metadata.project_name && !metadata.project_name->empty()
                          ? *metadata.project_name
                          : "Recovered Project";
-    recovered.privacy_mode = "encrypted_git";
+    recovered.privacy_mode = metadata.plain ? "plain" : "encrypted_git";
     recovered.created_at = now;
     recovered.updated_at = now;
     recovered.root_path = holder::core::unique_project_root(
@@ -73,16 +101,29 @@ RecoveryTokenGlobalImportResult import_global(
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git ? *context.git : own_git.emplace();
   auto operation = git.lock_operation(project->root_path);
+  // Read again under the lock: a remote saved while this waited must not be overwritten, and a
+  // project removed meanwhile is NotFound.
+  if (!created) project = find_project(context.db, metadata.project_id);
   if (created) repo.create(*project);
-  holder::privacy::import_recovery_token(
-      repo,
-      metadata.project_id,
-      request.pin,
-      request.recovery_token,
-      now
-  );
+  if (metadata.plain) {
+    // Only fills in a missing remote, as for an encrypted project's token.
+    if (!project->git_remote_url || project->git_remote_url->empty())
+      repo.update_git_remote(metadata.project_id, *metadata.git_remote_url, now);
+  } else {
+    holder::privacy::import_recovery_token(
+        repo,
+        metadata.project_id,
+        request.pin,
+        request.recovery_token,
+        now
+    );
+  }
 
-  const bool has_remote = metadata.git_remote_url && !metadata.git_remote_url->empty();
+  // The remote step runs only for a token that names one, and uses the project's own remote: the
+  // token's, unless this device already had one.
+  const auto remote_url = find_project(context.db, metadata.project_id).git_remote_url;
+  const bool has_remote = metadata.git_remote_url && !metadata.git_remote_url->empty() &&
+                          remote_url && !remote_url->empty();
   bool configured = false;
   auto pull_status = RecoveryTokenGlobalImportResultPullStatus::NotAttempted;
   std::optional<std::string> remote_error;
@@ -99,7 +140,7 @@ RecoveryTokenGlobalImportResult import_global(
       if (!marker) throw std::runtime_error("cannot mark project recovery pending");
     }
     try {
-      git.set_remote("origin", *metadata.git_remote_url);
+      git.set_remote("origin", *remote_url);
       configured = true;
     } catch (const std::exception& error) {
       remote_error = error.what();
@@ -165,7 +206,7 @@ RecoveryTokenGlobalImportResult import_global(
   return {
       {metadata.project_id},
       created,
-      has_remote,
+      metadata.git_remote_url && !metadata.git_remote_url->empty(),
       configured,
       remote_error,
       pull_status,
@@ -182,13 +223,29 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
 ) {
   return with_recovery_errors([&] {
     const auto project = find_project(context.db, project_id);
+    if (project.privacy_mode != "encrypted_git") {
+      // Nothing secret to protect, so no PIN; without a remote there'd be nothing to fetch.
+      if (!project.git_remote_url || project.git_remote_url->empty())
+        throw InvalidArgument("set this project's remote before sharing it");
+      return ProjectRecoveryTokenExportResult{
+          project_id,
+          "",
+          holder::privacy::export_plain_project_token(
+              project_id,
+              project.name,
+              *remote_for_sharing(project.git_remote_url),
+              project.id_scheme
+          )
+      };
+    }
     if (!project.project_key_id) throw InvalidArgument("project has no key material configured");
+    if (request.pin.empty()) throw InvalidArgument("an encrypted project's file needs a PIN");
     auto token = holder::privacy::export_recovery_token(
         project_id,
         *project.project_key_id,
         request.pin,
         project.name,
-        project.git_remote_url,
+        remote_for_sharing(project.git_remote_url),
         project.id_scheme
     );
     return ProjectRecoveryTokenExportResult{
@@ -206,6 +263,8 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
 ) {
   return with_recovery_errors([&] {
     find_project(context.db, project_id);
+    if (holder::privacy::inspect_plain_project_token(request.recovery_token))
+      throw RecoveryTokenInvalid("a plain project's file holds no key to restore");
     holder::project::ProjectRepo repo(context.db);
     holder::privacy::import_recovery_token(
         repo,
