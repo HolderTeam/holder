@@ -1,6 +1,5 @@
 package team.holder.android.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +15,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -62,6 +61,8 @@ import team.holder.android.ui.githubErrorMessage
 fun ProjectListScreen(
     onProjectClick: (HolderProject) -> Unit,
     onGitSyncClick: (HolderProject) -> Unit,
+    onShareProjectClick: (HolderProject) -> Unit,
+    onProjectSettingsClick: (HolderProject) -> Unit,
     onRecoverProjectClick: () -> Unit,
     onSettingsClick: () -> Unit,
     /** Back to the start screen; null hides the arrow (the list is then the root). */
@@ -70,10 +71,8 @@ fun ProjectListScreen(
     val context = LocalContext.current
     var state by remember { mutableStateOf<LoadState<List<HolderProject>>>(LoadState.Loading) }
     var showCreateDialog by remember { mutableStateOf(false) }
-    var projectPendingRename by remember { mutableStateOf<HolderProject?>(null) }
-    var projectPendingDelete by remember { mutableStateOf<HolderProject?>(null) }
     var menuOpenFor by remember { mutableStateOf<String?>(null) }
-    // Guards create/rename/delete against double-tap: a second tap can reach the
+    // Guards project creation against double-tap: a second tap can reach the
     // same dialog button before recomposition dismisses it, re-running onConfirm.
     var isSubmitting by remember { mutableStateOf(false) }
     // Whether the New Project dialog should even offer the "keep this on device only"
@@ -206,17 +205,18 @@ fun ProjectListScreen(
                                                         },
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("Rename") },
+                                                        text = { Text("Share project") },
                                                         onClick = {
                                                             menuOpenFor = null
-                                                            projectPendingRename = project
+                                                            onShareProjectClick(project)
                                                         },
                                                     )
+                                                    HorizontalDivider()
                                                     DropdownMenuItem(
-                                                        text = { Text("Delete") },
+                                                        text = { Text("Project settings") },
                                                         onClick = {
                                                             menuOpenFor = null
-                                                            projectPendingDelete = project
+                                                            onProjectSettingsClick(project)
                                                         },
                                                     )
                                                 }
@@ -403,61 +403,6 @@ fun ProjectListScreen(
                     }
                 }
                 else -> null
-            },
-        )
-    }
-
-    projectPendingRename?.let { project ->
-        TextInputDialog(
-            title = "Rename project",
-            label = "Name",
-            initialValue = project.name,
-            confirmLabel = "Rename",
-            onConfirm = { name ->
-                if (!isSubmitting) {
-                    isSubmitting = true
-                    projectPendingRename = null
-                    scope.launch {
-                        runCatching {
-                            withContext(Dispatchers.IO) { HolderNative.renameProject(project.projectId, name) }
-                        }
-                        isSubmitting = false
-                        refresh()
-                    }
-                }
-            },
-            onDismiss = { projectPendingRename = null },
-        )
-    }
-
-    projectPendingDelete?.let { project ->
-        AlertDialog(
-            onDismissRequest = { projectPendingDelete = null },
-            title = { Text("Delete \"${project.name}\"?") },
-            text = { Text("This deletes the project and its cards.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (!isSubmitting) {
-                        isSubmitting = true
-                        projectPendingDelete = null
-                        scope.launch {
-                            runCatching { withContext(Dispatchers.IO) { HolderNative.deleteProject(project.projectId) } }
-                                .onFailure {
-                                    // It used to fail silently, leaving the project listed with no clue why.
-                                    Toast.makeText(
-                                        context,
-                                        "Couldn't delete \"${project.name}\": ${it.message ?: it::class.java.simpleName}",
-                                        Toast.LENGTH_LONG,
-                                    ).show()
-                                }
-                            isSubmitting = false
-                            refresh()
-                        }
-                    }
-                }) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(onClick = { projectPendingDelete = null }) { Text("Cancel") }
             },
         )
     }

@@ -2,6 +2,8 @@ package team.holder.android
 
 import android.os.Build
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.UUID
@@ -122,6 +125,64 @@ class WholeAppSmokeTest {
     }
 
     @Test
+    fun shareProjectSetupSavesTheRemoteAndReturnsToSharing() {
+        awaitContentDescription("Projects")
+        val project = HolderNative.createProject("Share smoke ${UUID.randomUUID()}", "plain")
+        val remote = "ssh://git@example.invalid/team/project.git"
+        try {
+            composeRule.onNodeWithContentDescription("Projects").performClick()
+            awaitContentDescription("More options for ${project.name}")
+            composeRule.onNodeWithContentDescription("More options for ${project.name}").performClick()
+            awaitText("Share project")
+            composeRule.onNodeWithText("Share project").performClick()
+
+            awaitText("Set up sync")
+            composeRule.onNodeWithText("Set up sync").performClick()
+            awaitText("Remote repository")
+            awaitTextField()
+            composeRule.onNode(hasSetTextAction()).performTextReplacement(remote)
+            composeRule.onNodeWithText("Save remote").performClick()
+            awaitText("Remote saved.")
+            composeRule.onNodeWithContentDescription("Back").performClick()
+
+            awaitText("Give the recipient access through your Git provider.")
+            composeRule.onNode(hasText("Send project file") and hasClickAction()).assertIsEnabled()
+        } finally {
+            HolderNative.deleteProject(project.projectId)
+        }
+    }
+
+    @Test
+    fun projectSettingsRenamesAndOffersRecoveryForALocalProject() {
+        awaitContentDescription("Projects")
+        val project = HolderNative.createProject("Settings smoke ${UUID.randomUUID()}", "encrypted_git")
+        val renamed = "${project.name} renamed"
+        try {
+            composeRule.onNodeWithContentDescription("Projects").performClick()
+            awaitContentDescription("More options for ${project.name}")
+            composeRule.onNodeWithContentDescription("More options for ${project.name}").performClick()
+            awaitText("Project settings")
+            composeRule.onNodeWithText("Project settings").performClick()
+
+            awaitText("Rename project")
+            composeRule.onNodeWithText("Rename project").performClick()
+            awaitTextField()
+            composeRule.onNode(hasSetTextAction()).performTextReplacement(renamed)
+            composeRule.onNodeWithText("Rename").performClick()
+            awaitText(renamed)
+
+            composeRule.onNodeWithText("Export recovery key").performClick()
+            awaitText("This key unlocks $renamed on another device.", substring = true)
+            awaitTextField()
+            composeRule.onNode(hasSetTextAction()).performTextInput("recovery test password")
+            composeRule.onNode(hasText("Export recovery key") and hasClickAction()).performClick()
+            awaitContentDescription("Copy recovery key")
+        } finally {
+            HolderNative.deleteProject(project.projectId)
+        }
+    }
+
+    @Test
     fun editedTextReachesTheCardWithoutDone() {
         val title = "Autosave ${UUID.randomUUID()}"
         smokeTitle = title
@@ -197,6 +258,10 @@ class WholeAppSmokeTest {
         composeRule.waitUntil(timeoutMillis = settleTimeoutMs) {
             composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
         }
+
+    private fun awaitTextField() = composeRule.waitUntil(timeoutMillis = settleTimeoutMs) {
+        composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
+    }
 
     private fun awaitTextFields() = composeRule.waitUntil(timeoutMillis = settleTimeoutMs) {
         composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size >= 2

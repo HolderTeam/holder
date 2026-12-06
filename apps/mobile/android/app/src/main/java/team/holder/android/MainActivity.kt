@@ -89,7 +89,12 @@ import team.holder.android.ui.screens.DiagnosticsSettingsScreen
 import team.holder.android.ui.screens.EditorSettingsScreen
 import team.holder.android.ui.screens.GitSyncScreen
 import team.holder.android.ui.screens.ProjectListScreen
+import team.holder.android.ui.screens.ProjectRecoveryKeyScreen
+import team.holder.android.ui.screens.ProjectSettingsScreen
+import team.holder.android.ui.screens.RemoteRepositoryScreen
+import team.holder.android.ui.screens.rememberProjectLoad
 import team.holder.android.ui.screens.ResourcesScreen
+import team.holder.android.ui.screens.ShareProjectScreen
 import team.holder.android.resource.drive.GoogleDriveConnection
 import team.holder.android.resource.s3.S3Connection
 import team.holder.android.ui.screens.RecoverProjectScreen
@@ -576,7 +581,6 @@ private fun HolderNavHost(
     // process is recreated. selectedCardContent doesn't need this: it only ever seeds
     // CardEditScreen's initial state, and that screen's own fields already restore themselves.
     var selectedProjectName by rememberSaveable { mutableStateOf("") }
-    var selectedProjectForSync by remember { mutableStateOf<HolderProject?>(null) }
     var selectedCardTitle by rememberSaveable { mutableStateOf("") }
     var selectedCardContent by remember { mutableStateOf("") }
     // Which card selectedCardContent belongs to, so the edit route never seeds one card's
@@ -794,7 +798,6 @@ private fun HolderNavHost(
         val project = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrNull()
             ?.firstOrNull { it.projectId == projectId }
         if (project != null) {
-            selectedProjectForSync = project
             navController.navigate("projects/${project.projectId}/git-sync")
         }
         onOpenProjectSyncHandled()
@@ -870,8 +873,13 @@ private fun HolderNavHost(
                     navController.navigate("projects/${project.projectId}/cards")
                 },
                 onGitSyncClick = { project ->
-                    selectedProjectForSync = project
                     navController.navigate("projects/${project.projectId}/git-sync")
+                },
+                onShareProjectClick = { project ->
+                    navController.navigate("projects/${project.projectId}/share")
+                },
+                onProjectSettingsClick = { project ->
+                    navController.navigate("projects/${project.projectId}/settings")
                 },
                 onRecoverProjectClick = {
                     openedRecoveryToken = null
@@ -931,17 +939,39 @@ private fun HolderNavHost(
             )
         }
         composable("projects/{projectId}/git-sync") { backStackEntry ->
-            // From this destination's own argument, not the shared selection: a notification can
-            // open another project's Sync screen on top, and Back must return to this one's.
             val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
-            var project by remember(projectId) { mutableStateOf(selectedProjectForSync?.takeIf { it.projectId == projectId }) }
-            LaunchedEffect(projectId) {
-                if (project == null) {
-                    project = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrNull()
-                        ?.firstOrNull { it.projectId == projectId }
-                }
+            rememberProjectLoad(projectId)?.getOrNull()?.let { project ->
+                GitSyncScreen(
+                    project = project,
+                    onBack = { navController.popBackStack() },
+                    onSetUpSync = { navController.navigate("projects/$projectId/settings/remote") },
+                )
             }
-            project?.let { GitSyncScreen(project = it, onBack = { navController.popBackStack() }) }
+        }
+        composable("projects/{projectId}/settings") { backStackEntry ->
+            val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+            ProjectSettingsScreen(
+                projectId = projectId,
+                onBack = { navController.popBackStack() },
+                onRemoteSettings = { navController.navigate("projects/$projectId/settings/remote") },
+                onRecoveryKey = { navController.navigate("projects/$projectId/settings/recovery-key") },
+            )
+        }
+        composable("projects/{projectId}/settings/remote") { backStackEntry ->
+            val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+            RemoteRepositoryScreen(projectId, onBack = { navController.popBackStack() })
+        }
+        composable("projects/{projectId}/settings/recovery-key") { backStackEntry ->
+            val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+            ProjectRecoveryKeyScreen(projectId, onBack = { navController.popBackStack() })
+        }
+        composable("projects/{projectId}/share") { backStackEntry ->
+            val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+            ShareProjectScreen(
+                projectId = projectId,
+                onBack = { navController.popBackStack() },
+                onSetUpSync = { navController.navigate("projects/$projectId/settings/remote") },
+            )
         }
         composable("projects/{projectId}/cards") { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()

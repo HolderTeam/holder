@@ -1,27 +1,16 @@
 package team.holder.android.ui.screens
 
 import android.content.ClipData
-import android.content.ClipDescription
-import android.os.PersistableBundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -37,7 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -56,16 +44,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
@@ -80,7 +62,6 @@ import team.holder.android.contract.ProjectDevice
 import team.holder.android.HolderProject
 import team.holder.android.R
 import team.holder.android.readSmallTextFile
-import team.holder.android.shareFile
 import team.holder.android.ui.shareDeviceKeyRequest
 import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.GitIdentity
@@ -92,8 +73,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import team.holder.android.git.github.DeviceRequestIssue
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
-import team.holder.android.git.github.DeviceRequests
-import team.holder.android.git.github.InviteResult
 import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.canAddDevices
 import team.holder.android.git.github.parseGitHubOwnerRepo
@@ -136,47 +115,30 @@ private fun defaultShowDeviceKey(remoteUrl: String?, syncStatus: GitSyncStatus?)
     return !everSyncedOk
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
-    var remoteUrlInput by remember(project.projectId) { mutableStateOf(project.gitRemoteUrl.orEmpty()) }
-    var currentRemoteUrl by remember(project.projectId) { mutableStateOf(project.gitRemoteUrl) }
+fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () -> Unit) {
+    val currentRemoteUrl = project.gitRemoteUrl
     var pubkeyLine by remember { mutableStateOf("") }
     var syncStatus by remember(project.projectId) { mutableStateOf<GitSyncStatus?>(null) }
     // Everything the screen's actions report goes to the output pane, so the controls stay put.
     val output = remember(project.projectId) { OutputLog() }
     var isBusy by remember { mutableStateOf(false) }
-    val pinField = remember(project.projectId) { TextFieldState() }
-    val pinInput = pinField.text.toString()
-    var exportedToken by remember(project.projectId) { mutableStateOf<String?>(null) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val exportedTokenView = remember { BringIntoViewRequester() }
-    var showDeviceKey by remember(project.projectId) { mutableStateOf(false) }
+    var showDeviceKey by remember(project.projectId, currentRemoteUrl) { mutableStateOf(false) }
     // Once the user has explicitly toggled it themselves this screen visit, their choice wins
     // -- refreshSyncStatus() re-running after every Push/Pull/Sync action must never silently
     // flip it back closed on them mid-session just because a push finally succeeded.
-    var deviceKeyManuallyToggled by remember(project.projectId) { mutableStateOf(false) }
+    var deviceKeyManuallyToggled by remember(project.projectId, currentRemoteUrl) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
-    // sensitive: Android 13+ then hides the text in its "copied" preview and keyboard
-    // clipboard suggestions. Older versions ignore the flag.
-    fun copy(label: String, text: String, sensitive: Boolean = false) {
-        val clip = ClipData.newPlainText(label, text)
-        if (sensitive) {
-            clip.description.extras = PersistableBundle().apply {
-                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-            }
-        }
-        scope.launch { clipboard.setClipEntry(ClipEntry(clip)) }
+    fun copy(label: String, text: String) {
+        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, text))) }
     }
     val context = LocalContext.current
     val githubOwnerRepo = currentRemoteUrl?.let(::parseGitHubOwnerRepo)
     // Shown once registering this device has failed: the owner may be someone else.
-    var offerKeyRequest by remember(project.projectId) { mutableStateOf(false) }
-    val otherDeviceRequest = remember(project.projectId) { TextFieldState() }
-    val inviteLogin = remember(project.projectId) { TextFieldState() }
-    val invitePassword = remember(project.projectId) { TextFieldState() }
-    val focusManager = LocalFocusManager.current
+    var offerKeyRequest by remember(project.projectId, currentRemoteUrl) { mutableStateOf(false) }
+    val otherDeviceRequest = remember(project.projectId, currentRemoteUrl) { TextFieldState() }
     // Signed in to GitHub as an account that can't add devices to the repository: registering
     // this device can only fail, so only the key request is offered. GitHub's answer decides;
     // until it comes, or if it can't be had, the owner's name in the URL does.
@@ -249,7 +211,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
             }
     }
 
-    LaunchedEffect(project.projectId) {
+    LaunchedEffect(project.projectId, currentRemoteUrl) {
         pubkeyLine = runCatching {
             // This project's own key, not a device-wide one -- most git hosts (GitHub
             // included) reject the same public key being registered as a deploy key on more
@@ -261,30 +223,24 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
         refreshSyncStatus()
     }
 
-    /** Runs [action] against [remote] (the saved remote unless given), first asking for local
-     * network access if that remote needs it: without it, Android 17 drops the connection and
-     * the action only fails after a long timeout. If access is refused, an action that needs
-     * the connection ([stopIfBlocked]) is not run. What it reports goes to the output pane under
-     * [label] (nothing for null), and [after] runs once it's done. */
+    /** Asks for local network access before running [action] against the saved remote.
+     * Its result goes to the output pane under [label], then [after] runs. */
     fun runAction(
         label: String,
-        remote: String? = currentRemoteUrl,
-        stopIfBlocked: Boolean = true,
         after: () -> Unit = {},
-        action: suspend () -> Output?,
+        action: suspend () -> Output,
     ) {
         if (isBusy) return
         isBusy = true
         output.add(label, OutputKind.Progress, "Working…")
         scope.launch {
-            val blocked = localNetwork.ensureAllowed(remote?.let(LocalNetworkAccess::hostOfGitRemote))
-            if (blocked != null && stopIfBlocked) {
+            val blocked = localNetwork.ensureAllowed(currentRemoteUrl?.let(LocalNetworkAccess::hostOfGitRemote))
+            if (blocked != null) {
                 output.add(label, Output.needsYou(blocked))
             } else {
                 runCatching { withContext(Dispatchers.IO) { action() } }
                     .getOrElse { Output.needsYou("Failed.", it.message ?: it::class.java.simpleName) }
-                    ?.let { output.add(label, it) }
-                blocked?.let { output.add(label, Output.needsYou(it)) }
+                    .let { output.add(label, it) }
             }
             refreshSyncStatus()
             isBusy = false
@@ -401,6 +357,11 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 }
             }
 
+            if (currentRemoteUrl.isNullOrBlank()) {
+                Text("This project is stored on this device.", modifier = Modifier.padding(top = 8.dp))
+                TextButton(onClick = onSetUpSync, enabled = !isBusy) { Text("Set up sync") }
+            }
+
             Row(modifier = Modifier.padding(top = 8.dp)) {
                 Button(
                     enabled = !isBusy,
@@ -436,138 +397,11 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                 ) { Text("Sync now") }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-
-            Text("Remote repository", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = remoteUrlInput,
-                onValueChange = { remoteUrlInput = it },
-                placeholder = { Text("ssh://git@host/path/repo.git") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
-            Row(modifier = Modifier.padding(top = 8.dp)) {
-                Button(
-                    enabled = !isBusy && remoteUrlInput.trim() != currentRemoteUrl.orEmpty(),
-                    onClick = {
-                        // Saving needs no connection, so it goes ahead either way; asking now
-                        // means the first sync with a local remote can work.
-                        val newRemote = remoteUrlInput.trim().ifEmpty { null }
-                        runAction("Save", remote = newRemote, stopIfBlocked = false) {
-                            val updated = HolderNative.updateProjectGitRemote(project.projectId, newRemote)
-                            currentRemoteUrl = updated.gitRemoteUrl
-                            // A changed remote is a fresh context -- re-derive the default
-                            // rather than honoring a toggle choice made about the old one.
-                            deviceKeyManuallyToggled = false
-                            showDeviceKey = defaultShowDeviceKey(currentRemoteUrl, syncStatus)
-                            Output.done("Remote saved.")
-                        }
-                    },
-                ) { Text("Save") }
-                Button(
-                    enabled = !isBusy,
-                    onClick = {
-                        runAction("Test", remote = remoteUrlInput.trim()) {
-                            val result = HolderNative.probeRemoteUrl(project.projectId, remoteUrlInput.trim())
-                            result.errorMessage?.let { Output.needsYou(statusText(result.status), it) }
-                                ?: Output.done(statusText(result.status))
-                        }
-                    },
-                    modifier = Modifier.padding(start = 8.dp),
-                ) { Text("Test connection") }
-            }
-
             // GitHub lets only a personal repository's owner add deploy keys, so the owner's
             // Holder adds the keys of other devices: a collaborator's, or the owner's own laptop.
             // Hidden for an account that can't add them.
             if (githubOwnerRepo != null && !signedInAsSomeoneElse) {
                 val (owner, repo) = githubOwnerRepo
-                if (repositoryAccess == RepositoryAccess.Admin) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-                    val encryptedProject = project.privacyMode == "encrypted_git"
-                    Text("Invite someone", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Invite someone by their GitHub username, and send them this project. They accept on " +
-                            "GitHub, open the file in Holder, then their Holder asks you to add their device." +
-                            if (encryptedProject) " The file is locked with a password you send them separately." else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    OutlinedTextField(
-                        state = inviteLogin,
-                        placeholder = { Text("GitHub username") },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    )
-                    if (encryptedProject) {
-                        OutlinedSecureTextField(
-                            state = invitePassword,
-                            label = { Text("Password for the file") },
-                            supportingText = { Text("A few unrelated words are harder to guess than a short number.") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        )
-                    }
-                    Button(
-                        enabled = !isBusy && inviteLogin.text.isNotBlank() &&
-                            (!encryptedProject || invitePassword.text.isNotBlank()),
-                        modifier = Modifier.padding(top = 8.dp),
-                        onClick = {
-                            val login = DeviceRequests.loginName(inviteLogin.text.toString())
-                            val password = if (encryptedProject) invitePassword.text.toString() else ""
-                            if (login == null) {
-                                output.add("Invite", Output.needsYou("That isn't a GitHub username."))
-                            } else {
-                                runAction("Invite") {
-                                    val invited = when (val result = GitHubConnection.inviteCollaborator(context, owner, repo, login)) {
-                                        is GitHubResult.Success -> result.value
-                                        is GitHubResult.Failure ->
-                                            return@runAction Output.needsYou("Couldn't invite $login: ${githubErrorMessage(result.error)}")
-                                    }
-                                    val access = when (invited) {
-                                        InviteResult.Invited -> "Invited $login."
-                                        InviteResult.AlreadyCollaborator -> "$login can already push to $owner/$repo."
-                                        InviteResult.GrantedPush -> "$login already had access to $owner/$repo, and can now push."
-                                        InviteResult.NoSuchAccount -> return@runAction Output.needsYou("GitHub has no account called $login.")
-                                    }
-                                    // Sent only once they're invited, or already can push.
-                                    val file = runCatching { HolderNative.exportRecoveryToken(project.projectId, password) }
-                                        .getOrElse {
-                                            return@runAction Output.needsYou(
-                                                "$access Couldn't make the project's file, so nothing was sent.",
-                                                it.message ?: it::class.java.simpleName,
-                                            )
-                                        }
-                                    withContext(Dispatchers.Main) {
-                                        // Otherwise the keyboard returns with the field's focus once the
-                                        // share sheet closes.
-                                        focusManager.clearFocus()
-                                        keyboard?.hide()
-                                        shareFile(
-                                            context,
-                                            fileName = "${project.name}.hrk",
-                                            content = file.recoveryToken,
-                                            chooserTitle = "Send ${project.name}",
-                                            subject = "Holder project: ${project.name}",
-                                            text = inviteText(project.name, owner, repo, invited, encryptedProject),
-                                        )
-                                        inviteLogin.clearText()
-                                        invitePassword.clearText()
-                                    }
-                                    // An instruction more than output: it belongs in the flow itself, later.
-                                    Output.done(
-                                        access + if (encryptedProject) {
-                                            " Send them the password some other way, such as by text or in person: " +
-                                                "never with the file."
-                                        } else {
-                                            ""
-                                        },
-                                    )
-                                }
-                            }
-                        },
-                    ) { Text("Invite") }
-                }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                 Text("Add another device", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -803,111 +637,6 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     onClick = { shareKeyRequest() },
                 ) { Text("Send device key request") }
             }
-
-            if (project.privacyMode == "encrypted_git") {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-
-                Text("Encryption recovery", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "This project's cards are encrypted. Export a password-protected recovery key " +
-                        "and keep it somewhere safe -- it's the only way to read this project's " +
-                        "cards on another device.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                fun exportKey() {
-                    if (isBusy || pinInput.isBlank()) return
-                    isBusy = true
-                    exportedToken = null
-                    output.add("Export recovery key", OutputKind.Progress, "Working…")
-                    scope.launch {
-                        runCatching {
-                            withContext(Dispatchers.IO) {
-                                HolderNative.exportRecoveryToken(project.projectId, pinInput)
-                            }
-                        }.fold(
-                            onSuccess = {
-                                exportedToken = it.recoveryToken
-                                // The password's keyboard would otherwise cover the key.
-                                keyboard?.hide()
-                                output.add("Export recovery key", Output.done("Exported."))
-                            },
-                            onFailure = {
-                                output.add(
-                                    "Export recovery key",
-                                    Output.needsYou("Couldn't export the recovery key.", it.message ?: it::class.java.simpleName),
-                                )
-                            },
-                        )
-                        isBusy = false
-                    }
-                }
-                // Typing the PIN brings up the keyboard: keep Export in view above it.
-                val exportButtonView = remember { BringIntoViewRequester() }
-                var pinFocused by remember { mutableStateOf(false) }
-                val keyboardUp = WindowInsets.isImeVisible
-                // Again after each keystroke: the secure field brings its own cursor into view
-                // as the text changes, which would otherwise scroll Export back under the keyboard.
-                LaunchedEffect(keyboardUp, pinFocused, pinInput) {
-                    if (keyboardUp && pinFocused) exportButtonView.bringIntoView()
-                }
-                OutlinedSecureTextField(
-                    state = pinField,
-                    label = { Text("Password") },
-                    // Advice, not a rule: the person chooses how strong a password their project needs.
-                    supportingText = {
-                        Text(
-                            "Note: Longer passwords offer better protection. A few unrelated words are " +
-                                "harder to guess than a short number. For added security, share the " +
-                                "password separately, such as by phone.",
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    onKeyboardAction = { exportKey() },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).onFocusChanged { pinFocused = it.isFocused },
-                )
-                Button(
-                    enabled = !isBusy && pinInput.isNotBlank(),
-                    modifier = Modifier.padding(top = 8.dp).bringIntoViewRequester(exportButtonView),
-                    onClick = { exportKey() },
-                ) { Text("Export recovery key") }
-
-                exportedToken?.let { token ->
-                    LaunchedEffect(token) { exportedTokenView.bringIntoView() }
-                    Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp).bringIntoViewRequester(exportedTokenView)) {
-                        // Nobody reads the key: it's for copying. At most eight lines tall, scrolling
-                        // inside for anyone who wants to see the rest.
-                        val keyStyle = MaterialTheme.typography.bodySmall
-                        val eightLines = with(LocalDensity.current) { (keyStyle.lineHeight * 8).toDp() }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
-                                .padding(8.dp)
-                                .heightIn(max = eightLines)
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            Text(token, style = keyStyle)
-                        }
-                        IconButton(onClick = { copy("Recovery key", token, sensitive = true) }) {
-                            Icon(painterResource(R.drawable.ic_copy), contentDescription = "Copy recovery key")
-                        }
-                    }
-                    // The same file desktop writes, which Holder on another device opens.
-                    Button(
-                        modifier = Modifier.padding(top = 8.dp),
-                        onClick = {
-                            shareFile(
-                                context,
-                                fileName = "${project.name}-recovery.hrk",
-                                content = token,
-                                chooserTitle = "Send recovery key",
-                                subject = "Holder recovery key for ${project.name}",
-                                text = "Open the attached file with Holder. I'll give you the password separately.",
-                            )
-                        },
-                    ) { Text("Send as file") }
-                }
-            }
         }
     }
 }
@@ -921,16 +650,6 @@ internal fun deviceDetails(device: ProjectDevice, current: String): String {
     val repository = GitHubConnection.deviceRepository(device, current) ?: "a repository whose name can't be read"
     val elsewhere = if (repository.equals(current, ignoreCase = true)) "" else ", on $repository"
     return "$who$added$elsewhere"
-}
-
-/** What goes with a project's file to the person invited: their steps, in order. */
-internal fun inviteText(projectName: String, owner: String, repo: String, invited: InviteResult, encrypted: Boolean): String {
-    val steps = listOfNotNull(
-        if (invited == InviteResult.Invited) "Accept the invitation: https://github.com/$owner/$repo/invitations" else null,
-        "Open the attached file in Holder." + if (encrypted) " I'll send you its password separately." else "",
-    )
-    val numbered = if (steps.size == 1) steps.single() else steps.mapIndexed { i, step -> "${i + 1}. $step" }.joinToString("\n")
-    return "I've shared my Holder project \"$projectName\" with you.\n$numbered"
 }
 
 /** A sync's outcome for the output pane: anything that failed needs the person. */

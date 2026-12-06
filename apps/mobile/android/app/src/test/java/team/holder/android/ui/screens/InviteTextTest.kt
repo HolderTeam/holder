@@ -5,7 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import team.holder.android.OpenedFile
-import team.holder.android.git.github.InviteResult
 
 class InviteTextTest {
     @Test
@@ -14,7 +13,7 @@ class InviteTextTest {
             "I've shared my Holder project \"Family\" with you.\n" +
                 "1. Accept the invitation: https://github.com/alice/family/invitations\n" +
                 "2. Open the attached file in Holder. I'll send you its password separately.",
-            inviteText("Family", "alice", "family", InviteResult.Invited, encrypted = true),
+            shareProjectMessage("Family", "https://github.com/alice/family/invitations", encrypted = true),
         )
     }
 
@@ -22,7 +21,7 @@ class InviteTextTest {
     fun `someone who can already push only opens the file, with no password for a plain project`() {
         assertEquals(
             "I've shared my Holder project \"Family\" with you.\nOpen the attached file in Holder.",
-            inviteText("Family", "alice", "family", InviteResult.AlreadyCollaborator, encrypted = false),
+            shareProjectMessage("Family", invitationUrl = null, encrypted = false),
         )
     }
 
