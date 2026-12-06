@@ -131,6 +131,10 @@ class GitSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
                     }
                 }
             }
+
+            // Device requests on the owner's repositories. Its own failures never count as
+            // sync failures: they don't stop syncing, and the next run tries again.
+            runCatching { DeviceRequestCheck.run(applicationContext, HolderNative.listProjects()) }
         }
 
         // Reached only if something failed before or between per-project attempts above (e.g.

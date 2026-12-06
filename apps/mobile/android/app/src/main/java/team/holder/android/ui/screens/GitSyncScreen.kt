@@ -40,6 +40,10 @@ import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -471,6 +475,27 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                if (repositoryAccess == RepositoryAccess.Admin) {
+                    val repository = "$owner/$repo"
+                    var autoApprove by remember(project.projectId, repository) {
+                        mutableStateOf(DeviceRequestStore.autoApprove(context, project.projectId, repository))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Add collaborators' devices automatically")
+                            Text(
+                                "When someone who can push to $repository asks from their Holder, this phone adds " +
+                                    "their device without asking you. Otherwise you're notified, and add it here.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Switch(checked = autoApprove, onCheckedChange = {
+                            autoApprove = it
+                            DeviceRequestStore.setAutoApprove(context, project.projectId, repository, it)
+                        })
+                    }
+                }
                 // Requests collaborators' devices filed on GitHub. Adding one checks with GitHub
                 // that its author can still push here.
                 otherRequests.filter { "${it.repository}#${it.number}" !in handledRequests }.forEach { issue ->
