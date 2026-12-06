@@ -629,6 +629,19 @@ def test_managed_translation_pack_download_and_preview(monkeypatch):
         assert weights.stat().st_size == expected_size
         assert_translation_works()
 
+        # Repair must invalidate a model that this daemon has already loaded.
+        daemon.restart()
+        assert wait_for_pack() == ready
+        metadata = installed_dir / "metadata.json"
+        original_metadata = metadata.read_bytes()
+        metadata.write_bytes(original_metadata.replace(b'"1.3"', b'"9.9"', 1))
+        cached = translate()
+        assert cached["status"] == "completed", cached
+        assert cached["result"]["provenance"]["model"].startswith("argos:de-en@9.9#")
+        assert install_pack() == ready
+        assert metadata.read_bytes() == original_metadata
+        assert_translation_works()
+
         # A same-sized modification must fail validation on restart.
         config = installed_dir / "model/config.json"
         contents = config.read_bytes()

@@ -2,6 +2,7 @@
 
 #include "api/TranslationPreviewRoutes.h"
 #include "core/ActivityTracker.h"
+#include "translation/NativeTranslation.h"
 
 #include <archive.h>
 #include <archive_entry.h>
@@ -230,9 +231,10 @@ void unpack_model(const fs::path& source, const fs::path& target, const std::ato
 
 class NativeTranslationPacks final : public holder::api::TranslationPackService {
  public:
-  explicit NativeTranslationPacks(fs::path path)
+  NativeTranslationPacks(fs::path path, std::shared_ptr<ModelPublication> publication)
       : path_(std::move(path)),
-        backup_(path_.parent_path() / ".de-en-repair-backup") {
+        backup_(path_.parent_path() / ".de-en-repair-backup"),
+        publication_(std::move(publication)) {
     std::error_code error;
     if (fs::exists(fs::symlink_status(path_, error)) ||
         fs::exists(fs::symlink_status(backup_, error))) {
@@ -336,8 +338,12 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
       if (!verified) throw std::runtime_error("Could not record translation pack verification");
       if (!valid_installed_pack(model, stop_))
         throw std::runtime_error("Extracted model files do not match the catalog");
-      ensure_running(stop_);
-      publish_pack(model, path_, backup_);
+      {
+        const std::lock_guard lock(publication_->mutex);
+        ensure_running(stop_);
+        publish_pack(model, path_, backup_);
+        ++publication_->generation;
+      }
       mark_installed();
     } catch (const fs::filesystem_error&) {
       const std::lock_guard lock(mutex_);
@@ -358,6 +364,7 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
 
   fs::path path_;
   fs::path backup_;
+  std::shared_ptr<ModelPublication> publication_;
   mutable std::mutex mutex_;
   std::string status_{"available"};
   std::optional<std::string> error_;
@@ -376,9 +383,13 @@ fs::path managed_translation_model_path(const fs::path& data) {
 std::string_view managed_translation_model_checksum() { return checksum; }
 
 std::unique_ptr<holder::api::TranslationPackService> make_native_translation_packs(
-    const fs::path& data
+    const fs::path& data,
+    std::shared_ptr<ModelPublication> publication
 ) {
-  return std::make_unique<NativeTranslationPacks>(managed_translation_model_path(data));
+  return std::make_unique<NativeTranslationPacks>(
+      managed_translation_model_path(data),
+      std::move(publication)
+  );
 }
 
 } // namespace holder::translation

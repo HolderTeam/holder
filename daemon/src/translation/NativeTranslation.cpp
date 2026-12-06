@@ -162,19 +162,34 @@ class NativeModel {
 
 TranslateSegments make_native_translation_engine(
     std::filesystem::path package,
-    std::string archive_sha256
+    std::string archive_sha256,
+    std::shared_ptr<ModelPublication> publication
 ) {
-  auto model = std::make_shared<std::optional<NativeModel>>();
+  struct Cache {
+    std::optional<NativeModel> model;
+    std::size_t generation = 0;
+  };
+  auto cache = std::make_shared<Cache>();
   return [package = std::move(package),
           archive_sha256 = std::move(archive_sha256),
-          model = std::move(model
+          publication = std::move(publication),
+          cache = std::move(cache
           )](std::span<const TranslationSegment> segments,
              std::string_view source,
              std::string_view target,
              const std::atomic<bool>& stop) {
     check_stop(stop);
-    if (!*model) model->emplace(package, archive_sha256);
-    return (*model)->translate(segments, source, target, stop);
+    {
+      std::unique_lock<std::mutex> lock;
+      if (publication) lock = std::unique_lock(publication->mutex);
+      check_stop(stop);
+      const auto generation = publication ? publication->generation : 0;
+      if (!cache->model || cache->generation != generation) {
+        cache->model.emplace(package, archive_sha256);
+        cache->generation = generation;
+      }
+    }
+    return cache->model->translate(segments, source, target, stop);
   };
 }
 
