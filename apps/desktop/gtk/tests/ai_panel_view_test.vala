@@ -646,6 +646,9 @@ private class GermanLanguageApi : MainControllerFakeApi, HolderLinux.ILanguagePa
     public int scan_installs;
     public int translation_installs;
     public bool translation_supported = true;
+    public bool fail_first_translation_install = true;
+    public bool timeout_first_translation_poll = false;
+    public int translation_polls;
 
     public async HolderLinux.LanguagePackState? get_language_pack(HolderLinux.LanguagePackKind kind,
                                                                   string id) throws Error {
@@ -657,7 +660,14 @@ private class GermanLanguageApi : MainControllerFakeApi, HolderLinux.ILanguagePa
         if (!translation_supported) {
             return null;
         }
-        return new HolderLinux.LanguagePackState(translation_installs > 1 ? "installed" : "available", 200);
+        var accepted_install = translation_installs > (fail_first_translation_install ? 1 : 0);
+        if (accepted_install) {
+            translation_polls++;
+            if (timeout_first_translation_poll && translation_polls == 1) {
+                throw new IOError.TIMED_OUT("Timed out checking the translation download");
+            }
+        }
+        return new HolderLinux.LanguagePackState(accepted_install ? "installed" : "available", 200);
     }
 
     public async HolderLinux.LanguagePackState install_language_pack(HolderLinux.LanguagePackKind kind,
@@ -669,7 +679,7 @@ private class GermanLanguageApi : MainControllerFakeApi, HolderLinux.ILanguagePa
         }
         assert(id == "de-en");
         translation_installs++;
-        if (translation_installs == 1) {
+        if (fail_first_translation_install && translation_installs == 1) {
             return new HolderLinux.LanguagePackState("failed", 200, 0, "Download failed");
         }
         return new HolderLinux.LanguagePackState("installing", 200, 100);
@@ -731,6 +741,30 @@ private void test_add_german_downloads_missing_support_and_retries_only_failed_s
     view.set_active(false);
 }
 
+private void test_german_download_recovers_after_a_status_timeout() {
+    var api = new GermanLanguageApi();
+    api.fail_first_translation_install = false;
+    api.timeout_first_translation_poll = true;
+    var view = new HolderLinux.IntelligenceLanguagesView();
+    view.set_api_client(api);
+    view.set_active(true);
+
+    var chooser = (Gtk.MenuButton) view.widget.get_first_child();
+    var add = (!) find_button_with_label(chooser.get_popover(), "Add German");
+    assert(wait_for_condition(() => add.get_sensitive()));
+    add.clicked();
+
+    var connection_status = (!) find_label_with_prefix(view.widget, "Couldn’t check download progress.");
+    assert(wait_for_condition(() => connection_status.get_visible(), 8000));
+    assert("Translate to English — Downloading… 50%" in collect_widget_text(view.widget));
+    assert(!add.get_sensitive());
+    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(view.widget), 8000));
+    assert(!connection_status.get_visible());
+    assert(api.translation_polls == 2);
+    assert(api.scan_installs == 1 && api.translation_installs == 1);
+    view.set_active(false);
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     if (!Gtk.init_check()) {
@@ -757,6 +791,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/dismiss-failure", test_a_failed_dismissal_is_reported_and_can_be_retried);
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
     Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
+    Test.add_func("/holder/ai-panel/add-german-poll-timeout", test_german_download_recovers_after_a_status_timeout);
     return Test.run();
 }
 

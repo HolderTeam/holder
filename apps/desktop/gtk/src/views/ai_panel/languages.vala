@@ -1,6 +1,9 @@
 namespace HolderLinux {
 
 internal class IntelligenceLanguagesView : Object {
+    private const uint POLL_SECONDS = 1;
+    private const uint MAX_POLL_SECONDS = 30;
+
     private class Component : Object {
         public LanguagePackKind kind;
         public string id;
@@ -34,6 +37,7 @@ internal class IntelligenceLanguagesView : Object {
     private ILanguagePackApi? api;
     private uint connection = 0;
     private uint poll = 0;
+    private uint poll_seconds = POLL_SECONDS;
     private bool active;
     private Gtk.MenuButton chooser;
     private Gtk.Button add_german;
@@ -41,6 +45,7 @@ internal class IntelligenceLanguagesView : Object {
     private Gtk.Box german_support;
     private Gtk.Label scan_status;
     private Gtk.Label translation_status;
+    private Gtk.Label translation_connection_status;
 
     public Gtk.Box widget { get; private set; }
 
@@ -75,8 +80,10 @@ internal class IntelligenceLanguagesView : Object {
         german_support.append(german_title);
         scan_status = label("");
         translation_status = label("");
+        translation_connection_status = label("Couldn’t check download progress. Retrying…");
         german_support.append(scan_status);
         german_support.append(translation_status);
+        german_support.append(translation_connection_status);
         widget.append(german_support);
         render();
     }
@@ -88,6 +95,7 @@ internal class IntelligenceLanguagesView : Object {
         api = backend;
         connection++;
         stop_polling();
+        poll_seconds = POLL_SECONDS;
         scans = new Component(LanguagePackKind.OCR, "deu", "Read text in scans");
         translation = new Component(LanguagePackKind.TRANSLATION, "de-en", "Translate to English");
         render();
@@ -107,6 +115,7 @@ internal class IntelligenceLanguagesView : Object {
         if (api == null || !active) {
             return;
         }
+        stop_polling();
         update.begin(scans);
         update.begin(translation);
     }
@@ -131,7 +140,6 @@ internal class IntelligenceLanguagesView : Object {
         var current_connection = connection;
         component.requesting = true;
         component.install_requested = install;
-        component.error = null;
         render();
         try {
             if (install) {
@@ -139,6 +147,7 @@ internal class IntelligenceLanguagesView : Object {
             } else {
                 component.pack = yield backend.get_language_pack(component.kind, component.id);
             }
+            component.error = null;
         } catch (Error e) {
             component.error = e.message;
         }
@@ -147,15 +156,19 @@ internal class IntelligenceLanguagesView : Object {
         if (connection != current_connection) {
             return;
         }
+        if (component == translation) {
+            poll_seconds = translation.installing() && translation.error != null
+                ? uint.min(2 * poll_seconds, MAX_POLL_SECONDS) : POLL_SECONDS;
+            schedule_poll();
+        }
         render();
-        schedule_poll();
     }
 
     private void schedule_poll() {
-        if (poll != 0 || !active || !translation.installing() || translation.error != null) {
+        if (poll != 0 || !active || !translation.installing()) {
             return;
         }
-        poll = Timeout.add_seconds(1, () => {
+        poll = Timeout.add_seconds(poll_seconds, () => {
             poll = 0;
             update.begin(translation);
             return Source.REMOVE;
@@ -171,8 +184,7 @@ internal class IntelligenceLanguagesView : Object {
 
     private void render() {
         var pending_bytes = scans.pending_bytes() + translation.pending_bytes();
-        var downloading = scans.install_requested || translation.install_requested
-            || (translation.installing() && translation.error == null);
+        var downloading = scans.install_requested || translation.install_requested || translation.installing();
         var checking = scans.requesting || translation.requesting;
         chooser.set_sensitive(api != null);
         if (downloading) {
@@ -191,16 +203,18 @@ internal class IntelligenceLanguagesView : Object {
         add_german.set_sensitive(!downloading && !checking && pending_bytes > 0);
         scan_status.set_text(component_status(scans));
         translation_status.set_text(component_status(translation));
+        translation_connection_status.set_visible(translation.installing() && translation.error != null);
+        translation_connection_status.set_tooltip_text(translation.error);
         german_support.set_visible(api != null);
     }
 
     private static string component_status(Component component) {
         string status;
         var pack = component.pack;
-        if (component.error != null) {
-            status = component.error;
-        } else if (component.install_requested) {
+        if (component.install_requested) {
             status = "Downloading…";
+        } else if (component.error != null && !component.installing()) {
+            status = component.error;
         } else if (pack == null) {
             status = component.requesting ? "Checking…" : "Unavailable";
         } else {
