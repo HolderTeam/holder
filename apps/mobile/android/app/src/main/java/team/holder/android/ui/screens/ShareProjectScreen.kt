@@ -65,9 +65,10 @@ fun ShareProjectScreen(projectId: String, onBack: () -> Unit, onSetUpSync: () ->
     }
 }
 
-/** What was last sent, so it can be sent again (say the share sheet was closed) without
- * inviting again or retyping the password. */
-private class Sent(val login: String?, val invited: InviteResult?, val file: String)
+/** What was last done: the access GitHub gave, kept even when the file then couldn't be made, and
+ * the file once made, so it can be sent again (say the share sheet was closed) without inviting
+ * again or retyping the password. */
+private class Sent(val login: String?, val invited: InviteResult?, val file: String?)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,8 +84,13 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
     val connectedLogin = (githubStatus as? GitHubStatus.Connected)?.login
     var access by remember(repository, connectedLogin) { mutableStateOf<GitHubResult<RepositoryAccess>?>(null) }
     var accessCheck by remember { mutableIntStateOf(0) }
+    // Until Holder's own GitHub status has loaded, "signed out" may only mean "not known yet".
+    var statusLoaded by remember(repository) { mutableStateOf(repository == null) }
     LaunchedEffect(repository, accessCheck) {
-        if (repository != null) GitHubConnection.status(context)
+        if (repository != null) {
+            runCatching { GitHubConnection.status(context) }
+            statusLoaded = true
+        }
     }
     LaunchedEffect(repository, connectedLogin, accessCheck) {
         access = null
@@ -98,7 +104,8 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
     var working by remember { mutableStateOf(false) }
     var sent by remember(project.projectId, remote) { mutableStateOf<Sent?>(null) }
 
-    fun share(file: String, invited: InviteResult?) {
+    /** Opens the share sheet with [file]; false, reported, when it couldn't (say the disk is full). */
+    fun share(label: String, file: String, invited: InviteResult?): Boolean = try {
         focusManager.clearFocus()
         keyboard?.hide()
         shareFile(
@@ -114,6 +121,10 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
                 encrypted = encrypted,
             ),
         )
+        true
+    } catch (error: Exception) {
+        output.add(label, Output.needsYou("Couldn't open the share sheet. Try again.", error.message ?: error::class.java.simpleName))
+        false
     }
 
     /** Invites [login] when given, then sends the project's file: never the file to someone
@@ -142,16 +153,25 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
                 } else {
                     null
                 }
-                val file = withContext(Dispatchers.IO) { HolderNative.exportRecoveryToken(project.projectId, pin) }.recoveryToken
+                // Said at once: GitHub has changed who can push, whatever happens to the file.
+                sentSummary(login, invited)?.let { output.add(label, Output.done(it)) }
+                sent = Sent(login, invited, file = null)
+                val file = try {
+                    withContext(Dispatchers.IO) { HolderNative.exportRecoveryToken(project.projectId, pin) }.recoveryToken
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    val retry = if (login != null) " Tap Invite again to retry." else " Try again."
+                    output.add(
+                        label,
+                        Output.needsYou("Couldn't make the project's file, so nothing was sent.$retry", error.message ?: error::class.java.simpleName),
+                    )
+                    return@launch
+                }
                 sent = Sent(login, invited, file)
-                share(file, invited)
                 username.clearText()
                 password.clearText()
-                output.add(label, Output.done(sentSummary(login, invited) ?: "Opened the share sheet."))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                output.add(label, Output.needsYou("Couldn't make the project's file, so nothing was sent.", error.message ?: error::class.java.simpleName))
+                if (share(label, file, invited) && invited == null) output.add(label, Output.done("Opened the share sheet."))
             } finally {
                 working = false
             }
@@ -160,14 +180,19 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
 
     val repositoryAccess = access
     val canInvite = repository != null && (repositoryAccess as? GitHubResult.Success)?.value == RepositoryAccess.Admin
+    // Only what Invite needs waits for GitHub; sending the file never does. Nothing is offered
+    // while it's checked, so the page doesn't change from Send project to Invite under a thumb.
+    val checking = repository != null && (!statusLoaded || (connectedLogin != null && repositoryAccess == null))
     Text(
         when {
             canInvite -> "Invite someone by their GitHub username, and send them this project. They accept on " +
                 "GitHub, open the file in Holder, then their Holder asks you to add their device."
             repository == null -> "Send this project to someone who can already reach its repository. They open the file in Holder."
-            connectedLogin == null -> "Sign in to GitHub in Settings to invite someone from Holder."
-            repositoryAccess == null -> "Checking what you can do with this repository…"
-            repositoryAccess is GitHubResult.Failure -> "Couldn't reach GitHub. ${githubErrorMessage(repositoryAccess.error)}"
+            checking -> "Checking what you can do with this repository…"
+            connectedLogin == null -> "Sign in to GitHub in Settings to invite someone from Holder. You can still send " +
+                "this project to someone who can already push to it."
+            repositoryAccess is GitHubResult.Failure -> "Couldn't reach GitHub to invite someone " +
+                "(${githubErrorMessage(repositoryAccess.error)}). You can still send this project to someone who can already push to it."
             else -> "Only the repository's owner can invite someone. You can send this project to someone who can already push to it."
         },
         modifier = Modifier.padding(top = 8.dp),
@@ -184,7 +209,7 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
     }
-    val canSend = canInvite || repository == null || (repositoryAccess is GitHubResult.Success)
+    val canSend = !checking
     if (canSend && encrypted) {
         OutlinedSecureTextField(
             state = password,
@@ -226,10 +251,12 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
     sent?.let { last ->
         val said = listOfNotNull(
             sentSummary(last.login, last.invited),
-            if (encrypted) "Send the password some other way, such as by text or in person: never with the file." else null,
+            if (encrypted && last.file != null) "Send the password some other way, such as by text or in person: never with the file." else null,
         )
         if (said.isNotEmpty()) Text(said.joinToString(" "), modifier = Modifier.padding(top = 16.dp))
-        TextButton(enabled = !working, onClick = { share(last.file, last.invited) }) { Text("Send the file again") }
+        last.file?.let { file ->
+            TextButton(enabled = !working, onClick = { share("Send again", file, last.invited) }) { Text("Send the file again") }
+        }
     }
 }
 
