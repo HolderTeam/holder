@@ -90,19 +90,27 @@ object DeviceRequestCheck {
         DeviceRequestStore.setNotified(context, keep)
     }
 
-    /** Removes the devices of [project] on [repository] whose requester can't push there any
-     * more, as GitHub reports it now; anything GitHub can't answer is left for the next check.
-     * A device added without a requester is only removed by hand. */
+    /** Removes the devices of [project] on [repository] whose key, by its title on GitHub, was
+     * added for an account that can't push there any more; anything GitHub can't answer is left
+     * for the next check. A key whose title names no account is only removed by hand. */
     private suspend fun removeLostDevices(context: Context, project: HolderProject, repository: String) {
         val devices = runCatching { HolderNative.listProjectDevices(project.projectId) }.getOrNull() ?: return
         val (owner, repo) = repository.split('/', limit = 2)
         for (device in devices) {
             // Another repository's key: its access isn't this repository's to judge.
             if (!GitHubConnection.deviceRepository(device, repository).equals(repository, ignoreCase = true)) continue
-            val lost = GitHubConnection.deviceAccess(context, owner, repo, device) as? GitHubConnection.DeviceAccess.Lost ?: continue
+            val lost = when (val access = GitHubConnection.deviceAccess(context, owner, repo, device)) {
+                is GitHubConnection.DeviceAccess.Lost -> access
+                // Its key is already gone, so only the record is left to tidy.
+                GitHubConnection.DeviceAccess.KeyGone -> {
+                    GitHubConnection.removeDevice(context, project.projectId, repository, device)
+                    continue
+                }
+                else -> continue
+            }
             if (GitHubConnection.removeDevice(context, project.projectId, repository, device) is GitHubConnection.RemoveOutcome.Removed) {
                 val name = device.deviceName ?: "a device"
-                val who = lost.login ?: device.hostLogin ?: "a deleted account"
+                val who = lost.login ?: "a deleted account"
                 post(
                     context,
                     project,

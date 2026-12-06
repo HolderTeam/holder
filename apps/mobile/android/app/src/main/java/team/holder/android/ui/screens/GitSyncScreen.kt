@@ -631,7 +631,12 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                         AlertDialog(
                             onDismissRequest = { confirmRemove = null },
                             title = { Text("Remove $name?") },
-                            text = { Text("It won't be able to sync with ${GitHubConnection.deviceRepository(device, repository)} any more.") },
+                            text = {
+                                Text(
+                                    "It won't be able to sync with ${GitHubConnection.deviceRepository(device, repository)} any more.\n\n" +
+                                        "Its key: ${device.keyFingerprint}",
+                                )
+                            },
                             confirmButton = {
                                 TextButton(onClick = {
                                     confirmRemove = null
@@ -642,7 +647,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                         when (val outcome = GitHubConnection.removeDevice(context, project.projectId, repository, device)) {
                                             GitHubConnection.RemoveOutcome.Removed -> "Removed $name."
                                             GitHubConnection.RemoveOutcome.KeyNotFound ->
-                                                "Couldn't find $name's key on ${GitHubConnection.deviceRepository(device, repository)}, so it was left as it is."
+                                                "GitHub wouldn't remove $name's key from ${GitHubConnection.deviceRepository(device, repository)}, " +
+                                                    "so it was left as it is."
                                             is GitHubConnection.RemoveOutcome.KeyRemovedNotRecorded ->
                                                 "Removed $name from GitHub, but not from this project (${outcome.message}). Tap Remove again to retry."
                                             is GitHubConnection.RemoveOutcome.Failed -> "Couldn't remove $name: ${githubErrorMessage(outcome.error)}"

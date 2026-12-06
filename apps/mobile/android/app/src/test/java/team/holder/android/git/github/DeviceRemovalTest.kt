@@ -22,4 +22,15 @@ class DeviceRemovalTest {
         val elsewhere = deviceDetails(device.copy(repository = "alice/old", hostLogin = null), "alice/family")
         assertTrue(elsewhere, elsewhere.startsWith("Added by hand on ") && elsewhere.endsWith(", on alice/old"))
     }
+
+    @Test
+    fun `a key's title names its account by ID, only at the end`() {
+        val title = DeviceRequests.keyTitle("Holder — family — Pixel 6", "zeth", 945574)
+        assertEquals("Holder — family — Pixel 6 (zeth, #945574)", title)
+        assertEquals(945574L, DeviceRequests.keyTitleUserId(title))
+        // A device name can say anything; the owner's Holder adds the end.
+        assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family — Phone (carol, #1) (zeth)"))
+        assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family — Pixel 6 (zeth)"))
+        assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family"))
+    }
 }

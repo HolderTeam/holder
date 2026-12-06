@@ -269,6 +269,40 @@ internal object GitHubApi {
 
     private fun keyIdIn(key: JSONObject?): Long? = key?.optLong("id", 0L)?.takeIf { it > 0 }
 
+    /** `GET /repos/{owner}/{repo}/keys/{id}`: the key's title, which only the repository's
+     * admins can set; null when GitHub answers 404, which may also mean no access. */
+    fun deployKeyTitle(client: OkHttpClient, accessToken: String, owner: String, repo: String, keyId: Long): GitHubResult<String?> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/keys/$keyId").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when {
+                    response.isSuccessful -> GitHubResult.Success(JSONObject(text).getString("title"))
+                    response.code == 404 -> GitHubResult.Success(null)
+                    else -> mapGenericError(response.code, text)
+                }
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** Whether [owner]/[repo]'s key list, read in full, has the key [keyId]: a successful list
+     * is what proves a key absent, where a 404 for the key alone may only mean no access. */
+    fun deployKeyListed(client: OkHttpClient, accessToken: String, owner: String, repo: String, keyId: Long): GitHubResult<Boolean> {
+        var page = 1
+        while (true) {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/keys?per_page=100&page=$page").build()
+            val keys = runCatching {
+                client.newCall(request).execute().use { response ->
+                    val text = response.body.string()
+                    if (!response.isSuccessful) return mapGenericError(response.code, text)
+                    JSONArray(text)
+                }
+            }.getOrElse { return networkFailure(it) }
+            if ((0 until keys.length()).any { keyIdIn(keys.getJSONObject(it)) == keyId }) return GitHubResult.Success(true)
+            if (keys.length() < 100) return GitHubResult.Success(false)
+            page++
+        }
+    }
+
     fun getRepository(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<GitHubRepo> =
         runCatching {
             val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo").build()

@@ -281,7 +281,7 @@ object GitHubConnection {
                 owner = owner,
                 repo = repo,
                 publicKeyLine = request.publicKeyLine,
-                title = "${request.titleFor(repo)} ($login)",
+                title = DeviceRequests.keyTitle(request.titleFor(repo), login, issue.authorId),
             )
         }
         val keyId = when (added) {
@@ -318,22 +318,38 @@ object GitHubConnection {
         }
     }
 
-    /** Whether the account that asked for a recorded device can still push to [owner]/[repo],
-     * found by its immutable ID, so a renamed account keeps its devices. */
+    /** Whether the account a device's key was added for can still push to [owner]/[repo]. The
+     * account comes from the key's title on GitHub, which only the repository's admins can set,
+     * never from the record, which anyone who can push could have written: the record only says
+     * which key to look at. The account is found by its immutable ID, so renaming keeps it. */
     sealed interface DeviceAccess {
         data class Kept(val login: String) : DeviceAccess
 
         /** It can't push there now; [login] is null when the account no longer exists. */
         data class Lost(val login: String?) : DeviceAccess
 
-        /** Added without a requester, such as a pasted key: only removed by hand. */
+        /** The key's title names no account, as for a key added by hand: only removed by hand. */
         data object NoRequester : DeviceAccess
+
+        /** The repository's key list, read in full, doesn't have the key. */
+        data object KeyGone : DeviceAccess
         data class Unknown(val error: GitHubError) : DeviceAccess
     }
 
     suspend fun deviceAccess(context: Context, owner: String, repo: String, device: ProjectDevice): DeviceAccess {
-        val userId = device.hostUserId ?: return DeviceAccess.NoRequester
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        val title = when (
+            val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.deployKeyTitle(githubApiHttpClient, accessToken, owner, repo, device.deployKeyId)
+            }
+        ) {
+            is GitHubResult.Failure -> return DeviceAccess.Unknown(found.error)
+            is GitHubResult.Success -> found.value ?: return when (val listed = keyListed(context, authority, owner, repo, device.deployKeyId)) {
+                is GitHubResult.Failure -> DeviceAccess.Unknown(listed.error)
+                is GitHubResult.Success -> if (listed.value) DeviceAccess.Unknown(GitHubError.Unexpected(404, "")) else DeviceAccess.KeyGone
+            }
+        }
+        val userId = DeviceRequests.keyTitleUserId(title) ?: return DeviceAccess.NoRequester
         val login = when (
             val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
                 GitHubApi.accountLogin(githubApiHttpClient, accessToken, userId)
@@ -352,11 +368,21 @@ object GitHubConnection {
         }
     }
 
+    private suspend fun keyListed(
+        context: Context,
+        authority: GitHubConnectionCoordinator.ControlPlaneRequestAuthority,
+        owner: String,
+        repo: String,
+        keyId: Long,
+    ): GitHubResult<Boolean> = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+        GitHubApi.deployKeyListed(githubApiHttpClient, accessToken, owner, repo, keyId)
+    }
+
     sealed interface RemoveOutcome {
         /** Its key deleted from the repository, and its record from the project. */
         data object Removed : RemoveOutcome
 
-        /** The repository has no such key, so nothing was deleted there, and the record stays. */
+        /** GitHub wouldn't delete the key, and couldn't show it's gone, so the record stays. */
         data object KeyNotFound : RemoveOutcome
 
         /** Its key deleted, but not its record ([message] says why); removing again retries. */
@@ -368,14 +394,13 @@ object GitHubConnection {
      * [current], the project's remote. */
     fun deviceRepository(device: ProjectDevice, current: String): String = device.repository ?: current
 
-    /** Deletes a recorded device's key from its repository, then its record from [projectId],
-     * and syncs to share that. For an account that administers [current], the project's
-     * repository (`owner/repo`): there, a key GitHub doesn't have was already deleted, so its
-     * record goes too. Elsewhere GitHub's "not found" may only mean no access, so it stays. */
+    /** Deletes a recorded device's key from its repository (recorded, or [current], the
+     * project's `owner/repo`), then its record from [projectId], and syncs to share that. GitHub
+     * answers "not found" without access too, so a key it won't delete only loses its record once
+     * the repository's full key list shows it's gone. */
     suspend fun removeDevice(context: Context, projectId: String, current: String, device: ProjectDevice): RemoveOutcome {
         val (owner, repo) = deviceRepository(device, current).split('/', limit = 2).takeIf { it.size == 2 }
             ?: return RemoveOutcome.KeyNotFound
-        val forgetMissing = "$owner/$repo".equals(current, ignoreCase = true)
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         when (
             val deleted = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
@@ -383,7 +408,12 @@ object GitHubConnection {
             }
         ) {
             is GitHubResult.Failure -> return RemoveOutcome.Failed(deleted.error)
-            is GitHubResult.Success -> if (!deleted.value && !forgetMissing) return RemoveOutcome.KeyNotFound
+            is GitHubResult.Success -> if (!deleted.value) {
+                when (val listed = keyListed(context, authority, owner, repo, device.deployKeyId)) {
+                    is GitHubResult.Failure -> return RemoveOutcome.Failed(listed.error)
+                    is GitHubResult.Success -> if (listed.value) return RemoveOutcome.KeyNotFound
+                }
+            }
         }
         return runCatching { withContext(Dispatchers.IO) { HolderNative.removeProjectDevice(projectId, device.deployKeyId) } }
             .fold(

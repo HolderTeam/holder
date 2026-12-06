@@ -78,6 +78,16 @@ object DeviceRequests {
         }
     }
 
+    /** A deploy key's title for [base] added for [login]: it ends with the account's
+     * immutable ID. Only the repository's admins can set a key's title, so that, unlike anything
+     * in the repository, says whose device the key is. */
+    fun keyTitle(base: String, login: String, userId: Long): String = "$base ($login, #$userId)"
+
+    /** The account ID that [keyTitle] put at the end of [title]; null for any other title, such
+     * as a key added by hand. Only the end counts: the device name before it is the requester's. */
+    fun keyTitleUserId(title: String): Long? =
+        Regex("""\([A-Za-z0-9-]+, #([0-9]+)\)$""").find(title)?.groupValues?.get(1)?.toLongOrNull()
+
     /** Whether a collaborator `permission` (admin, write, read, none) lets them push. */
     internal fun canPush(permission: String?): Boolean = permission == "admin" || permission == "write"
 }

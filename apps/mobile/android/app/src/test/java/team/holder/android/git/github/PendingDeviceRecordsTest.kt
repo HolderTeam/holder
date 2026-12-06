@@ -20,8 +20,8 @@ class PendingDeviceRecordsTest {
     @Test
     fun `a queued device reads back with every field and its repository`() {
         val records = listOf(
-            PendingDeviceRecord("alice/family", requested),
-            PendingDeviceRecord("alice/family", ProjectDevice(deployKeyId = 5, keyFingerprint = "SHA256:pasted", addedAt = 10)),
+            PendingDeviceRecord("alice/family", requested.copy(repository = "alice/family")),
+            PendingDeviceRecord("alice/family", ProjectDevice(deployKeyId = 5, keyFingerprint = "SHA256:pasted", repository = "alice/family", addedAt = 10)),
         )
         assertEquals(records, PendingDeviceRecords.decode(PendingDeviceRecords.encode(records)))
     }
@@ -42,5 +42,11 @@ class PendingDeviceRecordsTest {
         assertEquals("Pixel 6", merged.deviceName)
         assertEquals("carol", merged.addedBy)
         assertEquals(1_765_000_000L, merged.addedAt)
+    }
+
+    @Test
+    fun `a queued device reaches the project with its repository`() {
+        val records = listOf(PendingDeviceRecord("alice/family", requested))
+        assertEquals("alice/family", PendingDeviceRecords.decode(PendingDeviceRecords.encode(records)).single().device.repository)
     }
 }
