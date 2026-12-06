@@ -101,8 +101,9 @@ RecoveryTokenGlobalImportResult import_global(
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git ? *context.git : own_git.emplace();
   auto operation = git.lock_operation(project->root_path);
-  // Read again under the lock: a remote saved while this waited must not be overwritten.
-  if (!created) project = repo.get(metadata.project_id);
+  // Read again under the lock: a remote saved while this waited must not be overwritten, and a
+  // project removed meanwhile is NotFound.
+  if (!created) project = find_project(context.db, metadata.project_id);
   if (created) repo.create(*project);
   if (metadata.plain) {
     // Only fills in a missing remote, as for an encrypted project's token.
