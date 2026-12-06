@@ -191,6 +191,13 @@ object GitHubConnection {
         /** Added as a deploy key, and the issue closed. */
         data class Added(val login: String) : ApproveOutcome
 
+        /** Added, but the issue couldn't be commented on or closed. Adding again is harmless and
+         * retries that. */
+        data class AddedNotClosed(val login: String, val error: GitHubError) : ApproveOutcome
+
+        /** The issue was closed, relabelled or edited since it was shown, so nothing was added. */
+        data object Changed : ApproveOutcome
+
         /** The requester can't push to the repository (any more), so nothing was added. */
         data class NotAllowed(val login: String) : ApproveOutcome
 
@@ -199,14 +206,24 @@ object GitHubConnection {
         data class Failed(val error: GitHubError) : ApproveOutcome
     }
 
-    /** Adds [issue]'s device to [owner]/[repo], after checking with GitHub that the issue's
-     * author, found by their immutable ID, can push there now; then comments and closes it. */
-    suspend fun approveDeviceRequest(context: Context, owner: String, repo: String, issue: DeviceRequestIssue): ApproveOutcome {
+    /** Adds [issue]'s device to its repository, after checking with GitHub that the issue is
+     * still the request shown and that its author, found by their immutable ID, can push there
+     * now; then comments and closes it. */
+    suspend fun approveDeviceRequest(context: Context, issue: DeviceRequestIssue): ApproveOutcome {
+        val (owner, repo) = issue.repository.split('/', limit = 2).takeIf { it.size == 2 } ?: return ApproveOutcome.Unreadable
         val request = issue.request
-        if (request == null || (request.repository != null && !request.repository.equals("$owner/$repo", ignoreCase = true))) {
+        if (request == null || (request.repository != null && !request.repository.equals(issue.repository, ignoreCase = true))) {
             return ApproveOutcome.Unreadable
         }
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        when (
+            val now = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.deviceRequestSnapshot(githubApiHttpClient, accessToken, owner, repo, issue.number)
+            }
+        ) {
+            is GitHubResult.Failure -> return ApproveOutcome.Failed(now.error)
+            is GitHubResult.Success -> if (!DeviceRequests.unchanged(issue, now.value)) return ApproveOutcome.Changed
+        }
         val login = when (
             val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
                 GitHubApi.loginForId(githubApiHttpClient, accessToken, issue.authorId)
@@ -248,13 +265,15 @@ object GitHubConnection {
                 completed = true,
             )
         }
-        // The key is in; a request left open is only shown again, and adding it again is harmless.
-        if (closed is GitHubResult.Failure) Log.w("GitHubConnection", "approveDeviceRequest: added, but couldn't close #${issue.number}")
-        return ApproveOutcome.Added(login)
+        return when (closed) {
+            is GitHubResult.Failure -> ApproveOutcome.AddedNotClosed(login, closed.error)
+            is GitHubResult.Success -> ApproveOutcome.Added(login)
+        }
     }
 
     /** Declines [issue]: comments and closes it as not planned, adding nothing. */
-    suspend fun declineDeviceRequest(context: Context, owner: String, repo: String, issue: DeviceRequestIssue): GitHubResult<Unit> {
+    suspend fun declineDeviceRequest(context: Context, issue: DeviceRequestIssue): GitHubResult<Unit> {
+        val (owner, repo) = issue.repository.split('/', limit = 2)
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
             GitHubApi.commentAndClose(githubApiHttpClient, accessToken, owner, repo, issue.number, "Not added.", completed = false)

@@ -429,6 +429,7 @@ fun RecoverProjectScreen(
                                     pullStatus = retried.status
                                     pullError = retried.errorMessage
                                 }
+                                .getOrNull()?.status == "succeeded"
                         })
                         Button(
                             modifier = Modifier.padding(top = 8.dp),

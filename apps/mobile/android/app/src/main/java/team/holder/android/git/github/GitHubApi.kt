@@ -324,7 +324,17 @@ internal object GitHubApi {
             val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/issues?state=open&labels=$label&per_page=50").build()
             client.newCall(request).execute().use { response ->
                 val text = response.body.string()
-                if (response.isSuccessful) GitHubResult.Success(DeviceRequests.parseList(text)) else mapGenericError(response.code, text)
+                if (response.isSuccessful) GitHubResult.Success(DeviceRequests.parseList(text, "$owner/$repo")) else mapGenericError(response.code, text)
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** `GET /repos/{owner}/{repo}/issues/{number}`, as it stands now. */
+    fun deviceRequestSnapshot(client: OkHttpClient, accessToken: String, owner: String, repo: String, number: Int): GitHubResult<DeviceRequestSnapshot> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/issues/$number").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                if (response.isSuccessful) GitHubResult.Success(DeviceRequests.parseSnapshot(text, "$owner/$repo")) else mapGenericError(response.code, text)
             }
         }.getOrElse { networkFailure(it) }
 

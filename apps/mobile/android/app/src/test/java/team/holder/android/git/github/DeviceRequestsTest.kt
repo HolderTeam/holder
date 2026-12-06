@@ -21,7 +21,8 @@ class DeviceRequestsTest {
     @Test
     fun aRequestsBodyReadsBackAsTheSameRequest() {
         val body = DeviceRequests.body(request, "id-1")
-        val parsed = DeviceRequests.parseList(org.json.JSONArray().put(issue(3, "bob", 42, body)).toString()).single()
+        val parsed = DeviceRequests.parseList(org.json.JSONArray().put(issue(3, "bob", 42, body)).toString(), "alice/family").single()
+        assertEquals("alice/family", parsed.repository)
         assertEquals(3, parsed.number)
         assertEquals(42L, parsed.authorId)
         assertEquals("bob", parsed.authorLogin)
@@ -33,7 +34,7 @@ class DeviceRequestsTest {
         val list = org.json.JSONArray()
             .put(issue(1, "bob", 42, "Please add my laptop"))
             .put(issue(2, "bob", 42, DeviceRequests.body(request, "id"), pullRequest = true))
-        val parsed = DeviceRequests.parseList(list.toString())
+        val parsed = DeviceRequests.parseList(list.toString(), "alice/family")
         assertEquals(listOf(1), parsed.map { it.number })
         assertNull(parsed.single().request)
     }
@@ -43,6 +44,26 @@ class DeviceRequestsTest {
         assertEquals(DeviceRequestState.Waiting, DeviceRequests.parseState("""{"state":"open","state_reason":null}"""))
         assertEquals(DeviceRequestState.Added, DeviceRequests.parseState("""{"state":"closed","state_reason":"completed"}"""))
         assertEquals(DeviceRequestState.Declined, DeviceRequests.parseState("""{"state":"closed","state_reason":"not_planned"}"""))
+    }
+
+    private fun snapshot(state: String = "open", label: String = DEVICE_REQUEST_LABEL, id: Long = 42, body: String = DeviceRequests.body(request, "id")) =
+        DeviceRequests.parseSnapshot(
+            issue(3, "bob", id, body)
+                .put("state", state)
+                .put("labels", org.json.JSONArray().put(org.json.JSONObject().put("name", label)))
+                .toString(),
+            "alice/family",
+        )
+
+    @Test
+    fun aRequestIsAddedOnlyIfItIsStillTheOneShown() {
+        val shown = snapshot().issue
+        assertTrue(DeviceRequests.unchanged(shown, snapshot()))
+        assertFalse(DeviceRequests.unchanged(shown, snapshot(state = "closed")))
+        assertFalse(DeviceRequests.unchanged(shown, snapshot(label = "bug")))
+        assertFalse(DeviceRequests.unchanged(shown, snapshot(id = 7)))
+        val otherKey = DeviceKeyRequest("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl", "Pixel 6", "alice/family")
+        assertFalse(DeviceRequests.unchanged(shown, snapshot(body = DeviceRequests.body(otherKey, "id"))))
     }
 
     @Test

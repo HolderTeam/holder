@@ -1,12 +1,14 @@
 package team.holder.android.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +17,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -39,7 +44,9 @@ fun DeviceRequestOffer(
     owner: String,
     repo: String,
     access: RepositoryAccess?,
-    onAdded: suspend () -> Unit = {},
+    /** Syncs once the request is closed as added; true when it worked. Only that proves the
+     * owner added the key: an issue's author can close it as completed too. */
+    onAdded: suspend () -> Boolean = { true },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -47,14 +54,33 @@ fun DeviceRequestOffer(
     var state by remember(projectId) { mutableStateOf<DeviceRequestState?>(null) }
     var busy by remember(projectId) { mutableStateOf(false) }
     var message by remember(projectId) { mutableStateOf<String?>(null) }
+    // Closed as added, yet the device still can't sync.
+    var notActuallyAdded by remember(projectId) { mutableStateOf(false) }
+    var checkingAdded by remember(projectId) { mutableStateOf(false) }
+    // Asked again on return to Holder, as someone sent to accept an invitation comes back.
+    var currentAccess by remember(projectId, access) { mutableStateOf(access) }
+    suspend fun checkAccess() {
+        (GitHubConnection.repositoryAccess(context, owner, repo) as? GitHubResult.Success)?.value?.let { currentAccess = it }
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && currentAccess == RepositoryAccess.NotVisible) scope.launch { checkAccess() }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     // Checked again while waiting, so the device syncs once the owner adds it.
     LaunchedEffect(number) {
         state = null
+        notActuallyAdded = false
         val filed = number ?: return@LaunchedEffect
         while (true) {
             state = (GitHubConnection.deviceRequestState(context, owner, repo, filed) as? GitHubResult.Success)?.value ?: state
             if (state == DeviceRequestState.Added) {
-                onAdded()
+                checkingAdded = true
+                notActuallyAdded = !onAdded()
+                checkingAdded = false
                 break
             }
             if (state == DeviceRequestState.Declined) break
@@ -69,19 +95,25 @@ fun DeviceRequestOffer(
                 Text(
                     when (state) {
                         DeviceRequestState.Waiting, null -> "This device's request (#$filed) is waiting for $owner to add it."
-                        DeviceRequestState.Added -> "$owner added this device. It can sync now."
+                        DeviceRequestState.Added -> if (checkingAdded) {
+                            "Request #$filed was closed. Checking that this device can sync…"
+                        } else if (notActuallyAdded) {
+                            "Request #$filed was closed, but this device still can't sync, so it wasn't added."
+                        } else {
+                            "$owner added this device. It can sync now."
+                        }
                         DeviceRequestState.Declined -> "$owner declined this device's request."
                     },
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                if (state == DeviceRequestState.Declined) {
+                if (state == DeviceRequestState.Declined || notActuallyAdded) {
                     TextButton(onClick = {
                         DeviceRequestStore.set(context, projectId, null)
                         number = null
                     }) { Text("Ask again") }
                 }
             }
-            access == RepositoryAccess.Write -> {
+            currentAccess == RepositoryAccess.Write -> {
                 Text(
                     "You can push to $owner/$repo, but only $owner can add devices. Ask them here: their " +
                         "Holder finds the request on GitHub.",
@@ -119,15 +151,18 @@ fun DeviceRequestOffer(
                     },
                 ) { Text("Ask $owner to add this device") }
             }
-            access == RepositoryAccess.NotVisible -> {
+            currentAccess == RepositoryAccess.NotVisible -> {
                 Text(
                     "If $owner invited you to the repository, accept the invitation on GitHub, then come back " +
                         "here to ask them to add this device.",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                TextButton(onClick = { openUrlExternally(context, "https://github.com/$owner/$repo/invitations") }) {
-                    Text("Open the invitation on GitHub")
+                Row {
+                    TextButton(onClick = { openUrlExternally(context, "https://github.com/$owner/$repo/invitations") }) {
+                        Text("Open the invitation on GitHub")
+                    }
+                    TextButton(onClick = { scope.launch { checkAccess() } }) { Text("Check again") }
                 }
             }
         }
