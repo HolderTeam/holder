@@ -14,6 +14,8 @@
 #include "project/ProjectSyncRepo.h"
 #include "sync/PullConflictResolution.h"
 
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -28,13 +30,18 @@ std::optional<std::string> remote_for_sharing(const std::optional<std::string>& 
   if (!url) return url;
   for (const char* scheme : {"https://", "http://"}) {
     const std::string prefix = scheme;
-    if (url->rfind(prefix, 0) != 0) continue;
+    if (url->size() < prefix.size() ||
+        !std::equal(prefix.begin(), prefix.end(), url->begin(), [](char a, char b) {
+          return std::tolower(static_cast<unsigned char>(a)) ==
+                 std::tolower(static_cast<unsigned char>(b));
+        }))
+      continue;
     const auto host_start = prefix.size();
     const auto path_start = url->find('/', host_start);
     const auto at =
         url->rfind('@', path_start == std::string::npos ? std::string::npos : path_start);
     if (at == std::string::npos || at < host_start) return url;
-    return prefix + url->substr(at + 1);
+    return url->substr(0, host_start) + url->substr(at + 1);
   }
   return url;
 }
@@ -94,6 +101,8 @@ RecoveryTokenGlobalImportResult import_global(
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git ? *context.git : own_git.emplace();
   auto operation = git.lock_operation(project->root_path);
+  // Read again under the lock: a remote saved while this waited must not be overwritten.
+  if (!created) project = repo.get(metadata.project_id);
   if (created) repo.create(*project);
   if (metadata.plain) {
     // Only fills in a missing remote, as for an encrypted project's token.
