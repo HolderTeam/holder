@@ -90,6 +90,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import team.holder.android.git.github.DeviceRequestIssue
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.git.github.DeviceRequests
+import team.holder.android.git.github.InviteResult
 import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.canAddDevices
 import team.holder.android.git.github.parseGitHubOwnerRepo
@@ -166,6 +168,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     // Shown once registering this device has failed: the owner may be someone else.
     var offerKeyRequest by remember(project.projectId) { mutableStateOf(false) }
     val otherDeviceRequest = remember(project.projectId) { TextFieldState() }
+    val inviteLogin = remember(project.projectId) { TextFieldState() }
+    var inviteMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
     // Shown under Add device, where the owner is looking, not with the sync status at the top.
     var addDeviceMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
     // Signed in to GitHub as an account that can't add devices to the repository: registering
@@ -483,6 +487,55 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
             // Hidden for an account that can't add them.
             if (githubOwnerRepo != null && !signedInAsSomeoneElse) {
                 val (owner, repo) = githubOwnerRepo
+                if (repositoryAccess == RepositoryAccess.Admin) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                    Text("Invite someone", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Invite someone by their GitHub username to sync this project with $owner/$repo. " +
+                            "They accept on GitHub, then their Holder asks you to add their device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    OutlinedTextField(
+                        state = inviteLogin,
+                        placeholder = { Text("GitHub username") },
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                    Button(
+                        enabled = !isBusy && inviteLogin.text.isNotBlank(),
+                        modifier = Modifier.padding(top = 8.dp),
+                        onClick = {
+                            val login = DeviceRequests.loginName(inviteLogin.text.toString())
+                            if (login == null) {
+                                inviteMessage = "That isn't a GitHub username."
+                            } else {
+                                runAction("Invite", show = { inviteMessage = it }) {
+                                    when (val result = GitHubConnection.inviteCollaborator(context, owner, repo, login)) {
+                                        is GitHubResult.Success -> when (result.value) {
+                                            InviteResult.Invited -> {
+                                                withContext(Dispatchers.Main) { inviteLogin.clearText() }
+                                                "Invited $login. They accept in GitHub's email, or at " +
+                                                    "github.com/$owner/$repo/invitations, then send a device request from their Holder." +
+                                                    if (project.privacyMode == "encrypted_git") {
+                                                        " This project is encrypted, so also send them a recovery key (below), " +
+                                                            "and its password separately."
+                                                    } else {
+                                                        ""
+                                                    }
+                                            }
+                                            InviteResult.AlreadyCollaborator -> "$login can already push to $owner/$repo."
+                                            InviteResult.GrantedPush -> "$login already had access to $owner/$repo, and can now push."
+                                            InviteResult.NoSuchAccount -> "GitHub has no account called $login."
+                                        }
+                                        is GitHubResult.Failure -> "Couldn't invite $login: ${githubErrorMessage(result.error)}"
+                                    }
+                                }
+                            }
+                        },
+                    ) { Text("Invite") }
+                    inviteMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
+                }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                 Text("Add another device", style = MaterialTheme.typography.titleMedium)
                 Text(

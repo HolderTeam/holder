@@ -78,6 +78,10 @@ object DeviceRequests {
         }
     }
 
+    /** [text] as a GitHub login, without a leading `@`; null when it can't be one. */
+    fun loginName(text: String): String? =
+        text.trim().removePrefix("@").takeIf { Regex("""[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})""").matches(it) }
+
     /** A deploy key's title for [base] added for [login]: it ends with the account's
      * immutable ID. Only the repository's admins can set a key's title, so that, unlike anything
      * in the repository, says whose device the key is. */

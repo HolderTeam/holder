@@ -159,6 +159,43 @@ object GitHubConnection {
         }
     }
 
+    /** Invites [login] to [owner]/[repo] with push access, for the repository's admin. They
+     * accept on GitHub; then their Holder can see the repository and ask to add its device.
+     * Someone who can already push is left as they are: inviting them would change their role. */
+    suspend fun inviteCollaborator(context: Context, owner: String, repo: String, login: String): GitHubResult<InviteResult> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        when (
+            val permission = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.collaboratorPermission(githubApiHttpClient, accessToken, owner, repo, login)
+            }
+        ) {
+            is GitHubResult.Failure -> return permission
+            is GitHubResult.Success -> if (DeviceRequests.canPush(permission.value)) return GitHubResult.Success(InviteResult.AlreadyCollaborator)
+        }
+        val invited = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.inviteCollaborator(githubApiHttpClient, accessToken, owner, repo, login)
+        }
+        val refused = when (invited) {
+            is GitHubResult.Failure -> return invited
+            is GitHubResult.Success -> when (val response = invited.value) {
+                InviteResponse.Invited -> return GitHubResult.Success(InviteResult.Invited)
+                // They couldn't push a moment ago, so GitHub has just let them.
+                InviteResponse.AlreadyCollaborator -> return GitHubResult.Success(InviteResult.GrantedPush)
+                is InviteResponse.Refused -> response.error
+            }
+        }
+        // GitHub's refusal doesn't say whether the account exists. Only a clear "no such account"
+        // replaces it; anything else, a failed lookup included, reports the refusal.
+        val exists = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.accountExists(githubApiHttpClient, accessToken, login)
+        }
+        return if (exists is GitHubResult.Success && !exists.value) {
+            GitHubResult.Success(InviteResult.NoSuchAccount)
+        } else {
+            GitHubResult.Failure(refused)
+        }
+    }
+
     /** Files this device's [request] as a labelled issue on [owner]/[repo], for the owner's
      * Holder to find; the issue's number. Needs the invitation accepted first: until then
      * GitHub doesn't show the repository to Holder's app. */

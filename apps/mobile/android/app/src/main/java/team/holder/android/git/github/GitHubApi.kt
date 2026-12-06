@@ -76,6 +76,17 @@ internal sealed interface CreateRepositoryResponse {
     data class NameAlreadyExists(val responseBody: String) : CreateRepositoryResponse
 }
 
+/** [GrantedPush]: they had other access, as an organization's read role, and GitHub gave them
+ * push access at once instead of inviting them. */
+enum class InviteResult { Invited, AlreadyCollaborator, GrantedPush, NoSuchAccount }
+
+/** GitHub's answer to an invitation; [Refused] for a refusal that may only mean no such account. */
+sealed interface InviteResponse {
+    data object Invited : InviteResponse
+    data object AlreadyCollaborator : InviteResponse
+    data class Refused(val error: GitHubError) : InviteResponse
+}
+
 /** A deploy key as GitHub has it: [key] is `<algorithm> <base64>`. */
 data class GitHubDeployKey(val title: String, val key: String)
 
@@ -368,6 +379,42 @@ internal object GitHubApi {
     }.getOrElse { networkFailure(it) }
 
     /** The repository's open issues labelled [DEVICE_REQUEST_LABEL]. */
+    /** `PUT /repos/{owner}/{repo}/collaborators/{login}` with push access. GitHub also changes
+     * an existing collaborator's role with this, so it's only for someone who can't push yet. */
+    fun inviteCollaborator(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<InviteResponse> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/collaborators/$login")
+                .put(JSONObject().put("permission", "push").toString().toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when (response.code) {
+                    201 -> GitHubResult.Success(InviteResponse.Invited)
+                    204 -> GitHubResult.Success(InviteResponse.AlreadyCollaborator)
+                    // Refusals that may only mean there's no such account.
+                    403, 404, 422 -> {
+                        Log.w("GitHubApi", "inviteCollaborator: $owner/$repo returned HTTP ${response.code}: $text")
+                        GitHubResult.Success(InviteResponse.Refused((mapGenericError<Unit>(response.code, text) as GitHubResult.Failure).error))
+                    }
+                    else -> mapGenericError(response.code, text)
+                }
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** Whether GitHub has an account called [login]: false only for a 404. */
+    fun accountExists(client: OkHttpClient, accessToken: String, login: String): GitHubResult<Boolean> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/users/$login").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                when {
+                    response.isSuccessful -> GitHubResult.Success(true)
+                    response.code == 404 -> GitHubResult.Success(false)
+                    else -> mapGenericError(response.code, text)
+                }
+            }
+        }.getOrElse { networkFailure(it) }
+
     fun openDeviceRequests(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<DeviceRequestIssue>> =
         runCatching {
             val label = java.net.URLEncoder.encode(DEVICE_REQUEST_LABEL, "UTF-8")
