@@ -499,6 +499,52 @@ void import_recovery_token(
   }
 }
 
+std::string export_plain_project_token(
+    const std::string& project_id,
+    const std::optional<std::string>& project_name,
+    const std::string& git_remote_url,
+    holder::model::IdScheme id_scheme
+) {
+  nlohmann::json project = {
+      {"project_id", project_id},
+      {"git_remote_url", git_remote_url},
+      {"id_scheme", holder::model::to_string(id_scheme)},
+      {"exported_at", static_cast<long long>(std::time(nullptr))},
+  };
+  project["project_name"] = project_name ? nlohmann::json(*project_name) : nlohmann::json(nullptr);
+  return nlohmann::json{{"version", 1}, {"plain_project", project}}.dump();
+}
+
+std::optional<RecoveryTokenMetadata> inspect_plain_project_token(const std::string& token_json) {
+  const auto token = nlohmann::json::parse(token_json, nullptr, false);
+  if (!token.is_object() || !token.contains("plain_project")) return std::nullopt;
+  try {
+    if (token.value("version", 0) != 1) throw std::runtime_error("unsupported version");
+    const auto& project = token.at("plain_project");
+    RecoveryTokenMetadata out;
+    out.plain = true;
+    out.project_id = project.at("project_id").get<std::string>();
+    out.git_remote_url = project.at("git_remote_url").get<std::string>();
+    if (out.project_id.empty() || out.git_remote_url->empty())
+      throw std::runtime_error("missing project or remote");
+    if (project.contains("project_name") && !project.at("project_name").is_null())
+      out.project_name = project.at("project_name").get<std::string>();
+    if (project.contains("id_scheme")) {
+      const auto scheme = holder::model::id_scheme_from_string(
+          project.at("id_scheme").get<std::string>()
+      );
+      if (!scheme) throw std::runtime_error("unsupported ID scheme");
+      out.id_scheme = *scheme;
+    }
+    return out;
+  } catch (const std::exception& ex) {
+    throw PrivacyError(
+        PrivacyErrorCode::RecoveryTokenInvalid,
+        std::string("invalid project file: ") + ex.what()
+    );
+  }
+}
+
 RecoveryTokenMetadata inspect_recovery_token(
     const std::string& pin,
     const std::string& token_json

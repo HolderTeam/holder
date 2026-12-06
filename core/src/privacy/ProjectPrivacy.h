@@ -25,6 +25,8 @@ struct RecoveryTokenMetadata {
   std::optional<std::string> git_remote_url;
   // Tokens exported before the scheme was recorded keep the historical default.
   holder::model::IdScheme id_scheme = holder::model::IdScheme::Uuid4;
+  // A plain project's token: no key, no PIN, and project_key_id empty.
+  bool plain = false;
 };
 
 struct EncryptionSafetyCheck {
@@ -89,6 +91,19 @@ void import_recovery_token(
 );
 
 RecoveryTokenMetadata inspect_recovery_token(const std::string& pin, const std::string& token_json);
+
+// A plain project travels without a key or a PIN: its file names only the project and its
+// repository, which the receiver still needs access to.
+std::string export_plain_project_token(
+    const std::string& project_id,
+    const std::optional<std::string>& project_name,
+    const std::string& git_remote_url,
+    holder::model::IdScheme id_scheme
+);
+
+// The plain project a token describes; nullopt for any other token, such as an encrypted
+// project's. A token that claims to be plain but is malformed is RecoveryTokenInvalid.
+std::optional<RecoveryTokenMetadata> inspect_plain_project_token(const std::string& token_json);
 
 EncryptionSafetyCheck run_encryption_safety_check(const std::string& root_path);
 

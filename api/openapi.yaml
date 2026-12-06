@@ -6112,7 +6112,13 @@ paths:
   /projects/{project_id}/recovery-token/export:
     post:
       summary: Wrap an encrypted project's key in a portable token protected by a PIN.
-      description: Wrap an encrypted project's key in a portable token protected by a PIN.
+      description: 'A plain project''s token holds no key and needs no PIN: it names the project and its
+        Git remote, so another
+
+        device with access to that remote can add the project. A plain project without a remote is InvalidArgument,
+        as
+
+        is an encrypted project with an empty PIN.'
       parameters:
       - name: project_id
         in: path
@@ -6164,8 +6170,14 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/recovery-token/import:
     post:
-      summary: Restore an encrypted project's key from a token for that project.
-      description: Restore an encrypted project's key from a token for that project.
+      summary: 'Restore an encrypted project''s key from a token for that project. A plain project''s
+        token holds no key, so
+
+        it''s RecoveryTokenInvalid.'
+      description: 'Restore an encrypted project''s key from a token for that project. A plain project''s
+        token holds no key, so
+
+        it''s RecoveryTokenInvalid.'
       parameters:
       - name: project_id
         in: path
@@ -6884,7 +6896,10 @@ paths:
       description: 'If the token names a Git remote, configure it and attempt a pull. Remote and pull
         failures
 
-        are reported in the result. Returns 201 when the project was created, otherwise 200.'
+        are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project''s
+        token
+
+        needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.'
       requestBody:
         content:
           application/json:
@@ -10819,7 +10834,8 @@ components:
     ProjectRecoveryTokenExportResult:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project whose key was exported.}
-        key_id: {type: string, title: Key Id, description: The encrypted project's key ID.}
+        key_id: {type: string, title: Key Id, description: The encrypted project's key ID; empty for a
+            plain project.}
         recovery_token: {type: string, title: Recovery Token, description: Serialized .hrk token JSON.}
       additionalProperties: false
       type: object
@@ -11052,8 +11068,10 @@ components:
       title: RebuildResultResponse
     RecoveryTokenExportRequest:
       properties:
-        pin: {type: string, minLength: 1, title: Pin, description: User-provided PIN used to wrap or unwrap
-            the key.}
+        pin: {type: string, title: Pin, description: 'User-provided PIN used to wrap or unwrap the key.
+            Ignored, and may be empty, for a plain project, whose file holds
+
+            no key.'}
       additionalProperties: false
       type: object
       required: [pin]
@@ -11100,8 +11118,10 @@ components:
       title: RecoveryTokenGlobalImportResultResponse
     RecoveryTokenImportRequest:
       properties:
-        pin: {type: string, minLength: 1, title: Pin, description: User-provided PIN used to wrap or unwrap
-            the key.}
+        pin: {type: string, title: Pin, description: 'User-provided PIN used to wrap or unwrap the key.
+            Ignored, and may be empty, for a plain project, whose file holds
+
+            no key.'}
         recovery_token: {type: string, minLength: 1, title: Recovery Token, description: Serialized .hrk
             token JSON.}
       additionalProperties: false

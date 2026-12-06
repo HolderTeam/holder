@@ -576,12 +576,14 @@ typedef struct holder_recovery_snapshot_restore {
 
 /* PIN used to wrap the project key. */
 typedef struct holder_recovery_token_export_request {
-  const char* pin; /* User-provided PIN used to wrap or unwrap the key. */
+  const char* pin; /* User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty,
+                      for a plain project, whose file holds no key. */
 } holder_recovery_token_export_request;
 
 /* PIN and serialized .hrk token to restore. */
 typedef struct holder_recovery_token_import_request {
-  const char* pin; /* User-provided PIN used to wrap or unwrap the key. */
+  const char* pin; /* User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty,
+                      for a plain project, whose file holds no key. */
   const char* recovery_token; /* Serialized .hrk token JSON. */
 } holder_recovery_token_import_request;
 
@@ -1445,7 +1447,7 @@ typedef struct holder_recovery_snapshot_page {
 /* A portable encrypted project key. */
 typedef struct holder_project_recovery_token_export_result {
   const char* project_id; /* The project whose key was exported. */
-  const char* key_id; /* The encrypted project's key ID. */
+  const char* key_id; /* The encrypted project's key ID; empty for a plain project. */
   const char* recovery_token; /* Serialized .hrk token JSON. */
 } holder_project_recovery_token_export_result;
 
@@ -3180,7 +3182,10 @@ int holder_restore_recovery_snapshot_file(
 );
 
 /* Wrap an encrypted project's key in a portable token protected by a PIN.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * A plain project's token holds no key and needs no PIN: it names the project and its Git remote,
+ * so another device with access to that remote can add the project. A plain project without a
+ * remote is InvalidArgument, as is an encrypted project with an empty PIN. Errors:
+ * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
  * HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_export_project_recovery_token(
@@ -3192,9 +3197,10 @@ int holder_export_project_recovery_token(
     holder_error** out_error
 );
 
-/* Restore an encrypted project's key from a token for that project.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_RECOVERY_TOKEN_INVALID,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED.
+/* Restore an encrypted project's key from a token for that project. A plain project's token holds
+ * no key, so it's RecoveryTokenInvalid. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_RECOVERY_TOKEN_INVALID, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_import_project_recovery_token(
     holder_context* context,
@@ -3207,9 +3213,10 @@ int holder_import_project_recovery_token(
 
 /* Restore a token, finding its project here or making one from the token's metadata.
  * If the token names a Git remote, configure it and attempt a pull. Remote and pull failures
- * are reported in the result. Returns 201 when the project was created, otherwise 200.
- * Errors: HOLDER_ERROR_RECOVERY_TOKEN_INVALID, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
+ * project's token needs no PIN; one for a project this device holds in the other privacy mode is
+ * RecoveryTokenInvalid. Errors: HOLDER_ERROR_RECOVERY_TOKEN_INVALID,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_import_recovery_token_global(
     holder_context* context,

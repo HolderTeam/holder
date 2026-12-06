@@ -183,7 +183,7 @@ data class RecoverySnapshotPage(
 data class ProjectRecoveryTokenExportResult(
     /** The project whose key was exported. */
     val projectId: String,
-    /** The encrypted project's key ID. */
+    /** The encrypted project's key ID; empty for a plain project. */
     val keyId: String,
     /** Serialized .hrk token JSON. */
     val recoveryToken: String,
@@ -227,13 +227,13 @@ data class RecoverySnapshotRestore(
 
 /** PIN used to wrap the project key. */
 data class RecoveryTokenExportRequest(
-    /** User-provided PIN used to wrap or unwrap the key. */
+    /** User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project, whose file holds no key. */
     val pin: String,
 )
 
 /** PIN and serialized .hrk token to restore. */
 data class RecoveryTokenImportRequest(
-    /** User-provided PIN used to wrap or unwrap the key. */
+    /** User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project, whose file holds no key. */
     val pin: String,
     /** Serialized .hrk token JSON. */
     val recoveryToken: String,
@@ -298,14 +298,22 @@ object Recovery {
         assetDirectory: String? = null,
     ): Project
 
-    /** Wrap an encrypted project's key in a portable token protected by a PIN. */
+    /**
+     * Wrap an encrypted project's key in a portable token protected by a PIN.
+     * A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so another
+     * device with access to that remote can add the project. A plain project without a remote is InvalidArgument, as
+     * is an encrypted project with an empty PIN.
+     */
     external fun exportProjectRecoveryToken(
         contextHandle: Long,
         projectId: String,
         request: RecoveryTokenExportRequest,
     ): ProjectRecoveryTokenExportResult
 
-    /** Restore an encrypted project's key from a token for that project. */
+    /**
+     * Restore an encrypted project's key from a token for that project. A plain project's token holds no key, so
+     * it's RecoveryTokenInvalid.
+     */
     external fun importProjectRecoveryToken(
         contextHandle: Long,
         projectId: String,
@@ -315,7 +323,8 @@ object Recovery {
     /**
      * Restore a token, finding its project here or making one from the token's metadata.
      * If the token names a Git remote, configure it and attempt a pull. Remote and pull failures
-     * are reported in the result. Returns 201 when the project was created, otherwise 200.
+     * are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token
+     * needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
      */
     external fun importRecoveryTokenGlobal(
         contextHandle: Long,
