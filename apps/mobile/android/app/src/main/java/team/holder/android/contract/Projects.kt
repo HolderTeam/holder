@@ -88,6 +88,30 @@ data class ProjectListItem(
     val rootCardCount: Int? = null,
 )
 
+/**
+ * A device given access to a project's Git repository, such as a collaborator's phone added as a deploy key.
+ *
+ * Kept in the project, one file per device, so every device of the project sees it after a sync.
+ */
+data class ProjectDevice(
+    /** The access key's ID on the Git host. */
+    val deployKeyId: Long,
+    /** The fingerprint of the device's public key, such as SHA256:... */
+    val keyFingerprint: String,
+    /** The device's name as its request gave it; null when it gave none. */
+    val deviceName: String? = null,
+    /** The numeric ID of the account on the Git host that asked for the device, which never changes; null when the request came without one, such as a key pasted by hand. */
+    val hostUserId: Long? = null,
+    /** That account's login when the device was added; null with host_user_id. */
+    val hostLogin: String? = null,
+    /** The number of the request on the Git host, such as an issue's; null when there was none. */
+    val requestNumber: Int? = null,
+    /** When the device was added. */
+    val addedAt: Long,
+    /** The login of the account that added it; null when unknown. */
+    val addedBy: String? = null,
+)
+
 /** A project to make. */
 data class NewProject(
     /** The project's ID, for imports; omit for a new one. */
@@ -201,4 +225,32 @@ object Projects {
         contextHandle: Long,
         projectId: String,
     ): Project
+
+    /**
+     * Record a device given access to the project's Git repository.
+     * Writes it to the project, encrypted for an encrypted project, and commits it, so the next sync shares it. A
+     * device recorded with the same deploy_key_id is replaced. A recovered project that has not pulled yet is a
+     * Conflict: a commit there would start a history unrelated to its remote's.
+     */
+    external fun recordProjectDevice(
+        contextHandle: Long,
+        projectId: String,
+        device: ProjectDevice,
+    ): ProjectDevice
+
+    /** List the devices recorded in the project, oldest first. */
+    external fun listProjectDevices(
+        contextHandle: Long,
+        projectId: String,
+    ): List<ProjectDevice>
+
+    /**
+     * Remove a device's record from the project, and commit that.
+     * Only the record: removing the access on the Git host is the caller's. A device not recorded is NotFound.
+     */
+    external fun removeProjectDevice(
+        contextHandle: Long,
+        projectId: String,
+        deployKeyId: Long,
+    )
 }

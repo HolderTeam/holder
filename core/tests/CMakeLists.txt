@@ -141,6 +141,7 @@ add_executable(holder_core_tests
   ContractCardReference_test.cpp
   ContractProjectMaintenance_test.cpp
   ContractLinks_test.cpp
+  ContractProjectDevices_test.cpp
   ContractProjects_test.cpp
   ContractRecoverySnapshots_test.cpp
   ContractAssets_test.cpp

@@ -518,6 +518,33 @@ typedef struct holder_project_update {
       git_provider; /* Who hosts the Git remote; null when unknown. Zero keeps it. */
 } holder_project_update;
 
+/* A device given access to a project's Git repository, such as a collaborator's phone added as a
+ * deploy key.
+ *
+ * Kept in the project, one file per device, so every device of the project sees it after a sync.
+ */
+typedef struct holder_project_device {
+  int64_t deploy_key_id; /* The access key's ID on the Git host. */
+  const char* key_fingerprint; /* The fingerprint of the device's public key, such as SHA256:... */
+  const char* device_name; /* The device's name as its request gave it; null when it gave none. May
+                              be NULL. */
+  const int64_t* host_user_id; /* The numeric ID of the account on the Git host that asked for the
+                                  device, which never changes; null when the request came without
+                                  one, such as a key pasted by hand. May be NULL. */
+  const char* host_login; /* That account's login when the device was added; null with host_user_id.
+                             May be NULL. */
+  const int32_t* request_number; /* The number of the request on the Git host, such as an issue's;
+                                    null when there was none. May be NULL. */
+  int64_t added_at; /* When the device was added. */
+  const char*
+      added_by; /* The login of the account that added it; null when unknown. May be NULL. */
+} holder_project_device;
+
+typedef struct holder_project_device_list {
+  const holder_project_device* items;
+  size_t count;
+} holder_project_device_list;
+
 /* Ask for a repair plan, or apply it. */
 typedef struct holder_hierarchy_repair_request {
   const bool* apply; /* Apply the repair. Without it, only report. NULL for the default, false. */
@@ -2994,6 +3021,45 @@ int holder_delete_project(
     const char* project_id,
     holder_arena* arena,
     const holder_project** out_project,
+    holder_error** out_error
+);
+
+/* Record a device given access to the project's Git repository.
+ * Writes it to the project, encrypted for an encrypted project, and commits it, so the next sync
+ * shares it. A device recorded with the same deploy_key_id is replaced. A recovered project that
+ * has not pulled yet is a Conflict: a commit there would start a history unrelated to its remote's.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_record_project_device(
+    holder_context* context,
+    const char* project_id,
+    const holder_project_device* device,
+    holder_arena* arena,
+    const holder_project_device** out_project_device,
+    holder_error** out_error
+);
+
+/* List the devices recorded in the project, oldest first.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_list_project_devices(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_project_device_list** out_project_device_list,
+    holder_error** out_error
+);
+
+/* Remove a device's record from the project, and commit that.
+ * Only the record: removing the access on the Git host is the caller's. A device not recorded is
+ * NotFound. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT.
+ */
+int holder_remove_project_device(
+    holder_context* context,
+    const char* project_id,
+    int64_t deploy_key_id,
     holder_error** out_error
 );
 

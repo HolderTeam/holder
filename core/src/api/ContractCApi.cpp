@@ -759,6 +759,11 @@ holder_project_list_item_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::ProjectListItem>& values
 );
+holder_project_device to_c(holder_arena* arena, const contract::ProjectDevice& value);
+holder_project_device_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::ProjectDevice>& values
+);
 holder_encryption_safety_check to_c(
     holder_arena* arena,
     const contract::EncryptionSafetyCheck& value
@@ -1578,6 +1583,29 @@ holder_project_list_item_list to_c_list(
     const std::vector<contract::ProjectListItem>& values
 ) {
   auto* items = make<holder_project_list_item>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_project_device to_c(holder_arena* arena, const contract::ProjectDevice& value) {
+  holder_project_device out{};
+  out.deploy_key_id = value.deploy_key_id;
+  out.key_fingerprint = copy(arena, value.key_fingerprint);
+  out.device_name = copy_text(arena, value.device_name);
+  out.host_user_id = copy_value<int64_t>(arena, value.host_user_id);
+  out.host_login = copy_text(arena, value.host_login);
+  out.request_number = copy_value<int32_t>(arena, value.request_number);
+  out.added_at = value.added_at;
+  out.added_by = copy_text(arena, value.added_by);
+  return out;
+}
+
+holder_project_device_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::ProjectDevice>& values
+) {
+  auto* items = make<holder_project_device>(arena, values.size());
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
@@ -2789,6 +2817,26 @@ contract::ProjectUpdate from_c(const holder_project_update& value) {
   out.git_provider = changed_text(value.git_provider, "project_update.git_provider", 0, SIZE_MAX);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
+
+contract::ProjectDevice from_c(const holder_project_device& value) {
+  contract::ProjectDevice out;
+  out.deploy_key_id = in_range<long long>(
+      value.deploy_key_id,
+      "project_device.deploy_key_id",
+      1,
+      std::numeric_limits<long long>::max()
+  );
+  out.key_fingerprint = text(value.key_fingerprint, "project_device.key_fingerprint", 1, SIZE_MAX);
+  out.device_name = optional_text(value.device_name, "project_device.device_name", 0, SIZE_MAX);
+  out.host_user_id =
+      (value.host_user_id ? std::optional<long long>(*value.host_user_id) : std::nullopt);
+  out.host_login = optional_text(value.host_login, "project_device.host_login", 0, SIZE_MAX);
+  out.request_number =
+      (value.request_number ? std::optional<std::int32_t>(*value.request_number) : std::nullopt);
+  out.added_at = value.added_at;
+  out.added_by = optional_text(value.added_by, "project_device.added_by", 0, SIZE_MAX);
+  return out;
+}
 
 contract::HierarchyRepairRequest from_c(const holder_hierarchy_repair_request& value) {
   contract::HierarchyRepairRequest out;
@@ -4479,6 +4527,64 @@ int holder_delete_project(
     auto* out = make<holder_project>(arena);
     *out = to_c(arena, contract::delete_project(*context, project_id_value));
     *out_project = out;
+  });
+}
+
+int holder_record_project_device(
+    holder_context* context,
+    const char* project_id,
+    const holder_project_device* device,
+    holder_arena* arena,
+    const holder_project_device** out_project_device,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_project_device != nullptr, "out_project_device must not be null");
+    *out_project_device = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(device != nullptr, "device must not be null");
+    const auto device_value = from_c(*device);
+    auto* out = make<holder_project_device>(arena);
+    *out = to_c(arena, contract::record_project_device(*context, project_id_value, device_value));
+    *out_project_device = out;
+  });
+}
+
+int holder_list_project_devices(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_project_device_list** out_project_device_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_project_device_list != nullptr, "out_project_device_list must not be null");
+    *out_project_device_list = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    auto* out = make<holder_project_device_list>(arena);
+    *out = to_c_list(arena, contract::list_project_devices(*context, project_id_value));
+    *out_project_device_list = out;
+  });
+}
+
+int holder_remove_project_device(
+    holder_context* context,
+    const char* project_id,
+    int64_t deploy_key_id,
+    holder_error** out_error
+) {
+  return run_guarded(out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto deploy_key_id_value = in_range<long long>(
+        deploy_key_id,
+        "deploy_key_id",
+        1,
+        std::numeric_limits<long long>::max()
+    );
+    contract::remove_project_device(*context, project_id_value, deploy_key_id_value);
   });
 }
 

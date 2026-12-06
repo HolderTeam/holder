@@ -1083,6 +1083,10 @@ template <> struct codec<holder::contract::ProjectListItem> {
   static json encode(const holder::contract::ProjectListItem& value);
   static holder::contract::ProjectListItem decode(const json& value);
 };
+template <> struct codec<holder::contract::ProjectDevice> {
+  static json encode(const holder::contract::ProjectDevice& value);
+  static holder::contract::ProjectDevice decode(const json& value);
+};
 template <> struct codec<holder::contract::EncryptionSafetyCheck> {
   static json encode(const holder::contract::EncryptionSafetyCheck& value);
   static holder::contract::EncryptionSafetyCheck decode(const json& value);
@@ -4024,6 +4028,101 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
     out.root_card_count = decode_field<std::int32_t>(item, "root_card_count");
   } else if (value.contains("root_card_count")) {
     throw std::invalid_argument("root_card_count must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ProjectDevice>::encode(
+    const holder::contract::ProjectDevice& value
+) {
+  json result = json::object();
+  result["deploy_key_id"] = codec<long long>::encode(value.deploy_key_id);
+  result["key_fingerprint"] = codec<std::string>::encode(value.key_fingerprint);
+  result["device_name"] = value.device_name ? codec<std::string>::encode(*value.device_name)
+                                            : json(nullptr);
+  result["host_user_id"] = value.host_user_id ? codec<long long>::encode(*value.host_user_id)
+                                              : json(nullptr);
+  result["host_login"] = value.host_login ? codec<std::string>::encode(*value.host_login)
+                                          : json(nullptr);
+  result["request_number"] = value.request_number
+                                 ? codec<std::int32_t>::encode(*value.request_number)
+                                 : json(nullptr);
+  result["added_at"] = codec<long long>::encode(value.added_at);
+  result["added_by"] = value.added_by ? codec<std::string>::encode(*value.added_by) : json(nullptr);
+  return result;
+}
+inline holder::contract::ProjectDevice codec<holder::contract::ProjectDevice>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ProjectDevice object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "deploy_key_id" && it.key() != "key_fingerprint" && it.key() != "device_name" &&
+        it.key() != "host_user_id" && it.key() != "host_login" && it.key() != "request_number" &&
+        it.key() != "added_at" && it.key() != "added_by")
+      throw std::invalid_argument("ProjectDevice has no field " + it.key());
+  holder::contract::ProjectDevice out;
+  if (value.contains("deploy_key_id") && !value.at("deploy_key_id").is_null()) {
+    const auto& item = value.at("deploy_key_id");
+    out.deploy_key_id = check_range<long long>(
+        decode_field<long long>(item, "deploy_key_id"),
+        "deploy_key_id",
+        1,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("deploy_key_id is required and must not be null");
+  }
+  if (value.contains("key_fingerprint") && !value.at("key_fingerprint").is_null()) {
+    const auto& item = value.at("key_fingerprint");
+    out.key_fingerprint = check_text(
+        decode_field<std::string>(item, "key_fingerprint"),
+        "key_fingerprint",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("key_fingerprint is required and must not be null");
+  }
+  if (value.contains("device_name") && !value.at("device_name").is_null()) {
+    const auto& item = value.at("device_name");
+    out.device_name = check_text(
+        decode_field<std::string>(item, "device_name"),
+        "device_name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("host_user_id") && !value.at("host_user_id").is_null()) {
+    const auto& item = value.at("host_user_id");
+    out.host_user_id = decode_field<long long>(item, "host_user_id");
+  }
+  if (value.contains("host_login") && !value.at("host_login").is_null()) {
+    const auto& item = value.at("host_login");
+    out.host_login = check_text(
+        decode_field<std::string>(item, "host_login"),
+        "host_login",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("request_number") && !value.at("request_number").is_null()) {
+    const auto& item = value.at("request_number");
+    out.request_number = decode_field<std::int32_t>(item, "request_number");
+  }
+  if (value.contains("added_at") && !value.at("added_at").is_null()) {
+    const auto& item = value.at("added_at");
+    out.added_at = decode_field<long long>(item, "added_at");
+  } else {
+    throw std::invalid_argument("added_at is required and must not be null");
+  }
+  if (value.contains("added_by") && !value.at("added_by").is_null()) {
+    const auto& item = value.at("added_by");
+    out.added_by = check_text(
+        decode_field<std::string>(item, "added_by"),
+        "added_by",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return out;
 }

@@ -24,6 +24,7 @@ DECLARATION_ORDER = (
     "maintenance.errors",
     "milestones.models",
     "projects.models",
+    "projects.devices",
     "projects.home",
     "maintenance.rebuild",
     "recovery.models",
