@@ -2876,13 +2876,13 @@ contract::RecoverySnapshotRestore from_c(const holder_recovery_snapshot_restore&
 
 contract::RecoveryTokenExportRequest from_c(const holder_recovery_token_export_request& value) {
   contract::RecoveryTokenExportRequest out;
-  out.pin = text(value.pin, "recovery_token_export_request.pin", 1, SIZE_MAX);
+  out.pin = text(value.pin, "recovery_token_export_request.pin", 0, SIZE_MAX);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
 
 contract::RecoveryTokenImportRequest from_c(const holder_recovery_token_import_request& value) {
   contract::RecoveryTokenImportRequest out;
-  out.pin = text(value.pin, "recovery_token_import_request.pin", 1, SIZE_MAX);
+  out.pin = text(value.pin, "recovery_token_import_request.pin", 0, SIZE_MAX);
   out.recovery_token =
       text(value.recovery_token, "recovery_token_import_request.recovery_token", 1, SIZE_MAX);
   return out;

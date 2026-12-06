@@ -10,8 +10,9 @@ from ..projects.ids import ProjectId
 class RecoveryTokenExportRequest(Record):
     """PIN used to wrap the project key."""
 
-    pin: Annotated[str, Field(min_length=1)]
-    """User-provided PIN used to wrap or unwrap the key."""
+    pin: str
+    """User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project, whose file holds
+    no key."""
 
 
 class RecoveryTokenImportRequest(RecoveryTokenExportRequest):
@@ -27,7 +28,7 @@ class ProjectRecoveryTokenExportResult(Record):
     project_id: ProjectId
     """The project whose key was exported."""
     key_id: str
-    """The encrypted project's key ID."""
+    """The encrypted project's key ID; empty for a plain project."""
     recovery_token: str
     """Serialized .hrk token JSON."""
 

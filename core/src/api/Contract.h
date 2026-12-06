@@ -413,7 +413,8 @@ struct RecoverySnapshotRestore {
 
 /// PIN used to wrap the project key.
 struct RecoveryTokenExportRequest {
-  std::string pin; ///< User-provided PIN used to wrap or unwrap the key.
+  std::string pin; ///< User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty,
+                   ///< for a plain project, whose file holds no key.
 };
 
 /// PIN and serialized .hrk token to restore.
@@ -990,7 +991,7 @@ struct RecoverySnapshotPage {
 /// A portable encrypted project key.
 struct ProjectRecoveryTokenExportResult {
   std::string project_id; ///< The project whose key was exported.
-  std::string key_id; ///< The encrypted project's key ID.
+  std::string key_id; ///< The encrypted project's key ID; empty for a plain project.
   std::string recovery_token; ///< Serialized .hrk token JSON.
 };
 
@@ -2245,6 +2246,9 @@ Project restore_recovery_snapshot_file(
 );
 
 /// Wrap an encrypted project's key in a portable token protected by a PIN.
+/// A plain project's token holds no key and needs no PIN: it names the project and its Git remote,
+/// so another device with access to that remote can add the project. A plain project without a
+/// remote is InvalidArgument, as is an encrypted project with an empty PIN.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
 ProjectRecoveryTokenExportResult export_project_recovery_token(
     holder_context& context,
@@ -2252,7 +2256,8 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
     const RecoveryTokenExportRequest& request
 );
 
-/// Restore an encrypted project's key from a token for that project.
+/// Restore an encrypted project's key from a token for that project. A plain project's token holds
+/// no key, so it's RecoveryTokenInvalid.
 /// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted
 ProjectRecoveryTokenImportResult import_project_recovery_token(
     holder_context& context,
@@ -2262,7 +2267,9 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
 
 /// Restore a token, finding its project here or making one from the token's metadata.
 /// If the token names a Git remote, configure it and attempt a pull. Remote and pull failures
-/// are reported in the result. Returns 201 when the project was created, otherwise 200.
+/// are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
+/// project's token needs no PIN; one for a project this device holds in the other privacy mode is
+/// RecoveryTokenInvalid.
 /// @throws RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted
 RecoveryTokenGlobalImportResult import_recovery_token_global(
     holder_context& context,
