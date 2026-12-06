@@ -91,9 +91,10 @@ def register(contract: Contract) -> None:
     def record_project_device(project_id: ProjectId, device: ProjectDevice) -> ProjectDevice:
         """Record a device given access to the project's Git repository.
 
-        Writes it to the project, encrypted for an encrypted project, and commits it, so the next sync shares it. A
-        device recorded with the same deploy_key_id is replaced. A recovered project that has not pulled yet is a
-        Conflict: a commit there would start a history unrelated to its remote's.
+        Writes it to the project, encrypted for an encrypted project, and commits it under a fixed subject, so the next
+        sync shares it. A device recorded again with the same deploy_key_id is updated: fields the new record leaves
+        empty keep their earlier values, and added_at keeps the earlier time. Returns the record as stored. A recovered
+        project that has not pulled yet is a Conflict: a commit there would start a history unrelated to its remote's.
         """
 
     @contract.core_operation(errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])

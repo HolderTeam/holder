@@ -75,6 +75,23 @@ std::string head(const contract::Project& project) {
   return git_oid_tostr_s(&oid);
 }
 
+// The full message of the project repository's latest commit.
+std::string head_message(const contract::Project& project) {
+  git_repository* raw = nullptr;
+  REQUIRE(git_repository_open(&raw, project.root_path.c_str()) == 0);
+  const std::unique_ptr<git_repository, decltype(&git_repository_free)> repo(
+      raw,
+      git_repository_free
+  );
+  git_oid oid{};
+  REQUIRE(git_reference_name_to_id(&oid, repo.get(), "HEAD") == 0);
+  git_commit* commit = nullptr;
+  REQUIRE(git_commit_lookup(&commit, repo.get(), &oid) == 0);
+  const std::string message = git_commit_message(commit);
+  git_commit_free(commit);
+  return message;
+}
+
 std::filesystem::path record_file(const contract::Project& project, long long key_id) {
   return std::filesystem::path(project.root_path) / ".holder/devices" /
          (std::to_string(key_id) + ".json");
@@ -170,6 +187,12 @@ TEST_CASE("An encrypted project's device records are encrypted", "[contract][dev
   const auto stored = read(record_file(project, 101));
   CHECK(stored.find("bob") == std::string::npos);
   CHECK(stored.find("Pixel 6") == std::string::npos);
+  // Nor does the commit name it.
+  CHECK(head_message(project).find("Pixel 6") == std::string::npos);
+  CHECK(head_message(project).find("abc101") == std::string::npos);
+  contract::remove_project_device(host.context, project.project_id, 101);
+  CHECK(head_message(project).find("101") == std::string::npos);
+  contract::record_project_device(host.context, project.project_id, pixel());
   const auto devices = contract::list_project_devices(host.context, project.project_id);
   REQUIRE(devices.size() == 1);
   CHECK(devices[0].host_login == std::optional<std::string>("bob"));
@@ -209,4 +232,28 @@ TEST_CASE("A recovered project that hasn't pulled can't record devices", "[contr
       contract::Conflict
   );
   CHECK_FALSE(std::filesystem::exists(record_file(project, 101)));
+}
+
+TEST_CASE("Recording a key again keeps what the earlier record knew", "[contract][devices]") {
+  Host host;
+  const auto project = host.make(contract::NewProjectPrivacyMode::Plain);
+  contract::record_project_device(host.context, project.project_id, pixel(101, 1000));
+
+  // The same key, pasted later: no requester, a later time.
+  contract::ProjectDevice pasted;
+  pasted.deploy_key_id = 101;
+  pasted.key_fingerprint = "SHA256:abc101";
+  pasted.added_at = 5000;
+  pasted.added_by = "carol";
+  const auto stored = contract::record_project_device(host.context, project.project_id, pasted);
+
+  CHECK(stored.host_user_id == std::optional<long long>(945574));
+  const auto devices = contract::list_project_devices(host.context, project.project_id);
+  REQUIRE(devices.size() == 1);
+  CHECK(devices[0].host_user_id == std::optional<long long>(945574));
+  CHECK(devices[0].host_login == std::optional<std::string>("bob"));
+  CHECK(devices[0].request_number == std::optional<std::int32_t>(7));
+  CHECK(devices[0].device_name == std::optional<std::string>("Pixel 6"));
+  CHECK(devices[0].added_by == std::optional<std::string>("carol"));
+  CHECK(devices[0].added_at == 1000);
 }

@@ -118,10 +118,24 @@ ProjectDevice record_project_device(
     require_pulled(project);
     git.open_or_init(project.root_path);
     const auto path = device_path(device.deploy_key_id);
-    git.write_file(path, render(project, device));
+    auto merged = device;
+    // A key recorded again, say pasted after its request was approved, keeps what the earlier
+    // record knew: removal needs the requester's user ID.
+    const auto existing = std::filesystem::path(project.root_path) / path;
+    if (std::filesystem::exists(existing)) {
+      const auto before = parse(project, existing);
+      if (!merged.device_name) merged.device_name = before.device_name;
+      if (!merged.host_user_id) merged.host_user_id = before.host_user_id;
+      if (!merged.host_login) merged.host_login = before.host_login;
+      if (!merged.request_number) merged.request_number = before.request_number;
+      if (!merged.added_by) merged.added_by = before.added_by;
+      merged.added_at = std::min(merged.added_at, before.added_at);
+    }
+    git.write_file(path, render(project, merged));
     git.stage_path(path);
-    git.commit("Record device " + device.device_name.value_or(device.key_fingerprint));
-    return device;
+    // A fixed subject: the record may be encrypted, the commit message never is.
+    git.commit("Record a device");
+    return merged;
   });
 }
 
@@ -160,7 +174,7 @@ void remove_project_device(
     git.open_or_init(project.root_path);
     git.remove_path(path);
     std::filesystem::remove(std::filesystem::path(project.root_path) / path);
-    git.commit("Remove device record " + std::to_string(deploy_key_id));
+    git.commit("Remove a device record");
   });
 }
 
