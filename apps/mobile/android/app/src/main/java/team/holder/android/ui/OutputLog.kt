@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,8 +60,13 @@ data class OutputEntry(val atMillis: Long, val source: String, val kind: OutputK
 class OutputLog(private val limit: Int = 200, private val now: () -> Long = System::currentTimeMillis) {
     val entries = mutableStateListOf<OutputEntry>()
 
+    /** Lines added so far, cleared or not: it keeps rising once old lines make way for new. */
+    var added by mutableLongStateOf(0L)
+        private set
+
     fun add(source: String, kind: OutputKind, text: String) {
         entries.add(OutputEntry(now(), source, kind, text))
+        added++
         if (entries.size > limit) entries.removeRange(0, entries.size - limit)
     }
 
@@ -71,6 +77,10 @@ class OutputLog(private val limit: Int = 200, private val now: () -> Long = Syst
 
     fun clear() = entries.clear()
 }
+
+/** The line the closed pane shows: the latest that isn't detail, which follows the message it
+ * explains. */
+internal fun latestToShow(entries: List<OutputEntry>): OutputEntry? = entries.lastOrNull { it.kind != OutputKind.Detail }
 
 private val TIME = DateTimeFormatter.ofPattern("HH:mm:ss")
 
@@ -110,7 +120,7 @@ fun OutputPane(log: OutputLog, onCopy: (String) -> Unit, modifier: Modifier = Mo
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val latest = entries.lastOrNull()
+                val latest = latestToShow(entries)
                 if (showOpen) {
                     Text("Output", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     TextButton(enabled = entries.isNotEmpty(), onClick = { onCopy(formatLog(entries)) }) { Text("Copy") }
@@ -132,7 +142,7 @@ fun OutputPane(log: OutputLog, onCopy: (String) -> Unit, modifier: Modifier = Mo
             }
             if (showOpen) {
                 val listState = rememberLazyListState()
-                LaunchedEffect(entries.size) { if (entries.isNotEmpty()) listState.scrollToItem(entries.size - 1) }
+                LaunchedEffect(log.added) { if (entries.isNotEmpty()) listState.scrollToItem(entries.size - 1) }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxWidth().height(240.dp).padding(horizontal = 16.dp),

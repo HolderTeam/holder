@@ -31,8 +31,18 @@ class OutputLogTest {
         val log = log(limit = 3)
         (1..5).forEach { log.add("Sync", OutputKind.Done, "$it") }
         assertEquals(listOf("3", "4", "5"), log.entries.map { it.text })
+        // Still counting once full, so the open pane keeps scrolling to the newest.
+        assertEquals(5L, log.added)
         log.clear()
         assertEquals(0, log.entries.size)
+    }
+
+    @Test
+    fun `the closed pane shows the message, not the detail after it`() {
+        val log = log()
+        assertEquals(null, latestToShow(log.entries))
+        log.add("Invite", Output.needsYou("Invited zeth. Couldn't make the project's file, so nothing was sent.", "disk full"))
+        assertEquals("Invited zeth. Couldn't make the project's file, so nothing was sent.", latestToShow(log.entries)?.text)
     }
 
     @Test
