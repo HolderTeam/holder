@@ -91,6 +91,14 @@ NATIVE = {
         "core/tests/PullConflictResolution_test.cpp",
         "Reject a stale review, then keep the copy as its own card under a new title",
     ),
+    **{
+        name: (
+            "C",
+            "core/tests/ContractProjectDevices_test.cpp",
+            "Record, replace, list, encrypt and remove device records, committed in the project",
+        )
+        for name in ("record_project_device", "list_project_devices", "remove_project_device")
+    },
     "register_ssh_signer": (
         "C",
         "core/tests/CApiLegacyHostResource_test.cpp",

@@ -7,6 +7,11 @@ import androidx.browser.auth.AuthTabIntent
 import java.util.UUID
 import kotlinx.coroutines.flow.StateFlow
 import okhttp3.OkHttpClient
+import team.holder.android.sync.GitSyncScheduler
+import team.holder.android.contract.ProjectDevice
+import team.holder.android.HolderNative
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import team.holder.android.HolderProject
 import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.GitIdentity
@@ -141,7 +146,7 @@ object GitHubConnection {
                 owner = owner,
                 repo = repo,
                 publicKeyLine = GitIdentity.sshPublicKeyLine(alias = GitIdentity.aliasForProject(projectId)),
-            )
+            ).map { }
         }
     }
 
@@ -188,12 +193,17 @@ object GitHubConnection {
     }
 
     sealed interface ApproveOutcome {
-        /** Added as a deploy key, and the issue closed. */
-        data class Added(val login: String) : ApproveOutcome
+        /** Added as a deploy key, and the issue closed. [record] says whether it was recorded
+         * in the project. */
+        data class Added(val login: String, val record: RecordOutcome) : ApproveOutcome
 
         /** Added, but the issue couldn't be commented on or closed. Adding again is harmless and
          * retries that. */
-        data class AddedNotClosed(val login: String, val error: GitHubError) : ApproveOutcome
+        data class AddedNotClosed(val login: String, val error: GitHubError, val record: RecordOutcome) : ApproveOutcome
+
+        /** Added, but neither recorded in the project nor queued to be ([message] says why), so
+         * the request stays open: adding again is harmless and retries the record. */
+        data class AddedNotRecorded(val login: String, val message: String) : ApproveOutcome
 
         /** The issue was closed, relabelled or edited since it was shown, so nothing was added. */
         data object Changed : ApproveOutcome
@@ -213,7 +223,12 @@ object GitHubConnection {
     /** Adds [issue]'s device to its repository, after checking with GitHub that the issue is
      * still the request shown and that its author, found by their immutable ID, can push there
      * now; then comments and closes it. */
-    suspend fun approveDeviceRequest(context: Context, issue: DeviceRequestIssue, requireUnedited: Boolean = false): ApproveOutcome {
+    suspend fun approveDeviceRequest(
+        context: Context,
+        projectId: String,
+        issue: DeviceRequestIssue,
+        requireUnedited: Boolean = false,
+    ): ApproveOutcome {
         val (owner, repo) = issue.repository.split('/', limit = 2).takeIf { it.size == 2 } ?: return ApproveOutcome.Unreadable
         val request = issue.request
         if (request == null || (request.repository != null && !request.repository.equals(issue.repository, ignoreCase = true))) {
@@ -254,7 +269,9 @@ object GitHubConnection {
             is GitHubResult.Failure -> return ApproveOutcome.Failed(permission.error)
             is GitHubResult.Success -> if (!DeviceRequests.canPush(permission.value)) return ApproveOutcome.NotAllowed(login)
         }
+        var addedBy: String? = null
         val added = withPersonalInstallation(context, authority) { installation ->
+            addedBy = installation.accountLogin
             addDeployKeyWithAuthority(
                 context = context,
                 authority = authority,
@@ -266,7 +283,13 @@ object GitHubConnection {
                 title = "${request.titleFor(repo)} ($login)",
             )
         }
-        if (added is GitHubResult.Failure) return ApproveOutcome.Failed(added.error)
+        val keyId = when (added) {
+            is GitHubResult.Failure -> return ApproveOutcome.Failed(added.error)
+            is GitHubResult.Success -> added.value
+        }
+        val record = recordDevice(context, projectId, owner, repo, keyId, request, issue.authorId, login, issue.number, addedBy)
+        // Closed only once the record, or what's needed to write it later, is kept.
+        if (record is RecordOutcome.NotSaved) return ApproveOutcome.AddedNotRecorded(login, record.message)
         val device = request.deviceName ?: "the device"
         val closed = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
             GitHubApi.commentAndClose(
@@ -280,8 +303,8 @@ object GitHubConnection {
             )
         }
         return when (closed) {
-            is GitHubResult.Failure -> ApproveOutcome.AddedNotClosed(login, closed.error)
-            is GitHubResult.Success -> ApproveOutcome.Added(login)
+            is GitHubResult.Failure -> ApproveOutcome.AddedNotClosed(login, closed.error, record)
+            is GitHubResult.Success -> ApproveOutcome.Added(login, record)
         }
     }
 
@@ -299,12 +322,15 @@ object GitHubConnection {
      * key, because GitHub lets only the owner add deploy keys to a personal repository. */
     suspend fun addOtherDeviceKey(
         context: Context,
+        projectId: String,
         owner: String,
         repo: String,
         request: DeviceKeyRequest,
-    ): GitHubResult<Unit> {
+    ): GitHubResult<RecordOutcome> {
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
-        return withPersonalInstallation(context, authority) { installation ->
+        var addedBy: String? = null
+        val added = withPersonalInstallation(context, authority) { installation ->
+            addedBy = installation.accountLogin
             addDeployKeyWithAuthority(
                 context = context,
                 authority = authority,
@@ -316,6 +342,117 @@ object GitHubConnection {
                 title = request.titleFor(repo),
             )
         }
+        return added.map { keyId ->
+            // No account asked: a pasted request isn't tied to anyone, so it's only removed by hand.
+            recordDevice(context, projectId, owner, repo, keyId, request, null, null, null, addedBy)
+        }
+    }
+
+    /** Whether an added device was recorded in its project. */
+    sealed interface RecordOutcome {
+        data object Recorded : RecordOutcome
+
+        /** Not yet ([message] says why); background sync retries until it is. */
+        data class Queued(val message: String) : RecordOutcome
+
+        /** Neither recorded nor queued ([message] says why), so Holder can't remove it later. */
+        data class NotSaved(val message: String) : RecordOutcome
+
+        /** What to add to a message about the device being added: nothing once recorded. */
+        val note: String
+            get() = when (this) {
+                Recorded -> ""
+                is Queued -> " It isn't recorded in the project yet ($message); Holder retries when it syncs."
+                is NotSaved -> " Couldn't record it in the project ($message), so Holder can't remove it later."
+            }
+    }
+
+    /** Records an added device in [projectId], and syncs to share it. The record goes through
+     * the queue, so one that fails is retried by [recordPendingDevices]: the key is on the
+     * repository either way. */
+    private suspend fun recordDevice(
+        context: Context,
+        projectId: String,
+        owner: String,
+        repo: String,
+        keyId: Long?,
+        request: DeviceKeyRequest,
+        hostUserId: Long?,
+        hostLogin: String?,
+        requestNumber: Int?,
+        addedBy: String?,
+    ): RecordOutcome {
+        if (keyId == null) return RecordOutcome.NotSaved("GitHub didn't give the key's ID")
+        val pending = PendingDeviceRecord(
+            "$owner/$repo",
+            ProjectDevice(
+                deployKeyId = keyId,
+                keyFingerprint = DeviceKeyRequest.fingerprint(request.publicKeyLine),
+                deviceName = request.deviceName,
+                hostUserId = hostUserId,
+                hostLogin = hostLogin,
+                requestNumber = requestNumber,
+                addedAt = System.currentTimeMillis() / 1000,
+                addedBy = addedBy,
+            ),
+        )
+        val elsewhere = RecordOutcome.NotSaved("the project doesn't sync with ${pending.repository} any more")
+        if (!PendingDeviceRecords.add(context, projectId, pending)) {
+            // Not queued: record it now, or not at all.
+            return runCatching { writeRecord(projectId, pending) }.fold(
+                onSuccess = { written ->
+                    if (written) {
+                        GitSyncScheduler.syncAfterChange(context)
+                        RecordOutcome.Recorded
+                    } else {
+                        elsewhere
+                    }
+                },
+                onFailure = { RecordOutcome.NotSaved(it.message ?: it::class.java.simpleName) },
+            )
+        }
+        val run = recordPendingDevices(context, projectId)
+        val mine = { it: PendingDeviceRecord -> it.repository.equals(pending.repository, ignoreCase = true) && it.device.deployKeyId == keyId }
+        return when {
+            run.written.any(mine) -> RecordOutcome.Recorded
+            // Kept queued, but the issue stays open: this project may never sync there again.
+            run.elsewhere.any(mine) -> elsewhere
+            else -> RecordOutcome.Queued(run.error ?: "not written yet")
+        }
+    }
+
+    private suspend fun writeRecord(projectId: String, pending: PendingDeviceRecord): Boolean =
+        withContext(Dispatchers.IO) { HolderNative.recordProjectDeviceFor(projectId, pending.repository, pending.device) }
+
+    /** What a [recordPendingDevices] run did: the records it [written], those it left queued as
+     * the project syncs [elsewhere] now, and why the first that failed did, if any. */
+    class PendingRecordRun(
+        val written: List<PendingDeviceRecord>,
+        val elsewhere: List<PendingDeviceRecord>,
+        val error: String?,
+    )
+
+    /** Records [projectId]'s queued devices, and syncs to share them. One queued for a
+     * repository the project doesn't sync with now stays queued, in case it does again: its key
+     * is still live there, and its record would describe another repository's key here. */
+    suspend fun recordPendingDevices(context: Context, projectId: String): PendingRecordRun {
+        val written = mutableListOf<PendingDeviceRecord>()
+        val elsewhere = mutableListOf<PendingDeviceRecord>()
+        var error: String? = null
+        for (pending in PendingDeviceRecords.pending(context, projectId)) {
+            runCatching { writeRecord(projectId, pending) }
+                .onSuccess { ok ->
+                    if (ok) {
+                        PendingDeviceRecords.remove(context, projectId, pending)
+                        written += pending
+                    } else {
+                        elsewhere += pending
+                    }
+                }
+                .onFailure { if (error == null) error = it.message ?: it::class.java.simpleName }
+        }
+        if (written.isNotEmpty()) GitSyncScheduler.syncAfterChange(context)
+        return PendingRecordRun(written, elsewhere, error)
     }
 
     /** The actual paved-road compound operation: [createRepository] then [registerDeployKey],
@@ -411,7 +548,7 @@ object GitHubConnection {
         publicKeyLine: String,
         title: String = "Holder — $repo",
         beforeVerification: suspend () -> Unit = {},
-    ): GitHubResult<Unit> {
+    ): GitHubResult<Long?> {
         val postResult = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
             GitHubApi.addDeployKey(
                 client = client,
@@ -426,13 +563,25 @@ object GitHubConnection {
         return when (postResult) {
             is GitHubResult.Failure -> GitHubResult.Failure(postResult.error)
             is GitHubResult.Success -> when (val response = postResult.value) {
-                AddDeployKeyResponse.Added -> GitHubResult.Success(Unit)
+                is AddDeployKeyResponse.Added -> if (response.keyId != null) {
+                    GitHubResult.Success(response.keyId)
+                } else {
+                    // GitHub's answer should carry it; failing that, the repository's key list does.
+                    when (
+                        val listed = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                            GitHubResult.Success(GitHubApi.findKeyOnThisRepo(client, accessToken, owner, repo, publicKeyLine))
+                        }
+                    ) {
+                        is GitHubResult.Failure -> GitHubResult.Success(null)
+                        is GitHubResult.Success -> GitHubResult.Success(listed.value.keyId)
+                    }
+                }
                 is AddDeployKeyResponse.KeyAlreadyInUse -> {
                     beforeVerification()
                     when (
                         val verification = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
                             GitHubResult.Success(
-                                GitHubApi.verifyKeyAlreadyOnThisRepo(
+                                GitHubApi.findKeyOnThisRepo(
                                     client,
                                     accessToken,
                                     owner,
@@ -443,9 +592,9 @@ object GitHubConnection {
                         }
                     ) {
                         is GitHubResult.Failure -> GitHubResult.Failure(verification.error)
-                        is GitHubResult.Success -> if (verification.value) {
+                        is GitHubResult.Success -> if (verification.value.found) {
                             Log.d("GitHubConnection", "addDeployKey: verified key is already registered for $owner/$repo")
-                            GitHubResult.Success(Unit)
+                            GitHubResult.Success(verification.value.keyId)
                         } else {
                             Log.w("GitHubConnection", "addDeployKey: key is already in use, but not on $owner/$repo")
                             GitHubResult.Failure(GitHubError.Unexpected(422, response.responseBody))

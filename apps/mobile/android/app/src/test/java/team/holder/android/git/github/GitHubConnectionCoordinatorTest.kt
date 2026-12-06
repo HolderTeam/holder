@@ -2412,7 +2412,8 @@ class GitHubConnectionCoordinatorTest {
             publicKeyLine = "ssh-ed25519 AAAATEST holder",
         )
 
-        assertEquals(GitHubResult.Success(Unit), result)
+        // The existing key's ID, found while verifying it's on this repository.
+        assertEquals(GitHubResult.Success(42L), result)
         assertEquals(
             listOf(
                 "POST /repos/alice/holder-project/keys Bearer gho_a",
@@ -2435,7 +2436,7 @@ class GitHubConnectionCoordinatorTest {
                 .protocol(Protocol.HTTP_1_1)
                 .code(201)
                 .message("test response")
-                .body("{}".toResponseBody())
+                .body("{\"id\":7}".toResponseBody())
                 .build()
         }.build()
         val request = team.holder.android.git.DeviceKeyRequest("ssh-ed25519 AAAATEST", deviceName = "Pixel 6")
@@ -2451,7 +2452,7 @@ class GitHubConnectionCoordinatorTest {
             title = request.titleFor("holder-project"),
         )
 
-        assertEquals(GitHubResult.Success(Unit), result)
+        assertEquals(GitHubResult.Success(7L), result)
         assertEquals(1, bodies.size)
         val sent = org.json.JSONObject(bodies.single().substringAfter("keys "))
         assertEquals("Holder — holder-project — Pixel 6", sent.getString("title"))
@@ -2517,7 +2518,7 @@ class GitHubConnectionCoordinatorTest {
                 "POST" to "/repos/alice/holder-project/keys" -> 422 to
                     "{\"message\":\"Validation Failed\",\"errors\":[{\"message\":\"key is already in use\"}]}"
                 "GET" to "/repos/alice/holder-project/keys" -> 200 to
-                    "[{\"key\":\"ssh-ed25519 AAAATEST\"}]"
+                    "[{\"id\":42,\"key\":\"ssh-ed25519 AAAATEST\"}]"
                 else -> error("unexpected request: ${request.method} ${request.url.encodedPath}")
             }
             Response.Builder()

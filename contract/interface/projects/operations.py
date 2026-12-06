@@ -4,9 +4,10 @@ from typing import Annotated, Literal
 
 from fastapi import Body, Path, Query
 
-from authoring import Contract, Field, Int32, Timestamp
+from authoring import Contract, Field, Int32, Int64, Timestamp
 
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from .devices import ProjectDevice
 from .home import HomeProject
 from .ids import ProjectId
 from .models import NewProject, Project, ProjectListItem, ProjectUpdate
@@ -84,4 +85,25 @@ def register(contract: Contract) -> None:
 
         The project's files and keys are kept, and its removal is remembered, so that looking for projects does not
         bring it back; making it again does. Returns the project as it was.
+        """
+
+    @contract.core_operation(errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
+    def record_project_device(project_id: ProjectId, device: ProjectDevice) -> ProjectDevice:
+        """Record a device given access to the project's Git repository.
+
+        Writes it to the project, encrypted for an encrypted project, and commits it under a fixed subject, so the next
+        sync shares it. A device recorded again with the same deploy_key_id is updated: fields the new record leaves
+        empty keep their earlier values, and added_at keeps the earlier time. Returns the record as stored. A recovered
+        project that has not pulled yet is a Conflict: a commit there would start a history unrelated to its remote's.
+        """
+
+    @contract.core_operation(errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
+    def list_project_devices(project_id: ProjectId) -> list[ProjectDevice]:
+        """List the devices recorded in the project, oldest first."""
+
+    @contract.core_operation(errors=[NotFound, Conflict])
+    def remove_project_device(project_id: ProjectId, deploy_key_id: Annotated[Int64, Field(ge=1)]) -> None:
+        """Remove a device's record from the project, and commit that.
+
+        Only the record: removing the access on the Git host is the caller's. A device not recorded is NotFound.
         """

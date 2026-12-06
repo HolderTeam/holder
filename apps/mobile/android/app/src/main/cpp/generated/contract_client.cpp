@@ -679,6 +679,8 @@ jobject to_java_holder_ocr_provenance(JNIEnv* env, const holder_ocr_provenance& 
 jobject to_java_holder_project(JNIEnv* env, const holder_project& value);
 jobject to_java_holder_home_project(JNIEnv* env, const holder_home_project& value);
 jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_item& value);
+jobject to_java_holder_project_device(JNIEnv* env, const holder_project_device& value);
+bool from_java_holder_project_device(JNIEnv* env, jobject object, holder_project_device& out, Keep& keep);
 jobject to_java_holder_encryption_safety_check(JNIEnv* env, const holder_encryption_safety_check& value);
 jobject to_java_holder_project_encryption_check(JNIEnv* env, const holder_project_encryption_check& value);
 jobject to_java_holder_hierarchy_repair_move(JNIEnv* env, const holder_hierarchy_repair_move& value);
@@ -1485,6 +1487,30 @@ jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_
   args[9].l = locals.add((value.card_count ? box_int32(env, *value.card_count) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   args[10].l = locals.add((value.root_card_count ? box_int32(env, *value.root_card_count) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_project_device(JNIEnv* env, const holder_project_device& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ProjectDevice");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/Integer;JLjava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[8] = {};
+  args[0].j = static_cast<jlong>(value.deploy_key_id);
+  args[1].l = locals.add(string(env, value.key_fingerprint));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.device_name));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add((value.host_user_id ? box_int64(env, *value.host_user_id) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.host_login));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add((value.request_number ? box_int32(env, *value.request_number) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  args[6].j = static_cast<jlong>(value.added_at);
+  args[7].l = locals.add(string(env, value.added_by));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -2617,6 +2643,71 @@ bool from_java_holder_translation_provenance(JNIEnv* env, jobject object, holder
     jobject item = locals.add(env->GetObjectField(object, field_source_language));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.source_language)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_project_device(JNIEnv* env, jobject object, holder_project_device& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ProjectDevice");
+  if (!type) return false;
+  static const jfieldID field_deploy_key_id = env->GetFieldID(type, "deployKeyId", "J");
+  static const jfieldID field_key_fingerprint = env->GetFieldID(type, "keyFingerprint", "Ljava/lang/String;");
+  static const jfieldID field_device_name = env->GetFieldID(type, "deviceName", "Ljava/lang/String;");
+  static const jfieldID field_host_user_id = env->GetFieldID(type, "hostUserId", "Ljava/lang/Long;");
+  static const jfieldID field_host_login = env->GetFieldID(type, "hostLogin", "Ljava/lang/String;");
+  static const jfieldID field_request_number = env->GetFieldID(type, "requestNumber", "Ljava/lang/Integer;");
+  static const jfieldID field_added_at = env->GetFieldID(type, "addedAt", "J");
+  static const jfieldID field_added_by = env->GetFieldID(type, "addedBy", "Ljava/lang/String;");
+  out = holder_project_device{};
+  out.deploy_key_id = static_cast<decltype(out.deploy_key_id)>(env->GetLongField(object, field_deploy_key_id));
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_key_fingerprint));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.key_fingerprint)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_device_name));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.device_name)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_host_user_id));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<std::remove_cv_t<decltype(out.host_user_id)>>>>();
+      *held = unbox_int64(env, item);
+      out.host_user_id = held;
+    } else {
+      out.host_user_id = nullptr;
+    }
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_host_login));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.host_login)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_request_number));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<std::remove_cv_t<decltype(out.request_number)>>>>();
+      *held = unbox_int32(env, item);
+      out.request_number = held;
+    } else {
+      out.request_number = nullptr;
+    }
+  }
+  out.added_at = static_cast<decltype(out.added_at)>(env->GetLongField(object, field_added_at));
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_added_by));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.added_by)) return false;
   }
   return !env->ExceptionCheck();
 }
@@ -4926,6 +5017,59 @@ Java_team_holder_android_contract_Projects_deleteProject(JNIEnv* env, jobject, j
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_project(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Projects_recordProjectDevice(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_device) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  if (!a_device) { fail(env, "device is required"); return nullptr; }
+  auto* p_device = keep.make<holder_project_device>();
+  if (!from_java_holder_project_device(env, a_device, *p_device, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_project_device* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_record_project_device(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_device,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_project_device(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Projects_listProjectDevices(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_project_device_list* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_project_devices(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_project_device(env, item); });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_team_holder_android_contract_Projects_removeProjectDevice(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jlong a_deploy_key_id) {
+  if (!context_handle) { fail(env, "context is required"); return ; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return ;
+  const int64_t p_deploy_key_id = static_cast<int64_t>(a_deploy_key_id);
+  holder_error* error = nullptr;
+  const int status = holder_remove_project_device(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_deploy_key_id,
+      &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return ; }
 }
 
 extern "C" JNIEXPORT jobject JNICALL

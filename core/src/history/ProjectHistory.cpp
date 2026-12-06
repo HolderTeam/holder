@@ -260,7 +260,8 @@ ProjectHistoryObjectKind classify_project_history_path(std::string_view relative
       starts_with(relative_path, "ai_threads/")) {
     return ProjectHistoryObjectKind::AiData;
   }
-  if (relative_path == ".holder/project.json" || relative_path == ".holder/privacy.json") {
+  if (relative_path == ".holder/project.json" || relative_path == ".holder/privacy.json" ||
+      starts_with(relative_path, ".holder/devices/")) {
     return ProjectHistoryObjectKind::ProjectSettings;
   }
   return ProjectHistoryObjectKind::Unknown;

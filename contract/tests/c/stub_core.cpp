@@ -14,6 +14,7 @@ struct holder_context {
   std::vector<holder::contract::Resource> resources;
   std::vector<holder::contract::ProjectStorageLocation> locations;
   std::vector<holder::contract::Project> projects;
+  std::vector<std::pair<std::string, holder::contract::ProjectDevice>> devices;
   int next_id = 1;
 };
 
@@ -423,6 +424,30 @@ Project import_project(holder_context& context, std::string project_root) {
 }
 
 Project get_project(holder_context& context, std::string project_id) { return project_named(context, project_id); }
+
+ProjectDevice record_project_device(holder_context& context, std::string project_id, const ProjectDevice& device) {
+  (void)project_named(context, project_id);
+  std::erase_if(context.devices, [&](const auto& entry) {
+    return entry.first == project_id && entry.second.deploy_key_id == device.deploy_key_id;
+  });
+  context.devices.emplace_back(project_id, device);
+  return device;
+}
+
+std::vector<ProjectDevice> list_project_devices(holder_context& context, std::string project_id) {
+  (void)project_named(context, project_id);
+  std::vector<ProjectDevice> out;
+  for (const auto& [owner, device] : context.devices)
+    if (owner == project_id) out.push_back(device);
+  return out;
+}
+
+void remove_project_device(holder_context& context, std::string project_id, long long deploy_key_id) {
+  const auto removed = std::erase_if(context.devices, [&](const auto& entry) {
+    return entry.first == project_id && entry.second.deploy_key_id == deploy_key_id;
+  });
+  if (removed == 0) throw NotFound("no such device");
+}
 
 Project create_project(holder_context& context, const NewProject& request) {
   Project project{request.project_id.value_or("p" + std::to_string(context.next_id++)),

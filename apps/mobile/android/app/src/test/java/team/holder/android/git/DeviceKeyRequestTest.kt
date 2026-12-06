@@ -5,6 +5,15 @@ import org.junit.Test
 import team.holder.android.git.DeviceKeyRequest.Parsed
 
 class DeviceKeyRequestTest {
+    @Test
+    fun aKeysFingerprintMatchesSshKeygens() {
+        // ssh-keygen -l on this key prints SHA256:eUXGGm1YGsMAS7vkcx6JOJdOGHPem5gQp4taiCfCLB8.
+        assertEquals(
+            "SHA256:eUXGGm1YGsMAS7vkcx6JOJdOGHPem5gQp4taiCfCLB8",
+            DeviceKeyRequest.fingerprint("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf comment"),
+        )
+    }
+
     // Throwaway keys generated with ssh-keygen; only their public halves are kept.
     private val key = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBMkYwobZqdUxOIO0z9K8" +
         "KpTl0cpByJvvqlcQB2+c6xGpuPeZNk3h/8VpEhEv1XxnR8qU1v++l7tC3tJZ+ugmWB4="

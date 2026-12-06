@@ -297,7 +297,7 @@ def generate_glue(types: CoreTypes) -> str:
                     "}", ""]
     for instance in outputs:
         out.append(f"{instance.c_name} to_c(holder_arena* arena, const {instance.qualified('contract::')}& value);")
-        if instance in types.listed:
+        if instance in types.listed_outputs:
             out.append(f"{instance.c_name}_list to_c_list(holder_arena* arena, "
                        f"const std::vector<{instance.qualified('contract::')}>& values);")
     out.append("")
@@ -311,7 +311,7 @@ def generate_glue(types: CoreTypes) -> str:
         out.append(f"  {instance.c_name} out{{}};")
         out.extend(assignments)
         out += ["  return out;", "}", ""]
-        if instance in types.listed:
+        if instance in types.listed_outputs:
             out += [(f"{instance.c_name}_list to_c_list(holder_arena* arena, "
                      f"const std::vector<{instance.qualified('contract::')}>& values) {{"),
                     f"  auto* items = make<{instance.c_name}>(arena, values.size());",
@@ -333,7 +333,7 @@ def generate_glue(types: CoreTypes) -> str:
                 continue
             out.append(f"  out.{slot.name} = {from_c_value(types, slot, 'value.' + slot.name, label)};")
         out += ["  return out;", UNWIND_END if instance.record in INPUT_UNWIND_ENDS else "}", ""]
-        if instance in types.listed:
+        if instance in types.listed_inputs:
             out += [(f"std::vector<{instance.qualified('contract::')}> from_c_list("
                      f"const {instance.c_name}_list& values, const char* name) {{"),
                     '  require(values.items != nullptr || values.count == 0, std::string(name) + ".items must not be null");',
