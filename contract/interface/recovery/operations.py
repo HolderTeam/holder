@@ -106,7 +106,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/recovery-token/import",
-                    errors=[RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted],
+                    errors=[NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted],
                     created_when="project_created")
     def import_recovery_token_global(request: Annotated[RecoveryTokenImportRequest, Body()]) -> RecoveryTokenGlobalImportResult:
         """Restore a token, finding its project here or making one from the token's metadata.
@@ -114,5 +114,6 @@ def register(contract: Contract) -> None:
         If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its
         own remote: the token's only fills in a missing one. Remote and pull failures
         are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token
-        needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
+        needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project
+        removed from this device while the import waited is NotFound.
         """
