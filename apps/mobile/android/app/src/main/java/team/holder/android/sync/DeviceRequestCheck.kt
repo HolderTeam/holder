@@ -76,6 +76,8 @@ object DeviceRequestCheck {
                         // Not added: the owner decides, as without automatic approval.
                         is GitHubConnection.ApproveOutcome.NotAllowed, GitHubConnection.ApproveOutcome.Unreadable,
                         GitHubConnection.ApproveOutcome.Changed, GitHubConnection.ApproveOutcome.Edited,
+                        // Added but not recorded: the request stays open, and the next check retries.
+                        is GitHubConnection.ApproveOutcome.AddedNotRecorded,
                         is GitHubConnection.ApproveOutcome.Failed,
                         -> Unit
                     }
