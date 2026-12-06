@@ -213,6 +213,17 @@ TEST_CASE("A project's file never carries a password from its remote", "[contrac
   CHECK(file.find("alice:") == std::string::npos);
   CHECK(file.find("https://github.com/alice/family.git") != std::string::npos);
 
+  // Whatever the scheme's case.
+  const auto shouting = make(
+      owner,
+      contract::NewProjectPrivacyMode::Plain,
+      std::string("HTTPS://alice:ghp_secret@github.com/alice/family.git")
+  );
+  CHECK(
+      contract::export_project_recovery_token(owner.context, shouting.project_id, {""})
+          .recovery_token.find("ghp_secret") == std::string::npos
+  );
+
   // A token alone as the user goes too; an SSH remote's user stays.
   const auto token_only = make(
       owner,
