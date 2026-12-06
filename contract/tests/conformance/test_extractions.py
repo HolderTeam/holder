@@ -1,6 +1,7 @@
 """Read a saved extraction through the daemon contract."""
 
 import hashlib
+import json
 import os
 import subprocess
 import time
@@ -64,6 +65,23 @@ def test_translation_preview_requires_a_configured_engine():
     status, body = daemon.request("GET", f"{path}/missing-job")
     assert status == 404
     assert body["error"]["code"] == "not_found"
+
+
+def test_translation_pack_catalog_and_unknown_id():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    daemon = shared_daemon(binary)
+    api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+    packs = api.call("list_translation_packs")["packs"]
+    if packs:
+        pack, = packs
+        assert pack["pack_id"] == "de-en"
+        assert (pack["source_language"], pack["target_language"]) == ("de", "en")
+        assert pack["download_bytes"] > 0
+        assert pack["status"] == "available"
+    status, _ = daemon.request("POST", "/translation-packs/unknown/install")
+    assert status == (404 if packs else 503)
 
 
 def write_pdf(path: Path, scan: bytes | None = None) -> bytes:
@@ -501,5 +519,161 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR")
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
+    finally:
+        daemon.close()
+
+
+def test_managed_translation_pack_download_and_preview(monkeypatch):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary or not os.environ.get("HOLDER_TEST_INSTALL_TRANSLATION_PACK"):
+        pytest.skip("set HOLDER_TEST_INSTALL_TRANSLATION_PACK to exercise the upstream download")
+    monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR", raising=False)
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+
+        def pack():
+            model, = api.call("list_translation_packs")["packs"]
+            return model
+
+        def wait_for_pack():
+            return eventually(pack, lambda state: state["status"] in ("installed", "failed"), timeout=120)
+
+        def install_pack():
+            request = api.call("install_translation_pack", pack_id="de-en")
+            assert request["status"] == "installing", request
+            return wait_for_pack()
+
+        initial = pack()
+        assert initial["status"] == "available"
+        assert initial["received_bytes"] == 0
+        cli = daemon.binary_path.with_stem("holderctl")
+        cli_env = {
+            **os.environ,
+            "XDG_DATA_HOME": str(daemon.directory / "data"),
+            "XDG_CONFIG_HOME": str(daemon.directory / "config"),
+        }
+
+        def install_with_cli():
+            installed = subprocess.check_output(
+                [str(cli), "translation", "packs", "install", "de-en", "--json"], env=cli_env, timeout=120,
+            )
+            return json.loads(installed)
+
+        if cli.is_file():
+            listed = subprocess.check_output(
+                [str(cli), "translation", "packs", "list", "--json"], env=cli_env, timeout=10,
+            )
+            assert json.loads(listed) == [initial]
+        queued = api.call("install_translation_pack", pack_id="de-en")
+        assert queued["status"] == "installing"
+        assert api.call("install_translation_pack", pack_id="de-en")["status"] in ("installing", "installed")
+        if cli.is_file():
+            assert install_with_cli() == pack()
+        ready = wait_for_pack()
+        assert ready["status"] == "installed", ready
+        assert ready["received_bytes"] == ready["download_bytes"]
+        assert len(ready["sha256"]) == 64
+
+        project = api.create_project("Managed translation pack")
+        extraction = api.call("create_resource", project_id=project, resource={
+            "type": "extraction", "label": "German PDF",
+            "metadata": {
+                "extraction.source.resource_id": ["pdf-source"],
+                "extraction.source.asset_id": ["pdf-asset"],
+                "extraction.source.plaintext_sha256": ["a" * 64],
+                "extraction.operation": ["pdf_embedded_text"],
+                "extraction.processor": ["poppler-cpp"],
+                "extraction.processor_version": ["1"],
+                "extraction.text_layout": ["reading_order"],
+                "extraction.pages": ["Die Bibliothek öffnet am Montag um neun Uhr."],
+            },
+        })
+        def translate():
+            job = api.call("start_translation_preview", project_id=project, request={
+                "extraction_id": extraction["resource_id"], "source_language": "de", "target_language": "en",
+            })
+            return eventually(
+                lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
+                lambda state: state["status"] in ("completed", "failed"),
+            )
+
+        preview = translate()
+        assert preview["status"] == "completed", preview
+        result = preview["result"]
+        assert result["pages"] == [{
+            "source_page_number": 1, "text": "The library opens on Monday at nine o'clock.",
+        }]
+        assert result["provenance"]["model"] == f"argos:de-en@1.3#sha256={ready['sha256']}"
+        saved = api.call("create_translation", project_id=project, translation=result)
+
+        installed_dir = daemon.directory / "data/holder/translation-packs/de-en-1.3"
+        weights = installed_dir / "model/model.bin"
+        expected_size = weights.stat().st_size
+        daemon.restart()
+        assert wait_for_pack() == ready
+        original_write = weights.stat().st_mtime_ns
+        assert install_pack() == ready
+        assert weights.stat().st_mtime_ns == original_write
+        assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
+
+        def assert_translation_works():
+            reopened = translate()
+            assert reopened["status"] == "completed", reopened
+            assert reopened["result"]["pages"] == result["pages"]
+            assert reopened["result"]["provenance"] == result["provenance"]
+
+        # Detect corruption even when the running daemon last reported the pack as installed.
+        weights.write_bytes(b"truncated")
+        assert (install_with_cli() if cli.is_file() else install_pack()) == ready
+        assert weights.stat().st_size == expected_size
+        assert_translation_works()
+
+        # Repair must invalidate a model that this daemon has already loaded.
+        daemon.restart()
+        assert wait_for_pack() == ready
+        metadata = installed_dir / "metadata.json"
+        original_metadata = metadata.read_bytes()
+        metadata.write_bytes(original_metadata.replace(b'"1.3"', b'"9.9"', 1))
+        cached = translate()
+        assert cached["status"] == "completed", cached
+        assert cached["result"]["provenance"]["model"].startswith("argos:de-en@9.9#")
+        assert install_pack() == ready
+        assert metadata.read_bytes() == original_metadata
+        assert_translation_works()
+
+        # A same-sized modification must fail validation on restart.
+        config = installed_dir / "model/config.json"
+        contents = config.read_bytes()
+        config.write_bytes(b"x" + contents[1:])
+        daemon.restart()
+        assert wait_for_pack()["status"] == "failed"
+        assert install_pack() == ready
+        assert config.read_bytes() == contents
+        assert_translation_works()
+
+        # A network failure must leave the damaged directory available for a retry.
+        weights.unlink()
+        sentinel = installed_dir / "keep-until-repair"
+        sentinel.write_text("damaged pack")
+        with monkeypatch.context() as offline:
+            offline.setenv("HTTPS_PROXY", "http://127.0.0.1:1")
+            offline.setenv("https_proxy", "http://127.0.0.1:1")
+            offline.setenv("NO_PROXY", "127.0.0.1")
+            offline.setenv("no_proxy", "127.0.0.1")
+            daemon.restart()
+            assert wait_for_pack()["status"] == "failed"
+            failed = install_pack()
+            assert failed["status"] == "failed"
+            assert failed["error"] == "Could not download the translation pack"
+            assert sentinel.read_text() == "damaged pack"
+            assert not weights.exists()
+
+        daemon.restart()
+        assert wait_for_pack()["status"] == "failed"
+        assert install_pack() == ready
+        assert not sentinel.exists()
+        assert weights.stat().st_size == expected_size
+        assert_translation_works()
     finally:
         daemon.close()

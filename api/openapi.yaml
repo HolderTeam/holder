@@ -7154,6 +7154,74 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /translation-packs:
+    get:
+      summary: List downloadable models and their local status. An unsupported build returns an empty
+        list.
+      description: List downloadable models and their local status. An unsupported build returns an empty
+        list.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TranslationPackCatalogResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /translation-packs/{pack_id}/install:
+    post:
+      summary: Start installing an approved model. Repeating a request returns the current install state.
+      description: Start installing an approved model. Repeating a request returns the current install
+        state.
+      parameters:
+      - name: pack_id
+        in: path
+        required: true
+        schema: {type: string, minLength: 1, title: Pack Id}
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TranslationPackResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The pack is not in the catalog.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Pack installation is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /trash:
     get:
       summary: List a project's trashed cards and AI messages.
@@ -11690,6 +11758,60 @@ components:
       required: [source, target_language, pages, provenance, resource_id, project_id, created_at]
       title: Translation
       description: A saved translation of one PDF extraction into the requested language.
+    TranslationPack:
+      properties:
+        pack_id: {type: string, title: Pack Id, description: 'The catalog ID, such as de-en.'}
+        source_language: {type: string, title: Source Language, description: The source language tag.}
+        target_language: {type: string, title: Target Language, description: The target language tag.}
+        version: {type: string, title: Version, description: The catalog model version.}
+        sha256: {type: string, title: Sha256, description: The SHA-256 of the approved archive.}
+        download_bytes: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Download Bytes, description: The size of the approved archive in bytes.}
+        status:
+          type: string
+          enum: [available, installing, installed, failed]
+          title: Status
+          description: The local installation state.
+        received_bytes: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Received Bytes, description: Bytes downloaded in the current or most recent install.}
+        error:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Error
+          description: A message describing the last failed install.
+      additionalProperties: false
+      type: object
+      required: [pack_id, source_language, target_language, version, sha256, download_bytes, status, received_bytes,
+        error]
+      title: TranslationPack
+      description: A downloadable translation model and its state on this daemon.
+    TranslationPackCatalog:
+      properties:
+        packs:
+          items: {$ref: '#/components/schemas/TranslationPack'}
+          type: array
+          title: Packs
+          description: The supported packages and their local installation state.
+      additionalProperties: false
+      type: object
+      required: [packs]
+      title: TranslationPackCatalog
+      description: The translation packages supported by this daemon.
+    TranslationPackCatalogResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/TranslationPackCatalog'}
+      type: object
+      required: [ok, data]
+      title: TranslationPackCatalogResponse
+    TranslationPackResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/TranslationPack'}
+      type: object
+      required: [ok, data]
+      title: TranslationPackResponse
     TranslationPage:
       properties:
         source_page_number: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Source

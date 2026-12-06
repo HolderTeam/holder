@@ -738,6 +738,14 @@ template <> struct codec<holder::api::AssetImportJob> {
   static json encode(const holder::api::AssetImportJob& value);
   static holder::api::AssetImportJob decode(const json& value);
 };
+template <> struct codec<holder::api::TranslationPack> {
+  static json encode(const holder::api::TranslationPack& value);
+  static holder::api::TranslationPack decode(const json& value);
+};
+template <> struct codec<holder::api::TranslationPackCatalog> {
+  static json encode(const holder::api::TranslationPackCatalog& value);
+  static holder::api::TranslationPackCatalog decode(const json& value);
+};
 template <> struct codec<holder::api::TranslationPreviewRequest> {
   static json encode(const holder::api::TranslationPreviewRequest& value);
   static holder::api::TranslationPreviewRequest decode(const json& value);
@@ -5249,6 +5257,130 @@ inline holder::api::AssetImportJob codec<holder::api::AssetImportJob>::decode(co
           std::numeric_limits<std::size_t>::max()
       );
     }
+  }
+  return result;
+}
+
+inline json codec<holder::api::TranslationPack>::encode(const holder::api::TranslationPack& value) {
+  json result = json::object();
+  result["pack_id"] = codec<std::string>::encode(value.pack_id);
+  result["source_language"] = codec<std::string>::encode(value.source_language);
+  result["target_language"] = codec<std::string>::encode(value.target_language);
+  result["version"] = codec<std::string>::encode(value.version);
+  result["sha256"] = codec<std::string>::encode(value.sha256);
+  result["download_bytes"] = codec<long long>::encode(value.download_bytes);
+  result["status"] = codec<std::string>::encode(value.status);
+  result["received_bytes"] = codec<long long>::encode(value.received_bytes);
+  result["error"] = value.error ? codec<std::string>::encode(*value.error) : json(nullptr);
+  return result;
+}
+inline holder::api::TranslationPack codec<holder::api::TranslationPack>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "pack_id" && it.key() != "source_language" && it.key() != "target_language" &&
+        it.key() != "version" && it.key() != "sha256" && it.key() != "download_bytes" &&
+        it.key() != "status" && it.key() != "received_bytes" && it.key() != "error")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::TranslationPack result{};
+  if (!value.contains("pack_id")) throw std::invalid_argument("pack_id must be a string");
+  if (value.contains("pack_id")) {
+    result.pack_id = check_text(
+        decode_field<std::string>(value.at("pack_id"), "pack_id"),
+        "pack_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("source_language"))
+    throw std::invalid_argument("source_language must be a string");
+  if (value.contains("source_language")) {
+    result.source_language = check_text(
+        decode_field<std::string>(value.at("source_language"), "source_language"),
+        "source_language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("target_language"))
+    throw std::invalid_argument("target_language must be a string");
+  if (value.contains("target_language")) {
+    result.target_language = check_text(
+        decode_field<std::string>(value.at("target_language"), "target_language"),
+        "target_language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("version")) throw std::invalid_argument("version must be a string");
+  if (value.contains("version")) {
+    result.version = check_text(
+        decode_field<std::string>(value.at("version"), "version"),
+        "version",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("sha256")) throw std::invalid_argument("sha256 must be a string");
+  if (value.contains("sha256")) {
+    result.sha256 = check_text(
+        decode_field<std::string>(value.at("sha256"), "sha256"),
+        "sha256",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("download_bytes"))
+    throw std::invalid_argument("download_bytes must be an integer");
+  if (value.contains("download_bytes")) {
+    result.download_bytes = decode_field<long long>(value.at("download_bytes"), "download_bytes");
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_literal(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        {"available", "installing", "installed", "failed"}
+    );
+  }
+  if (!value.contains("received_bytes"))
+    throw std::invalid_argument("received_bytes must be an integer");
+  if (value.contains("received_bytes")) {
+    result.received_bytes = decode_field<long long>(value.at("received_bytes"), "received_bytes");
+  }
+  if (!value.contains("error")) throw std::invalid_argument("error must be a string");
+  if (value.contains("error")) {
+    if (value.at("error").is_null()) {
+      result.error.reset();
+    } else {
+      result.error = check_text(
+          decode_field<std::string>(value.at("error"), "error"),
+          "error",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::TranslationPackCatalog>::encode(
+    const holder::api::TranslationPackCatalog& value
+) {
+  json result = json::object();
+  result["packs"] = codec<std::vector<holder::api::TranslationPack>>::encode(value.packs);
+  return result;
+}
+inline holder::api::TranslationPackCatalog codec<holder::api::TranslationPackCatalog>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "packs") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::TranslationPackCatalog result{};
+  if (!value.contains("packs")) throw std::invalid_argument("packs must be an array");
+  if (value.contains("packs")) {
+    result.packs =
+        decode_field<std::vector<holder::api::TranslationPack>>(value.at("packs"), "packs");
   }
   return result;
 }

@@ -39,6 +39,7 @@
 
 #ifdef HOLDER_ENABLE_NATIVE_TRANSLATION
 #include "translation/NativeTranslation.h"
+#include "translation/NativeTranslationPacks.h"
 #endif
 
 #include <spdlog/sinks/basic_file_sink.h>
@@ -430,11 +431,21 @@ int run_daemon(int argc, char* argv[]) {
   );
   std::unique_ptr<holder::api::TranslationPreviewJobs> translation_jobs;
 #ifdef HOLDER_ENABLE_NATIVE_TRANSLATION
-  if (const auto* package = std::getenv("HOLDER_TRANSLATION_MODEL_DIR"); package && *package) {
-    translation_jobs = std::make_unique<holder::api::TranslationPreviewJobs>(
-        holder::translation::make_native_translation_engine(package)
-    );
-  }
+  const auto* package = std::getenv("HOLDER_TRANSLATION_MODEL_DIR");
+  const bool manual_model = package && *package;
+  auto publication = std::make_shared<holder::translation::ModelPublication>();
+  auto engine = manual_model
+                    ? holder::translation::make_native_translation_engine(package)
+                    : holder::translation::make_native_translation_engine(
+                          holder::translation::managed_translation_model_path(paths.data_dir),
+                          std::string(holder::translation::managed_translation_model_checksum()),
+                          publication
+                      );
+  translation_jobs = std::make_unique<holder::api::TranslationPreviewJobs>(
+      std::move(engine),
+      holder::translation::make_native_translation_packs(paths.data_dir, std::move(publication)),
+      manual_model
+  );
 #endif
   holder::api::HttpServer server(
       bind,

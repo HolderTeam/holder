@@ -1822,8 +1822,47 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_68("^/projects/([^/]+)/translation\\-previews$");
-  if (method == "POST" && std::regex_match(route_path, match, route_68)) {
+  static const std::regex route_68("^/translation\\-packs$");
+  if (method == "GET" && std::regex_match(route_path, match, route_68)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::list_translation_packs(context.translation_jobs);
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_69("^/translation\\-packs/([^/]+)/install$");
+  if (method == "POST" && std::regex_match(route_path, match, route_69)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_pack_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "pack_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result =
+          holder::api::install_translation_pack(context.translation_jobs, std::move(arg_pack_id));
+      return response{202, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::TranslationPreviewNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::TranslationPreviewUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_70("^/projects/([^/]+)/translation\\-previews$");
+  if (method == "POST" && std::regex_match(route_path, match, route_70)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_project_id = daemon_json::check_text(
@@ -1854,8 +1893,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_69("^/projects/([^/]+)/translation\\-previews/([^/]+)$");
-  if (method == "GET" && std::regex_match(route_path, match, route_69)) {
+  static const std::regex route_71("^/projects/([^/]+)/translation\\-previews/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_71)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_project_id = daemon_json::check_text(
@@ -1886,8 +1925,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_70("^/projects/([^/]+)/extractions/preview$");
-  if (method == "POST" && std::regex_match(route_path, match, route_70)) {
+  static const std::regex route_72("^/projects/([^/]+)/extractions/preview$");
+  if (method == "POST" && std::regex_match(route_path, match, route_72)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(values, {"resource_id", "asset_id", "extraction_id"});
@@ -1950,8 +1989,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_71("^/projects/([^/]+)/extractions/preview/([^/]+)$");
-  if (method == "POST" && std::regex_match(route_path, match, route_71)) {
+  static const std::regex route_73("^/projects/([^/]+)/extractions/preview/([^/]+)$");
+  if (method == "POST" && std::regex_match(route_path, match, route_73)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_project_id = daemon_json::check_text(

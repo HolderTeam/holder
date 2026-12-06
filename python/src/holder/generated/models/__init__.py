@@ -326,6 +326,11 @@ from .tag_count import TagCount
 from .tag_count_list_response import TagCountListResponse
 from .tag_occurrence import TagOccurrence
 from .translation import Translation
+from .translation_pack import TranslationPack
+from .translation_pack_catalog import TranslationPackCatalog
+from .translation_pack_catalog_response import TranslationPackCatalogResponse
+from .translation_pack_response import TranslationPackResponse
+from .translation_pack_status import TranslationPackStatus
 from .translation_page import TranslationPage
 from .translation_preview_job import TranslationPreviewJob
 from .translation_preview_job_response import TranslationPreviewJobResponse
@@ -646,6 +651,11 @@ __all__ = (
     "TagCountListResponse",
     "TagOccurrence",
     "Translation",
+    "TranslationPack",
+    "TranslationPackCatalog",
+    "TranslationPackCatalogResponse",
+    "TranslationPackResponse",
+    "TranslationPackStatus",
     "TranslationPage",
     "TranslationPreviewJob",
     "TranslationPreviewJobResponse",

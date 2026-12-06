@@ -5,18 +5,34 @@
 #include "translation/TranslationPreview.h"
 
 #include <chrono>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 
 namespace holder::api {
 
+class TranslationPackService {
+ public:
+  virtual ~TranslationPackService() = default;
+  virtual TranslationPack status() const = 0;
+  virtual TranslationPack install() = 0;
+  virtual void request_stop() = 0;
+  virtual void stop() = 0;
+};
+
 // Owns the in-memory previews and runs the configured engine on a dedicated worker.
 class TranslationPreviewJobs {
  public:
-  explicit TranslationPreviewJobs(holder::translation::TranslateSegments engine);
+  explicit TranslationPreviewJobs(
+      holder::translation::TranslateSegments engine,
+      std::unique_ptr<TranslationPackService> packs = {},
+      bool manual_model = false
+  );
   ~TranslationPreviewJobs();
   void request_stop();
   void stop();
+  bool ready() const;
+  TranslationPackService* packs() const { return packs_.get(); }
   TranslationPreviewJob enqueue(
       std::string project_id,
       holder::translation::PinnedTranslationSource source
@@ -36,6 +52,8 @@ class TranslationPreviewJobs {
   void run(const std::string& id, holder::translation::PinnedTranslationSource source);
 
   holder::translation::TranslateSegments engine_;
+  std::unique_ptr<TranslationPackService> packs_;
+  bool manual_model_;
   std::atomic<bool> stop_{false};
   std::mutex mutex_;
   std::unordered_map<std::string, Job> jobs_;

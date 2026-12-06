@@ -10,6 +10,7 @@ SERVICE_UNAVAILABLE_OPERATIONS = {
     "get_ai_runs_run_id_events",
     "get_ai_runner_pull_job_id_events",
     "start_translation_preview",
+    "install_translation_pack",
 }
 
 
@@ -37,6 +38,8 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "The source must use a valid resource ID and full lowercase Git commit ID, and pages must match the pinned extraction."
     if operation == "start_translation_preview" and "extraction_id" in body:
         yield "The project must have a saved extraction with translatable text and both languages must contain text."
+    if operation == "install_translation_pack":
+        yield "The ID must be in the daemon's configured model catalog."
     if "recovery_token" in body:
         yield "A recovery token must have a valid format and recovery prerequisites."
     if path.startswith("/search/") and "q" in query:
