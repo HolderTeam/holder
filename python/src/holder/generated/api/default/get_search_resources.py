@@ -87,13 +87,13 @@ def sync_detailed(
     limit: int | Unset = 20,
     offset: int | Unset = 0,
 ) -> Response[ErrorResponse | SearchResourceListResponse]:
-    """Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
+    """Search a project's resources, ordered by relevance, best first.
 
-     Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
+     Search a project's resources, ordered by relevance, best first.
 
     Args:
         project_id (str):
-        q (str): An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.
+        q (str): An SQLite FTS5 query for resource labels, types, and metadata.
         limit (int | Unset):  Default: 20.
         offset (int | Unset):  Default: 0.
 
@@ -127,13 +127,13 @@ def sync(
     limit: int | Unset = 20,
     offset: int | Unset = 0,
 ) -> ErrorResponse | SearchResourceListResponse | None:
-    """Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
+    """Search a project's resources, ordered by relevance, best first.
 
-     Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
+     Search a project's resources, ordered by relevance, best first.
 
     Args:
         project_id (str):
-        q (str): An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.
+        q (str): An SQLite FTS5 query for resource labels, types, and metadata.
         limit (int | Unset):  Default: 20.
         offset (int | Unset):  Default: 0.
 
@@ -162,13 +162,13 @@ async def asyncio_detailed(
     limit: int | Unset = 20,
     offset: int | Unset = 0,
 ) -> Response[ErrorResponse | SearchResourceListResponse]:
-    """Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
+    """Search a project's resources, ordered by relevance, best first.
 
-     Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
+     Search a project's resources, ordered by relevance, best first.
 
     Args:
         project_id (str):
-        q (str): An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.
+        q (str): An SQLite FTS5 query for resource labels, types, and metadata.
         limit (int | Unset):  Default: 20.
         offset (int | Unset):  Default: 0.
 
@@ -200,13 +200,13 @@ async def asyncio(
     limit: int | Unset = 20,
     offset: int | Unset = 0,
 ) -> ErrorResponse | SearchResourceListResponse | None:
-    """Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
+    """Search a project's resources, ordered by relevance, best first.
 
-     Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
+     Search a project's resources, ordered by relevance, best first.
 
     Args:
         project_id (str):
-        q (str): An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.
+        q (str): An SQLite FTS5 query for resource labels, types, and metadata.
         limit (int | Unset):  Default: 20.
         offset (int | Unset):  Default: 0.
 

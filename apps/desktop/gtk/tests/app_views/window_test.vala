@@ -55,13 +55,39 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     public int downloads = 0;
     public string? downloaded_asset;
     public string? pdf_search_query;
+    public bool pdf_search_waiting;
+    public SourceFunc? finish_pdf_search;
+    public SourceFunc? finish_pdf_references;
+    public bool delay_pdf_search;
+    public int pdf_resource_reads;
+    public int pdf_reference_reads;
     public Gee.ArrayList<HolderLinux.SearchPdfResult> pdf_search_results =
         new Gee.ArrayList<HolderLinux.SearchPdfResult>();
 
     public async Gee.ArrayList<HolderLinux.SearchPdfResult> search_pdf_pages(string project_id,
                                                                             string query_text) throws Error {
         pdf_search_query = query_text;
+        if (delay_pdf_search) {
+            pdf_search_waiting = true;
+            finish_pdf_search = search_pdf_pages.callback;
+            yield;
+        }
         return pdf_search_results;
+    }
+
+    public async HolderLinux.ProjectResource get_pdf_search_resource(string project_id,
+                                                                      string resource_id) throws Error {
+        pdf_resource_reads++;
+        assert(picked_resource != null && picked_resource.resource_id == resource_id);
+        return picked_resource;
+    }
+
+    public async void load_pdf_search_references(string project_id,
+                                                  HolderLinux.ProjectResource resource) throws Error {
+        pdf_reference_reads++;
+        finish_pdf_references = load_pdf_search_references.callback;
+        yield;
+        resource.referenced_by_cards.add(new HolderLinux.ResourceCardReference("c1", "Card 1", 1));
     }
 
     public async HolderLinux.StorageLocationList list_storage_locations(string project_id) throws Error {
@@ -623,12 +649,12 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
         "application/pdf", 2, "unused"));
     assets.add(new HolderLinux.ResourceAsset("matching-asset", "historical", filename,
         "application/pdf", bytes.length, Checksum.compute_for_data(ChecksumType.SHA256, bytes)));
-    var references = new Gee.ArrayList<HolderLinux.ResourceCardReference>();
-    references.add(new HolderLinux.ResourceCardReference("c1", "Card 1", 1));
     api.picked_resource = new HolderLinux.ProjectResource("historical", "p1", "document", "", "History",
-        null, 1, 1, null, assets, references);
+        null, 1, 1, null, assets);
     api.picked_path = fixture;
     api.resources.add(api.picked_resource);
+    api.search_returns_card2 = true;
+    api.delay_pdf_search = true;
     api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
         "historical", "matching-asset", filename, 11, "[cross-references]", -1.0
     ));
@@ -638,11 +664,27 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     var workspace = w.workspace_for_tests;
     workspace.search_entry.set_text("cross-references");
     w.on_workspace_search_activated();
-    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1 &&
+    assert(wait_for_condition(() => api.pdf_search_waiting && w.search_store_for_tests.get_n_items() == 1));
+    var first_hit = w.search_store_for_tests.get_item(0) as HolderLinux.SearchCardResult;
+    assert(first_hit != null && first_hit.card_id == "c2");
+    api.finish_pdf_search();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 2 &&
         f.shows_label("History.pdf · Page 11")));
     assert(api.pdf_search_query == "\"cross-references\"");
-    w.on_workspace_search_result_activated(0);
+    var resource_lists = api.list_resources_calls;
+    w.on_workspace_search_result_activated(1);
     assert(wait_for_condition(() => f.preview_state() == "pdf" && f.shows_label("Page 11 of 11")));
+    assert(api.pdf_resource_reads == 1 && api.pdf_reference_reads == 1);
+    assert(api.list_resources_calls == resource_lists);
+    var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
+    attachments.add(new HolderLinux.CardAttachment("c1", api.picked_resource, assets[0]));
+    w.apply_card_attachments(attachments);
+    assert(f.preview_state() == "pdf" && f.shows_label("Page 11 of 11"));
+    preview_button(workspace.asset_preview, "Previous page").clicked();
+    w.apply_card_attachments(attachments);
+    assert(f.shows_label("Page 10 of 11"));
+    api.finish_pdf_references();
+    assert(f.shows_label("Page 10 of 11"));
     assert(api.downloaded_asset == "matching-asset");
 
     preview_button(workspace.asset_preview, "Show linked cards").clicked();

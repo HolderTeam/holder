@@ -101,33 +101,38 @@ VALUES ('books', 'topic', 0, 'Longitudes'),
        ('extraction-2', 'extraction.source.asset_id', 0, 'second'),
        ('extraction-2', 'extraction.source.plaintext_sha256', 0, 'hash'),
        ('extraction-2', 'extraction.pages', 0, 'A searchable sapphire phrase');
-UPDATE schema_version SET version = 9;
+UPDATE schema_version SET version = 10;
 )sql");
   REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
   holder::index::FtsIndexer fts(db);
   holder_context context(db, fts);
   const auto search = [&](const std::string& project, const std::string& query) {
-    return holder::contract::search_resources(context, project, query, 20, 0);
+    return holder::contract::search_pdf_pages(context, project, query, 20, 0);
   };
   const auto hits = search("library", "\"searchable sapphire phrase\"");
   REQUIRE(hits.size() == 1);
   CHECK(hits.front().resource_id == "books");
   CHECK(hits.front().label == "Field notes");
   CHECK(hits.front().snippet.find("[searchable sapphire phrase]") != std::string::npos);
-  REQUIRE(hits.front().pdf_page);
-  CHECK(hits.front().pdf_page->asset_id == "first");
-  CHECK(hits.front().pdf_page->filename == "Notes.pdf");
-  CHECK(hits.front().pdf_page->page_number == 2);
+  CHECK(hits.front().pdf_page.asset_id == "first");
+  CHECK(hits.front().pdf_page.filename == "Notes.pdf");
+  CHECK(hits.front().pdf_page.page_number == 2);
   const auto other = search("other", "sapphire");
   REQUIRE(other.size() == 1);
-  REQUIRE(other.front().pdf_page);
-  CHECK(other.front().pdf_page->asset_id == "second");
-  CHECK(other.front().pdf_page->page_number == 1);
+  CHECK(other.front().pdf_page.asset_id == "second");
+  CHECK(other.front().pdf_page.page_number == 1);
   CHECK(search("library", "\"phrase page\"").empty());
 
-  const auto metadata = search("library", "metadata:Longitudes");
+  for (const auto* query : {"type:extraction AND sapphire", "sapphire AND three"}) {
+    const auto extraction = holder::contract::search_resources(context, "library", query, 20, 0);
+    REQUIRE(extraction.size() == 1);
+    CHECK(extraction.front().resource_id == "extraction-1");
+  }
+  CHECK(search("library", "sapphire AND three").empty());
+  const auto metadata =
+      holder::contract::search_resources(context, "library", "metadata:Longitudes", 20, 0);
   REQUIRE(metadata.size() == 1);
-  CHECK_FALSE(metadata.front().pdf_page);
+  CHECK(search("library", "Longitudes").empty());
   db.exec("UPDATE assets SET plaintext_sha256 = 'new-revision' WHERE asset_id = 'first';");
   CHECK(search("library", "sapphire").empty());
   db.exec("UPDATE assets SET plaintext_sha256 = 'hash' WHERE asset_id = 'first';");

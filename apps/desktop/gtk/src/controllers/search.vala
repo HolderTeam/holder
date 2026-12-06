@@ -44,33 +44,39 @@ internal class SearchController : Object {
                 return false;
             });
             var results = yield api.search_cards(project.project_id, query);
-            var pdf_search = api as IPdfPageSearchApi;
-            string? pdf_error = null;
-            if (pdf_search != null && serial == search_serial) {
-                try {
-                    foreach (var match in yield pdf_search.search_pdf_pages(project.project_id, query)) {
-                        results.add(match);
-                    }
-                } catch (Error e) {
-                    pdf_error = e.message;
-                }
-            }
-            if (serial != search_serial || owner.api != api ||
-                owner.current_project?.project_id != project.project_id ||
-                owner.search_text.get_text().strip() != query_text) {
-                return;
-            }
+            if (!is_current_search(serial, api, project.project_id, query_text)) return;
             owner.replace_search_results(results);
             owner.search_summary_changed("%d result(s) for \"%s\"".printf(results.size, query_text));
             owner.show_search_requested();
-            owner.status_changed(pdf_error == null ? "Search complete" : "PDF search unavailable. " + pdf_error);
+            var pdf_search = api as IPdfPageSearchApi;
+            if (pdf_search != null) {
+                try {
+                    var pages = yield pdf_search.search_pdf_pages(project.project_id, query);
+                    if (!is_current_search(serial, api, project.project_id, query_text)) return;
+                    foreach (var match in pages) {
+                        owner.search_store.append(match);
+                    }
+                    owner.search_summary_changed(
+                        "%d result(s) for \"%s\"".printf(results.size + pages.size, query_text)
+                    );
+                } catch (Error e) {
+                    if (is_current_search(serial, api, project.project_id, query_text)) {
+                        owner.status_changed("PDF search unavailable. " + e.message);
+                    }
+                    return;
+                }
+            }
+            owner.status_changed("Search complete");
         } catch (Error e) {
-            if (serial == search_serial && owner.api == api &&
-                owner.current_project?.project_id == project.project_id &&
-                owner.search_text.get_text().strip() == query_text) {
+            if (is_current_search(serial, api, project.project_id, query_text)) {
                 owner.error_reported("Search failed", e.message);
             }
         }
+    }
+
+    private bool is_current_search(uint serial, IHolderApi api, string project_id, string text) {
+        return serial == search_serial && owner.api == api &&
+            owner.current_project?.project_id == project_id && owner.search_text.get_text().strip() == text;
     }
 
     public void schedule_search() {

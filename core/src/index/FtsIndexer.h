@@ -80,6 +80,13 @@ class FtsIndexer {
       int offset
   );
 
+  std::vector<SearchRow> search_pdf_pages(
+      const std::string& project_id,
+      const std::string& query,
+      int limit,
+      int offset
+  );
+
  private:
   holder::platform::Db& db_;
 };

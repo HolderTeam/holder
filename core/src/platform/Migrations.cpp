@@ -360,7 +360,7 @@ UPDATE schema_version SET version = 8 WHERE version = 7;
   tx.commit();
 }
 
-void migrate_resource_search_to_v10(Db& db) {
+void migrate_resource_search_to_v11(Db& db) {
   Tx tx(db);
   db.exec(R"sql(
 DROP TABLE IF EXISTS resources_fts;
@@ -370,6 +370,12 @@ CREATE VIRTUAL TABLE resources_fts USING fts5(
   label,
   type,
   metadata,
+  tokenize = 'unicode61'
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS pdf_pages_fts USING fts5(
+  resource_id UNINDEXED,
+  project_id UNINDEXED,
+  metadata,
   source_resource_id UNINDEXED,
   asset_id UNINDEXED,
   source_hash UNINDEXED,
@@ -378,7 +384,7 @@ CREATE VIRTUAL TABLE resources_fts USING fts5(
 );
 )sql");
   holder::index::FtsIndexer(db).rebuild_resources();
-  db.exec("UPDATE schema_version SET version = 10 WHERE version IN (8, 9);");
+  db.exec("UPDATE schema_version SET version = 11 WHERE version IN (8, 9, 10);");
   tx.commit();
 }
 
@@ -482,8 +488,9 @@ bool Migrations::migrate_to_latest(Db& db) {
       break;
     case 8:
     case 9:
-      migrate_resource_search_to_v10(db);
-      version = 10;
+    case 10:
+      migrate_resource_search_to_v11(db);
+      version = 11;
       migrated = true;
       break;
     default:

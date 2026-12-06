@@ -7221,11 +7221,55 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /search/pdf-pages:
+    get:
+      summary: Search saved PDF pages in a project, ordered by relevance, best first.
+      description: Search saved PDF pages in a project, ordered by relevance, best first.
+      parameters:
+      - name: project_id
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId', description: The project to search.}
+        description: The project to search.
+      - name: q
+        in: query
+        required: true
+        schema: {type: string, minLength: 1, description: An SQLite FTS5 query applied to each PDF page.,
+          title: Q}
+        description: An SQLite FTS5 query applied to each PDF page.
+      - name: limit
+        in: query
+        required: false
+        schema: {type: integer, maximum: 2147483647, minimum: 1, format: int32, default: 20, title: Limit}
+      - name: offset
+        in: query
+        required: false
+        schema: {type: integer, maximum: 2147483647, minimum: 0, format: int32, default: 0, title: Offset}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SearchPdfMatchListResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /search/resources:
     get:
-      summary: Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
-      description: Search a project's resource metadata and saved PDF pages, ordered by relevance, best
-        first.
+      summary: Search a project's resources, ordered by relevance, best first.
+      description: Search a project's resources, ordered by relevance, best first.
       parameters:
       - name: project_id
         in: query
@@ -7236,8 +7280,8 @@ paths:
         in: query
         required: true
         schema: {type: string, minLength: 1, description: 'An SQLite FTS5 query for resource labels, types,
-            metadata and saved PDF text.', title: Q}
-        description: An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.
+            and metadata.', title: Q}
+        description: An SQLite FTS5 query for resource labels, types, and metadata.
       - name: limit
         in: query
         required: false
@@ -11668,6 +11712,30 @@ components:
       type: object
       required: [ok, data]
       title: SearchMessageListResponse
+    SearchPdfMatch:
+      properties:
+        resource_id: {type: string, title: Resource Id, description: The resource carrying the PDF attachment.}
+        label: {type: string, title: Label, description: The resource's current label.}
+        snippet: {type: string, title: Snippet, description: A highlighted excerpt from the page.}
+        rank: {type: number, format: double, title: Rank, description: The FTS relevance score. Lower
+            scores rank first.}
+        pdf_page: {$ref: '#/components/schemas/SearchPdfPage', description: The attachment and page of
+            the match.}
+      additionalProperties: false
+      type: object
+      required: [resource_id, label, snippet, rank, pdf_page]
+      title: SearchPdfMatch
+      description: A match on a single page of a saved PDF extraction.
+    SearchPdfMatchListResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data:
+          items: {$ref: '#/components/schemas/SearchPdfMatch'}
+          type: array
+          title: Data
+      type: object
+      required: [ok, data]
+      title: SearchPdfMatchListResponse
     SearchPdfPage:
       properties:
         asset_id: {type: string, title: Asset Id, description: The attached PDF's asset ID.}
@@ -11683,17 +11751,14 @@ components:
       properties:
         resource_id: {type: string, title: Resource Id, description: The matching resource's ID.}
         label: {type: string, title: Label, description: The resource's current label.}
-        snippet: {type: string, title: Snippet, description: A highlighted excerpt from the matching metadata
-            or page.}
+        snippet: {type: string, title: Snippet, description: A highlighted excerpt from the match.}
         rank: {type: number, format: double, title: Rank, description: The FTS relevance score. Lower
             scores rank first.}
-        pdf_page: {$ref: '#/components/schemas/SearchPdfPage', description: The attachment and page for
-            a PDF passage match. Omitted for resource metadata matches.}
       additionalProperties: false
       type: object
       required: [resource_id, label, snippet, rank]
       title: SearchResource
-      description: A match in a resource's descriptive metadata or a saved PDF page.
+      description: A resource matching a full-text query.
     SearchResourceListResponse:
       properties:
         ok: {type: boolean, const: true, title: Ok}

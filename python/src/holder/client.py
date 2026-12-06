@@ -59,6 +59,7 @@ from ._workspace_contract import (
     ResourceHistoryRestoreResult,
     ResourceHistorySnapshot,
     ResourceUpdate,
+    SearchPdfMatch,
     SearchResource,
     TagCount,
     TrashDeleteResult,
@@ -89,6 +90,7 @@ from .generated.api.default import (
     get_projects_project_id,
     get_projects_project_id_recovery_snapshot,
     get_resources_resource_id_assets_asset_id_content,
+    get_search_pdf_pages,
     get_trash,
     patch_projects_project_id,
     post_imports,
@@ -310,6 +312,15 @@ class Holder:
         """Search a project's resource metadata in relevance order."""
         results = read_resource_search(self._call, project_id, q, limit=limit, offset=offset)
         return [cast("SearchResource", result.to_dict()) for result in results]
+
+    def search_pdf_pages(
+        self, project_id: str, q: str, *, limit: int = 20, offset: int = 0
+    ) -> list[SearchPdfMatch]:
+        """Search saved PDF pages in relevance order."""
+        results = self._call(
+            get_search_pdf_pages, project_id=project_id, q=q, limit=limit, offset=offset
+        )
+        return [cast("SearchPdfMatch", result.to_dict()) for result in results]
 
     def get_resource(self, project_id: str, resource_id: str) -> ResourceRecord:
         """Fetch a resource and its asset metadata, scoped to its project."""

@@ -2029,6 +2029,19 @@ typedef struct holder_search_message_list {
   size_t count;
 } holder_search_message_list;
 
+/* A resource matching a full-text query. */
+typedef struct holder_search_resource {
+  const char* resource_id; /* The matching resource's ID. */
+  const char* label; /* The resource's current label. */
+  const char* snippet; /* A highlighted excerpt from the match. */
+  double rank; /* The FTS relevance score. Lower scores rank first. */
+} holder_search_resource;
+
+typedef struct holder_search_resource_list {
+  const holder_search_resource* items;
+  size_t count;
+} holder_search_resource_list;
+
 /* The location of a match in a saved PDF extraction. */
 typedef struct holder_search_pdf_page {
   const char* asset_id; /* The attached PDF's asset ID. */
@@ -2036,21 +2049,19 @@ typedef struct holder_search_pdf_page {
   int32_t page_number; /* The one-based page position in the PDF. */
 } holder_search_pdf_page;
 
-/* A match in a resource's descriptive metadata or a saved PDF page. */
-typedef struct holder_search_resource {
-  const char* resource_id; /* The matching resource's ID. */
+/* A match on a single page of a saved PDF extraction. */
+typedef struct holder_search_pdf_match {
+  const char* resource_id; /* The resource carrying the PDF attachment. */
   const char* label; /* The resource's current label. */
-  const char* snippet; /* A highlighted excerpt from the matching metadata or page. */
+  const char* snippet; /* A highlighted excerpt from the page. */
   double rank; /* The FTS relevance score. Lower scores rank first. */
-  const holder_search_pdf_page*
-      pdf_page; /* The attachment and page for a PDF passage match. Omitted for resource metadata
-                   matches. NULL when absent. */
-} holder_search_resource;
+  holder_search_pdf_page pdf_page; /* The attachment and page of the match. */
+} holder_search_pdf_match;
 
-typedef struct holder_search_resource_list {
-  const holder_search_resource* items;
+typedef struct holder_search_pdf_match_list {
+  const holder_search_pdf_match* items;
   size_t count;
-} holder_search_resource_list;
+} holder_search_pdf_match_list;
 
 /* The version of the core library loaded. */
 int holder_version(
@@ -3673,9 +3684,9 @@ int holder_search_ai_messages(
     holder_error** out_error
 );
 
-/* Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.
+/* Search a project's resources, ordered by relevance, best first.
  * project_id: The project to search.
- * q: An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.
+ * q: An SQLite FTS5 query for resource labels, types, and metadata.
  * limit: NULL for 20.
  */
 int holder_search_resources(
@@ -3686,6 +3697,22 @@ int holder_search_resources(
     int32_t offset,
     holder_arena* arena,
     const holder_search_resource_list** out_search_resource_list,
+    holder_error** out_error
+);
+
+/* Search saved PDF pages in a project, ordered by relevance, best first.
+ * project_id: The project to search.
+ * q: An SQLite FTS5 query applied to each PDF page.
+ * limit: NULL for 20.
+ */
+int holder_search_pdf_pages(
+    holder_context* context,
+    const char* project_id,
+    const char* q,
+    const int32_t* limit,
+    int32_t offset,
+    holder_arena* arena,
+    const holder_search_pdf_match_list** out_search_pdf_match_list,
     holder_error** out_error
 );
 

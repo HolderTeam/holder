@@ -61,7 +61,6 @@ private void test_search_cards_missing_data_is_protocol_error() {
 private void test_pdf_search_selects_page_matches() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, """{"ok":true,"data":[
-        {"resource_id":"other","label":"Ordinary resource","snippet":"[phrase]","rank":-1},
         {"resource_id":"res","label":"History","snippet":"A [phrase]","rank":-0.5,
          "pdf_page":{"asset_id":"pdf","filename":"History.pdf","page_number":2}}]}""");
     var client = make_client(transport);
@@ -81,7 +80,7 @@ private void test_pdf_search_selects_page_matches() {
         done = true;
     });
     assert(wait_for_condition(() => done));
-    assert(transport.last_uri.contains("/search/resources"));
+    assert(transport.last_uri.contains("/search/pdf-pages"));
     assert(transport.last_uri.contains("project_id=project-1"));
 }
 

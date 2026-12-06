@@ -366,11 +366,17 @@ public class AssetPreviewPane : Object {
         return root;
     }
 
+    internal void refresh_references(ProjectResource resource) {
+        if (preview_resource == resource) {
+            linked_cards_button.set_visible(resource.referenced_by_cards.size > 0);
+        }
+    }
+
     private void set_header(CardAttachment attachment) {
         resource_label.set_text(attachment.resource.label);
         filename_label.set_text(attachment.asset.original_filename);
         preview_resource = attachment.resource;
-        linked_cards_button.set_visible(attachment.resource.referenced_by_cards.size > 0);
+        refresh_references(attachment.resource);
     }
 
     private void set_fit() {

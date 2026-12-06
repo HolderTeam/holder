@@ -480,12 +480,20 @@ CREATE VIRTUAL TABLE IF NOT EXISTS ai_fts USING fts5(
   tokenize = 'unicode61'
 );
 
--- Resources: index descriptive metadata and extracted PDF text, one row per page.
+-- Resources: index descriptive metadata, including saved extraction text.
 CREATE VIRTUAL TABLE IF NOT EXISTS resources_fts USING fts5(
   resource_id UNINDEXED,
   project_id  UNINDEXED,
   label,
   type,
+  metadata,
+  tokenize = 'unicode61'
+);
+
+-- Saved PDF passages, one row per page.
+CREATE VIRTUAL TABLE IF NOT EXISTS pdf_pages_fts USING fts5(
+  resource_id UNINDEXED,
+  project_id UNINDEXED,
   metadata,
   source_resource_id UNINDEXED,
   asset_id UNINDEXED,
@@ -501,7 +509,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 10 if empty
+-- Initialize schema version to 11 if empty
 INSERT INTO schema_version(version)
-SELECT 10
+SELECT 11
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

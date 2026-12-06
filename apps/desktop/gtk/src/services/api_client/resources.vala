@@ -26,6 +26,32 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         return resources;
     }
 
+    public static async ProjectResource get_resource(ApiClient client, string project_id,
+                                                     string resource_id) throws Error {
+        var root = yield client.request_json("GET", resource_path(project_id, resource_id), null, null);
+        var item = ApiParsersCommon.object_member_or_null(root, "data");
+        if (item == null) {
+            throw new ApiError.PROTOCOL("Missing data for resource response");
+        }
+        return ApiParsersResources.parse_resource(item);
+    }
+
+    public static async void load_resource_card_references(ApiClient client, string project_id,
+                                                            ProjectResource resource) throws Error {
+        var root = yield client.request_json(
+            "GET", resource_path(project_id, resource.resource_id) + "/backlinks", null, null
+        );
+        var kinds = card_link_kinds(root.get_array_member("data"));
+        var references = new Gee.ArrayList<ResourceCardReference>();
+        foreach (var entry in kinds.entries) {
+            var card = yield client.get_card(project_id, entry.key);
+            var link_kinds = new Gee.ArrayList<string>();
+            link_kinds.add_all(entry.value);
+            references.add(new ResourceCardReference(entry.key, card.title, card.updated_at, link_kinds));
+        }
+        set_references(resource, references);
+    }
+
     // Each live card in the project, by ID: its title and when it last changed.
     private static async Gee.HashMap<string, Json.Object> live_cards(ApiClient client,
                                                                      string project_id) throws Error {
@@ -53,23 +79,33 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
     private static void add_references(ProjectResource resource,
                                        Json.Array links,
                                        Gee.HashMap<string, Json.Object> cards) {
-        var kinds = new Gee.TreeMap<string, Gee.TreeSet<string>>();
-        for (uint i = 0; i < links.get_length(); i++) {
-            var link = links.get_object_element(i);
-            var source = link.get_string_member("source_id");
-            if (link.get_string_member("source_type") != "card" || !cards.has_key(source)) continue;
-            if (!kinds.has_key(source)) kinds.set(source, new Gee.TreeSet<string>());
-            kinds.get(source).add(link.get_string_member("kind"));
-        }
+        var kinds = card_link_kinds(links);
         var references = new Gee.ArrayList<ResourceCardReference>();
         foreach (var entry in kinds.entries) {
             var card = cards.get(entry.key);
+            if (card == null) continue;
             var link_kinds = new Gee.ArrayList<string>();
             link_kinds.add_all(entry.value);
             references.add(new ResourceCardReference(
                 entry.key, card.get_string_member("title"), card.get_int_member("updated_at"), link_kinds
             ));
         }
+        set_references(resource, references);
+    }
+
+    private static Gee.TreeMap<string, Gee.TreeSet<string>> card_link_kinds(Json.Array links) {
+        var kinds = new Gee.TreeMap<string, Gee.TreeSet<string>>();
+        for (uint i = 0; i < links.get_length(); i++) {
+            var link = links.get_object_element(i);
+            var source = link.get_string_member("source_id");
+            if (link.get_string_member("source_type") != "card") continue;
+            if (!kinds.has_key(source)) kinds.set(source, new Gee.TreeSet<string>());
+            kinds.get(source).add(link.get_string_member("kind"));
+        }
+        return kinds;
+    }
+
+    private static void set_references(ProjectResource resource, Gee.ArrayList<ResourceCardReference> references) {
         references.sort((left, right) => {
             var by_title = strcmp(left.title, right.title);
             return by_title != 0 ? by_title : strcmp(left.card_id, right.card_id);

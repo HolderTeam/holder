@@ -10,93 +10,97 @@ public class ApiParsersResources { // LCOV_EXCL_LINE
         var data = root.get_array_member("data"); // LCOV_EXCL_BR_LINE
         for (uint i = 0; i < data.get_length(); i++) { // LCOV_EXCL_BR_LINE
             var item = data.get_object_element(i); // LCOV_EXCL_BR_LINE
-            var metadata = new Gee.HashMap<string, Gee.ArrayList<string>>();
-            if (item.has_member("metadata")) {
-                var metadata_object = item.get_object_member("metadata");
-                foreach (var key in metadata_object.get_members()) {
-                    var values = new Gee.ArrayList<string>();
-                    var array = metadata_object.get_array_member(key);
-                    for (uint value_index = 0; value_index < array.get_length(); value_index++) {
-                        values.add(array.get_string_element(value_index));
-                    }
-                    metadata.set(key, values);
-                }
-            }
-
-            var assets = new Gee.ArrayList<ResourceAsset>();
-            if (item.has_member("assets")) {
-                var assets_array = item.get_array_member("assets");
-                for (uint asset_index = 0; asset_index < assets_array.get_length(); asset_index++) {
-                    var asset_object = assets_array.get_object_element(asset_index);
-                    var placements = new Gee.ArrayList<AssetPlacement>();
-                    if (asset_object.has_member("placements")) {
-                        var placements_array = asset_object.get_array_member("placements");
-                        for (uint placement_index = 0;
-                             placement_index < placements_array.get_length();
-                             placement_index++) {
-                            var placement = placements_array.get_object_element(placement_index);
-                            placements.add(new AssetPlacement(
-                                ApiParsersCommon.string_member_or_empty(placement, "placement_id"),
-                                ApiParsersCommon.string_member_or_empty(placement, "location_id"),
-                                ApiParsersCommon.string_member_or_empty(placement, "encoding"),
-                                placement.has_member("stored_byte_size")
-                                    ? placement.get_int_member("stored_byte_size")
-                                    : 0
-                            ));
-                        }
-                    }
-                    assets.add(new ResourceAsset(
-                        ApiParsersCommon.string_member_or_empty(asset_object, "asset_id"),
-                        ApiParsersCommon.string_member_or_empty(asset_object, "resource_id"),
-                        ApiParsersCommon.string_member_or_empty(asset_object, "original_filename"),
-                        ApiParsersCommon.string_member_or_empty(asset_object, "media_type"),
-                        asset_object.has_member("byte_size") ? asset_object.get_int_member("byte_size") : 0,
-                        ApiParsersCommon.string_member_or_empty(asset_object, "plaintext_sha256"),
-                        placements
-                    ));
-                }
-            }
-            var referenced_by_cards = new Gee.ArrayList<ResourceCardReference>();
-            if (item.has_member("referenced_by_cards")) {
-                var references_array = item.get_array_member("referenced_by_cards");
-                for (uint reference_index = 0;
-                     reference_index < references_array.get_length();
-                     reference_index++) {
-                    var reference_object = references_array.get_object_element(reference_index);
-                    var link_kinds = new Gee.ArrayList<string>();
-                    if (reference_object.has_member("link_kinds")) {
-                        var kinds_array = reference_object.get_array_member("link_kinds");
-                        for (uint kind_index = 0; kind_index < kinds_array.get_length(); kind_index++) {
-                            link_kinds.add(kinds_array.get_string_element(kind_index));
-                        }
-                    }
-                    referenced_by_cards.add(new ResourceCardReference(
-                        ApiParsersCommon.string_member_or_empty(reference_object, "card_id"),
-                        ApiParsersCommon.string_member_or_empty(reference_object, "title"),
-                        reference_object.has_member("updated_at")
-                            ? reference_object.get_int_member("updated_at")
-                            : 0,
-                        link_kinds
-                    ));
-                }
-            }
-            var identifier = metadata.get("identifier");
-            var descriptions = metadata.get("description");
-            out_list.add(new ProjectResource( // LCOV_EXCL_BR_LINE
-                ApiParsersCommon.string_member_or_empty(item, "resource_id"),
-                ApiParsersCommon.string_member_or_empty(item, "project_id"),
-                ApiParsersCommon.string_member_or_empty(item, "type"),
-                identifier != null && identifier.size > 0 ? identifier[0] : "",
-                ApiParsersCommon.string_member_or_empty(item, "label"),
-                descriptions != null && descriptions.size > 0 ? descriptions[0] : null,
-                item.has_member("created_at") ? item.get_int_member("created_at") : 0,
-                item.has_member("updated_at") ? item.get_int_member("updated_at") : 0,
-                metadata,
-                assets,
-                referenced_by_cards
-            ));
+            out_list.add(parse_resource(item));
         }
         return out_list; // LCOV_EXCL_BR_LINE
+    }
+
+    public static ProjectResource parse_resource(Json.Object item) {
+        var metadata = new Gee.HashMap<string, Gee.ArrayList<string>>();
+        if (item.has_member("metadata")) {
+            var metadata_object = item.get_object_member("metadata");
+            foreach (var key in metadata_object.get_members()) {
+                var values = new Gee.ArrayList<string>();
+                var array = metadata_object.get_array_member(key);
+                for (uint value_index = 0; value_index < array.get_length(); value_index++) {
+                    values.add(array.get_string_element(value_index));
+                }
+                metadata.set(key, values);
+            }
+        }
+
+        var assets = new Gee.ArrayList<ResourceAsset>();
+        if (item.has_member("assets")) {
+            var assets_array = item.get_array_member("assets");
+            for (uint asset_index = 0; asset_index < assets_array.get_length(); asset_index++) {
+                var asset_object = assets_array.get_object_element(asset_index);
+                var placements = new Gee.ArrayList<AssetPlacement>();
+                if (asset_object.has_member("placements")) {
+                    var placements_array = asset_object.get_array_member("placements");
+                    for (uint placement_index = 0;
+                         placement_index < placements_array.get_length();
+                         placement_index++) {
+                        var placement = placements_array.get_object_element(placement_index);
+                        placements.add(new AssetPlacement(
+                            ApiParsersCommon.string_member_or_empty(placement, "placement_id"),
+                            ApiParsersCommon.string_member_or_empty(placement, "location_id"),
+                            ApiParsersCommon.string_member_or_empty(placement, "encoding"),
+                            placement.has_member("stored_byte_size")
+                                ? placement.get_int_member("stored_byte_size")
+                                : 0
+                        ));
+                    }
+                }
+                assets.add(new ResourceAsset(
+                    ApiParsersCommon.string_member_or_empty(asset_object, "asset_id"),
+                    ApiParsersCommon.string_member_or_empty(asset_object, "resource_id"),
+                    ApiParsersCommon.string_member_or_empty(asset_object, "original_filename"),
+                    ApiParsersCommon.string_member_or_empty(asset_object, "media_type"),
+                    asset_object.has_member("byte_size") ? asset_object.get_int_member("byte_size") : 0,
+                    ApiParsersCommon.string_member_or_empty(asset_object, "plaintext_sha256"),
+                    placements
+                ));
+            }
+        }
+        var referenced_by_cards = new Gee.ArrayList<ResourceCardReference>();
+        if (item.has_member("referenced_by_cards")) {
+            var references_array = item.get_array_member("referenced_by_cards");
+            for (uint reference_index = 0;
+                 reference_index < references_array.get_length();
+                 reference_index++) {
+                var reference_object = references_array.get_object_element(reference_index);
+                var link_kinds = new Gee.ArrayList<string>();
+                if (reference_object.has_member("link_kinds")) {
+                    var kinds_array = reference_object.get_array_member("link_kinds");
+                    for (uint kind_index = 0; kind_index < kinds_array.get_length(); kind_index++) {
+                        link_kinds.add(kinds_array.get_string_element(kind_index));
+                    }
+                }
+                referenced_by_cards.add(new ResourceCardReference(
+                    ApiParsersCommon.string_member_or_empty(reference_object, "card_id"),
+                    ApiParsersCommon.string_member_or_empty(reference_object, "title"),
+                    reference_object.has_member("updated_at")
+                        ? reference_object.get_int_member("updated_at")
+                        : 0,
+                    link_kinds
+                ));
+            }
+        }
+        var identifier = metadata.get("identifier");
+        var descriptions = metadata.get("description");
+        return new ProjectResource( // LCOV_EXCL_BR_LINE
+            ApiParsersCommon.string_member_or_empty(item, "resource_id"),
+            ApiParsersCommon.string_member_or_empty(item, "project_id"),
+            ApiParsersCommon.string_member_or_empty(item, "type"),
+            identifier != null && identifier.size > 0 ? identifier[0] : "",
+            ApiParsersCommon.string_member_or_empty(item, "label"),
+            descriptions != null && descriptions.size > 0 ? descriptions[0] : null,
+            item.has_member("created_at") ? item.get_int_member("created_at") : 0,
+            item.has_member("updated_at") ? item.get_int_member("updated_at") : 0,
+            metadata,
+            assets,
+            referenced_by_cards
+        );
     }
 
     public static StorageLocationList parse_locations(Json.Object root) throws Error {

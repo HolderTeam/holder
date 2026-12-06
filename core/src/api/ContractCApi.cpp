@@ -968,11 +968,16 @@ holder_search_message_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::SearchMessage>& values
 );
-holder_search_pdf_page to_c(holder_arena* arena, const contract::SearchPdfPage& value);
 holder_search_resource to_c(holder_arena* arena, const contract::SearchResource& value);
 holder_search_resource_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::SearchResource>& values
+);
+holder_search_pdf_page to_c(holder_arena* arena, const contract::SearchPdfPage& value);
+holder_search_pdf_match to_c(holder_arena* arena, const contract::SearchPdfMatch& value);
+holder_search_pdf_match_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::SearchPdfMatch>& values
 );
 
 holder_core_version to_c(holder_arena* arena, const contract::CoreVersion& value) {
@@ -2448,24 +2453,12 @@ holder_search_message_list to_c_list(
   return {items, values.size()};
 }
 
-holder_search_pdf_page to_c(holder_arena* arena, const contract::SearchPdfPage& value) {
-  holder_search_pdf_page out{};
-  out.asset_id = copy(arena, value.asset_id);
-  out.filename = copy(arena, value.filename);
-  out.page_number = value.page_number;
-  return out;
-}
-
 holder_search_resource to_c(holder_arena* arena, const contract::SearchResource& value) {
   holder_search_resource out{};
   out.resource_id = copy(arena, value.resource_id);
   out.label = copy(arena, value.label);
   out.snippet = copy(arena, value.snippet);
   out.rank = value.rank;
-  out.pdf_page =
-      copy_optional<holder_search_pdf_page>(arena, value.pdf_page, [&](const auto& item) {
-        return to_c(arena, item);
-      });
   return out;
 }
 
@@ -2474,6 +2467,34 @@ holder_search_resource_list to_c_list(
     const std::vector<contract::SearchResource>& values
 ) {
   auto* items = make<holder_search_resource>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_search_pdf_page to_c(holder_arena* arena, const contract::SearchPdfPage& value) {
+  holder_search_pdf_page out{};
+  out.asset_id = copy(arena, value.asset_id);
+  out.filename = copy(arena, value.filename);
+  out.page_number = value.page_number;
+  return out;
+}
+
+holder_search_pdf_match to_c(holder_arena* arena, const contract::SearchPdfMatch& value) {
+  holder_search_pdf_match out{};
+  out.resource_id = copy(arena, value.resource_id);
+  out.label = copy(arena, value.label);
+  out.snippet = copy(arena, value.snippet);
+  out.rank = value.rank;
+  out.pdf_page = to_c(arena, value.pdf_page);
+  return out;
+}
+
+holder_search_pdf_match_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::SearchPdfMatch>& values
+) {
+  auto* items = make<holder_search_pdf_match>(arena, values.size());
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
@@ -5607,6 +5628,37 @@ int holder_search_resources(
         contract::search_resources(*context, project_id_value, q_value, limit_value, offset_value)
     );
     *out_search_resource_list = out;
+  });
+}
+
+int holder_search_pdf_pages(
+    holder_context* context,
+    const char* project_id,
+    const char* q,
+    const int32_t* limit,
+    int32_t offset,
+    holder_arena* arena,
+    const holder_search_pdf_match_list** out_search_pdf_match_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_search_pdf_match_list != nullptr, "out_search_pdf_match_list must not be null");
+    *out_search_pdf_match_list = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto q_value = text(q, "q", 1, SIZE_MAX);
+    const auto limit_value =
+        (limit
+             ? in_range<std::int32_t>(*limit, "limit", 1, std::numeric_limits<std::int32_t>::max())
+             : std::int32_t{20});
+    const auto offset_value =
+        in_range<std::int32_t>(offset, "offset", 0, std::numeric_limits<std::int32_t>::max());
+    auto* out = make<holder_search_pdf_match_list>(arena);
+    *out = to_c_list(
+        arena,
+        contract::search_pdf_pages(*context, project_id_value, q_value, limit_value, offset_value)
+    );
+    *out_search_pdf_match_list = out;
   });
 }
 

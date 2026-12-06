@@ -739,7 +739,16 @@ std::vector<SearchResource> search_resources(holder_context& context, std::strin
   (void)q;
   (void)limit;
   (void)offset;
-  return {{"resource-one", "Found resource", "[found]", -1.0, std::nullopt}};
+  return {{"resource-one", "Found resource", "[found]", -1.0}};
+}
+
+std::vector<SearchPdfMatch> search_pdf_pages(holder_context& context, std::string project_id, std::string q,
+                                             std::int32_t limit, std::int32_t offset) {
+  project_named(context, project_id);
+  (void)q;
+  (void)limit;
+  (void)offset;
+  return {{"resource-one", "Found resource", "[found]", -1.0, {"asset-one", "Example.pdf", 1}}};
 }
 
 ProjectRecoveryTokenExportResult export_project_recovery_token(

@@ -248,6 +248,14 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
     }
 
     // Resources
+    public async ProjectResource get_pdf_search_resource(string project_id, string resource_id) throws Error {
+        return yield ApiClientResourcesEndpoints.get_resource(this, project_id, resource_id);
+    }
+
+    public async void load_pdf_search_references(string project_id, ProjectResource resource) throws Error {
+        yield ApiClientResourcesEndpoints.load_resource_card_references(this, project_id, resource);
+    }
+
     public async Gee.ArrayList<ProjectResource> list_resources(string project_id) throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
         return yield ApiClientResourcesEndpoints.list_resources(this, project_id); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }

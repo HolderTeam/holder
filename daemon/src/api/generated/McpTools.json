@@ -9096,8 +9096,8 @@
       }
     },
     {
-      "name": "search_resources",
-      "description": "Search a project's resource metadata and saved PDF pages, ordered by relevance, best first.",
+      "name": "search_pdf_pages",
+      "description": "Search saved PDF pages in a project, ordered by relevance, best first.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -9114,7 +9114,147 @@
           "q": {
             "type": "string",
             "minLength": 1,
-            "description": "An SQLite FTS5 query for resource labels, types, metadata and saved PDF text.",
+            "description": "An SQLite FTS5 query applied to each PDF page.",
+            "title": "Q"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "format": "int32",
+            "default": 20,
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "default": 0,
+            "title": "Offset"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/$defs/SearchPdfMatch"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "SearchPdfMatch": {
+            "properties": {
+              "resource_id": {
+                "type": "string",
+                "title": "Resource Id",
+                "description": "The resource carrying the PDF attachment."
+              },
+              "label": {
+                "type": "string",
+                "title": "Label",
+                "description": "The resource's current label."
+              },
+              "snippet": {
+                "type": "string",
+                "title": "Snippet",
+                "description": "A highlighted excerpt from the page."
+              },
+              "rank": {
+                "type": "number",
+                "format": "double",
+                "title": "Rank",
+                "description": "The FTS relevance score. Lower scores rank first."
+              },
+              "pdf_page": {
+                "$ref": "#/$defs/SearchPdfPage",
+                "description": "The attachment and page of the match."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "resource_id",
+              "label",
+              "snippet",
+              "rank",
+              "pdf_page"
+            ],
+            "title": "SearchPdfMatch",
+            "description": "A match on a single page of a saved PDF extraction."
+          },
+          "SearchPdfPage": {
+            "properties": {
+              "asset_id": {
+                "type": "string",
+                "title": "Asset Id",
+                "description": "The attached PDF's asset ID."
+              },
+              "filename": {
+                "type": "string",
+                "title": "Filename",
+                "description": "The original filename of the PDF."
+              },
+              "page_number": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Page Number",
+                "description": "The one-based page position in the PDF."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "asset_id",
+              "filename",
+              "page_number"
+            ],
+            "title": "SearchPdfPage",
+            "description": "The location of a match in a saved PDF extraction."
+          }
+        }
+      }
+    },
+    {
+      "name": "search_resources",
+      "description": "Search a project's resources, ordered by relevance, best first.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "q": {
+            "type": "string",
+            "minLength": 1,
+            "description": "An SQLite FTS5 query for resource labels, types, and metadata.",
             "title": "Q"
           },
           "limit": {
@@ -9176,17 +9316,13 @@
               "snippet": {
                 "type": "string",
                 "title": "Snippet",
-                "description": "A highlighted excerpt from the matching metadata or page."
+                "description": "A highlighted excerpt from the match."
               },
               "rank": {
                 "type": "number",
                 "format": "double",
                 "title": "Rank",
                 "description": "The FTS relevance score. Lower scores rank first."
-              },
-              "pdf_page": {
-                "$ref": "#/$defs/SearchPdfPage",
-                "description": "The attachment and page for a PDF passage match. Omitted for resource metadata matches."
               }
             },
             "additionalProperties": false,
@@ -9198,38 +9334,7 @@
               "rank"
             ],
             "title": "SearchResource",
-            "description": "A match in a resource's descriptive metadata or a saved PDF page."
-          },
-          "SearchPdfPage": {
-            "properties": {
-              "asset_id": {
-                "type": "string",
-                "title": "Asset Id",
-                "description": "The attached PDF's asset ID."
-              },
-              "filename": {
-                "type": "string",
-                "title": "Filename",
-                "description": "The original filename of the PDF."
-              },
-              "page_number": {
-                "type": "integer",
-                "maximum": 2147483647,
-                "minimum": 1,
-                "format": "int32",
-                "title": "Page Number",
-                "description": "The one-based page position in the PDF."
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "asset_id",
-              "filename",
-              "page_number"
-            ],
-            "title": "SearchPdfPage",
-            "description": "The location of a match in a saved PDF extraction."
+            "description": "A resource matching a full-text query."
           }
         }
       }

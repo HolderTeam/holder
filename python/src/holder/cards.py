@@ -117,6 +117,7 @@ from ._workspace_contract import (
     ResourceHistorySnapshot,
     ResourceUpdate,
     SearchCard,
+    SearchPdfMatch,
     SearchResource,
     TagCount,
     TrashDeleteResult,
@@ -603,6 +604,15 @@ class EmbeddedWorkspace:
         return cast(
             "list[SearchResource]",
             self._call(RESOURCE_SEARCH_OPERATION, project_id, q, limit=limit, offset=offset),
+        )
+
+    def search_pdf_pages(
+        self, project_id: str, q: str, *, limit: int = 20, offset: int = 0
+    ) -> list[SearchPdfMatch]:
+        """Search saved PDF pages in relevance order."""
+        return cast(
+            "list[SearchPdfMatch]",
+            self._call("search_pdf_pages", project_id, q, limit=limit, offset=offset),
         )
 
     def get_resource(self, project_id: str, resource_id: str) -> ResourceRecord:

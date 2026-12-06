@@ -29,6 +29,18 @@ data class SearchMessage(
     val rank: Double,
 )
 
+/** A resource matching a full-text query. */
+data class SearchResource(
+    /** The matching resource's ID. */
+    val resourceId: String,
+    /** The resource's current label. */
+    val label: String,
+    /** A highlighted excerpt from the match. */
+    val snippet: String,
+    /** The FTS relevance score. Lower scores rank first. */
+    val rank: Double,
+)
+
 /** The location of a match in a saved PDF extraction. */
 data class SearchPdfPage(
     /** The attached PDF's asset ID. */
@@ -39,18 +51,18 @@ data class SearchPdfPage(
     val pageNumber: Int,
 )
 
-/** A match in a resource's descriptive metadata or a saved PDF page. */
-data class SearchResource(
-    /** The matching resource's ID. */
+/** A match on a single page of a saved PDF extraction. */
+data class SearchPdfMatch(
+    /** The resource carrying the PDF attachment. */
     val resourceId: String,
     /** The resource's current label. */
     val label: String,
-    /** A highlighted excerpt from the matching metadata or page. */
+    /** A highlighted excerpt from the page. */
     val snippet: String,
     /** The FTS relevance score. Lower scores rank first. */
     val rank: Double,
-    /** The attachment and page for a PDF passage match. Omitted for resource metadata matches. */
-    val pdfPage: SearchPdfPage? = null,
+    /** The attachment and page of the match. */
+    val pdfPage: SearchPdfPage,
 )
 
 /** The search operations of core's C API. Each fails with a [ContractException]. */
@@ -77,7 +89,7 @@ object Search {
         offset: Int = 0,
     ): List<SearchMessage>
 
-    /** Search a project's resource metadata and saved PDF pages, ordered by relevance, best first. */
+    /** Search a project's resources, ordered by relevance, best first. */
     external fun searchResources(
         contextHandle: Long,
         projectId: String,
@@ -85,4 +97,13 @@ object Search {
         limit: Int = 20,
         offset: Int = 0,
     ): List<SearchResource>
+
+    /** Search saved PDF pages in a project, ordered by relevance, best first. */
+    external fun searchPdfPages(
+        contextHandle: Long,
+        projectId: String,
+        q: String,
+        limit: Int = 20,
+        offset: Int = 0,
+    ): List<SearchPdfMatch>
 }

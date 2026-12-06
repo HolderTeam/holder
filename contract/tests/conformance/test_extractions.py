@@ -194,7 +194,7 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
     other_target = import_book(other, other_card, other_location, french)
 
     def search(project_id):
-        return api.call("search_resources", project_id=project_id, q='"cross-references"')
+        return api.call("search_pdf_pages", project_id=project_id, q='"cross-references"', limit=1)
 
     hit, = eventually(lambda: search(project), bool)
     assert hit["resource_id"] == target["resource_id"]
@@ -202,6 +202,14 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
         "asset_id": target["asset_id"], "filename": french.name, "page_number": 11,
     }
     assert "[cross-references]" in hit["snippet"]
+    assert api.call(
+        "search_pdf_pages", project_id=project, q='"cross-references"', limit=1, offset=1,
+    ) == []
+    resource_hit, = api.call(
+        "search_resources", project_id=project, q='type:extraction AND "cross-references"',
+    )
+    assert resource_hit["resource_id"] != target["resource_id"]
+    assert "pdf_page" not in resource_hit
     other_hit, = eventually(lambda: search(other), bool)
     assert other_hit["pdf_page"]["asset_id"] == other_target["asset_id"]
     assert other_hit["resource_id"] != hit["resource_id"]
@@ -219,7 +227,7 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
             "pin": "1234", "recovery_token": token["recovery_token"],
         })
         assert recovered["pull_status"] == "succeeded", recovered
-        synced, = received.call("search_resources", project_id=project, q='"cross-references"')
+        synced, = received.call("search_pdf_pages", project_id=project, q='"cross-references"', limit=1)
         assert synced["resource_id"] == target["resource_id"]
         assert synced["pdf_page"] == hit["pdf_page"]
         assert synced["snippet"] == hit["snippet"]

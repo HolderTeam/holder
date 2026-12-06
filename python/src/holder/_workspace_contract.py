@@ -205,14 +205,23 @@ class SearchPdfPage(TypedDict):
     page_number: int
 
 
-class SearchResource(TypedDict):
-    """A match in a resource's descriptive metadata or a saved PDF page."""
+class SearchPdfMatch(TypedDict):
+    """A match on a single page of a saved PDF extraction."""
 
     resource_id: str
     label: str
     snippet: str
     rank: float
-    pdf_page: NotRequired[SearchPdfPage]
+    pdf_page: SearchPdfPage
+
+
+class SearchResource(TypedDict):
+    """A resource matching a full-text query."""
+
+    resource_id: str
+    label: str
+    snippet: str
+    rank: float
 
 
 class Link(TypedDict):
