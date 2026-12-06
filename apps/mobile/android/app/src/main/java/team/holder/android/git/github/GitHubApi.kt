@@ -76,6 +76,9 @@ internal sealed interface CreateRepositoryResponse {
     data class NameAlreadyExists(val responseBody: String) : CreateRepositoryResponse
 }
 
+/** A deploy key as GitHub has it: [key] is `<algorithm> <base64>`. */
+data class GitHubDeployKey(val title: String, val key: String)
+
 internal sealed interface AddDeployKeyResponse {
     /** [keyId] is the new key's ID, or null if GitHub's answer didn't give one. */
     data class Added(val keyId: Long?) : AddDeployKeyResponse
@@ -270,14 +273,15 @@ internal object GitHubApi {
     private fun keyIdIn(key: JSONObject?): Long? = key?.optLong("id", 0L)?.takeIf { it > 0 }
 
     /** `GET /repos/{owner}/{repo}/keys/{id}`: the key's title, which only the repository's
-     * admins can set; null when GitHub answers 404, which may also mean no access. */
-    fun deployKeyTitle(client: OkHttpClient, accessToken: String, owner: String, repo: String, keyId: Long): GitHubResult<String?> =
+     * admins can set, and the key itself; null when GitHub answers 404, which may also mean no
+     * access. */
+    fun deployKey(client: OkHttpClient, accessToken: String, owner: String, repo: String, keyId: Long): GitHubResult<GitHubDeployKey?> =
         runCatching {
             val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/keys/$keyId").build()
             client.newCall(request).execute().use { response ->
                 val text = response.body.string()
                 when {
-                    response.isSuccessful -> GitHubResult.Success(JSONObject(text).getString("title"))
+                    response.isSuccessful -> JSONObject(text).let { GitHubResult.Success(GitHubDeployKey(it.getString("title"), it.getString("key"))) }
                     response.code == 404 -> GitHubResult.Success(null)
                     else -> mapGenericError(response.code, text)
                 }

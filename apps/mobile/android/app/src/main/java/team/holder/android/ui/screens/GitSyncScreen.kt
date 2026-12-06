@@ -203,7 +203,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
     // The devices recorded in this project, for an account that can remove them.
     var devices by remember(project.projectId) { mutableStateOf<List<ProjectDevice>>(emptyList()) }
     var devicesReload by remember(project.projectId) { mutableIntStateOf(0) }
-    var confirmRemove by remember(project.projectId) { mutableStateOf<ProjectDevice?>(null) }
+    // A device to remove, with its key as GitHub has it, for the owner to confirm.
+    var confirmRemove by remember(project.projectId) { mutableStateOf<Pair<ProjectDevice, GitHubConnection.KeyLookup>?>(null) }
     var devicesMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
     LaunchedEffect(repositoryAccess, devicesReload) {
         if (repositoryAccess != RepositoryAccess.Admin) return@LaunchedEffect
@@ -622,19 +623,35 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit) {
                                 Text(device.deviceName ?: "A device")
                                 Text(deviceDetails(device, repository), style = MaterialTheme.typography.bodySmall)
                             }
-                            TextButton(enabled = !isBusy, onClick = { confirmRemove = device }) { Text("Remove") }
+                            TextButton(enabled = !isBusy, onClick = {
+                                runAction("Remove", show = { devicesMessage = it?.takeIf(String::isNotEmpty) }) {
+                                    when (val lookup = GitHubConnection.lookUpDeviceKey(context, repository, device)) {
+                                        is GitHubConnection.KeyLookup.Failed -> "Couldn't check the device's key on GitHub: ${githubErrorMessage(lookup.error)}"
+                                        else -> {
+                                            withContext(Dispatchers.Main) { confirmRemove = device to lookup }
+                                            ""
+                                        }
+                                    }
+                                }
+                            }) { Text("Remove") }
                         }
                     }
                     devicesMessage?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
-                    confirmRemove?.let { device ->
+                    confirmRemove?.let { (device, lookup) ->
                         val name = device.deviceName ?: "this device"
                         AlertDialog(
                             onDismissRequest = { confirmRemove = null },
-                            title = { Text("Remove $name?") },
+                            title = { Text(if (lookup is GitHubConnection.KeyLookup.Found) "Remove this key?" else "Remove $name's record?") },
                             text = {
+                                // What GitHub has, not what the record says: the record could have been changed.
                                 Text(
-                                    "It won't be able to sync with ${GitHubConnection.deviceRepository(device, repository)} any more.\n\n" +
-                                        "Its key: ${device.keyFingerprint}",
+                                    when (lookup) {
+                                        is GitHubConnection.KeyLookup.Found ->
+                                            "The device with this key won't be able to sync with ${lookup.repository} any more.\n\n" +
+                                                "${lookup.key.title}\n${lookup.fingerprint}"
+                                        else -> "Its key is no longer on ${GitHubConnection.deviceRepository(device, repository)}, " +
+                                            "so only this project's record of it is left."
+                                    },
                                 )
                             },
                             confirmButton = {

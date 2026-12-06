@@ -33,4 +33,14 @@ class DeviceRemovalTest {
         assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family — Pixel 6 (zeth)"))
         assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family"))
     }
+
+    @Test
+    fun `a pasted request's device name can't pass for an account`() {
+        val key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf"
+        val request = team.holder.android.git.DeviceKeyRequest(key, "Phone (fixture, #42)", null)
+        // As the manual path titles it.
+        assertEquals(null, DeviceRequests.keyTitleUserId(request.titleFor("family")))
+        // As approval titles it: only Holder's suffix counts.
+        assertEquals(945574L, DeviceRequests.keyTitleUserId(DeviceRequests.keyTitle(request.titleFor("family"), "zeth", 945574)))
+    }
 }

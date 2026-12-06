@@ -338,18 +338,12 @@ object GitHubConnection {
 
     suspend fun deviceAccess(context: Context, owner: String, repo: String, device: ProjectDevice): DeviceAccess {
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
-        val title = when (
-            val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-                GitHubApi.deployKeyTitle(githubApiHttpClient, accessToken, owner, repo, device.deployKeyId)
-            }
-        ) {
-            is GitHubResult.Failure -> return DeviceAccess.Unknown(found.error)
-            is GitHubResult.Success -> found.value ?: return when (val listed = keyListed(context, authority, owner, repo, device.deployKeyId)) {
-                is GitHubResult.Failure -> DeviceAccess.Unknown(listed.error)
-                is GitHubResult.Success -> if (listed.value) DeviceAccess.Unknown(GitHubError.Unexpected(404, "")) else DeviceAccess.KeyGone
-            }
+        val key = when (val found = keyOnGitHub(context, authority, owner, repo, device.deployKeyId)) {
+            is KeyLookup.Failed -> return DeviceAccess.Unknown(found.error)
+            KeyLookup.Gone -> return DeviceAccess.KeyGone
+            is KeyLookup.Found -> found.key
         }
-        val userId = DeviceRequests.keyTitleUserId(title) ?: return DeviceAccess.NoRequester
+        val userId = DeviceRequests.keyTitleUserId(key.title) ?: return DeviceAccess.NoRequester
         val login = when (
             val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
                 GitHubApi.accountLogin(githubApiHttpClient, accessToken, userId)
@@ -365,6 +359,49 @@ object GitHubConnection {
         ) {
             is GitHubResult.Failure -> DeviceAccess.Unknown(permission.error)
             is GitHubResult.Success -> if (DeviceRequests.canPush(permission.value)) DeviceAccess.Kept(login) else DeviceAccess.Lost(login)
+        }
+    }
+
+    /** A device's key as GitHub has it, for the owner to confirm before removing it: unlike the
+     * record, which anyone who can push could have changed, this is the key [removeDevice]
+     * deletes, since a key's ID and contents never change. */
+    sealed interface KeyLookup {
+        data class Found(val repository: String, val key: GitHubDeployKey) : KeyLookup {
+            val fingerprint: String get() = DeviceKeyRequest.fingerprint(key.key)
+        }
+
+        /** The repository's key list, read in full, doesn't have it. */
+        data object Gone : KeyLookup
+        data class Failed(val error: GitHubError) : KeyLookup
+    }
+
+    /** Looks up [device]'s key on its repository (recorded, or [current], the project's). */
+    suspend fun lookUpDeviceKey(context: Context, current: String, device: ProjectDevice): KeyLookup {
+        val (owner, repo) = deviceRepository(device, current).split('/', limit = 2).takeIf { it.size == 2 }
+            ?: return KeyLookup.Failed(GitHubError.Unexpected(0, "no repository"))
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return keyOnGitHub(context, authority, owner, repo, device.deployKeyId)
+    }
+
+    private suspend fun keyOnGitHub(
+        context: Context,
+        authority: GitHubConnectionCoordinator.ControlPlaneRequestAuthority,
+        owner: String,
+        repo: String,
+        keyId: Long,
+    ): KeyLookup {
+        val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.deployKey(githubApiHttpClient, accessToken, owner, repo, keyId)
+        }
+        return when (found) {
+            is GitHubResult.Failure -> KeyLookup.Failed(found.error)
+            is GitHubResult.Success -> found.value?.let { KeyLookup.Found("$owner/$repo", it) }
+                // A 404 may only mean no access: gone only if the full list agrees.
+                ?: when (val listed = keyListed(context, authority, owner, repo, keyId)) {
+                    is GitHubResult.Failure -> KeyLookup.Failed(listed.error)
+                    is GitHubResult.Success ->
+                        if (listed.value) KeyLookup.Failed(GitHubError.Unexpected(404, "")) else KeyLookup.Gone
+                }
         }
     }
 
