@@ -11,6 +11,30 @@ type OcrLanguageCode = Annotated[str, Field(pattern="^[A-Za-z][A-Za-z0-9_]*$")]
 """One installed OCR language identifier."""
 
 
+class OcrPack(Record):
+    """A managed OCR language model supported by the daemon."""
+
+    pack_id: str
+    """The catalog identifier of the pack."""
+    language: str
+    """The OCR language code to request in a preview."""
+    version: str
+    """The catalog model version."""
+    sha256: str
+    """The SHA-256 of the pinned model file."""
+    download_bytes: Int32
+    """The size of this model download in bytes."""
+    status: Literal["available", "installed"]
+    """Whether the verified model is installed in the daemon's pack directory."""
+
+
+class OcrPackCatalog(Record):
+    """The OCR language packs the daemon can install."""
+
+    packs: list[OcrPack]
+    """The supported packs with their local status."""
+
+
 class ExtractionSource(Record):
     """The exact asset bytes from which text was extracted."""
 

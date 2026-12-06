@@ -2784,6 +2784,76 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /ocr-packs:
+    get:
+      summary: List downloadable OCR packs and their local installation state.
+      description: List downloadable OCR packs and their local installation state.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OcrPackCatalogResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /ocr-packs/{pack_id}/install:
+    post:
+      summary: Install a verified OCR pack and make it available to the next preview.
+      description: Install a verified OCR pack and make it available to the next preview.
+      parameters:
+      - name: pack_id
+        in: path
+        required: true
+        schema: {type: string, minLength: 1, title: Pack Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OcrPackResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The OCR pack is not in the catalog.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: Another OCR pack installation is running.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: The OCR pack could not be downloaded or installed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /openapi.json:
     get:
       summary: Download the OpenAPI specification as JSON.
@@ -10597,6 +10667,50 @@ components:
       title: NewTranslation
       description: The text and provenance to save as a new translation.
     OcrLanguageCode: {type: string, maxLength: 32, minLength: 1, pattern: '^[A-Za-z][A-Za-z0-9_]*$'}
+    OcrPack:
+      properties:
+        pack_id: {type: string, title: Pack Id, description: The catalog identifier of the pack.}
+        language: {type: string, title: Language, description: The OCR language code to request in a preview.}
+        version: {type: string, title: Version, description: The catalog model version.}
+        sha256: {type: string, title: Sha256, description: The SHA-256 of the pinned model file.}
+        download_bytes: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Download
+            Bytes, description: The size of this model download in bytes.}
+        status:
+          type: string
+          enum: [available, installed]
+          title: Status
+          description: Whether the verified model is installed in the daemon's pack directory.
+      additionalProperties: false
+      type: object
+      required: [pack_id, language, version, sha256, download_bytes, status]
+      title: OcrPack
+      description: A managed OCR language model supported by the daemon.
+    OcrPackCatalog:
+      properties:
+        packs:
+          items: {$ref: '#/components/schemas/OcrPack'}
+          type: array
+          title: Packs
+          description: The supported packs with their local status.
+      additionalProperties: false
+      type: object
+      required: [packs]
+      title: OcrPackCatalog
+      description: The OCR language packs the daemon can install.
+    OcrPackCatalogResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/OcrPackCatalog'}
+      type: object
+      required: [ok, data]
+      title: OcrPackCatalogResponse
+    OcrPackResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/OcrPack'}
+      type: object
+      required: [ok, data]
+      title: OcrPackResponse
     OcrPage:
       properties:
         page_number: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Page

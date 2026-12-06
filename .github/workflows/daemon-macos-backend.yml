@@ -62,6 +62,7 @@ jobs:
             md4c \
             poppler \
             tesseract \
+            curl \
             openssl@3 \
             ccache
 
@@ -86,13 +87,14 @@ jobs:
         run: |
           brew_prefix="$(brew --prefix)"
           openssl_prefix="$(brew --prefix openssl@3)"
+          curl_prefix="$(brew --prefix curl)"
 
           cmake \
             -S . \
             -B build-macos \
             -G Ninja \
             -DCMAKE_BUILD_TYPE="$HOLDER_CORE_BUILD_TYPE" \
-            -DCMAKE_PREFIX_PATH="${brew_prefix};${openssl_prefix}" \
+            -DCMAKE_PREFIX_PATH="${brew_prefix};${openssl_prefix};${curl_prefix}" \
             -DOPENSSL_ROOT_DIR="${openssl_prefix}" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \

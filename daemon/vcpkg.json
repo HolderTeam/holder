@@ -10,6 +10,7 @@
     "boost-process",
     "boost-uuid",
     "catch2",
+    { "name": "curl", "default-features": false, "features": ["ssl"] },
     {
       "name": "libgit2",
       "features": ["ssh"]

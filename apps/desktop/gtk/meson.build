@@ -240,6 +240,7 @@ sources = [
   'src/controllers/ai_config_presenter.vala',
   'src/controllers/ai_config_drafts.vala',
   'src/views/ai_panel/config.vala',
+  'src/views/ai_panel/languages.vala',
   'src/views/toolbox/debug_tool_view.vala',
   'src/views/toolbox/flowboard_tool_view.vala',
   'src/views/toolbox/git_sync_tool_view.vala',
@@ -5236,6 +5237,7 @@ ai_panel_view_test_exe = executable(
     'src/views/ai_panel/config.vala',
     'src/views/components/signal_scope.vala',
     'src/views/ai_panel.vala',
+    'src/views/ai_panel/languages.vala',
     'tests/ai_panel_view_test.vala',
   ],
   dependencies: [

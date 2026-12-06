@@ -18,6 +18,7 @@ public class AiPanel : Object {
     private Gtk.Box ai_nudges_box;
     private Gtk.Button send_btn;
     private AiConfigPanelView ai_config_panel;
+    private IntelligenceLanguagesView languages = new IntelligenceLanguagesView();
     private AiPanelRenderState render_state;
     private string? nudges_project_id;
     private string? nudges_card_id;
@@ -60,6 +61,7 @@ public class AiPanel : Object {
             render_nudges(new Gee.ArrayList<AiNudge>());
         }
         ai_config_panel.set_api_client(api);
+        languages.set_api_client(api as ILanguagePackApi);
     }
 
     public void refresh_config(string? project_id = null) {
@@ -164,9 +166,10 @@ public class AiPanel : Object {
         title.set_halign(Gtk.Align.START);
         title.set_hexpand(true);
         var refresh = new Gtk.Button.from_icon_name("view-refresh-symbolic");
-        refresh.set_tooltip_text("Refresh AI status");
+        refresh.set_tooltip_text("Refresh Intelligence status");
         refresh.clicked.connect(() => {
             status_refresh_requested();
+            languages.refresh();
         });
         header.append(title);
         header.append(refresh);
@@ -241,6 +244,7 @@ public class AiPanel : Object {
 
         stack.add_titled(assistant, "assistant", "Assistant");
         stack.add_titled(ai_config_panel.widget, "config", "Config");
+        stack.add_titled(languages.widget, "languages", "Languages");
         stack.set_visible_child_name("assistant");
 
         var scroll = new Gtk.ScrolledWindow();

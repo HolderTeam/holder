@@ -81,6 +81,7 @@ void print_usage(std::ostream& out) {
       << "  append     Append text/stdin to a card in the current project\n"
       << "  resource   Manage resources in the current project\n"
       << "  translation  List or install local translation packs\n"
+      << "  ocr          List or install local OCR packs\n"
       << "  recovery-token  Export or import encrypted project recovery tokens\n"
       << "  openapi    Open local Swagger/OpenAPI docs; use --url to print the URL\n"
       << "  reindex    Rebuild the daemon search index from the local database\n"

@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     private IApiHttpTransport transport; // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     private string base_url;
     private string auth_token;
@@ -528,6 +528,49 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
                                                 string branch = "",
                                                 bool set_upstream = true) throws Error {
         return yield ApiClientGitEndpoints.push_project_git(this, project_id, branch, set_upstream); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+    }
+
+    public async LanguagePackState? get_language_pack(LanguagePackKind kind, string id) throws Error {
+        var path = kind == LanguagePackKind.OCR ? "/ocr-packs" : "/translation-packs";
+        var root = yield request_json("GET", path, null, null);
+        var data = ApiParsersCommon.object_member_or_null(root, "data");
+        var list = data == null ? null : data.get_member("packs");
+        if (list == null || list.get_node_type() != Json.NodeType.ARRAY) {
+            throw new ApiError.PARSE("Holder received an unreadable language catalog.");
+        }
+        var packs = list.get_array();
+        for (uint i = 0; i < packs.get_length(); i++) {
+            var item = packs.get_element(i);
+            if (item.get_node_type() != Json.NodeType.OBJECT) {
+                throw new ApiError.PARSE("Holder received an unreadable language entry.");
+            }
+            var pack = item.get_object();
+            if (pack.get_string_member_with_default("pack_id", "") == id) {
+                return parse_language_pack(pack);
+            }
+        }
+        return null;
+    }
+
+    public async LanguagePackState install_language_pack(LanguagePackKind kind, string id) throws Error {
+        var path = kind == LanguagePackKind.OCR ? "/ocr-packs" : "/translation-packs";
+        var root = yield request_json("POST", "%s/%s/install".printf(path, Uri.escape_string(id)), null, null);
+        var data = ApiParsersCommon.object_member_or_null(root, "data");
+        if (data == null || data.get_string_member_with_default("pack_id", "") != id) {
+            throw new ApiError.PARSE("Holder received an unexpected language entry.");
+        }
+        return parse_language_pack(data);
+    }
+
+    private static LanguagePackState parse_language_pack(Json.Object data) throws Error {
+        var status = data.get_string_member_with_default("status", "");
+        var bytes = data.get_int_member_with_default("download_bytes", 0);
+        if (bytes <= 0 || !(status == "available" || status == "installing"
+                           || status == "installed" || status == "failed")) {
+            throw new ApiError.PARSE("Holder received an unreadable language entry.");
+        }
+        return new LanguagePackState(status, bytes, data.get_int_member_with_default("received_bytes", 0),
+                                    ApiParsersCommon.nullable_string_member_or_null(data, "error"));
     }
 
     // Transport internals

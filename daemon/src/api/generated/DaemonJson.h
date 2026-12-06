@@ -738,6 +738,14 @@ template <> struct codec<holder::api::AssetImportJob> {
   static json encode(const holder::api::AssetImportJob& value);
   static holder::api::AssetImportJob decode(const json& value);
 };
+template <> struct codec<holder::api::OcrPack> {
+  static json encode(const holder::api::OcrPack& value);
+  static holder::api::OcrPack decode(const json& value);
+};
+template <> struct codec<holder::api::OcrPackCatalog> {
+  static json encode(const holder::api::OcrPackCatalog& value);
+  static holder::api::OcrPackCatalog decode(const json& value);
+};
 template <> struct codec<holder::api::TranslationPack> {
   static json encode(const holder::api::TranslationPack& value);
   static holder::api::TranslationPack decode(const json& value);
@@ -5257,6 +5265,93 @@ inline holder::api::AssetImportJob codec<holder::api::AssetImportJob>::decode(co
           std::numeric_limits<std::size_t>::max()
       );
     }
+  }
+  return result;
+}
+
+inline json codec<holder::api::OcrPack>::encode(const holder::api::OcrPack& value) {
+  json result = json::object();
+  result["pack_id"] = codec<std::string>::encode(value.pack_id);
+  result["language"] = codec<std::string>::encode(value.language);
+  result["version"] = codec<std::string>::encode(value.version);
+  result["sha256"] = codec<std::string>::encode(value.sha256);
+  result["download_bytes"] = codec<std::int32_t>::encode(value.download_bytes);
+  result["status"] = codec<std::string>::encode(value.status);
+  return result;
+}
+inline holder::api::OcrPack codec<holder::api::OcrPack>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "pack_id" && it.key() != "language" && it.key() != "version" &&
+        it.key() != "sha256" && it.key() != "download_bytes" && it.key() != "status")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::OcrPack result{};
+  if (!value.contains("pack_id")) throw std::invalid_argument("pack_id must be a string");
+  if (value.contains("pack_id")) {
+    result.pack_id = check_text(
+        decode_field<std::string>(value.at("pack_id"), "pack_id"),
+        "pack_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("language")) throw std::invalid_argument("language must be a string");
+  if (value.contains("language")) {
+    result.language = check_text(
+        decode_field<std::string>(value.at("language"), "language"),
+        "language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("version")) throw std::invalid_argument("version must be a string");
+  if (value.contains("version")) {
+    result.version = check_text(
+        decode_field<std::string>(value.at("version"), "version"),
+        "version",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("sha256")) throw std::invalid_argument("sha256 must be a string");
+  if (value.contains("sha256")) {
+    result.sha256 = check_text(
+        decode_field<std::string>(value.at("sha256"), "sha256"),
+        "sha256",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("download_bytes"))
+    throw std::invalid_argument("download_bytes must be an integer");
+  if (value.contains("download_bytes")) {
+    result.download_bytes =
+        decode_field<std::int32_t>(value.at("download_bytes"), "download_bytes");
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_literal(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        {"available", "installed"}
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::OcrPackCatalog>::encode(const holder::api::OcrPackCatalog& value) {
+  json result = json::object();
+  result["packs"] = codec<std::vector<holder::api::OcrPack>>::encode(value.packs);
+  return result;
+}
+inline holder::api::OcrPackCatalog codec<holder::api::OcrPackCatalog>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "packs") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::OcrPackCatalog result{};
+  if (!value.contains("packs")) throw std::invalid_argument("packs must be an array");
+  if (value.contains("packs")) {
+    result.packs = decode_field<std::vector<holder::api::OcrPack>>(value.at("packs"), "packs");
   }
   return result;
 }
