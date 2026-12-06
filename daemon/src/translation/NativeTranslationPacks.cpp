@@ -27,13 +27,27 @@ constexpr long long download_bytes = 150512831;
 constexpr long long max_extracted_bytes = 256LL * 1024 * 1024;
 constexpr auto url = "https://argos-net.com/v1/translate-de_en-1_3.argosmodel?download=1";
 constexpr std::string_view archive_prefix = "translate-de_en-1_3/";
-constexpr std::array<std::string_view, 5> files{
-    "metadata.json",
-    "sentencepiece.model",
-    "model/config.json",
-    "model/model.bin",
-    "model/shared_vocabulary.json"
+struct PackFile {
+  std::string_view path;
+  std::uintmax_t size;
+  std::string_view sha256;
 };
+
+// These entries are from the pinned archive above. The receipt alone cannot
+// attest to the integrity of the unpacked files after installation.
+constexpr std::array<PackFile, 5> files{{
+    {"metadata.json", 133, "3894fcd5fb92120a3238d101824c5cbcc366a42a6c56a587c41ab3281aea6e83"},
+    {"sentencepiece.model",
+     821672,
+     "f46578fd7ce855911e1746b1f900900572fecb1c2f55355c091171249804492d"},
+    {"model/config.json", 197, "2a0f8459304832ff6a611f93cde29a58d64f8b7250d4cc916a67c06b535f6ab8"},
+    {"model/model.bin",
+     162736973,
+     "8035a90049ecfb74c61ee8c84189a848b39f91023084e9eeadfd51d01b978c3f"},
+    {"model/shared_vocabulary.json",
+     605348,
+     "41e881d1ac9afab5ccb383d87eb7423808423de35a41cab227a57685f72d3c02"},
+}};
 
 struct Stage {
   fs::path path;
@@ -105,10 +119,14 @@ void download_pack(
     throw std::runtime_error("Translation pack download size does not match the catalog");
 }
 
-void verify_pack(const fs::path& archive_path, const std::atomic<bool>& stop) {
+bool matches_checksum(
+    const fs::path& path,
+    std::string_view expected,
+    const std::atomic<bool>& stop
+) {
   crypto_hash_sha256_state state;
   crypto_hash_sha256_init(&state);
-  std::ifstream input(archive_path, std::ios::binary);
+  std::ifstream input(path, std::ios::binary);
   std::array<unsigned char, 64 * 1024> buffer;
   while (input) {
     ensure_running(stop);
@@ -119,13 +137,45 @@ void verify_pack(const fs::path& archive_path, const std::atomic<bool>& stop) {
         static_cast<unsigned long long>(input.gcount())
     );
   }
-  if (!input.eof() || input.bad()) throw std::runtime_error("Could not read the downloaded pack");
+  if (!input.eof() || input.bad()) return false;
   std::array<unsigned char, crypto_hash_sha256_BYTES> digest;
   crypto_hash_sha256_final(&state, digest.data());
   std::array<char, crypto_hash_sha256_BYTES * 2 + 1> hex;
   sodium_bin2hex(hex.data(), hex.size(), digest.data(), digest.size());
-  if (std::string_view(hex.data()) != checksum)
-    throw std::runtime_error("Translation pack checksum does not match the catalog");
+  return std::string_view(hex.data()) == expected;
+}
+
+bool valid_installed_pack(const fs::path& model, const std::atomic<bool>& stop) {
+  std::ifstream verified(model / receipt, std::ios::binary);
+  std::array<char, 64> hash{};
+  return verified.read(hash.data(), hash.size()) &&
+         std::string_view(hash.data(), hash.size()) == checksum &&
+         std::ranges::all_of(files, [&](const PackFile& entry) {
+           ensure_running(stop);
+           const auto path = model / entry.path;
+           std::error_code error;
+           return fs::is_regular_file(fs::symlink_status(path, error)) &&
+                  fs::file_size(path, error) == entry.size &&
+                  matches_checksum(path, entry.sha256, stop);
+         });
+}
+
+void publish_pack(const fs::path& model, const fs::path& path, const fs::path& backup) {
+  fs::remove_all(backup);
+  const bool replacing = fs::exists(fs::symlink_status(path));
+  if (replacing) fs::rename(path, backup);
+  try {
+    fs::rename(model, path);
+  } catch (...) {
+    if (replacing) {
+      // If restoration also fails, keep the backup for recovery on the next run.
+      std::error_code error;
+      fs::rename(backup, path, error);
+    }
+    throw;
+  }
+  std::error_code error;
+  fs::remove_all(backup, error);
 }
 
 void unpack_model(const fs::path& source, const fs::path& target, const std::atomic<bool>& stop) {
@@ -154,7 +204,7 @@ void unpack_model(const fs::path& source, const fs::path& target, const std::ato
     std::string_view name = pathname ? pathname : "";
     if (!name.starts_with(archive_prefix)) continue;
     name.remove_prefix(archive_prefix.size());
-    if (std::ranges::find(files, name) == files.end()) continue;
+    if (std::ranges::find(files, name, &PackFile::path) == files.end()) continue;
     const auto output_path = target / name;
     if (archive_entry_filetype(entry) != AE_IFREG || archive_entry_hardlink(entry) ||
         fs::exists(output_path))
@@ -181,17 +231,13 @@ void unpack_model(const fs::path& source, const fs::path& target, const std::ato
 class NativeTranslationPacks final : public holder::api::TranslationPackService {
  public:
   explicit NativeTranslationPacks(fs::path path)
-      : path_(std::move(path)) {
-    std::ifstream verified(path_ / receipt, std::ios::binary);
-    std::array<char, 64> hash{};
-    if (verified.read(hash.data(), hash.size()) &&
-        std::string_view(hash.data(), hash.size()) == checksum &&
-        std::ranges::all_of(files, [&](auto name) {
-          std::error_code error;
-          return fs::is_regular_file(path_ / name, error);
-        })) {
-      status_ = "installed";
-      received_ = download_bytes;
+      : path_(std::move(path)),
+        backup_(path_.parent_path() / ".de-en-repair-backup") {
+    std::error_code error;
+    if (fs::exists(fs::symlink_status(path_, error)) ||
+        fs::exists(fs::symlink_status(backup_, error))) {
+      const std::lock_guard lock(mutex_);
+      queue(false);
     }
   }
 
@@ -204,21 +250,11 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
     const std::lock_guard lock(mutex_);
     if (stop_.load())
       throw holder::api::TranslationPreviewUnavailable("Translation pack service is shutting down");
-    if (status_ == "installed" || status_ == "installing") return current();
-    auto activity = std::make_shared<holder::core::ActivityTracker::Scope>(
-        holder::core::activity().begin()
-    );
-    status_ = "installing";
-    error_.reset();
-    received_ = 0;
-    try {
-      worker_.submit([this, activity = std::move(activity)] {
-        (void)activity;
-        run();
-      });
-    } catch (...) {
-      status_ = "failed";
-      error_ = "Could not start translation pack installation";
+    if (status_ == "installing") {
+      // Upgrade startup validation to an explicit repair without queuing another job.
+      install_requested_ = true;
+    } else {
+      queue(true);
     }
     return current();
   }
@@ -231,6 +267,25 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
   }
 
  private:
+  void queue(bool install_requested) {
+    auto activity = std::make_shared<holder::core::ActivityTracker::Scope>(
+        holder::core::activity().begin()
+    );
+    status_ = "installing";
+    install_requested_ = install_requested;
+    error_.reset();
+    received_ = 0;
+    try {
+      worker_.submit([this, activity = std::move(activity)] {
+        (void)activity;
+        run();
+      });
+    } catch (...) {
+      status_ = "failed";
+      error_ = "Could not start translation pack installation";
+    }
+  }
+
   TranslationPack current() const {
     return {
         pack_id,
@@ -248,6 +303,22 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
   void run() {
     try {
       ensure_running(stop_);
+      if (!fs::exists(fs::symlink_status(path_)) && fs::exists(fs::symlink_status(backup_)))
+        fs::rename(backup_, path_);
+      if (valid_installed_pack(path_, stop_)) {
+        std::error_code error;
+        fs::remove_all(backup_, error);
+        mark_installed();
+        return;
+      }
+      {
+        const std::lock_guard lock(mutex_);
+        if (!install_requested_) {
+          status_ = "failed";
+          error_ = "The local translation pack is damaged. Run install to repair it.";
+          return;
+        }
+      }
       fs::create_directories(path_.parent_path());
       const auto staging = path_.parent_path() / ".de-en-install";
       fs::remove_all(staging);
@@ -255,17 +326,19 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
       const Stage stage{staging};
       const auto archive_path = stage.path / "download.zip";
       download_pack(archive_path, received_, stop_);
-      verify_pack(archive_path, stop_);
+      if (!matches_checksum(archive_path, checksum, stop_))
+        throw std::runtime_error("Translation pack checksum does not match the catalog");
       const auto model = stage.path / "pack";
       unpack_model(archive_path, model, stop_);
       std::ofstream verified(model / receipt, std::ios::binary);
       verified << checksum;
       verified.close();
       if (!verified) throw std::runtime_error("Could not record translation pack verification");
+      if (!valid_installed_pack(model, stop_))
+        throw std::runtime_error("Extracted model files do not match the catalog");
       ensure_running(stop_);
-      fs::rename(model, path_);
-      const std::lock_guard lock(mutex_);
-      status_ = "installed";
+      publish_pack(model, path_, backup_);
+      mark_installed();
     } catch (const fs::filesystem_error&) {
       const std::lock_guard lock(mutex_);
       error_ = "Could not write the translation pack to local storage";
@@ -277,10 +350,18 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
     }
   }
 
+  void mark_installed() {
+    const std::lock_guard lock(mutex_);
+    received_ = download_bytes;
+    status_ = "installed";
+  }
+
   fs::path path_;
+  fs::path backup_;
   mutable std::mutex mutex_;
   std::string status_{"available"};
   std::optional<std::string> error_;
+  bool install_requested_{false};
   std::atomic<long long> received_{0};
   std::atomic<bool> stop_{false};
   holder::core::SerialExecutor worker_{"translation-packs"};

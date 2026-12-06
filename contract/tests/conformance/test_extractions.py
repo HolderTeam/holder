@@ -536,6 +536,14 @@ def test_managed_translation_pack_download_and_preview(monkeypatch):
             model, = api.call("list_translation_packs")["packs"]
             return model
 
+        def wait_for_pack():
+            return eventually(pack, lambda state: state["status"] in ("installed", "failed"), timeout=120)
+
+        def install_pack():
+            request = api.call("install_translation_pack", pack_id="de-en")
+            assert request["status"] == "installing", request
+            return wait_for_pack()
+
         initial = pack()
         assert initial["status"] == "available"
         assert initial["received_bytes"] == 0
@@ -545,6 +553,13 @@ def test_managed_translation_pack_download_and_preview(monkeypatch):
             "XDG_DATA_HOME": str(daemon.directory / "data"),
             "XDG_CONFIG_HOME": str(daemon.directory / "config"),
         }
+
+        def install_with_cli():
+            installed = subprocess.check_output(
+                [str(cli), "translation", "packs", "install", "de-en", "--json"], env=cli_env, timeout=120,
+            )
+            return json.loads(installed)
+
         if cli.is_file():
             listed = subprocess.check_output(
                 [str(cli), "translation", "packs", "list", "--json"], env=cli_env, timeout=10,
@@ -554,11 +569,8 @@ def test_managed_translation_pack_download_and_preview(monkeypatch):
         assert queued["status"] == "installing"
         assert api.call("install_translation_pack", pack_id="de-en")["status"] in ("installing", "installed")
         if cli.is_file():
-            installed = subprocess.check_output(
-                [str(cli), "translation", "packs", "install", "de-en", "--json"], env=cli_env, timeout=120,
-            )
-            assert json.loads(installed) == pack()
-        ready = eventually(pack, lambda state: state["status"] in ("installed", "failed"), timeout=120)
+            assert install_with_cli() == pack()
+        ready = wait_for_pack()
         assert ready["status"] == "installed", ready
         assert ready["received_bytes"] == ready["download_bytes"]
         assert len(ready["sha256"]) == 64
@@ -594,13 +606,61 @@ def test_managed_translation_pack_download_and_preview(monkeypatch):
         }]
         assert result["provenance"]["model"] == f"argos:de-en@1.3#sha256={ready['sha256']}"
         saved = api.call("create_translation", project_id=project, translation=result)
+
+        installed_dir = daemon.directory / "data/holder/translation-packs/de-en-1.3"
+        weights = installed_dir / "model/model.bin"
+        expected_size = weights.stat().st_size
         daemon.restart()
-        assert pack() == ready
-        assert api.call("install_translation_pack", pack_id="de-en") == ready
+        assert wait_for_pack() == ready
+        original_write = weights.stat().st_mtime_ns
+        assert install_pack() == ready
+        assert weights.stat().st_mtime_ns == original_write
         assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
-        reopened = translate()
-        assert reopened["status"] == "completed", reopened
-        assert reopened["result"]["pages"] == result["pages"]
-        assert reopened["result"]["provenance"] == result["provenance"]
+
+        def assert_translation_works():
+            reopened = translate()
+            assert reopened["status"] == "completed", reopened
+            assert reopened["result"]["pages"] == result["pages"]
+            assert reopened["result"]["provenance"] == result["provenance"]
+
+        # Detect corruption even when the running daemon last reported the pack as installed.
+        weights.write_bytes(b"truncated")
+        assert (install_with_cli() if cli.is_file() else install_pack()) == ready
+        assert weights.stat().st_size == expected_size
+        assert_translation_works()
+
+        # A same-sized modification must fail validation on restart.
+        config = installed_dir / "model/config.json"
+        contents = config.read_bytes()
+        config.write_bytes(b"x" + contents[1:])
+        daemon.restart()
+        assert wait_for_pack()["status"] == "failed"
+        assert install_pack() == ready
+        assert config.read_bytes() == contents
+        assert_translation_works()
+
+        # A network failure must leave the damaged directory available for a retry.
+        weights.unlink()
+        sentinel = installed_dir / "keep-until-repair"
+        sentinel.write_text("damaged pack")
+        with monkeypatch.context() as offline:
+            offline.setenv("HTTPS_PROXY", "http://127.0.0.1:1")
+            offline.setenv("https_proxy", "http://127.0.0.1:1")
+            offline.setenv("NO_PROXY", "127.0.0.1")
+            offline.setenv("no_proxy", "127.0.0.1")
+            daemon.restart()
+            assert wait_for_pack()["status"] == "failed"
+            failed = install_pack()
+            assert failed["status"] == "failed"
+            assert failed["error"] == "Could not download the translation pack"
+            assert sentinel.read_text() == "damaged pack"
+            assert not weights.exists()
+
+        daemon.restart()
+        assert wait_for_pack()["status"] == "failed"
+        assert install_pack() == ready
+        assert not sentinel.exists()
+        assert weights.stat().st_size == expected_size
+        assert_translation_works()
     finally:
         daemon.close()

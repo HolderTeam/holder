@@ -116,6 +116,9 @@ The daemon downloads and verifies the pack, makes it available to previews
 without a restart, and records its version and archive hash when saving a
 translation. Translation uses the installed model locally. The HTTP catalog
 reports install status and bytes received, and the CLI accepts `--json`.
+The daemon checks the installed model files at startup and again when asked
+to install a pack. Running the install command again repairs a damaged pack
+once a verified replacement is ready.
 
 For a manual model override, point `HOLDER_TRANSLATION_MODEL_DIR` at an unpacked, trusted Argos package
 on the machine running the daemon. The package must use SentencePiece and
