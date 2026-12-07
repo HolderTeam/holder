@@ -264,7 +264,7 @@ private fun SetUpSyncContent(
     if (finished) {
         Text("You're all set", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
         Text(
-            "\"${project.name}\" is now kept safe on GitHub, and Holder keeps it in sync by itself. Well done. Sync setup is finished. Go create cards and explore your ideas.",
+            "\"${project.name}\" is now kept safe on GitHub, and Holder keeps it in sync by itself. Well done. Sync setup is complete. Go create cards and explore your ideas.",
             modifier = Modifier.padding(top = 8.dp),
         )
         Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text("Open \"${project.name}\"") }
