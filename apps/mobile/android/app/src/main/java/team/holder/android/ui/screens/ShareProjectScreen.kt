@@ -224,8 +224,7 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
     val checking = repository != null && (!statusLoaded || (connectedLogin != null && repositoryAccess == null))
     Text(
         when {
-            canInvite -> "Invite someone by their GitHub username, and send them this project. They accept on " +
-                "GitHub, open the file in Holder, then their Holder asks you to add their device."
+            canInvite -> "Invite someone by their GitHub username."
             repository == null -> "Send this project to someone who can already reach its repository. They open the file in Holder."
             checking -> "Checking what you can do with this repository…"
             connectedLogin == null -> "Sign in to GitHub in Settings to invite someone from Holder. You can still send " +
