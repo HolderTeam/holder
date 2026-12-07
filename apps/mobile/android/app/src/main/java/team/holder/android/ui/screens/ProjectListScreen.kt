@@ -224,10 +224,11 @@ fun ProjectListScreen(
                                             Column {
                                                 Text(project.name)
                                                 Text(
+                                                    // Blank until something is known, keeping the row's height.
                                                     buildAnnotatedString {
-                                                        append(activity.edited)
+                                                        activity.edited?.let { append(it) }
                                                         activity.sync?.let { sync ->
-                                                            append(" · ")
+                                                            if (activity.edited != null) append(" · ")
                                                             if (activity.syncNeedsYou) {
                                                                 withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(sync) }
                                                             } else {

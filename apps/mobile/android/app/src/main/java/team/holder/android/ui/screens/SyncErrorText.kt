@@ -105,14 +105,18 @@ fun syncStatusLine(
 }
 
 /** A project's row in the project list: how many cards, when one last changed, and how its
- * sync stands. [edited] holds the first two. [sync] is null for a project kept on this device
- * only, or until its status is read; [syncNeedsYou] when that part is a problem for the person
- * to look at. */
-data class ProjectActivity(val edited: String, val sync: String?, val syncNeedsYou: Boolean)
+ * sync stands. [edited] holds the first two, null until they're known. [sync] is null for a
+ * project kept on this device only, or until its status is read; [syncNeedsYou] when that part
+ * is a problem for the person to look at. */
+data class ProjectActivity(val edited: String?, val sync: String?, val syncNeedsYou: Boolean) {
+    /** The line as plain text, its parts joined; empty while nothing is known. */
+    val text: String get() = listOfNotNull(edited, sync).joinToString(" · ")
+}
 
 /** What the project list says under a project's name, in the Sync page's words, short enough
- * for one line on a phone. An offline failure isn't the person's to fix, so it reads as
- * waiting, not as a problem. */
+ * for one line on a phone. [cardCount] is null until the project's activity is read, and then
+ * nothing is said about its cards: never "No cards yet" for one not yet counted. An offline
+ * failure isn't the person's to fix, so it reads as waiting, not as a problem. */
 fun projectActivity(
     cardCount: Int?,
     lastCardChangeAt: Long?,
@@ -121,12 +125,12 @@ fun projectActivity(
     zone: ZoneId = ZoneId.systemDefault(),
 ): ProjectActivity {
     fun ago(at: Long) = timeAgo(at, nowSeconds, zone, short = true)
-    // A project whose cards are all in the trash has none, but was edited.
-    val edited = if (lastCardChangeAt == null && (cardCount ?: 0) == 0) {
-        "No cards yet"
-    } else {
-        listOfNotNull(
-            cardCount?.let { if (it == 0) "No cards" else if (it == 1) "1 card" else "$it cards" },
+    val edited = when {
+        cardCount == null -> null
+        cardCount == 0 && lastCardChangeAt == null -> "No cards yet"
+        // A project whose cards are all in the trash has none, but was edited.
+        else -> listOfNotNull(
+            if (cardCount == 0) "No cards" else if (cardCount == 1) "1 card" else "$cardCount cards",
             lastCardChangeAt?.let { "Edited ${ago(it)}" },
         ).joinToString(" · ")
     }

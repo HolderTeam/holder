@@ -21,8 +21,6 @@ class ProjectActivityTest {
         assertEquals(ProjectActivity("No cards yet", null, false), projectActivity(0, null, null, now, utc))
         // Every card in the trash: none live, but it was edited.
         assertEquals(ProjectActivity("No cards · Edited just now", null, false), projectActivity(0, now, null, now, utc))
-        // Counts not read: the rest still says what it can.
-        assertEquals(ProjectActivity("Edited 5 min ago", null, false), projectActivity(null, now - 300, null, now, utc))
     }
 
     @Test
@@ -57,5 +55,18 @@ class ProjectActivityTest {
         assertEquals("5 minutes ago", timeAgo(now - 300, now, utc))
         assertEquals("just now", timeAgo(now - 10, now, utc, short = true))
         assertEquals("on 1 Dec", timeAgo(now - 6 * 86_400, now, utc, short = true))
+    }
+
+    @Test
+    fun `cards not yet counted are left unsaid, never "No cards yet"`() {
+        assertEquals(ProjectActivity(null, null, false), projectActivity(null, null, null, now, utc))
+        assertEquals("", projectActivity(null, null, null, now, utc).text)
+        assertEquals(
+            ProjectActivity(null, "Synced 2 min ago", false),
+            projectActivity(null, null, status(pullAt = now - 120), now, utc),
+        )
+        assertEquals("Synced 2 min ago", projectActivity(null, null, status(pullAt = now - 120), now, utc).text)
+        // Only a confirmed zero is empty.
+        assertEquals("No cards yet · Synced 2 min ago", projectActivity(0, null, status(pullAt = now - 120), now, utc).text)
     }
 }
