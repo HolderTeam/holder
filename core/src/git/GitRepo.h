@@ -135,7 +135,8 @@ class GitRepo {
       const std::optional<std::string>& expected_url = std::nullopt
   );
   // The local half: fast-forwards the current branch to what the last fetch_remote brought,
-  // or throws NonFastForwardPullError as pull_remote_ff_only does. No network.
+  // or throws NonFastForwardPullError as pull_remote_ff_only does. No network. A remote with
+  // no branches yet, such as a repository just made, has nothing to pull.
   void pull_fetched_ff_only(const std::string& name);
   // The commit the last fetch_remote brought for the branch pull_fetched_ff_only would take,
   // without changing anything.

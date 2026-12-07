@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
@@ -42,6 +43,8 @@ import team.holder.android.ui.githubCheckFailureReason
 import team.holder.android.ui.githubErrorMessage
 import team.holder.android.ui.openUrlExternally
 import team.holder.android.ui.rememberSyncNotificationPermissionRequest
+
+private const val FIRST_SYNC_RETRY_MILLIS = 3_000L
 
 /** The guided setup's steps, in order. */
 internal enum class GuidedStep(val label: String) {
@@ -94,10 +97,11 @@ private fun SetUpSyncContent(
     var problem by remember { mutableStateOf<String?>(null) }
     // Advanced by each run and by Cancel, so a superseded run leaves the screen alone.
     var run by remember { mutableIntStateOf(0) }
+    var finished by remember { mutableStateOf(false) }
 
     if (!project.gitRemoteUrl.isNullOrBlank()) {
         Text("This project already syncs with ${remoteSummary(project.gitRemoteUrl)}.")
-        TextButton(onClick = onDone) { Text("Done") }
+        Button(onClick = onDone, modifier = Modifier.padding(top = 12.dp)) { Text("Open \"${project.name}\"") }
         return
     }
 
@@ -116,11 +120,22 @@ private fun SetUpSyncContent(
             }
         }
         step = GuidedStep.FirstSync
-        val synced = withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) }
+        suspend fun sync() = withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) }
+        var synced = sync()
+        if (synced.pullError != null || synced.pushError != null) {
+            // GitHub can take a moment to accept a key it has just been given.
+            output.add("Sync", syncNowOutput(synced))
+            delay(FIRST_SYNC_RETRY_MILLIS)
+            synced = sync()
+        }
         output.add("Sync", syncNowOutput(synced))
         if (thisRun != run) return
+        if (synced.pullError != null || synced.pushError != null) {
+            problem = "The repository is ready, but the first sync didn't finish. Try again in a moment."
+            return
+        }
         requestNotificationPermission()
-        onDone()
+        finished = true
     }
 
     /** Takes the setup as far as it can go from [status]: signing in waits on the browser,
@@ -221,8 +236,8 @@ private fun SetUpSyncContent(
 
     Text("Setting up sync with GitHub", style = MaterialTheme.typography.titleMedium)
     GuidedStep.entries.forEach { each ->
-        val done = each.ordinal < current.ordinal
-        val here = each == current
+        val done = finished || each.ordinal < current.ordinal
+        val here = !finished && each == current
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
             when {
                 here && working -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -242,6 +257,15 @@ private fun SetUpSyncContent(
                 modifier = Modifier.padding(start = 32.dp, top = 4.dp),
             )
         }
+    }
+    if (finished) {
+        Text("You're all set", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
+        Text(
+            "\"${project.name}\" is now kept safe on GitHub, and Holder keeps it in sync by itself. There's nothing more to do.",
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text("Open \"${project.name}\"") }
+        return
     }
     problem?.let { message ->
         Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp))

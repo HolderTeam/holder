@@ -967,7 +967,14 @@ private fun HolderNavHost(
                 browserLauncher = githubBrowserLauncher,
                 onBack = { navController.popBackStack() },
                 onAdvanced = { navController.navigate("projects/$projectId/settings/remote") },
-                onDone = { navController.popBackStack() },
+                // Into the project, leaving this page and the one that opened it behind.
+                onDone = {
+                    navController.popBackStack()
+                    navController.popBackStack()
+                    if (navController.currentDestination?.route != "projects/{projectId}/cards") {
+                        navController.navigate("projects/$projectId/cards")
+                    }
+                },
             )
         }
         composable("projects/{projectId}/settings/remote") { backStackEntry ->

@@ -294,6 +294,25 @@ TEST_CASE("GitRepo push_branch reports remote_unset when missing", "[git]") {
   REQUIRE_FALSE(result.error_message.empty());
 }
 
+TEST_CASE("GitRepo pull_remote_ff_only has nothing to pull from an empty remote", "[git]") {
+  const auto dir = make_temp_dir();
+  const auto remote_dir = dir / "remote.git";
+  const auto local_dir = dir / "local";
+  init_bare_repo(remote_dir);
+
+  holder::git::GitRepo local_repo;
+  local_repo.open_or_init(local_dir);
+  local_repo.write_file("cards/a.md", "hello");
+  local_repo.stage_path("cards/a.md");
+  local_repo.commit("seed");
+  local_repo.set_remote("origin", remote_dir.string());
+
+  REQUIRE_NOTHROW(local_repo.pull_remote_ff_only("origin"));
+  const auto pushed = local_repo.push_branch("origin", "", true);
+  REQUIRE(pushed.error_message.empty());
+  REQUIRE_NOTHROW(local_repo.pull_remote_ff_only("origin"));
+}
+
 TEST_CASE("GitRepo pull_remote_ff_only fast-forwards existing local branch", "[git]") {
   const auto dir = make_temp_dir();
   const auto remote_dir = dir / "remote";
