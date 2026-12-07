@@ -258,8 +258,8 @@ above; move aside any copied versions before running them on the new system.
 Core has two interfaces, with different promises:
 
 - **The generated C API in `include/holder/holder_api.h` is the public interface** for embedders
-  such as Holder Kit (Python) and the Android app, including host callback registration. Within an ABI generation (the SONAME,
-  currently `libholder.so.0`) released C symbols stay compatible.
+  such as the Python API's embedded backend and the Android app, including host callback registration. Until 1.0
+  it can change in any release, so an embedder builds against the core of the same release.
 - **The C++ headers, installed from `src/` under `include/holder/`, are first-party only.**
   The daemon and `holderctl` use them, built from the same commit. They carry no compatibility
   promise and change in any release. The daemon's Ubuntu package therefore requires the
@@ -280,8 +280,8 @@ Set `-DHOLDER_CORE_BUILD_SHARED=ON` in a standalone CMake build to build and
 install both `libholder.a` (`Holder::Core`) and the shared library
 (`Holder::Shared`). On Linux the shared files are `libholder.so.0.2.4`,
 `libholder.so.0`, and `libholder.so`; ABI generation `0` is independent of the
-application version. An incompatible public ABI change requires a new SONAME
-and runtime package name. The default remains static-only for existing source
+application version. Until 1.0 the C ABI can change within generation `0`; from
+1.0, an incompatible change will need a new SONAME and runtime package name. The default remains static-only for existing source
 consumers.
 
 The `Core / SDK` workflow at the repository root builds static libholder SDK archives
