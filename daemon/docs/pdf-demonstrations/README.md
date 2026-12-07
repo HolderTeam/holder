@@ -38,3 +38,19 @@ Printed page 4 begins the practical instructions. The selection preserves the in
 ## Verification of the Locke extract
 
 QPDF copied complete pages and pruned unreferenced resources. The extract passed `qpdf --check`. All 12 pages matched the source at 120 DPI, and the raw compressed image streams matched byte for byte. Poppler’s UTF-8 text matched the source in normal and layout modes.
+
+## German demonstration · Johann Jacob Moser
+
+Johann Jacob Moser (1701–1785). *Einige Vortheile für Canzley-Verwandte und Gelehrte in Absicht auf Acten-Verzeichnisse, Auszüge und Register, desgleichen auf Sammlungen zu künfftigen Schrifften, und würckliche Ausarbeitung derer Schrifften*. 1773. The title page gives no place or publisher. ETH-Bibliothek Zürich, Rar 656, DOI 10.3931/e-rara-12162. The catalogue marks this copy with the Public Domain Mark. [ETH-Bibliothek catalogue and reuse terms](https://www.e-rara.ch/zut/content/titleinfo/3818173) · [Persistent record](https://doi.org/10.3931/e-rara-12162)
+
+`moser-zettelkasten-1773.pdf` contains 19 pages and is 4,838,549 bytes.
+
+| Extract PDF pages | ETH source | Printed material |
+| --- | --- | --- |
+| 1 | Original title page from the catalogue’s IIIF viewer | Title, printer’s ornament, and 1773 date |
+| 2–14 | Download PDF pp. 42–54 | Printed pp. 41–53, all of Chapter IV, « Meine Art, Materialien zu künfftigen Schrifften zu sammlen » |
+| 15–19 | Download PDF pp. 55–59 | Printed pp. 54–58, Chapter V §§ 1–2, including how Moser turns his slips into a manuscript for the printer |
+
+Chapter IV describes making slips, organising them in wooden boxes, and finding them again by topic. The following pages show how he puts that collection to work. The downloadable PDF starts with an e-rara cover and the title leaf’s reverse. The original title-page image comes from the same ETH copy. [Original download](https://www.e-rara.ch/download/pdf/3818173) · [IIIF title-page image](https://www.e-rara.ch/i3f/v20/3818175/full/full/0/default.jpg)
+
+**Text and verification.** All 19 JPEG streams match the ETH source images byte for byte. The 18 body pages also render identically within their scanned image bounds at 120 DPI. Replacing the library’s OCR removed some stray OCR glyphs visible outside those bounds. The new invisible layer uses Tesseract 5.5.0 with the Fraktur model. It preserves historical spelling and German accents, and normalises the long *s* and common ligatures in selectable text. Recognition errors remain. QPDF validated the file, and Holder extracted all 19 pages. Searching for `Zettelkästgen` finds extract pages 5, 6 and 14, corresponding to printed pp. 44, 45 and 53.
