@@ -35,7 +35,7 @@ Depends: init-system-helpers (>= 1.66~),
  libholder0 (<< ${libholder:Upstream}.~),
  ${shlibs:Depends},
  ${misc:Depends}
-Recommends: tesseract-ocr-eng
+Recommends: tesseract-ocr-eng, tesseract-ocr-fra
 Description: Local-first backend daemon for Holder
  Holderd stores card data, projects, search indexes, resources, git sync state,
  and AI workflow state for Holder frontends.

@@ -245,13 +245,21 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
         receiver.close()
 
 
-def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("language", "fixture", "phrase"), [
+    ("eng", "walnut-market", "WALNUT MARKET 742"),
+    ("fra", "fiche-par-idee", "UNE FICHE PAR IDÉE"),
+], ids=["english", "french"])
+def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(
+    tmp_path, monkeypatch, language, fixture, phrase,
+):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary:
         pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
-    monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "eng")
+    if language == "fra" and not os.environ.get("HOLDER_TEST_FRENCH_OCR"):
+        pytest.skip("install French Tesseract data and set HOLDER_TEST_FRENCH_OCR to test French OCR")
+    monkeypatch.setenv("HOLDER_OCR_LANGUAGE", language)
     fixtures = CONTRACT.parent / "daemon/tests/fixtures/ocr"
-    jpeg = fixtures / "walnut-market.jpg"
+    jpeg = fixtures / f"{fixture}.jpg"
     pdf = tmp_path / "mixed.pdf"
     write_pdf(pdf, jpeg.read_bytes())
 
@@ -271,7 +279,7 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(tmp_path
 
         saved = {}
         for path, page_number, operation in (
-            (fixtures / "walnut-market.png", 1, "image_ocr"),
+            (fixtures / f"{fixture}.png", 1, "image_ocr"),
             (jpeg, 1, "image_ocr"),
             (pdf, 2, "pdf_embedded_text"),
         ):
@@ -291,14 +299,17 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(tmp_path
             )
             assert result["source"]["plaintext_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
             assert [page["page_number"] for page in result["pages"]] == list(range(1, page_number + 1))
-            assert "WALNUT MARKET 742" in " ".join(result["pages"][-1]["text"].upper().split())
+            assert phrase in " ".join(result["pages"][-1]["text"].upper().split())
             assert result["provenance"]["operation"] == operation
             ocr = api.call("get_extraction_ocr", project_id=project, resource_id=result["extraction_id"])
             assert ocr["pages"] == [{"page_number": page_number}]
-            assert ocr["language"] == "eng"
+            assert ocr["language"] == language
             assert ocr["processor_version"]
             if path == pdf:
                 assert result["pages"][0] == {"page_number": 1, "text": "First page"}
+                hit, = api.call("search_pdf_pages", project_id=project, q=f'"{phrase}"')
+                assert hit["pdf_page"]["asset_id"] == asset_id
+                assert hit["pdf_page"]["page_number"] == page_number
             else:
                 preview = api.call("preview_pdf_extraction", project_id=project,
                                    resource_id=imported["resource_id"], asset_id=asset_id,
