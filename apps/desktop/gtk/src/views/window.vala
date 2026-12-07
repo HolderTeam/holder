@@ -1198,7 +1198,13 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal void apply_card_attachments(Gee.ArrayList<CardAttachment> attachments) {
         if (pdf_preview_project_id != null) {
-            if (pdf_preview_project_id == controller.get_current_project()?.project_id) return;
+            if (pdf_preview_project_id == controller.get_current_project()?.project_id) {
+                var requested_asset = attachment_selection.pending_preview_asset_id;
+                if (requested_asset == null ||
+                    !attachments.any_match((attachment) => attachment.asset.asset_id == requested_asset)) {
+                    return;
+                }
+            }
             clear_pdf_search_preview();
         }
         var applied = attachment_selection.apply_attachments(attachments);

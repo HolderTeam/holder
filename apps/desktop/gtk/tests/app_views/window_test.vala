@@ -632,9 +632,7 @@ private void test_searching_runs_shows_and_clears_results() {
     f.destroy();
 }
 
-private void test_pdf_search_opens_the_matching_attachment_and_page() {
-    var f = new WindowFixture();
-    var api = new WindowStorageApi();
+private void prepare_pdf_search(WindowStorageApi api) {
     var fixture = Environment.get_variable("HOLDER_PDF_SEARCH_DEMO");
     assert(fixture != null);
     uint8[] bytes;
@@ -653,11 +651,17 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
         null, 1, 1, null, assets);
     api.picked_path = fixture;
     api.resources.add(api.picked_resource);
-    api.search_returns_card2 = true;
-    api.delay_pdf_search = true;
     api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
         "historical", "matching-asset", filename, 11, "[cross-references]", -1.0
     ));
+}
+
+private void test_pdf_search_opens_the_matching_attachment_and_page() {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    prepare_pdf_search(api);
+    api.search_returns_card2 = true;
+    api.delay_pdf_search = true;
     f.api = api;
     f.open_loaded();
     var w = f.window;
@@ -677,7 +681,7 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     assert(api.pdf_resource_reads == 1 && api.pdf_reference_reads == 1);
     assert(api.list_resources_calls == resource_lists);
     var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
-    attachments.add(new HolderLinux.CardAttachment("c1", api.picked_resource, assets[0]));
+    attachments.add(new HolderLinux.CardAttachment("c1", api.picked_resource, api.picked_resource.assets[0]));
     w.apply_card_attachments(attachments);
     assert(f.preview_state() == "pdf" && f.shows_label("Page 11 of 11"));
     preview_button(workspace.asset_preview, "Previous page").clicked();
@@ -704,6 +708,53 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     assert(!workspace.is_asset_preview_visible());
     w.apply_card_attachments(attachments);
     assert(!workspace.is_asset_preview_visible());
+    f.destroy();
+}
+
+private void test_attach_file_takes_over_pdf_search_preview() {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    prepare_pdf_search(api);
+    var existing = window_image_resource("r-existing");
+    api.resources.add(existing);
+    api.card_links.add(new HolderLinux.CardLink("c1", existing.resource_id, "resource", "attachment", null, 1));
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    workspace.search_entry.set_text("cross-references");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
+    w.on_workspace_search_result_activated(0);
+    assert(wait_for_condition(() => f.preview_state() == "pdf" && f.shows_label("Page 11 of 11")));
+
+    // The import completes before the new attachment appears in the card's listing.
+    api.picked_resource = null;
+    api.picked_path = null;
+    f.picker.chosen = File.new_for_path(window_write_png());
+    var resource_lists = api.list_resources_calls;
+    preview_button(workspace.asset_preview, "Attach File…").clicked();
+    assert(wait_for_condition(() => f.has_toast("Asset imported and attached to this Card.") &&
+        api.list_resources_calls > resource_lists));
+    assert(api.imports == 1);
+    assert(f.preview_state() == "pdf" && f.shows_label("Page 11 of 11"));
+
+    var assets = new Gee.ArrayList<HolderLinux.ResourceAsset>();
+    var bytes = Base64.decode(WINDOW_PNG_BASE64);
+    assets.add(new HolderLinux.ResourceAsset("a-new", "r-new", "Imported image.png", "image/png",
+        bytes.length, Checksum.compute_for_data(ChecksumType.SHA256, bytes)));
+    var imported = new HolderLinux.ProjectResource("r-new", "p1", "image", "", "Imported image",
+                                                   null, 1, 1, null, assets);
+    api.resources.add(imported);
+    api.card_links.add(new HolderLinux.CardLink("c1", imported.resource_id, "resource", "attachment", null, 1));
+    w.on_app_state_changed();
+
+    assert(wait_for_condition(() => f.preview_state() == "image"));
+    assert(api.downloaded_asset == "a-new");
+    assert(f.shows_label("Imported image.png"));
+    api.finish_pdf_references();
+    assert(f.preview_state() == "image" && f.shows_label("Imported image.png"));
     f.destroy();
 }
 
@@ -2505,6 +2556,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
     av_add_test("/app_views/window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
+    av_add_test("/app_views/window/pdf_search_attach_file", test_attach_file_takes_over_pdf_search_preview);
     av_add_test("/app_views/window/find_replace", test_find_and_replace_edit_the_card);
     av_add_test("/app_views/window/reported_state", test_the_window_shows_what_the_controller_reports);
     av_add_test("/app_views/window/sync_now_refresh", test_sync_now_refreshes_remote_edits_and_deletions);
