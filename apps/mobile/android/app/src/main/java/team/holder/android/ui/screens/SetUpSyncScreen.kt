@@ -187,10 +187,16 @@ private fun SetUpSyncContent(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Guided Setup (Recommended)", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Holder makes a private repository on your GitHub account and does the rest. " +
-                        "You'll sign in, or make a free account, and let Holder in.",
+                    "Holder uses a free online service called GitHub, owned by Microsoft, to sync your projects.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    "As we go along, we'll create a free GitHub account (or use an existing one if you already have " +
+                        "one). The easiest option is “Sign in with Google”, but you can also create an account using " +
+                        "your email address and a password.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp),
                 )
                 Button(onClick = { start(fresh = true) }, modifier = Modifier.padding(top = 12.dp)) {
                     Text("Start")
