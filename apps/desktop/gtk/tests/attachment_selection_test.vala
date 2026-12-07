@@ -52,12 +52,12 @@ private void test_previous_selection_is_restored_by_asset_id() {
 
     var applied = selection.apply_attachments(make_list({"a3", "a1", "a2"}));
     assert(applied.selected_index == 0);
-    assert(applied.reveal_preview);
+    assert(!applied.reveal_preview);
 
     selection.begin_load(1);
     var missing = selection.apply_attachments(make_list({"x1", "x2"}));
     assert(missing.selected_index == 0);
-    assert(missing.reveal_preview);
+    assert(!missing.reveal_preview);
 }
 
 private void test_pending_preview_asset_wins_and_is_consumed() {
@@ -120,6 +120,23 @@ private void test_newer_load_makes_older_tickets_stale() {
     assert(selection.is_load_current((!) second));
 }
 
+private void test_dismiss_preview_invalidates_load_and_pending_open() {
+    var selection = new HolderLinux.AttachmentSelection();
+    selection.apply_attachments(make_list({"a1", "a2"}));
+    var ticket = selection.begin_load(1);
+    selection.selected_cache_path = "/cache/a2";
+    selection.pending_preview_asset_id = "a1";
+
+    selection.dismiss_preview();
+
+    assert(!selection.is_load_current((!) ticket));
+    assert(!selection.is_error_current((!) ticket));
+    assert(selection.selected_cache_path == null);
+    var applied = selection.apply_attachments(make_list({"a1", "a2"}));
+    assert(applied.selected_index == 1);
+    assert(!applied.reveal_preview);
+}
+
 private void test_selection_change_without_new_load_only_stales_success() {
     var selection = new HolderLinux.AttachmentSelection();
     selection.apply_attachments(make_list({"a1", "a2"}));
@@ -177,6 +194,7 @@ public static int main(string[] args) {
     Test.add_func("/attachment-selection/show-single", test_show_single_replaces_the_list);
     Test.add_func("/attachment-selection/begin-load", test_begin_load_validates_index_and_clears_cache_path);
     Test.add_func("/attachment-selection/newer-load-stales-older", test_newer_load_makes_older_tickets_stale);
+    Test.add_func("/attachment-selection/dismiss-preview", test_dismiss_preview_invalidates_load_and_pending_open);
     Test.add_func("/attachment-selection/selection-change", test_selection_change_without_new_load_only_stales_success);
     Test.add_func("/attachment-selection/selected-attachment-bounds", test_selected_attachment_is_null_when_index_is_out_of_range);
     Test.add_func("/attachment-selection/is-image", test_is_image_checks_the_media_type_prefix);

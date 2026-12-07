@@ -98,8 +98,13 @@ internal class SearchController : Object {
         owner.search_debounce_id = 0;
     }
 
-    public void clear_search_results() {
+    public void invalidate_search() {
+        cancel_pending_search();
         search_serial++;
+    }
+
+    public void clear_search_results() {
+        invalidate_search();
         owner.search_store.remove_all();
         owner.search_summary_changed("Search results will appear here.");
     }

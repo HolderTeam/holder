@@ -133,10 +133,37 @@ UPDATE schema_version SET version = 10;
       holder::contract::search_resources(context, "library", "metadata:Longitudes", 20, 0);
   REQUIRE(metadata.size() == 1);
   CHECK(search("library", "Longitudes").empty());
+
+  db.exec(R"sql(
+INSERT INTO resources(resource_id, project_id, type, label, created_at, updated_at)
+VALUES ('alternative', 'library', 'extraction', 'Alternative extraction', 2, 2);
+INSERT INTO resource_metadata(resource_id, property, value_index, value)
+VALUES ('alternative', 'extraction.operation', 0, 'pdf_embedded_text'),
+       ('alternative', 'extraction.source.resource_id', 0, 'books'),
+       ('alternative', 'extraction.source.asset_id', 0, 'first'),
+       ('alternative', 'extraction.source.plaintext_sha256', 0, 'hash'),
+       ('alternative', 'extraction.pages', 1, 'A searchable sapphire phrase with amethyst'),
+       ('alternative', 'extraction.pages', 2, 'A sapphire on the next page');
+)sql");
+  fts.insert_resource("alternative");
+  const auto deduplicated = search("library", "\"searchable sapphire phrase\"");
+  REQUIRE(deduplicated.size() == 1);
+  CHECK(deduplicated.front().snippet == hits.front().snippet);
+  const auto alternative_only = search("library", "amethyst");
+  REQUIRE(alternative_only.size() == 1);
+  CHECK(alternative_only.front().pdf_page.page_number == 2);
+  const auto first_page = holder::contract::search_pdf_pages(context, "library", "sapphire", 1, 0);
+  const auto second_page = holder::contract::search_pdf_pages(context, "library", "sapphire", 1, 1);
+  REQUIRE(first_page.size() == 1);
+  REQUIRE(second_page.size() == 1);
+  CHECK(first_page.front().pdf_page.page_number != second_page.front().pdf_page.page_number);
+  CHECK(holder::contract::search_pdf_pages(context, "library", "sapphire", 1, 2).empty());
+
   db.exec("UPDATE assets SET plaintext_sha256 = 'new-revision' WHERE asset_id = 'first';");
   CHECK(search("library", "sapphire").empty());
   db.exec("UPDATE assets SET plaintext_sha256 = 'hash' WHERE asset_id = 'first';");
   holder::resource::ResourceRepo(db).remove("extraction-1");
+  holder::resource::ResourceRepo(db).remove("alternative");
   CHECK(search("library", "sapphire").empty());
   CHECK(search("other", "sapphire").size() == 1);
 }

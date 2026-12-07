@@ -83,6 +83,7 @@ public class AttachmentSelection : Object {
             ? attachments[selected_index].asset.asset_id
             : null;
         attachments = incoming;
+        var reveal_preview = pending_preview_asset_id != null;
         var requested_asset_id = pending_preview_asset_id ?? previous_asset_id;
         pending_preview_asset_id = null;
         selected_index = attachments.size > 0 ? 0 : -1;
@@ -94,7 +95,13 @@ public class AttachmentSelection : Object {
                 }
             }
         }
-        return new AttachmentApplyResult(selected_index, requested_asset_id != null);
+        return new AttachmentApplyResult(selected_index, reveal_preview);
+    }
+
+    public void dismiss_preview() {
+        pending_preview_asset_id = null;
+        selected_cache_path = null;
+        load_serial++;
     }
 
     public void show_single(CardAttachment attachment) {

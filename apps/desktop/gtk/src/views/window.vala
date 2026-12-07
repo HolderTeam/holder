@@ -451,6 +451,7 @@ public class MainWindow : Adw.ApplicationWindow {
             if (!visible) {
                 var was_pdf_search_preview = pdf_preview_project_id != null;
                 clear_pdf_search_preview();
+                attachment_selection.dismiss_preview();
                 if (was_pdf_search_preview) refresh_current_card_attachments();
             } else if (pdf_preview_project_id == null && attachment_selection.selected_index >= 0) {
                 load_attachment.begin(attachment_selection.selected_index);
@@ -860,7 +861,6 @@ public class MainWindow : Adw.ApplicationWindow {
     internal void on_workspace_search_changed() {
         var q = search_entry.get_text().strip();
         if (WindowPresenter.is_blank(q)) {
-            controller.cancel_pending_search();
             controller.clear_search_results();
             show_editor_mode();
             return;

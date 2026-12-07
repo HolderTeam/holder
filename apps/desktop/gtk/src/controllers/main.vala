@@ -245,6 +245,7 @@ public class MainController : Object, IAiRunContext {
     }
 
     public void show_resource_references(ProjectResource resource) {
+        search_controller.invalidate_search();
         var results = new Gee.ArrayList<SearchCardResult>();
         foreach (var reference in resource.referenced_by_cards) {
             results.add(new SearchCardResult(

@@ -687,11 +687,23 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     assert(f.shows_label("Page 10 of 11"));
     assert(api.downloaded_asset == "matching-asset");
 
+    api.pdf_search_waiting = false;
+    workspace.search_entry.set_text("sources");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => api.pdf_search_waiting));
     preview_button(workspace.asset_preview, "Show linked cards").clicked();
-    assert(wait_for_condition(() => {
-        var row = w.search_store_for_tests.get_item(0) as HolderLinux.SearchCardResult;
-        return row != null && row.card_id == "c1";
-    }));
+    api.finish_pdf_search();
+    assert(w.search_store_for_tests.get_n_items() == 1);
+    var linked_card = w.search_store_for_tests.get_item(0) as HolderLinux.SearchCardResult;
+    assert(linked_card != null && linked_card.card_id == "c1");
+    assert(workspace.search_summary_label.get_text() == "1 card(s) using “History”");
+
+    workspace.asset_preview.close_requested();
+    assert(!workspace.is_asset_preview_visible());
+    w.apply_card_attachments(attachments);
+    assert(!workspace.is_asset_preview_visible());
+    w.apply_card_attachments(attachments);
+    assert(!workspace.is_asset_preview_visible());
     f.destroy();
 }
 

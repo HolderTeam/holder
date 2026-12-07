@@ -361,19 +361,31 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_pdf_pages(
     int limit,
     int offset
 ) {
+  // Evaluate the FTS5 functions in the matching query before ranking alternatives.
   static constexpr const char* SQL = R"sql(
-SELECT r.resource_id, r.label, bm25(pdf_pages_fts) AS score,
-       snippet(pdf_pages_fts, -1, '[', ']', '...', 10),
-       a.asset_id, a.original_filename, pdf_pages_fts.page_number
-FROM pdf_pages_fts
-JOIN resources r ON r.resource_id = pdf_pages_fts.source_resource_id
-                AND r.project_id = pdf_pages_fts.project_id
-JOIN assets a ON a.asset_id = pdf_pages_fts.asset_id
+WITH matches AS MATERIALIZED (
+  SELECT r.resource_id, r.label, bm25(pdf_pages_fts) AS score,
+         snippet(pdf_pages_fts, -1, '[', ']', '...', 10) AS excerpt,
+         a.asset_id, a.original_filename, pdf_pages_fts.page_number,
+         pdf_pages_fts.resource_id AS extraction_id
+  FROM pdf_pages_fts
+  JOIN resources r ON r.resource_id = pdf_pages_fts.source_resource_id
+                  AND r.project_id = pdf_pages_fts.project_id
+  JOIN assets a ON a.asset_id = pdf_pages_fts.asset_id
                 AND a.resource_id = r.resource_id AND a.project_id = r.project_id
                 AND a.plaintext_sha256 = pdf_pages_fts.source_hash
                 AND a.media_type = 'application/pdf'
-WHERE pdf_pages_fts.project_id = ? AND pdf_pages_fts MATCH ?
-ORDER BY score, r.resource_id, a.asset_id, pdf_pages_fts.page_number, pdf_pages_fts.resource_id
+  WHERE pdf_pages_fts.project_id = ? AND pdf_pages_fts MATCH ?
+), ranked AS (
+  SELECT *, row_number() OVER (
+    PARTITION BY asset_id, page_number ORDER BY score, extraction_id
+  ) AS match_position
+  FROM matches
+)
+SELECT resource_id, label, score, excerpt, asset_id, original_filename, page_number
+FROM ranked
+WHERE match_position = 1
+ORDER BY score, resource_id, asset_id, page_number
 LIMIT ? OFFSET ?;
 )sql";
   return search_project(
