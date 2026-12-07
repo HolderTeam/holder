@@ -177,9 +177,11 @@ private fun SetUpSyncContent(
 
     val current = step
     if (current == null) {
+        Text("Currently, ${project.name} is stored only on this device. To get the most out of Holder, set up sync.")
         Text(
-            "\"${project.name}\" is kept on this device only. Sync keeps a copy on GitHub, so it's safe if you lose " +
-                "this phone and you can open it on your other devices.",
+            "Sync helps keep your project safe, allows you to invite family or friends to contribute and enables you " +
+                "to also work on your project from your computer, where additional analysis tools are available.",
+            modifier = Modifier.padding(top = 12.dp),
         )
         OutlinedCard(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
             Column(modifier = Modifier.padding(16.dp)) {
