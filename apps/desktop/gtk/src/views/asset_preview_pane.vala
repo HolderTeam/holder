@@ -47,6 +47,16 @@ public class AssetPreviewPane : Object {
     private PdfPageView pdf_view;
     private Poppler.Document? pdf;
     private int page_index;
+    private Gtk.ToggleButton text_button;
+    private Gtk.TextView saved_text_view;
+    private Gtk.ScrolledWindow saved_text_scroll;
+    private Gtk.Label saved_text_status;
+    private Gtk.Button copy_page_button;
+    private Gtk.Widget page_navigation;
+    private Gtk.Box zoom_controls;
+    private string[] saved_pages = {};
+    private bool loading_saved_text;
+    private string pdf_visual_state = "loading";
     private Gtk.Label page_label;
     private Gtk.Button previous_page;
     private Gtk.Button next_page;
@@ -55,6 +65,7 @@ public class AssetPreviewPane : Object {
     private Gee.ArrayList<CardAttachment> attachments = new Gee.ArrayList<CardAttachment>();
 
     public Gtk.Widget widget { get; private set; }
+    public signal void saved_text_requested();
     public signal void attach_requested();
     public signal void close_requested();
     public signal void attachment_selected(uint index);
@@ -104,6 +115,7 @@ public class AssetPreviewPane : Object {
     }
 
     public void show_loading(CardAttachment attachment) {
+        reset_saved_text();
         clear_pdf();
         set_header(attachment);
         open_external_button.set_sensitive(false);
@@ -112,6 +124,7 @@ public class AssetPreviewPane : Object {
     }
 
     public void show_image(CardAttachment attachment, string cached_path) throws Error {
+        reset_saved_text();
         clear_pdf();
         set_header(attachment);
         texture = Gdk.Texture.from_filename(cached_path);
@@ -121,6 +134,11 @@ public class AssetPreviewPane : Object {
         open_external_button.set_sensitive(true);
         export_button.set_sensitive(true);
         state_stack.set_visible_child_name("image");
+    }
+
+    public void enable_saved_pdf_text(int page_number) {
+        page_index = page_number - 1;
+        text_button.set_visible(true);
     }
 
     public void show_pdf(CardAttachment attachment, string cached_path, int page_number = 1) {
@@ -133,9 +151,10 @@ public class AssetPreviewPane : Object {
             if (page_number < 1 || page_number > pdf.get_n_pages()) {
                 throw new IOError.INVALID_DATA("The requested page is no longer in this PDF.");
             }
+            if (!text_button.get_visible()) page_index = page_number - 1;
             set_fit();
-            show_pdf_page(page_number - 1);
-            state_stack.set_visible_child_name("pdf");
+            pdf_visual_state = "pdf";
+            update_pdf_view();
         } catch (Error e) {
             show_error(attachment, "Could not preview this PDF: " + e.message);
         }
@@ -144,15 +163,79 @@ public class AssetPreviewPane : Object {
         export_button.set_sensitive(true);
     }
 
-    private void show_pdf_page(int index) {
-        if (pdf == null || index < 0 || index >= pdf.get_n_pages()) return;
-        page_index = index;
-        pdf_view.page = pdf.get_page(index);
-        page_label.set_text("Page %d of %d".printf(index + 1, pdf.get_n_pages()));
-        previous_page.set_sensitive(index > 0);
-        next_page.set_sensitive(index + 1 < pdf.get_n_pages());
-        if (zoom > 0) set_zoom(zoom);
-        pdf_view.queue_draw();
+    public void show_saved_pdf_text(string[] pages) {
+        loading_saved_text = false;
+        saved_pages = pages;
+        saved_text_status.set_text("No saved text is available for this PDF yet.");
+        update_pdf_view();
+    }
+
+    public void show_saved_pdf_text_error(string message) {
+        loading_saved_text = false;
+        saved_text_status.set_text("Could not load saved PDF text. " + message);
+        update_pdf_view();
+    }
+
+    private void on_text_toggled() {
+        if (!text_button.get_visible()) return;
+        if (text_button.get_active() && saved_pages.length == 0 && !loading_saved_text) {
+            loading_saved_text = true;
+            saved_text_status.set_text("Loading saved text…");
+            saved_text_requested();
+        }
+        update_pdf_view();
+    }
+
+    private void move_pdf_page(int delta) {
+        page_index += delta;
+        update_pdf_view();
+    }
+
+    private void update_pdf_view() {
+        var show_text = text_button.get_active();
+        zoom_controls.set_visible(!show_text);
+        var page_count = show_text && saved_pages.length > 0 ? saved_pages.length : (pdf?.get_n_pages() ?? 0);
+        if (page_count > 0) {
+            page_index = page_index.clamp(0, page_count - 1);
+            page_label.set_text("Page %d of %d".printf(page_index + 1, page_count));
+        }
+        page_navigation.set_visible(page_count > 0);
+        previous_page.set_sensitive(page_index > 0);
+        next_page.set_sensitive(page_index + 1 < page_count);
+        if (show_text) {
+            var has_saved_page = page_index >= 0 && page_index < saved_pages.length;
+            var text = has_saved_page ? saved_pages[page_index] : "";
+            if (saved_text_view.buffer.text != text) {
+                saved_text_view.buffer.set_text(text);
+                saved_text_scroll.get_vadjustment().set_value(0);
+            }
+            saved_text_scroll.set_visible(has_saved_page && text.length > 0);
+            if (has_saved_page && text.length == 0) {
+                saved_text_status.set_text("No text was saved for this page.");
+            }
+            saved_text_status.set_visible(!saved_text_scroll.get_visible());
+            copy_page_button.set_sensitive(saved_text_scroll.get_visible());
+            state_stack.set_visible_child_name("pdf-text");
+        } else {
+            if (pdf != null) {
+                pdf_view.page = pdf.get_page(page_index);
+                if (zoom > 0) set_zoom(zoom);
+                pdf_view.queue_draw();
+            }
+            state_stack.set_visible_child_name(pdf_visual_state);
+        }
+    }
+
+    private void reset_saved_text() {
+        text_button.set_visible(false);
+        text_button.set_active(false);
+        page_navigation.set_visible(false);
+        zoom_controls.set_visible(true);
+        page_index = 0;
+        pdf_visual_state = "loading";
+        saved_pages = {};
+        loading_saved_text = false;
+        saved_text_view.buffer.set_text("");
     }
 
     private void clear_pdf() {
@@ -161,6 +244,7 @@ public class AssetPreviewPane : Object {
     }
 
     public void show_document(CardAttachment attachment) {
+        reset_saved_text();
         clear_pdf();
         set_header(attachment);
         texture = null;
@@ -186,10 +270,17 @@ public class AssetPreviewPane : Object {
         error_label.set_text(message);
         open_external_button.set_sensitive(false);
         export_button.set_sensitive(false);
-        state_stack.set_visible_child_name("error");
+        if (attachment != null && text_button.get_visible() && attachment.asset.media_type == "application/pdf") {
+            pdf_visual_state = "error";
+            update_pdf_view();
+        } else {
+            reset_saved_text();
+            state_stack.set_visible_child_name("error");
+        }
     }
 
     public void show_empty() {
+        reset_saved_text();
         clear_pdf();
         texture = null;
         picture.set_paintable(null);
@@ -278,20 +369,46 @@ public class AssetPreviewPane : Object {
         var pdf_scroll = new Gtk.ScrolledWindow();
         pdf_scroll.set_child(pdf_view);
         pdf_scroll.set_vexpand(true);
-        var pdf_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        pdf_box.append(pdf_scroll);
+        state_stack.add_named(pdf_scroll, "pdf");
+
+        var text_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
+        saved_text_status = centered_label("") as Gtk.Label;
+        saved_text_status.set_wrap(true);
+        saved_text_status.set_vexpand(true);
+        saved_text_view = new Gtk.TextView() {
+            editable = false, wrap_mode = Gtk.WrapMode.WORD_CHAR,
+            left_margin = 12, right_margin = 12, top_margin = 8, bottom_margin = 8
+        };
+        saved_text_scroll = new Gtk.ScrolledWindow();
+        saved_text_scroll.set_child(saved_text_view);
+        saved_text_scroll.set_vexpand(true);
+        text_box.append(saved_text_scroll);
+        text_box.append(saved_text_status);
+        copy_page_button = new Gtk.Button.with_label("Copy Page Text");
+        copy_page_button.set_halign(Gtk.Align.CENTER);
+        copy_page_button.clicked.connect(() => {
+            copy_page_button.get_clipboard().set_text(saved_text_view.buffer.text);
+        });
+        text_box.append(copy_page_button);
+        state_stack.add_named(text_box, "pdf-text");
+
+        text_button = new Gtk.ToggleButton.with_label("Text");
+        text_button.set_tooltip_text("Show saved PDF text");
+        text_button.set_halign(Gtk.Align.CENTER);
+        text_button.toggled.connect(on_text_toggled);
+        root.append(text_button);
+
         var pages = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         pages.set_halign(Gtk.Align.CENTER);
         previous_page = icon_button("go-previous-symbolic", "Previous page");
-        previous_page.clicked.connect(() => show_pdf_page(page_index - 1));
+        previous_page.clicked.connect(() => move_pdf_page(-1));
         next_page = icon_button("go-next-symbolic", "Next page");
-        next_page.clicked.connect(() => show_pdf_page(page_index + 1));
+        next_page.clicked.connect(() => move_pdf_page(1));
         page_label = new Gtk.Label("");
         pages.append(previous_page);
         pages.append(page_label);
         pages.append(next_page);
-        pdf_box.append(pages);
-        state_stack.add_named(pdf_box, "pdf");
+        page_navigation = pages;
 
         var document_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         document_box.set_halign(Gtk.Align.CENTER);
@@ -313,6 +430,7 @@ public class AssetPreviewPane : Object {
         error_label.add_css_class("error");
         state_stack.add_named(error_label, "error");
         root.append(state_stack);
+        root.append(page_navigation);
 
         var controls = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 4);
         controls.set_margin_top(6);
@@ -329,23 +447,25 @@ public class AssetPreviewPane : Object {
             select_attachment((int) attachment_selector.get_selected() + 1);
         });
         controls.append(next_button);
+        zoom_controls = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 4);
         var fit_button = new Gtk.Button.with_label("Fit");
         fit_button.set_tooltip_text("Fit to preview");
         fit_button.clicked.connect(() => { set_fit(); });
-        controls.append(fit_button);
+        zoom_controls.append(fit_button);
         var actual_button = new Gtk.Button.with_label("100%");
         actual_button.set_tooltip_text("Show at actual size");
         actual_button.clicked.connect(() => { set_zoom(1.0); });
-        controls.append(actual_button);
+        zoom_controls.append(actual_button);
         var zoom_out = icon_button("zoom-out-symbolic", "Zoom out");
         zoom_out.clicked.connect(() => { set_zoom(AssetPreviewPresenter.zoom_out_target(zoom)); });
-        controls.append(zoom_out);
+        zoom_controls.append(zoom_out);
         zoom_label = new Gtk.Label(AssetPreviewPresenter.FIT_LABEL);
         zoom_label.set_width_chars(5);
-        controls.append(zoom_label);
+        zoom_controls.append(zoom_label);
         var zoom_in = icon_button("zoom-in-symbolic", "Zoom in");
         zoom_in.clicked.connect(() => { set_zoom(AssetPreviewPresenter.zoom_in_target(zoom)); });
-        controls.append(zoom_in);
+        zoom_controls.append(zoom_in);
+        controls.append(zoom_controls);
         root.append(controls);
 
         var actions = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);

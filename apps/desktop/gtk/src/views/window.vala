@@ -25,6 +25,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private Gtk.Paned root_paned; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private AiPanel ai_panel; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private AssetPreviewPane asset_preview; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private AttachmentLoadTicket? preview_load_ticket;
     private ToolboxPane toolbox; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private MainController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ProjectCreateController project_create_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -467,6 +468,7 @@ public class MainWindow : Adw.ApplicationWindow {
             clear_pdf_search_preview();
             load_attachment.begin((int) index);
         });
+        asset_preview.saved_text_requested.connect(() => load_saved_pdf_text.begin());
         asset_preview.attach_requested.connect(() => pick_attachment.begin());
         asset_preview.linked_cards_requested.connect((resource) => controller.show_resource_references(resource));
         asset_preview.open_external_requested.connect(() => {
@@ -1237,8 +1239,12 @@ public class MainWindow : Adw.ApplicationWindow {
         if (ticket == null) {
             return;
         }
+        preview_load_ticket = ticket;
         var attachment = ((!) ticket).attachment;
         asset_preview.show_loading(attachment);
+        if (attachment.asset.media_type == "application/pdf" && controller.get_api_client() is IPdfTextApi) {
+            asset_preview.enable_saved_pdf_text(page_number);
+        }
         try {
             var cached_path = yield ensure_attachment_cached(attachment);
             if (!attachment_selection.is_load_current((!) ticket)) {
@@ -1259,6 +1265,28 @@ public class MainWindow : Adw.ApplicationWindow {
                     "This Asset is not available in the private cache and could not be retrieved: " + e.message
                 );
             }
+        }
+    }
+
+    private async void load_saved_pdf_text() {
+        var ticket = preview_load_ticket;
+        var api = controller.get_api_client() as IPdfTextApi;
+        if (ticket == null || api == null || !attachment_selection.is_load_current(ticket)) return;
+        var project_id = ticket.attachment.resource.project_id;
+        string[] pages = {};
+        string? error = null;
+        try {
+            pages = yield api.read_pdf_text(project_id, ticket.attachment.asset);
+        } catch (Error e) {
+            error = e.message;
+        }
+        if (!attachment_selection.is_load_current(ticket) ||
+            controller.get_current_project()?.project_id != project_id ||
+            api != (controller.get_api_client() as IPdfTextApi)) return;
+        if (error == null) {
+            asset_preview.show_saved_pdf_text(pages);
+        } else {
+            asset_preview.show_saved_pdf_text_error(error);
         }
     }
 
