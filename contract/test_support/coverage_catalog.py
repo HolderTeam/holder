@@ -56,6 +56,10 @@ STORAGE_NATIVE = [
 # Transport, test file, scenario. These links describe native coverage independently
 # of the Python conformance run and do not imply that a native test ran in that job.
 NATIVE = {
+    "list_project_activity": (
+        "C", "core/tests/ContractProjects_test.cpp",
+        "Project activity says how many cards each project has and when one last changed",
+    ),
     "list_asset_extractions": (
         "C", "daemon/tests/PdfExtraction_test.cpp", "Read saved pages through Core from a second Git checkout",
     ),
@@ -210,6 +214,7 @@ get_ai_runner_pull_job_id_events
 
 # Explicit exceptions for claims that cover only one of an operation's transports.
 OTHER_TRANSPORT_GAPS = {
+    "list_project_activity": "Exercise card counts and last changes, trashing included, through live HTTP conformance.",
     "compare_conflict_copy": "Exercise the comparison with a seeded conflict through live HTTP conformance.",
     "resolve_conflict_copy": "Exercise a stale review and successful save on a seeded conflict over HTTP.",
     "trash_conflict_copy": "Exercise guarded cleanup of a seeded conflict through live HTTP conformance.",

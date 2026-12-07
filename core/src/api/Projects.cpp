@@ -113,8 +113,7 @@ std::vector<ProjectListItem> list(
   const auto start = std::min(projects.size(), static_cast<std::size_t>(offset));
   const auto end = std::min(projects.size(), start + static_cast<std::size_t>(limit));
   for (auto i = start; i < end; ++i) {
-    ProjectListItem item{to_project(projects[i]), std::nullopt, std::nullopt, std::nullopt};
-    item.last_card_change_at = cards.last_change_at(projects[i].project_id);
+    ProjectListItem item{to_project(projects[i]), std::nullopt, std::nullopt};
     if (include_card_counts) {
       item.card_count = cards.count_all_not_deleted(projects[i].project_id);
       item.root_card_count = cards.count_roots_not_deleted(projects[i].project_id);
@@ -231,6 +230,20 @@ Project remove(holder_context& context, const std::string& project_id) {
 }
 
 } // namespace
+
+std::vector<ProjectCardActivity> list_project_activity(holder_context& context) {
+  return with_contract_errors([&] {
+    holder::card::CardRepo cards(context.db);
+    std::vector<ProjectCardActivity> out;
+    for (const auto& project : holder::project::ProjectRepo(context.db).list())
+      out.push_back(
+          {project.project_id,
+           cards.count_all_not_deleted(project.project_id),
+           cards.last_change_at(project.project_id)}
+      );
+    return out;
+  });
+}
 
 std::vector<ProjectListItem> list_projects(
     holder_context& context,

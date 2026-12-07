@@ -11,6 +11,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
 import team.holder.android.GitSyncStatus
+import team.holder.android.contract.ProjectCardActivity
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,6 +98,7 @@ fun ProjectListScreen(
 
     // Each synced project's status, read after the list so the list never waits for it.
     var syncStatuses by remember { mutableStateOf<Map<String, GitSyncStatus>>(emptyMap()) }
+    var activityByProject by remember { mutableStateOf<Map<String, ProjectCardActivity>>(emptyMap()) }
     var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
 
     suspend fun refreshSyncStatuses(projects: List<HolderProject>) {
@@ -109,11 +111,14 @@ fun ProjectListScreen(
     suspend fun refresh() {
         nowSeconds = System.currentTimeMillis() / 1000
         state = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listProjects(includeCardCounts = true) }
+            withContext(Dispatchers.IO) { HolderNative.listProjects() }
         }.fold(
             onSuccess = { LoadState.Success(it) },
             onFailure = { LoadState.Error(it.message ?: it::class.java.simpleName) },
         )
+        // What's shown under each name, read after the list itself, so the list never waits for it.
+        runCatching { withContext(Dispatchers.IO) { HolderNative.listProjectActivity() } }
+            .onSuccess { activityByProject = it }
         (state as? LoadState.Success)?.value?.let { refreshSyncStatuses(it) }
     }
 
@@ -207,9 +212,10 @@ fun ProjectListScreen(
                         } else {
                             LazyColumn {
                                 items(current.value, key = { it.projectId }) { project ->
+                                    val cards = activityByProject[project.projectId]
                                     val activity = projectActivity(
-                                        project.cardCount,
-                                        project.lastCardChangeAt,
+                                        cards?.cardCount,
+                                        cards?.lastCardChangeAt,
                                         syncStatuses[project.projectId].takeUnless { project.gitRemoteUrl.isNullOrBlank() },
                                         nowSeconds,
                                     )

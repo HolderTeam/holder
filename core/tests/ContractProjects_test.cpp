@@ -349,12 +349,12 @@ TEST_CASE("ensure_home_project leaves a device with any project alone", "[contra
 }
 
 TEST_CASE(
-    "The project list says when a card in each project last changed, trashing included",
+    "Project activity says how many cards each project has and when one last changed",
     "[contract][projects]"
 ) {
   Host host;
   const auto busy = host.make("Busy");
-  host.make("Empty");
+  const auto empty = host.make("Empty");
   const auto card_at = [&](const std::string& title, long long at) {
     contract::NewCard request;
     request.title = title;
@@ -362,26 +362,20 @@ TEST_CASE(
     request.updated_at = at;
     return contract::create_card(host.context, busy.project_id, request);
   };
-  const auto last_change = [&](const std::string& name) {
-    for (const auto& project : contract::list_projects(
-             host.context,
-             name,
-             std::nullopt,
-             std::nullopt,
-             std::nullopt,
-             100,
-             0,
-             false
-         ))
-      if (project.name == name) return project.last_card_change_at;
-    FAIL("no project " << name);
-    return std::optional<long long>{};
+  const auto activity = [&](const std::string& project_id) {
+    for (const auto& project : contract::list_project_activity(host.context))
+      if (project.project_id == project_id) return project;
+    FAIL("no activity for " << project_id);
+    return contract::ProjectCardActivity{};
   };
 
-  REQUIRE_FALSE(last_change("Empty").has_value());
+  REQUIRE(activity(empty.project_id).card_count == 0);
+  REQUIRE_FALSE(activity(empty.project_id).last_card_change_at.has_value());
   card_at("Older", 100);
   const auto newer = card_at("Newer", 300);
-  REQUIRE(last_change("Busy") == 300);
+  REQUIRE(activity(busy.project_id).card_count == 2);
+  REQUIRE(activity(busy.project_id).last_card_change_at == 300);
+  // Moving a card to the trash is a change, and leaves one live card.
   const auto trashed = contract::trash_card(
       host.context,
       busy.project_id,
@@ -389,5 +383,9 @@ TEST_CASE(
       contract::TrashCardChildren::Promote
   );
   REQUIRE(trashed.deleted_at.has_value());
-  REQUIRE(last_change("Busy") == std::max(*trashed.deleted_at, trashed.updated_at));
+  REQUIRE(activity(busy.project_id).card_count == 1);
+  REQUIRE(
+      activity(busy.project_id).last_card_change_at ==
+      std::max(*trashed.deleted_at, trashed.updated_at)
+  );
 }

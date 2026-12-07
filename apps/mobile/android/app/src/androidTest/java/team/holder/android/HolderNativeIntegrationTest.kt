@@ -739,6 +739,23 @@ class HolderNativeIntegrationTest {
     }
 
     @Test
+    fun projectActivity_countsCardsAndKeepsTheProjectAsCreated() {
+        initialize()
+        val project = HolderNative.createProject("Busy project")
+        val empty = HolderNative.createProject("Empty project")
+        HolderNative.createCard(project.projectId, "First card", "# First card")
+        HolderNative.createCard(project.projectId, "Second card", "# Second card")
+
+        val activity = HolderNative.listProjectActivity()
+        assertEquals(2, activity.getValue(project.projectId).cardCount)
+        assertNotNull(activity.getValue(project.projectId).lastCardChangeAt)
+        assertEquals(0, activity.getValue(empty.projectId).cardCount)
+        assertNull(activity.getValue(empty.projectId).lastCardChangeAt)
+        // The activity is kept apart: the project itself is as it was made.
+        assertEquals(project, HolderNative.listProjects().single { it.projectId == project.projectId })
+    }
+
+    @Test
     fun closeAndReopen_preservesProjectAndCardData() {
         initialize()
         val project = HolderNative.createProject("Persistent project")

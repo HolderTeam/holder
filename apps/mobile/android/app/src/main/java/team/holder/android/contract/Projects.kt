@@ -86,6 +86,14 @@ data class ProjectListItem(
     val cardCount: Int? = null,
     /** The project's live root cards; present when asked for. */
     val rootCardCount: Int? = null,
+)
+
+/** How much a project holds and when it last changed, for showing projects in a list. */
+data class ProjectCardActivity(
+    /** The project's ID. */
+    val projectId: String,
+    /** The project's live cards. */
+    val cardCount: Int,
     /** When a card in the project last changed, moving one to the trash included; absent when it has no cards. */
     val lastCardChangeAt: Long? = null,
 )
@@ -191,6 +199,15 @@ object Projects {
         offset: Int = 0,
         includeCardCounts: Boolean = false,
     ): List<ProjectListItem>
+
+    /**
+     * List each project's activity.
+     * For every project on this device: how many live cards it has, and when a card in it last changed. One call
+     * for a whole project list, so showing the list doesn't ask once per project.
+     */
+    external fun listProjectActivity(
+        contextHandle: Long,
+    ): List<ProjectCardActivity>
 
     /** Fetch a project. */
     external fun getProject(

@@ -2,9 +2,18 @@
 
 # Keep imports from interface.projects working while other domains move to packages.
 from .ids import ProjectId
-from .models import GitRemoteUrl, NewProject, PrivacyMode, Project, ProjectListItem, ProjectName, ProjectUpdate
+from .models import (
+    GitRemoteUrl,
+    NewProject,
+    PrivacyMode,
+    Project,
+    ProjectCardActivity,
+    ProjectListItem,
+    ProjectName,
+    ProjectUpdate,
+)
 
 __all__ = (
-    "GitRemoteUrl", "NewProject", "PrivacyMode", "Project", "ProjectId", "ProjectListItem",
+    "GitRemoteUrl", "NewProject", "PrivacyMode", "Project", "ProjectCardActivity", "ProjectId", "ProjectListItem",
     "ProjectName", "ProjectUpdate",
 )

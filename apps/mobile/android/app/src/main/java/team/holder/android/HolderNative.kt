@@ -2,6 +2,7 @@ package team.holder.android
 
 import android.content.Context
 import team.holder.android.contract.Card
+import team.holder.android.contract.ProjectCardActivity
 import team.holder.android.contract.CardListItem
 import team.holder.android.contract.CardMetadata
 import team.holder.android.contract.CardMove
@@ -95,10 +96,6 @@ data class HolderProject(
     val name: String,
     val gitRemoteUrl: String?,
     val privacyMode: String,
-    /** When a card in it last changed, trashing included; null without cards, or when not read. */
-    val lastCardChangeAt: Long? = null,
-    /** Its live cards; null unless the list was asked to count them. */
-    val cardCount: Int? = null,
 )
 
 data class HolderCard(
@@ -698,23 +695,28 @@ object HolderNative {
         }
     }
 
-    /** Every project on this device; [includeCardCounts] counts each one's live cards too. */
-    fun listProjects(includeCardCounts: Boolean = false): List<HolderProject> {
+    fun listProjects(): List<HolderProject> {
         val result = ArrayList<HolderProject>()
         readLane.call { context ->
             var count: Int
             do {
                 val page = Projects.listProjects(context, order = ListProjectsOrder.UPDATED_AT_DESC,
-                                                 limit = PROJECT_PAGE, offset = result.size,
-                                                 includeCardCounts = includeCardCounts)
+                                                 limit = PROJECT_PAGE, offset = result.size)
                 count = page.size
                 page.forEach { project ->
                     result.add(HolderProject(project.projectId, project.name,
-                        project.gitRemoteUrl, project.privacyMode.value, project.lastCardChangeAt, project.cardCount))
+                        project.gitRemoteUrl, project.privacyMode.value))
                 }
             } while (count == PROJECT_PAGE)
         }
         return result
+    }
+
+    /** Each project's card count and when a card in it last changed, by project ID: what the
+     * project list shows under each name, kept apart from [HolderProject], which is the project
+     * itself. */
+    fun listProjectActivity(): Map<String, ProjectCardActivity> = readLane.call { context ->
+        Projects.listProjectActivity(context).associateBy { it.projectId }
     }
 
     internal fun listCardsPage(
