@@ -22,7 +22,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import team.holder.android.git.github.Contributor
 import team.holder.android.git.github.ContributorRemoval
-import team.holder.android.git.github.Contributors
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubError
 import team.holder.android.git.github.GitHubResult
@@ -67,10 +66,7 @@ fun ContributorsScreen(projectId: String, onBack: () -> Unit) {
             leftover = when (loaded) {
                 is GitHubResult.Failure -> null
                 is GitHubResult.Success -> try {
-                    when (val keys = GitHubConnection.repositoryKeys(context, owner, repo)) {
-                        is GitHubResult.Failure -> keys
-                        is GitHubResult.Success -> GitHubResult.Success(Contributors.leftoverKeys(keys.value, loaded.value))
-                    }
+                    ContributorRemoval.devicesStillSyncing(context, owner, repo, loaded.value)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -154,6 +150,10 @@ fun ContributorsScreen(projectId: String, onBack: () -> Unit) {
                                 if (ContributorRemoval.removeKeys(context, project.projectId, owner, repo, listOf(key)) > 0) {
                                     output.add("Remove device", Output.needsYou("Couldn't remove $name. Try again."))
                                 }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                output.add("Remove device", Output.needsYou("Couldn't remove $name. Try again.", error.message ?: error::class.java.simpleName))
                             } finally {
                                 removingKey = null
                                 reload++

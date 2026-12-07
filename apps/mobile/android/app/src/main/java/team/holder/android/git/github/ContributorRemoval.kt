@@ -1,6 +1,7 @@
 package team.holder.android.git.github
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +22,10 @@ sealed interface RemovalOutcome {
     /** The invitation had been accepted before it could be cancelled. */
     data object AcceptedFirst : RemovalOutcome
 
+    /** Removed as a collaborator, but they can still push through an organization's team, so
+     * their devices were left as they are. */
+    data object AccessElsewhere : RemovalOutcome
+
     data object Cancelled : RemovalOutcome
 
     /** Gone from the list; [devicesRemoved] of their devices' keys deleted and [devicesLeft]
@@ -35,26 +40,54 @@ object ContributorRemoval {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     suspend fun remove(context: Context, projectId: String, owner: String, repo: String, contributor: Contributor): RemovalOutcome {
-        val app = context.applicationContext
-        return scope.async {
-            runCatching { removeNow(app, projectId, owner, repo, contributor) }
-                .getOrElse { RemovalOutcome.NotRemoved(GitHubError.Unexpected(null, it.message ?: it::class.java.simpleName)) }
-        }.await()
+        val steps = GitHubSteps(context.applicationContext, projectId, owner, repo)
+        return scope.async { removeNow(steps, contributor) }.await()
     }
 
-    /** Deletes [keys], devices that can still sync; how many couldn't be. */
+    /** Deletes [keys], devices that can still sync; how many couldn't be. Never throws. */
     suspend fun removeKeys(context: Context, projectId: String, owner: String, repo: String, keys: List<RepositoryKey>): Int {
-        val app = context.applicationContext
-        return scope.async { deleteKeys(app, projectId, owner, repo, keys) }.await()
+        val steps = GitHubSteps(context.applicationContext, projectId, owner, repo)
+        return scope.async { deleteKeys(steps, keys) }.await()
     }
 
-    private suspend fun removeNow(context: Context, projectId: String, owner: String, repo: String, contributor: Contributor): RemovalOutcome {
-        when (val asked = GitHubConnection.removeContributor(context, owner, repo, contributor)) {
-            is GitHubResult.Failure -> return RemovalOutcome.NotRemoved(asked.error)
-            is GitHubResult.Success -> Unit
+    /** The keys Holder added for accounts that GitHub says can't push to the repository any more,
+     * so those devices can still sync though their person can't. Anyone GitHub can't answer for
+     * is left off: only what's known to be lost is offered for removal. */
+    suspend fun devicesStillSyncing(context: Context, owner: String, repo: String, contributors: List<Contributor>): GitHubResult<List<RepositoryKey>> {
+        val steps = GitHubSteps(context.applicationContext, projectId = "", owner, repo)
+        val candidates = when (val keys = steps.keys()) {
+            is GitHubResult.Failure -> return keys
+            is GitHubResult.Success -> Contributors.leftoverKeys(keys.value, contributors)
         }
+        val access = candidates.mapNotNull { it.userId }.distinct().associateWith { userId ->
+            guarded { steps.access(userId) }.getOrElse { GitHubConnection.DeviceAccess.Unknown(unexpected(it)) }
+        }
+        return GitHubResult.Success(Contributors.accessLost(candidates, access))
+    }
+
+    /** What a removal asks of GitHub, one repository's worth; a test stands in its own. */
+    internal interface Steps {
+        suspend fun ask(contributor: Contributor): GitHubResult<Unit>
+        suspend fun contributors(): GitHubResult<List<Contributor>>
+        suspend fun access(userId: Long): GitHubConnection.DeviceAccess
+        suspend fun keys(): GitHubResult<List<RepositoryKey>>
+        suspend fun removeKey(keyId: Long): GitHubConnection.RemoveOutcome
+    }
+
+    private class GitHubSteps(val context: Context, val projectId: String, val owner: String, val repo: String) : Steps {
+        override suspend fun ask(contributor: Contributor) = GitHubConnection.removeContributor(context, owner, repo, contributor)
+        override suspend fun contributors() = GitHubConnection.contributors(context, owner, repo)
+        override suspend fun access(userId: Long) = GitHubConnection.accountAccess(context, owner, repo, userId)
+        override suspend fun keys() = GitHubConnection.repositoryKeys(context, owner, repo)
+        override suspend fun removeKey(keyId: Long) =
+            GitHubConnection.removeDevice(context, projectId, GitHubConnection.DeviceKeyTarget(owner, repo, keyId))
+    }
+
+    internal suspend fun removeNow(steps: Steps, contributor: Contributor): RemovalOutcome {
+        val asked = guarded { steps.ask(contributor) }.getOrElse { return RemovalOutcome.NotRemoved(unexpected(it)) }
+        if (asked is GitHubResult.Failure) return RemovalOutcome.NotRemoved(asked.error)
         // A 404 from GitHub proves nothing, so the list says whether it's done.
-        val now = when (val read = GitHubConnection.contributors(context, owner, repo)) {
+        val now = when (val read = guarded { steps.contributors() }.getOrElse { GitHubResult.Failure(unexpected(it)) }) {
             is GitHubResult.Failure -> return RemovalOutcome.Unconfirmed(read.error)
             is GitHubResult.Success -> read.value
         }
@@ -64,22 +97,44 @@ object ContributorRemoval {
                 return if (Contributors.acceptedFirst(contributor, now)) RemovalOutcome.AcceptedFirst else RemovalOutcome.Cancelled
             is Contributor.Member -> contributor
         }
-        val keys = when (val listed = GitHubConnection.repositoryKeys(context, owner, repo)) {
+        // Removed: whatever happens to their devices from here, that much is done.
+        return guarded { removeDevicesOf(steps, member) }.getOrElse { RemovalOutcome.Removed(0, 0, unexpected(it)) }
+    }
+
+    private suspend fun removeDevicesOf(steps: Steps, member: Contributor.Member): RemovalOutcome {
+        // Someone who can still push, through an organization's team, keeps their devices.
+        when (val access = steps.access(member.id)) {
+            is GitHubConnection.DeviceAccess.Kept -> return RemovalOutcome.AccessElsewhere
+            is GitHubConnection.DeviceAccess.Unknown -> return RemovalOutcome.Removed(0, 0, access.error)
+            else -> Unit
+        }
+        val keys = when (val listed = steps.keys()) {
             is GitHubResult.Failure -> return RemovalOutcome.Removed(0, 0, listed.error)
             is GitHubResult.Success -> Contributors.keysOf(listed.value, member.id)
         }
-        val left = deleteKeys(context, projectId, owner, repo, keys)
+        val left = deleteKeys(steps, keys)
         return RemovalOutcome.Removed(devicesRemoved = keys.size - left, devicesLeft = left)
     }
 
-    private suspend fun deleteKeys(context: Context, projectId: String, owner: String, repo: String, keys: List<RepositoryKey>): Int =
+    /** Each key on its own: one that fails, however, counts as left and the rest go ahead. */
+    internal suspend fun deleteKeys(steps: Steps, keys: List<RepositoryKey>): Int =
         keys.count { key ->
-            when (GitHubConnection.removeDevice(context, projectId, GitHubConnection.DeviceKeyTarget(owner, repo, key.id))) {
-                // Off GitHub either way, which is what stops the device; a record left behind is tidied later.
-                GitHubConnection.RemoveOutcome.Removed, is GitHubConnection.RemoveOutcome.KeyRemovedNotRecorded -> false
-                else -> true
-            }
+            val outcome = guarded { steps.removeKey(key.id) }.getOrNull()
+            // Off GitHub either way, which is what stops the device; a record left behind is tidied later.
+            !(outcome == GitHubConnection.RemoveOutcome.Removed || outcome is GitHubConnection.RemoveOutcome.KeyRemovedNotRecorded)
         }
+
+    /** [block]'s result, or what it threw; cancellation still cancels. */
+    private inline fun <T> guarded(block: () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+
+    private fun unexpected(error: Throwable) = GitHubError.Unexpected(null, error.message ?: error::class.java.simpleName)
 }
 
 private fun devices(count: Int): String = if (count == 1) "1 device" else "$count devices"
@@ -100,6 +155,9 @@ internal fun removalMessage(contributor: Contributor, outcome: RemovalOutcome, d
         )
         RemovalOutcome.AcceptedFirst -> Output.needsYou("$who had already accepted, so they're now a contributor. Remove them if you meant to.")
         RemovalOutcome.Cancelled -> Output.done("Cancelled $who's invitation.")
+        RemovalOutcome.AccessElsewhere -> Output.needsYou(
+            "Removed $who as a collaborator, but they still have access through an organization, so their devices were left as they are.",
+        )
         is RemovalOutcome.Removed -> when {
             outcome.keysError != null -> Output.needsYou(
                 "Removed $who, but couldn't check whether their devices can still sync. Open this page again to check.",

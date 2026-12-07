@@ -422,6 +422,14 @@ object GitHubConnection {
             is KeyLookup.Found -> found.key
         }
         val userId = DeviceRequests.keyTitleUserId(key.title) ?: return DeviceAccess.NoRequester
+        return accountAccess(context, owner, repo, userId)
+    }
+
+    /** Whether the account [userId] can push to [owner]/[repo] now, by any route GitHub counts,
+     * directly or through an organization's team: [DeviceAccess.Kept], [DeviceAccess.Lost] or
+     * [DeviceAccess.Unknown]. */
+    suspend fun accountAccess(context: Context, owner: String, repo: String, userId: Long): DeviceAccess {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         val login = when (
             val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
                 GitHubApi.accountLogin(githubApiHttpClient, accessToken, userId)

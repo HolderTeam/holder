@@ -401,42 +401,56 @@ internal object GitHubApi {
             }
         }.getOrElse { networkFailure(it) }
 
-    /** The repository's own collaborators, not those who reach it through an organization;
-     * the first 100, which is plenty for sharing a project. */
+    /** The repository's own collaborators, every page; not those who reach it through an
+     * organization, which only [collaboratorPermission] tells. The owner first, then by name. */
     fun collaborators(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<Contributor.Member>> =
-        runCatching {
-            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/collaborators?affiliation=direct&per_page=100").build()
-            client.newCall(request).execute().use { response ->
-                val text = response.body.string()
-                if (response.isSuccessful) GitHubResult.Success(Contributors.parseCollaborators(text, owner)) else mapGenericError(response.code, text)
+        when (
+            val all = allPages { page ->
+                getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/collaborators?affiliation=direct&per_page=100&page=$page") {
+                    Contributors.parseCollaborators(it, owner)
+                }
             }
-        }.getOrElse { networkFailure(it) }
+        ) {
+            is GitHubResult.Failure -> all
+            is GitHubResult.Success -> GitHubResult.Success(all.value.sortedWith(compareBy({ !it.owner }, { it.login.lowercase() })))
+        }
 
-    /** Invitations to the repository not yet accepted; the first 100. */
+    /** Invitations to the repository not yet accepted, every page, by name. */
     fun invitations(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<Contributor.Invited>> =
-        runCatching {
-            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/invitations?per_page=100").build()
-            client.newCall(request).execute().use { response ->
-                val text = response.body.string()
-                if (response.isSuccessful) GitHubResult.Success(Contributors.parseInvitations(text)) else mapGenericError(response.code, text)
+        when (
+            val all = allPages { page ->
+                getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/invitations?per_page=100&page=$page", Contributors::parseInvitations)
             }
-        }.getOrElse { networkFailure(it) }
+        ) {
+            is GitHubResult.Failure -> all
+            is GitHubResult.Success -> GitHubResult.Success(all.value.sortedBy { it.login.lowercase() })
+        }
 
     /** `GET /repos/{owner}/{repo}/keys`, read in full: every deploy key on the repository. */
-    fun deployKeys(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<RepositoryKey>> {
-        val keys = mutableListOf<RepositoryKey>()
+    fun deployKeys(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<RepositoryKey>> =
+        allPages { page -> getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/keys?per_page=100&page=$page", Contributors::parseKeys) }
+
+    /** One page of a list: what [parse] made of it, and how many entries GitHub sent. */
+    private fun <T> getPage(client: OkHttpClient, accessToken: String, url: String, parse: (String) -> List<T>): GitHubResult<Pair<List<T>, Int>> =
+        runCatching {
+            client.newCall(authedRequest(accessToken, url).build()).execute().use { response ->
+                val text = response.body.string()
+                if (response.isSuccessful) GitHubResult.Success(parse(text) to JSONArray(text).length()) else mapGenericError(response.code, text)
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** Every page of a list read 100 at a time, from page 1 until one comes back short. */
+    internal fun <T> allPages(fetch: (page: Int) -> GitHubResult<Pair<List<T>, Int>>): GitHubResult<List<T>> {
+        val all = mutableListOf<T>()
         var page = 1
         while (true) {
-            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/keys?per_page=100&page=$page").build()
-            val found = runCatching {
-                client.newCall(request).execute().use { response ->
-                    val text = response.body.string()
-                    if (!response.isSuccessful) return mapGenericError(response.code, text)
-                    Contributors.parseKeys(text) to JSONArray(text).length()
+            when (val got = fetch(page)) {
+                is GitHubResult.Failure -> return got
+                is GitHubResult.Success -> {
+                    all += got.value.first
+                    if (got.value.second < 100) return GitHubResult.Success(all)
                 }
-            }.getOrElse { return networkFailure(it) }
-            keys += found.first
-            if (found.second < 100) return GitHubResult.Success(keys)
+            }
             page++
         }
     }

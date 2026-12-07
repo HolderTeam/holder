@@ -73,12 +73,18 @@ internal object Contributors {
     /** The keys Holder added for the account [userId]: what removing that person takes away. */
     fun keysOf(keys: List<RepositoryKey>, userId: Long): List<RepositoryKey> = keys.filter { it.userId == userId }
 
-    /** The keys Holder added for someone who is no longer a contributor, so their devices can
-     * still sync. Keys added by hand aren't Holder's to judge. */
+    /** The keys Holder added for someone not among [contributors]' direct collaborators: only
+     * candidates, since an organization's team can give access too. Keys added by hand aren't
+     * Holder's to judge. */
     fun leftoverKeys(keys: List<RepositoryKey>, contributors: List<Contributor>): List<RepositoryKey> {
         val members = contributors.filterIsInstance<Contributor.Member>().map { it.id }.toSet()
         return keys.filter { key -> key.userId?.let { it !in members } == true }
     }
+
+    /** Of [candidates], the keys whose account GitHub says can't push any more, by [access]
+     * for each account; any it couldn't answer for stay off. */
+    fun accessLost(candidates: List<RepositoryKey>, access: Map<Long, GitHubConnection.DeviceAccess>): List<RepositoryKey> =
+        candidates.filter { key -> key.userId?.let(access::get) is GitHubConnection.DeviceAccess.Lost }
 
     /** Whether [contributor] is still on [now], the list read again after removing them. */
     fun stillThere(contributor: Contributor, now: List<Contributor>): Boolean = when (contributor) {
