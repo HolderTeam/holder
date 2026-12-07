@@ -956,15 +956,29 @@ RemoteProbeResult GitRepo::probe_remote_url(const std::string& url) {
 }
 
 namespace {
-// Whether [remote], as looked up, still has the address [expected]. It's fixed from the lookup
-// on, so a check here holds for the whole transfer. Only the address Holder sets is compared: a
-// push address someone set by hand is theirs to keep.
+// Whether [remote], as looked up, still has the address [expected], which the caller took from
+// effective_remote_url: both are after Git's insteadOf rewrites. It's fixed from the lookup on,
+// so a check here holds for the whole transfer. Only the main address is compared: a push
+// address someone set by hand is theirs to keep.
 bool remote_goes_to(const git_remote* remote, const std::optional<std::string>& expected) {
   if (!expected) return true;
   const char* url = git_remote_url(remote);
   return url != nullptr && *expected == url;
 }
 } // namespace
+
+std::optional<std::string> GitRepo::effective_remote_url(const std::string& name) {
+  ensure_open();
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  git_remote* remote = nullptr;
+  const int rc = git_remote_lookup(&remote, repo, name.c_str());
+  if (rc == GIT_ENOTFOUND) return std::nullopt;
+  if (rc != 0) throw git_err("git_remote_lookup failed", rc); // LCOV_EXCL_LINE
+  const char* url = git_remote_url(remote);
+  std::optional<std::string> result = url ? std::optional<std::string>(url) : std::nullopt;
+  git_remote_free(remote);
+  return result;
+}
 
 PushResult GitRepo::push_branch(
     const std::string& name,

@@ -66,9 +66,13 @@ class GitOps {
   // which is correct for any adapter, only without the shorter lock.
   virtual void fetch_remote(const std::string& /*name*/) {}
   virtual void pull_fetched_ff_only(const std::string& name) { pull_remote_ff_only(name); }
-  // fetch_remote and push_branch, bound to the address the caller checked (GitRepo throws
-  // RemoteChangedError when the remote names another). The defaults can't check, so they
-  // transfer to whatever the remote names, as before.
+  // fetch_remote and push_branch, bound to the address the caller checked, as
+  // effective_remote_url gave it (GitRepo throws RemoteChangedError when the remote now goes
+  // elsewhere). The defaults can't check, so they transfer to whatever the remote names: a
+  // wrapper around another adapter must forward these, or it drops the protection.
+  virtual std::optional<std::string> effective_remote_url(const std::string& /*name*/) {
+    return std::nullopt;
+  }
   virtual void fetch_remote_from(const std::string& name, const std::string& /*expected_url*/) {
     fetch_remote(name);
   }
@@ -144,6 +148,7 @@ class RealGitOps final : public GitOps {
   void pull_remote_ff_only(const std::string& name) override;
   void fetch_remote(const std::string& name) override;
   void fetch_remote_from(const std::string& name, const std::string& expected_url) override;
+  std::optional<std::string> effective_remote_url(const std::string& name) override;
   void pull_fetched_ff_only(const std::string& name) override;
   std::optional<std::string> fetched_remote_oid_hex(const std::string& name) override;
   RemoteProbeResult probe_remote(const std::string& name) override;

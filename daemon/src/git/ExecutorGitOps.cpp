@@ -63,6 +63,31 @@ void ExecutorGitOps::fetch_remote(const std::string& name) {
   });
 }
 
+// The bound transfers and the address they're bound to, forwarded as they are: GitOps's
+// defaults would drop the address, and with it the check that the remote didn't change.
+void ExecutorGitOps::fetch_remote_from(const std::string& name, const std::string& expected_url) {
+  executor_.call([&]() {
+    inner_.fetch_remote_from(name, expected_url);
+  });
+}
+
+std::optional<std::string> ExecutorGitOps::effective_remote_url(const std::string& name) {
+  return executor_.call([&]() {
+    return inner_.effective_remote_url(name);
+  });
+}
+
+PushResult ExecutorGitOps::push_branch_to(
+    const std::string& name,
+    const std::string& expected_url,
+    const std::string& branch,
+    bool set_upstream
+) {
+  return executor_.call([&]() {
+    return inner_.push_branch_to(name, expected_url, branch, set_upstream);
+  });
+}
+
 void ExecutorGitOps::pull_fetched_ff_only(const std::string& name) {
   executor_.call([&]() {
     inner_.pull_fetched_ff_only(name);

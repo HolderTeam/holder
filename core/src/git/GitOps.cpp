@@ -47,6 +47,10 @@ void RealGitOps::fetch_remote_from(const std::string& name, const std::string& e
   repo_.fetch_remote(name, expected_url);
 }
 
+std::optional<std::string> RealGitOps::effective_remote_url(const std::string& name) {
+  return repo_.effective_remote_url(name);
+}
+
 void RealGitOps::pull_fetched_ff_only(const std::string& name) { repo_.pull_fetched_ff_only(name); }
 
 std::optional<std::string> RealGitOps::fetched_remote_oid_hex(const std::string& name) {

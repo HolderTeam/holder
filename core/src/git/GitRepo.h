@@ -140,6 +140,9 @@ class GitRepo {
   // The commit the last fetch_remote brought for the branch pull_fetched_ff_only would take,
   // without changing anything.
   std::string fetched_remote_oid_hex(const std::string& name);
+  // The address a fetch or push to [name] goes to: its configured address after Git's
+  // url.<base>.insteadOf rewrites. Nothing when there's no such remote.
+  std::optional<std::string> effective_remote_url(const std::string& name);
   // Probe remote reachability and whether it has a default HEAD.
   RemoteProbeResult probe_remote(const std::string& name);
   // Uses a detached remote and the configured credentials; no repository is needed

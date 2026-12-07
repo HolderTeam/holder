@@ -66,6 +66,8 @@ class RecordingGitOps final : public holder::git::GitOps {
   // Run while the sync is out on the network, without the project's lock.
   std::function<void()> during_fetch;
   std::function<void()> during_push;
+  // What effective_remote_url reports, as after a URL rewrite; nothing when unset.
+  std::optional<std::string> effective_url;
   // The addresses the sync bound its fetch and push to.
   std::vector<std::string> fetched_from;
   std::vector<std::string> pushed_to;
@@ -96,6 +98,9 @@ class RecordingGitOps final : public holder::git::GitOps {
     return {};
   }
   holder::git::RemoteProbeResult probe_remote(const std::string&) override { return {}; }
+  std::optional<std::string> effective_remote_url(const std::string&) override {
+    return effective_url;
+  }
   void fetch_remote_from(const std::string& name, const std::string& expected_url) override {
     fetched_from.push_back(expected_url);
     fetch_remote(name);
@@ -1316,4 +1321,33 @@ TEST_CASE("A sync binds its fetch and push to the remote it checked", "[sync][op
   REQUIRE(result.succeeded());
   CHECK(git.fetched_from == std::vector<std::string>{"https://example.com/checked.git"});
   CHECK(git.pushed_to == std::vector<std::string>{"https://example.com/checked.git"});
+}
+
+TEST_CASE(
+    "A sync binds its transfers to the address Git will really use",
+    "[sync][operation][remote]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  create_project(db, "proj-1", dir / "project", "https://example.com/repo.git");
+  RecordingGitOps git;
+  git.effective_url = "ssh://git@mirror.example/repo.git";
+
+  const auto result = holder::sync::run_project_sync(
+      db,
+      &fts,
+      git,
+      "proj-1",
+      {.pull = true,
+       .push = true,
+       .push_after_failed_pull = false,
+       .branch = "",
+       .set_upstream = true,
+       .now = 300}
+  );
+
+  REQUIRE(result.succeeded());
+  CHECK(git.fetched_from == std::vector<std::string>{"ssh://git@mirror.example/repo.git"});
+  CHECK(git.pushed_to == std::vector<std::string>{"ssh://git@mirror.example/repo.git"});
 }

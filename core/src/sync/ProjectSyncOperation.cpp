@@ -17,6 +17,13 @@
 namespace holder::sync {
 namespace {
 
+// Where a fetch or push to origin will go, read under the project's lock just after setting it:
+// the transfer is bound to this. Git's insteadOf rewrites apply, so a mirror rule isn't mistaken
+// for a changed remote. An adapter that can't tell is bound to the configured address.
+std::string bound_destination(holder::git::GitOps& git, const std::string& configured) {
+  return git.effective_remote_url("origin").value_or(configured);
+}
+
 bool push_succeeded(holder::git::PushStatus status) {
   return status == holder::git::PushStatus::Pushed || status == holder::git::PushStatus::UpToDate;
 }
@@ -196,15 +203,16 @@ ProjectSyncResult run_project_sync(
       });
     };
     try {
-      locked([&] {
+      const auto destination = locked([&] {
         git.open_or_init(project.root_path);
         git.set_remote("origin", *project.git_remote_url);
+        return bound_destination(git, *project.git_remote_url);
       });
       {
         // Network: objects and refs/remotes only, so cards can be saved meanwhile.
         const auto adapter = git.lock_adapter();
         // Bound to the address checked above, so a remote changed meanwhile can't redirect it.
-        git.fetch_remote_from("origin", *project.git_remote_url);
+        git.fetch_remote_from("origin", destination);
       }
       locked([&] {
         // A card saved during the fetch leaves the branch ahead of what was fetched: that is
@@ -259,24 +267,20 @@ ProjectSyncResult run_project_sync(
                        allow_push_after_pull_failure)) {
     result.push.attempted = true;
     try {
-      locked([&] {
+      const auto destination = locked([&] {
         git.open_or_init(project.root_path);
         git.set_remote("origin", *project.git_remote_url);
         if (project.privacy_mode == "encrypted_git") {
           holder::privacy::assert_encryption_push_safe(project.root_path);
         }
+        return bound_destination(git, *project.git_remote_url);
       });
       // Network: sends the branch as it is when the push starts. A card saved meanwhile is a
       // later commit, which the next sync pushes.
       const auto push = [&] {
         const auto adapter = git.lock_adapter();
         // Bound to the address checked above, so a remote changed meanwhile can't redirect it.
-        return git.push_branch_to(
-            "origin",
-            *project.git_remote_url,
-            request.branch,
-            request.set_upstream
-        );
+        return git.push_branch_to("origin", destination, request.branch, request.set_upstream);
       }();
       result.push.status = push.status;
       result.push.ahead_count = push.ahead_count;
