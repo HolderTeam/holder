@@ -193,13 +193,13 @@ private fun SetUpSyncContent(
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 Button(onClick = { start(fresh = true) }, modifier = Modifier.padding(top = 12.dp)) {
-                    Text("Set up with GitHub")
+                    Text("Start")
                 }
             }
         }
         OutlinedCard(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Advanced", style = MaterialTheme.typography.titleMedium)
+                Text("Manual Setup (Advanced)", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Use a repository you already have, on GitHub or any other Git server. You'll enter its address " +
                         "and may need to add this device's key yourself.",
