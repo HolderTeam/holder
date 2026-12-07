@@ -171,22 +171,58 @@ class ContributorRemovalTest {
     }
 
     @Test
-    fun `nothing is sent when the account is gone or GitHub can't say who it is now`() = runBlocking {
-        val gone = FakeSteps(after = listOf(owner, bob), keys = emptyList(), login = { GitHubResult.Success(null) })
-        assertEquals(RemovalOutcome.AccountGone, ContributorRemoval.removeNow(gone, bob))
-        assertEquals(
-            Output.needsYou("bob's GitHub account no longer exists, so they can't sync this project."),
-            removalMessage(bob, RemovalOutcome.AccountGone) { "" },
-        )
+    fun `nothing is sent when GitHub can't say who the account is now`() = runBlocking {
         val error = GitHubError.Unexpected(500, "boom")
-        val failed = FakeSteps(after = listOf(owner, bob), keys = emptyList(), login = { GitHubResult.Failure(error) })
+        val failed = FakeSteps(after = listOf(owner, bob), keys = listOf(bobsPhone), login = { GitHubResult.Failure(error) })
         assertEquals(RemovalOutcome.NotRemoved(error), ContributorRemoval.removeNow(failed, bob))
-        val throwing = FakeSteps(after = listOf(owner, bob), keys = emptyList(), login = { throw IllegalStateException("credentials unreadable") })
+        val throwing = FakeSteps(after = listOf(owner, bob), keys = listOf(bobsPhone), login = { throw IllegalStateException("credentials unreadable") })
         assertEquals(
             RemovalOutcome.NotRemoved(GitHubError.Unexpected(null, "credentials unreadable")),
             ContributorRemoval.removeNow(throwing, bob),
         )
-        assertEquals(emptyList<Contributor>(), gone.asked + failed.asked + throwing.asked)
+        assertEquals(emptyList<Contributor>(), failed.asked + throwing.asked)
+        assertEquals(emptyList<Long>(), failed.removed + throwing.removed)
+    }
+
+    @Test
+    fun `a deleted account's devices still lose their keys, as keys outlive the account`() = runBlocking {
+        val steps = FakeSteps(
+            after = listOf(owner, bob),
+            keys = listOf(bobsPhone, carolsPhone, bobsTablet),
+            access = { error("a deleted account needs no access check") },
+            login = { GitHubResult.Success(null) },
+        )
+        val outcome = ContributorRemoval.removeNow(steps, bob)
+        assertEquals(RemovalOutcome.Removed(2, 0, accountGone = true), outcome)
+        // No one to remove, so no request for that; only bob's keys go.
+        assertEquals(emptyList<Contributor>(), steps.asked)
+        assertEquals(listOf(10L, 11L), steps.removed)
+        assertEquals(
+            Output.done("bob's GitHub account no longer exists. Removed their 2 devices."),
+            removalMessage(bob, outcome) { "" },
+        )
+    }
+
+    @Test
+    fun `a deleted account's key that won't go is reported as still syncing`() = runBlocking {
+        val steps = FakeSteps(
+            after = listOf(owner),
+            keys = listOf(bobsPhone, bobsTablet),
+            login = { GitHubResult.Success(null) },
+            removeKey = { id -> if (id == 11L) GitHubConnection.RemoveOutcome.KeyNotFound else GitHubConnection.RemoveOutcome.Removed },
+        )
+        val outcome = ContributorRemoval.removeNow(steps, bob)
+        assertEquals(RemovalOutcome.Removed(1, 1, accountGone = true), outcome)
+        assertEquals(
+            Output.needsYou("bob's GitHub account no longer exists, but 1 device of theirs can still sync. Remove it below."),
+            removalMessage(bob, outcome) { "" },
+        )
+        assertEquals(Output.done("bob's GitHub account no longer exists."), removalMessage(bob, RemovalOutcome.Removed(0, 0, accountGone = true)) { "" })
+        val error = GitHubError.Unexpected(500, "boom")
+        assertEquals(
+            Output.needsYou("bob's GitHub account no longer exists, but couldn't check whether their devices can still sync. Open this page again to check.", "boom"),
+            removalMessage(bob, RemovalOutcome.Removed(0, 0, error, accountGone = true)) { (it as GitHubError.Unexpected).body },
+        )
     }
 
     @Test

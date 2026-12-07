@@ -22,9 +22,6 @@ sealed interface RemovalOutcome {
     /** The invitation had been accepted before it could be cancelled. */
     data object AcceptedFirst : RemovalOutcome
 
-    /** Their GitHub account no longer exists, so nothing was sent: it can't sync anyway. */
-    data object AccountGone : RemovalOutcome
-
     /** Removed as a collaborator, but they can still push through an organization's team, so
      * their devices were left as they are. */
     data object AccessElsewhere : RemovalOutcome
@@ -32,8 +29,15 @@ sealed interface RemovalOutcome {
     data object Cancelled : RemovalOutcome
 
     /** Gone from the list; [devicesRemoved] of their devices' keys deleted and [devicesLeft]
-     * not, or [keysError] when the repository's keys couldn't be read. */
-    data class Removed(val devicesRemoved: Int, val devicesLeft: Int, val keysError: GitHubError? = null) : RemovalOutcome
+     * not, or [keysError] when the repository's keys couldn't be read. [accountGone] when their
+     * GitHub account no longer exists: there was no one to remove, only their devices' keys,
+     * which belong to the repository and so outlive the account. */
+    data class Removed(
+        val devicesRemoved: Int,
+        val devicesLeft: Int,
+        val keysError: GitHubError? = null,
+        val accountGone: Boolean = false,
+    ) : RemovalOutcome
 }
 
 /** Removes a contributor and, only theirs, their devices' keys, then checks GitHub agrees.
@@ -108,7 +112,10 @@ object ContributorRemoval {
             is Contributor.Invited -> contributor
             is Contributor.Member -> when (val found = guarded { steps.currentLogin(contributor.id) }.getOrElse { GitHubResult.Failure(unexpected(it)) }) {
                 is GitHubResult.Failure -> return RemovalOutcome.NotRemoved(found.error)
-                is GitHubResult.Success -> contributor.copy(login = found.value ?: return RemovalOutcome.AccountGone)
+                is GitHubResult.Success -> contributor.copy(
+                    login = found.value ?: return guarded { removeDevicesOf(steps, contributor, accountGone = true) }
+                        .getOrElse { RemovalOutcome.Removed(0, 0, unexpected(it), accountGone = true) },
+                )
             }
         }
         val asked = guarded { steps.ask(target) }.getOrElse { return RemovalOutcome.NotRemoved(unexpected(it)) }
@@ -128,19 +135,23 @@ object ContributorRemoval {
         return guarded { removeDevicesOf(steps, member) }.getOrElse { RemovalOutcome.Removed(0, 0, unexpected(it)) }
     }
 
-    private suspend fun removeDevicesOf(steps: Steps, member: Contributor.Member): RemovalOutcome {
-        // Someone who can still push, through an organization's team, keeps their devices.
-        when (val access = steps.access(member.id)) {
-            is GitHubConnection.DeviceAccess.Kept -> return RemovalOutcome.AccessElsewhere
-            is GitHubConnection.DeviceAccess.Unknown -> return RemovalOutcome.Removed(0, 0, access.error)
-            else -> Unit
+    /** Deletes [member]'s devices' keys. [accountGone] when GitHub has no such account, which
+     * can't push, so there's no access to check. */
+    private suspend fun removeDevicesOf(steps: Steps, member: Contributor.Member, accountGone: Boolean = false): RemovalOutcome {
+        if (!accountGone) {
+            // Someone who can still push, through an organization's team, keeps their devices.
+            when (val access = steps.access(member.id)) {
+                is GitHubConnection.DeviceAccess.Kept -> return RemovalOutcome.AccessElsewhere
+                is GitHubConnection.DeviceAccess.Unknown -> return RemovalOutcome.Removed(0, 0, access.error)
+                else -> Unit
+            }
         }
         val keys = when (val listed = steps.keys()) {
-            is GitHubResult.Failure -> return RemovalOutcome.Removed(0, 0, listed.error)
+            is GitHubResult.Failure -> return RemovalOutcome.Removed(0, 0, listed.error, accountGone)
             is GitHubResult.Success -> Contributors.keysOf(listed.value, member.id)
         }
         val left = deleteKeys(steps, keys)
-        return RemovalOutcome.Removed(devicesRemoved = keys.size - left, devicesLeft = left)
+        return RemovalOutcome.Removed(devicesRemoved = keys.size - left, devicesLeft = left, accountGone = accountGone)
     }
 
     /** Each key on its own: one that fails, however, counts as left and the rest go ahead. */
@@ -210,20 +221,23 @@ internal fun removalMessage(contributor: Contributor, outcome: RemovalOutcome, d
         )
         RemovalOutcome.AcceptedFirst -> Output.needsYou("$who had already accepted, so they're now a contributor. Remove them if you meant to.")
         RemovalOutcome.Cancelled -> Output.done("Cancelled $who's invitation.")
-        RemovalOutcome.AccountGone -> Output.needsYou("$who's GitHub account no longer exists, so they can't sync this project.")
         RemovalOutcome.AccessElsewhere -> Output.needsYou(
             "Removed $who as a collaborator, but they still have access through an organization, so their devices were left as they are.",
         )
-        is RemovalOutcome.Removed -> when {
-            outcome.keysError != null -> Output.needsYou(
-                "Removed $who, but couldn't check whether their devices can still sync. Open this page again to check.",
-                describe(outcome.keysError),
-            )
-            outcome.devicesLeft > 0 -> Output.needsYou(
-                "Removed $who, but ${devices(outcome.devicesLeft)} of theirs can still sync. Remove ${if (outcome.devicesLeft == 1) "it" else "them"} below.",
-            )
-            outcome.devicesRemoved > 0 -> Output.done("Removed $who and their ${devices(outcome.devicesRemoved)}.")
-            else -> Output.done("Removed $who.")
+        is RemovalOutcome.Removed -> {
+            val lead = if (outcome.accountGone) "$who's GitHub account no longer exists" else "Removed $who"
+            when {
+                outcome.keysError != null -> Output.needsYou(
+                    "$lead, but couldn't check whether their devices can still sync. Open this page again to check.",
+                    describe(outcome.keysError),
+                )
+                outcome.devicesLeft > 0 -> Output.needsYou(
+                    "$lead, but ${devices(outcome.devicesLeft)} of theirs can still sync. Remove ${if (outcome.devicesLeft == 1) "it" else "them"} below.",
+                )
+                outcome.accountGone && outcome.devicesRemoved > 0 -> Output.done("$lead. Removed their ${devices(outcome.devicesRemoved)}.")
+                outcome.devicesRemoved > 0 -> Output.done("$lead and their ${devices(outcome.devicesRemoved)}.")
+                else -> Output.done("$lead.")
+            }
         }
     }
 }
