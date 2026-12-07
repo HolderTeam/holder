@@ -1351,3 +1351,65 @@ TEST_CASE(
   CHECK(git.fetched_from == std::vector<std::string>{"ssh://git@mirror.example/repo.git"});
   CHECK(git.pushed_to == std::vector<std::string>{"ssh://git@mirror.example/repo.git"});
 }
+
+namespace {
+// Adds a remote through a second connection when the sync connection prepares its Nth SELECT:
+// the moment, just after the sync found no remote, at which another process could add one.
+struct RemoteAddInjector {
+  holder::platform::Db* other = nullptr;
+  int at_select = 0;
+  int selects = 0;
+};
+
+int add_remote_on_select(void* data, int action, const char*, const char*, const char*, const char*) {
+  auto* injector = static_cast<RemoteAddInjector*>(data);
+  if (action == SQLITE_SELECT && ++injector->selects == injector->at_select) {
+    change_remote(*injector->other, "https://example.com/new.git");
+  }
+  return SQLITE_OK;
+}
+} // namespace
+
+TEST_CASE(
+    "A sync that found no remote records nothing once a remote has been added",
+    "[sync][operation][remote]"
+) {
+  const bool pull = GENERATE(true, false);
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  create_project(db, "proj-1", dir / "project", std::nullopt);
+  RecordingGitOps git;
+
+  holder::platform::Db other;
+  other.open(dir / "holder.db");
+  // The sync reads the project, then reads it again under the lock and finds no remote.
+  RemoteAddInjector injector{&other, 4, 0};
+  REQUIRE(sqlite3_set_authorizer(db.handle(), add_remote_on_select, &injector) == SQLITE_OK);
+
+  const auto result = holder::sync::run_project_sync(
+      db,
+      &fts,
+      git,
+      "proj-1",
+      {.pull = pull,
+       .push = !pull,
+       .push_after_failed_pull = false,
+       .branch = "",
+       .set_upstream = true,
+       .now = 300}
+  );
+  sqlite3_set_authorizer(db.handle(), nullptr, nullptr);
+
+  REQUIRE(injector.selects >= 4);
+  CHECK_FALSE(result.succeeded());
+  CHECK(git.calls.empty());
+  const auto state = holder::project::ProjectSyncRepo(db).get("proj-1");
+  if (state.has_value()) {
+    CHECK_FALSE(state->last_pull_status.has_value());
+    CHECK_FALSE(state->last_push_status.has_value());
+    CHECK_FALSE(state->last_sync_error.has_value());
+    CHECK(state->retry_count == 0);
+    CHECK_FALSE(state->next_retry_at.has_value());
+  }
+}

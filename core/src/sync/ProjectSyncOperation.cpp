@@ -160,28 +160,33 @@ ProjectSyncResult run_project_sync(
   result.pull.attempted = request.pull;
 
   const std::string remote_error = "Remote URL is not configured.";
+  // Recorded like any other result: a remote added since the check above gets no stale error.
   if (!project.git_remote_url.has_value() || project.git_remote_url->empty()) {
     if (request.pull) {
       result.pull.status = PullPhaseStatus::RemoteUnset;
       result.pull.error_message = remote_error;
-      sync.record_pull_result(
-          project_id,
-          pull_phase_status_name(result.pull.status),
-          false,
-          result.pull.error_message,
-          request.now
-      );
+      record([&] {
+        sync.record_pull_result(
+            project_id,
+            pull_phase_status_name(result.pull.status),
+            false,
+            result.pull.error_message,
+            request.now
+        );
+      });
     } else {
       result.push.attempted = true;
       result.push.status = holder::git::PushStatus::RemoteUnset;
       result.push.error_message = remote_error;
-      sync.record_push_result(
-          project_id,
-          holder::git::push_status_name(result.push.status),
-          false,
-          result.push.error_message,
-          request.now
-      );
+      record([&] {
+        sync.record_push_result(
+            project_id,
+            holder::git::push_status_name(result.push.status),
+            false,
+            result.push.error_message,
+            request.now
+        );
+      });
     }
     return result;
   }
