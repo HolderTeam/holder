@@ -152,6 +152,17 @@ VALUES ('alternative', 'extraction.operation', 0, 'pdf_embedded_text'),
   const auto alternative_only = search("library", "amethyst");
   REQUIRE(alternative_only.size() == 1);
   CHECK(alternative_only.front().pdf_page.page_number == 2);
+  CHECK(alternative_only.front().extraction_id == "alternative");
+  CHECK(deduplicated.front().extraction_id == "extraction-1");
+  const auto latest_first =
+      holder::resource::ResourceRepo(db).list_for_extraction_source("library", "first");
+  REQUIRE(latest_first.size() == 2);
+  CHECK(latest_first.front().resource_id == "alternative");
+  db.exec("UPDATE resources SET updated_at = 3 WHERE resource_id = 'extraction-1';");
+  const auto corrected_first =
+      holder::resource::ResourceRepo(db).list_for_extraction_source("library", "first");
+  REQUIRE(corrected_first.size() == 2);
+  CHECK(corrected_first.front().resource_id == "extraction-1");
   const auto first_page = holder::contract::search_pdf_pages(context, "library", "sapphire", 1, 0);
   const auto second_page = holder::contract::search_pdf_pages(context, "library", "sapphire", 1, 1);
   REQUIRE(first_page.size() == 1);

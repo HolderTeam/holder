@@ -49,6 +49,8 @@ class FtsIndexer {
     std::string asset_id;
     std::string filename;
     int page_number;
+    std::string extraction_id;
+    std::string text;
   };
 
   struct SearchRow {

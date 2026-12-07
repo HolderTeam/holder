@@ -2056,6 +2056,9 @@ typedef struct holder_search_pdf_match {
   const char* snippet; /* A highlighted excerpt from the page. */
   double rank; /* The FTS relevance score. Lower scores rank first. */
   holder_search_pdf_page pdf_page; /* The attachment and page of the match. */
+  const char* extraction_id; /* The saved extraction that produced this match. */
+  const char* page_text_sha256; /* The SHA-256 of the exact matched page text encoded as UTF-8, in
+                                   lower-case hex. */
 } holder_search_pdf_match;
 
 typedef struct holder_search_pdf_match_list {
@@ -2905,7 +2908,7 @@ int holder_get_translation(
     holder_error** out_error
 );
 
-/* Read saved extractions for an asset, latest first.
+/* Read saved extractions for an asset, most recently updated first.
  * Uses the project's saved documents, so the asset bytes need not be available on this device.
  * An asset with no saved results returns an empty list. A project that does not exist is not found.
  * Errors: HOLDER_ERROR_NOT_FOUND.

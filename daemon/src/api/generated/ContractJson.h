@@ -7765,6 +7765,8 @@ inline json codec<holder::contract::SearchPdfMatch>::encode(
   result["snippet"] = codec<std::string>::encode(value.snippet);
   result["rank"] = codec<double>::encode(value.rank);
   result["pdf_page"] = codec<holder::contract::SearchPdfPage>::encode(value.pdf_page);
+  result["extraction_id"] = codec<std::string>::encode(value.extraction_id);
+  result["page_text_sha256"] = codec<std::string>::encode(value.page_text_sha256);
   return result;
 }
 inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>::decode(
@@ -7773,7 +7775,8 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
   if (!value.is_object()) throw std::invalid_argument("expected a SearchPdfMatch object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "resource_id" && it.key() != "label" && it.key() != "snippet" &&
-        it.key() != "rank" && it.key() != "pdf_page")
+        it.key() != "rank" && it.key() != "pdf_page" && it.key() != "extraction_id" &&
+        it.key() != "page_text_sha256")
       throw std::invalid_argument("SearchPdfMatch has no field " + it.key());
   holder::contract::SearchPdfMatch out;
   if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
@@ -7820,6 +7823,24 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
     out.pdf_page = codec<holder::contract::SearchPdfPage>::decode(item);
   } else {
     throw std::invalid_argument("pdf_page is required and must not be null");
+  }
+  if (value.contains("extraction_id") && !value.at("extraction_id").is_null()) {
+    const auto& item = value.at("extraction_id");
+    out.extraction_id = check_text(
+        decode_field<std::string>(item, "extraction_id"),
+        "extraction_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("extraction_id is required and must not be null");
+  }
+  if (value.contains("page_text_sha256") && !value.at("page_text_sha256").is_null()) {
+    const auto& item = value.at("page_text_sha256");
+    out.page_text_sha256 =
+        check_text(decode_field<std::string>(item, "page_text_sha256"), "page_text_sha256", 64, 64);
+  } else {
+    throw std::invalid_argument("page_text_sha256 is required and must not be null");
   }
   return out;
 }

@@ -26,6 +26,59 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         return resources;
     }
 
+    public static async string[] read_pdf_text(ApiClient client, string project_id,
+                                               ResourceAsset asset, string? extraction_id) throws Error {
+        var query = new HashTable<string, string>(str_hash, str_equal);
+        query.insert("asset_id", asset.asset_id);
+        var path = "/projects/%s/extractions".printf(Uri.escape_string(project_id));
+        var root = yield client.request_json("GET", path, null, query);
+        var data = root.get_member("data");
+        if (data == null || data.get_node_type() != Json.NodeType.ARRAY) {
+            throw new ApiError.PARSE("Holder received unreadable saved PDF text.");
+        }
+        var extractions = data.get_array();
+        for (uint i = 0; i < extractions.get_length(); i++) {
+            var item_node = extractions.get_element(i);
+            if (item_node.get_node_type() != Json.NodeType.OBJECT) {
+                throw new ApiError.PARSE("Holder received an unreadable saved extraction.");
+            }
+            var item = item_node.get_object();
+            if (extraction_id != null &&
+                item.get_string_member_with_default("extraction_id", "") != extraction_id) continue;
+            var source = ApiParsersCommon.object_member_or_null(item, "source");
+            if (source == null ||
+                source.get_string_member_with_default("resource_id", "") != asset.resource_id ||
+                source.get_string_member_with_default("asset_id", "") != asset.asset_id ||
+                source.get_string_member_with_default("plaintext_sha256", "") != asset.plaintext_sha256) {
+                continue;
+            }
+            var pages_node = item.get_member("pages");
+            if (pages_node == null || pages_node.get_node_type() != Json.NodeType.ARRAY) {
+                throw new ApiError.PARSE("Holder received unreadable saved PDF pages.");
+            }
+            var pages = pages_node.get_array();
+            var texts = new string[pages.get_length()];
+            for (uint j = 0; j < pages.get_length(); j++) {
+                var page_node = pages.get_element(j);
+                if (page_node.get_node_type() != Json.NodeType.OBJECT) {
+                    throw new ApiError.PARSE("Holder received an unreadable PDF page.");
+                }
+                var page = page_node.get_object();
+                if (page.get_int_member_with_default("page_number", 0) != (int64) j + 1) {
+                    throw new ApiError.PARSE("Holder received saved PDF pages out of order.");
+                }
+                var page_text = page.get_member("text");
+                if (page_text == null || page_text.get_node_type() != Json.NodeType.VALUE ||
+                    page_text.get_value_type() != typeof(string)) {
+                    throw new ApiError.PARSE("Holder received an unreadable PDF page.");
+                }
+                texts[j] = page_text.get_string();
+            }
+            return texts;
+        }
+        return {};
+    }
+
     public static async ProjectResource get_resource(ApiClient client, string project_id,
                                                      string resource_id) throws Error {
         var root = yield client.request_json("GET", resource_path(project_id, resource_id), null, null);

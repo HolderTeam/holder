@@ -202,12 +202,17 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
         "asset_id": target["asset_id"], "filename": french.name, "page_number": 11,
     }
     assert "[cross-references]" in hit["snippet"]
+    saved = api.call("list_asset_extractions", project_id=project, asset_id=target["asset_id"])
+    extraction, = (item for item in saved if item["extraction_id"] == hit["extraction_id"])
+    page, = (page for page in extraction["pages"] if page["page_number"] == 11)
+    assert hit["page_text_sha256"] == hashlib.sha256(page["text"].encode()).hexdigest()
     assert api.call(
         "search_pdf_pages", project_id=project, q='"cross-references"', limit=1, offset=1,
     ) == []
     resource_hit, = api.call(
         "search_resources", project_id=project, q='type:extraction AND "cross-references"',
     )
+    assert hit["extraction_id"] == resource_hit["resource_id"]
     assert resource_hit["resource_id"] != target["resource_id"]
     assert "pdf_page" not in resource_hit
     other_hit, = eventually(lambda: search(other), bool)
@@ -215,6 +220,7 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
     assert other_hit["resource_id"] != hit["resource_id"]
     api.call("rebuild_project", request={"project_id": project})
     rebuilt, = search(project)
+    assert rebuilt["extraction_id"] == hit["extraction_id"]
     assert rebuilt["pdf_page"] == hit["pdf_page"]
     assert rebuilt["snippet"] == hit["snippet"]
 
@@ -229,6 +235,8 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
         assert recovered["pull_status"] == "succeeded", recovered
         synced, = received.call("search_pdf_pages", project_id=project, q='"cross-references"', limit=1)
         assert synced["resource_id"] == target["resource_id"]
+        assert synced["extraction_id"] == hit["extraction_id"]
+        assert synced["page_text_sha256"] == hit["page_text_sha256"]
         assert synced["pdf_page"] == hit["pdf_page"]
         assert synced["snippet"] == hit["snippet"]
         asset_path = f"/resources/{target['resource_id']}/assets/{target['asset_id']}/content"

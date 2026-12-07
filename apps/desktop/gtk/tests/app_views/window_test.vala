@@ -45,10 +45,12 @@ private const string WINDOW_PNG_BASE64 =
 
 // The fake API with resource storage: a local Storage Location, imports that finish at once (or
 // fail), and assets that download as a one-pixel PNG (or fail).
-private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceStorageApi, HolderLinux.IPdfPageSearchApi {
+private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceStorageApi, HolderLinux.IPdfPageSearchApi, HolderLinux.IPdfTextApi {
     public string? preferred_location = "loc1";
     public bool fail_import = false;
     public bool fail_download = false;
+    public bool delay_download;
+    public SourceFunc? finish_download;
     public HolderLinux.ProjectResource? picked_resource;
     public string? picked_path;
     public int imports = 0;
@@ -60,6 +62,11 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     public SourceFunc? finish_pdf_references;
     public bool delay_pdf_search;
     public int pdf_resource_reads;
+    public int pdf_text_reads;
+    public string[] saved_pdf_pages = {};
+    public string[] current_pdf_pages = {};
+    public string? pdf_text_extraction_id;
+
     public int pdf_reference_reads;
     public Gee.ArrayList<HolderLinux.SearchPdfResult> pdf_search_results =
         new Gee.ArrayList<HolderLinux.SearchPdfResult>();
@@ -73,6 +80,14 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
             yield;
         }
         return pdf_search_results;
+    }
+
+    public async string[] read_pdf_text(string project_id, HolderLinux.ResourceAsset asset,
+                                        string? extraction_id = null) throws Error {
+        assert(project_id == "p1" && asset.asset_id == picked_resource.assets[1].asset_id);
+        pdf_text_reads++;
+        pdf_text_extraction_id = extraction_id;
+        return extraction_id == null ? current_pdf_pages : saved_pdf_pages;
     }
 
     public async HolderLinux.ProjectResource get_pdf_search_resource(string project_id,
@@ -140,7 +155,12 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     public async void download_asset(string resource_id, string asset_id, string destination_path) throws Error {
         downloads++;
         downloaded_asset = asset_id;
-        if (fail_download) {
+        var download_fails = fail_download;
+        if (delay_download) {
+            finish_download = download_asset.callback;
+            yield;
+        }
+        if (download_fails) {
             throw new IOError.FAILED("offline");
         }
         if (picked_path != null && resource_id == picked_resource.resource_id) {
@@ -632,7 +652,9 @@ private void test_searching_runs_shows_and_clears_results() {
     f.destroy();
 }
 
-private void prepare_pdf_search(WindowStorageApi api) {
+private const string PDF_MATCHED_TEXT = "Les cross-references et les index.";
+
+private void prepare_pdf_search(WindowStorageApi api, string asset_id = "matching-asset") {
     var fixture = Environment.get_variable("HOLDER_PDF_SEARCH_DEMO");
     assert(fixture != null);
     uint8[] bytes;
@@ -645,14 +667,15 @@ private void prepare_pdf_search(WindowStorageApi api) {
     var assets = new Gee.ArrayList<HolderLinux.ResourceAsset>();
     assets.add(new HolderLinux.ResourceAsset("different-asset", "historical", "Appendix.pdf",
         "application/pdf", 2, "unused"));
-    assets.add(new HolderLinux.ResourceAsset("matching-asset", "historical", filename,
+    assets.add(new HolderLinux.ResourceAsset(asset_id, "historical", filename,
         "application/pdf", bytes.length, Checksum.compute_for_data(ChecksumType.SHA256, bytes)));
     api.picked_resource = new HolderLinux.ProjectResource("historical", "p1", "document", "", "History",
         null, 1, 1, null, assets);
     api.picked_path = fixture;
     api.resources.add(api.picked_resource);
     api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
-        "historical", "matching-asset", filename, 11, "[cross-references]", -1.0
+        "historical", asset_id, filename, 11, "[cross-references]", -1.0, "matched-extraction",
+        Checksum.compute_for_string(ChecksumType.SHA256, PDF_MATCHED_TEXT)
     ));
 }
 
@@ -755,6 +778,182 @@ private void test_attach_file_takes_over_pdf_search_preview() {
     assert(f.shows_label("Imported image.png"));
     api.finish_pdf_references();
     assert(f.preview_state() == "image" && f.shows_label("Imported image.png"));
+    f.destroy();
+}
+
+private void test_read_saved_pdf_text(bool original_available, bool matched_available = true,
+                                      bool matched_changed = false) {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    prepare_pdf_search(api, original_available ? "matching-asset" : "unavailable-original");
+    api.fail_download = !original_available;
+    var fallback = "Current saved text.";
+    api.current_pdf_pages = new string[11];
+    for (int i = 0; i < 11; i++) api.current_pdf_pages[i] = "";
+    api.current_pdf_pages[10] = fallback;
+    if (matched_available) {
+        api.saved_pdf_pages = api.current_pdf_pages;
+        api.saved_pdf_pages[10] = matched_changed ? "A later revision of page 11." : PDF_MATCHED_TEXT;
+        api.current_pdf_pages[10] = fallback;
+    }
+    f.api = api;
+    f.open_loaded();
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    var pane = workspace.asset_preview;
+    workspace.search_entry.set_text("cross-references");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
+    w.on_workspace_search_result_activated(0);
+    var expected_preview = original_available ? "pdf" : "error";
+    assert(wait_for_condition(() => f.preview_state() == expected_preview));
+    assert(api.pdf_text_reads == 0);
+
+    var text = (Gtk.ToggleButton) preview_button(pane, "Show saved PDF text");
+    text.set_active(true);
+    assert(wait_for_condition(() => f.preview_state() == "pdf-text" && f.shows_label("Page 11 of 11")));
+    assert(api.pdf_text_reads == 1 && api.pdf_text_extraction_id == "matched-extraction");
+    if (!matched_available || matched_changed) {
+        var message = matched_changed
+            ? "The saved text on this page changed since you searched."
+            : "The saved extraction for this search result is no longer available.";
+        assert(wait_for_condition(() => f.shows_label(message)));
+        assert(!preview_button(pane, "Copy Page Text").get_sensitive());
+        preview_button(pane, "Show Current Text").clicked();
+        assert(api.pdf_text_reads == 2 && api.pdf_text_extraction_id == null);
+    }
+    var copy = preview_button(pane, "Copy Page Text");
+    assert(wait_for_condition(() => copy.get_sensitive()));
+    copy.clicked();
+    string? copied_text = null;
+    copy.get_clipboard().read_text_async.begin(null, (obj, result) => {
+        try {
+            copied_text = ((Gdk.Clipboard) obj).read_text_async.end(result);
+        } catch (Error e) {
+            assert_not_reached();
+        }
+    });
+    assert(wait_for_condition(() => copied_text == (matched_available && !matched_changed ? PDF_MATCHED_TEXT : fallback)));
+
+    preview_button(pane, "Previous page").clicked();
+    assert(f.shows_label("Page 10 of 11"));
+    assert(f.shows_label("No text was saved for this page."));
+    assert(!copy.get_sensitive());
+    text.set_active(false);
+    assert(f.preview_state() == expected_preview);
+    if (original_available) assert(f.shows_label("Page 10 of 11"));
+    api.finish_pdf_references();
+    f.destroy();
+}
+
+private void test_pdf_text_survives_card_attachment_refresh() {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    prepare_pdf_search(api);
+    api.current_pdf_pages = new string[11];
+    for (int i = 0; i < 11; i++) api.current_pdf_pages[i] = "Page text %d".printf(i + 1);
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    var pane = workspace.asset_preview;
+    var resource = api.picked_resource;
+    var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
+    attachments.add(new HolderLinux.CardAttachment("c1", resource, resource.assets[1]));
+    w.apply_card_attachments(attachments);
+    workspace.asset_preview_toggled(true);
+    assert(wait_for_condition(() => f.preview_state() == "pdf"));
+    var text = (Gtk.ToggleButton) preview_button(pane, "Show saved PDF text");
+    text.set_active(true);
+    assert(wait_for_condition(() => preview_button(pane, "Copy Page Text").get_sensitive()));
+    assert(api.pdf_text_reads == 1 && api.pdf_text_extraction_id == null);
+    preview_button(pane, "Next page").clicked();
+    assert(f.shows_label("Page 2 of 11"));
+
+    // The same revision is now at a different position in the refreshed attachment list.
+    var refreshed = new Gee.ArrayList<HolderLinux.CardAttachment>();
+    refreshed.add(new HolderLinux.CardAttachment("c1", resource, resource.assets[0]));
+    refreshed.add(new HolderLinux.CardAttachment("c1", resource, resource.assets[1]));
+    w.apply_card_attachments(refreshed);
+    assert(f.preview_state() == "pdf-text" && f.shows_label("Page 2 of 11"));
+    assert(api.pdf_text_reads == 1);
+    text.set_active(false);
+    assert(f.preview_state() == "pdf" && f.shows_label("Page 2 of 11"));
+    f.destroy();
+}
+
+private void test_pdf_preview_recovers_when_original_becomes_available(bool from_search,
+                                                                       bool refresh_during_download = false) {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    var asset_id = from_search ? "search-retry" : "attachment-retry";
+    if (refresh_during_download) asset_id += "-initial";
+    prepare_pdf_search(api, asset_id);
+    api.fail_download = true;
+    api.delay_download = refresh_during_download;
+    api.current_pdf_pages = new string[11];
+    for (int i = 0; i < 11; i++) api.current_pdf_pages[i] = "Page text %d".printf(i + 1);
+    api.saved_pdf_pages = api.current_pdf_pages;
+    api.saved_pdf_pages[10] = PDF_MATCHED_TEXT;
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    var pane = workspace.asset_preview;
+    var resource = api.picked_resource;
+    var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
+    if (from_search) {
+        workspace.search_entry.set_text("cross-references");
+        w.on_workspace_search_activated();
+        assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
+        w.on_workspace_search_result_activated(0);
+    } else {
+        attachments.add(new HolderLinux.CardAttachment("c1", resource, resource.assets[1]));
+        w.apply_card_attachments(attachments);
+        workspace.set_asset_preview_visible(true);
+    }
+    if (refresh_during_download) {
+        assert(wait_for_condition(() => api.finish_download != null));
+    } else {
+        assert(wait_for_condition(() => f.preview_state() == "error"));
+    }
+    var text = (Gtk.ToggleButton) preview_button(pane, "Show saved PDF text");
+    text.set_active(true);
+    assert(wait_for_condition(() => preview_button(pane, "Copy Page Text").get_sensitive()));
+    preview_button(pane, from_search ? "Previous page" : "Next page").clicked();
+    var page_label = from_search ? "Page 10 of 11" : "Page 2 of 11";
+    assert(f.shows_label(page_label));
+    Gtk.TextView? reader = null;
+    foreach (var widget in av_descendants(pane.widget)) {
+        if (widget is Gtk.TextView) reader = (Gtk.TextView) widget;
+    }
+    assert(reader != null);
+    Gtk.TextIter start, end;
+    reader.buffer.get_start_iter(out start);
+    reader.buffer.get_iter_at_offset(out end, 4);
+    reader.buffer.select_range(end, start);
+
+    api.fail_download = false;
+    api.delay_download = true;
+    var downloads = api.downloads;
+    w.apply_card_attachments(attachments);
+    w.apply_card_attachments(attachments);
+    assert(wait_for_condition(() => api.finish_download != null));
+    assert(api.downloads == downloads + (refresh_during_download ? 0 : 1));
+    assert(f.preview_state() == "pdf-text" && f.shows_label(page_label));
+    api.delay_download = false;
+    api.finish_download();
+    assert(wait_for_condition(() => preview_button(pane, "Open Externally").get_sensitive()));
+    assert(f.preview_state() == "pdf-text" && f.shows_label(page_label));
+    assert(api.pdf_text_reads == 1);
+    assert(api.downloads == downloads + 1);
+    assert(reader.buffer.get_selection_bounds(out start, out end));
+    assert(reader.buffer.get_text(start, end, false) == "Page");
+    text.set_active(false);
+    assert(f.preview_state() == "pdf" && f.shows_label(page_label));
+    if (from_search) api.finish_pdf_references();
     f.destroy();
 }
 
@@ -2557,6 +2756,15 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
     av_add_test("/app_views/window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
     av_add_test("/app_views/window/pdf_search_attach_file", test_attach_file_takes_over_pdf_search_preview);
+    av_add_test("/app_views/window/saved_pdf_text", () => test_read_saved_pdf_text(true));
+    av_add_test("/app_views/window/saved_pdf_text_without_original", () => test_read_saved_pdf_text(false));
+    av_add_test("/app_views/window/missing_pdf_search_extraction", () => test_read_saved_pdf_text(true, false));
+    av_add_test("/app_views/window/changed_pdf_search_extraction", () => test_read_saved_pdf_text(true, true, true));
+    av_add_test("/app_views/window/saved_pdf_text_refresh", test_pdf_text_survives_card_attachment_refresh);
+    av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
+    av_add_test("/app_views/window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
+    av_add_test("/app_views/window/pdf_refresh_during_download",
+                () => test_pdf_preview_recovers_when_original_becomes_available(true, true));
     av_add_test("/app_views/window/find_replace", test_find_and_replace_edit_the_card);
     av_add_test("/app_views/window/reported_state", test_the_window_shows_what_the_controller_reports);
     av_add_test("/app_views/window/sync_now_refresh", test_sync_now_refreshes_remote_edits_and_deletions);

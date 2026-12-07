@@ -72,3 +72,7 @@ class SearchPdfMatch(Record):
     """The FTS relevance score. Lower scores rank first."""
     pdf_page: SearchPdfPage
     """The attachment and page of the match."""
+    extraction_id: Annotated[str, Field(min_length=1)]
+    """The saved extraction that produced this match."""
+    page_text_sha256: Annotated[str, Field(min_length=64, max_length=64)]
+    """The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex."""

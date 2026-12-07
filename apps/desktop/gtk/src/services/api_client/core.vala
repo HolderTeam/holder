@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPdfPageSearchApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPdfPageSearchApi, IPdfTextApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     private IApiHttpTransport transport; // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     private string base_url;
     private string auth_token;
@@ -536,6 +536,11 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
                                                 string branch = "",
                                                 bool set_upstream = true) throws Error {
         return yield ApiClientGitEndpoints.push_project_git(this, project_id, branch, set_upstream); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+    }
+
+    public async string[] read_pdf_text(string project_id, ResourceAsset asset,
+                                        string? extraction_id = null) throws Error {
+        return yield ApiClientResourcesEndpoints.read_pdf_text(this, project_id, asset, extraction_id);
     }
 
     public async Gee.ArrayList<SearchPdfResult> search_pdf_pages(string project_id, string query_text) throws Error {

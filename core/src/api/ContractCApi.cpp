@@ -2487,6 +2487,8 @@ holder_search_pdf_match to_c(holder_arena* arena, const contract::SearchPdfMatch
   out.snippet = copy(arena, value.snippet);
   out.rank = value.rank;
   out.pdf_page = to_c(arena, value.pdf_page);
+  out.extraction_id = copy(arena, value.extraction_id);
+  out.page_text_sha256 = copy(arena, value.page_text_sha256);
   return out;
 }
 

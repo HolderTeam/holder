@@ -8760,7 +8760,7 @@
     },
     "/projects/{project_id}/extractions": {
       "get": {
-        "summary": "Read saved extractions for an asset, latest first.",
+        "summary": "Read saved extractions for an asset, most recently updated first.",
         "description": "Uses the project's saved documents, so the asset bytes need not be available on this device.\nAn asset with no saved results returns an empty list. A project that does not exist is not found.",
         "parameters": [
           {
@@ -23539,6 +23539,19 @@
           "pdf_page": {
             "$ref": "#/components/schemas/SearchPdfPage",
             "description": "The attachment and page of the match."
+          },
+          "extraction_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Extraction Id",
+            "description": "The saved extraction that produced this match."
+          },
+          "page_text_sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Page Text Sha256",
+            "description": "The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex."
           }
         },
         "additionalProperties": false,
@@ -23548,7 +23561,9 @@
           "label",
           "snippet",
           "rank",
-          "pdf_page"
+          "pdf_page",
+          "extraction_id",
+          "page_text_sha256"
         ],
         "title": "SearchPdfMatch",
         "description": "A match on a single page of a saved PDF extraction."

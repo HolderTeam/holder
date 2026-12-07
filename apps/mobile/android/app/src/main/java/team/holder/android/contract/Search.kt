@@ -63,6 +63,10 @@ data class SearchPdfMatch(
     val rank: Double,
     /** The attachment and page of the match. */
     val pdfPage: SearchPdfPage,
+    /** The saved extraction that produced this match. */
+    val extractionId: String,
+    /** The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex. */
+    val pageTextSha256: String,
 )
 
 /** The search operations of core's C API. Each fails with a [ContractException]. */
