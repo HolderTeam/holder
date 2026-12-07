@@ -185,7 +185,7 @@ private fun SetUpSyncContent(
         )
         OutlinedCard(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Sync with GitHub", style = MaterialTheme.typography.titleMedium)
+                Text("Guided Setup", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Recommended. Holder makes a private repository on your GitHub account and does the rest. " +
                         "You'll sign in, or make a free account, and let Holder in.",
