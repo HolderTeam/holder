@@ -177,13 +177,7 @@ private fun SetUpSyncContent(
 
     val current = step
     if (current == null) {
-        Text("Currently, \"${project.name}\" is stored only on this device. To get the most out of Holder, set up sync.")
-        Text(
-            "Sync keeps a copy safe if you lose your phone, lets you invite family or friends to contribute, and lets " +
-                "you work on your project from your computer too, where there are more tools for exploring it.",
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        OutlinedCard(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Guided Setup (Recommended)", style = MaterialTheme.typography.titleMedium)
                 Text(
