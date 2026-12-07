@@ -209,7 +209,7 @@ private fun SetUpSyncContent(
                 )
                 Text(
                     "Your repository can be hosted on GitHub, another Git provider or your own self-hosted Git server " +
-                        "(e.g. Gitea). You'll need its address and may need to authorise this device's SSH key using " +
+                        "(e.g. Gitea). You'll need its address and will need to authorise this device's SSH key using " +
                         "the appropriate web or command-line interface for your setup.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 8.dp),
