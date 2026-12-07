@@ -201,10 +201,18 @@ private fun SetUpSyncContent(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Manual Setup (Advanced)", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Use a repository you already have, on GitHub or any other Git server. You'll enter its address " +
-                        "and may need to add this device's key yourself.",
+                    "Holder is for everyone, so we don't expect you to know Git. However, if you are confident with Git " +
+                        "(e.g. you are a software engineer) and want a non-default setup, you can bring your own Git " +
+                        "repository.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    "Your repository can be hosted on GitHub, another Git provider or your own self-hosted Git server " +
+                        "(e.g. Gitea). You'll need its address and may need to authorise this device's SSH key using " +
+                        "the appropriate web or command-line interface for your setup.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp),
                 )
                 TextButton(onClick = onAdvanced, modifier = Modifier.padding(top = 4.dp)) { Text("Configure a Git repo") }
             }
