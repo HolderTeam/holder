@@ -191,6 +191,9 @@ Project update(
       git.remove_remote("origin");
     }
     repo.update_git_remote(project_id, remote, now);
+    // The old remote's history would otherwise read as this one's: "up to date" before it was
+    // ever reached, or its error, or its back-off delaying the first sync.
+    holder::project::ProjectSyncRepo(context.db).forget_remote(project_id, now);
   }
   if (name != project.name) repo.update_name(project_id, name, now);
   if (provider != project.git_provider) repo.update_git_provider(project_id, provider, now);

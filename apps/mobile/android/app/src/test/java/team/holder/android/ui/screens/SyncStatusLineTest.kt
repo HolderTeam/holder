@@ -18,14 +18,14 @@ class SyncStatusLineTest {
 
     @Test
     fun `the line says how current the project is`() {
-        assertEquals(SyncStatusLine("Not synced yet", false), syncStatusLine(status(), now, utc))
+        assertEquals(SyncStatusLine("Not synced yet", false), syncStatusLine(status(), now, zone = utc))
         assertEquals(
             SyncStatusLine("Up to date · synced 2 minutes ago", false),
-            syncStatusLine(status(pushAt = now - 600, pullAt = now - 120), now, utc),
+            syncStatusLine(status(pushAt = now - 600, pullAt = now - 120), now, zone = utc),
         )
         assertEquals(
             SyncStatusLine("Changes waiting to sync · last synced just now", false),
-            syncStatusLine(status(pullAt = now - 5, uncommitted = 1), now, utc),
+            syncStatusLine(status(pullAt = now - 5, uncommitted = 1), now, zone = utc),
         )
     }
 
@@ -33,7 +33,12 @@ class SyncStatusLineTest {
     fun `a failure reads as what it means, not as git said it`() {
         assertEquals(
             SyncStatusLine("No connection. Holder will sync when this phone is back online.", true),
-            syncStatusLine(status(pullAt = now - 60, error = "failed to resolve address for github.com"), now, utc),
+            syncStatusLine(status(pullAt = now - 60, error = "failed to resolve address for github.com"), now, zone = utc),
+        )
+        // With background sync off, nothing retries on its own.
+        assertEquals(
+            SyncStatusLine("No connection. Tap Sync now when this phone is back online.", true),
+            syncStatusLine(status(error = "failed to resolve address for github.com"), now, backgroundSync = false, zone = utc),
         )
     }
 

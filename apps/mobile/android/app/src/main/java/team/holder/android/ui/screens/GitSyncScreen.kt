@@ -72,6 +72,7 @@ import team.holder.android.ui.addedCheck
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import team.holder.android.HolderSettings
 import team.holder.android.git.github.DeviceRequestIssue
 import team.holder.android.git.github.GitHubResult
@@ -121,14 +122,9 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
     }
     val context = LocalContext.current
     val showDetails by HolderSettings.showSyncDetails(context).collectAsState(initial = false)
-    // Ticks so "synced 2 minutes ago" stays true while the page is open.
+    val backgroundSync by HolderSettings.gitBackgroundSyncEnabled(context)
+        .collectAsState(initial = HolderSettings.GIT_BACKGROUND_SYNC_DEFAULT)
     var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
-            nowSeconds = System.currentTimeMillis() / 1000
-        }
-    }
     val githubOwnerRepo = currentRemoteUrl?.let(::parseGitHubOwnerRepo)
     // Shown once registering this device has failed: the owner may be someone else.
     var offerKeyRequest by remember(project.projectId, currentRemoteUrl) { mutableStateOf(false) }
@@ -198,11 +194,22 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
     LocalNetworkPermissionDialog(localNetwork)
 
     suspend fun refreshSyncStatus() {
+        nowSeconds = System.currentTimeMillis() / 1000
         runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncStatus(project.projectId) } }
-            .onSuccess {
-                syncStatus = it
-                nowSeconds = System.currentTimeMillis() / 1000
-            }
+            .onSuccess { syncStatus = it }
+    }
+
+    // Read again every half minute and on returning to the page: background sync may have run
+    // meanwhile, and "synced 2 minutes ago" has to keep counting.
+    LaunchedEffect(project.projectId) {
+        while (true) {
+            delay(30_000)
+            refreshSyncStatus()
+        }
+    }
+    LifecycleResumeEffect(project.projectId) {
+        val job = scope.launch { refreshSyncStatus() }
+        onPauseOrDispose { job.cancel() }
     }
 
     LaunchedEffect(project.projectId, currentRemoteUrl) {
@@ -273,7 +280,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
             }
             syncStatus?.takeUnless { currentRemoteUrl.isNullOrBlank() }?.let { status ->
                 val lastErrorKind = status.lastSyncError?.let(::syncErrorKind)
-                val line = syncStatusLine(status, nowSeconds)
+                val line = syncStatusLine(status, nowSeconds, backgroundSync)
                 Text(
                     line.text,
                     style = MaterialTheme.typography.bodyLarge,

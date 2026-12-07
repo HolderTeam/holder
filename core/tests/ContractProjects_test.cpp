@@ -12,6 +12,7 @@
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "project/ProjectRegistry.h"
+#include "project/ProjectSyncRepo.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -127,6 +128,39 @@ TEST_CASE(
       read(root / ".git" / "config").find("https://example.invalid/work.git") != std::string::npos
   );
   CHECK(registered(host, updated));
+}
+
+TEST_CASE(
+    "A new remote starts with no sync history, and a rename keeps it",
+    "[contract][projects][sync]"
+) {
+  Host host;
+  const auto made = host.make("Work", std::nullopt, 1700000000);
+  holder::project::ProjectSyncRepo sync(host.db);
+  sync.record_pull_result(made.project_id, "succeeded", true, std::nullopt, 100);
+  sync.record_push_result(made.project_id, "auth_failed", false, std::string("denied"), 200);
+
+  contract::ProjectUpdate rename;
+  rename.name = "Renamed";
+  contract::update_project(host.context, made.project_id, rename);
+  const auto kept = sync.get(made.project_id);
+  REQUIRE(kept.has_value());
+  CHECK(kept->last_pull_at == 100);
+  CHECK(kept->last_sync_error == "denied");
+  CHECK(kept->retry_count == 1);
+
+  contract::ProjectUpdate move;
+  move.git_remote_url = std::optional<std::string>("https://example.invalid/other.git");
+  contract::update_project(host.context, made.project_id, move);
+  const auto fresh = sync.get(made.project_id);
+  REQUIRE(fresh.has_value());
+  CHECK_FALSE(fresh->last_pull_at.has_value());
+  CHECK_FALSE(fresh->last_push_at.has_value());
+  CHECK_FALSE(fresh->last_pull_status.has_value());
+  CHECK_FALSE(fresh->last_push_status.has_value());
+  CHECK_FALSE(fresh->last_sync_error.has_value());
+  CHECK(fresh->retry_count == 0);
+  CHECK_FALSE(fresh->next_retry_at.has_value());
 }
 
 TEST_CASE(

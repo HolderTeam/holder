@@ -363,6 +363,23 @@ void ProjectSyncRepo::record_pull_result(
   upsert(state);
 }
 
+void ProjectSyncRepo::forget_remote(const std::string& project_id, long long now) {
+  auto state = get(project_id);
+  if (!state) return;
+  state->last_push_at.reset();
+  state->last_pull_at.reset();
+  state->last_push_status.reset();
+  state->last_pull_status.reset();
+  state->last_sync_error.reset();
+  state->last_sync_error_at.reset();
+  state->retry_count = 0;
+  state->next_retry_at.reset();
+  state->pull_retry_count = 0;
+  state->next_pull_retry_at.reset();
+  state->updated_at = now;
+  upsert(*state);
+}
+
 void ProjectSyncRepo::remove(const std::string& project_id) {
   static constexpr const char* SQL = "DELETE FROM project_sync_state WHERE project_id = ?;";
   sqlite3_stmt* stmt = nullptr;

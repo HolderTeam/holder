@@ -48,9 +48,14 @@ fun syncErrorKind(message: String): SyncErrorKind {
     }
 }
 
-/** One plain sentence for [kind]; the raw message is shown separately, as detail. */
-fun syncErrorSummary(kind: SyncErrorKind): String = when (kind) {
-    SyncErrorKind.OFFLINE -> "No connection. Holder will sync when this phone is back online."
+/** One plain sentence for [kind]; the raw message is shown separately, as detail. Offline, it
+ * promises a sync on reconnecting only when [backgroundSync] will make one. */
+fun syncErrorSummary(kind: SyncErrorKind, backgroundSync: Boolean = true): String = when (kind) {
+    SyncErrorKind.OFFLINE -> if (backgroundSync) {
+        "No connection. Holder will sync when this phone is back online."
+    } else {
+        "No connection. Tap Sync now when this phone is back online."
+    }
     SyncErrorKind.AUTH -> "GitHub didn't accept this device. Register it with GitHub again."
     SyncErrorKind.NOT_FOUND -> "The repository wasn't found, or this device can't see it."
     SyncErrorKind.OTHER -> "Sync didn't finish."
@@ -82,8 +87,13 @@ data class SyncStatusLine(val text: String, val needsYou: Boolean)
 
 /** What the Sync page says about [status] at [nowSeconds]: a problem in plain words, or how
  * current the project is. The raw statuses are for "Show sync details". */
-fun syncStatusLine(status: GitSyncStatus, nowSeconds: Long, zone: ZoneId = ZoneId.systemDefault()): SyncStatusLine {
-    status.lastSyncError?.let { return SyncStatusLine(syncErrorSummary(syncErrorKind(it)), needsYou = true) }
+fun syncStatusLine(
+    status: GitSyncStatus,
+    nowSeconds: Long,
+    backgroundSync: Boolean = true,
+    zone: ZoneId = ZoneId.systemDefault(),
+): SyncStatusLine {
+    status.lastSyncError?.let { return SyncStatusLine(syncErrorSummary(syncErrorKind(it), backgroundSync), needsYou = true) }
     val last = listOfNotNull(status.lastPushAt, status.lastPullAt).maxOrNull()
     val waiting = status.uncommittedChangesCount + status.unpushedCommitsCount > 0
     val text = when {
