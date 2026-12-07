@@ -30,8 +30,8 @@ class ContributorsTest {
         assertEquals("Owner", contributorRole(Contributor.Member("me", owner = true)))
         assertEquals("Invited, hasn't accepted yet", contributorRole(Contributor.Invited("bob", 1)))
         assertEquals(
-            "bob won't be able to sync Notes any more, and Holder removes their devices' access. Anything already on their devices stays there.",
-            removalWarning(Contributor.Member("bob", owner = false), "Notes"),
+            "bob will no longer be able to sync this project. Any data already downloaded will remain on bob's devices.",
+            removalWarning(Contributor.Member("bob", owner = false)),
         )
     }
 }

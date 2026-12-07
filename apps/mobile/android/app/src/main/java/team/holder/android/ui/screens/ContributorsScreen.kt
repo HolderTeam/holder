@@ -99,7 +99,7 @@ fun ContributorsScreen(projectId: String, onBack: () -> Unit) {
             AlertDialog(
                 onDismissRequest = { confirming = null },
                 title = { Text(if (invited) "Cancel ${contributor.login}'s invitation?" else "Remove ${contributor.login}?") },
-                text = { Text(removalWarning(contributor, project.name)) },
+                text = { Text(removalWarning(contributor)) },
                 confirmButton = {
                     TextButton(onClick = {
                         confirming = null
@@ -144,8 +144,8 @@ internal fun contributorRole(contributor: Contributor): String = when (contribut
 }
 
 /** What removing [contributor] does, and what it can't undo. */
-internal fun removalWarning(contributor: Contributor, projectName: String): String = when (contributor) {
+internal fun removalWarning(contributor: Contributor): String = when (contributor) {
     is Contributor.Invited -> "${contributor.login} won't be able to accept it. You can invite them again later."
-    is Contributor.Member -> "${contributor.login} won't be able to sync $projectName any more, and Holder removes their " +
-        "devices' access. Anything already on their devices stays there."
+    is Contributor.Member -> "${contributor.login} will no longer be able to sync this project. Any data already " +
+        "downloaded will remain on ${contributor.login}'s devices."
 }
