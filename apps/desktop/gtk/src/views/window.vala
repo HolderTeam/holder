@@ -3,6 +3,13 @@ namespace HolderLinux {
 public class MainWindow : Adw.ApplicationWindow {
     private delegate void StateApplyFunc();
 
+    private enum PdfDownloadState {
+        IDLE,
+        DOWNLOADING,
+        RETRY_QUEUED,
+        FAILED
+    }
+
     private Adw.ToastOverlay toast_overlay; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
 
     private GLib.ListStore project_store; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -26,9 +33,9 @@ public class MainWindow : Adw.ApplicationWindow {
     private AiPanel ai_panel; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private AssetPreviewPane asset_preview; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private AttachmentLoadTicket? preview_load_ticket;
-    private string? preview_extraction_id;
+    private SearchPdfResult? preview_pdf_match;
     private int preview_initial_page = 1;
-    private bool pdf_download_failed;
+    private PdfDownloadState pdf_download_state;
     private ToolboxPane toolbox; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private MainController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ProjectCreateController project_create_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -918,7 +925,7 @@ public class MainWindow : Adw.ApplicationWindow {
         foreach (var asset in resource.assets) {
             if (asset.asset_id == result.asset_id && asset.media_type == "application/pdf") {
                 pdf_preview_project_id = project_id;
-                show_resource_preview(resource, asset, result.page_number, result.extraction_id);
+                show_resource_preview(resource, asset, result);
                 load_pdf_search_references.begin(api, project_id, serial, resource);
                 return;
             }
@@ -1231,68 +1238,85 @@ public class MainWindow : Adw.ApplicationWindow {
 
     private void preview_resource(ProjectResource resource, ResourceAsset asset) {
         clear_pdf_search_preview();
-        show_resource_preview(resource, asset, 1);
+        show_resource_preview(resource, asset);
     }
 
-    private void show_resource_preview(ProjectResource resource, ResourceAsset asset, int page_number,
-                                       string? extraction_id = null) {
+    private void show_resource_preview(ProjectResource resource, ResourceAsset asset,
+                                       SearchPdfResult? match = null) {
         var card = controller.get_current_card();
         attachment_selection.show_single(
             new CardAttachment(card != null ? card.card_id : "", resource, asset)
         );
         asset_preview.set_attachments(attachment_selection.attachments, 0);
         workspace.set_asset_preview_visible(true);
-        load_attachment.begin(0, page_number, extraction_id);
+        load_attachment.begin(0, match);
     }
 
-    private async void load_attachment(int index, int page_number = 1, string? extraction_id = null) {
+    private async void load_attachment(int index, SearchPdfResult? match = null) {
         var ticket = attachment_selection.begin_load(index);
         if (ticket == null) {
             return;
         }
         preview_load_ticket = ticket;
-        preview_extraction_id = extraction_id;
-        preview_initial_page = page_number;
+        preview_pdf_match = match;
+        preview_initial_page = match?.page_number ?? 1;
         var attachment = ((!) ticket).attachment;
         asset_preview.show_loading(attachment);
         if (attachment.asset.media_type == "application/pdf" && controller.get_api_client() is IPdfTextApi) {
-            asset_preview.enable_saved_pdf_text(page_number);
+            asset_preview.enable_saved_pdf_text(preview_initial_page);
         }
-        yield load_original_attachment(ticket, page_number);
+        yield load_original_attachment(ticket, preview_initial_page);
     }
 
     private void retry_failed_pdf_download() {
         var ticket = preview_load_ticket;
-        if (pdf_download_failed && workspace.is_asset_preview_visible() &&
-            ticket != null && attachment_selection.is_load_current(ticket)) {
+        if (!workspace.is_asset_preview_visible() || ticket == null ||
+            !attachment_selection.is_load_current(ticket)) return;
+
+        if (pdf_download_state == PdfDownloadState.DOWNLOADING) {
+            pdf_download_state = PdfDownloadState.RETRY_QUEUED;
+        } else if (pdf_download_state == PdfDownloadState.FAILED) {
             load_original_attachment.begin(ticket, preview_initial_page);
         }
     }
 
     private async void load_original_attachment(AttachmentLoadTicket ticket, int page_number) {
-        pdf_download_failed = false;
         var attachment = ticket.attachment;
-        try {
-            var cached_path = yield ensure_attachment_cached(attachment);
-            if (!attachment_selection.is_load_current(ticket)) {
-                return;
-            }
-            attachment_selection.selected_cache_path = cached_path;
-            if (AttachmentSelection.is_image(attachment)) {
-                asset_preview.show_image(attachment, cached_path);
-            } else if (attachment.asset.media_type == "application/pdf") {
-                asset_preview.show_pdf(attachment, cached_path, page_number);
-            } else {
-                asset_preview.show_document(attachment);
-            }
-        } catch (Error e) {
-            if (attachment_selection.is_error_current(ticket)) {
-                pdf_download_failed = attachment.asset.media_type == "application/pdf";
+        var is_pdf = attachment.asset.media_type == "application/pdf";
+        while (true) {
+            pdf_download_state = is_pdf ? PdfDownloadState.DOWNLOADING : PdfDownloadState.IDLE;
+            string cached_path;
+            try {
+                cached_path = yield ensure_attachment_cached(attachment);
+            } catch (Error e) {
+                if (!attachment_selection.is_error_current(ticket)) return;
+                if (pdf_download_state == PdfDownloadState.RETRY_QUEUED &&
+                    workspace.is_asset_preview_visible() && attachment_selection.is_load_current(ticket)) {
+                    continue;
+                }
+                pdf_download_state = is_pdf ? PdfDownloadState.FAILED : PdfDownloadState.IDLE;
                 asset_preview.show_error(
                     attachment,
                     "This Asset is not available in the private cache and could not be retrieved: " + e.message
                 );
+                return;
             }
+
+            if (!attachment_selection.is_load_current(ticket)) return;
+            pdf_download_state = PdfDownloadState.IDLE;
+            attachment_selection.selected_cache_path = cached_path;
+            try {
+                if (AttachmentSelection.is_image(attachment)) {
+                    asset_preview.show_image(attachment, cached_path);
+                } else if (is_pdf) {
+                    asset_preview.show_pdf(attachment, cached_path, page_number);
+                } else {
+                    asset_preview.show_document(attachment);
+                }
+            } catch (Error e) {
+                asset_preview.show_error(attachment, "Could not preview this Asset: " + e.message);
+            }
+            return;
         }
     }
 
@@ -1301,23 +1325,35 @@ public class MainWindow : Adw.ApplicationWindow {
         var api = controller.get_api_client() as IPdfTextApi;
         if (ticket == null || api == null || !attachment_selection.is_load_current(ticket)) return;
         var project_id = ticket.attachment.resource.project_id;
-        if (use_current_extraction) preview_extraction_id = null;
-        var extraction_id = preview_extraction_id;
+        if (use_current_extraction) preview_pdf_match = null;
+        var match = preview_pdf_match;
         string[] pages = {};
         string? error = null;
         try {
-            pages = yield api.read_pdf_text(project_id, ticket.attachment.asset, extraction_id);
+            pages = yield api.read_pdf_text(project_id, ticket.attachment.asset, match?.extraction_id);
         } catch (Error e) {
             error = e.message;
         }
         if (!attachment_selection.is_load_current(ticket) ||
             controller.get_current_project()?.project_id != project_id ||
             api != (controller.get_api_client() as IPdfTextApi)) return;
-        if (error == null) {
-            asset_preview.show_saved_pdf_text(pages, pages.length == 0 && extraction_id != null);
-        } else {
+        if (error != null) {
             asset_preview.show_saved_pdf_text_error(error);
+            return;
         }
+        if (match != null) {
+            if (pages.length == 0) {
+                asset_preview.show_saved_pdf_text({}, "The saved extraction for this search result is no longer available.");
+                return;
+            }
+            var matched_index = match.page_number - 1;
+            if (matched_index >= pages.length ||
+                Checksum.compute_for_string(ChecksumType.SHA256, pages[matched_index]) != match.page_text_sha256) {
+                asset_preview.show_saved_pdf_text({}, "The saved text on this page changed since you searched.");
+                return;
+            }
+        }
+        asset_preview.show_saved_pdf_text(pages);
     }
 
     private async string ensure_attachment_cached(CardAttachment attachment) throws Error {

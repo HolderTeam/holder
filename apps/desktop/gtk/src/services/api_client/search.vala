@@ -41,14 +41,17 @@ public class ApiClientSearchEndpoints : Object { // LCOV_EXCL_BR_LINE: declarati
             var resource_id = item.get_string_member_with_default("resource_id", "");
             var asset_id = page.get_string_member_with_default("asset_id", "");
             var extraction_id = item.get_string_member_with_default("extraction_id", "");
+            var page_hash = item.get_string_member_with_default("page_text_sha256", "");
             var number = page.get_int_member_with_default("page_number", 0);
-            if (resource_id == "" || asset_id == "" || extraction_id == "" || number < 1 || number > int.MAX) {
+            if (resource_id == "" || asset_id == "" || extraction_id == "" || page_hash.length != 64 ||
+                number < 1 || number > int.MAX) {
                 throw new ApiError.PARSE("Holder received an invalid PDF search result.");
             }
             var filename = page.get_string_member_with_default("filename", "");
             results.add(new SearchPdfResult(
                 resource_id, asset_id, filename != "" ? filename : item.get_string_member("label"),
-                (int) number, item.get_string_member("snippet"), item.get_double_member("rank"), extraction_id
+                (int) number, item.get_string_member("snippet"), item.get_double_member("rank"),
+                extraction_id, page_hash
             ));
         }
         return results;

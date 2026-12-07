@@ -50,6 +50,7 @@ class FtsIndexer {
     std::string filename;
     int page_number;
     std::string extraction_id;
+    std::string text;
   };
 
   struct SearchRow {

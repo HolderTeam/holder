@@ -2057,6 +2057,8 @@ typedef struct holder_search_pdf_match {
   double rank; /* The FTS relevance score. Lower scores rank first. */
   holder_search_pdf_page pdf_page; /* The attachment and page of the match. */
   const char* extraction_id; /* The saved extraction that produced this match. */
+  const char* page_text_sha256; /* The SHA-256 of the exact matched page text encoded as UTF-8, in
+                                   lower-case hex. */
 } holder_search_pdf_match;
 
 typedef struct holder_search_pdf_match_list {

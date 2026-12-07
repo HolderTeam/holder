@@ -1130,11 +1130,12 @@ Context_search_pdf_pages(ContextObject *self, PyObject *args, PyObject *kwargs)
     if (records != NULL) for (size_t i = 0; i < items->count; ++i) {
         const holder_search_pdf_match *item = &items->items[i];
         const holder_search_pdf_page *page = &item->pdf_page;
-        PyObject *record = Py_BuildValue("{s:s,s:s,s:s,s:d,s:{s:s,s:s,s:i},s:s}",
+        PyObject *record = Py_BuildValue("{s:s,s:s,s:s,s:d,s:{s:s,s:s,s:i},s:s,s:s}",
             "resource_id", item->resource_id, "label", item->label,
             "snippet", item->snippet, "rank", item->rank,
             "pdf_page", "asset_id", page->asset_id, "filename", page->filename,
-            "page_number", (int)page->page_number, "extraction_id", item->extraction_id);
+            "page_number", (int)page->page_number, "extraction_id", item->extraction_id,
+            "page_text_sha256", item->page_text_sha256);
         if (record == NULL || PyList_Append(records, record) < 0) {
             Py_XDECREF(record);
             Py_CLEAR(records);

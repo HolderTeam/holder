@@ -62,6 +62,7 @@ private void test_pdf_search_selects_page_matches() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, """{"ok":true,"data":[
         {"resource_id":"res","label":"History","snippet":"A [phrase]","rank":-0.5,"extraction_id":"alternative",
+         "page_text_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
          "pdf_page":{"asset_id":"pdf","filename":"History.pdf","page_number":2}}]}""");
     var client = make_client(transport);
     bool done = false;
@@ -73,6 +74,7 @@ private void test_pdf_search_selects_page_matches() {
             assert(results[0].asset_id == "pdf");
             assert(results[0].page_number == 2);
             assert(results[0].extraction_id == "alternative");
+            assert(results[0].page_text_sha256 == string.nfill(64, 'a'));
             assert(results[0].snippet == "A [phrase]");
             assert(results[0].title == "History.pdf · Page 2");
         } catch (Error e) {

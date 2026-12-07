@@ -214,6 +214,7 @@ class SearchPdfMatch(TypedDict):
     rank: float
     pdf_page: SearchPdfPage
     extraction_id: str
+    page_text_sha256: str
 
 
 class SearchResource(TypedDict):

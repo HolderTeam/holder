@@ -375,7 +375,7 @@ WITH matches AS MATERIALIZED (
   SELECT r.resource_id, r.label, bm25(pdf_pages_fts) AS score,
          snippet(pdf_pages_fts, -1, '[', ']', '...', 10) AS excerpt,
          a.asset_id, a.original_filename, pdf_pages_fts.page_number,
-         pdf_pages_fts.resource_id AS extraction_id
+         pdf_pages_fts.resource_id AS extraction_id, pdf_pages_fts.rowid AS page_row
   FROM pdf_pages_fts
   JOIN resources r ON r.resource_id = pdf_pages_fts.source_resource_id
                   AND r.project_id = pdf_pages_fts.project_id
@@ -390,7 +390,8 @@ WITH matches AS MATERIALIZED (
   ) AS match_position
   FROM matches
 )
-SELECT resource_id, label, score, excerpt, asset_id, original_filename, page_number, extraction_id
+SELECT resource_id, label, score, excerpt, asset_id, original_filename, page_number, extraction_id,
+       (SELECT metadata FROM pdf_pages_fts WHERE rowid = ranked.page_row)
 FROM ranked
 WHERE match_position = 1
 ORDER BY score, resource_id, asset_id, page_number
@@ -415,7 +416,11 @@ LIMIT ? OFFSET ?;
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4)),
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 5)),
             sqlite3_column_int(stmt, 6),
-            reinterpret_cast<const char*>(sqlite3_column_text(stmt, 7))
+            reinterpret_cast<const char*>(sqlite3_column_text(stmt, 7)),
+            std::string(
+                reinterpret_cast<const char*>(sqlite3_column_text(stmt, 8)),
+                sqlite3_column_bytes(stmt, 8)
+            )
         };
         return row;
       }

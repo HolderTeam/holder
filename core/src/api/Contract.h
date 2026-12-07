@@ -1461,6 +1461,8 @@ struct SearchPdfMatch {
   double rank{}; ///< The FTS relevance score. Lower scores rank first.
   SearchPdfPage pdf_page; ///< The attachment and page of the match.
   std::string extraction_id; ///< The saved extraction that produced this match.
+  std::string page_text_sha256; ///< The SHA-256 of the exact matched page text encoded as UTF-8, in
+                                ///< lower-case hex.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.

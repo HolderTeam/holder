@@ -24,6 +24,7 @@ class SearchPdfMatch:
         rank (float): The FTS relevance score. Lower scores rank first.
         pdf_page (SearchPdfPage): The location of a match in a saved PDF extraction.
         extraction_id (str): The saved extraction that produced this match.
+        page_text_sha256 (str): The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex.
     """
 
     resource_id: str
@@ -32,6 +33,7 @@ class SearchPdfMatch:
     rank: float
     pdf_page: SearchPdfPage
     extraction_id: str
+    page_text_sha256: str
 
     def to_dict(self) -> dict[str, Any]:
         resource_id = self.resource_id
@@ -46,6 +48,8 @@ class SearchPdfMatch:
 
         extraction_id = self.extraction_id
 
+        page_text_sha256 = self.page_text_sha256
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -56,6 +60,7 @@ class SearchPdfMatch:
                 "rank": rank,
                 "pdf_page": pdf_page,
                 "extraction_id": extraction_id,
+                "page_text_sha256": page_text_sha256,
             }
         )
 
@@ -78,6 +83,8 @@ class SearchPdfMatch:
 
         extraction_id = d.pop("extraction_id")
 
+        page_text_sha256 = d.pop("page_text_sha256")
+
         search_pdf_match = cls(
             resource_id=resource_id,
             label=label,
@@ -85,6 +92,7 @@ class SearchPdfMatch:
             rank=rank,
             pdf_page=pdf_page,
             extraction_id=extraction_id,
+            page_text_sha256=page_text_sha256,
         )
 
         return search_pdf_match

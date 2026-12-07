@@ -1519,6 +1519,7 @@ def test_pdf_search_returns_page_on_both_backends(shared_card_session, tmp_path)
         (hit,) = session.search_pdf_pages(project, "sapphire")
         assert hit["resource_id"] == imported["resource_id"]
         assert hit["extraction_id"] == extraction["resource_id"]
+        assert hit["page_text_sha256"] == hashlib.sha256(b"Sapphire passage").hexdigest()
         assert hit["pdf_page"] == {
             "asset_id": imported["asset_id"], "filename": source.name, "page_number": 2,
         }

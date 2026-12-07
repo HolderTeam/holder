@@ -23545,6 +23545,13 @@
             "minLength": 1,
             "title": "Extraction Id",
             "description": "The saved extraction that produced this match."
+          },
+          "page_text_sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Page Text Sha256",
+            "description": "The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex."
           }
         },
         "additionalProperties": false,
@@ -23555,7 +23562,8 @@
           "snippet",
           "rank",
           "pdf_page",
-          "extraction_id"
+          "extraction_id",
+          "page_text_sha256"
         ],
         "title": "SearchPdfMatch",
         "description": "A match on a single page of a saved PDF extraction."

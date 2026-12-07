@@ -169,13 +169,11 @@ public class AssetPreviewPane : Object {
         export_button.set_sensitive(true);
     }
 
-    public void show_saved_pdf_text(string[] pages, bool matched_extraction_missing = false) {
+    public void show_saved_pdf_text(string[] pages, string? match_unavailable = null) {
         loading_saved_text = false;
         saved_pages = pages;
-        current_text_button.set_visible(matched_extraction_missing);
-        saved_text_status.set_text(matched_extraction_missing
-            ? "The saved extraction for this search result is no longer available."
-            : "No saved text is available for this PDF yet.");
+        current_text_button.set_visible(match_unavailable != null);
+        saved_text_status.set_text(match_unavailable ?? "No saved text is available for this PDF yet.");
         update_pdf_view();
     }
 
