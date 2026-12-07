@@ -27,6 +27,8 @@ public class MainWindow : Adw.ApplicationWindow {
     private AssetPreviewPane asset_preview; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private AttachmentLoadTicket? preview_load_ticket;
     private string? preview_extraction_id;
+    private int preview_initial_page = 1;
+    private bool pdf_download_failed;
     private ToolboxPane toolbox; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private MainController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ProjectCreateController project_create_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -1205,6 +1207,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 var requested_asset = attachment_selection.pending_preview_asset_id;
                 if (requested_asset == null ||
                     !attachments.any_match((attachment) => attachment.asset.asset_id == requested_asset)) {
+                    retry_failed_pdf_download();
                     return;
                 }
             }
@@ -1219,7 +1222,9 @@ public class MainWindow : Adw.ApplicationWindow {
         if (applied.reveal_preview) {
             workspace.set_asset_preview_visible(true);
         }
-        if (workspace.is_asset_preview_visible() && applied.has_selection && !preserve_preview) {
+        if (preserve_preview) {
+            retry_failed_pdf_download();
+        } else if (workspace.is_asset_preview_visible() && applied.has_selection) {
             load_attachment.begin(applied.selected_index);
         }
     }
@@ -1247,14 +1252,29 @@ public class MainWindow : Adw.ApplicationWindow {
         }
         preview_load_ticket = ticket;
         preview_extraction_id = extraction_id;
+        preview_initial_page = page_number;
         var attachment = ((!) ticket).attachment;
         asset_preview.show_loading(attachment);
         if (attachment.asset.media_type == "application/pdf" && controller.get_api_client() is IPdfTextApi) {
             asset_preview.enable_saved_pdf_text(page_number);
         }
+        yield load_original_attachment(ticket, page_number);
+    }
+
+    private void retry_failed_pdf_download() {
+        var ticket = preview_load_ticket;
+        if (pdf_download_failed && workspace.is_asset_preview_visible() &&
+            ticket != null && attachment_selection.is_load_current(ticket)) {
+            load_original_attachment.begin(ticket, preview_initial_page);
+        }
+    }
+
+    private async void load_original_attachment(AttachmentLoadTicket ticket, int page_number) {
+        pdf_download_failed = false;
+        var attachment = ticket.attachment;
         try {
             var cached_path = yield ensure_attachment_cached(attachment);
-            if (!attachment_selection.is_load_current((!) ticket)) {
+            if (!attachment_selection.is_load_current(ticket)) {
                 return;
             }
             attachment_selection.selected_cache_path = cached_path;
@@ -1266,7 +1286,8 @@ public class MainWindow : Adw.ApplicationWindow {
                 asset_preview.show_document(attachment);
             }
         } catch (Error e) {
-            if (attachment_selection.is_error_current((!) ticket)) {
+            if (attachment_selection.is_error_current(ticket)) {
+                pdf_download_failed = attachment.asset.media_type == "application/pdf";
                 asset_preview.show_error(
                     attachment,
                     "This Asset is not available in the private cache and could not be retrieved: " + e.message

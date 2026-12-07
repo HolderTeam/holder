@@ -49,6 +49,8 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     public string? preferred_location = "loc1";
     public bool fail_import = false;
     public bool fail_download = false;
+    public bool delay_download;
+    public SourceFunc? finish_download;
     public HolderLinux.ProjectResource? picked_resource;
     public string? picked_path;
     public int imports = 0;
@@ -153,6 +155,10 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     public async void download_asset(string resource_id, string asset_id, string destination_path) throws Error {
         downloads++;
         downloaded_asset = asset_id;
+        if (delay_download) {
+            finish_download = download_asset.callback;
+            yield;
+        }
         if (fail_download) {
             throw new IOError.FAILED("offline");
         }
@@ -866,6 +872,69 @@ private void test_pdf_text_survives_card_attachment_refresh() {
     assert(api.pdf_text_reads == 1);
     text.set_active(false);
     assert(f.preview_state() == "pdf" && f.shows_label("Page 2 of 11"));
+    f.destroy();
+}
+
+private void test_pdf_preview_recovers_when_original_becomes_available(bool from_search) {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    prepare_pdf_search(api, from_search ? "search-retry" : "attachment-retry");
+    api.fail_download = true;
+    api.current_pdf_pages = new string[11];
+    for (int i = 0; i < 11; i++) api.current_pdf_pages[i] = "Page text %d".printf(i + 1);
+    api.saved_pdf_pages = api.current_pdf_pages;
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    var pane = workspace.asset_preview;
+    var resource = api.picked_resource;
+    var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
+    if (from_search) {
+        workspace.search_entry.set_text("cross-references");
+        w.on_workspace_search_activated();
+        assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
+        w.on_workspace_search_result_activated(0);
+    } else {
+        attachments.add(new HolderLinux.CardAttachment("c1", resource, resource.assets[1]));
+        w.apply_card_attachments(attachments);
+        workspace.set_asset_preview_visible(true);
+    }
+    assert(wait_for_condition(() => f.preview_state() == "error"));
+    var text = (Gtk.ToggleButton) preview_button(pane, "Show saved PDF text");
+    text.set_active(true);
+    assert(wait_for_condition(() => preview_button(pane, "Copy Page Text").get_sensitive()));
+    preview_button(pane, from_search ? "Previous page" : "Next page").clicked();
+    var page_label = from_search ? "Page 10 of 11" : "Page 2 of 11";
+    assert(f.shows_label(page_label));
+    Gtk.TextView? reader = null;
+    foreach (var widget in av_descendants(pane.widget)) {
+        if (widget is Gtk.TextView) reader = (Gtk.TextView) widget;
+    }
+    assert(reader != null);
+    Gtk.TextIter start, end;
+    reader.buffer.get_start_iter(out start);
+    reader.buffer.get_iter_at_offset(out end, 4);
+    reader.buffer.select_range(end, start);
+
+    api.fail_download = false;
+    api.delay_download = true;
+    var downloads = api.downloads;
+    w.apply_card_attachments(attachments);
+    assert(wait_for_condition(() => api.finish_download != null));
+    w.apply_card_attachments(attachments);
+    assert(api.downloads == downloads + 1);
+    assert(f.preview_state() == "pdf-text" && f.shows_label(page_label));
+    api.finish_download();
+    assert(wait_for_condition(() => preview_button(pane, "Open Externally").get_sensitive()));
+    assert(f.preview_state() == "pdf-text" && f.shows_label(page_label));
+    assert(api.pdf_text_reads == 1);
+    assert(reader.buffer.get_selection_bounds(out start, out end));
+    assert(reader.buffer.get_text(start, end, false) == "Page");
+    text.set_active(false);
+    assert(f.preview_state() == "pdf" && f.shows_label(page_label));
+    if (from_search) api.finish_pdf_references();
     f.destroy();
 }
 
@@ -2672,6 +2741,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/saved_pdf_text_without_original", () => test_read_saved_pdf_text(false));
     av_add_test("/app_views/window/missing_pdf_search_extraction", () => test_read_saved_pdf_text(true, false));
     av_add_test("/app_views/window/saved_pdf_text_refresh", test_pdf_text_survives_card_attachment_refresh);
+    av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
+    av_add_test("/app_views/window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
     av_add_test("/app_views/window/find_replace", test_find_and_replace_edit_the_card);
     av_add_test("/app_views/window/reported_state", test_the_window_shows_what_the_controller_reports);
     av_add_test("/app_views/window/sync_now_refresh", test_sync_now_refreshes_remote_edits_and_deletions);
