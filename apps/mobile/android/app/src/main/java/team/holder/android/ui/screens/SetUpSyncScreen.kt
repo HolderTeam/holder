@@ -44,7 +44,8 @@ import team.holder.android.ui.githubErrorMessage
 import team.holder.android.ui.openUrlExternally
 import team.holder.android.ui.rememberSyncNotificationPermissionRequest
 
-private const val FIRST_SYNC_RETRY_MILLIS = 3_000L
+/** How long to wait before each retry of a first sync that failed. */
+private val FIRST_SYNC_RETRY_WAITS_MILLIS = listOf(3_000L, 5_000L)
 
 /** The guided setup's steps, in order. */
 internal enum class GuidedStep(val label: String) {
@@ -122,10 +123,12 @@ private fun SetUpSyncContent(
         step = GuidedStep.FirstSync
         suspend fun sync() = withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) }
         var synced = sync()
-        if (synced.pullError != null || synced.pushError != null) {
-            // GitHub can take a moment to accept a key it has just been given.
+        // GitHub can take a moment to accept a key it has just been given, or be having a busy day:
+        // after a setup that may have felt long, give it the benefit of the doubt before asking.
+        for (wait in FIRST_SYNC_RETRY_WAITS_MILLIS) {
+            if (synced.pullError == null && synced.pushError == null) break
             output.add("Sync", syncNowOutput(synced))
-            delay(FIRST_SYNC_RETRY_MILLIS)
+            delay(wait)
             synced = sync()
         }
         output.add("Sync", syncNowOutput(synced))
