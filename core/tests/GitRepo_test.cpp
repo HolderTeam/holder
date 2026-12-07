@@ -502,6 +502,49 @@ TEST_CASE(
   REQUIRE(local.push_branch("origin", "", true).status == holder::git::PushStatus::Pushed);
 }
 
+TEST_CASE(
+    "GitRepo push and fetch bound to an address refuse a remote that names another",
+    "[git][remote]"
+) {
+  const auto dir = make_temp_dir();
+  init_bare_repo(dir / "checked");
+  init_bare_repo(dir / "replacement");
+  const auto checked = (dir / "checked").string();
+  const auto replacement = (dir / "replacement").string();
+  holder::git::GitRepo local;
+  local.open_or_init(dir / "local");
+  local.write_file("seed.txt", "seed");
+  local.stage_path("seed.txt");
+  local.commit("Seed");
+  // The remote was changed after the caller checked it.
+  local.set_remote("origin", replacement);
+
+  REQUIRE_THROWS_AS(
+      local.push_branch("origin", "", true, checked),
+      holder::git::RemoteChangedError
+  );
+  REQUIRE_THROWS_AS(local.fetch_remote("origin", checked), holder::git::RemoteChangedError);
+  const auto branches = [](const std::string& path) {
+    git_repository* raw = nullptr;
+    REQUIRE(git_repository_open(&raw, path.c_str()) == 0);
+    git_strarray refs{};
+    REQUIRE(git_reference_list(&refs, raw) == 0);
+    const auto count = refs.count;
+    git_strarray_dispose(&refs);
+    git_repository_free(raw);
+    return count;
+  };
+  CHECK(branches(replacement) == 0);
+
+  // Bound to the address it has, it goes ahead.
+  CHECK(
+      local.push_branch("origin", "", true, replacement).status == holder::git::PushStatus::Pushed
+  );
+  CHECK_NOTHROW(local.fetch_remote("origin", replacement));
+  CHECK(branches(replacement) > 0);
+  CHECK(branches(checked) == 0);
+}
+
 TEST_CASE("GitRepo push_branch can set upstream on success", "[git]") {
   const auto dir = make_temp_dir();
   const auto remote_dir = dir / "remote";

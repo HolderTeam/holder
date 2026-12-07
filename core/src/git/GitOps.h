@@ -66,6 +66,12 @@ class GitOps {
   // which is correct for any adapter, only without the shorter lock.
   virtual void fetch_remote(const std::string& /*name*/) {}
   virtual void pull_fetched_ff_only(const std::string& name) { pull_remote_ff_only(name); }
+  // fetch_remote and push_branch, bound to the address the caller checked (GitRepo throws
+  // RemoteChangedError when the remote names another). The defaults can't check, so they
+  // transfer to whatever the remote names, as before.
+  virtual void fetch_remote_from(const std::string& name, const std::string& /*expected_url*/) {
+    fetch_remote(name);
+  }
   // GitRepo::fetched_remote_oid_hex. Nothing when the adapter can't tell, as the defaults
   // above fetch nothing.
   virtual std::optional<std::string> fetched_remote_oid_hex(const std::string&) {
@@ -86,6 +92,14 @@ class GitOps {
       const std::string& branch,
       bool set_upstream
   ) = 0;
+  virtual PushResult push_branch_to(
+      const std::string& name,
+      const std::string& /*expected_url*/,
+      const std::string& branch,
+      bool set_upstream
+  ) {
+    return push_branch(name, branch, set_upstream);
+  }
   // These operations are needed only when a pull reports divergence. Defaults keep
   // lightweight adapters source-compatible while making pull orchestration reusable
   // outside the C API's concrete RealGitOps path.
@@ -129,12 +143,19 @@ class RealGitOps final : public GitOps {
   void remove_remote(const std::string& name) override;
   void pull_remote_ff_only(const std::string& name) override;
   void fetch_remote(const std::string& name) override;
+  void fetch_remote_from(const std::string& name, const std::string& expected_url) override;
   void pull_fetched_ff_only(const std::string& name) override;
   std::optional<std::string> fetched_remote_oid_hex(const std::string& name) override;
   RemoteProbeResult probe_remote(const std::string& name) override;
   RemoteProbeResult probe_remote_url(const std::string& url) override;
   PushResult push_branch(const std::string& name, const std::string& branch, bool set_upstream)
       override;
+  PushResult push_branch_to(
+      const std::string& name,
+      const std::string& expected_url,
+      const std::string& branch,
+      bool set_upstream
+  ) override;
   std::filesystem::path repo_dir() const override;
 
   GitRepo::DivergedMergeResult merge_remote_taking_theirs_for_conflicts(

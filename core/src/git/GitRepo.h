@@ -41,6 +41,14 @@ struct GitHistoryPage {
 // Thrown by pull_remote_ff_only when local and remote have diverged (neither is an ancestor of
 // the other). Carries both OIDs (hex) so a caller that wants to resolve the divergence -- rather
 // than just surface the failure -- doesn't have to re-derive them via its own branch/ref lookup.
+// The remote a fetch or push was bound to isn't what the repository's configuration now names:
+// it was changed after the caller checked it, so nothing was transferred.
+class RemoteChangedError : public std::runtime_error {
+ public:
+  RemoteChangedError()
+      : std::runtime_error("The project's remote changed while syncing.") {}
+};
+
 class NonFastForwardPullError : public std::runtime_error {
  public:
   NonFastForwardPullError(std::string local_oid, std::string remote_oid, std::string remote)
@@ -119,7 +127,13 @@ class GitRepo {
   // The network half of a pull: brings the remote's commits into the object database and
   // updates refs/remotes/<name>/*, and nothing else. The branch, index and working tree are
   // untouched, so a caller can run it without the project's lock while cards are saved.
-  void fetch_remote(const std::string& name);
+  // With [expected_url], only from that address: if the remote now names another, it throws
+  // RemoteChangedError before contacting anything. libgit2 reads the address once, at lookup,
+  // so a change after that can't redirect the transfer.
+  void fetch_remote(
+      const std::string& name,
+      const std::optional<std::string>& expected_url = std::nullopt
+  );
   // The local half: fast-forwards the current branch to what the last fetch_remote brought,
   // or throws NonFastForwardPullError as pull_remote_ff_only does. No network.
   void pull_fetched_ff_only(const std::string& name);
@@ -131,8 +145,13 @@ class GitRepo {
   // Uses a detached remote and the configured credentials; no repository is needed
   // and no configuration, refs, or files are changed.
   RemoteProbeResult probe_remote_url(const std::string& url);
-  // Push local branch to remote.
-  PushResult push_branch(const std::string& name, const std::string& branch, bool set_upstream);
+  // Push local branch to remote. With [expected_url], only to that address, as fetch_remote.
+  PushResult push_branch(
+      const std::string& name,
+      const std::string& branch,
+      bool set_upstream,
+      const std::optional<std::string>& expected_url = std::nullopt
+  );
 
   struct DivergedMergeResult {
     // Relative paths changed on both sides since the merge-base -- the file-level "conflict"

@@ -66,6 +66,9 @@ class RecordingGitOps final : public holder::git::GitOps {
   // Run while the sync is out on the network, without the project's lock.
   std::function<void()> during_fetch;
   std::function<void()> during_push;
+  // The addresses the sync bound its fetch and push to.
+  std::vector<std::string> fetched_from;
+  std::vector<std::string> pushed_to;
 
   void open_or_init(const std::filesystem::path& path) override {
     root = path;
@@ -93,6 +96,19 @@ class RecordingGitOps final : public holder::git::GitOps {
     return {};
   }
   holder::git::RemoteProbeResult probe_remote(const std::string&) override { return {}; }
+  void fetch_remote_from(const std::string& name, const std::string& expected_url) override {
+    fetched_from.push_back(expected_url);
+    fetch_remote(name);
+  }
+  holder::git::PushResult push_branch_to(
+      const std::string& name,
+      const std::string& expected_url,
+      const std::string& branch,
+      bool set_upstream
+  ) override {
+    pushed_to.push_back(expected_url);
+    return push_branch(name, branch, set_upstream);
+  }
   holder::git::PushResult push_branch(const std::string&, const std::string&, bool) override {
     calls.push_back("push");
     if (during_push) during_push();
@@ -1275,4 +1291,29 @@ TEST_CASE(
     CHECK_FALSE(state->last_pull_status.has_value());
     CHECK_FALSE(state->last_sync_error.has_value());
   }
+}
+
+TEST_CASE("A sync binds its fetch and push to the remote it checked", "[sync][operation][remote]") {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  create_project(db, "proj-1", dir / "project", "https://example.com/checked.git");
+  RecordingGitOps git;
+
+  const auto result = holder::sync::run_project_sync(
+      db,
+      &fts,
+      git,
+      "proj-1",
+      {.pull = true,
+       .push = true,
+       .push_after_failed_pull = false,
+       .branch = "",
+       .set_upstream = true,
+       .now = 300}
+  );
+
+  REQUIRE(result.succeeded());
+  CHECK(git.fetched_from == std::vector<std::string>{"https://example.com/checked.git"});
+  CHECK(git.pushed_to == std::vector<std::string>{"https://example.com/checked.git"});
 }

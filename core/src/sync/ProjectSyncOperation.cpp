@@ -1,6 +1,7 @@
 #include "sync/ProjectSyncOperation.h"
 
 #include "card/CardStore.h"
+#include "git/GitRepo.h"
 #include "git/RepoLocks.h"
 #include "git/RepoSyncMetrics.h"
 #include "privacy/ProjectPrivacy.h"
@@ -15,13 +16,6 @@
 
 namespace holder::sync {
 namespace {
-
-// The project's remote changed while this sync was out on the network: what it fetched or sent
-// belongs to the old remote, so it stops and records nothing.
-struct RemoteChangedDuringSync : std::runtime_error {
-  RemoteChangedDuringSync()
-      : std::runtime_error("The project's remote changed while syncing.") {}
-};
 
 bool push_succeeded(holder::git::PushStatus status) {
   return status == holder::git::PushStatus::Pushed || status == holder::git::PushStatus::UpToDate;
@@ -135,7 +129,7 @@ ProjectSyncResult run_project_sync(
   const auto locked = [&](const auto& step) {
     return lock_project([&](const holder::model::Project& now_project) {
       if (started_remote && now_project.git_remote_url != *started_remote)
-        throw RemoteChangedDuringSync();
+        throw holder::git::RemoteChangedError();
       return step();
     });
   };
@@ -209,7 +203,8 @@ ProjectSyncResult run_project_sync(
       {
         // Network: objects and refs/remotes only, so cards can be saved meanwhile.
         const auto adapter = git.lock_adapter();
-        git.fetch_remote("origin");
+        // Bound to the address checked above, so a remote changed meanwhile can't redirect it.
+        git.fetch_remote_from("origin", *project.git_remote_url);
       }
       locked([&] {
         // A card saved during the fetch leaves the branch ahead of what was fetched: that is
@@ -275,7 +270,13 @@ ProjectSyncResult run_project_sync(
       // later commit, which the next sync pushes.
       const auto push = [&] {
         const auto adapter = git.lock_adapter();
-        return git.push_branch("origin", request.branch, request.set_upstream);
+        // Bound to the address checked above, so a remote changed meanwhile can't redirect it.
+        return git.push_branch_to(
+            "origin",
+            *project.git_remote_url,
+            request.branch,
+            request.set_upstream
+        );
       }();
       result.push.status = push.status;
       result.push.ahead_count = push.ahead_count;

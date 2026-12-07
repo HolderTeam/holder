@@ -43,6 +43,10 @@ void RealGitOps::pull_remote_ff_only(const std::string& name) { repo_.pull_remot
 
 void RealGitOps::fetch_remote(const std::string& name) { repo_.fetch_remote(name); }
 
+void RealGitOps::fetch_remote_from(const std::string& name, const std::string& expected_url) {
+  repo_.fetch_remote(name, expected_url);
+}
+
 void RealGitOps::pull_fetched_ff_only(const std::string& name) { repo_.pull_fetched_ff_only(name); }
 
 std::optional<std::string> RealGitOps::fetched_remote_oid_hex(const std::string& name) {
@@ -66,6 +70,15 @@ PushResult RealGitOps::push_branch(
   return repo_.push_branch(name, branch, set_upstream);
 }
 // LCOV_EXCL_STOP
+
+PushResult RealGitOps::push_branch_to(
+    const std::string& name,
+    const std::string& expected_url,
+    const std::string& branch,
+    bool set_upstream
+) {
+  return repo_.push_branch(name, branch, set_upstream, expected_url);
+}
 
 std::filesystem::path RealGitOps::repo_dir() const { return repo_.repo_dir(); }
 
