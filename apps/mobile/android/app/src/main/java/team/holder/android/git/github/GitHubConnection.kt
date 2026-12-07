@@ -217,8 +217,16 @@ object GitHubConnection {
         }
     }
 
-    /** Removes [contributor] from [owner]/[repo], or cancels their invitation. Their devices'
-     * keys go on the next device check, which sees they can't push any more. */
+    /** Every deploy key on [owner]/[repo], read in full. */
+    suspend fun repositoryKeys(context: Context, owner: String, repo: String): GitHubResult<List<RepositoryKey>> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.deployKeys(githubApiHttpClient, accessToken, owner, repo)
+        }
+    }
+
+    /** Asks GitHub to remove [contributor] from [owner]/[repo], or cancel their invitation; see
+     * [ContributorRemoval] for the whole of it, with the check and their devices. */
     suspend fun removeContributor(context: Context, owner: String, repo: String, contributor: Contributor): GitHubResult<Unit> {
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->

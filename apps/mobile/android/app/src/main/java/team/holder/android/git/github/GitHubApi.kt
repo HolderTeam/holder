@@ -422,13 +422,32 @@ internal object GitHubApi {
             }
         }.getOrElse { networkFailure(it) }
 
-    /** `DELETE /repos/{owner}/{repo}/collaborators/{login}`. Someone already gone counts as
-     * removed. */
+    /** `GET /repos/{owner}/{repo}/keys`, read in full: every deploy key on the repository. */
+    fun deployKeys(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<RepositoryKey>> {
+        val keys = mutableListOf<RepositoryKey>()
+        var page = 1
+        while (true) {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/keys?per_page=100&page=$page").build()
+            val found = runCatching {
+                client.newCall(request).execute().use { response ->
+                    val text = response.body.string()
+                    if (!response.isSuccessful) return mapGenericError(response.code, text)
+                    Contributors.parseKeys(text) to JSONArray(text).length()
+                }
+            }.getOrElse { return networkFailure(it) }
+            keys += found.first
+            if (found.second < 100) return GitHubResult.Success(keys)
+            page++
+        }
+    }
+
+    /** `DELETE /repos/{owner}/{repo}/collaborators/{login}`. A 404 isn't an error, but nor is it
+     * proof: GitHub gives it without access too, so the caller reads the list again. */
     fun removeCollaborator(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<Unit> =
         delete(client, accessToken, "$API_BASE/repos/$owner/$repo/collaborators/$login")
 
-    /** `DELETE /repos/{owner}/{repo}/invitations/{id}`. An invitation already accepted or
-     * cancelled counts as cancelled. */
+    /** `DELETE /repos/{owner}/{repo}/invitations/{id}`. A 404 may mean it was accepted
+     * meanwhile, so the caller reads the list again rather than take it as cancelled. */
     fun cancelInvitation(client: OkHttpClient, accessToken: String, owner: String, repo: String, invitationId: Long): GitHubResult<Unit> =
         delete(client, accessToken, "$API_BASE/repos/$owner/$repo/invitations/$invitationId")
 
