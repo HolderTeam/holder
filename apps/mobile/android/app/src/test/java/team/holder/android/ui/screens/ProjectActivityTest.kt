@@ -14,39 +14,48 @@ class ProjectActivityTest {
         GitSyncStatus(pushAt, pullAt, uncommitted, 0, null, null, error)
 
     @Test
-    fun `a project kept on this device says only when it was edited`() {
-        assertEquals(ProjectActivity("Edited 5 minutes ago", null, false), projectActivity(now - 300, null, now, utc))
-        assertEquals(ProjectActivity("No cards yet", null, false), projectActivity(null, null, now, utc))
-        assertEquals(ProjectActivity("Edited yesterday", null, false), projectActivity(now - 86_400, null, now, utc))
+    fun `a project kept on this device says how many cards, and when one was edited`() {
+        assertEquals(ProjectActivity("12 cards · Edited 5 min ago", null, false), projectActivity(12, now - 300, null, now, utc))
+        assertEquals(ProjectActivity("1 card · Edited 2 hr ago", null, false), projectActivity(1, now - 7_200, null, now, utc))
+        assertEquals(ProjectActivity("3 cards · Edited yesterday", null, false), projectActivity(3, now - 86_400, null, now, utc))
+        assertEquals(ProjectActivity("No cards yet", null, false), projectActivity(0, null, null, now, utc))
+        // Every card in the trash: none live, but it was edited.
+        assertEquals(ProjectActivity("No cards · Edited just now", null, false), projectActivity(0, now, null, now, utc))
+        // Counts not read: the rest still says what it can.
+        assertEquals(ProjectActivity("Edited 5 min ago", null, false), projectActivity(null, now - 300, null, now, utc))
     }
 
     @Test
-    fun `a synced project says how its sync stands, in the Sync page's words`() {
+    fun `a synced project says how its sync stands, in short`() {
         val edited = now - 3_600
         assertEquals(
-            ProjectActivity("Edited 1 hour ago", "Synced 2 minutes ago", false),
-            projectActivity(edited, status(pushAt = now - 600, pullAt = now - 120), now, utc),
+            ProjectActivity("4 cards · Edited 1 hr ago", "Synced 2 min ago", false),
+            projectActivity(4, edited, status(pushAt = now - 600, pullAt = now - 120), now, utc),
         )
-        assertEquals(ProjectActivity("Edited 1 hour ago", "Not synced yet", false), projectActivity(edited, status(), now, utc))
+        assertEquals(ProjectActivity("4 cards · Edited 1 hr ago", "Not synced yet", false), projectActivity(4, edited, status(), now, utc))
         assertEquals(
-            ProjectActivity("Edited 1 hour ago", "Changes waiting to sync", false),
-            projectActivity(edited, status(pullAt = now - 60, uncommitted = 1), now, utc),
+            ProjectActivity("4 cards · Edited 1 hr ago", "Waiting to sync", false),
+            projectActivity(4, edited, status(pullAt = now - 60, uncommitted = 1), now, utc),
         )
     }
 
     @Test
     fun `only a problem for the person is marked, and being offline isn't one`() {
         assertEquals(
-            ProjectActivity("Edited just now", "Sync needs you", true),
-            projectActivity(now, status(pullAt = now - 60, error = "authentication required"), now, utc),
+            ProjectActivity("1 card · Edited just now", "Sync needs you", true),
+            projectActivity(1, now, status(pullAt = now - 60, error = "authentication required"), now, utc),
         )
         assertEquals(
-            ProjectActivity("Edited just now", "Offline · synced 1 minute ago", false),
-            projectActivity(now, status(pullAt = now - 60, error = "failed to resolve address for github.com"), now, utc),
+            ProjectActivity("1 card · Edited just now", "Offline", false),
+            projectActivity(1, now, status(pullAt = now - 60, error = "failed to resolve address for github.com"), now, utc),
         )
-        assertEquals(
-            ProjectActivity("Edited just now", "Offline", false),
-            projectActivity(now, status(error = "could not resolve host"), now, utc),
-        )
+    }
+
+    @Test
+    fun `the short form only shortens minutes and hours`() {
+        assertEquals("5 min ago", timeAgo(now - 300, now, utc, short = true))
+        assertEquals("5 minutes ago", timeAgo(now - 300, now, utc))
+        assertEquals("just now", timeAgo(now - 10, now, utc, short = true))
+        assertEquals("on 1 Dec", timeAgo(now - 6 * 86_400, now, utc, short = true))
     }
 }

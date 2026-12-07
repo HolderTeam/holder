@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -108,7 +109,7 @@ fun ProjectListScreen(
     suspend fun refresh() {
         nowSeconds = System.currentTimeMillis() / 1000
         state = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listProjects() }
+            withContext(Dispatchers.IO) { HolderNative.listProjects(includeCardCounts = true) }
         }.fold(
             onSuccess = { LoadState.Success(it) },
             onFailure = { LoadState.Error(it.message ?: it::class.java.simpleName) },
@@ -207,6 +208,7 @@ fun ProjectListScreen(
                             LazyColumn {
                                 items(current.value, key = { it.projectId }) { project ->
                                     val activity = projectActivity(
+                                        project.cardCount,
                                         project.lastCardChangeAt,
                                         syncStatuses[project.projectId].takeUnless { project.gitRemoteUrl.isNullOrBlank() },
                                         nowSeconds,
@@ -229,6 +231,8 @@ fun ProjectListScreen(
                                                     },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
                                         },

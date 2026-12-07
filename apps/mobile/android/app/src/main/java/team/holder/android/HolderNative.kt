@@ -97,6 +97,8 @@ data class HolderProject(
     val privacyMode: String,
     /** When a card in it last changed, trashing included; null without cards, or when not read. */
     val lastCardChangeAt: Long? = null,
+    /** Its live cards; null unless the list was asked to count them. */
+    val cardCount: Int? = null,
 )
 
 data class HolderCard(
@@ -696,17 +698,19 @@ object HolderNative {
         }
     }
 
-    fun listProjects(): List<HolderProject> {
+    /** Every project on this device; [includeCardCounts] counts each one's live cards too. */
+    fun listProjects(includeCardCounts: Boolean = false): List<HolderProject> {
         val result = ArrayList<HolderProject>()
         readLane.call { context ->
             var count: Int
             do {
                 val page = Projects.listProjects(context, order = ListProjectsOrder.UPDATED_AT_DESC,
-                                                 limit = PROJECT_PAGE, offset = result.size)
+                                                 limit = PROJECT_PAGE, offset = result.size,
+                                                 includeCardCounts = includeCardCounts)
                 count = page.size
                 page.forEach { project ->
                     result.add(HolderProject(project.projectId, project.name,
-                        project.gitRemoteUrl, project.privacyMode.value, project.lastCardChangeAt))
+                        project.gitRemoteUrl, project.privacyMode.value, project.lastCardChangeAt, project.cardCount))
                 }
             } while (count == PROJECT_PAGE)
         }

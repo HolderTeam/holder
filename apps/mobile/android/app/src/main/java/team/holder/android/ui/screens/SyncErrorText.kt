@@ -104,38 +104,54 @@ fun syncStatusLine(
     return SyncStatusLine(text, needsYou = false)
 }
 
-/** A project's row in the project list: when a card last changed, and how its sync stands.
- * [sync] is null for a project kept on this device only, or until its status is read;
- * [syncNeedsYou] when that part is a problem for the person to look at. */
+/** A project's row in the project list: how many cards, when one last changed, and how its
+ * sync stands. [edited] holds the first two. [sync] is null for a project kept on this device
+ * only, or until its status is read; [syncNeedsYou] when that part is a problem for the person
+ * to look at. */
 data class ProjectActivity(val edited: String, val sync: String?, val syncNeedsYou: Boolean)
 
-/** What the project list says under a project's name, in the Sync page's words. An offline
- * failure isn't the person's to fix, so it reads as waiting, not as a problem. */
+/** What the project list says under a project's name, in the Sync page's words, short enough
+ * for one line on a phone. An offline failure isn't the person's to fix, so it reads as
+ * waiting, not as a problem. */
 fun projectActivity(
+    cardCount: Int?,
     lastCardChangeAt: Long?,
     status: GitSyncStatus?,
     nowSeconds: Long,
     zone: ZoneId = ZoneId.systemDefault(),
 ): ProjectActivity {
-    val edited = lastCardChangeAt?.let { "Edited ${timeAgo(it, nowSeconds, zone)}" } ?: "No cards yet"
+    fun ago(at: Long) = timeAgo(at, nowSeconds, zone, short = true)
+    // A project whose cards are all in the trash has none, but was edited.
+    val edited = if (lastCardChangeAt == null && (cardCount ?: 0) == 0) {
+        "No cards yet"
+    } else {
+        listOfNotNull(
+            cardCount?.let { if (it == 0) "No cards" else if (it == 1) "1 card" else "$it cards" },
+            lastCardChangeAt?.let { "Edited ${ago(it)}" },
+        ).joinToString(" · ")
+    }
     if (status == null) return ProjectActivity(edited, null, syncNeedsYou = false)
     val last = listOfNotNull(status.lastPushAt, status.lastPullAt).maxOrNull()
     val waiting = status.uncommittedChangesCount + status.unpushedCommitsCount > 0
     val error = status.lastSyncError
     return when {
-        error != null && syncErrorKind(error) == SyncErrorKind.OFFLINE ->
-            ProjectActivity(edited, last?.let { "Offline · synced ${timeAgo(it, nowSeconds, zone)}" } ?: "Offline", syncNeedsYou = false)
+        error != null && syncErrorKind(error) == SyncErrorKind.OFFLINE -> ProjectActivity(edited, "Offline", syncNeedsYou = false)
         error != null -> ProjectActivity(edited, "Sync needs you", syncNeedsYou = true)
         last == null -> ProjectActivity(edited, "Not synced yet", syncNeedsYou = false)
-        waiting -> ProjectActivity(edited, "Changes waiting to sync", syncNeedsYou = false)
-        else -> ProjectActivity(edited, "Synced ${timeAgo(last, nowSeconds, zone)}", syncNeedsYou = false)
+        waiting -> ProjectActivity(edited, "Waiting to sync", syncNeedsYou = false)
+        else -> ProjectActivity(edited, "Synced ${ago(last)}", syncNeedsYou = false)
     }
 }
 
-/** "just now", "5 minutes ago", "3 hours ago", "yesterday", or "on 6 Dec". */
-internal fun timeAgo(epochSeconds: Long, nowSeconds: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+/** "just now", "5 minutes ago", "3 hours ago", "yesterday", or "on 6 Dec"; [short] says "5 min
+ * ago" and "3 hr ago", for a line with little room. */
+internal fun timeAgo(epochSeconds: Long, nowSeconds: Long, zone: ZoneId = ZoneId.systemDefault(), short: Boolean = false): String {
     val seconds = (nowSeconds - epochSeconds).coerceAtLeast(0)
-    fun count(n: Long, unit: String) = "$n $unit${if (n == 1L) "" else "s"} ago"
+    fun count(n: Long, unit: String) = when {
+        short && unit == "minute" -> "$n min ago"
+        short && unit == "hour" -> "$n hr ago"
+        else -> "$n $unit${if (n == 1L) "" else "s"} ago"
+    }
     val then = Instant.ofEpochSecond(epochSeconds).atZone(zone).toLocalDate()
     val today = Instant.ofEpochSecond(nowSeconds).atZone(zone).toLocalDate()
     return when {
