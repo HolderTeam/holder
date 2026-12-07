@@ -67,7 +67,7 @@ def test_report_distinguishes_live_pass_skip_and_unobserved_checks(contract, tmp
 
 def test_trait_scenarios_supplement_existing_evidence_only_on_their_transports(contract):
     rows = {(row.operation, row.transport): row for row in inventory(contract)}
-    for operation in ("search_cards", "search_ai_messages", "search_resources", "get_ai_message_backlinks",
+    for operation in ("search_cards", "search_ai_messages", "search_resources", "search_pdf_pages", "get_ai_message_backlinks",
                       "delete_ai_messages_message_id", "post_ai_messages_message_id_restore"):
         assert rows[operation, "HTTP"].behavior
         assert not rows[operation, "HTTP"].behavior_gap

@@ -221,7 +221,11 @@ void FtsIndexer::delete_resource(const std::string& resource_id) {
       "DELETE FROM resources_fts WHERE resource_id = ?;",
       resource_id
   );
-  write_resource_search(db_.handle(), "DELETE FROM pdf_pages_fts WHERE resource_id = ?;", resource_id);
+  write_resource_search(
+      db_.handle(),
+      "DELETE FROM pdf_pages_fts WHERE resource_id = ?;",
+      resource_id
+  );
 }
 
 void FtsIndexer::delete_project_resources(const std::string& project_id) {
@@ -230,7 +234,11 @@ void FtsIndexer::delete_project_resources(const std::string& project_id) {
       "DELETE FROM resources_fts WHERE project_id = ?;",
       project_id
   );
-  write_resource_search(db_.handle(), "DELETE FROM pdf_pages_fts WHERE project_id = ?;", project_id);
+  write_resource_search(
+      db_.handle(),
+      "DELETE FROM pdf_pages_fts WHERE project_id = ?;",
+      project_id
+  );
 }
 
 void FtsIndexer::rebuild_resources() {
