@@ -812,6 +812,9 @@ object HolderNative {
     internal fun createProjectContract(project: NewProject): Project =
         saveLane.call { Projects.createProject(it, project) }
 
+    fun getProject(projectId: String): HolderProject =
+        fromContractProject(readLane.call { Projects.getProject(it, projectId) })
+
     fun renameProject(projectId: String, name: String): HolderProject =
         fromContractProject(saveLane.call { Projects.updateProject(it, projectId, ProjectUpdate(name = name)) })
 

@@ -14,7 +14,7 @@ class InviteTextTest {
             "I've shared my Holder project \"Family\" with you.\n" +
                 "1. Accept the invitation: https://github.com/alice/family/invitations\n" +
                 "2. Open the attached file in Holder. I'll send you its password separately.",
-            inviteText("Family", "alice", "family", InviteResult.Invited, encrypted = true),
+            shareProjectMessage("Family", "https://github.com/alice/family/invitations", encrypted = true),
         )
     }
 
@@ -22,8 +22,33 @@ class InviteTextTest {
     fun `someone who can already push only opens the file, with no password for a plain project`() {
         assertEquals(
             "I've shared my Holder project \"Family\" with you.\nOpen the attached file in Holder.",
-            inviteText("Family", "alice", "family", InviteResult.AlreadyCollaborator, encrypted = false),
+            shareProjectMessage("Family", invitationUrl = null, encrypted = false),
         )
+    }
+
+    @Test
+    fun `the page says what was done`() {
+        assertEquals("Invited bob.", sentSummary("bob", InviteResult.Invited))
+        assertEquals("bob can already push.", sentSummary("bob", InviteResult.AlreadyCollaborator))
+        assertEquals(null, sentSummary(null, null))
+    }
+
+    @Test
+    fun `a file still owed after an invite is retried alone, for the same person only`() {
+        val owed = Sent("bob", InviteResult.Invited, file = null)
+        assertEquals(owed, owedFile(owed, "Bob"))
+        assertEquals(null, owedFile(owed, "carol"))
+        assertEquals(null, owedFile(Sent("bob", InviteResult.Invited, file = "{}"), "bob"))
+        assertEquals(null, owedFile(Sent(null, null, file = null), null))
+    }
+
+    @Test
+    fun `an owed file stays retryable when the page can no longer invite`() {
+        val owed = Sent("bob", InviteResult.Invited, file = null)
+        assertEquals(owed, owedRetry(owed, canInvite = false, typed = null))
+        assertEquals(owed, owedRetry(owed, canInvite = true, typed = "bob"))
+        assertEquals(null, owedRetry(owed, canInvite = true, typed = "carol"))
+        assertEquals(null, owedRetry(Sent(null, null, file = null), canInvite = false, typed = null))
     }
 
     @Test
