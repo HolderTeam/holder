@@ -185,9 +185,9 @@ private fun SetUpSyncContent(
         )
         OutlinedCard(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Guided Setup", style = MaterialTheme.typography.titleMedium)
+                Text("Guided Setup (Recommended)", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Recommended. Holder makes a private repository on your GitHub account and does the rest. " +
+                    "Holder makes a private repository on your GitHub account and does the rest. " +
                         "You'll sign in, or make a free account, and let Holder in.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 4.dp),
