@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import team.holder.android.HolderSettings
 import team.holder.android.git.github.Contributor
 import team.holder.android.git.github.ContributorRemoval
 import team.holder.android.git.github.GitHubConnection
@@ -39,6 +41,7 @@ fun ContributorsScreen(projectId: String, onBack: () -> Unit) {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val repository = project.gitRemoteUrl?.let(::parseGitHubOwnerRepo)
+        val showDetails by HolderSettings.showSyncDetails(context).collectAsState(initial = false)
         var contributors by remember(projectId) { mutableStateOf<GitHubResult<List<Contributor>>?>(null) }
         // Keys Holder added for people who are no longer contributors: their devices can still sync.
         var leftover by remember(projectId) { mutableStateOf<GitHubResult<List<RepositoryKey>>?>(null) }
@@ -107,6 +110,7 @@ fun ContributorsScreen(projectId: String, onBack: () -> Unit) {
                         },
                     )
                 }
+                DeviceRequestsSection(project, owner, repo, output, refresh = reload, modifier = inset)
                 when (val keys = leftover) {
                     null, is GitHubResult.Success -> Unit
                     is GitHubResult.Failure -> Text(
@@ -133,6 +137,7 @@ fun ContributorsScreen(projectId: String, onBack: () -> Unit) {
                         )
                     }
                 }
+                DevicesGivenAccessSection(project, owner, repo, output, showDetails, refresh = reload, modifier = inset)
             }
         }
 

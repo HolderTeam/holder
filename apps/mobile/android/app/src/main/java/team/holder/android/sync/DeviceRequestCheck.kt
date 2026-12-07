@@ -24,8 +24,10 @@ import team.holder.android.git.github.PendingDeviceRecords
 import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.parseGitHubOwnerRepo
 
-/** Opens a project's Sync screen; the project's ID is in [EXTRA_PROJECT_ID]. */
-const val ACTION_OPEN_PROJECT_SYNC = "team.holder.android.action.OPEN_PROJECT_SYNC"
+/** Opens a project's Contributors page, where its devices are; the project's ID is in
+ * [EXTRA_PROJECT_ID]. The action's name is from when they were on the Sync page: kept, so a
+ * notification already shown still opens. */
+const val ACTION_OPEN_PROJECT_CONTRIBUTORS = "team.holder.android.action.OPEN_PROJECT_SYNC"
 const val EXTRA_PROJECT_ID = "team.holder.android.extra.PROJECT_ID"
 
 private const val CHECK_INTERVAL_MS = 5 * 60_000L
@@ -33,7 +35,7 @@ private const val CHANNEL_ID = "device_requests"
 
 /** The owner's side of device requests, from background sync: finds open requests on the
  * repositories this account can add devices to, and either notifies about each new one or, where
- * the owner turned on automatic approval, adds it with the same checks as the Sync screen. It
+ * the owner turned on automatic approval, adds it with the same checks as the Contributors page. It
  * also removes recorded devices whose requester can no longer push there. */
 object DeviceRequestCheck {
     suspend fun run(context: Context, projects: List<HolderProject>, now: Long = System.currentTimeMillis()) {
@@ -125,7 +127,7 @@ object DeviceRequestCheck {
 
     private fun notifyRequest(context: Context, project: HolderProject, issue: DeviceRequestIssue): Boolean {
         val device = issue.request?.deviceName ?: "a device"
-        return post(context, project, "${issue.repository}#${issue.number}", "${issue.authorLogin} asks to add $device", "To ${project.name}. Add or decline it on the Sync screen.")
+        return post(context, project, "${issue.repository}#${issue.number}", "${issue.authorLogin} asks to add $device", "To ${project.name}. Add or decline it in Contributors.")
     }
 
     private fun notifyAdded(context: Context, project: HolderProject, issue: DeviceRequestIssue) {
@@ -146,7 +148,7 @@ object DeviceRequestCheck {
         )
         val id = key.hashCode()
         val intent = Intent(context, MainActivity::class.java).apply {
-            action = ACTION_OPEN_PROJECT_SYNC
+            action = ACTION_OPEN_PROJECT_CONTRIBUTORS
             putExtra(EXTRA_PROJECT_ID, project.projectId)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
