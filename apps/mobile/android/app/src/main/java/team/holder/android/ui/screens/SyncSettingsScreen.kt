@@ -67,6 +67,7 @@ fun SyncSettingsScreen(onBack: () -> Unit, browserLauncher: GitHubConnectionCoor
     val scope = rememberCoroutineScope()
     val backgroundSyncEnabled by HolderSettings.gitBackgroundSyncEnabled(context).collectAsState(initial = HolderSettings.GIT_BACKGROUND_SYNC_DEFAULT)
     val conflictMarkers by HolderSettings.conflictMarkers(context).collectAsState(initial = false)
+    val showSyncDetails by HolderSettings.showSyncDetails(context).collectAsState(initial = false)
     val backgroundSyncIntervalMinutes by HolderSettings.gitBackgroundSyncIntervalMinutes(context)
         .collectAsState(initial = HolderSettings.DEFAULT_BACKGROUND_SYNC_INTERVAL_MINUTES)
     var intervalMenuExpanded by remember { mutableStateOf(false) }
@@ -200,6 +201,20 @@ fun SyncSettingsScreen(onBack: () -> Unit, browserLauncher: GitHubConnectionCoor
                     checked = conflictMarkers,
                     onCheckedChange = { enabled ->
                         scope.launch { HolderSettings.setConflictMarkers(context, enabled) }
+                    },
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Show sync details")
+                    Text("Push and Pull, raw sync statuses, and each project page's output, for troubleshooting.")
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Switch(
+                    checked = showSyncDetails,
+                    onCheckedChange = { enabled ->
+                        scope.launch { HolderSettings.setShowSyncDetails(context, enabled) }
                     },
                 )
             }

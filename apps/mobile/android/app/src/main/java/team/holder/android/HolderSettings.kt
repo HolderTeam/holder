@@ -35,6 +35,7 @@ object HolderSettings {
     private val MANUAL_CAPITALIZATION = booleanPreferencesKey("manual_capitalization")
     private val TRIM_WHITESPACE_IN_CODE_BLOCKS = booleanPreferencesKey("trim_whitespace_in_code_blocks")
     private val CONFLICT_MARKERS = booleanPreferencesKey("conflict_markers")
+    private val SHOW_SYNC_DETAILS = booleanPreferencesKey("show_sync_details")
     private val CARD_LIST_BOARD_VIEW_ENABLED = booleanPreferencesKey("card_list_board_view_enabled")
     private val CARD_LIST_ORDER = stringPreferencesKey("card_list_order")
     private val GIT_SYNC_CONSECUTIVE_FAILURES = intPreferencesKey("git_sync_consecutive_failures")
@@ -178,6 +179,16 @@ object HolderSettings {
 
     suspend fun setConflictMarkers(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { it[CONFLICT_MARKERS] = enabled }
+    }
+
+    /** Off by default: project pages show what a person needs and keep the rest out of the way.
+     * On shows Push and Pull, raw sync statuses, pasting a device's request by hand, and every
+     * page's output pane, for developers and the curious. */
+    fun showSyncDetails(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[SHOW_SYNC_DETAILS] ?: false }
+
+    suspend fun setShowSyncDetails(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[SHOW_SYNC_DETAILS] = enabled }
     }
 
     /** Off by default: lines inside a fenced code block are exempt from all trailing-whitespace
