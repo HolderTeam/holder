@@ -359,7 +359,7 @@ std::vector<holder::model::Resource> ResourceRepo::list_for_extraction_source(
       "SELECT r.resource_id FROM resources r JOIN resource_metadata m "
       "ON m.resource_id = r.resource_id WHERE r.project_id = ? AND r.type = 'extraction' "
       "AND m.property = 'extraction.source.asset_id' AND m.value_index = 0 AND m.value = ? "
-      "ORDER BY r.created_at DESC, r.resource_id;",
+      "ORDER BY r.updated_at DESC, r.created_at DESC, r.resource_id;",
       "prepare list asset extractions failed"
   );
   bind_text(stmt.get(), 1, project_id);

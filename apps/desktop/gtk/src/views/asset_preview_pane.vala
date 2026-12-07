@@ -52,6 +52,7 @@ public class AssetPreviewPane : Object {
     private Gtk.ScrolledWindow saved_text_scroll;
     private Gtk.Label saved_text_status;
     private Gtk.Button copy_page_button;
+    private Gtk.Button current_text_button;
     private Gtk.Widget page_navigation;
     private Gtk.Box zoom_controls;
     private string[] saved_pages = {};
@@ -65,7 +66,7 @@ public class AssetPreviewPane : Object {
     private Gee.ArrayList<CardAttachment> attachments = new Gee.ArrayList<CardAttachment>();
 
     public Gtk.Widget widget { get; private set; }
-    public signal void saved_text_requested();
+    public signal void saved_text_requested(bool use_current_extraction);
     public signal void attach_requested();
     public signal void close_requested();
     public signal void attachment_selected(uint index);
@@ -78,7 +79,8 @@ public class AssetPreviewPane : Object {
         show_empty();
     }
 
-    public void set_attachments(Gee.ArrayList<CardAttachment> values, int selected_index = 0) {
+    public void set_attachments(Gee.ArrayList<CardAttachment> values, int selected_index = 0,
+                                bool preserve_preview = false) {
         attachments = values;
         // The dropdown selects the first item as soon as one is appended, which would announce a
         // selection nobody made; keep the guard up for the whole rebuild.
@@ -99,7 +101,11 @@ public class AssetPreviewPane : Object {
         var index = selected_index.clamp(0, attachments.size - 1);
         attachment_selector.set_selected((uint) index);
         changing_selection = false;
-        show_loading(attachments[index]);
+        if (preserve_preview) {
+            set_header(attachments[index]);
+        } else {
+            show_loading(attachments[index]);
+        }
         refresh_navigation_buttons(index);
     }
 
@@ -163,10 +169,13 @@ public class AssetPreviewPane : Object {
         export_button.set_sensitive(true);
     }
 
-    public void show_saved_pdf_text(string[] pages) {
+    public void show_saved_pdf_text(string[] pages, bool matched_extraction_missing = false) {
         loading_saved_text = false;
         saved_pages = pages;
-        saved_text_status.set_text("No saved text is available for this PDF yet.");
+        current_text_button.set_visible(matched_extraction_missing);
+        saved_text_status.set_text(matched_extraction_missing
+            ? "The saved extraction for this search result is no longer available."
+            : "No saved text is available for this PDF yet.");
         update_pdf_view();
     }
 
@@ -179,11 +188,18 @@ public class AssetPreviewPane : Object {
     private void on_text_toggled() {
         if (!text_button.get_visible()) return;
         if (text_button.get_active() && saved_pages.length == 0 && !loading_saved_text) {
-            loading_saved_text = true;
-            saved_text_status.set_text("Loading saved text…");
-            saved_text_requested();
+            request_saved_text(false);
+        } else {
+            update_pdf_view();
         }
+    }
+
+    private void request_saved_text(bool use_current_extraction) {
+        loading_saved_text = true;
+        current_text_button.set_visible(false);
+        saved_text_status.set_text("Loading saved text…");
         update_pdf_view();
+        saved_text_requested(use_current_extraction);
     }
 
     private void move_pdf_page(int delta) {
@@ -234,6 +250,7 @@ public class AssetPreviewPane : Object {
         page_index = 0;
         pdf_visual_state = "loading";
         saved_pages = {};
+        current_text_button.set_visible(false);
         loading_saved_text = false;
         saved_text_view.buffer.set_text("");
     }
@@ -390,6 +407,10 @@ public class AssetPreviewPane : Object {
             copy_page_button.get_clipboard().set_text(saved_text_view.buffer.text);
         });
         text_box.append(copy_page_button);
+        current_text_button = new Gtk.Button.with_label("Show Current Text");
+        current_text_button.set_halign(Gtk.Align.CENTER);
+        current_text_button.clicked.connect(() => request_saved_text(true));
+        text_box.append(current_text_button);
         state_stack.add_named(text_box, "pdf-text");
 
         text_button = new Gtk.ToggleButton.with_label("Text");

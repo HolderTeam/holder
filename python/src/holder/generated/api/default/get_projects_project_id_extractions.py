@@ -85,7 +85,7 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     asset_id: str,
 ) -> Response[ErrorResponse | ExtractionListResponse]:
-    """Read saved extractions for an asset, latest first.
+    """Read saved extractions for an asset, most recently updated first.
 
      Uses the project's saved documents, so the asset bytes need not be available on this device.
     An asset with no saved results returns an empty list. A project that does not exist is not found.
@@ -120,7 +120,7 @@ def sync(
     client: AuthenticatedClient | Client,
     asset_id: str,
 ) -> ErrorResponse | ExtractionListResponse | None:
-    """Read saved extractions for an asset, latest first.
+    """Read saved extractions for an asset, most recently updated first.
 
      Uses the project's saved documents, so the asset bytes need not be available on this device.
     An asset with no saved results returns an empty list. A project that does not exist is not found.
@@ -150,7 +150,7 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     asset_id: str,
 ) -> Response[ErrorResponse | ExtractionListResponse]:
-    """Read saved extractions for an asset, latest first.
+    """Read saved extractions for an asset, most recently updated first.
 
      Uses the project's saved documents, so the asset bytes need not be available on this device.
     An asset with no saved results returns an empty list. A project that does not exist is not found.
@@ -183,7 +183,7 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     asset_id: str,
 ) -> ErrorResponse | ExtractionListResponse | None:
-    """Read saved extractions for an asset, latest first.
+    """Read saved extractions for an asset, most recently updated first.
 
      Uses the project's saved documents, so the asset bytes need not be available on this device.
     An asset with no saved results returns an empty list. A project that does not exist is not found.

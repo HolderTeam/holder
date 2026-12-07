@@ -2562,10 +2562,10 @@ jobject to_java_holder_search_pdf_page(JNIEnv* env, const holder_search_pdf_page
 jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_match& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/SearchPdfMatch");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLteam/holder/android/contract/SearchPdfPage;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLteam/holder/android/contract/SearchPdfPage;Ljava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[5] = {};
+  jvalue args[6] = {};
   args[0].l = locals.add(string(env, value.resource_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.label));
@@ -2574,6 +2574,8 @@ jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_mat
   if (env->ExceptionCheck()) return nullptr;
   args[3].d = static_cast<jdouble>(value.rank);
   args[4].l = locals.add(to_java_holder_search_pdf_page(env, value.pdf_page));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add(string(env, value.extraction_id));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }

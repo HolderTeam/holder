@@ -4629,7 +4629,7 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/extractions:
     get:
-      summary: Read saved extractions for an asset, latest first.
+      summary: Read saved extractions for an asset, most recently updated first.
       description: 'Uses the project''s saved documents, so the asset bytes need not be available on this
         device.
 
@@ -11721,9 +11721,11 @@ components:
             scores rank first.}
         pdf_page: {$ref: '#/components/schemas/SearchPdfPage', description: The attachment and page of
             the match.}
+        extraction_id: {type: string, minLength: 1, title: Extraction Id, description: The saved extraction
+            that produced this match.}
       additionalProperties: false
       type: object
-      required: [resource_id, label, snippet, rank, pdf_page]
+      required: [resource_id, label, snippet, rank, pdf_page, extraction_id]
       title: SearchPdfMatch
       description: A match on a single page of a saved PDF extraction.
     SearchPdfMatchListResponse:

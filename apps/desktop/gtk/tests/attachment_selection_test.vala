@@ -101,7 +101,6 @@ private void test_begin_load_validates_index_and_clears_cache_path() {
     selection.selected_cache_path = "/cache/old";
     var ticket = selection.begin_load(1);
     assert(ticket != null);
-    assert(((!) ticket).index == 1);
     assert(((!) ticket).attachment.asset.asset_id == "a2");
     assert(selection.selected_index == 1);
     assert(selection.selected_cache_path == null);

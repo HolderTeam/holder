@@ -111,7 +111,7 @@ def register(contract: Contract) -> None:
         project_id: Annotated[ProjectId, Path()],
         asset_id: Annotated[str, Query(min_length=1)],
     ) -> list[Extraction]:
-        """Read saved extractions for an asset, latest first.
+        """Read saved extractions for an asset, most recently updated first.
 
         Uses the project's saved documents, so the asset bytes need not be available on this device.
         An asset with no saved results returns an empty list. A project that does not exist is not found.

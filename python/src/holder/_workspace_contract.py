@@ -213,6 +213,7 @@ class SearchPdfMatch(TypedDict):
     snippet: str
     rank: float
     pdf_page: SearchPdfPage
+    extraction_id: str
 
 
 class SearchResource(TypedDict):

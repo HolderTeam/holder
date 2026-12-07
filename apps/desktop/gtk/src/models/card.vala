@@ -254,13 +254,15 @@ public class SearchPdfResult : SearchCardResult {
     public string resource_id { get; private set; }
     public string asset_id { get; private set; }
     public int page_number { get; private set; }
+    public string extraction_id { get; private set; }
 
     public SearchPdfResult(string resource_id, string asset_id, string filename,
-                           int page_number, string snippet, double rank) {
+                           int page_number, string snippet, double rank, string extraction_id) {
         base("", "%s · Page %d".printf(filename, page_number), 0, 0, snippet, rank);
         this.resource_id = resource_id;
         this.asset_id = asset_id;
         this.page_number = page_number;
+        this.extraction_id = extraction_id;
     }
 }
 

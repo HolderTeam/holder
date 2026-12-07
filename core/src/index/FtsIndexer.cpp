@@ -390,7 +390,7 @@ WITH matches AS MATERIALIZED (
   ) AS match_position
   FROM matches
 )
-SELECT resource_id, label, score, excerpt, asset_id, original_filename, page_number
+SELECT resource_id, label, score, excerpt, asset_id, original_filename, page_number, extraction_id
 FROM ranked
 WHERE match_position = 1
 ORDER BY score, resource_id, asset_id, page_number
@@ -414,7 +414,8 @@ LIMIT ? OFFSET ?;
         row.pdf_page = PdfPage{
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4)),
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 5)),
-            sqlite3_column_int(stmt, 6)
+            sqlite3_column_int(stmt, 6),
+            reinterpret_cast<const char*>(sqlite3_column_text(stmt, 7))
         };
         return row;
       }

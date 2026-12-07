@@ -17,12 +17,11 @@ public class AttachmentApplyResult : Object {
 }
 
 public class AttachmentLoadTicket : Object {
-    public int index { get; construct; }
     public uint serial { get; construct; }
     public CardAttachment attachment { get; construct; }
 
-    public AttachmentLoadTicket(int index, uint serial, CardAttachment attachment) {
-        Object(index: index, serial: serial, attachment: attachment);
+    public AttachmentLoadTicket(uint serial, CardAttachment attachment) {
+        Object(serial: serial, attachment: attachment);
     }
 }
 
@@ -117,11 +116,18 @@ public class AttachmentSelection : Object {
         }
         selected_index = index;
         selected_cache_path = null;
-        return new AttachmentLoadTicket(index, ++load_serial, attachments[index]);
+        return new AttachmentLoadTicket(++load_serial, attachments[index]);
     }
 
     public bool is_load_current(AttachmentLoadTicket ticket) {
-        return ticket.serial == load_serial && ticket.index == selected_index;
+        var current = selected_attachment();
+        var loaded = ticket.attachment;
+        return ticket.serial == load_serial && current != null &&
+            current.card_id == loaded.card_id &&
+            current.resource.project_id == loaded.resource.project_id &&
+            current.resource.resource_id == loaded.resource.resource_id &&
+            current.asset.asset_id == loaded.asset.asset_id &&
+            current.asset.plaintext_sha256 == loaded.asset.plaintext_sha256;
     }
 
     public bool is_error_current(AttachmentLoadTicket ticket) {

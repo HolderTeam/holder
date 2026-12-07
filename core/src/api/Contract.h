@@ -1460,6 +1460,7 @@ struct SearchPdfMatch {
   std::string snippet; ///< A highlighted excerpt from the page.
   double rank{}; ///< The FTS relevance score. Lower scores rank first.
   SearchPdfPage pdf_page; ///< The attachment and page of the match.
+  std::string extraction_id; ///< The saved extraction that produced this match.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.
@@ -2076,7 +2077,7 @@ Translation get_translation(
     std::string resource_id
 );
 
-/// Read saved extractions for an asset, latest first.
+/// Read saved extractions for an asset, most recently updated first.
 /// Uses the project's saved documents, so the asset bytes need not be available on this device.
 /// An asset with no saved results returns an empty list. A project that does not exist is not
 /// found.

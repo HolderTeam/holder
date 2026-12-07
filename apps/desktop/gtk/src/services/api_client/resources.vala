@@ -27,7 +27,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
     }
 
     public static async string[] read_pdf_text(ApiClient client, string project_id,
-                                               ResourceAsset asset) throws Error {
+                                               ResourceAsset asset, string? extraction_id) throws Error {
         var query = new HashTable<string, string>(str_hash, str_equal);
         query.insert("asset_id", asset.asset_id);
         var path = "/projects/%s/extractions".printf(Uri.escape_string(project_id));
@@ -43,6 +43,8 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
                 throw new ApiError.PARSE("Holder received an unreadable saved extraction.");
             }
             var item = item_node.get_object();
+            if (extraction_id != null &&
+                item.get_string_member_with_default("extraction_id", "") != extraction_id) continue;
             var source = ApiParsersCommon.object_member_or_null(item, "source");
             if (source == null ||
                 source.get_string_member_with_default("resource_id", "") != asset.resource_id ||

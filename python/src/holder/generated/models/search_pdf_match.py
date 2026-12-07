@@ -23,6 +23,7 @@ class SearchPdfMatch:
         snippet (str): A highlighted excerpt from the page.
         rank (float): The FTS relevance score. Lower scores rank first.
         pdf_page (SearchPdfPage): The location of a match in a saved PDF extraction.
+        extraction_id (str): The saved extraction that produced this match.
     """
 
     resource_id: str
@@ -30,6 +31,7 @@ class SearchPdfMatch:
     snippet: str
     rank: float
     pdf_page: SearchPdfPage
+    extraction_id: str
 
     def to_dict(self) -> dict[str, Any]:
         resource_id = self.resource_id
@@ -42,6 +44,8 @@ class SearchPdfMatch:
 
         pdf_page = self.pdf_page.to_dict()
 
+        extraction_id = self.extraction_id
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -51,6 +55,7 @@ class SearchPdfMatch:
                 "snippet": snippet,
                 "rank": rank,
                 "pdf_page": pdf_page,
+                "extraction_id": extraction_id,
             }
         )
 
@@ -71,12 +76,15 @@ class SearchPdfMatch:
 
         pdf_page = SearchPdfPage.from_dict(d.pop("pdf_page"))
 
+        extraction_id = d.pop("extraction_id")
+
         search_pdf_match = cls(
             resource_id=resource_id,
             label=label,
             snippet=snippet,
             rank=rank,
             pdf_page=pdf_page,
+            extraction_id=extraction_id,
         )
 
         return search_pdf_match

@@ -87,7 +87,8 @@ std::vector<SearchPdfMatch> search_pdf_pages(
            std::move(row.title),
            std::move(row.snippet),
            row.rank,
-           {std::move(page.asset_id), std::move(page.filename), page.page_number}}
+           {std::move(page.asset_id), std::move(page.filename), page.page_number},
+           std::move(page.extraction_id)}
       );
     }
     return items;

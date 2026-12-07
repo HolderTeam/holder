@@ -538,8 +538,9 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
         return yield ApiClientGitEndpoints.push_project_git(this, project_id, branch, set_upstream); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
-    public async string[] read_pdf_text(string project_id, ResourceAsset asset) throws Error {
-        return yield ApiClientResourcesEndpoints.read_pdf_text(this, project_id, asset);
+    public async string[] read_pdf_text(string project_id, ResourceAsset asset,
+                                        string? extraction_id = null) throws Error {
+        return yield ApiClientResourcesEndpoints.read_pdf_text(this, project_id, asset, extraction_id);
     }
 
     public async Gee.ArrayList<SearchPdfResult> search_pdf_pages(string project_id, string query_text) throws Error {
