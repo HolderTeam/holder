@@ -1102,6 +1102,51 @@ Context_search_resources(ContextObject *self, PyObject *args, PyObject *kwargs)
 }
 
 static PyObject *
+Context_search_pdf_pages(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *query;
+    int limit = 20;
+    int offset = 0;
+    static char *keywords[] = {"project_id", "q", "limit", "offset", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss|$ii:search_pdf_pages", keywords,
+                                    &project_id, &query, &limit, &offset) ||
+        !ensure_context_open(self)) return NULL;
+
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const int32_t page_limit = limit;
+    const holder_search_pdf_match_list *items = NULL;
+    holder_error *error = NULL;
+    const int result = holder_search_pdf_pages(self->context, project_id, query, &page_limit,
+        offset, arena, &items, &error);
+    if (result != HOLDER_OK) {
+        raise_holder_error(self, result, error);
+        holder_arena_free(arena);
+        return NULL;
+    }
+    holder_error_destroy(error);
+
+    PyObject *records = PyList_New(0);
+    if (records != NULL) for (size_t i = 0; i < items->count; ++i) {
+        const holder_search_pdf_match *item = &items->items[i];
+        const holder_search_pdf_page *page = &item->pdf_page;
+        PyObject *record = Py_BuildValue("{s:s,s:s,s:s,s:d,s:{s:s,s:s,s:i}}",
+            "resource_id", item->resource_id, "label", item->label,
+            "snippet", item->snippet, "rank", item->rank,
+            "pdf_page", "asset_id", page->asset_id, "filename", page->filename,
+            "page_number", (int)page->page_number);
+        if (record == NULL || PyList_Append(records, record) < 0) {
+            Py_XDECREF(record);
+            Py_CLEAR(records);
+            break;
+        }
+        Py_DECREF(record);
+    }
+    holder_arena_free(arena);
+    return records;
+}
+
+static PyObject *
 Context_get_card_breadcrumbs(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *project_id, *card_id;
@@ -3824,6 +3869,8 @@ static PyMethodDef Context_methods[] = {
      "List the links to a live card."},
     {"search_cards", PyCFunction_CAST(Context_search_cards), METH_VARARGS | METH_KEYWORDS,
      "Search live cards in a project by relevance."},
+    {"search_pdf_pages", PyCFunction_CAST(Context_search_pdf_pages), METH_VARARGS | METH_KEYWORDS,
+     "Search saved PDF pages in a project."},
     {"search_resources", PyCFunction_CAST(Context_search_resources), METH_VARARGS | METH_KEYWORDS,
      "Search resource metadata in a project by relevance."},
     {"resolve_card_reference", PyCFunction_CAST(Context_resolve_card_reference), METH_VARARGS | METH_KEYWORDS,

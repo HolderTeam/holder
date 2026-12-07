@@ -11,12 +11,12 @@ T = TypeVar("T", bound="SearchResource")
 
 @_attrs_define
 class SearchResource:
-    """A resource whose descriptive metadata matches a full-text query.
+    """A resource matching a full-text query.
 
     Attributes:
         resource_id (str): The matching resource's ID.
         label (str): The resource's current label.
-        snippet (str): A highlighted excerpt from the matching metadata.
+        snippet (str): A highlighted excerpt from the match.
         rank (float): The FTS relevance score. Lower scores rank first.
     """
 

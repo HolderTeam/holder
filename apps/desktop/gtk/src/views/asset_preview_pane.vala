@@ -41,6 +41,8 @@ public class AssetPreviewPane : Object {
     private Gtk.Button next_button;
     private Gtk.Button open_external_button;
     private Gtk.Button export_button;
+    private Gtk.Button linked_cards_button;
+    private ProjectResource? preview_resource;
     private Gdk.Texture? texture;
     private PdfPageView pdf_view;
     private Poppler.Document? pdf;
@@ -58,6 +60,7 @@ public class AssetPreviewPane : Object {
     public signal void attachment_selected(uint index);
     public signal void open_external_requested();
     public signal void export_requested();
+    public signal void linked_cards_requested(ProjectResource resource);
 
     public AssetPreviewPane() {
         widget = build_ui();
@@ -120,15 +123,18 @@ public class AssetPreviewPane : Object {
         state_stack.set_visible_child_name("image");
     }
 
-    public void show_pdf(CardAttachment attachment, string cached_path) {
+    public void show_pdf(CardAttachment attachment, string cached_path, int page_number = 1) {
         set_header(attachment);
         texture = null;
         picture.set_paintable(null);
         try {
             pdf = new Poppler.Document.from_gfile(File.new_for_path(cached_path), null);
             if (pdf.get_n_pages() == 0) throw new IOError.INVALID_DATA("The PDF has no pages.");
+            if (page_number < 1 || page_number > pdf.get_n_pages()) {
+                throw new IOError.INVALID_DATA("The requested page is no longer in this PDF.");
+            }
             set_fit();
-            show_pdf_page(0);
+            show_pdf_page(page_number - 1);
             state_stack.set_visible_child_name("pdf");
         } catch (Error e) {
             show_error(attachment, "Could not preview this PDF: " + e.message);
@@ -173,6 +179,9 @@ public class AssetPreviewPane : Object {
         clear_pdf();
         if (attachment != null) {
             set_header(attachment);
+        } else {
+            preview_resource = null;
+            linked_cards_button.set_visible(false);
         }
         error_label.set_text(message);
         open_external_button.set_sensitive(false);
@@ -186,6 +195,8 @@ public class AssetPreviewPane : Object {
         picture.set_paintable(null);
         resource_label.set_text("Asset Preview");
         filename_label.set_text("No attachment selected");
+        preview_resource = null;
+        linked_cards_button.set_visible(false);
         open_external_button.set_sensitive(false);
         export_button.set_sensitive(false);
         state_stack.set_visible_child_name("empty");
@@ -212,6 +223,14 @@ public class AssetPreviewPane : Object {
         titles.append(resource_label);
         titles.append(filename_label);
         header.append(titles);
+        linked_cards_button = new Gtk.Button.from_icon_name("view-list-symbolic");
+        linked_cards_button.set_tooltip_text("Show linked cards");
+        linked_cards_button.clicked.connect(() => {
+            if (preview_resource != null) {
+                linked_cards_requested(preview_resource);
+            }
+        });
+        header.append(linked_cards_button);
         var close_button = new Gtk.Button.from_icon_name("window-close-symbolic");
         close_button.set_tooltip_text("Close Asset Preview");
         close_button.add_css_class("flat");
@@ -347,9 +366,17 @@ public class AssetPreviewPane : Object {
         return root;
     }
 
+    internal void refresh_references(ProjectResource resource) {
+        if (preview_resource == resource) {
+            linked_cards_button.set_visible(resource.referenced_by_cards.size > 0);
+        }
+    }
+
     private void set_header(CardAttachment attachment) {
         resource_label.set_text(attachment.resource.label);
         filename_label.set_text(attachment.asset.original_filename);
+        preview_resource = attachment.resource;
+        refresh_references(attachment.resource);
     }
 
     private void set_fit() {

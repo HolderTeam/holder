@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPdfPageSearchApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     private IApiHttpTransport transport; // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     private string base_url;
     private string auth_token;
@@ -248,6 +248,14 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
     }
 
     // Resources
+    public async ProjectResource get_pdf_search_resource(string project_id, string resource_id) throws Error {
+        return yield ApiClientResourcesEndpoints.get_resource(this, project_id, resource_id);
+    }
+
+    public async void load_pdf_search_references(string project_id, ProjectResource resource) throws Error {
+        yield ApiClientResourcesEndpoints.load_resource_card_references(this, project_id, resource);
+    }
+
     public async Gee.ArrayList<ProjectResource> list_resources(string project_id) throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
         return yield ApiClientResourcesEndpoints.list_resources(this, project_id); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
@@ -528,6 +536,10 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
                                                 string branch = "",
                                                 bool set_upstream = true) throws Error {
         return yield ApiClientGitEndpoints.push_project_git(this, project_id, branch, set_upstream); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+    }
+
+    public async Gee.ArrayList<SearchPdfResult> search_pdf_pages(string project_id, string query_text) throws Error {
+        return yield ApiClientSearchEndpoints.search_pdf_pages(this, project_id, query_text);
     }
 
     public async LanguagePackState? get_language_pack(LanguagePackKind kind, string id) throws Error {

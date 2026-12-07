@@ -30,6 +30,26 @@ FROM resources r
 WHERE r.type <> 'extraction_suppression'
 )sql";
 
+constexpr const char* INSERT_PDF_SEARCH = R"sql(
+INSERT INTO pdf_pages_fts(resource_id, project_id, metadata, source_resource_id,
+                          asset_id, source_hash, page_number)
+SELECT r.resource_id, r.project_id, page.value, source.value, asset.value, hash.value,
+       page.value_index + 1
+FROM resources r
+JOIN resource_metadata op ON op.resource_id = r.resource_id
+    AND op.property = 'extraction.operation' AND op.value_index = 0
+    AND op.value = 'pdf_embedded_text'
+JOIN resource_metadata source ON source.resource_id = r.resource_id
+    AND source.property = 'extraction.source.resource_id' AND source.value_index = 0
+JOIN resource_metadata asset ON asset.resource_id = r.resource_id
+    AND asset.property = 'extraction.source.asset_id' AND asset.value_index = 0
+JOIN resource_metadata hash ON hash.resource_id = r.resource_id
+    AND hash.property = 'extraction.source.plaintext_sha256' AND hash.value_index = 0
+JOIN resource_metadata page ON page.resource_id = r.resource_id
+    AND page.property = 'extraction.pages'
+WHERE r.type = 'extraction' AND page.value <> ''
+)sql";
+
 void write_resource_search(sqlite3* db, const char* sql, const std::string& key) {
   sqlite3_stmt* raw = nullptr;
   if (sqlite3_prepare_v2(db, sql, -1, &raw, nullptr) != SQLITE_OK)
@@ -190,13 +210,20 @@ void FtsIndexer::delete_message(const std::string& message_id) {
 
 void FtsIndexer::insert_resource(const std::string& resource_id) {
   static const std::string sql = std::string(INSERT_RESOURCE_SEARCH) + "AND r.resource_id = ?;";
+  static const std::string pages = std::string(INSERT_PDF_SEARCH) + "AND r.resource_id = ?;";
   write_resource_search(db_.handle(), sql.c_str(), resource_id);
+  write_resource_search(db_.handle(), pages.c_str(), resource_id);
 }
 
 void FtsIndexer::delete_resource(const std::string& resource_id) {
   write_resource_search(
       db_.handle(),
       "DELETE FROM resources_fts WHERE resource_id = ?;",
+      resource_id
+  );
+  write_resource_search(
+      db_.handle(),
+      "DELETE FROM pdf_pages_fts WHERE resource_id = ?;",
       resource_id
   );
 }
@@ -207,11 +234,18 @@ void FtsIndexer::delete_project_resources(const std::string& project_id) {
       "DELETE FROM resources_fts WHERE project_id = ?;",
       project_id
   );
+  write_resource_search(
+      db_.handle(),
+      "DELETE FROM pdf_pages_fts WHERE project_id = ?;",
+      project_id
+  );
 }
 
 void FtsIndexer::rebuild_resources() {
   db_.exec("DELETE FROM resources_fts;");
+  db_.exec("DELETE FROM pdf_pages_fts;");
   db_.exec(INSERT_RESOURCE_SEARCH);
+  db_.exec(INSERT_PDF_SEARCH);
 }
 
 std::vector<FtsIndexer::SearchRow> FtsIndexer::search_cards(
@@ -324,6 +358,64 @@ LIMIT ? OFFSET ?;
         row.rank = sqlite3_column_double(stmt, 2);
         const auto* text = sqlite3_column_text(stmt, 3);
         row.snippet = text ? reinterpret_cast<const char*>(text) : "";
+        return row;
+      }
+  );
+}
+
+std::vector<FtsIndexer::SearchRow> FtsIndexer::search_pdf_pages(
+    const std::string& project_id,
+    const std::string& query,
+    int limit,
+    int offset
+) {
+  // Evaluate the FTS5 functions in the matching query before ranking alternatives.
+  static constexpr const char* SQL = R"sql(
+WITH matches AS MATERIALIZED (
+  SELECT r.resource_id, r.label, bm25(pdf_pages_fts) AS score,
+         snippet(pdf_pages_fts, -1, '[', ']', '...', 10) AS excerpt,
+         a.asset_id, a.original_filename, pdf_pages_fts.page_number,
+         pdf_pages_fts.resource_id AS extraction_id
+  FROM pdf_pages_fts
+  JOIN resources r ON r.resource_id = pdf_pages_fts.source_resource_id
+                  AND r.project_id = pdf_pages_fts.project_id
+  JOIN assets a ON a.asset_id = pdf_pages_fts.asset_id
+                AND a.resource_id = r.resource_id AND a.project_id = r.project_id
+                AND a.plaintext_sha256 = pdf_pages_fts.source_hash
+                AND a.media_type = 'application/pdf'
+  WHERE pdf_pages_fts.project_id = ? AND pdf_pages_fts MATCH ?
+), ranked AS (
+  SELECT *, row_number() OVER (
+    PARTITION BY asset_id, page_number ORDER BY score, extraction_id
+  ) AS match_position
+  FROM matches
+)
+SELECT resource_id, label, score, excerpt, asset_id, original_filename, page_number
+FROM ranked
+WHERE match_position = 1
+ORDER BY score, resource_id, asset_id, page_number
+LIMIT ? OFFSET ?;
+)sql";
+  return search_project(
+      db_.handle(),
+      SQL,
+      "pdf_pages_fts",
+      project_id,
+      query,
+      limit,
+      offset,
+      [](sqlite3_stmt* stmt) {
+        SearchRow row;
+        row.id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        row.title = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+        row.rank = sqlite3_column_double(stmt, 2);
+        const auto* text = sqlite3_column_text(stmt, 3);
+        row.snippet = text ? reinterpret_cast<const char*>(text) : "";
+        row.pdf_page = PdfPage{
+            reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4)),
+            reinterpret_cast<const char*>(sqlite3_column_text(stmt, 5)),
+            sqlite3_column_int(stmt, 6)
+        };
         return row;
       }
   );

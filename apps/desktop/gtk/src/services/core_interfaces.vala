@@ -2,6 +2,13 @@ namespace HolderLinux {
 
 public delegate void AiRunEventHandler(string event_name, Json.Object data);
 
+public interface IPdfPageSearchApi : Object {
+    public abstract async Gee.ArrayList<SearchPdfResult> search_pdf_pages(string project_id,
+                                                                          string query_text) throws Error;
+    public abstract async ProjectResource get_pdf_search_resource(string project_id, string resource_id) throws Error;
+    public abstract async void load_pdf_search_references(string project_id, ProjectResource resource) throws Error;
+}
+
 public enum LanguagePackKind {
     OCR,
     TRANSLATION

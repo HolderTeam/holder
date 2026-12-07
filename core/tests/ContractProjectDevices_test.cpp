@@ -10,9 +10,12 @@
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "history/ProjectHistory.h"
+#include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
+#include "project/ProjectRepo.h"
 
 #include <git2.h>
+#include <nlohmann/json.hpp>
 
 #include <filesystem>
 #include <fstream>
@@ -188,8 +191,14 @@ TEST_CASE("An encrypted project's device records are encrypted", "[contract][dev
   contract::record_project_device(host.context, project.project_id, pixel());
 
   const auto stored = read(record_file(project, 101));
-  CHECK(stored.find("bob") == std::string::npos);
-  CHECK(stored.find("Pixel 6") == std::string::npos);
+  const auto info = holder::project::ProjectRepo(host.db).get(project.project_id);
+  REQUIRE(info.has_value());
+  REQUIRE(info->project_key_id.has_value());
+  const auto decoded = nlohmann::json::parse(
+      holder::privacy::decrypt_project_blob(project.project_id, *info->project_key_id, stored)
+  );
+  CHECK(decoded.at("host_login") == "bob");
+  CHECK(decoded.at("device_name") == "Pixel 6");
   // Nor does the commit name it.
   CHECK(head_message(project).find("Pixel 6") == std::string::npos);
   CHECK(head_message(project).find("abc101") == std::string::npos);

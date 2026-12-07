@@ -736,6 +736,8 @@ jobject to_java_holder_trash_delete_result(JNIEnv* env, const holder_trash_delet
 jobject to_java_holder_search_card(JNIEnv* env, const holder_search_card& value);
 jobject to_java_holder_search_message(JNIEnv* env, const holder_search_message& value);
 jobject to_java_holder_search_resource(JNIEnv* env, const holder_search_resource& value);
+jobject to_java_holder_search_pdf_page(JNIEnv* env, const holder_search_pdf_page& value);
+jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_match& value);
 bool from_java_holder_new_storage_location(JNIEnv* env, jobject object, holder_new_storage_location& out, Keep& keep);
 bool from_java_holder_storage_location_update(JNIEnv* env, jobject object, holder_storage_location_update& out, Keep& keep);
 bool from_java_holder_card_reference_resolve_request(JNIEnv* env, jobject object, holder_card_reference_resolve_request& out, Keep& keep);
@@ -2539,6 +2541,40 @@ jobject to_java_holder_search_resource(JNIEnv* env, const holder_search_resource
   args[2].l = locals.add(string(env, value.snippet));
   if (env->ExceptionCheck()) return nullptr;
   args[3].d = static_cast<jdouble>(value.rank);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_search_pdf_page(JNIEnv* env, const holder_search_pdf_page& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/SearchPdfPage");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;I)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.asset_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.filename));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].i = static_cast<jint>(value.page_number);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_match& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/SearchPdfMatch");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLteam/holder/android/contract/SearchPdfPage;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[5] = {};
+  args[0].l = locals.add(string(env, value.resource_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.label));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.snippet));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].d = static_cast<jdouble>(value.rank);
+  args[4].l = locals.add(to_java_holder_search_pdf_page(env, value.pdf_page));
+  if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -5856,4 +5892,29 @@ Java_team_holder_android_contract_Search_searchResources(JNIEnv* env, jobject, j
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_search_resource(env, item); });
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Search_searchPdfPages(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_q, jint a_limit, jint a_offset) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_q = nullptr;
+  if (!c_text(env, a_q, keep, p_q)) return nullptr;
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const int32_t p_offset = static_cast<int32_t>(a_offset);
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_search_pdf_match_list* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_search_pdf_pages(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_q,
+      p_limit,
+      p_offset,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_search_pdf_match(env, item); });
 }

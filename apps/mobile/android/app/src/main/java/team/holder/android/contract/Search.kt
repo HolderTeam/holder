@@ -29,16 +29,40 @@ data class SearchMessage(
     val rank: Double,
 )
 
-/** A resource whose descriptive metadata matches a full-text query. */
+/** A resource matching a full-text query. */
 data class SearchResource(
     /** The matching resource's ID. */
     val resourceId: String,
     /** The resource's current label. */
     val label: String,
-    /** A highlighted excerpt from the matching metadata. */
+    /** A highlighted excerpt from the match. */
     val snippet: String,
     /** The FTS relevance score. Lower scores rank first. */
     val rank: Double,
+)
+
+/** The location of a match in a saved PDF extraction. */
+data class SearchPdfPage(
+    /** The attached PDF's asset ID. */
+    val assetId: String,
+    /** The original filename of the PDF. */
+    val filename: String,
+    /** The one-based page position in the PDF. */
+    val pageNumber: Int,
+)
+
+/** A match on a single page of a saved PDF extraction. */
+data class SearchPdfMatch(
+    /** The resource carrying the PDF attachment. */
+    val resourceId: String,
+    /** The resource's current label. */
+    val label: String,
+    /** A highlighted excerpt from the page. */
+    val snippet: String,
+    /** The FTS relevance score. Lower scores rank first. */
+    val rank: Double,
+    /** The attachment and page of the match. */
+    val pdfPage: SearchPdfPage,
 )
 
 /** The search operations of core's C API. Each fails with a [ContractException]. */
@@ -65,7 +89,7 @@ object Search {
         offset: Int = 0,
     ): List<SearchMessage>
 
-    /** Search a project's resource metadata, ordered by relevance, best first. */
+    /** Search a project's resources, ordered by relevance, best first. */
     external fun searchResources(
         contextHandle: Long,
         projectId: String,
@@ -73,4 +97,13 @@ object Search {
         limit: Int = 20,
         offset: Int = 0,
     ): List<SearchResource>
+
+    /** Search saved PDF pages in a project, ordered by relevance, best first. */
+    external fun searchPdfPages(
+        contextHandle: Long,
+        projectId: String,
+        q: String,
+        limit: Int = 20,
+        offset: Int = 0,
+    ): List<SearchPdfMatch>
 }

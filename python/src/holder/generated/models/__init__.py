@@ -317,6 +317,9 @@ from .search_card import SearchCard
 from .search_card_list_response import SearchCardListResponse
 from .search_message import SearchMessage
 from .search_message_list_response import SearchMessageListResponse
+from .search_pdf_match import SearchPdfMatch
+from .search_pdf_match_list_response import SearchPdfMatchListResponse
+from .search_pdf_page import SearchPdfPage
 from .search_resource import SearchResource
 from .search_resource_list_response import SearchResourceListResponse
 from .separate_conflict_copy_request import SeparateConflictCopyRequest
@@ -647,6 +650,9 @@ __all__ = (
     "SearchCardListResponse",
     "SearchMessage",
     "SearchMessageListResponse",
+    "SearchPdfMatch",
+    "SearchPdfMatchListResponse",
+    "SearchPdfPage",
     "SearchResource",
     "SearchResourceListResponse",
     "SeparateConflictCopyRequest",

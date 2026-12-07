@@ -1438,12 +1438,28 @@ struct SearchMessage {
   double rank{}; ///< The FTS relevance score; lower scores rank first.
 };
 
-/// A resource whose descriptive metadata matches a full-text query.
+/// A resource matching a full-text query.
 struct SearchResource {
   std::string resource_id; ///< The matching resource's ID.
   std::string label; ///< The resource's current label.
-  std::string snippet; ///< A highlighted excerpt from the matching metadata.
+  std::string snippet; ///< A highlighted excerpt from the match.
   double rank{}; ///< The FTS relevance score. Lower scores rank first.
+};
+
+/// The location of a match in a saved PDF extraction.
+struct SearchPdfPage {
+  std::string asset_id; ///< The attached PDF's asset ID.
+  std::string filename; ///< The original filename of the PDF.
+  std::int32_t page_number{}; ///< The one-based page position in the PDF.
+};
+
+/// A match on a single page of a saved PDF extraction.
+struct SearchPdfMatch {
+  std::string resource_id; ///< The resource carrying the PDF attachment.
+  std::string label; ///< The resource's current label.
+  std::string snippet; ///< A highlighted excerpt from the page.
+  double rank{}; ///< The FTS relevance score. Lower scores rank first.
+  SearchPdfPage pdf_page; ///< The attachment and page of the match.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.
@@ -2566,10 +2582,21 @@ std::vector<SearchMessage> search_ai_messages(
     std::int32_t offset
 );
 
-/// Search a project's resource metadata, ordered by relevance, best first.
+/// Search a project's resources, ordered by relevance, best first.
 /// @param project_id The project to search.
-/// @param q An SQLite FTS5 query for resource labels, types and metadata values.
+/// @param q An SQLite FTS5 query for resource labels, types, and metadata.
 std::vector<SearchResource> search_resources(
+    holder_context& context,
+    std::string project_id,
+    std::string q,
+    std::int32_t limit,
+    std::int32_t offset
+);
+
+/// Search saved PDF pages in a project, ordered by relevance, best first.
+/// @param project_id The project to search.
+/// @param q An SQLite FTS5 query applied to each PDF page.
+std::vector<SearchPdfMatch> search_pdf_pages(
     holder_context& context,
     std::string project_id,
     std::string q,

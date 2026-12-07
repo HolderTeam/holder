@@ -71,4 +71,29 @@ std::vector<SearchResource> search_resources(
   }
 }
 
+std::vector<SearchPdfMatch> search_pdf_pages(
+    holder_context& context,
+    std::string project_id,
+    std::string q,
+    std::int32_t limit,
+    std::int32_t offset
+) {
+  try {
+    std::vector<SearchPdfMatch> items;
+    for (auto& row : context.fts.search_pdf_pages(project_id, q, limit, offset)) {
+      auto& page = *row.pdf_page;
+      items.push_back(
+          {std::move(row.id),
+           std::move(row.title),
+           std::move(row.snippet),
+           row.rank,
+           {std::move(page.asset_id), std::move(page.filename), page.page_number}}
+      );
+    }
+    return items;
+  } catch (const holder::index::FtsQueryError& error) {
+    throw InvalidArgument(error.what());
+  }
+}
+
 } // namespace holder::contract
