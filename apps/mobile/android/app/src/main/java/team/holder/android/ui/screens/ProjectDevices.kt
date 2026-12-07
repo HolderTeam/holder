@@ -48,6 +48,7 @@ import team.holder.android.git.GitIdentity
 import team.holder.android.git.github.DeviceRequestIssue
 import team.holder.android.git.github.DeviceRequestStore
 import team.holder.android.git.github.GitHubConnection
+import team.holder.android.git.github.GitHubError
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.readSmallTextFile
 import team.holder.android.ui.Output
@@ -95,33 +96,50 @@ internal fun DeviceRequestsSection(project: HolderProject, owner: String, repo: 
     val context = LocalContext.current
     val actions = rememberSectionActions(output)
     val repository = "$owner/$repo"
-    var requests by remember(project.projectId, repository) { mutableStateOf<List<DeviceRequestIssue>>(emptyList()) }
+    // Null until GitHub has answered once; a later failure keeps the requests shown, so they can
+    // still be added during an outage, and says so above them.
+    var requests by remember(project.projectId, repository) { mutableStateOf<List<DeviceRequestIssue>?>(null) }
+    var requestsError by remember(project.projectId, repository) { mutableStateOf<GitHubError?>(null) }
     var reload by remember(project.projectId) { mutableIntStateOf(0) }
     // Added or declined here: hidden at once, since GitHub's list of open issues can take a
     // moment to drop one just closed. Keyed `owner/repo#number`: issue numbers are per repository.
     var handled by remember(project.projectId) { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(reload, refresh, repository) {
-        // A failed reload keeps the rows shown, so a retry stays possible during an outage.
-        runCatching { GitHubConnection.openDeviceRequests(context, owner, repo) }.getOrNull()
-            .let { it as? GitHubResult.Success }?.value?.let { requests = it }
+        val found = try {
+            GitHubConnection.openDeviceRequests(context, owner, repo)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            GitHubResult.Failure(GitHubError.Unexpected(null, error.message ?: error::class.java.simpleName))
+        }
+        when (found) {
+            is GitHubResult.Success -> {
+                requests = found.value
+                requestsError = null
+            }
+            is GitHubResult.Failure -> requestsError = found.error
+        }
     }
     var autoApprove by remember(project.projectId, repository) {
         mutableStateOf(DeviceRequestStore.autoApprove(context, project.projectId, repository))
     }
-    val shown = requests.filter { "${it.repository}#${it.number}" !in handled }
+    val shown = requests?.filter { "${it.repository}#${it.number}" !in handled }
 
     Column(modifier = modifier) {
         Text("Device requests", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
-        if (shown.isEmpty()) {
+        deviceRequestsNote(shown, requestsError, ::githubErrorMessage)?.let { note ->
             Text(
-                "None waiting.",
+                note,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (requestsError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+        if (requestsError != null) {
+            TextButton(onClick = { reload++ }) { Text("Try again") }
+        }
         // Adding one checks with GitHub that its author can still push here.
-        shown.forEach { issue ->
+        shown.orEmpty().forEach { issue ->
             val device = issue.request?.deviceName ?: "a device"
             val key = "${issue.repository}#${issue.number}"
             OutlinedCard(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -374,6 +392,16 @@ internal fun deviceDetails(device: ProjectDevice, current: String): String {
     val repository = GitHubConnection.deviceRepository(device, current) ?: "a repository whose name can't be read"
     val elsewhere = if (repository.equals(current, ignoreCase = true)) "" else ", on $repository"
     return "$who$added$elsewhere"
+}
+
+/** What the device requests section says above its cards: that GitHub couldn't be asked, that
+ * it's still asking, or that no one is waiting; null when the cards say it all. [shown] is null
+ * until GitHub has answered once. */
+internal fun deviceRequestsNote(shown: List<DeviceRequestIssue>?, error: GitHubError?, describe: (GitHubError) -> String): String? = when {
+    error != null -> "Couldn't get device requests from GitHub: ${describe(error)}"
+    shown == null -> "Checking…"
+    shown.isEmpty() -> "None waiting."
+    else -> null
 }
 
 /** The Sync page's line when other devices are waiting to be added; null when none are. */

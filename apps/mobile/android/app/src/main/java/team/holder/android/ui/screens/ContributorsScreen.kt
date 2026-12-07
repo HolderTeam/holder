@@ -27,6 +27,7 @@ import team.holder.android.git.github.ContributorRemoval
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubError
 import team.holder.android.git.github.GitHubResult
+import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.RepositoryKey
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.git.github.leftoverMessage
@@ -48,6 +49,8 @@ fun ContributorsScreen(projectId: String, onBack: () -> Unit) {
         var confirmingKey by remember { mutableStateOf<RepositoryKey?>(null) }
         var removingKey by remember { mutableStateOf<Long?>(null) }
         var reload by remember(projectId) { mutableIntStateOf(0) }
+        var repositoryAccess by remember(projectId) { mutableStateOf<GitHubResult<RepositoryAccess>?>(null) }
+        var accessReload by remember(projectId) { mutableIntStateOf(0) }
         var confirming by remember { mutableStateOf<Contributor?>(null) }
         // Whoever is being removed, so their row says so while the others wait.
         var removing by remember { mutableStateOf<String?>(null) }
@@ -58,6 +61,15 @@ fun ContributorsScreen(projectId: String, onBack: () -> Unit) {
             return@ProjectPage
         }
         val (owner, repo) = repository
+        LaunchedEffect(accessReload, owner, repo) {
+            repositoryAccess = try {
+                GitHubConnection.repositoryAccess(context, owner, repo)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                GitHubResult.Failure(GitHubError.Unexpected(null, error.message ?: error::class.java.simpleName))
+            }
+        }
         LaunchedEffect(reload, owner, repo) {
             val loaded = try {
                 GitHubConnection.contributors(context, owner, repo)
@@ -110,6 +122,21 @@ fun ContributorsScreen(projectId: String, onBack: () -> Unit) {
                         },
                     )
                 }
+            }
+        }
+
+        // Other devices: only the repository's admin can add or remove them. Shown whether or not
+        // the people above loaded, so a request opened from a notification can always be handled.
+        when (val access = repositoryAccess) {
+            null -> Unit
+            is GitHubResult.Failure -> {
+                Text(
+                    "Couldn't check your access to this repository on GitHub: ${githubErrorMessage(access.error)}",
+                    modifier = inset.padding(top = 16.dp),
+                )
+                TextButton(onClick = { repositoryAccess = null; accessReload++ }, modifier = inset) { Text("Try again") }
+            }
+            is GitHubResult.Success -> if (access.value == RepositoryAccess.Admin) {
                 DeviceRequestsSection(project, owner, repo, output, refresh = reload, modifier = inset)
                 when (val keys = leftover) {
                     null, is GitHubResult.Success -> Unit
