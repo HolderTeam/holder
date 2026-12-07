@@ -93,7 +93,7 @@ object DeviceRequestCheck {
     /** Removes the devices of [project] on [repository] whose key, by its title on GitHub, was
      * added for an account that can't push there any more; anything GitHub can't answer is left
      * for the next check. A key whose title names no account is only removed by hand. */
-    private suspend fun removeLostDevices(context: Context, project: HolderProject, repository: String) {
+    suspend fun removeLostDevices(context: Context, project: HolderProject, repository: String) {
         val devices = runCatching { HolderNative.listProjectDevices(project.projectId) }.getOrNull() ?: return
         val (owner, repo) = repository.split('/', limit = 2)
         for (device in devices) {

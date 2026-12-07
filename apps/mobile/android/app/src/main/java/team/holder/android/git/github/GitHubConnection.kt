@@ -196,6 +196,39 @@ object GitHubConnection {
         }
     }
 
+    /** Who can work on [owner]/[repo]: its collaborators, the owner first, then those invited. */
+    suspend fun contributors(context: Context, owner: String, repo: String): GitHubResult<List<Contributor>> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        val members = when (
+            val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.collaborators(githubApiHttpClient, accessToken, owner, repo)
+            }
+        ) {
+            is GitHubResult.Failure -> return found
+            is GitHubResult.Success -> found.value
+        }
+        return when (
+            val invited = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.invitations(githubApiHttpClient, accessToken, owner, repo)
+            }
+        ) {
+            is GitHubResult.Failure -> invited
+            is GitHubResult.Success -> GitHubResult.Success(members + invited.value)
+        }
+    }
+
+    /** Removes [contributor] from [owner]/[repo], or cancels their invitation. Their devices'
+     * keys go on the next device check, which sees they can't push any more. */
+    suspend fun removeContributor(context: Context, owner: String, repo: String, contributor: Contributor): GitHubResult<Unit> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            when (contributor) {
+                is Contributor.Member -> GitHubApi.removeCollaborator(githubApiHttpClient, accessToken, owner, repo, contributor.login)
+                is Contributor.Invited -> GitHubApi.cancelInvitation(githubApiHttpClient, accessToken, owner, repo, contributor.invitationId)
+            }
+        }
+    }
+
     /** Files this device's [request] as a labelled issue on [owner]/[repo], for the owner's
      * Holder to find; the issue's number. Needs the invitation accepted first: until then
      * GitHub doesn't show the repository to Holder's app. */

@@ -401,6 +401,46 @@ internal object GitHubApi {
             }
         }.getOrElse { networkFailure(it) }
 
+    /** The repository's own collaborators, not those who reach it through an organization;
+     * the first 100, which is plenty for sharing a project. */
+    fun collaborators(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<Contributor.Member>> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/collaborators?affiliation=direct&per_page=100").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                if (response.isSuccessful) GitHubResult.Success(Contributors.parseCollaborators(text, owner)) else mapGenericError(response.code, text)
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** Invitations to the repository not yet accepted; the first 100. */
+    fun invitations(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<Contributor.Invited>> =
+        runCatching {
+            val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/invitations?per_page=100").build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                if (response.isSuccessful) GitHubResult.Success(Contributors.parseInvitations(text)) else mapGenericError(response.code, text)
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** `DELETE /repos/{owner}/{repo}/collaborators/{login}`. Someone already gone counts as
+     * removed. */
+    fun removeCollaborator(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<Unit> =
+        delete(client, accessToken, "$API_BASE/repos/$owner/$repo/collaborators/$login")
+
+    /** `DELETE /repos/{owner}/{repo}/invitations/{id}`. An invitation already accepted or
+     * cancelled counts as cancelled. */
+    fun cancelInvitation(client: OkHttpClient, accessToken: String, owner: String, repo: String, invitationId: Long): GitHubResult<Unit> =
+        delete(client, accessToken, "$API_BASE/repos/$owner/$repo/invitations/$invitationId")
+
+    private fun delete(client: OkHttpClient, accessToken: String, url: String): GitHubResult<Unit> =
+        runCatching {
+            val request = authedRequest(accessToken, url).delete().build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                if (response.isSuccessful || response.code == 404) GitHubResult.Success(Unit) else mapGenericError(response.code, text)
+            }
+        }.getOrElse { networkFailure(it) }
+
     /** Whether GitHub has an account called [login]: false only for a 404. */
     fun accountExists(client: OkHttpClient, accessToken: String, login: String): GitHubResult<Boolean> =
         runCatching {

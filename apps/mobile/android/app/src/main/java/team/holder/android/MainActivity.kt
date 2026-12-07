@@ -94,6 +94,7 @@ import team.holder.android.ui.screens.ProjectSettingsScreen
 import team.holder.android.ui.screens.RemoteRepositoryScreen
 import team.holder.android.ui.screens.rememberProjectLoad
 import team.holder.android.ui.screens.ResourcesScreen
+import team.holder.android.ui.screens.ContributorsScreen
 import team.holder.android.ui.screens.ShareProjectScreen
 import team.holder.android.resource.drive.GoogleDriveConnection
 import team.holder.android.resource.s3.S3Connection
@@ -971,7 +972,12 @@ private fun HolderNavHost(
                 projectId = projectId,
                 onBack = { navController.popBackStack() },
                 onSetUpSync = { navController.navigate("projects/$projectId/settings/remote") },
+                onContributors = { navController.navigate("projects/$projectId/share/contributors") },
             )
+        }
+        composable("projects/{projectId}/share/contributors") { backStackEntry ->
+            val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+            ContributorsScreen(projectId, onBack = { navController.popBackStack() })
         }
         composable("projects/{projectId}/cards") { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()

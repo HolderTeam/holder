@@ -56,7 +56,7 @@ import team.holder.android.ui.OutputLog
 import team.holder.android.ui.githubErrorMessage
 
 @Composable
-fun ShareProjectScreen(projectId: String, onBack: () -> Unit, onSetUpSync: () -> Unit) {
+fun ShareProjectScreen(projectId: String, onBack: () -> Unit, onSetUpSync: () -> Unit, onContributors: () -> Unit) {
     ProjectPage(projectId, "Share project", onBack) { project, output ->
         Text(project.name, style = MaterialTheme.typography.titleLarge)
         val remote = project.gitRemoteUrl?.takeIf(String::isNotBlank)
@@ -67,7 +67,7 @@ fun ShareProjectScreen(projectId: String, onBack: () -> Unit, onSetUpSync: () ->
             )
             TextButton(onClick = onSetUpSync) { Text("Set up sync") }
         } else {
-            ShareProjectActions(project, remote, output)
+            ShareProjectActions(project, remote, output, onContributors)
         }
     }
 }
@@ -79,7 +79,7 @@ internal class Sent(val login: String?, val invited: InviteResult?, val file: St
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShareProjectActions(project: HolderProject, remote: String, output: OutputLog) {
+private fun ShareProjectActions(project: HolderProject, remote: String, output: OutputLog, onContributors: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -302,6 +302,10 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
         last.file?.let { file ->
             TextButton(enabled = !working, onClick = { share("Send again", file, last.invited) }) { Text("Send the file again") }
         }
+    }
+    // Who has access is its own page, so this one stays about inviting.
+    if (canInvite) {
+        TextButton(onClick = onContributors, modifier = Modifier.padding(top = 8.dp)) { Text("See contributors") }
     }
 }
 
