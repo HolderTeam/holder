@@ -44,10 +44,23 @@ object ContributorRemoval {
         return scope.async { removeNow(steps, contributor) }.await()
     }
 
-    /** Deletes [keys], devices that can still sync; how many couldn't be. Never throws. */
-    suspend fun removeKeys(context: Context, projectId: String, owner: String, repo: String, keys: List<RepositoryKey>): Int {
+    /** Removes [key], a device listed as able to still sync, once GitHub says again, right
+     * now, that its account can't push: access may have been given back since the list was
+     * read. Never throws. */
+    suspend fun removeLeftover(context: Context, projectId: String, owner: String, repo: String, key: RepositoryKey): LeftoverRemoval {
         val steps = GitHubSteps(context.applicationContext, projectId, owner, repo)
-        return scope.async { deleteKeys(steps, keys) }.await()
+        return scope.async { removeLeftoverNow(steps, key) }.await()
+    }
+
+    internal suspend fun removeLeftoverNow(steps: Steps, key: RepositoryKey): LeftoverRemoval {
+        val userId = key.userId ?: return LeftoverRemoval.Kept(null)
+        when (val access = guarded { steps.access(userId) }.getOrElse { GitHubConnection.DeviceAccess.Unknown(unexpected(it)) }) {
+            is GitHubConnection.DeviceAccess.Lost -> Unit
+            is GitHubConnection.DeviceAccess.Kept -> return LeftoverRemoval.Kept(access.login)
+            is GitHubConnection.DeviceAccess.Unknown -> return LeftoverRemoval.Unchecked(access.error)
+            else -> return LeftoverRemoval.Kept(null)
+        }
+        return if (deleteKeys(steps, listOf(key)) == 0) LeftoverRemoval.Removed else LeftoverRemoval.Failed
     }
 
     /** The keys Holder added for accounts that GitHub says can't push to the repository any more,
@@ -135,6 +148,34 @@ object ContributorRemoval {
         }
 
     private fun unexpected(error: Throwable) = GitHubError.Unexpected(null, error.message ?: error::class.java.simpleName)
+}
+
+/** What removing a device listed as able to still sync came to. */
+sealed interface LeftoverRemoval {
+    data object Removed : LeftoverRemoval
+
+    /** Its account can push again ([login]), so the device stays. */
+    data class Kept(val login: String?) : LeftoverRemoval
+
+    /** GitHub couldn't say whether its account can push, so the device stays. */
+    data class Unchecked(val error: GitHubError) : LeftoverRemoval
+
+    /** Its account can't push, but deleting the key failed. */
+    data object Failed : LeftoverRemoval
+}
+
+/** What to tell the owner about removing [key]'s device; null when it went. */
+internal fun leftoverMessage(key: RepositoryKey, outcome: LeftoverRemoval, describe: (GitHubError) -> String): Output? {
+    val name = key.deviceName ?: "the device"
+    return when (outcome) {
+        LeftoverRemoval.Removed -> null
+        is LeftoverRemoval.Kept -> Output.needsYou("${outcome.login ?: "Its owner"} can push to this project again, so $name was kept.")
+        is LeftoverRemoval.Unchecked -> Output.needsYou(
+            "Couldn't check with GitHub whether $name's owner can still push, so it was kept. Try again.",
+            describe(outcome.error),
+        )
+        LeftoverRemoval.Failed -> Output.needsYou("Couldn't remove $name. Try again.")
+    }
 }
 
 private fun devices(count: Int): String = if (count == 1) "1 device" else "$count devices"

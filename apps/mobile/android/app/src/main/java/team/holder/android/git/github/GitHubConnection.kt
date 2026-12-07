@@ -169,7 +169,8 @@ object GitHubConnection {
                 GitHubApi.collaboratorPermission(githubApiHttpClient, accessToken, owner, repo, login)
             }
         ) {
-            is GitHubResult.Failure -> return permission
+            // A 404 may be no such account: the invitation below finds out, and inviting takes nothing away.
+            is GitHubResult.Failure -> if ((permission.error as? GitHubError.Unexpected)?.httpStatus != 404) return permission
             is GitHubResult.Success -> if (DeviceRequests.canPush(permission.value)) return GitHubResult.Success(InviteResult.AlreadyCollaborator)
         }
         val invited = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->

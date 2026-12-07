@@ -1,7 +1,12 @@
 package team.holder.android.git.github
 
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import team.holder.android.ui.Output
 
@@ -99,6 +104,56 @@ class ContributorRemovalTest {
         assertEquals(
             Output.needsYou("Removed bob as a collaborator, but they still have access through an organization, so their devices were left as they are."),
             removalMessage(bob, RemovalOutcome.AccessElsewhere) { "" },
+        )
+    }
+
+    @Test
+    fun `a listed device is kept if its person can push again by the time Remove is confirmed`() = runBlocking {
+        val steps = FakeSteps(after = listOf(owner), keys = emptyList(), access = { GitHubConnection.DeviceAccess.Kept("bob") })
+        val outcome = ContributorRemoval.removeLeftoverNow(steps, bobsPhone)
+        assertEquals(LeftoverRemoval.Kept("bob"), outcome)
+        assertEquals(emptyList<Long>(), steps.removed)
+        assertEquals(
+            Output.needsYou("bob can push to this project again, so Bob's phone was kept."),
+            leftoverMessage(bobsPhone, outcome) { "" },
+        )
+    }
+
+    @Test
+    fun `a listed device is kept when GitHub can't say whether its person can push`() = runBlocking {
+        val error = GitHubError.Unexpected(404, "Not Found")
+        val steps = FakeSteps(after = listOf(owner), keys = emptyList(), access = { GitHubConnection.DeviceAccess.Unknown(error) })
+        assertEquals(LeftoverRemoval.Unchecked(error), ContributorRemoval.removeLeftoverNow(steps, bobsPhone))
+        val throwing = FakeSteps(after = listOf(owner), keys = emptyList(), access = { throw IllegalStateException("credentials unreadable") })
+        assertEquals(
+            LeftoverRemoval.Unchecked(GitHubError.Unexpected(null, "credentials unreadable")),
+            ContributorRemoval.removeLeftoverNow(throwing, bobsPhone),
+        )
+        assertEquals(emptyList<Long>(), steps.removed + throwing.removed)
+    }
+
+    @Test
+    fun `a listed device whose person still can't push is removed`() = runBlocking {
+        val steps = FakeSteps(after = listOf(owner), keys = emptyList())
+        val outcome = ContributorRemoval.removeLeftoverNow(steps, bobsPhone)
+        assertEquals(LeftoverRemoval.Removed, outcome)
+        assertEquals(listOf(10L), steps.removed)
+        assertNull(leftoverMessage(bobsPhone, outcome) { "" })
+    }
+
+    private fun answering(code: Int, body: String) = OkHttpClient.Builder().addInterceptor { chain ->
+        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("").body(body.toResponseBody()).build()
+    }.build()
+
+    @Test
+    fun `a 404 on the permission check is a failure, not "none"`() {
+        assertEquals(
+            GitHubResult.Success("none"),
+            GitHubApi.collaboratorPermission(answering(200, """{"permission":"none"}"""), "token", "o", "r", "octocat"),
+        )
+        assertEquals(
+            GitHubResult.Failure(GitHubError.Unexpected(404, """{"message":"Not Found"}""")),
+            GitHubApi.collaboratorPermission(answering(404, """{"message":"Not Found"}"""), "token", "o", "r", "bob"),
         )
     }
 }

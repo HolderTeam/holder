@@ -27,6 +27,7 @@ import team.holder.android.git.github.GitHubError
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.RepositoryKey
 import team.holder.android.git.github.parseGitHubOwnerRepo
+import team.holder.android.git.github.leftoverMessage
 import team.holder.android.git.github.removalMessage
 import team.holder.android.ui.Output
 import team.holder.android.ui.githubErrorMessage
@@ -147,9 +148,9 @@ fun ContributorsScreen(projectId: String, onBack: () -> Unit) {
                         removingKey = key.id
                         scope.launch {
                             try {
-                                if (ContributorRemoval.removeKeys(context, project.projectId, owner, repo, listOf(key)) > 0) {
-                                    output.add("Remove device", Output.needsYou("Couldn't remove $name. Try again."))
-                                }
+                                // Checked with GitHub again first: their access may be back since the list was read.
+                                val outcome = ContributorRemoval.removeLeftover(context, project.projectId, owner, repo, key)
+                                leftoverMessage(key, outcome, ::githubErrorMessage)?.let { output.add("Remove device", it) }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {

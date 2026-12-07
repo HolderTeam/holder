@@ -519,7 +519,9 @@ internal object GitHubApi {
         }.getOrElse { networkFailure(it) }
 
     /** The account [login]'s permission on the repository right now: admin, write, read or
-     * none. A login that isn't a collaborator is none. */
+     * none. A real account that isn't a collaborator comes back as none; a 404 is a failure,
+     * since GitHub gives it both for no such account and when the caller can't see the
+     * repository, so it says nothing about the account's access. */
     fun collaboratorPermission(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<String> =
         runCatching {
             val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/collaborators/$login/permission").build()
@@ -527,7 +529,6 @@ internal object GitHubApi {
                 val text = response.body.string()
                 when {
                     response.isSuccessful -> GitHubResult.Success(JSONObject(text).optString("permission", "none"))
-                    response.code == 404 -> GitHubResult.Success("none")
                     else -> mapGenericError(response.code, text)
                 }
             }
