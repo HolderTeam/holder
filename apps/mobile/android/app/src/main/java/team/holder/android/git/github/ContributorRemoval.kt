@@ -22,6 +22,9 @@ sealed interface RemovalOutcome {
     /** The invitation had been accepted before it could be cancelled. */
     data object AcceptedFirst : RemovalOutcome
 
+    /** Their GitHub account no longer exists, so nothing was sent: it can't sync anyway. */
+    data object AccountGone : RemovalOutcome
+
     /** Removed as a collaborator, but they can still push through an organization's team, so
      * their devices were left as they are. */
     data object AccessElsewhere : RemovalOutcome
@@ -81,6 +84,7 @@ object ContributorRemoval {
     /** What a removal asks of GitHub, one repository's worth; a test stands in its own. */
     internal interface Steps {
         suspend fun ask(contributor: Contributor): GitHubResult<Unit>
+        suspend fun currentLogin(userId: Long): GitHubResult<String?>
         suspend fun contributors(): GitHubResult<List<Contributor>>
         suspend fun access(userId: Long): GitHubConnection.DeviceAccess
         suspend fun keys(): GitHubResult<List<RepositoryKey>>
@@ -89,6 +93,7 @@ object ContributorRemoval {
 
     private class GitHubSteps(val context: Context, val projectId: String, val owner: String, val repo: String) : Steps {
         override suspend fun ask(contributor: Contributor) = GitHubConnection.removeContributor(context, owner, repo, contributor)
+        override suspend fun currentLogin(userId: Long) = GitHubConnection.currentLogin(context, userId)
         override suspend fun contributors() = GitHubConnection.contributors(context, owner, repo)
         override suspend fun access(userId: Long) = GitHubConnection.accountAccess(context, owner, repo, userId)
         override suspend fun keys() = GitHubConnection.repositoryKeys(context, owner, repo)
@@ -97,7 +102,16 @@ object ContributorRemoval {
     }
 
     internal suspend fun removeNow(steps: Steps, contributor: Contributor): RemovalOutcome {
-        val asked = guarded { steps.ask(contributor) }.getOrElse { return RemovalOutcome.NotRemoved(unexpected(it)) }
+        // GitHub removes by login, which its owner can change and someone else then take: the
+        // login now, from the account's ID, is the one that's still theirs.
+        val target = when (contributor) {
+            is Contributor.Invited -> contributor
+            is Contributor.Member -> when (val found = guarded { steps.currentLogin(contributor.id) }.getOrElse { GitHubResult.Failure(unexpected(it)) }) {
+                is GitHubResult.Failure -> return RemovalOutcome.NotRemoved(found.error)
+                is GitHubResult.Success -> contributor.copy(login = found.value ?: return RemovalOutcome.AccountGone)
+            }
+        }
+        val asked = guarded { steps.ask(target) }.getOrElse { return RemovalOutcome.NotRemoved(unexpected(it)) }
         if (asked is GitHubResult.Failure) return RemovalOutcome.NotRemoved(asked.error)
         // A 404 from GitHub proves nothing, so the list says whether it's done.
         val now = when (val read = guarded { steps.contributors() }.getOrElse { GitHubResult.Failure(unexpected(it)) }) {
@@ -196,6 +210,7 @@ internal fun removalMessage(contributor: Contributor, outcome: RemovalOutcome, d
         )
         RemovalOutcome.AcceptedFirst -> Output.needsYou("$who had already accepted, so they're now a contributor. Remove them if you meant to.")
         RemovalOutcome.Cancelled -> Output.done("Cancelled $who's invitation.")
+        RemovalOutcome.AccountGone -> Output.needsYou("$who's GitHub account no longer exists, so they can't sync this project.")
         RemovalOutcome.AccessElsewhere -> Output.needsYou(
             "Removed $who as a collaborator, but they still have access through an organization, so their devices were left as they are.",
         )

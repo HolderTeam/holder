@@ -226,6 +226,15 @@ object GitHubConnection {
         }
     }
 
+    /** The account [userId]'s login now, which its owner may have changed; null when GitHub has
+     * no such account. */
+    suspend fun currentLogin(context: Context, userId: Long): GitHubResult<String?> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.accountLogin(githubApiHttpClient, accessToken, userId)
+        }
+    }
+
     /** Asks GitHub to remove [contributor] from [owner]/[repo], or cancel their invitation; see
      * [ContributorRemoval] for the whole of it, with the check and their devices. */
     suspend fun removeContributor(context: Context, owner: String, repo: String, contributor: Contributor): GitHubResult<Unit> {

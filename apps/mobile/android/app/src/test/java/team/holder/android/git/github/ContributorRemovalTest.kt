@@ -24,9 +24,15 @@ class ContributorRemovalTest {
         val keys: List<RepositoryKey>,
         val access: (Long) -> GitHubConnection.DeviceAccess = { GitHubConnection.DeviceAccess.Lost("someone") },
         val removeKey: (Long) -> GitHubConnection.RemoveOutcome = { GitHubConnection.RemoveOutcome.Removed },
+        val login: (Long) -> GitHubResult<String?> = { GitHubResult.Success("bob") },
     ) : ContributorRemoval.Steps {
         val removed = mutableListOf<Long>()
-        override suspend fun ask(contributor: Contributor): GitHubResult<Unit> = GitHubResult.Success(Unit)
+        val asked = mutableListOf<Contributor>()
+        override suspend fun ask(contributor: Contributor): GitHubResult<Unit> {
+            asked += contributor
+            return GitHubResult.Success(Unit)
+        }
+        override suspend fun currentLogin(userId: Long) = login.invoke(userId)
         override suspend fun contributors(): GitHubResult<List<Contributor>> = GitHubResult.Success(after)
         override suspend fun access(userId: Long) = access.invoke(userId)
         override suspend fun keys(): GitHubResult<List<RepositoryKey>> = GitHubResult.Success(keys)
@@ -155,5 +161,39 @@ class ContributorRemovalTest {
             GitHubResult.Failure(GitHubError.Unexpected(404, """{"message":"Not Found"}""")),
             GitHubApi.collaboratorPermission(answering(404, """{"message":"Not Found"}"""), "token", "o", "r", "bob"),
         )
+    }
+
+    @Test
+    fun `removal goes to the account's login now, not the one the list showed`() = runBlocking {
+        val steps = FakeSteps(after = listOf(owner), keys = emptyList(), login = { GitHubResult.Success("bob2") })
+        assertEquals(RemovalOutcome.Removed(0, 0), ContributorRemoval.removeNow(steps, bob))
+        assertEquals(listOf<Contributor>(bob.copy(login = "bob2")), steps.asked)
+    }
+
+    @Test
+    fun `nothing is sent when the account is gone or GitHub can't say who it is now`() = runBlocking {
+        val gone = FakeSteps(after = listOf(owner, bob), keys = emptyList(), login = { GitHubResult.Success(null) })
+        assertEquals(RemovalOutcome.AccountGone, ContributorRemoval.removeNow(gone, bob))
+        assertEquals(
+            Output.needsYou("bob's GitHub account no longer exists, so they can't sync this project."),
+            removalMessage(bob, RemovalOutcome.AccountGone) { "" },
+        )
+        val error = GitHubError.Unexpected(500, "boom")
+        val failed = FakeSteps(after = listOf(owner, bob), keys = emptyList(), login = { GitHubResult.Failure(error) })
+        assertEquals(RemovalOutcome.NotRemoved(error), ContributorRemoval.removeNow(failed, bob))
+        val throwing = FakeSteps(after = listOf(owner, bob), keys = emptyList(), login = { throw IllegalStateException("credentials unreadable") })
+        assertEquals(
+            RemovalOutcome.NotRemoved(GitHubError.Unexpected(null, "credentials unreadable")),
+            ContributorRemoval.removeNow(throwing, bob),
+        )
+        assertEquals(emptyList<Contributor>(), gone.asked + failed.asked + throwing.asked)
+    }
+
+    @Test
+    fun `an invitation is cancelled by its id, with no login to look up`() = runBlocking {
+        val invitation = Contributor.Invited("carol", 9)
+        val steps = FakeSteps(after = listOf(owner), keys = emptyList(), login = { error("not asked") })
+        assertEquals(RemovalOutcome.Cancelled, ContributorRemoval.removeNow(steps, invitation))
+        assertEquals(listOf<Contributor>(invitation), steps.asked)
     }
 }
