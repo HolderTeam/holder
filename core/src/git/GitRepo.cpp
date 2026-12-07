@@ -955,10 +955,36 @@ RemoteProbeResult GitRepo::probe_remote_url(const std::string& url) {
   return probe_connection(remote, credential_provider_.get());
 }
 
+namespace {
+// Whether [remote], as looked up, still has the address [expected], which the caller took from
+// effective_remote_url: both are after Git's insteadOf rewrites. It's fixed from the lookup on,
+// so a check here holds for the whole transfer. Only the main address is compared: a push
+// address someone set by hand is theirs to keep.
+bool remote_goes_to(const git_remote* remote, const std::optional<std::string>& expected) {
+  if (!expected) return true;
+  const char* url = git_remote_url(remote);
+  return url != nullptr && *expected == url;
+}
+} // namespace
+
+std::optional<std::string> GitRepo::effective_remote_url(const std::string& name) {
+  ensure_open();
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  git_remote* remote = nullptr;
+  const int rc = git_remote_lookup(&remote, repo, name.c_str());
+  if (rc == GIT_ENOTFOUND) return std::nullopt;
+  if (rc != 0) throw git_err("git_remote_lookup failed", rc); // LCOV_EXCL_LINE
+  const char* url = git_remote_url(remote);
+  std::optional<std::string> result = url ? std::optional<std::string>(url) : std::nullopt;
+  git_remote_free(remote);
+  return result;
+}
+
 PushResult GitRepo::push_branch(
     const std::string& name,
     const std::string& branch,
-    bool set_upstream
+    bool set_upstream,
+    const std::optional<std::string>& expected_url
 ) {
   ensure_open();
   auto* repo = reinterpret_cast<git_repository*>(repo_);
@@ -995,6 +1021,10 @@ PushResult GitRepo::push_branch(
         .local_head_commit = local_head_commit,
         .error_message = git_error_message_or_default("git_remote_lookup failed"), // LCOV_EXCL_LINE
     }; // LCOV_EXCL_LINE
+  }
+  if (!remote_goes_to(remote, expected_url)) {
+    git_remote_free(remote);
+    throw RemoteChangedError();
   }
 
   git_reference* head = nullptr;
@@ -1065,7 +1095,10 @@ void GitRepo::pull_remote_ff_only(const std::string& name) {
   pull_fetched_ff_only(name);
 }
 
-void GitRepo::fetch_remote(const std::string& name) {
+void GitRepo::fetch_remote(
+    const std::string& name,
+    const std::optional<std::string>& expected_url
+) {
   ensure_open();
   auto* repo = reinterpret_cast<git_repository*>(repo_);
   fetched_default_branch_.erase(name);
@@ -1073,6 +1106,10 @@ void GitRepo::fetch_remote(const std::string& name) {
   git_remote* remote = nullptr;
   int rc = git_remote_lookup(&remote, repo, name.c_str());
   if (rc != 0) throw git_err("git_remote_lookup failed", rc);
+  if (!remote_goes_to(remote, expected_url)) {
+    git_remote_free(remote);
+    throw RemoteChangedError();
+  }
 
   git_fetch_options fetch_opts{};
   rc = git_fetch_options_init(&fetch_opts, GIT_FETCH_OPTIONS_VERSION);

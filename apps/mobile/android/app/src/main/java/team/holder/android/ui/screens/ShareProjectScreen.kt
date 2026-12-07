@@ -1,6 +1,10 @@
 package team.holder.android.ui.screens
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
@@ -23,7 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -111,6 +117,14 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
     val username = remember(project.projectId, remote) { TextFieldState() }
     val password = remember(project.projectId) { TextFieldState() }
     var working by remember { mutableStateOf(false) }
+    // While typing, the button stays in sight above the keyboard and the pane.
+    val buttonView = remember { BringIntoViewRequester() }
+    var fieldFocused by remember { mutableStateOf(false) }
+    // Again as the keyboard slides up: until it's fully up, the page hasn't shrunk to fit.
+    val keyboardHeight = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(keyboardHeight, fieldFocused) {
+        if (keyboardHeight > 0 && fieldFocused) buttonView.bringIntoView()
+    }
     var sent by remember(project.projectId, remote) { mutableStateOf<Sent?>(null) }
 
     /** Opens the share sheet with [file]; false, reported, when it couldn't (say the disk is full). */
@@ -210,8 +224,8 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
     val checking = repository != null && (!statusLoaded || (connectedLogin != null && repositoryAccess == null))
     Text(
         when {
-            canInvite -> "Invite someone by their GitHub username, and send them this project. They accept on " +
-                "GitHub, open the file in Holder, then their Holder asks you to add their device."
+            canInvite -> "Invite a contributor by GitHub username. Contributors can read, write and delete cards and " +
+                "other project data. Only you can invite or remove contributors."
             repository == null -> "Send this project to someone who can already reach its repository. They open the file in Holder."
             checking -> "Checking what you can do with this repository…"
             connectedLogin == null -> "Sign in to GitHub in Settings to invite someone from Holder. You can still send " +
@@ -231,7 +245,7 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
             enabled = !working,
             placeholder = { Text("GitHub username") },
             lineLimits = TextFieldLineLimits.SingleLine,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).onFocusChanged { fieldFocused = it.isFocused },
         )
     }
     val canSend = !checking
@@ -242,7 +256,7 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
             label = { Text("Password for the file") },
             supportingText = { Text("A few unrelated words are harder to guess than a short number.") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).onFocusChanged { fieldFocused = it.isFocused },
         )
     }
     if (canSend) {
@@ -266,7 +280,7 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
                     inviteAndSend("Send", null)
                 }
             },
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 8.dp).bringIntoViewRequester(buttonView),
         ) {
             Text(
                 when {

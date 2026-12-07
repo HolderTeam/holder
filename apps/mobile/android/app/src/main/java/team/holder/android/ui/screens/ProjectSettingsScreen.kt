@@ -1,6 +1,23 @@
 package team.holder.android.ui.screens
 
 import android.content.ClipData
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.ListItem
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.LayoutDirection
+import team.holder.android.GitSyncStatus
+import team.holder.android.R
+import team.holder.android.git.GitIdentity
+import team.holder.android.git.github.parseGitHubOwnerRepo
+import team.holder.android.ui.shareDeviceKeyRequest
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -57,7 +74,7 @@ fun ProjectSettingsScreen(
     onRemoteSettings: () -> Unit,
     onRecoveryKey: () -> Unit,
 ) {
-    ProjectPage(projectId, "Project settings", onBack) { project, output ->
+    ProjectPage(projectId, "Project settings", onBack, contentPadding = PaddingValues(vertical = 8.dp)) { project, output ->
         val scope = rememberCoroutineScope()
         var name by remember(project) { mutableStateOf(project.name) }
         var renaming by remember { mutableStateOf(false) }
@@ -65,28 +82,16 @@ fun ProjectSettingsScreen(
         var busy by remember { mutableStateOf(false) }
         val encrypted = project.privacyMode == "encrypted_git"
 
-        Text("Project name", style = MaterialTheme.typography.titleMedium)
-        Text(name, modifier = Modifier.padding(top = 4.dp))
-        TextButton(onClick = { renaming = true }, enabled = !busy) { Text("Rename project") }
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        Text("Connection", style = MaterialTheme.typography.titleMedium)
-        TextButton(onClick = onRemoteSettings, enabled = !busy) { Text("Remote repository") }
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        Text("Encryption and recovery", style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (encrypted) "This project’s cards are encrypted." else "This project’s cards are stored as plain text.",
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        // Rows, as Android's own settings are: what each is, what it's set to now.
+        SettingsRow("Name", name, enabled = !busy) { renaming = true }
+        SettingsRow("Remote repository", remoteSummary(project.gitRemoteUrl), enabled = !busy, opensPage = true, onClick = onRemoteSettings)
         if (encrypted) {
-            TextButton(onClick = onRecoveryKey, enabled = !busy) { Text("Export recovery key") }
+            SettingsRow("Export recovery key", "This project’s cards are encrypted. The key unlocks them on another device.", enabled = !busy, opensPage = true, onClick = onRecoveryKey)
+        } else {
+            SettingsRow("Encryption", "None. This project’s cards are stored as plain text.")
         }
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-        TextButton(onClick = { confirmingDeletion = true }, enabled = !busy) {
-            Text("Delete project", color = MaterialTheme.colorScheme.error)
-        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        SettingsRow("Delete project", "Removes it and its cards from this device.", enabled = !busy, danger = true) { confirmingDeletion = true }
 
         if (renaming) {
             TextInputDialog(
@@ -151,6 +156,34 @@ fun ProjectSettingsScreen(
     }
 }
 
+/** One settings row: [title] above its [value]. A row that [opensPage] shows an arrow. */
+@Composable
+private fun SettingsRow(
+    title: String,
+    value: String,
+    enabled: Boolean = true,
+    opensPage: Boolean = false,
+    danger: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    ListItem(
+        headlineContent = { Text(title, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) },
+        supportingContent = { Text(value) },
+        trailingContent = if (opensPage) {
+            { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) }
+        } else {
+            null
+        },
+        modifier = if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier,
+    )
+}
+
+/** Where a project syncs, as its settings row says it. */
+internal fun remoteSummary(remoteUrl: String?): String {
+    if (remoteUrl.isNullOrBlank()) return "None. This project is stored on this device only."
+    return parseGitHubOwnerRepo(remoteUrl)?.let { (owner, repo) -> "$owner/$repo on GitHub" } ?: remoteUrl
+}
+
 @Composable
 fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
     ProjectPage(projectId, "Remote repository", onBack) { project, output ->
@@ -158,6 +191,8 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
         var draft by rememberSaveable(projectId) { mutableStateOf(project.gitRemoteUrl.orEmpty()) }
         var busy by remember { mutableStateOf(false) }
         var confirmingRemoval by remember { mutableStateOf(false) }
+        // The address last tested and found reachable, shown beside the button while it's typed.
+        var reachable by remember { mutableStateOf<String?>(null) }
         val scope = rememberCoroutineScope()
         val localNetwork = rememberLocalNetworkPermission()
         LocalNetworkPermissionDialog(localNetwork)
@@ -213,21 +248,27 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
             },
             modifier = Modifier.padding(top = 8.dp),
         ) { Text("Save remote") }
-        TextButton(
-            enabled = !busy && candidate.isNotBlank(),
-            onClick = {
-                runAction("Test") {
-                    val blocked = localNetwork.ensureAllowed(LocalNetworkAccess.hostOfGitRemote(candidate))
-                    if (blocked != null) {
-                        Output.needsYou(blocked)
-                    } else {
-                        val result = withContext(Dispatchers.IO) { HolderNative.probeRemoteUrl(projectId, candidate) }
-                        val text = statusText(result.status)
-                        result.errorMessage?.let { Output.needsYou(text, it) } ?: Output.done(text)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                enabled = !busy && candidate.isNotBlank(),
+                onClick = {
+                    runAction("Test") {
+                        val blocked = localNetwork.ensureAllowed(LocalNetworkAccess.hostOfGitRemote(candidate))
+                        if (blocked != null) {
+                            Output.needsYou(blocked)
+                        } else {
+                            val result = withContext(Dispatchers.IO) { HolderNative.probeRemoteUrl(projectId, candidate) }
+                            val text = statusText(result.status)
+                            reachable = if (result.errorMessage == null) candidate else null
+                            result.errorMessage?.let { Output.needsYou(text, it) } ?: Output.done(text)
+                        }
                     }
-                }
-            },
-        ) { Text("Test connection") }
+                },
+            ) { Text("Test connection") }
+            if (reachable != null && reachable == candidate) {
+                Text("Reachable", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         if (savedRemote.isNotBlank()) {
             TextButton(onClick = { confirmingRemoval = true }, enabled = !busy) { Text("Remove remote") }
         }
@@ -250,6 +291,73 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
                 dismissButton = { TextButton(onClick = { confirmingRemoval = false }) { Text("Cancel") } },
             )
         }
+        DeviceKeySection(project, savedRemote, output)
+    }
+}
+
+/** Whether the device key shows before it's asked for: only when the person may need to add
+ * it somewhere themselves. A GitHub remote never does (Holder registers the key itself, see
+ * GitHubConnection.registerDeployKey), nor does another remote that has already synced. */
+internal fun defaultShowDeviceKey(remoteUrl: String?, syncStatus: GitSyncStatus?): Boolean {
+    if (remoteUrl.isNullOrBlank()) return true
+    if (parseGitHubOwnerRepo(remoteUrl) != null) return false
+    val everSyncedOk = syncStatus?.let { it.lastSyncError == null && (it.lastPushAt != null || it.lastPullAt != null) } ?: false
+    return !everSyncedOk
+}
+
+/** This device's SSH key for the project, for someone setting up Git by hand. Its own key, not
+ * a device-wide one: GitHub and most hosts refuse the same deploy key on two repositories. */
+@Composable
+private fun DeviceKeySection(project: HolderProject, remote: String, output: OutputLog) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
+    var keyLine by remember(project.projectId) { mutableStateOf("") }
+    var shownByDefault by remember(project.projectId, remote) { mutableStateOf(false) }
+    // The person's own choice, once made, wins over the default.
+    var shown by rememberSaveable(project.projectId, remote) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(project.projectId, remote) {
+        try {
+            keyLine = withContext(Dispatchers.IO) {
+                GitIdentity.sshPublicKeyLine(alias = GitIdentity.aliasForProject(project.projectId))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            output.add("Device key", Output.needsYou("Couldn't read this device's key.", error.message))
+        }
+        val status = runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncStatus(project.projectId) } }.getOrNull()
+        shownByDefault = defaultShowDeviceKey(remote, status)
+    }
+    val visible = shown ?: shownByDefault
+    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+    Text("This device’s key", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "Holder adds it to GitHub by itself. Setting up Git yourself? Add it to the repository as a deploy key that can write.",
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    TextButton(onClick = { shown = !visible }) { Text(if (visible) "Hide device key" else "Show device key") }
+    if (visible && keyLine.isNotBlank()) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(keyLine, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            IconButton(onClick = {
+                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Public key", keyLine))) }
+            }) {
+                Icon(painterResource(R.drawable.ic_copy), contentDescription = "Copy public key")
+            }
+        }
+        TextButton(onClick = {
+            scope.launch {
+                try {
+                    shareDeviceKeyRequest(context, project.projectId, project.name, parseGitHubOwnerRepo(remote))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    output.add("Device key request", Output.needsYou("Couldn't send the request.", error.message))
+                }
+            }
+        }) { Text("Send device key request") }
     }
 }
 
@@ -259,6 +367,7 @@ internal fun ProjectPage(
     projectId: String,
     title: String,
     onBack: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable (HolderProject, OutputLog) -> Unit,
 ) {
     val loaded = rememberProjectLoad(projectId)
@@ -290,11 +399,14 @@ internal fun ProjectPage(
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(contentPadding),
         ) {
             val project = loaded?.getOrNull()
             if (project == null) {
-                Text(if (loaded == null) "Loading project…" else "Couldn't open this project.")
+                Text(
+                    if (loaded == null) "Loading project…" else "Couldn't open this project.",
+                    modifier = Modifier.padding(horizontal = 16.dp - contentPadding.calculateStartPadding(LayoutDirection.Ltr)),
+                )
             } else {
                 content(project, output)
             }

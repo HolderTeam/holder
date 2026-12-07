@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -35,26 +36,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import team.holder.android.HolderSettings
 
 /** What an output line is, so that once the pane can be hidden each kind can find its own place:
  * progress and success as the state of the controls, what needs the person near what it's about,
  * and detail only here. */
 enum class OutputKind { Progress, Done, NeedsYou, Detail }
 
-/** What an action reports: a line, and optionally the technical detail behind it. */
-data class Output(val kind: OutputKind, val text: String, val detail: String? = null) {
+/** What an action reports: a line, and optionally the technical detail behind it. [onPage]
+ * when the page already shows it, such as a failed sync in the Sync page's status line. */
+data class Output(val kind: OutputKind, val text: String, val detail: String? = null, val onPage: Boolean = false) {
     companion object {
         fun done(text: String, detail: String? = null) = Output(OutputKind.Done, text, detail)
         fun needsYou(text: String, detail: String? = null) = Output(OutputKind.NeedsYou, text, detail)
     }
 }
 
-data class OutputEntry(val atMillis: Long, val source: String, val kind: OutputKind, val text: String)
+data class OutputEntry(val atMillis: Long, val source: String, val kind: OutputKind, val text: String, val onPage: Boolean = false)
 
 /** A screen's output, oldest first, keeping the latest [limit] lines. */
 class OutputLog(private val limit: Int = 200, private val now: () -> Long = System::currentTimeMillis) {
@@ -64,14 +68,14 @@ class OutputLog(private val limit: Int = 200, private val now: () -> Long = Syst
     var added by mutableLongStateOf(0L)
         private set
 
-    fun add(source: String, kind: OutputKind, text: String) {
-        entries.add(OutputEntry(now(), source, kind, text))
+    fun add(source: String, kind: OutputKind, text: String, onPage: Boolean = false) {
+        entries.add(OutputEntry(now(), source, kind, text, onPage))
         added++
         if (entries.size > limit) entries.removeRange(0, entries.size - limit)
     }
 
     fun add(source: String, output: Output) {
-        add(source, output.kind, output.text)
+        add(source, output.kind, output.text, output.onPage)
         output.detail?.takeIf(String::isNotBlank)?.let { add(source, OutputKind.Detail, it) }
     }
 
@@ -81,6 +85,12 @@ class OutputLog(private val limit: Int = 200, private val now: () -> Long = Syst
 /** The line the closed pane shows: the latest that isn't detail, which follows the message it
  * explains. */
 internal fun latestToShow(entries: List<OutputEntry>): OutputEntry? = entries.lastOrNull { it.kind != OutputKind.Detail }
+
+/** Whether the pane shows at all. With sync details on, always. Off, only while the latest line
+ * needs the person and the page doesn't already say it: progress and success show in the page's
+ * controls, and a retry that starts clears the problem away. */
+internal fun paneShown(entries: List<OutputEntry>, showDetails: Boolean): Boolean =
+    showDetails || latestToShow(entries)?.let { it.kind == OutputKind.NeedsYou && !it.onPage } == true
 
 private val TIME = DateTimeFormatter.ofPattern("HH:mm:ss")
 
@@ -99,11 +109,15 @@ private fun OutputKind.color(): Color = when (this) {
 }
 
 /** The output pane, for a Scaffold's bottom bar: one line, the latest, until tapped open. It
- * rides above the keyboard, closed while the keyboard is up so the fields keep their room. */
+ * rides above the keyboard, closed while the keyboard is up so the fields keep their room. With
+ * the "Show sync details" setting off it's there only when something needs the person
+ * ([paneShown]). */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun OutputPane(log: OutputLog, onCopy: (String) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
+    val showDetails by HolderSettings.showSyncDetails(LocalContext.current).collectAsState(initial = false)
+    if (!paneShown(log.entries, showDetails)) return
     val keyboardUp = WindowInsets.isImeVisible
     val showOpen = open && !keyboardUp
     val entries = log.entries

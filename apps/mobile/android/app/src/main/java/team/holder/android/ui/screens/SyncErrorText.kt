@@ -1,5 +1,10 @@
 package team.holder.android.ui.screens
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import team.holder.android.GitSyncStatus
+
 /** What kind of failure a sync error message is, for telling the user what it means and what
  * (if anything) to do. Core passes pull failures through as libgit2's own text, so this reads
  * the text, with the same patterns as core's classify_push_error (GitRepo.cpp) plus the wording
@@ -43,9 +48,14 @@ fun syncErrorKind(message: String): SyncErrorKind {
     }
 }
 
-/** One plain sentence for [kind]; the raw message is shown separately, as detail. */
-fun syncErrorSummary(kind: SyncErrorKind): String = when (kind) {
-    SyncErrorKind.OFFLINE -> "No connection. Holder will sync when this phone is back online."
+/** One plain sentence for [kind]; the raw message is shown separately, as detail. Offline, it
+ * promises a sync on reconnecting only when [backgroundSync] will make one. */
+fun syncErrorSummary(kind: SyncErrorKind, backgroundSync: Boolean = true): String = when (kind) {
+    SyncErrorKind.OFFLINE -> if (backgroundSync) {
+        "No connection. Holder will sync when this phone is back online."
+    } else {
+        "No connection. Tap Sync now when this phone is back online."
+    }
     SyncErrorKind.AUTH -> "GitHub didn't accept this device. Register it with GitHub again."
     SyncErrorKind.NOT_FOUND -> "The repository wasn't found, or this device can't see it."
     SyncErrorKind.OTHER -> "Sync didn't finish."
@@ -70,4 +80,41 @@ fun syncNowOutcome(
     pushAttempted && pushError != null -> "Brought in changes$conflictsSuffix, but couldn't send this phone's."
     !pullAttempted && !pushAttempted -> "Nothing to sync."
     else -> "Synced$conflictsSuffix."
+}
+
+/** The Sync page's one line of status, and whether it needs the person. */
+data class SyncStatusLine(val text: String, val needsYou: Boolean)
+
+/** What the Sync page says about [status] at [nowSeconds]: a problem in plain words, or how
+ * current the project is. The raw statuses are for "Show sync details". */
+fun syncStatusLine(
+    status: GitSyncStatus,
+    nowSeconds: Long,
+    backgroundSync: Boolean = true,
+    zone: ZoneId = ZoneId.systemDefault(),
+): SyncStatusLine {
+    status.lastSyncError?.let { return SyncStatusLine(syncErrorSummary(syncErrorKind(it), backgroundSync), needsYou = true) }
+    val last = listOfNotNull(status.lastPushAt, status.lastPullAt).maxOrNull()
+    val waiting = status.uncommittedChangesCount + status.unpushedCommitsCount > 0
+    val text = when {
+        last == null -> "Not synced yet"
+        waiting -> "Changes waiting to sync · last synced ${timeAgo(last, nowSeconds, zone)}"
+        else -> "Up to date · synced ${timeAgo(last, nowSeconds, zone)}"
+    }
+    return SyncStatusLine(text, needsYou = false)
+}
+
+/** "just now", "5 minutes ago", "3 hours ago", "yesterday", or "on 6 Dec". */
+internal fun timeAgo(epochSeconds: Long, nowSeconds: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    val seconds = (nowSeconds - epochSeconds).coerceAtLeast(0)
+    fun count(n: Long, unit: String) = "$n $unit${if (n == 1L) "" else "s"} ago"
+    val then = Instant.ofEpochSecond(epochSeconds).atZone(zone).toLocalDate()
+    val today = Instant.ofEpochSecond(nowSeconds).atZone(zone).toLocalDate()
+    return when {
+        seconds < 60 -> "just now"
+        seconds < 3_600 -> count(seconds / 60, "minute")
+        then == today -> count(seconds / 3_600, "hour")
+        then == today.minusDays(1) -> "yesterday"
+        else -> "on " + DateTimeFormatter.ofPattern("d MMM").withZone(zone).format(Instant.ofEpochSecond(epochSeconds))
+    }
 }

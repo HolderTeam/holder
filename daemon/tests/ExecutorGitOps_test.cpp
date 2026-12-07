@@ -4,8 +4,11 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "GitRemoteTestSupport.h"
 #include "core/SerialExecutor.h"
 #include "git/ExecutorGitOps.h"
+#include "git/GitOps.h"
+#include "http_test_helpers.h"
 
 #include <filesystem>
 #include <string>
@@ -227,4 +230,36 @@ TEST_CASE("GitOps defaults leave credentials alone and report unsupported URL pr
   CHECK_FALSE(result.remote_has_head);
   CHECK(result.error_message == "URL probes are not supported by this Git adapter.");
   CHECK(git.last_url.empty());
+}
+
+TEST_CASE(
+    "ExecutorGitOps keeps a push and fetch bound to the address that was checked",
+    "[git][executor][remote]"
+) {
+  holder::core::SerialExecutor executor("git-executor-bound-test");
+  const auto dir = holder::test::make_temp_dir();
+  holder::test::init_bare_repo(dir / "checked");
+  holder::test::init_bare_repo(dir / "replacement");
+  const auto checked = (dir / "checked").string();
+  const auto replacement = (dir / "replacement").string();
+  holder::git::RealGitOps real;
+  holder::git::ExecutorGitOps git(real, executor);
+  git.open_or_init(dir / "local");
+  git.write_file("seed.txt", "seed");
+  git.stage_path("seed.txt");
+  git.commit("Seed");
+  // Changed after the sync checked it.
+  git.set_remote("origin", replacement);
+
+  REQUIRE_THROWS_AS(
+      git.push_branch_to("origin", checked, "", true),
+      holder::git::RemoteChangedError
+  );
+  REQUIRE_THROWS_AS(git.fetch_remote_from("origin", checked), holder::git::RemoteChangedError);
+  CHECK_FALSE(holder::test::remote_has_local_head(dir / "local", dir / "replacement"));
+  CHECK(git.effective_remote_url("origin") == replacement);
+  CHECK(
+      git.push_branch_to("origin", replacement, "", true).status == holder::git::PushStatus::Pushed
+  );
+  CHECK(holder::test::remote_has_local_head(dir / "local", dir / "replacement"));
 }

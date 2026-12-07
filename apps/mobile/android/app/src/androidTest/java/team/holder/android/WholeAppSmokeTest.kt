@@ -142,7 +142,8 @@ class WholeAppSmokeTest {
             awaitTextField()
             composeRule.onNode(hasSetTextAction()).performTextReplacement(remote)
             composeRule.onNodeWithText("Save remote").performClick()
-            awaitText("Remote saved.", substring = true)
+            // Saved shows as the page itself: success isn't announced.
+            awaitText("This address is where Holder pulls and pushes this project.")
             composeRule.onNodeWithContentDescription("Back").performClick()
 
             awaitText("Send this project to someone who can already reach its repository.", substring = true)
@@ -164,8 +165,8 @@ class WholeAppSmokeTest {
             awaitText("Project settings")
             composeRule.onNodeWithText("Project settings").performClick()
 
-            awaitText("Rename project")
-            composeRule.onNodeWithText("Rename project").performClick()
+            awaitText("Name")
+            composeRule.onNodeWithText(project.name).performClick()
             awaitTextField()
             composeRule.onNode(hasSetTextAction()).performTextReplacement(renamed)
             composeRule.onNodeWithText("Rename").performClick()

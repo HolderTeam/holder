@@ -46,6 +46,11 @@ class ProjectSyncRepo {
       const ProjectSyncActivityUpdate& update
   );
   void remove(const std::string& project_id);
+  // Forgets what the last remote said, for a project whose remote changed: its push and pull
+  // times and statuses, the last error and the retry back-off. The new remote hasn't been
+  // reached yet. The local change counts and the last pull's changes, which describe this
+  // project's own cards, stay.
+  void forget_remote(const std::string& project_id, long long now);
 
  private:
   void ensure_table();

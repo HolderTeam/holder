@@ -18,6 +18,14 @@ class ExecutorGitOps final : public GitOps {
   void remove_remote(const std::string& name) override;
   void pull_remote_ff_only(const std::string& name) override;
   void fetch_remote(const std::string& name) override;
+  void fetch_remote_from(const std::string& name, const std::string& expected_url) override;
+  std::optional<std::string> effective_remote_url(const std::string& name) override;
+  PushResult push_branch_to(
+      const std::string& name,
+      const std::string& expected_url,
+      const std::string& branch,
+      bool set_upstream
+  ) override;
   void pull_fetched_ff_only(const std::string& name) override;
   std::optional<std::string> fetched_remote_oid_hex(const std::string& name) override;
   RemoteProbeResult probe_remote(const std::string& name) override;

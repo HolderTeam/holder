@@ -1,6 +1,7 @@
 #include "sync/ProjectSyncOperation.h"
 
 #include "card/CardStore.h"
+#include "git/GitRepo.h"
 #include "git/RepoLocks.h"
 #include "git/RepoSyncMetrics.h"
 #include "privacy/ProjectPrivacy.h"
@@ -15,6 +16,13 @@
 
 namespace holder::sync {
 namespace {
+
+// Where a fetch or push to origin will go, read under the project's lock just after setting it:
+// the transfer is bound to this. Git's insteadOf rewrites apply, so a mirror rule isn't mistaken
+// for a changed remote. An adapter that can't tell is bound to the configured address.
+std::string bound_destination(holder::git::GitOps& git, const std::string& configured) {
+  return git.effective_remote_url("origin").value_or(configured);
+}
 
 bool push_succeeded(holder::git::PushStatus status) {
   return status == holder::git::PushStatus::Pushed || status == holder::git::PushStatus::UpToDate;
@@ -107,23 +115,42 @@ ProjectSyncResult run_project_sync(
   // The project's lock is held only while this sync changes the repository or reads it for a
   // decision, never across the network: fetch and push run under the adapter's own lock, so
   // the user's saves to this project don't wait for the connection. Each locked step first
-  // checks the project is still where the sync found it.
+  // checks the project is still where the sync found it, and still has the remote it started
+  // with: a remote changed meanwhile ends the sync, so it can't point Git back at the old one
+  // or record the old one's outcome as the new one's history.
   const auto root = initial->root_path;
   // Two syncs of this project never overlap: their fetches would race on refs/remotes.
   const auto sync_mutex = holder::git::sync_mutex_for(root);
   const std::lock_guard<std::mutex> one_sync_at_a_time(*sync_mutex);
-  const auto locked = [&](const auto& step) {
+  std::optional<std::optional<std::string>> started_remote;
+  // Under the project's lock: the project as it is now, still in the same place.
+  const auto lock_project = [&](const auto& step) {
     auto operation = git.lock_operation(root);
     const auto now_project = projects.get(project_id);
     if (!now_project.has_value()) throw std::runtime_error("project not found: " + project_id);
     if (now_project->root_path != root) {
       throw std::runtime_error("project root changed while waiting for sync: " + project_id);
     }
-    return step();
+    return step(*now_project);
+  };
+  const auto locked = [&](const auto& step) {
+    return lock_project([&](const holder::model::Project& now_project) {
+      if (started_remote && now_project.git_remote_url != *started_remote)
+        throw holder::git::RemoteChangedError();
+      return step();
+    });
+  };
+  // A result is recorded only while the remote is still the one it came from.
+  const auto record = [&](const auto& step) {
+    lock_project([&](const holder::model::Project& now_project) {
+      if (started_remote && now_project.git_remote_url != *started_remote) return;
+      step();
+    });
   };
   const auto current = locked([&] {
     return projects.get(project_id);
   });
+  started_remote = current->git_remote_url;
 
   const auto& project = *current;
   holder::project::ProjectSyncRepo sync(db);
@@ -133,28 +160,33 @@ ProjectSyncResult run_project_sync(
   result.pull.attempted = request.pull;
 
   const std::string remote_error = "Remote URL is not configured.";
+  // Recorded like any other result: a remote added since the check above gets no stale error.
   if (!project.git_remote_url.has_value() || project.git_remote_url->empty()) {
     if (request.pull) {
       result.pull.status = PullPhaseStatus::RemoteUnset;
       result.pull.error_message = remote_error;
-      sync.record_pull_result(
-          project_id,
-          pull_phase_status_name(result.pull.status),
-          false,
-          result.pull.error_message,
-          request.now
-      );
+      record([&] {
+        sync.record_pull_result(
+            project_id,
+            pull_phase_status_name(result.pull.status),
+            false,
+            result.pull.error_message,
+            request.now
+        );
+      });
     } else {
       result.push.attempted = true;
       result.push.status = holder::git::PushStatus::RemoteUnset;
       result.push.error_message = remote_error;
-      sync.record_push_result(
-          project_id,
-          holder::git::push_status_name(result.push.status),
-          false,
-          result.push.error_message,
-          request.now
-      );
+      record([&] {
+        sync.record_push_result(
+            project_id,
+            holder::git::push_status_name(result.push.status),
+            false,
+            result.push.error_message,
+            request.now
+        );
+      });
     }
     return result;
   }
@@ -165,23 +197,27 @@ ProjectSyncResult run_project_sync(
       result.pull.status = PullPhaseStatus::Failed;
       result.pull.changes = {};
       result.pull.error_message = ex.what();
-      sync.record_pull_result(
-          project_id,
-          pull_phase_status_name(result.pull.status),
-          false,
-          result.pull.error_message,
-          request.now
-      );
+      record([&] {
+        sync.record_pull_result(
+            project_id,
+            pull_phase_status_name(result.pull.status),
+            false,
+            result.pull.error_message,
+            request.now
+        );
+      });
     };
     try {
-      locked([&] {
+      const auto destination = locked([&] {
         git.open_or_init(project.root_path);
         git.set_remote("origin", *project.git_remote_url);
+        return bound_destination(git, *project.git_remote_url);
       });
       {
         // Network: objects and refs/remotes only, so cards can be saved meanwhile.
         const auto adapter = git.lock_adapter();
-        git.fetch_remote("origin");
+        // Bound to the address checked above, so a remote changed meanwhile can't redirect it.
+        git.fetch_remote_from("origin", destination);
       }
       locked([&] {
         // A card saved during the fetch leaves the branch ahead of what was fetched: that is
@@ -227,7 +263,7 @@ ProjectSyncResult run_project_sync(
     } catch (const std::exception& ex) {
       record_pull_failure(ex);
     }
-    locked([&] {
+    lock_project([&](const holder::model::Project&) {
       refresh_activity_best_effort(db, project, request.now);
     });
   }
@@ -236,45 +272,51 @@ ProjectSyncResult run_project_sync(
                        allow_push_after_pull_failure)) {
     result.push.attempted = true;
     try {
-      locked([&] {
+      const auto destination = locked([&] {
         git.open_or_init(project.root_path);
         git.set_remote("origin", *project.git_remote_url);
         if (project.privacy_mode == "encrypted_git") {
           holder::privacy::assert_encryption_push_safe(project.root_path);
         }
+        return bound_destination(git, *project.git_remote_url);
       });
       // Network: sends the branch as it is when the push starts. A card saved meanwhile is a
       // later commit, which the next sync pushes.
       const auto push = [&] {
         const auto adapter = git.lock_adapter();
-        return git.push_branch("origin", request.branch, request.set_upstream);
+        // Bound to the address checked above, so a remote changed meanwhile can't redirect it.
+        return git.push_branch_to("origin", destination, request.branch, request.set_upstream);
       }();
       result.push.status = push.status;
       result.push.ahead_count = push.ahead_count;
       result.push.behind_count = push.behind_count;
       result.push.local_head_commit = nonempty(push.local_head_commit);
       result.push.error_message = nonempty(push.error_message);
-      sync.record_push_result(
-          project_id,
-          holder::git::push_status_name(push.status),
-          push_succeeded(push.status),
-          result.push.error_message,
-          request.now,
-          // A branch without commits is "up to date" without contacting the remote.
-          !push.local_head_commit.empty()
-      );
+      record([&] {
+        sync.record_push_result(
+            project_id,
+            holder::git::push_status_name(push.status),
+            push_succeeded(push.status),
+            result.push.error_message,
+            request.now,
+            // A branch without commits is "up to date" without contacting the remote.
+            !push.local_head_commit.empty()
+        );
+      });
     } catch (const std::exception& ex) {
       result.push.status = holder::git::PushStatus::UnknownError;
       result.push.error_message = ex.what();
-      sync.record_push_result(
-          project_id,
-          holder::git::push_status_name(result.push.status),
-          false,
-          result.push.error_message,
-          request.now
-      );
+      record([&] {
+        sync.record_push_result(
+            project_id,
+            holder::git::push_status_name(result.push.status),
+            false,
+            result.push.error_message,
+            request.now
+        );
+      });
     }
-    locked([&] {
+    lock_project([&](const holder::model::Project&) {
       refresh_activity_best_effort(db, project, request.now);
     });
   }
