@@ -47,6 +47,8 @@ class ProjectListItem(Project):
     """The project's live cards; present when asked for."""
     root_card_count: Int32 | MISSING = MISSING
     """The project's live root cards; present when asked for."""
+    last_card_change_at: Timestamp | MISSING = MISSING
+    """When a card in the project last changed, moving one to the trash included; absent when it has no cards."""
 
 
 class NewProject(Record):

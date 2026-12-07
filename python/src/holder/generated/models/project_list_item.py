@@ -28,6 +28,8 @@ class ProjectListItem:
         updated_at (int): When the project's settings last changed.
         card_count (int | Unset): The project's live cards; present when asked for.
         root_card_count (int | Unset): The project's live root cards; present when asked for.
+        last_card_change_at (int | Unset): When a card in the project last changed, moving one to the trash included;
+            absent when it has no cards.
     """
 
     project_id: str
@@ -41,6 +43,7 @@ class ProjectListItem:
     updated_at: int
     card_count: int | Unset = UNSET
     root_card_count: int | Unset = UNSET
+    last_card_change_at: int | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         project_id = self.project_id
@@ -68,6 +71,8 @@ class ProjectListItem:
 
         root_card_count = self.root_card_count
 
+        last_card_change_at = self.last_card_change_at
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -87,6 +92,8 @@ class ProjectListItem:
             field_dict["card_count"] = card_count
         if root_card_count is not UNSET:
             field_dict["root_card_count"] = root_card_count
+        if last_card_change_at is not UNSET:
+            field_dict["last_card_change_at"] = last_card_change_at
 
         return field_dict
 
@@ -130,6 +137,8 @@ class ProjectListItem:
 
         root_card_count = d.pop("root_card_count", UNSET)
 
+        last_card_change_at = d.pop("last_card_change_at", UNSET)
+
         project_list_item = cls(
             project_id=project_id,
             name=name,
@@ -142,6 +151,7 @@ class ProjectListItem:
             updated_at=updated_at,
             card_count=card_count,
             root_card_count=root_card_count,
+            last_card_change_at=last_card_change_at,
         )
 
         return project_list_item

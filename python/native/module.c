@@ -499,6 +499,7 @@ Context_list_projects(ContextObject *self, PyObject *args, PyObject *kwargs)
             if (record == NULL ||
                 (project->card_count != NULL && put_int64(record, "card_count", *project->card_count) < 0) ||
                 (project->root_card_count != NULL && put_int64(record, "root_card_count", *project->root_card_count) < 0) ||
+                (project->last_card_change_at != NULL && put_int64(record, "last_card_change_at", *project->last_card_change_at) < 0) ||
                 PyList_Append(records, record) < 0) {
                 Py_XDECREF(record);
                 holder_arena_free(arena);

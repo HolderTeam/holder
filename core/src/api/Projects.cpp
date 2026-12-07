@@ -113,7 +113,8 @@ std::vector<ProjectListItem> list(
   const auto start = std::min(projects.size(), static_cast<std::size_t>(offset));
   const auto end = std::min(projects.size(), start + static_cast<std::size_t>(limit));
   for (auto i = start; i < end; ++i) {
-    ProjectListItem item{to_project(projects[i]), std::nullopt, std::nullopt};
+    ProjectListItem item{to_project(projects[i]), std::nullopt, std::nullopt, std::nullopt};
+    item.last_card_change_at = cards.last_change_at(projects[i].project_id);
     if (include_card_counts) {
       item.card_count = cards.count_all_not_deleted(projects[i].project_id);
       item.root_card_count = cards.count_roots_not_deleted(projects[i].project_id);

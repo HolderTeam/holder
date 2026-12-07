@@ -95,6 +95,8 @@ data class HolderProject(
     val name: String,
     val gitRemoteUrl: String?,
     val privacyMode: String,
+    /** When a card in it last changed, trashing included; null without cards, or when not read. */
+    val lastCardChangeAt: Long? = null,
 )
 
 data class HolderCard(
@@ -704,7 +706,7 @@ object HolderNative {
                 count = page.size
                 page.forEach { project ->
                     result.add(HolderProject(project.projectId, project.name,
-                        project.gitRemoteUrl, project.privacyMode.value))
+                        project.gitRemoteUrl, project.privacyMode.value, project.lastCardChangeAt))
                 }
             } while (count == PROJECT_PAGE)
         }

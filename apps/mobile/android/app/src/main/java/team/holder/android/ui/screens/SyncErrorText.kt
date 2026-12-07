@@ -104,6 +104,34 @@ fun syncStatusLine(
     return SyncStatusLine(text, needsYou = false)
 }
 
+/** A project's row in the project list: when a card last changed, and how its sync stands.
+ * [sync] is null for a project kept on this device only, or until its status is read;
+ * [syncNeedsYou] when that part is a problem for the person to look at. */
+data class ProjectActivity(val edited: String, val sync: String?, val syncNeedsYou: Boolean)
+
+/** What the project list says under a project's name, in the Sync page's words. An offline
+ * failure isn't the person's to fix, so it reads as waiting, not as a problem. */
+fun projectActivity(
+    lastCardChangeAt: Long?,
+    status: GitSyncStatus?,
+    nowSeconds: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): ProjectActivity {
+    val edited = lastCardChangeAt?.let { "Edited ${timeAgo(it, nowSeconds, zone)}" } ?: "No cards yet"
+    if (status == null) return ProjectActivity(edited, null, syncNeedsYou = false)
+    val last = listOfNotNull(status.lastPushAt, status.lastPullAt).maxOrNull()
+    val waiting = status.uncommittedChangesCount + status.unpushedCommitsCount > 0
+    val error = status.lastSyncError
+    return when {
+        error != null && syncErrorKind(error) == SyncErrorKind.OFFLINE ->
+            ProjectActivity(edited, last?.let { "Offline · synced ${timeAgo(it, nowSeconds, zone)}" } ?: "Offline", syncNeedsYou = false)
+        error != null -> ProjectActivity(edited, "Sync needs you", syncNeedsYou = true)
+        last == null -> ProjectActivity(edited, "Not synced yet", syncNeedsYou = false)
+        waiting -> ProjectActivity(edited, "Changes waiting to sync", syncNeedsYou = false)
+        else -> ProjectActivity(edited, "Synced ${timeAgo(last, nowSeconds, zone)}", syncNeedsYou = false)
+    }
+}
+
 /** "just now", "5 minutes ago", "3 hours ago", "yesterday", or "on 6 Dec". */
 internal fun timeAgo(epochSeconds: Long, nowSeconds: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     val seconds = (nowSeconds - epochSeconds).coerceAtLeast(0)

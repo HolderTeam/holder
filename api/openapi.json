@@ -21817,6 +21817,14 @@
             "format": "int32",
             "title": "Root Card Count",
             "description": "The project's live root cards; present when asked for."
+          },
+          "last_card_change_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Last Card Change At",
+            "description": "When a card in the project last changed, moving one to the trash included; absent when it has no cards."
           }
         },
         "additionalProperties": false,

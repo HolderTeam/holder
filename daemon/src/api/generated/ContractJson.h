@@ -3934,6 +3934,8 @@ inline json codec<holder::contract::ProjectListItem>::encode(
   if (value.card_count) result["card_count"] = codec<std::int32_t>::encode(*value.card_count);
   if (value.root_card_count)
     result["root_card_count"] = codec<std::int32_t>::encode(*value.root_card_count);
+  if (value.last_card_change_at)
+    result["last_card_change_at"] = codec<long long>::encode(*value.last_card_change_at);
   return result;
 }
 inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem>::decode(
@@ -3944,7 +3946,8 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
     if (it.key() != "project_id" && it.key() != "name" && it.key() != "root_path" &&
         it.key() != "git_remote_url" && it.key() != "git_provider" && it.key() != "privacy_mode" &&
         it.key() != "project_key_id" && it.key() != "created_at" && it.key() != "updated_at" &&
-        it.key() != "card_count" && it.key() != "root_card_count")
+        it.key() != "card_count" && it.key() != "root_card_count" &&
+        it.key() != "last_card_change_at")
       throw std::invalid_argument("ProjectListItem has no field " + it.key());
   holder::contract::ProjectListItem out;
   if (value.contains("project_id") && !value.at("project_id").is_null()) {
@@ -4036,6 +4039,12 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
     out.root_card_count = decode_field<std::int32_t>(item, "root_card_count");
   } else if (value.contains("root_card_count")) {
     throw std::invalid_argument("root_card_count must not be null");
+  }
+  if (value.contains("last_card_change_at") && !value.at("last_card_change_at").is_null()) {
+    const auto& item = value.at("last_card_change_at");
+    out.last_card_change_at = decode_field<long long>(item, "last_card_change_at");
+  } else if (value.contains("last_card_change_at")) {
+    throw std::invalid_argument("last_card_change_at must not be null");
   }
   return out;
 }

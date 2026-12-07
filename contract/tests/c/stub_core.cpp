@@ -402,7 +402,7 @@ std::vector<ProjectListItem> list_projects(holder_context& context, std::optiona
   (void)updated_after, (void)updated_before, (void)order, (void)include_card_counts;
   std::vector<ProjectListItem> out;
   for (const auto& project : context.projects)
-    if (!name || project.name.find(*name) != std::string::npos) out.push_back({project, std::nullopt, std::nullopt});
+    if (!name || project.name.find(*name) != std::string::npos) out.push_back({project, std::nullopt, std::nullopt, std::nullopt});
   out.erase(out.begin(), out.begin() + std::min<std::size_t>(out.size(), offset));
   if (out.size() > static_cast<std::size_t>(limit)) out.resize(limit);
   return out;

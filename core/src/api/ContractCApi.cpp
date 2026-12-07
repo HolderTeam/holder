@@ -1581,6 +1581,7 @@ holder_project_list_item to_c(holder_arena* arena, const contract::ProjectListIt
   out.updated_at = value.updated_at;
   out.card_count = copy_value<int32_t>(arena, value.card_count);
   out.root_card_count = copy_value<int32_t>(arena, value.root_card_count);
+  out.last_card_change_at = copy_value<int64_t>(arena, value.last_card_change_at);
   return out;
 }
 

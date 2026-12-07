@@ -86,6 +86,8 @@ data class ProjectListItem(
     val cardCount: Int? = null,
     /** The project's live root cards; present when asked for. */
     val rootCardCount: Int? = null,
+    /** When a card in the project last changed, moving one to the trash included; absent when it has no cards. */
+    val lastCardChangeAt: Long? = null,
 )
 
 /**

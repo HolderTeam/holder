@@ -10986,6 +10986,9 @@ components:
             Count, description: The project's live cards; present when asked for.}
         root_card_count: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Root
             Card Count, description: The project's live root cards; present when asked for.}
+        last_card_change_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808,
+          format: int64, title: Last Card Change At, description: 'When a card in the project last changed,
+            moving one to the trash included; absent when it has no cards.'}
       additionalProperties: false
       type: object
       required: [project_id, name, root_path, git_remote_url, git_provider, privacy_mode, project_key_id,

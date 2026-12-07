@@ -699,7 +699,11 @@ TEST_CASE("The contract's route lists project tags with card counts", "[project-
   REQUIRE(holder::api::dispatch_generated_routes(req, res, db));
   REQUIRE(res.result() == http::status::ok);
   const auto fetched = nlohmann::json::parse(res.body());
-  REQUIRE(fetched["data"] == listed["data"][0]);
+  // The listing adds when a card last changed; the rest is the project as fetched.
+  auto listed_project = listed["data"][0];
+  REQUIRE(listed_project.contains("last_card_change_at"));
+  listed_project.erase("last_card_change_at");
+  REQUIRE(fetched["data"] == listed_project);
 
   req = make_request(http::verb::get, "/projects/missing");
   REQUIRE(holder::api::dispatch_generated_routes(req, res, db));

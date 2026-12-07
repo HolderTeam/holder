@@ -1209,6 +1209,9 @@ typedef struct holder_project_list_item {
       card_count; /* The project's live cards; present when asked for. NULL when absent. */
   const int32_t* root_card_count; /* The project's live root cards; present when asked for. NULL
                                      when absent. */
+  const int64_t*
+      last_card_change_at; /* When a card in the project last changed, moving one to the trash
+                              included; absent when it has no cards. NULL when absent. */
 } holder_project_list_item;
 
 typedef struct holder_project_list_item_list {

@@ -827,6 +827,9 @@ struct ProjectListItem : Project {
   std::optional<std::int32_t> card_count; ///< The project's live cards; present when asked for.
   std::optional<std::int32_t>
       root_card_count; ///< The project's live root cards; present when asked for.
+  std::optional<long long>
+      last_card_change_at; ///< When a card in the project last changed, moving one to the trash
+                           ///< included; absent when it has no cards.
 };
 
 /// Whether an encrypted project's card files are safe to push.

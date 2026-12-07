@@ -3,6 +3,13 @@ package team.holder.android.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.delay
+import team.holder.android.GitSyncStatus
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -87,18 +94,41 @@ fun ProjectListScreen(
     var githubSyncNotice by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
+    // Each synced project's status, read after the list so the list never waits for it.
+    var syncStatuses by remember { mutableStateOf<Map<String, GitSyncStatus>>(emptyMap()) }
+    var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
+
+    suspend fun refreshSyncStatuses(projects: List<HolderProject>) {
+        for (project in projects.filterNot { it.gitRemoteUrl.isNullOrBlank() }) {
+            runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncStatus(project.projectId) } }
+                .onSuccess { syncStatuses = syncStatuses + (project.projectId to it) }
+        }
+    }
+
     suspend fun refresh() {
+        nowSeconds = System.currentTimeMillis() / 1000
         state = runCatching {
             withContext(Dispatchers.IO) { HolderNative.listProjects() }
         }.fold(
             onSuccess = { LoadState.Success(it) },
             onFailure = { LoadState.Error(it.message ?: it::class.java.simpleName) },
         )
+        (state as? LoadState.Success)?.value?.let { refreshSyncStatuses(it) }
     }
 
     LaunchedEffect(Unit) {
-        refresh()
         githubConnected = runCatching { GitHubConnection.status(context) }.getOrNull() is GitHubStatus.Connected
+    }
+    // Read again on returning to the list, as after editing a card or syncing, and every minute
+    // while it's open: "Edited 5 minutes ago" has to keep counting.
+    LifecycleResumeEffect(Unit) {
+        val job = scope.launch {
+            while (true) {
+                refresh()
+                delay(60_000)
+            }
+        }
+        onPauseOrDispose { job.cancel() }
     }
 
     Scaffold(
@@ -176,8 +206,32 @@ fun ProjectListScreen(
                         } else {
                             LazyColumn {
                                 items(current.value, key = { it.projectId }) { project ->
+                                    val activity = projectActivity(
+                                        project.lastCardChangeAt,
+                                        syncStatuses[project.projectId].takeUnless { project.gitRemoteUrl.isNullOrBlank() },
+                                        nowSeconds,
+                                    )
                                     ListItem(
-                                        content = { Text(project.name) },
+                                        content = {
+                                            Column {
+                                                Text(project.name)
+                                                Text(
+                                                    buildAnnotatedString {
+                                                        append(activity.edited)
+                                                        activity.sync?.let { sync ->
+                                                            append(" · ")
+                                                            if (activity.syncNeedsYou) {
+                                                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append(sync) }
+                                                            } else {
+                                                                append(sync)
+                                                            }
+                                                        }
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        },
                                         modifier = Modifier.clickable { onProjectClick(project) },
                                         trailingContent = {
                                             // The Box, not just the IconButton, is what DropdownMenu

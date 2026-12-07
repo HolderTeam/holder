@@ -1466,10 +1466,10 @@ jobject to_java_holder_home_project(JNIEnv* env, const holder_home_project& valu
 jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_item& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/ProjectListItem");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ProjectPrivacyMode;Ljava/lang/String;JJLjava/lang/Integer;Ljava/lang/Integer;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ProjectPrivacyMode;Ljava/lang/String;JJLjava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Long;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[11] = {};
+  jvalue args[12] = {};
   args[0].l = locals.add(string(env, value.project_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.name));
@@ -1489,6 +1489,8 @@ jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_
   args[9].l = locals.add((value.card_count ? box_int32(env, *value.card_count) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   args[10].l = locals.add((value.root_card_count ? box_int32(env, *value.root_card_count) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  args[11].l = locals.add((value.last_card_change_at ? box_int64(env, *value.last_card_change_at) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
