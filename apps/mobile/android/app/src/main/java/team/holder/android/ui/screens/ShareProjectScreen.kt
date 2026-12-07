@@ -225,8 +225,7 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
     Text(
         when {
             canInvite -> "Invite a contributor by GitHub username. Contributors can read, write and delete cards and " +
-                "other data in this project, but can't invite others. Only you can invite new contributors. " +
-                "You can remove contributors whenever you want."
+                "other project data. Only you can invite or remove contributors."
             repository == null -> "Send this project to someone who can already reach its repository. They open the file in Holder."
             checking -> "Checking what you can do with this repository…"
             connectedLogin == null -> "Sign in to GitHub in Settings to invite someone from Holder. You can still send " +
