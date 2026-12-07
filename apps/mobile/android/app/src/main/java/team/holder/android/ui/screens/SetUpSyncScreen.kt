@@ -206,7 +206,7 @@ private fun SetUpSyncContent(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                TextButton(onClick = onAdvanced, modifier = Modifier.padding(top = 4.dp)) { Text("Set up by hand") }
+                TextButton(onClick = onAdvanced, modifier = Modifier.padding(top = 4.dp)) { Text("Configure a Git repo") }
             }
         }
         return
@@ -255,6 +255,6 @@ private fun SetUpSyncContent(
         }
     }
     if (!working) {
-        TextButton(onClick = onAdvanced, modifier = Modifier.padding(top = 8.dp)) { Text("Set up by hand instead") }
+        TextButton(onClick = onAdvanced, modifier = Modifier.padding(top = 8.dp)) { Text("Configure a Git repo instead") }
     }
 }
