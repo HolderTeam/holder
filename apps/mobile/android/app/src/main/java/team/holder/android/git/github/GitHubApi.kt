@@ -401,6 +401,79 @@ internal object GitHubApi {
             }
         }.getOrElse { networkFailure(it) }
 
+    /** The repository's own collaborators, every page; not those who reach it through an
+     * organization, which only [collaboratorPermission] tells. The owner first, then by name. */
+    fun collaborators(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<Contributor.Member>> =
+        when (
+            val all = allPages { page ->
+                getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/collaborators?affiliation=direct&per_page=100&page=$page") {
+                    Contributors.parseCollaborators(it, owner)
+                }
+            }
+        ) {
+            is GitHubResult.Failure -> all
+            is GitHubResult.Success -> GitHubResult.Success(all.value.sortedWith(compareBy({ !it.owner }, { it.login.lowercase() })))
+        }
+
+    /** Invitations to the repository not yet accepted, every page, by name. */
+    fun invitations(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<Contributor.Invited>> =
+        when (
+            val all = allPages { page ->
+                getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/invitations?per_page=100&page=$page", Contributors::parseInvitations)
+            }
+        ) {
+            is GitHubResult.Failure -> all
+            is GitHubResult.Success -> GitHubResult.Success(all.value.sortedBy { it.login.lowercase() })
+        }
+
+    /** `GET /repos/{owner}/{repo}/keys`, read in full: every deploy key on the repository. */
+    fun deployKeys(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<RepositoryKey>> =
+        allPages { page -> getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/keys?per_page=100&page=$page", Contributors::parseKeys) }
+
+    /** One page of a list: what [parse] made of it, and how many entries GitHub sent. */
+    private fun <T> getPage(client: OkHttpClient, accessToken: String, url: String, parse: (String) -> List<T>): GitHubResult<Pair<List<T>, Int>> =
+        runCatching {
+            client.newCall(authedRequest(accessToken, url).build()).execute().use { response ->
+                val text = response.body.string()
+                if (response.isSuccessful) GitHubResult.Success(parse(text) to JSONArray(text).length()) else mapGenericError(response.code, text)
+            }
+        }.getOrElse { networkFailure(it) }
+
+    /** Every page of a list read 100 at a time, from page 1 until one comes back short. */
+    internal fun <T> allPages(fetch: (page: Int) -> GitHubResult<Pair<List<T>, Int>>): GitHubResult<List<T>> {
+        val all = mutableListOf<T>()
+        var page = 1
+        while (true) {
+            when (val got = fetch(page)) {
+                is GitHubResult.Failure -> return got
+                is GitHubResult.Success -> {
+                    all += got.value.first
+                    if (got.value.second < 100) return GitHubResult.Success(all)
+                }
+            }
+            page++
+        }
+    }
+
+    /** `DELETE /repos/{owner}/{repo}/collaborators/{login}`. A 404 isn't an error, but nor is it
+     * proof: GitHub gives it without access too, so the caller reads the list again. */
+    fun removeCollaborator(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<Unit> =
+        delete(client, accessToken, "$API_BASE/repos/$owner/$repo/collaborators/$login")
+
+    /** `DELETE /repos/{owner}/{repo}/invitations/{id}`. A 404 may mean it was accepted
+     * meanwhile, so the caller reads the list again rather than take it as cancelled. */
+    fun cancelInvitation(client: OkHttpClient, accessToken: String, owner: String, repo: String, invitationId: Long): GitHubResult<Unit> =
+        delete(client, accessToken, "$API_BASE/repos/$owner/$repo/invitations/$invitationId")
+
+    private fun delete(client: OkHttpClient, accessToken: String, url: String): GitHubResult<Unit> =
+        runCatching {
+            val request = authedRequest(accessToken, url).delete().build()
+            client.newCall(request).execute().use { response ->
+                val text = response.body.string()
+                if (response.isSuccessful || response.code == 404) GitHubResult.Success(Unit) else mapGenericError(response.code, text)
+            }
+        }.getOrElse { networkFailure(it) }
+
     /** Whether GitHub has an account called [login]: false only for a 404. */
     fun accountExists(client: OkHttpClient, accessToken: String, login: String): GitHubResult<Boolean> =
         runCatching {
@@ -446,7 +519,9 @@ internal object GitHubApi {
         }.getOrElse { networkFailure(it) }
 
     /** The account [login]'s permission on the repository right now: admin, write, read or
-     * none. A login that isn't a collaborator is none. */
+     * none. A real account that isn't a collaborator comes back as none; a 404 is a failure,
+     * since GitHub gives it both for no such account and when the caller can't see the
+     * repository, so it says nothing about the account's access. */
     fun collaboratorPermission(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<String> =
         runCatching {
             val request = authedRequest(accessToken, "$API_BASE/repos/$owner/$repo/collaborators/$login/permission").build()
@@ -454,7 +529,6 @@ internal object GitHubApi {
                 val text = response.body.string()
                 when {
                     response.isSuccessful -> GitHubResult.Success(JSONObject(text).optString("permission", "none"))
-                    response.code == 404 -> GitHubResult.Success("none")
                     else -> mapGenericError(response.code, text)
                 }
             }

@@ -169,7 +169,8 @@ object GitHubConnection {
                 GitHubApi.collaboratorPermission(githubApiHttpClient, accessToken, owner, repo, login)
             }
         ) {
-            is GitHubResult.Failure -> return permission
+            // A 404 may be no such account: the invitation below finds out, and inviting takes nothing away.
+            is GitHubResult.Failure -> if ((permission.error as? GitHubError.Unexpected)?.httpStatus != 404) return permission
             is GitHubResult.Success -> if (DeviceRequests.canPush(permission.value)) return GitHubResult.Success(InviteResult.AlreadyCollaborator)
         }
         val invited = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
@@ -193,6 +194,56 @@ object GitHubConnection {
             GitHubResult.Success(InviteResult.NoSuchAccount)
         } else {
             GitHubResult.Failure(refused)
+        }
+    }
+
+    /** Who can work on [owner]/[repo]: its collaborators, the owner first, then those invited. */
+    suspend fun contributors(context: Context, owner: String, repo: String): GitHubResult<List<Contributor>> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        val members = when (
+            val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.collaborators(githubApiHttpClient, accessToken, owner, repo)
+            }
+        ) {
+            is GitHubResult.Failure -> return found
+            is GitHubResult.Success -> found.value
+        }
+        return when (
+            val invited = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.invitations(githubApiHttpClient, accessToken, owner, repo)
+            }
+        ) {
+            is GitHubResult.Failure -> invited
+            is GitHubResult.Success -> GitHubResult.Success(members + invited.value)
+        }
+    }
+
+    /** Every deploy key on [owner]/[repo], read in full. */
+    suspend fun repositoryKeys(context: Context, owner: String, repo: String): GitHubResult<List<RepositoryKey>> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.deployKeys(githubApiHttpClient, accessToken, owner, repo)
+        }
+    }
+
+    /** The account [userId]'s login now, which its owner may have changed; null when GitHub has
+     * no such account. */
+    suspend fun currentLogin(context: Context, userId: Long): GitHubResult<String?> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.accountLogin(githubApiHttpClient, accessToken, userId)
+        }
+    }
+
+    /** Asks GitHub to remove [contributor] from [owner]/[repo], or cancel their invitation; see
+     * [ContributorRemoval] for the whole of it, with the check and their devices. */
+    suspend fun removeContributor(context: Context, owner: String, repo: String, contributor: Contributor): GitHubResult<Unit> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            when (contributor) {
+                is Contributor.Member -> GitHubApi.removeCollaborator(githubApiHttpClient, accessToken, owner, repo, contributor.login)
+                is Contributor.Invited -> GitHubApi.cancelInvitation(githubApiHttpClient, accessToken, owner, repo, contributor.invitationId)
+            }
         }
     }
 
@@ -381,6 +432,14 @@ object GitHubConnection {
             is KeyLookup.Found -> found.key
         }
         val userId = DeviceRequests.keyTitleUserId(key.title) ?: return DeviceAccess.NoRequester
+        return accountAccess(context, owner, repo, userId)
+    }
+
+    /** Whether the account [userId] can push to [owner]/[repo] now, by any route GitHub counts,
+     * directly or through an organization's team: [DeviceAccess.Kept], [DeviceAccess.Lost] or
+     * [DeviceAccess.Unknown]. */
+    suspend fun accountAccess(context: Context, owner: String, repo: String, userId: Long): DeviceAccess {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         val login = when (
             val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
                 GitHubApi.accountLogin(githubApiHttpClient, accessToken, userId)
