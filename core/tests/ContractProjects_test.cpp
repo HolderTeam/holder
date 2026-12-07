@@ -347,3 +347,45 @@ TEST_CASE("ensure_home_project leaves a device with any project alone", "[contra
   REQUIRE_FALSE(contract::ensure_home_project(host.context).project);
   REQUIRE(host.names() == std::vector<std::string>{"Plain one"});
 }
+
+TEST_CASE(
+    "Project activity says how many cards each project has and when one last changed",
+    "[contract][projects]"
+) {
+  Host host;
+  const auto busy = host.make("Busy");
+  const auto empty = host.make("Empty");
+  const auto card_at = [&](const std::string& title, long long at) {
+    contract::NewCard request;
+    request.title = title;
+    request.created_at = at;
+    request.updated_at = at;
+    return contract::create_card(host.context, busy.project_id, request);
+  };
+  const auto activity = [&](const std::string& project_id) {
+    for (const auto& project : contract::list_project_activity(host.context))
+      if (project.project_id == project_id) return project;
+    FAIL("no activity for " << project_id);
+    return contract::ProjectCardActivity{};
+  };
+
+  REQUIRE(activity(empty.project_id).card_count == 0);
+  REQUIRE_FALSE(activity(empty.project_id).last_card_change_at.has_value());
+  card_at("Older", 100);
+  const auto newer = card_at("Newer", 300);
+  REQUIRE(activity(busy.project_id).card_count == 2);
+  REQUIRE(activity(busy.project_id).last_card_change_at == 300);
+  // Moving a card to the trash is a change, and leaves one live card.
+  const auto trashed = contract::trash_card(
+      host.context,
+      busy.project_id,
+      newer.card_id,
+      contract::TrashCardChildren::Promote
+  );
+  REQUIRE(trashed.deleted_at.has_value());
+  REQUIRE(activity(busy.project_id).card_count == 1);
+  REQUIRE(
+      activity(busy.project_id).last_card_change_at ==
+      std::max(*trashed.deleted_at, trashed.updated_at)
+  );
+}

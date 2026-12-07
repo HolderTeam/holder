@@ -5792,6 +5792,54 @@
         }
       }
     },
+    "/project-activity": {
+      "get": {
+        "summary": "List each project's activity.",
+        "description": "For every project on this device: how many live cards it has, and when a card in it last changed. One call\nfor a whole project list, so showing the list doesn't ask once per project.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCardActivityListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects": {
       "get": {
         "summary": "List the projects on this device.",
@@ -21615,6 +21663,60 @@
         ],
         "title": "ProjectActivity",
         "description": "One Git commit affecting a project."
+      },
+      "ProjectCardActivity": {
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's ID."
+          },
+          "card_count": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "format": "int32",
+            "title": "Card Count",
+            "description": "The project's live cards."
+          },
+          "last_card_change_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Last Card Change At",
+            "description": "When a card in the project last changed, moving one to the trash included; absent when it has no cards."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "card_count"
+        ],
+        "title": "ProjectCardActivity",
+        "description": "How much a project holds and when it last changed, for showing projects in a list."
+      },
+      "ProjectCardActivityListResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectCardActivity"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "ProjectCardActivityListResponse"
       },
       "ProjectEncryptionCheck": {
         "properties": {

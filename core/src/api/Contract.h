@@ -829,6 +829,15 @@ struct ProjectListItem : Project {
       root_card_count; ///< The project's live root cards; present when asked for.
 };
 
+/// How much a project holds and when it last changed, for showing projects in a list.
+struct ProjectCardActivity {
+  std::string project_id; ///< The project's ID.
+  std::int32_t card_count{}; ///< The project's live cards.
+  std::optional<long long>
+      last_card_change_at; ///< When a card in the project last changed, moving one to the trash
+                           ///< included; absent when it has no cards.
+};
+
 /// Whether an encrypted project's card files are safe to push.
 struct EncryptionSafetyCheck {
   bool ok{}; ///< Whether every checked file passed.
@@ -2142,6 +2151,11 @@ std::vector<ProjectListItem> list_projects(
     std::int32_t offset,
     bool include_card_counts
 );
+
+/// List each project's activity.
+/// For every project on this device: how many live cards it has, and when a card in it last
+/// changed. One call for a whole project list, so showing the list doesn't ask once per project.
+std::vector<ProjectCardActivity> list_project_activity(holder_context& context);
 
 /// Fetch a project.
 /// @throws NotFound

@@ -499,6 +499,28 @@ int CardRepo::count_all_not_deleted(const std::string& project_id) const {
   return 0; // LCOV_EXCL_LINE
 }
 
+std::optional<long long> CardRepo::last_change_at(const std::string& project_id) const {
+  static constexpr const char* SQL =
+      "SELECT MAX(updated_at), MAX(deleted_at) FROM cards WHERE project_id = ?;";
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
+    throw_sqlite(db_.handle(), "prepare last card change failed"); // LCOV_EXCL_LINE
+  }
+  bind_text(stmt, 1, project_id);
+  if (sqlite3_step(stmt) != SQLITE_ROW) {
+    sqlite3_finalize(stmt); // LCOV_EXCL_LINE
+    throw_sqlite(db_.handle(), "last card change failed"); // LCOV_EXCL_LINE
+  }
+  std::optional<long long> latest;
+  for (int column = 0; column < 2; ++column) {
+    if (sqlite3_column_type(stmt, column) == SQLITE_NULL) continue;
+    const auto at = static_cast<long long>(sqlite3_column_int64(stmt, column));
+    if (!latest || at > *latest) latest = at;
+  }
+  sqlite3_finalize(stmt);
+  return latest;
+}
+
 int CardRepo::count_roots_not_deleted(const std::string& project_id) const {
   static constexpr const char* SQL =
       "SELECT COUNT(*) FROM cards "

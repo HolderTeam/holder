@@ -89,6 +89,8 @@ class CardRepo {
   ) const;
   int count_all_not_deleted(const std::string& project_id) const;
   int count_roots_not_deleted(const std::string& project_id) const;
+  /// When a card in the project last changed, its move to the trash included; none without cards.
+  std::optional<long long> last_change_at(const std::string& project_id) const;
   int count_children_not_deleted(const std::string& project_id, const std::string& parent_card_id)
       const;
   // Empty when adding 1.0 cannot produce a finite key strictly after the last sibling.

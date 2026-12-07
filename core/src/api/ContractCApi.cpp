@@ -759,6 +759,11 @@ holder_project_list_item_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::ProjectListItem>& values
 );
+holder_project_card_activity to_c(holder_arena* arena, const contract::ProjectCardActivity& value);
+holder_project_card_activity_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::ProjectCardActivity>& values
+);
 holder_project_device to_c(holder_arena* arena, const contract::ProjectDevice& value);
 holder_project_device_list to_c_list(
     holder_arena* arena,
@@ -1589,6 +1594,24 @@ holder_project_list_item_list to_c_list(
     const std::vector<contract::ProjectListItem>& values
 ) {
   auto* items = make<holder_project_list_item>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_project_card_activity to_c(holder_arena* arena, const contract::ProjectCardActivity& value) {
+  holder_project_card_activity out{};
+  out.project_id = copy(arena, value.project_id);
+  out.card_count = value.card_count;
+  out.last_card_change_at = copy_value<int64_t>(arena, value.last_card_change_at);
+  return out;
+}
+
+holder_project_card_activity_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::ProjectCardActivity>& values
+) {
+  auto* items = make<holder_project_card_activity>(arena, values.size());
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
@@ -4489,6 +4512,25 @@ int holder_list_projects(
         )
     );
     *out_project_list_item_list = out;
+  });
+}
+
+int holder_list_project_activity(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_project_card_activity_list** out_project_card_activity_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(
+        out_project_card_activity_list != nullptr,
+        "out_project_card_activity_list must not be null"
+    );
+    *out_project_card_activity_list = nullptr;
+    auto* out = make<holder_project_card_activity_list>(arena);
+    *out = to_c_list(arena, contract::list_project_activity(*context));
+    *out_project_card_activity_list = out;
   });
 }
 

@@ -2,6 +2,7 @@ package team.holder.android
 
 import android.content.Context
 import team.holder.android.contract.Card
+import team.holder.android.contract.ProjectCardActivity
 import team.holder.android.contract.CardListItem
 import team.holder.android.contract.CardMetadata
 import team.holder.android.contract.CardMove
@@ -709,6 +710,13 @@ object HolderNative {
             } while (count == PROJECT_PAGE)
         }
         return result
+    }
+
+    /** Each project's card count and when a card in it last changed, by project ID: what the
+     * project list shows under each name, kept apart from [HolderProject], which is the project
+     * itself. */
+    fun listProjectActivity(): Map<String, ProjectCardActivity> = readLane.call { context ->
+        Projects.listProjectActivity(context).associateBy { it.projectId }
     }
 
     internal fun listCardsPage(

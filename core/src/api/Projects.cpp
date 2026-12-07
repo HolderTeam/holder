@@ -231,6 +231,20 @@ Project remove(holder_context& context, const std::string& project_id) {
 
 } // namespace
 
+std::vector<ProjectCardActivity> list_project_activity(holder_context& context) {
+  return with_contract_errors([&] {
+    holder::card::CardRepo cards(context.db);
+    std::vector<ProjectCardActivity> out;
+    for (const auto& project : holder::project::ProjectRepo(context.db).list())
+      out.push_back(
+          {project.project_id,
+           cards.count_all_not_deleted(project.project_id),
+           cards.last_change_at(project.project_id)}
+      );
+    return out;
+  });
+}
+
 std::vector<ProjectListItem> list_projects(
     holder_context& context,
     std::optional<std::string> name,

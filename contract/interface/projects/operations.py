@@ -10,7 +10,7 @@ from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, No
 from .devices import ProjectDevice
 from .home import HomeProject
 from .ids import ProjectId
-from .models import NewProject, Project, ProjectListItem, ProjectUpdate
+from .models import NewProject, Project, ProjectCardActivity, ProjectListItem, ProjectUpdate
 
 
 def register(contract: Contract) -> None:
@@ -52,6 +52,15 @@ def register(contract: Contract) -> None:
         """List the projects on this device.
 
         Filters combine. Projects that tie in the order keep the order they were stored in.
+        """
+
+
+    @contract.route("GET", "/project-activity", errors=[])
+    def list_project_activity() -> list[ProjectCardActivity]:
+        """List each project's activity.
+
+        For every project on this device: how many live cards it has, and when a card in it last changed. One call
+        for a whole project list, so showing the list doesn't ask once per project.
         """
 
 

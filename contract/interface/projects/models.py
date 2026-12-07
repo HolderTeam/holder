@@ -49,6 +49,17 @@ class ProjectListItem(Project):
     """The project's live root cards; present when asked for."""
 
 
+class ProjectCardActivity(Record):
+    """How much a project holds and when it last changed, for showing projects in a list."""
+
+    project_id: ProjectId
+    """The project's ID."""
+    card_count: Int32
+    """The project's live cards."""
+    last_card_change_at: Timestamp | MISSING = MISSING
+    """When a card in the project last changed, moving one to the trash included; absent when it has no cards."""
+
+
 class NewProject(Record):
     """A project to make."""
 

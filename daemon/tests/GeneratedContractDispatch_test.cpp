@@ -255,6 +255,10 @@ std::vector<ProjectListItem> list_projects(
   context.invoke("list_projects");
   return {};
 }
+std::vector<ProjectCardActivity> list_project_activity(holder_context& context) {
+  context.invoke("list_project_activity");
+  return {};
+}
 Project get_project(holder_context& context, std::string) {
   context.invoke("get_project");
   return {};

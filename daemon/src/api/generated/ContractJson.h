@@ -1083,6 +1083,10 @@ template <> struct codec<holder::contract::ProjectListItem> {
   static json encode(const holder::contract::ProjectListItem& value);
   static holder::contract::ProjectListItem decode(const json& value);
 };
+template <> struct codec<holder::contract::ProjectCardActivity> {
+  static json encode(const holder::contract::ProjectCardActivity& value);
+  static holder::contract::ProjectCardActivity decode(const json& value);
+};
 template <> struct codec<holder::contract::ProjectDevice> {
   static json encode(const holder::contract::ProjectDevice& value);
   static holder::contract::ProjectDevice decode(const json& value);
@@ -4036,6 +4040,50 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
     out.root_card_count = decode_field<std::int32_t>(item, "root_card_count");
   } else if (value.contains("root_card_count")) {
     throw std::invalid_argument("root_card_count must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ProjectCardActivity>::encode(
+    const holder::contract::ProjectCardActivity& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["card_count"] = codec<std::int32_t>::encode(value.card_count);
+  if (value.last_card_change_at)
+    result["last_card_change_at"] = codec<long long>::encode(*value.last_card_change_at);
+  return result;
+}
+inline holder::contract::ProjectCardActivity codec<holder::contract::ProjectCardActivity>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ProjectCardActivity object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "card_count" && it.key() != "last_card_change_at")
+      throw std::invalid_argument("ProjectCardActivity has no field " + it.key());
+  holder::contract::ProjectCardActivity out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("card_count") && !value.at("card_count").is_null()) {
+    const auto& item = value.at("card_count");
+    out.card_count = decode_field<std::int32_t>(item, "card_count");
+  } else {
+    throw std::invalid_argument("card_count is required and must not be null");
+  }
+  if (value.contains("last_card_change_at") && !value.at("last_card_change_at").is_null()) {
+    const auto& item = value.at("last_card_change_at");
+    out.last_card_change_at = decode_field<long long>(item, "last_card_change_at");
+  } else if (value.contains("last_card_change_at")) {
+    throw std::invalid_argument("last_card_change_at must not be null");
   }
   return out;
 }

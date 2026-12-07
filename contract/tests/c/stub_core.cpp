@@ -408,6 +408,12 @@ std::vector<ProjectListItem> list_projects(holder_context& context, std::optiona
   return out;
 }
 
+std::vector<ProjectCardActivity> list_project_activity(holder_context& context) {
+  std::vector<ProjectCardActivity> out;
+  for (const auto& project : context.projects) out.push_back({project.project_id, 0, std::nullopt});
+  return out;
+}
+
 HomeProject ensure_home_project(holder_context& context) {
   if (!context.projects.empty()) return {};
   NewProject home;

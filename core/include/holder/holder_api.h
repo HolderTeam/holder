@@ -1216,6 +1216,20 @@ typedef struct holder_project_list_item_list {
   size_t count;
 } holder_project_list_item_list;
 
+/* How much a project holds and when it last changed, for showing projects in a list. */
+typedef struct holder_project_card_activity {
+  const char* project_id; /* The project's ID. */
+  int32_t card_count; /* The project's live cards. */
+  const int64_t*
+      last_card_change_at; /* When a card in the project last changed, moving one to the trash
+                              included; absent when it has no cards. NULL when absent. */
+} holder_project_card_activity;
+
+typedef struct holder_project_card_activity_list {
+  const holder_project_card_activity* items;
+  size_t count;
+} holder_project_card_activity_list;
+
 /* Whether an encrypted project's card files are safe to push. */
 typedef struct holder_encryption_safety_check {
   bool ok; /* Whether every checked file passed. */
@@ -2997,6 +3011,17 @@ int holder_list_projects(
     bool include_card_counts,
     holder_arena* arena,
     const holder_project_list_item_list** out_project_list_item_list,
+    holder_error** out_error
+);
+
+/* List each project's activity.
+ * For every project on this device: how many live cards it has, and when a card in it last changed.
+ * One call for a whole project list, so showing the list doesn't ask once per project.
+ */
+int holder_list_project_activity(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_project_card_activity_list** out_project_card_activity_list,
     holder_error** out_error
 );
 

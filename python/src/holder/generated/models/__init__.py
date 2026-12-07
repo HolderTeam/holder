@@ -248,6 +248,8 @@ from .preferred_location_request import PreferredLocationRequest
 from .privacy_mode import PrivacyMode
 from .project import Project
 from .project_activity import ProjectActivity
+from .project_card_activity import ProjectCardActivity
+from .project_card_activity_list_response import ProjectCardActivityListResponse
 from .project_encryption_check import ProjectEncryptionCheck
 from .project_encryption_check_response import ProjectEncryptionCheckResponse
 from .project_history_page import ProjectHistoryPage
@@ -591,6 +593,8 @@ __all__ = (
     "PrivacyMode",
     "Project",
     "ProjectActivity",
+    "ProjectCardActivity",
+    "ProjectCardActivityListResponse",
     "ProjectEncryptionCheck",
     "ProjectEncryptionCheckResponse",
     "ProjectHistoryPage",
