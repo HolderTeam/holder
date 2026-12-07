@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
@@ -27,6 +28,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <future>
 #include <iterator>
 #include <stdexcept>
@@ -61,6 +63,9 @@ class RecordingGitOps final : public holder::git::GitOps {
   holder::git::PushResult push_result{holder::git::PushStatus::Pushed, 1, 0, "abc123", {}};
   std::filesystem::path root;
   std::vector<std::string> calls;
+  // Run while the sync is out on the network, without the project's lock.
+  std::function<void()> during_fetch;
+  std::function<void()> during_push;
 
   void open_or_init(const std::filesystem::path& path) override {
     root = path;
@@ -72,6 +77,10 @@ class RecordingGitOps final : public holder::git::GitOps {
   void commit(const std::string&) override {}
   void set_remote(const std::string&, const std::string&) override { calls.push_back("remote"); }
   void remove_remote(const std::string&) override {}
+  void fetch_remote(const std::string&) override {
+    calls.push_back("fetch");
+    if (during_fetch) during_fetch();
+  }
   void pull_remote_ff_only(const std::string&) override {
     calls.push_back("pull");
     if (fail_pull) throw std::runtime_error("pull failed for tests");
@@ -86,6 +95,7 @@ class RecordingGitOps final : public holder::git::GitOps {
   holder::git::RemoteProbeResult probe_remote(const std::string&) override { return {}; }
   holder::git::PushResult push_branch(const std::string&, const std::string&, bool) override {
     calls.push_back("push");
+    if (during_push) during_push();
     if (fail_push) throw std::runtime_error("push failed for tests");
     return push_result;
   }
@@ -1180,4 +1190,89 @@ TEST_CASE("Two syncs of one project take turns, network included", "[sync][opera
   CHECK(second_ran);
   CHECK(first_result.succeeded());
   CHECK(second_result.succeeded());
+}
+
+namespace {
+// As saving a new remote does: the address, then the old remote's history forgotten.
+void change_remote(holder::platform::Db& db, const std::string& remote) {
+  holder::project::ProjectRepo(db).update_git_remote("proj-1", remote, 250);
+  holder::project::ProjectSyncRepo(db).forget_remote("proj-1", 250);
+}
+} // namespace
+
+TEST_CASE(
+    "A push that ends after the remote changed leaves the new remote's history empty",
+    "[sync][operation][remote]"
+) {
+  const bool fails = GENERATE(false, true);
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  create_project(db, "proj-1", dir / "project", "https://example.com/old.git");
+  RecordingGitOps git;
+  git.fail_push = fails;
+  git.during_push = [&] {
+    change_remote(db, "https://example.com/new.git");
+  };
+
+  holder::sync::run_project_sync(
+      db,
+      &fts,
+      git,
+      "proj-1",
+      {.pull = false,
+       .push = true,
+       .push_after_failed_pull = false,
+       .branch = "",
+       .set_upstream = true,
+       .now = 300}
+  );
+
+  const auto state = holder::project::ProjectSyncRepo(db).get("proj-1");
+  if (state.has_value()) {
+    CHECK_FALSE(state->last_push_at.has_value());
+    CHECK_FALSE(state->last_push_status.has_value());
+    CHECK_FALSE(state->last_sync_error.has_value());
+    CHECK(state->retry_count == 0);
+    CHECK_FALSE(state->next_retry_at.has_value());
+  }
+}
+
+TEST_CASE(
+    "A sync whose remote changed during the fetch stops without touching the new remote",
+    "[sync][operation][remote]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  create_project(db, "proj-1", dir / "project", "https://example.com/old.git");
+  RecordingGitOps git;
+  git.during_fetch = [&] {
+    change_remote(db, "https://example.com/new.git");
+  };
+
+  const auto result = holder::sync::run_project_sync(
+      db,
+      &fts,
+      git,
+      "proj-1",
+      {.pull = true,
+       .push = true,
+       .push_after_failed_pull = false,
+       .branch = "",
+       .set_upstream = true,
+       .now = 300}
+  );
+
+  CHECK(result.pull.status == holder::sync::PullPhaseStatus::Failed);
+  CHECK(result.pull.error_message == "The project's remote changed while syncing.");
+  CHECK_FALSE(result.push.attempted);
+  // Git was pointed at the old remote once, before the fetch, and never again.
+  CHECK(git.calls == std::vector<std::string>{"open", "remote", "fetch"});
+  const auto state = holder::project::ProjectSyncRepo(db).get("proj-1");
+  if (state.has_value()) {
+    CHECK_FALSE(state->last_pull_at.has_value());
+    CHECK_FALSE(state->last_pull_status.has_value());
+    CHECK_FALSE(state->last_sync_error.has_value());
+  }
 }
