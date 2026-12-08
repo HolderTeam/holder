@@ -144,6 +144,7 @@ jobs:
           cp -a "${build_dir}/schema" "${stage_dir}/"
           cp -a config "${stage_dir}/"
           cp -a assets "${stage_dir}/"
+          cmake "-DDESTINATION=${PWD}/${stage_dir}/tessdata" -P packaging/stage-ocr-data.cmake
           cp ../api/openapi.yaml "${stage_dir}/"
           cp "${build_dir}/core-build.json" "${stage_dir}/"
           mkdir -p "${stage_dir}/release"
@@ -171,6 +172,11 @@ jobs:
           ./bin/holderd --version
           ./bin/holderctl --help
           ./bin/holder-mcp --help
+
+      - uses: ./.github/actions/test-portable-ocr
+        with:
+          executable: ${{ github.workspace }}/daemon/out/artifacts/macos-backend/bin/holderd
+          data-directory: ${{ github.workspace }}/daemon/out/artifacts/macos-backend
 
       - name: Upload backend artifact
         uses: actions/upload-artifact@v7

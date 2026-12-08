@@ -63,7 +63,7 @@ jobs:
           # don't select the daemon jobs. The contract's conformance tests run here over HTTP.
           # These exclusions also apply in the generated automatic graph.
           changed=$(grep -vE '^core/(include/holder/holder\.h$|src/capi/(holder|version)\.cpp$|tests/)' <<< "$changed" || true)
-          if grep -qE '^(daemon/|cli/|common/|api/|core/|contract/|VERSION$|\.gitmodules$|\.github/workflows/daemon-|\.github/workflows/core-sdk\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/core-sdk/|\.github/actions/linux-daemon-|\.github/scripts/(linux-daemon-cache-key|ubuntu-daemon-package-key|fetch-daemon-debs|publish-daemon-debs)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
+          if grep -qE '^(daemon/|cli/|common/|api/|core/|contract/|VERSION$|\.gitmodules$|\.github/workflows/daemon-|\.github/workflows/core-sdk\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/core-sdk/|\.github/actions/linux-daemon-|\.github/actions/test-portable-ocr/|\.github/scripts/(linux-daemon-cache-key|ubuntu-daemon-package-key|fetch-daemon-debs|publish-daemon-debs)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
             echo "daemon=true" >> "$GITHUB_OUTPUT"
           else
             echo "daemon=false" >> "$GITHUB_OUTPUT"
@@ -177,6 +177,7 @@ jobs:
           export LD_LIBRARY_PATH="$STAGE/usr/lib/$multiarch:$STAGE/usr/lib"
           export HOLDER_DAEMON="$STAGE/usr/bin/holderd"
           export HOLDER_DAEMON_CWD="$STAGE/usr/share/holder-daemon"
+          unset TESSDATA_PREFIX
           python -m pip install -r requirements.txt
           status=0
           python -m pytest tests/conformance -p no:cacheprovider --junitxml="$RUNNER_TEMP/contract-conformance.xml" || status=$?

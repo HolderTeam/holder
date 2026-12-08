@@ -264,6 +264,9 @@ jobs:
           cp -a downloads/backend/schema "${resources_dir}/schema"
           cp -a downloads/backend/config "${resources_dir}/config"
           cp -a downloads/backend/assets "${resources_dir}/assets"
+          if [[ -d downloads/backend/tessdata ]]; then
+            cp -a downloads/backend/tessdata "${resources_dir}/tessdata"
+          fi
           cp downloads/backend/openapi.yaml "${resources_dir}/openapi.yaml"
           cp downloads/backend/core-build.json "${resources_dir}/core-build.json"
           cp out/core-provenance.json "${metadata_dir}/holder-core-provenance.json"
@@ -676,6 +679,9 @@ jobs:
           check_executable "${resources_dir}/bin/holder-mcp"
           check_file "${resources_dir}/schema/schema.sql"
           check_file "${resources_dir}/openapi.yaml"
+          if [[ -d downloads/backend/tessdata ]]; then
+            diff -r downloads/backend/tessdata "${resources_dir}/tessdata"
+          fi
           cmp downloads/backend/core-build.json "${resources_dir}/core-build.json"
           cmp out/core-provenance.json "${resources_dir}/release/holder-core-provenance.json"
           if [[ -n "$RELEASE_MANIFEST" ]]; then

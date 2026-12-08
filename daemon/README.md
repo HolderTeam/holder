@@ -60,11 +60,13 @@ no embedded text. A recognized image is saved as a single page. PDF
 extractions keep their original page numbers and embedded text.
 
 The Ubuntu daemon package recommends English and French Tesseract data,
-which standard APT installs include. Automatic recognition defaults to
-`eng`. Set `HOLDER_OCR_LANGUAGE` to an installed language such as `fra`
-or a Tesseract language combination such as `eng+deu`. If the data
-is stored outside Tesseract's default location, point `TESSDATA_PREFIX` at
-the directory containing the `.traineddata` files. Attachment import and
+which standard APT installs include. The Windows, macOS, and Linux AppImage
+bundles include pinned English and French Tesseract data and its Apache-2.0
+license. The daemon locates the bundled data relative to its executable.
+Automatic recognition defaults to `eng`. Set `HOLDER_OCR_LANGUAGE` to
+an installed language such as `fra` or a Tesseract language combination
+such as `eng+fra`. Set `TESSDATA_PREFIX` to use a specific directory
+of `.traineddata` files in place of bundled OCR data. Attachment import and
 PDF embedded-text extraction continue if any requested language data is
 unavailable. The daemon retries those skipped PDF pages at startup and
 with backoff. It fills in deferred pages that are still blank and preserves
