@@ -136,15 +136,6 @@ def generate():
             'runs-on': 'ubuntu-24.04',
             'steps': [{'run': 'echo "Required SDK producers passed; platform consumers verify their artifacts."'}],
         }
-    # Existing branch protection still requires this check name.
-    jobs['kit-result'] = {
-        'name': 'Kit CI result',
-        'needs': ['python-result'],
-        'if': 'always()',
-        'runs-on': 'ubuntu-latest',
-        'steps': [{'env': {'PYTHON_RESULT': '${{ needs.python-result.result }}'},
-                   'run': 'test "$PYTHON_RESULT" = success'}],
-    }
     # Include the new essential result in the existing Core result policy.
     jobs['core-publish-sdk']['needs'].append('core-sanitizers')
     result = jobs['core-result']

@@ -56,9 +56,8 @@ python3 -m unittest discover -s .github/scripts/tests -v
 
 Repository / Checks rejects stale generated YAML. The generator namespaces job
 IDs and dependencies, adds shared producers, and preserves the exact top-level
-Core CI result, Daemon CI result and Python check result names. The legacy
-Kit CI result forwards the Python result while branch protection requires it.
-The other four required checks remain in their existing workflows. Independent
+Core CI result, Daemon CI result and Python check result names. The other four
+required checks remain in their existing workflows. Independent
 manual cache measurement and Release SDK/promotion paths remain standalone.
 Development staging searches Shared / CI; Release staging still searches Daemon
 / CI. Both retain exact backend/SDK provenance verification.
