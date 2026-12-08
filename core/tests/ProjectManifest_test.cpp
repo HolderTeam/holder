@@ -311,3 +311,29 @@ TEST_CASE(
   holder::project::write_project_manifest(git, project);
   CHECK(read_file(readme) == holder::project::project_readme());
 }
+
+TEST_CASE("A README symlink is never written through", "[project][manifest]") {
+  const auto dir = holder::test::make_temp_dir();
+  holder::model::Project project;
+  project.project_id = "link-project-id";
+  project.name = "Linked";
+  project.root_path = (dir / "linked").string();
+  project.privacy_mode = "plain";
+  project.created_at = 1;
+  project.updated_at = 1;
+  const auto outside = dir / "outside" / "planted.txt";
+  const auto readme = std::filesystem::path(project.root_path) /
+                      holder::project::kProjectReadmePath;
+  std::filesystem::create_directories(readme.parent_path());
+  std::filesystem::create_directories(outside.parent_path());
+  std::error_code linked;
+  std::filesystem::create_symlink(outside, readme, linked);
+  // Windows may refuse to make symlinks without privileges: then there's nothing to follow.
+  if (linked) return;
+
+  holder::git::RealGitOps git;
+  holder::project::write_project_manifest(git, project);
+
+  CHECK_FALSE(std::filesystem::exists(outside));
+  CHECK(std::filesystem::is_symlink(readme));
+}

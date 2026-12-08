@@ -135,7 +135,14 @@ void write_project_manifest(holder::git::GitOps& git, const holder::model::Proje
   git.write_file(kProjectManifestPath, render_project_manifest(project));
   git.stage_path(kProjectBootstrapPath);
   git.stage_path(kProjectManifestPath);
-  if (!std::filesystem::exists(std::filesystem::path(project.root_path) / kProjectReadmePath)) {
+  // Only when nothing at all is there: a symlink, even a dangling one, is never followed, since a
+  // synced repository could point it outside the project.
+  std::error_code readme_error;
+  const auto readme = std::filesystem::symlink_status(
+      std::filesystem::path(project.root_path) / kProjectReadmePath,
+      readme_error
+  );
+  if (readme.type() == std::filesystem::file_type::not_found) {
     git.write_file(kProjectReadmePath, project_readme());
     git.stage_path(kProjectReadmePath);
   }
