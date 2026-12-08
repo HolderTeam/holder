@@ -227,24 +227,21 @@ private fun SetUpSyncContent(
         if (step == GuidedStep.Approve && !working && githubStatus is GitHubStatus.Connected) start(fresh = false)
     }
 
-    val otherProjects: @Composable () -> Unit = {
-        others?.takeIf { it.isNotEmpty() }?.let { list ->
-            OtherProjectsOffer(list.size) {
-                offeringOthers = true
-                // Seen and opened here, so Settings' one-time offer needn't ask again.
-                scope.launch { HolderSettings.setGithubBackfillOfferShown(context, true) }
-            }
-            if (offeringOthers) {
-                GitHubBackfillDialog(list, oneTime = false, onFinished = {
-                    offeringOthers = false
-                    scope.launch { readOthers() }
-                })
-            }
-        }
+    val waiting = others.orEmpty()
+    val offerOthers = {
+        offeringOthers = true
+        // Seen and opened here, so Settings' one-time offer needn't ask again.
+        scope.launch { HolderSettings.setGithubBackfillOfferShown(context, true) }
+        Unit
+    }
+    if (offeringOthers && waiting.isNotEmpty()) {
+        GitHubBackfillDialog(waiting, oneTime = false, onFinished = {
+            offeringOthers = false
+            scope.launch { readOthers() }
+        })
     }
     if (finished && step == null) {
-        AllSet(project, onDone)
-        otherProjects()
+        AllSet(project, waiting.size, offerOthers, onDone)
         return
     }
     if (!project.gitRemoteUrl.isNullOrBlank() && step == null) {
@@ -354,8 +351,7 @@ private fun SetUpSyncContent(
         }
     }
     if (finished) {
-        AllSet(project, onDone, modifier = Modifier.padding(top = 24.dp))
-        otherProjects()
+        AllSet(project, waiting.size, offerOthers, onDone, modifier = Modifier.padding(top = 24.dp))
         return
     }
     problem?.let { message ->
@@ -383,26 +379,29 @@ private fun SetUpSyncContent(
     }
 }
 
-/** The end of a setup: the project syncs, and the way into it. */
+/** The end of a setup: the project syncs, and the way into it. With [others] projects still kept
+ * on this phone only, syncing them is the next thing to do, and opening the project waits. */
 @Composable
-private fun AllSet(project: HolderProject, onDone: () -> Unit, modifier: Modifier = Modifier) {
+private fun AllSet(project: HolderProject, others: Int, onSyncOthers: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text("You're all set", style = MaterialTheme.typography.titleMedium)
         Text(
-            "\"${project.name}\" is now kept safe on GitHub, and Holder keeps it in sync by itself. Well done. Sync setup is complete. Go create cards and explore your ideas.",
+            "\"${project.name}\" is now kept safe on GitHub, and Holder keeps it in sync by itself." +
+                if (others == 0) " Well done. Sync setup is complete. Go create cards and explore your ideas." else "",
             modifier = Modifier.padding(top = 8.dp),
         )
-        Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text("Open \"${project.name}\"") }
-    }
-}
-
-/** At the end of a setup, the other projects still kept on this phone only. */
-@Composable
-private fun OtherProjectsOffer(count: Int, onOffer: () -> Unit) {
-    Column(modifier = Modifier.padding(top = 24.dp)) {
-        Text(
-            if (count == 1) "You have 1 other project kept only on this phone." else "You have $count other projects kept only on this phone.",
-        )
-        TextButton(onClick = onOffer) { Text(if (count == 1) "Sync it too" else "Sync them too") }
+        val open = "Open \"${project.name}\""
+        if (others > 0) {
+            Text(
+                if (others == 1) "You have 1 other project kept only on this phone." else "You have $others other projects kept only on this phone.",
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Button(onClick = onSyncOthers, modifier = Modifier.padding(top = 12.dp)) {
+                Text(if (others == 1) "Sync it too" else "Sync them too")
+            }
+            TextButton(onClick = onDone) { Text(open) }
+        } else {
+            Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text(open) }
+        }
     }
 }
