@@ -63,6 +63,7 @@ import team.holder.android.git.backup.SnapshotProtection
 import team.holder.android.git.backup.SnapshotScheduler
 import team.holder.android.git.backup.snapshotFile
 import team.holder.android.resource.attachPickedFile
+import team.holder.android.resource.attachProblem
 import team.holder.android.sync.GitSyncScheduler
 import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.ui.CenteredMessage
@@ -458,10 +459,10 @@ class MainActivity : ComponentActivity() {
     private fun sharedContentFromIntent(intent: Intent?): PendingSharedContent? = runCatching {
         when (intent?.action) {
             Intent.ACTION_SEND -> {
-                if (intent.type == "text/plain") {
-                    intent.getStringExtra(Intent.EXTRA_TEXT)
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { PendingSharedContent.Text(it) }
+                // A text file comes from Files as text/plain with the file itself and no text.
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+                if (intent.type == "text/plain" && text != null) {
+                    PendingSharedContent.Text(text)
                 } else {
                     intentParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
                         ?.let { PendingSharedContent.Files(listOfNotNull(it)) }
@@ -509,12 +510,31 @@ private fun <T> intentParcelableArrayListExtra(intent: Intent, name: String, cla
 /** Finishes saving a share after the window that started it is gone (see handleSharedContent). */
 private object ShareSaveScope : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-private data class SavedShare(val cardId: String, val title: String)
+/** A card made from a share. [problems] says, for each file that couldn't be attached, why. */
+private data class SavedShare(val cardId: String, val title: String, val problems: List<String> = emptyList())
 
-/** Creates a card in [projectId] from [shared]: text as its content, or files as attachments.
- * Null when the card couldn't be created. */
-private suspend fun saveSharedContent(context: Context, shared: PendingSharedContent, projectId: String): SavedShare? =
-    when (shared) {
+/** Text files up to this size become the card's content; bigger ones are attached. */
+private const val SHARED_TEXT_FILE_LIMIT = 1024 * 1024
+
+/** A shared file's text when it's a text file small enough to be a card's content, else null. */
+private fun sharedTextFile(context: Context, uri: Uri): String? = runCatching {
+    if (context.contentResolver.getType(uri)?.startsWith("text/") != true) return@runCatching null
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (out.size() <= SHARED_TEXT_FILE_LIMIT) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            out.write(buffer, 0, read)
+        }
+        if (out.size() > SHARED_TEXT_FILE_LIMIT) null else out.toString(Charsets.UTF_8.name())
+    }
+}.getOrNull()
+
+/** Creates a card in [projectId] from [shared]: text as its content, a small text file's text,
+ * or files as attachments. Null when the card couldn't be created. */
+private suspend fun saveSharedContent(context: Context, shared: PendingSharedContent, projectId: String): SavedShare? {
+    return when (shared) {
         is PendingSharedContent.Text -> runCatching {
             withContext(Dispatchers.IO) {
                 HolderNative.createCard(projectId, titleFromFirstLine(shared.text), shared.text)
@@ -523,16 +543,24 @@ private suspend fun saveSharedContent(context: Context, shared: PendingSharedCon
         is PendingSharedContent.Files -> {
             val first = shared.uris.firstOrNull()
             val title = first?.let { queryDisplayName(context, it) } ?: "Shared file"
+            val text = shared.uris.singleOrNull()?.let { withContext(Dispatchers.IO) { sharedTextFile(context, it) } }
+            if (text != null) {
+                return runCatching { withContext(Dispatchers.IO) { HolderNative.createCard(projectId, title, text) } }
+                    .getOrNull()?.let { SavedShare(it.cardId, title) }
+            }
             val card = if (first == null) {
                 null
             } else {
                 runCatching { withContext(Dispatchers.IO) { HolderNative.createCard(projectId, title, "") } }.getOrNull()
             }
+            val problems = mutableListOf<String>()
             if (card != null) {
                 // Sequential, not parallel -- attachPickedFile does its own file copy + native
                 // import per URI, and updateCard below needs every reference collected first.
                 val references = shared.uris.mapNotNull { fileUri ->
-                    runCatching { attachPickedFile(context, projectId, card.cardId, fileUri) }.getOrNull()
+                    runCatching { attachPickedFile(context, projectId, card.cardId, fileUri) }
+                        .onFailure { problems += attachProblem(queryDisplayName(context, fileUri) ?: "a file", it) }
+                        .getOrNull()
                 }
                 if (references.isNotEmpty()) {
                     runCatching {
@@ -542,9 +570,10 @@ private suspend fun saveSharedContent(context: Context, shared: PendingSharedCon
                     }
                 }
             }
-            card?.let { SavedShare(it.cardId, title) }
+            card?.let { SavedShare(it.cardId, title, problems) }
         }
     }
+}
 
 /** Same technique as AssetAttachment.kt's own private queryDisplayName (used by
  * [attachPickedFile]) -- duplicated here rather than exposed there for this one extra caller. */
@@ -650,10 +679,17 @@ private fun HolderNavHost(
                 }
             }
             throw cancelled
-        } ?: return
+        }
+        if (card == null) {
+            Toast.makeText(appContext, "Couldn't save that to ${project.name}.", Toast.LENGTH_LONG).show()
+            return
+        }
         selectedCardTitle = card.title
         cardListRefreshKey++
         navController.navigate("projects/${project.projectId}/cards/${card.cardId}")
+        if (card.problems.isNotEmpty()) {
+            Toast.makeText(appContext, card.problems.joinToString("\n"), Toast.LENGTH_LONG).show()
+        }
     }
 
     // Jumps straight to Recover Project when launched (or resumed) via a .holder file, rather
