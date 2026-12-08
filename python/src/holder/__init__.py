@@ -36,6 +36,7 @@ from .exports import (
     iter_project_records,
 )
 from .intelligence_events import IntelligenceEvent, PullEventStream, RunStream
+from .messages import DeviceRequest, MessageFile, Messages, MessageSummary
 from .models import (
     ActivityItem,
     AffectedObject,
@@ -121,6 +122,7 @@ __all__ = [
     "CardVersion",
     "ChangeCheckpoint",
     "ChangeReady",
+    "DeviceRequest",
     "DiffLine",
     "DiscardPreview",
     "EmbeddedUnavailableError",
@@ -137,7 +139,10 @@ __all__ = [
     "LocalModel",
     "ManagedWorkspace",
     "Message",
+    "MessageFile",
     "MessageSearchResult",
+    "MessageSummary",
+    "Messages",
     "Milestone",
     "MilestoneDate",
     "ModelPreferences",

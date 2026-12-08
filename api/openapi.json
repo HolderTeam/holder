@@ -20474,12 +20474,12 @@
           },
           "project_id": {
             "$ref": "#/components/schemas/ProjectId",
-            "description": "The project the message is about."
+            "description": "The project the message is about. A recovery key names none: its project stays inside its encryption."
           },
           "project_name": {
             "type": "string",
             "title": "Project Name",
-            "description": "That project's name, as the sender named it."
+            "description": "That project's name, as the sender named it; absent for a recovery key."
           },
           "from_device": {
             "type": "string",

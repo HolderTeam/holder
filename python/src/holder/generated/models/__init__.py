@@ -150,6 +150,8 @@ from .conflict_version_edited_on import ConflictVersionEditedOn
 from .delete_projects_project_id_cards_card_id_children import (
     DeleteProjectsProjectIdCardsCardIdChildren,
 )
+from .device_request import DeviceRequest
+from .device_request_message_request import DeviceRequestMessageRequest
 from .document_revision import DocumentRevision
 from .due_sync_result import DueSyncResult
 from .due_sync_result_response import DueSyncResultResponse
@@ -203,6 +205,12 @@ from .history_affected_object import HistoryAffectedObject
 from .history_affected_path import HistoryAffectedPath
 from .history_author import HistoryAuthor
 from .history_object_kind import HistoryObjectKind
+from .holder_message_file import HolderMessageFile
+from .holder_message_file_response import HolderMessageFileResponse
+from .holder_message_read import HolderMessageRead
+from .holder_message_summary import HolderMessageSummary
+from .holder_message_summary_response import HolderMessageSummaryResponse
+from .holder_message_type import HolderMessageType
 from .last_pull_changes import LastPullChanges
 from .link import Link
 from .link_kind_labels import LinkKindLabels
@@ -503,6 +511,8 @@ __all__ = (
     "ConflictResolutionResultResponse",
     "ConflictVersionEditedOn",
     "DeleteProjectsProjectIdCardsCardIdChildren",
+    "DeviceRequest",
+    "DeviceRequestMessageRequest",
     "DocumentRevision",
     "DueSyncResult",
     "DueSyncResultResponse",
@@ -548,6 +558,12 @@ __all__ = (
     "HistoryAffectedPath",
     "HistoryAuthor",
     "HistoryObjectKind",
+    "HolderMessageFile",
+    "HolderMessageFileResponse",
+    "HolderMessageRead",
+    "HolderMessageSummary",
+    "HolderMessageSummaryResponse",
+    "HolderMessageType",
     "LastPullChanges",
     "Link",
     "LinkKindLabels",

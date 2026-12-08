@@ -1527,8 +1527,10 @@ typedef struct holder_holder_message_summary {
   const char* id; /* The message's ID. */
   holder_holder_message_summary_type type; /* What the message is. */
   int64_t created_at; /* When the message was made, as its sender's clock had it. */
-  const char* project_id; /* The project the message is about. NULL when absent. */
-  const char* project_name; /* That project's name, as the sender named it. NULL when absent. */
+  const char* project_id; /* The project the message is about. A recovery key names none: its
+                             project stays inside its encryption. NULL when absent. */
+  const char* project_name; /* That project's name, as the sender named it; absent for a recovery
+                               key. NULL when absent. */
   const char* from_device; /* The device that sent it, as the sender named it. NULL when absent. */
   const holder_device_request*
       device_request; /* For a device request, what the device asks. NULL when absent. */

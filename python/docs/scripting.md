@@ -434,7 +434,7 @@ print(recovery.remote_configured, recovery.pull_status, recovery.pull_error)
 
 `recover()` can create a project and then fail to configure its suggested
 remote or pull from it. Inspect the returned remote and pull fields. The
-serialized `.hrk` token and PIN are not cached on returned objects. For an
+recovery key message (the text of a `.holder` file) and PIN are not cached on returned objects. For an
 encrypted project, both `push()` and `sync()` check project blobs before
 pushing; `check_encryption()` provides the detailed list of unsafe paths.
 

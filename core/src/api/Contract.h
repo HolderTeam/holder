@@ -1052,8 +1052,10 @@ struct HolderMessageSummary {
   std::string id; ///< The message's ID.
   HolderMessageSummaryType type; ///< What the message is.
   long long created_at{}; ///< When the message was made, as its sender's clock had it.
-  std::optional<std::string> project_id; ///< The project the message is about.
-  std::optional<std::string> project_name; ///< That project's name, as the sender named it.
+  std::optional<std::string> project_id; ///< The project the message is about. A recovery key names
+                                         ///< none: its project stays inside its encryption.
+  std::optional<std::string>
+      project_name; ///< That project's name, as the sender named it; absent for a recovery key.
   std::optional<std::string> from_device; ///< The device that sent it, as the sender named it.
   std::optional<DeviceRequest> device_request; ///< For a device request, what the device asks.
 };

@@ -1,7 +1,9 @@
-# Privacy Recovery Scenarios and `.hrk` Shape
+# Privacy Recovery Scenarios and Recovery Token Shape
 
 This document defines the restore flow and token shape for practical recovery
-with minimal user decisions.
+with minimal user decisions. The token travels as the payload of a Holder Message
+(a `.holder` file) of type `recovery.key`. The message's envelope carries no
+project name or ID, so the token's own rules on cleartext metadata still hold.
 
 ## Goals
 
@@ -9,13 +11,13 @@ with minimal user decisions.
 - Keep project metadata private by default.
 - Minimize manual "project matching" work.
 
-## Scenario 1: Device Lost/Stolen, `.hrk` + Git Backup
+## Scenario 1: Device Lost/Stolen, Recovery Key + Git Backup
 
 Target flow:
 
-1. User opens Recovery Key tool and chooses `.hrk` file.
+1. User opens Recovery Key tool and chooses the `.holder` file.
 2. User enters PIN.
-3. Holder decrypts wrapped metadata from `.hrk`.
+3. Holder decrypts wrapped metadata from the token.
 4. Holder reads `project_id` from decrypted metadata.
 5. If local project with that `project_id` exists, Holder reuses it.
 6. Otherwise Holder creates a new local project with that `project_id`.
@@ -42,7 +44,7 @@ Should have in wrapped payload:
 - `default_branch` (optional hint)
 - `exported_at`
 
-## Proposed `.hrk` Shape
+## Token Shape
 
 Design decision:
 - Do not keep project metadata in cleartext.
@@ -82,7 +84,7 @@ Wrapped payload contents (decrypted after PIN):
 
 ## Suggested UI Flow
 
-1. User chooses `.hrk`.
+1. User chooses the `.holder` file.
 2. User enters PIN.
 3. Holder decrypts metadata.
 4. Holder auto-matches or auto-creates local project by `project_id`.

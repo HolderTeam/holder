@@ -16,7 +16,7 @@ class ProjectRecoveryTokenExportResult:
     Attributes:
         project_id (str):
         key_id (str): The encrypted project's key ID; empty for a plain project.
-        recovery_token (str): Serialized .hrk token JSON.
+        recovery_token (str): A Holder Message (.holder) of type recovery.key.
     """
 
     project_id: str

@@ -70,9 +70,9 @@ class HolderMessageSummary(Record):
     created_at: Timestamp
     """When the message was made, as its sender's clock had it."""
     project_id: ProjectId | MISSING = MISSING
-    """The project the message is about."""
+    """The project the message is about. A recovery key names none: its project stays inside its encryption."""
     project_name: str | MISSING = MISSING
-    """That project's name, as the sender named it."""
+    """That project's name, as the sender named it; absent for a recovery key."""
     from_device: str | MISSING = MISSING
     """The device that sent it, as the sender named it."""
     device_request: DeviceRequest | MISSING = MISSING

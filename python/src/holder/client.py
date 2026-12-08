@@ -111,6 +111,7 @@ from .generated.models import ProjectUpdate as HTTPProjectUpdate
 from .generated.models import TrashItemType as HTTPTrashItemType
 from .generated.streams import StreamError
 from .generated.types import UNSET
+from .messages import Messages
 from .models.import_job import _select_asset_location, _source_path, _wait_for_import
 from .models.intelligence_device import HolderIntelligence
 from .models.project import Project, ProjectCollection
@@ -145,6 +146,7 @@ class Holder:
         self._closed = False
         self.card_operations: CardOperations = _DaemonCards(self)
         self.projects = ProjectCollection(self)
+        self.messages = Messages(self)
         self.changes = Changes(self)
         self.intelligence = HolderIntelligence(self)
 

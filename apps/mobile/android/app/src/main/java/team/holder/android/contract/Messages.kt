@@ -28,9 +28,9 @@ data class HolderMessageSummary(
     val type: HolderMessageSummaryType,
     /** When the message was made, as its sender's clock had it. */
     val createdAt: Long,
-    /** The project the message is about. */
+    /** The project the message is about. A recovery key names none: its project stays inside its encryption. */
     val projectId: String? = null,
-    /** That project's name, as the sender named it. */
+    /** That project's name, as the sender named it; absent for a recovery key. */
     val projectName: String? = null,
     /** The device that sent it, as the sender named it. */
     val fromDevice: String? = null,

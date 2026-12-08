@@ -10399,9 +10399,10 @@ components:
         type: {$ref: '#/components/schemas/HolderMessageType', description: What the message is.}
         created_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Created At, description: 'When the message was made, as its sender''s clock had it.'}
-        project_id: {$ref: '#/components/schemas/ProjectId', description: The project the message is about.}
+        project_id: {$ref: '#/components/schemas/ProjectId', description: 'The project the message is
+            about. A recovery key names none: its project stays inside its encryption.'}
         project_name: {type: string, title: Project Name, description: 'That project''s name, as the sender
-            named it.'}
+            named it; absent for a recovery key.'}
         from_device: {type: string, title: From Device, description: 'The device that sent it, as the
             sender named it.'}
         device_request: {$ref: '#/components/schemas/DeviceRequest', description: 'For a device request,

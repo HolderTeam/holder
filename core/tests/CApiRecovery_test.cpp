@@ -199,6 +199,15 @@ TEST_CASE(
   CHECK(std::string(card->content) == "hidden");
 }
 
+TEST_CASE("An exported recovery key names no project outside its encryption", "[capi][recovery]") {
+  Fixture f;
+  const auto message = nlohmann::json::parse(f.token);
+  CHECK(message["format"] == "holder-message");
+  CHECK(message["type"] == "recovery.key");
+  CHECK_FALSE(message.contains("project"));
+  CHECK(f.token.find("project-1") == std::string::npos);
+}
+
 TEST_CASE(
     "Generated sync exposes failed pulls and up-to-date pushes",
     "[capi][broad-sync-results]"

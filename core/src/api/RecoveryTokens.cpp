@@ -68,12 +68,11 @@ std::string unwrap_recovery_key(const std::string& text) {
   }
 }
 
-// [token] wrapped as a recovery.key message about [project].
-std::string wrap_recovery_key(const std::string& token, const holder::model::Project& project) {
+// [token] wrapped as a recovery.key message. The envelope names no project: an encrypted project's
+// name and ID stay inside the password-wrapped token (docs/PRIVACY_RECOVERY.md).
+std::string wrap_recovery_key(const std::string& token) {
   holder::message::Envelope envelope;
   envelope.type = holder::message::kRecoveryKey;
-  envelope.project_id = project.project_id;
-  envelope.project_name = project.name;
   envelope.payload = nlohmann::json::parse(token);
   return holder::message::write(std::move(envelope));
 }
@@ -258,15 +257,12 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
       return ProjectRecoveryTokenExportResult{
           project_id,
           "",
-          wrap_recovery_key(
-              holder::privacy::export_plain_project_token(
-                  project_id,
-                  project.name,
-                  *remote_for_sharing(project.git_remote_url),
-                  project.id_scheme
-              ),
-              project
-          )
+          wrap_recovery_key(holder::privacy::export_plain_project_token(
+              project_id,
+              project.name,
+              *remote_for_sharing(project.git_remote_url),
+              project.id_scheme
+          ))
       };
     }
     if (!project.project_key_id) throw InvalidArgument("project has no key material configured");
@@ -282,7 +278,7 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
     return ProjectRecoveryTokenExportResult{
         std::move(project_id),
         *project.project_key_id,
-        wrap_recovery_key(token, project)
+        wrap_recovery_key(token)
     };
   });
 }
