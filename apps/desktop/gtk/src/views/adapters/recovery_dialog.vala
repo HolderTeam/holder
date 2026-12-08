@@ -84,7 +84,7 @@ internal class RecoveryDialogAdapter : Object {
             }
             request_pin(
                 "Unlock Recovery Key",
-                "Enter the recovery key password to unlock and import this `.hrk` file.",
+                "Enter the recovery key password to unlock and import this `.holder` file.",
                 (pin) => {
                     on_import_ready(pin, recovery_token);
                 }

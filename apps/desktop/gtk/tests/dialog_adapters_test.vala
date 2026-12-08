@@ -467,7 +467,7 @@ private void test_import_summary_dialog_shows_the_controllers_summary() {
 
 private void test_importing_a_key_asks_for_its_pin_and_hands_over_the_payload() {
     var f = new RecoveryFixture();
-    f.picker.choice = File.new_for_path(Path.build_filename(Environment.get_tmp_dir(), "team.hrk"));
+    f.picker.choice = File.new_for_path(Path.build_filename(Environment.get_tmp_dir(), "team.holder"));
     string? pin = null;
     string? token = null;
     f.adapter.open_import_dialog((p, t) => { pin = p; token = t; });
@@ -476,7 +476,7 @@ private void test_importing_a_key_asks_for_its_pin_and_hands_over_the_payload() 
     assert(f.picker.requests.size == 1 && f.picker.requests[0] == "file|Import Recovery Key|any");
     assert(f.ui.loaded_from == f.picker.choice.get_path());
     assert(dialog.get_heading() == "Unlock Recovery Key");
-    assert(dialog.get_body() == "Enter the recovery key password to unlock and import this `.hrk` file.");
+    assert(dialog.get_body() == "Enter the recovery key password to unlock and import this `.holder` file.");
     assert(pin == null);
 
     entry_in(dialog).set_text("9876");
@@ -520,13 +520,13 @@ private void test_importing_reports_a_chooser_failure() {
 private void test_importing_reports_an_unreadable_key_and_a_non_local_file() {
     var f = new RecoveryFixture();
     f.ui.fail_load = true;
-    f.picker.choice = File.new_for_path(Path.build_filename(Environment.get_tmp_dir(), "broken.hrk"));
+    f.picker.choice = File.new_for_path(Path.build_filename(Environment.get_tmp_dir(), "broken.holder"));
 
     f.adapter.open_import_dialog((p, t) => {});
     assert(wait_for_condition(() => f.ui_errors.size == 1));
     assert(f.ui_errors[0] == "Recovery key import failed|unreadable key file");
 
-    f.picker.choice = File.new_for_uri("https://example.test/remote.hrk");
+    f.picker.choice = File.new_for_uri("https://example.test/remote.holder");
     f.adapter.open_import_dialog((p, t) => {});
     assert(wait_for_condition(() => f.ui_errors.size == 2));
     assert(f.ui_errors[1] == "Recovery key import failed|Please choose a local filesystem path.");
@@ -535,26 +535,26 @@ private void test_importing_reports_an_unreadable_key_and_a_non_local_file() {
 
 private void test_saving_a_key_asks_the_chooser_for_the_default_name_and_hands_over_the_path() {
     var f = new RecoveryFixture();
-    var path = Path.build_filename(Environment.get_tmp_dir(), "team-recovery.hrk");
+    var path = Path.build_filename(Environment.get_tmp_dir(), "team-recovery.holder");
     f.picker.choice = File.new_for_path(path);
     bool called = false;
     string? saved = null;
 
-    f.adapter.open_save_dialog("team-recovery.hrk", (p) => { called = true; saved = p; });
+    f.adapter.open_save_dialog("team-recovery.holder", (p) => { called = true; saved = p; });
 
-    assert(f.picker.requests.size == 1 && f.picker.requests[0] == "save|Save Recovery Key|team-recovery.hrk");
+    assert(f.picker.requests.size == 1 && f.picker.requests[0] == "save|Save Recovery Key|team-recovery.holder");
     assert(wait_for_condition(() => called));
     assert(saved == f.picker.choice.get_path());
 }
 
 private void test_saving_to_a_non_local_location_is_reported_instead_of_ignored() {
     var f = new RecoveryFixture();
-    f.picker.choice = File.new_for_uri("https://example.test/remote.hrk");
+    f.picker.choice = File.new_for_uri("https://example.test/remote.holder");
     bool called = false;
     string? saved = "unset";
 
     // The window hands whatever it gets to RecoveryUiController.save_payload_to_path.
-    f.adapter.open_save_dialog("team-recovery.hrk", (p) => {
+    f.adapter.open_save_dialog("team-recovery.holder", (p) => {
         called = true;
         saved = p;
         f.ui.save_payload_to_path(p, "payload");
@@ -570,13 +570,13 @@ private void test_saving_does_nothing_when_dismissed_and_reports_a_chooser_failu
     var f = new RecoveryFixture();
     bool called = false;
 
-    f.adapter.open_save_dialog("x.hrk", (p) => { called = true; });
+    f.adapter.open_save_dialog("x.holder", (p) => { called = true; });
     assert(f.picker.requests.size == 1);
     settle();
     assert(!called);
 
     f.picker.cancel = true;
-    f.adapter.open_save_dialog("x.hrk", (p) => { called = true; });
+    f.adapter.open_save_dialog("x.holder", (p) => { called = true; });
     assert(f.picker.requests.size == 2);
     settle();
     assert(!called);
@@ -584,7 +584,7 @@ private void test_saving_does_nothing_when_dismissed_and_reports_a_chooser_failu
 
     f.picker.cancel = false;
     f.picker.error = "disk not mounted";
-    f.adapter.open_save_dialog("x.hrk", (p) => { called = true; });
+    f.adapter.open_save_dialog("x.holder", (p) => { called = true; });
     assert(wait_for_condition(() => f.adapter_errors.size == 1));
     assert(!called);
     assert(f.adapter_errors[0] == "Recovery key export failed|disk not mounted");

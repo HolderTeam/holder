@@ -43,7 +43,7 @@ private string wait_for_nonempty_file_contents(string path) {
 
 private void test_build_safe_filename_replaces_spaces() {
     var service = new HolderLinux.RecoveryService();
-    assert(service.build_safe_filename("Project Name") == "Project-Name-recovery.hrk");
+    assert(service.build_safe_filename("Project Name") == "Project-Name-recovery.holder");
 }
 
 private void test_write_payload_to_temp_attachment_writes_expected_file() {
@@ -56,7 +56,7 @@ private void test_write_payload_to_temp_attachment_writes_expected_file() {
         assert_not_reached();
     }
 
-    assert(attachment_path.has_suffix("Project-Name-recovery.hrk"));
+    assert(attachment_path.has_suffix("Project-Name-recovery.holder"));
     assert(FileUtils.test(attachment_path, FileTest.EXISTS));
 
     string payload = "";
@@ -109,7 +109,7 @@ private void test_open_email_with_attachment_uses_xdg_email() {
     Environment.set_variable("PATH", "%s:%s".printf(temp_dir, old_path ?? ""), true);
 
     try {
-        service.open_email_with_attachment("/tmp/recovery.hrk");
+        service.open_email_with_attachment("/tmp/recovery.holder");
     } catch (Error e) {
         Environment.set_variable("PATH", old_path ?? "", true);
         assert_not_reached();
@@ -127,7 +127,7 @@ private void test_open_email_with_attachment_uses_xdg_email() {
 private void test_save_and_load_payload_round_trip() {
     var service = new HolderLinux.RecoveryService();
     var temp_dir = make_temp_dir();
-    var path = Path.build_filename(temp_dir, "token.hrk");
+    var path = Path.build_filename(temp_dir, "token.holder");
 
     try {
         service.save_payload_to_path(path, "{\"token\":\"abc\"}");
@@ -156,7 +156,7 @@ private void test_save_payload_to_path_validates_inputs() {
     }
 
     try {
-        service.save_payload_to_path("/tmp/out.hrk", "   ");
+        service.save_payload_to_path("/tmp/out.holder", "   ");
         assert_not_reached();
     } catch (Error e) {
         assert(e.message.contains("Empty recovery token payload."));
@@ -174,7 +174,7 @@ private void test_load_payload_from_path_validates_inputs() {
     }
 
     var temp_dir = make_temp_dir();
-    var empty_path = Path.build_filename(temp_dir, "empty.hrk");
+    var empty_path = Path.build_filename(temp_dir, "empty.holder");
     try {
         FileUtils.set_contents(empty_path, "   ");
     } catch (FileError e) {
