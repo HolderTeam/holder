@@ -8,6 +8,7 @@
 #include "card/CardRepo.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "message/HolderMessage.h"
 #include "model/Project.h"
 #include "platform/Db.h"
 #include "privacy/ProjectPrivacy.h"
@@ -25,6 +26,14 @@
 #include <string>
 
 namespace {
+
+// A recovery token the privacy layer made, as the recovery.key message a device would send.
+std::string as_message(const std::string& token) {
+  holder::message::Envelope envelope;
+  envelope.type = holder::message::kRecoveryKey;
+  envelope.payload = nlohmann::json::parse(token);
+  return holder::message::write(envelope);
+}
 
 std::string schema_sql() {
   std::ifstream in(SCHEMA_SQL_PATH);
@@ -406,7 +415,9 @@ TEST_CASE("Offline recovery preserves the scheme for new cards", "[capi][privacy
   source_repo.update_git_remote(f.project_id, std::nullopt, 21);
   if (legacy_token) {
     const auto project = source_repo.get(f.project_id).value();
-    f.token = holder::privacy::export_recovery_token(f.project_id, *project.project_key_id, "1234");
+    f.token = as_message(
+        holder::privacy::export_recovery_token(f.project_id, *project.project_key_id, "1234")
+    );
   } else {
     const holder_recovery_token_export_request request{"1234"};
     const holder_project_recovery_token_export_result* exported = nullptr;
@@ -464,13 +475,13 @@ TEST_CASE(
   );
   auto source = holder::project::ProjectRepo(f.source->db).get(f.project_id).value();
   // A token from before schemes were included still recovers the remote manifest's scheme.
-  f.token = holder::privacy::export_recovery_token(
+  f.token = as_message(holder::privacy::export_recovery_token(
       f.project_id,
       *source.project_key_id,
       "1234",
       source.name,
       source.git_remote_url
-  );
+  ));
   source.name = "Renamed after export";
   holder::git::RealGitOps metadata_git;
   holder::project::write_project_manifest(metadata_git, source);
@@ -555,8 +566,9 @@ TEST_CASE(
 
   // A token exported before the remote was configured must not start local history.
   REQUIRE(project.project_key_id.has_value());
-  const auto earlier_token =
-      holder::privacy::export_recovery_token(f.project_id, *project.project_key_id, "1234");
+  const auto earlier_token = as_message(
+      holder::privacy::export_recovery_token(f.project_id, *project.project_key_id, "1234")
+  );
   const holder_recovery_token_import_request earlier_request{"1234", earlier_token.c_str()};
   REQUIRE(
       holder_import_recovery_token_global(f.target, &earlier_request, f.arena, &result, &f.error) ==

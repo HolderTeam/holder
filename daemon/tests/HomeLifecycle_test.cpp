@@ -4,6 +4,7 @@
 #include "api/GeneratedRoutes.h"
 #include "api/support/CloudQuota.h"
 #include "app/Bootstrap.h"
+#include "message/HolderMessage.h"
 #include "platform/DatabaseRecovery.h"
 #include "platform/DeviceConfigStore.h"
 #include "platform/Migrations.h"
@@ -347,12 +348,15 @@ TEST_CASE(
 TEST_CASE("Explicit recovery re-registers a removed encrypted Home", "[home-lifecycle][recovery]") {
   HomeLifecycle fixture;
   const auto original = fixture.create_home();
-  const auto token = holder::privacy::export_recovery_token(
+  holder::message::Envelope envelope;
+  envelope.type = holder::message::kRecoveryKey;
+  envelope.payload = nlohmann::json::parse(holder::privacy::export_recovery_token(
       original.project_id,
       *original.project_key_id,
       "1234",
       original.name
-  );
+  ));
+  const auto token = holder::message::write(envelope);
   fixture.remove_home(original);
   namespace http = boost::beast::http;
   const std::string target = "/recovery-token/import";

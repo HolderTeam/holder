@@ -307,6 +307,14 @@ import_recovery_token_global(holder_context& context, const RecoveryTokenImportR
   context.invoke("import_recovery_token_global");
   return {};
 }
+HolderMessageSummary read_holder_message(holder_context& context, const HolderMessageRead&) {
+  context.invoke("read_holder_message");
+  return {};
+}
+HolderMessageFile write_device_request_message(holder_context& context, const DeviceRequestMessageRequest&) {
+  context.invoke("write_device_request_message");
+  return {};
+}
 SyncState get_project_sync_state(holder_context& context, std::string) {
   context.invoke("get_project_sync_state");
   return {};

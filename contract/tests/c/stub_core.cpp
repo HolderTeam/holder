@@ -777,6 +777,18 @@ RecoveryTokenGlobalImportResult import_recovery_token_global(
           RecoveryTokenGlobalImportResultPullStatus::NotAttempted, std::nullopt};
 }
 
+HolderMessageSummary read_holder_message(holder_context& context, const HolderMessageRead& request) {
+  (void)context;
+  if (request.message != "device") throw InvalidArgument("not a Holder Message");
+  return {"message-one", HolderMessageSummaryType::DeviceRequest, 1, std::nullopt, std::nullopt,
+          std::nullopt, DeviceRequest{"ssh-ed25519 AAAA", std::nullopt, std::nullopt}};
+}
+
+HolderMessageFile write_device_request_message(holder_context& context, const DeviceRequestMessageRequest& request) {
+  (void)context;
+  return {"message-one", request.request.public_key, "key-request.holder"};
+}
+
 RebuildResult rebuild_project(holder_context& context, const RebuildRequest& request) {
   project_named(context, request.project_id);
   return {request.project_id, 1, 2, 3, 4};

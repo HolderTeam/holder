@@ -21,6 +21,7 @@ from .links import operations as link_operations
 from .locations import operations as location_operations
 from .maintenance import operations as maintenance_operations
 from .maintenance.errors import RebuildFailed
+from .messages import operations as message_operations
 from .milestones import operations as milestone_operations
 from .projects import operations as project_operations
 from .recovery import operations as recovery_operations
@@ -64,6 +65,7 @@ extraction_operations.register(contract)
 project_operations.register(contract)
 maintenance_operations.register(contract)
 recovery_operations.register(contract)
+message_operations.register(contract)
 git_operations.register(contract)
 history_operations.register(contract)
 trash_operations.register(contract)

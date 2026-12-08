@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, history, links, locations, maintenance, milestones, pagination, projects, recovery,
-// resources, runtime, search, trash) by compiler. Do not edit; change the contract, then run make
-// -C contract update.
+// git, history, links, locations, maintenance, messages, milestones, pagination, projects,
+// recovery, resources, runtime, search, trash) by compiler. Do not edit; change the contract, then
+// run make -C contract update.
 //
 // The C entry points: argument checks, conversions and error codes.
 #include "Contract.h"
@@ -493,6 +493,18 @@ holder_recovery_token_global_import_result_pull_status to_c_enum(
   // LCOV_EXCL_STOP
 }
 
+holder_holder_message_summary_type to_c_enum(contract::HolderMessageSummaryType value) {
+  switch (value) {
+  case contract::HolderMessageSummaryType::RecoveryKey:
+    return HOLDER_HOLDER_MESSAGE_SUMMARY_TYPE_RECOVERY_KEY;
+  case contract::HolderMessageSummaryType::DeviceRequest:
+    return HOLDER_HOLDER_MESSAGE_SUMMARY_TYPE_DEVICE_REQUEST;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::HolderMessageSummaryType value");
+  // LCOV_EXCL_STOP
+}
+
 holder_conflict_comparison_original_edited_on to_c_enum(
     contract::ConflictComparisonOriginalEditedOn value
 ) {
@@ -857,6 +869,12 @@ holder_recovery_token_global_import_result to_c(
     holder_arena* arena,
     const contract::RecoveryTokenGlobalImportResult& value
 );
+holder_device_request to_c(holder_arena* arena, const contract::DeviceRequest& value);
+holder_holder_message_summary to_c(
+    holder_arena* arena,
+    const contract::HolderMessageSummary& value
+);
+holder_holder_message_file to_c(holder_arena* arena, const contract::HolderMessageFile& value);
 holder_last_pull_changes to_c(holder_arena* arena, const contract::LastPullChanges& value);
 holder_card_summary to_c(holder_arena* arena, const contract::CardSummary& value);
 holder_card_summary_list to_c_list(
@@ -1929,6 +1947,40 @@ holder_recovery_token_global_import_result to_c(
   return out;
 }
 
+holder_device_request to_c(holder_arena* arena, const contract::DeviceRequest& value) {
+  holder_device_request out{};
+  out.public_key = copy(arena, value.public_key);
+  out.device_name = copy_text(arena, value.device_name);
+  out.repository = copy_text(arena, value.repository);
+  return out;
+}
+
+holder_holder_message_summary to_c(
+    holder_arena* arena,
+    const contract::HolderMessageSummary& value
+) {
+  holder_holder_message_summary out{};
+  out.id = copy(arena, value.id);
+  out.type = to_c_enum(value.type);
+  out.created_at = value.created_at;
+  out.project_id = copy_text(arena, value.project_id);
+  out.project_name = copy_text(arena, value.project_name);
+  out.from_device = copy_text(arena, value.from_device);
+  out.device_request =
+      copy_optional<holder_device_request>(arena, value.device_request, [&](const auto& item) {
+        return to_c(arena, item);
+      });
+  return out;
+}
+
+holder_holder_message_file to_c(holder_arena* arena, const contract::HolderMessageFile& value) {
+  holder_holder_message_file out{};
+  out.id = copy(arena, value.id);
+  out.message = copy(arena, value.message);
+  out.file_name = copy(arena, value.file_name);
+  return out;
+}
+
 holder_last_pull_changes to_c(holder_arena* arena, const contract::LastPullChanges& value) {
   holder_last_pull_changes out{};
   out.merged_card_ids = copy_strings(arena, value.merged_card_ids);
@@ -2946,6 +2998,30 @@ contract::RecoveryTokenImportRequest from_c(const holder_recovery_token_import_r
       text(value.recovery_token, "recovery_token_import_request.recovery_token", 1, SIZE_MAX);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
+
+contract::HolderMessageRead from_c(const holder_holder_message_read& value) {
+  contract::HolderMessageRead out;
+  out.message = text(value.message, "holder_message_read.message", 1, SIZE_MAX);
+  return out;
+}
+
+contract::DeviceRequest from_c(const holder_device_request& value) {
+  contract::DeviceRequest out;
+  out.public_key = text(value.public_key, "device_request.public_key", 1, SIZE_MAX);
+  out.device_name = optional_text(value.device_name, "device_request.device_name", 0, SIZE_MAX);
+  out.repository = optional_text(value.repository, "device_request.repository", 0, SIZE_MAX);
+  return out;
+}
+
+contract::DeviceRequestMessageRequest from_c(const holder_device_request_message_request& value) {
+  contract::DeviceRequestMessageRequest out;
+  out.request = from_c(value.request);
+  out.project_id =
+      optional_text(value.project_id, "device_request_message_request.project_id", 1, SIZE_MAX);
+  out.project_name =
+      optional_text(value.project_name, "device_request_message_request.project_name", 0, SIZE_MAX);
+  return out;
+}
 
 contract::ConflictResolution from_c(const holder_conflict_resolution& value) {
   contract::ConflictResolution out;
@@ -4919,6 +4995,44 @@ int holder_import_recovery_token_global(
     auto* out = make<holder_recovery_token_global_import_result>(arena);
     *out = to_c(arena, contract::import_recovery_token_global(*context, request_value));
     *out_recovery_token_global_import_result = out;
+  });
+}
+
+int holder_read_holder_message(
+    holder_context* context,
+    const holder_holder_message_read* request,
+    holder_arena* arena,
+    const holder_holder_message_summary** out_holder_message_summary,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_holder_message_summary != nullptr, "out_holder_message_summary must not be null");
+    *out_holder_message_summary = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_holder_message_summary>(arena);
+    *out = to_c(arena, contract::read_holder_message(*context, request_value));
+    *out_holder_message_summary = out;
+  });
+}
+
+int holder_write_device_request_message(
+    holder_context* context,
+    const holder_device_request_message_request* request,
+    holder_arena* arena,
+    const holder_holder_message_file** out_holder_message_file,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_holder_message_file != nullptr, "out_holder_message_file must not be null");
+    *out_holder_message_file = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_holder_message_file>(arena);
+    *out = to_c(arena, contract::write_device_request_message(*context, request_value));
+    *out_holder_message_file = out;
   });
 }
 

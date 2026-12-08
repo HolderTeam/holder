@@ -27,6 +27,7 @@ DECLARATION_ORDER = (
     "projects.devices",
     "projects.home",
     "maintenance.rebuild",
+    "messages.models",
     "recovery.models",
     "recovery.errors",
     "recovery.snapshot",

@@ -185,7 +185,7 @@ data class ProjectRecoveryTokenExportResult(
     val projectId: String,
     /** The encrypted project's key ID; empty for a plain project. */
     val keyId: String,
-    /** Serialized .hrk token JSON. */
+    /** A Holder Message (.holder) of type recovery.key. */
     val recoveryToken: String,
 )
 
@@ -231,11 +231,11 @@ data class RecoveryTokenExportRequest(
     val pin: String,
 )
 
-/** PIN and serialized .hrk token to restore. */
+/** PIN and recovery key message to restore. */
 data class RecoveryTokenImportRequest(
     /** User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project, whose file holds no key. */
     val pin: String,
-    /** Serialized .hrk token JSON. */
+    /** A Holder Message (.holder) of type recovery.key. */
     val recoveryToken: String,
 )
 

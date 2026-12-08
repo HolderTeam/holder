@@ -2784,6 +2784,78 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /messages/device-request:
+    post:
+      summary: 'Write a device request as a Holder Message for its sender to deliver. A public key that
+        isn''t a complete
+
+        OpenSSH key is InvalidArgument; its comment is dropped.'
+      description: 'Write a device request as a Holder Message for its sender to deliver. A public key
+        that isn''t a complete
+
+        OpenSSH key is InvalidArgument; its comment is dropped.'
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeviceRequestMessageRequest'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HolderMessageFileResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /messages/read:
+    post:
+      summary: 'Say what a Holder Message is without acting on it. A message that isn''t one, is damaged,
+        is too big, or has
+
+        a format version or type this Holder doesn''t know is InvalidArgument.'
+      description: 'Say what a Holder Message is without acting on it. A message that isn''t one, is damaged,
+        is too big, or has
+
+        a format version or type this Holder doesn''t know is InvalidArgument.'
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HolderMessageRead'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HolderMessageSummaryResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ocr-packs:
     get:
       summary: List downloadable OCR packs and their local installation state.
@@ -9884,6 +9956,30 @@ components:
       enum: [this_device, another_device, unknown]
     DateTime: {type: string, maxLength: 25, minLength: 20}
     Day: {type: string, maxLength: 10, minLength: 10}
+    DeviceRequest:
+      properties:
+        public_key: {type: string, minLength: 1, title: Public Key, description: 'The device''s OpenSSH
+            public key line, without a comment.'}
+        device_name: {type: string, title: Device Name, description: 'The device''s name, as its owner
+            would know it.'}
+        repository: {type: string, title: Repository, description: 'The repository as owner/repo, when
+            the device knows it.'}
+      additionalProperties: false
+      type: object
+      required: [public_key]
+      title: DeviceRequest
+      description: A device asking to be added to a project's repository with its own SSH key.
+    DeviceRequestMessageRequest:
+      properties:
+        request: {$ref: '#/components/schemas/DeviceRequest', description: What the device asks.}
+        project_id: {$ref: '#/components/schemas/ProjectId', description: The project the request is about.}
+        project_name: {type: string, title: Project Name, description: 'The project''s name, shown to
+            whoever opens the message.'}
+      additionalProperties: false
+      type: object
+      required: [request]
+      title: DeviceRequestMessageRequest
+      description: A device request to write as a message.
     DocumentRevision:
       properties:
         resource_id: {$ref: '#/components/schemas/ResourceId', description: The ID of the saved source
@@ -10271,6 +10367,64 @@ components:
     HistoryObjectKind:
       type: string
       enum: [card, resource, location, ai_data, project_settings, unknown]
+    HolderMessageFile:
+      properties:
+        id: {type: string, title: Id, description: The message's ID.}
+        message: {type: string, title: Message, description: The message as its file holds it.}
+        file_name: {type: string, title: File Name, description: 'A name for its file, ending .holder.'}
+      additionalProperties: false
+      type: object
+      required: [id, message, file_name]
+      title: HolderMessageFile
+      description: A message written for sending.
+    HolderMessageFileResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/HolderMessageFile'}
+      type: object
+      required: [ok, data]
+      title: HolderMessageFileResponse
+    HolderMessageRead:
+      properties:
+        message: {$ref: '#/components/schemas/HolderMessageText', description: The message as its file
+            holds it.}
+      additionalProperties: false
+      type: object
+      required: [message]
+      title: HolderMessageRead
+      description: A message to read.
+    HolderMessageSummary:
+      properties:
+        id: {type: string, title: Id, description: The message's ID.}
+        type: {$ref: '#/components/schemas/HolderMessageType', description: What the message is.}
+        created_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Created At, description: 'When the message was made, as its sender''s clock had it.'}
+        project_id: {$ref: '#/components/schemas/ProjectId', description: The project the message is about.}
+        project_name: {type: string, title: Project Name, description: 'That project''s name, as the sender
+            named it.'}
+        from_device: {type: string, title: From Device, description: 'The device that sent it, as the
+            sender named it.'}
+        device_request: {$ref: '#/components/schemas/DeviceRequest', description: 'For a device request,
+            what the device asks.'}
+      additionalProperties: false
+      type: object
+      required: [id, type, created_at]
+      title: HolderMessageSummary
+      description: 'What a message is, read without acting on it. A recovery key''s payload stays sealed:
+        importing it takes its
+
+        password.'
+    HolderMessageSummaryResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/HolderMessageSummary'}
+      type: object
+      required: [ok, data]
+      title: HolderMessageSummaryResponse
+    HolderMessageText: {type: string, minLength: 1}
+    HolderMessageType:
+      type: string
+      enum: [recovery.key, device.request]
     JsonValue: {}
     LastPullChanges:
       properties:
@@ -11060,7 +11214,8 @@ components:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project whose key was exported.}
         key_id: {type: string, title: Key Id, description: The encrypted project's key ID; empty for a
             plain project.}
-        recovery_token: {type: string, title: Recovery Token, description: Serialized .hrk token JSON.}
+        recovery_token: {type: string, title: Recovery Token, description: A Holder Message (.holder)
+            of type recovery.key.}
       additionalProperties: false
       type: object
       required: [project_id, key_id, recovery_token]
@@ -11346,13 +11501,13 @@ components:
             Ignored, and may be empty, for a plain project, whose file holds
 
             no key.'}
-        recovery_token: {type: string, minLength: 1, title: Recovery Token, description: Serialized .hrk
-            token JSON.}
+        recovery_token: {type: string, minLength: 1, title: Recovery Token, description: A Holder Message
+            (.holder) of type recovery.key.}
       additionalProperties: false
       type: object
       required: [pin, recovery_token]
       title: RecoveryTokenImportRequest
-      description: PIN and serialized .hrk token to restore.
+      description: PIN and recovery key message to restore.
     ReindexResult:
       properties:
         message: {type: string, title: Message, description: A short completion message.}

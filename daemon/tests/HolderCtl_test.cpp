@@ -3772,7 +3772,7 @@ TEST_CASE("holderctl recovery-token exports and imports encrypted project tokens
   REQUIRE(run_command(bin + " recovery-token export --pin 1234 >/dev/null 2>/dev/null") == 1);
   REQUIRE(run_command(bin + " use encrypted-project >/dev/null") == 0);
 
-  const auto stdout_token_path = xdg_root / "stdout-token.hrk";
+  const auto stdout_token_path = xdg_root / "stdout-token.holder";
   REQUIRE(
       run_command(
           bin + " recovery-token export --pin 1234 > \"" + stdout_token_path.string() + "\""
@@ -3781,7 +3781,7 @@ TEST_CASE("holderctl recovery-token exports and imports encrypted project tokens
   const auto stdout_token = nlohmann::json::parse(read_text(stdout_token_path));
   REQUIRE(stdout_token["version"] == 1);
 
-  const auto token_path = xdg_root / "project.hrk";
+  const auto token_path = xdg_root / "project.holder";
   const auto export_file_out = xdg_root / "export-file.out";
   REQUIRE(
       run_command(
@@ -3867,7 +3867,7 @@ TEST_CASE("holderctl recovery-token exports and imports encrypted project tokens
   REQUIRE(
       run_command(
           bin + " recovery-token import --pin 1234 --file \"" +
-          (xdg_root / "missing.hrk").string() + "\" >/dev/null 2>/dev/null"
+          (xdg_root / "missing.holder").string() + "\" >/dev/null 2>/dev/null"
       ) == 1
   );
   const auto empty_token_path = xdg_root / "empty.hrk";

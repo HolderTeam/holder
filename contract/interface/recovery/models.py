@@ -16,10 +16,10 @@ class RecoveryTokenExportRequest(Record):
 
 
 class RecoveryTokenImportRequest(RecoveryTokenExportRequest):
-    """PIN and serialized .hrk token to restore."""
+    """PIN and recovery key message to restore."""
 
     recovery_token: Annotated[str, Field(min_length=1)]
-    """Serialized .hrk token JSON."""
+    """A Holder Message (.holder) of type recovery.key."""
 
 
 class ProjectRecoveryTokenExportResult(Record):
@@ -30,7 +30,7 @@ class ProjectRecoveryTokenExportResult(Record):
     key_id: str
     """The encrypted project's key ID; empty for a plain project."""
     recovery_token: str
-    """Serialized .hrk token JSON."""
+    """A Holder Message (.holder) of type recovery.key."""
 
 
 class ProjectRecoveryTokenImportResult(Record):

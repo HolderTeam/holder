@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, history, links, locations, maintenance, milestones, pagination, projects, recovery,
-// resources, runtime, search, trash) by compiler. Do not edit; change the contract, then run make
-// -C contract update.
+// git, history, links, locations, maintenance, messages, milestones, pagination, projects,
+// recovery, resources, runtime, search, trash) by compiler. Do not edit; change the contract, then
+// run make -C contract update.
 //
 // The C++ declarations core implements: one function per operation. A missing implementation fails
 // to link.
@@ -417,9 +417,30 @@ struct RecoveryTokenExportRequest {
                    ///< for a plain project, whose file holds no key.
 };
 
-/// PIN and serialized .hrk token to restore.
+/// PIN and recovery key message to restore.
 struct RecoveryTokenImportRequest : RecoveryTokenExportRequest {
-  std::string recovery_token; ///< Serialized .hrk token JSON.
+  std::string recovery_token; ///< A Holder Message (.holder) of type recovery.key.
+};
+
+/// A message to read.
+struct HolderMessageRead {
+  std::string message; ///< The message as its file holds it.
+};
+
+/// A device asking to be added to a project's repository with its own SSH key.
+struct DeviceRequest {
+  std::string public_key; ///< The device's OpenSSH public key line, without a comment.
+  std::optional<std::string> device_name; ///< The device's name, as its owner would know it.
+  std::optional<std::string>
+      repository; ///< The repository as owner/repo, when the device knows it.
+};
+
+/// A device request to write as a message.
+struct DeviceRequestMessageRequest {
+  DeviceRequest request; ///< What the device asks.
+  std::optional<std::string> project_id; ///< The project the request is about.
+  std::optional<std::string>
+      project_name; ///< The project's name, shown to whoever opens the message.
 };
 
 /// Title and body to keep on the original card.
@@ -1001,7 +1022,7 @@ struct RecoverySnapshotPage {
 struct ProjectRecoveryTokenExportResult {
   std::string project_id; ///< The project whose key was exported.
   std::string key_id; ///< The encrypted project's key ID; empty for a plain project.
-  std::string recovery_token; ///< Serialized .hrk token JSON.
+  std::string recovery_token; ///< A Holder Message (.holder) of type recovery.key.
 };
 
 /// The project whose key was restored.
@@ -1020,6 +1041,28 @@ struct RecoveryTokenGlobalImportResult : ProjectRecoveryTokenImportResult {
   std::optional<std::string> remote_error; ///< Why remote configuration failed, or null.
   RecoveryTokenGlobalImportResultPullStatus pull_status; ///< Outcome of the attempted pull.
   std::optional<std::string> pull_error; ///< Why pulling failed, or null.
+};
+
+/// What the message is.
+enum class HolderMessageSummaryType { RecoveryKey, DeviceRequest };
+
+/// What a message is, read without acting on it. A recovery key's payload stays sealed: importing
+/// it takes its password.
+struct HolderMessageSummary {
+  std::string id; ///< The message's ID.
+  HolderMessageSummaryType type; ///< What the message is.
+  long long created_at{}; ///< When the message was made, as its sender's clock had it.
+  std::optional<std::string> project_id; ///< The project the message is about.
+  std::optional<std::string> project_name; ///< That project's name, as the sender named it.
+  std::optional<std::string> from_device; ///< The device that sent it, as the sender named it.
+  std::optional<DeviceRequest> device_request; ///< For a device request, what the device asks.
+};
+
+/// A message written for sending.
+struct HolderMessageFile {
+  std::string id; ///< The message's ID.
+  std::string message; ///< The message as its file holds it.
+  std::string file_name; ///< A name for its file, ending .holder.
 };
 
 /// What a pull changed on this device to bring two devices' versions of the same cards together.
@@ -2309,6 +2352,17 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
 RecoveryTokenGlobalImportResult import_recovery_token_global(
     holder_context& context,
     const RecoveryTokenImportRequest& request
+);
+
+/// Say what a Holder Message is without acting on it. A message that isn't one, is damaged, is too
+/// big, or has a format version or type this Holder doesn't know is InvalidArgument.
+HolderMessageSummary read_holder_message(holder_context& context, const HolderMessageRead& request);
+
+/// Write a device request as a Holder Message for its sender to deliver. A public key that isn't a
+/// complete OpenSSH key is InvalidArgument; its comment is dropped.
+HolderMessageFile write_device_request_message(
+    holder_context& context,
+    const DeviceRequestMessageRequest& request
 );
 
 /// What this device last recorded about a project's sync.
