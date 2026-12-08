@@ -3,6 +3,9 @@ run-name: ${{ inputs.release_request || github.workflow }}
 
 # Publish the immutable artifacts for previously prepared Kit releases.
 # New release candidates publish Holder Python instead.
+#
+# final_release builds and publishes the last Holder Kit, release/kit-final: a tiny package that
+# depends on holder-python and whose `import holderkit` says Holder Kit is now Holder Python.
 
 on:
   workflow_dispatch:
@@ -19,6 +22,10 @@ on:
         description: Immutable commit holding the prepared artifact record; publish without rebuilding
         type: string
         default: ''
+      final_release:
+        description: Build and publish the last Holder Kit (release/kit-final) instead
+        type: boolean
+        default: false
       destination:
         description: Publish previously prepared files from a holder-v<version> tag
         type: choice
@@ -31,7 +38,7 @@ permissions:
 
 jobs:
   prepared:
-    if: inputs.prepared_release_ref != '' && inputs.destination != 'none'
+    if: "!inputs.final_release && inputs.prepared_release_ref != '' && inputs.destination != 'none'"
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -112,3 +119,62 @@ jobs:
           path: out/publication.json
           if-no-files-found: error
           overwrite: true
+
+  final-build:
+    if: inputs.final_release && inputs.destination != 'none'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Build the last Holder Kit
+        run: |
+          python -m pip install 'build>=1.2,<2'
+          python -m build release/kit-final --outdir dist
+      - name: Check it is the release meant
+        run: |
+          set -euo pipefail
+          test "$(find dist -type f | wc -l)" = 2
+          test -f dist/holder_kit-0.2.7.1-py3-none-any.whl
+          test -f dist/holder_kit-0.2.7.1.tar.gz
+          python -m venv /tmp/kit
+          /tmp/kit/bin/pip install --no-deps dist/holder_kit-0.2.7.1-py3-none-any.whl
+          /tmp/kit/bin/python -c "import importlib.metadata as m; assert m.requires('holder-kit') == ['holder-python>=0.2.7']"
+          if /tmp/kit/bin/python -c 'import holderkit' 2>/tmp/kit/error; then exit 1; fi
+          grep -q 'Holder Kit is now Holder Python' /tmp/kit/error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kit-final-distributions
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true
+
+  final-publish:
+    if: needs.final-build.result == 'success'
+    needs: final-build
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.destination }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kit-final-distributions
+          path: dist
+      - name: Publish to TestPyPI
+        if: inputs.destination == 'testpypi'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist/
+          skip-existing: true
+      - name: Publish to PyPI
+        if: inputs.destination == 'pypi'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true

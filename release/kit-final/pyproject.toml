@@ -1,0 +1,26 @@
+# The last Holder Kit release: Holder Kit is now Holder Python. Installing or upgrading holder-kit
+# brings in holder-python, and `import holderkit` says where to go. Published once, by the final
+# release path of .github/workflows/release-kit-pypi.yml.
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "holder-kit"
+version = "0.2.7.1"
+description = "Holder Kit is now Holder Python: install holder-python and use `import holder`"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-only"
+dependencies = ["holder-python>=0.2.7"]
+classifiers = ["Development Status :: 7 - Inactive"]
+
+[project.urls]
+"Holder Python" = "https://pypi.org/project/holder-python/"
+Repository = "https://github.com/HolderTeam/holder/tree/main/python"
+
+[tool.hatch.build.targets.wheel]
+packages = ["holderkit"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["README.md", "pyproject.toml", "holderkit"]
