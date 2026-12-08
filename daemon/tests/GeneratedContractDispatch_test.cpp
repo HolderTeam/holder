@@ -311,7 +311,8 @@ HolderMessageSummary read_holder_message(holder_context& context, const HolderMe
   context.invoke("read_holder_message");
   return {};
 }
-HolderMessageFile write_device_request_message(holder_context& context, const DeviceRequestMessageRequest&) {
+HolderMessageFile
+write_device_request_message(holder_context& context, const DeviceRequestMessageRequest&) {
   context.invoke("write_device_request_message");
   return {};
 }
