@@ -32,12 +32,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.HolderSettings
 import team.holder.android.GitSyncStatus
 import team.holder.android.HolderProject
+import team.holder.android.git.github.GitHubBackfill
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.ui.GitHubBackfillDialog
 import team.holder.android.ui.Output
 import team.holder.android.ui.OutputLog
 import team.holder.android.ui.githubCheckFailureReason
@@ -105,6 +108,20 @@ private fun SetUpSyncContent(
     // Advanced by each run and by Cancel, so a superseded run leaves the screen alone.
     var run by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
+    // Other projects kept on this phone only, offered at the end: null until read.
+    var others by remember { mutableStateOf<List<HolderProject>?>(null) }
+    var offeringOthers by remember { mutableStateOf(false) }
+    suspend fun readOthers() {
+        others = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrNull()
+            ?.let(GitHubBackfill::eligibleProjects)
+            ?.filter { it.projectId != project.projectId }
+    }
+    LaunchedEffect(finished) {
+        if (!finished) return@LaunchedEffect
+        readOthers()
+        // Offered here, so Settings' one-time offer needn't ask again.
+        if (!others.isNullOrEmpty()) HolderSettings.setGithubBackfillOfferShown(context, true)
+    }
 
     // For a project whose remote is saved: whether it has synced with it yet.
     var synced by remember(project.gitRemoteUrl) { mutableStateOf<Boolean?>(null) }
@@ -212,8 +229,20 @@ private fun SetUpSyncContent(
         if (step == GuidedStep.Approve && !working && githubStatus is GitHubStatus.Connected) start(fresh = false)
     }
 
+    val otherProjects: @Composable () -> Unit = {
+        others?.takeIf { it.isNotEmpty() }?.let { list ->
+            OtherProjectsOffer(list.size) { offeringOthers = true }
+            if (offeringOthers) {
+                GitHubBackfillDialog(list, oneTime = false, onFinished = {
+                    offeringOthers = false
+                    scope.launch { readOthers() }
+                })
+            }
+        }
+    }
     if (finished && step == null) {
         AllSet(project, onDone)
+        otherProjects()
         return
     }
     if (!project.gitRemoteUrl.isNullOrBlank() && step == null) {
@@ -324,6 +353,7 @@ private fun SetUpSyncContent(
     }
     if (finished) {
         AllSet(project, onDone, modifier = Modifier.padding(top = 24.dp))
+        otherProjects()
         return
     }
     problem?.let { message ->
@@ -361,5 +391,16 @@ private fun AllSet(project: HolderProject, onDone: () -> Unit, modifier: Modifie
             modifier = Modifier.padding(top = 8.dp),
         )
         Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text("Open \"${project.name}\"") }
+    }
+}
+
+/** At the end of a setup, the other projects still kept on this phone only. */
+@Composable
+private fun OtherProjectsOffer(count: Int, onOffer: () -> Unit) {
+    Column(modifier = Modifier.padding(top = 24.dp)) {
+        Text(
+            if (count == 1) "You have 1 other project kept only on this phone." else "You have $count other projects kept only on this phone.",
+        )
+        TextButton(onClick = onOffer) { Text(if (count == 1) "Sync it too" else "Sync them too") }
     }
 }
