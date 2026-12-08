@@ -2811,8 +2811,8 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ocr-packs/{pack_id}/install:
     post:
-      summary: Install a verified OCR pack and make it available to the next preview.
-      description: Install a verified OCR pack and make it available to the next preview.
+      summary: Make an OCR language available, downloading its verified pack if needed.
+      description: Make an OCR language available, downloading its verified pack if needed.
       parameters:
       - name: pack_id
         in: path
@@ -10780,7 +10780,8 @@ components:
           type: string
           enum: [available, installed]
           title: Status
-          description: Whether the verified model is installed in the daemon's pack directory.
+          description: Whether the daemon can use this language from a managed pack or its Tesseract data
+            path.
       additionalProperties: false
       type: object
       required: [pack_id, language, version, sha256, download_bytes, status]

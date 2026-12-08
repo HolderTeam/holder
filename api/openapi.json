@@ -5588,8 +5588,8 @@
     },
     "/ocr-packs/{pack_id}/install": {
       "post": {
-        "summary": "Install a verified OCR pack and make it available to the next preview.",
-        "description": "Install a verified OCR pack and make it available to the next preview.",
+        "summary": "Make an OCR language available, downloading its verified pack if needed.",
+        "description": "Make an OCR language available, downloading its verified pack if needed.",
         "parameters": [
           {
             "name": "pack_id",
@@ -21311,7 +21311,7 @@
               "installed"
             ],
             "title": "Status",
-            "description": "Whether the verified model is installed in the daemon's pack directory."
+            "description": "Whether the daemon can use this language from a managed pack or its Tesseract data path."
           }
         },
         "additionalProperties": false,

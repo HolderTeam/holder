@@ -85,17 +85,22 @@ def test_translation_pack_catalog_and_unknown_id():
     assert status == (404 if packs else 503)
 
 
-def test_ocr_pack_catalog_and_unknown_id():
+def test_ocr_pack_catalog_and_unknown_id(tmp_path, monkeypatch):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary:
         pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
-    daemon = shared_daemon(binary)
-    api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
-    pack, = api.call("list_ocr_packs")["packs"]
-    assert pack["pack_id"] == pack["language"] == "deu"
-    assert pack["download_bytes"] > 0
-    assert pack["status"] == "available"
-    assert daemon.request("POST", "/ocr-packs/unknown/install")[0] == 404
+    monkeypatch.setenv("TESSDATA_PREFIX", str(tmp_path))
+    (tmp_path / "deu.traineddata").write_bytes(b"not a usable model")
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        pack, = api.call("list_ocr_packs")["packs"]
+        assert pack["pack_id"] == pack["language"] == "deu"
+        assert pack["download_bytes"] > 0
+        assert pack["status"] == "available"
+        assert daemon.request("POST", "/ocr-packs/unknown/install")[0] == 404
+    finally:
+        daemon.close()
 
 
 def write_pdf(path: Path, scan: bytes | None = None) -> bytes:
@@ -248,7 +253,8 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
 @pytest.mark.parametrize(("language", "fixture", "phrase"), [
     ("eng", "walnut-market", "WALNUT MARKET 742"),
     ("fra", "fiche-par-idee", "UNE FICHE PAR IDÉE"),
-], ids=["english", "french"])
+    ("deu", "offene-buecher", "DIE BÜCHER SIND OFFEN"),
+], ids=["english", "french", "system-german"])
 def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(
     tmp_path, monkeypatch, language, fixture, phrase,
 ):
@@ -257,6 +263,8 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(
         pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
     if language == "fra" and not os.environ.get("HOLDER_TEST_FRENCH_OCR"):
         pytest.skip("install French Tesseract data and set HOLDER_TEST_FRENCH_OCR to test French OCR")
+    if language == "deu" and not os.environ.get("HOLDER_TEST_SYSTEM_GERMAN_OCR"):
+        pytest.skip("install German Tesseract data and set HOLDER_TEST_SYSTEM_GERMAN_OCR to test system OCR")
     monkeypatch.setenv("HOLDER_OCR_LANGUAGE", language)
     fixtures = CONTRACT.parent / "daemon/tests/fixtures/ocr"
     jpeg = fixtures / f"{fixture}.jpg"
@@ -266,6 +274,12 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(
     daemon = Daemon(binary)
     try:
         api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        if language == "deu":
+            pack, = api.call("list_ocr_packs")["packs"]
+            assert pack["language"] == "deu"
+            assert pack["status"] == "installed"
+            assert api.call("install_ocr_pack", pack_id="deu") == pack
+            assert not (daemon.directory / "data/holder/ocr-packs").exists()
         project = api.create_project("Scanned text")
         card = api.call("create_card", project_id=project, card={"title": "Scans"})
         location = api.expect(*daemon.request(
@@ -313,7 +327,7 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(
             else:
                 preview = api.call("preview_pdf_extraction", project_id=project,
                                    resource_id=imported["resource_id"], asset_id=asset_id,
-                                   extraction_id=result["extraction_id"])
+                                   extraction_id=result["extraction_id"], ocr_language=language)
                 assert preview["result"]["pages"] == result["pages"]
                 reviewed = api.call("save_pdf_extraction_preview", project_id=project,
                                     preview_id=preview["preview_id"], decision={"mode": "replace"})

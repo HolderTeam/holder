@@ -21,7 +21,7 @@ class OcrPack:
         version (str): The catalog model version.
         sha256 (str): The SHA-256 of the pinned model file.
         download_bytes (int): The size of this model download in bytes.
-        status (OcrPackStatus): Whether the verified model is installed in the daemon's pack directory.
+        status (OcrPackStatus): Whether the daemon can use this language from a managed pack or its Tesseract data path.
     """
 
     pack_id: str

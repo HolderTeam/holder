@@ -26,6 +26,7 @@ struct OcrLanguageUnavailable : std::runtime_error {
 };
 
 holder::contract::ExtractionProvenance pdf_provenance();
+bool ocr_language_available(std::string_view language);
 ExtractedText extract_pdf_text(
     const std::filesystem::path& file,
     const std::atomic<bool>& stop,

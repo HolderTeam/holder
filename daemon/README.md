@@ -70,11 +70,13 @@ unavailable. The daemon retries those skipped PDF pages at startup and
 with backoff. It fills in deferred pages that are still blank and preserves
 the other saved text.
 
-The daemon's Linux HTTP conformance job exercises English and French
-scans. To include the French case in a local run, install French Tesseract
-data and set `HOLDER_TEST_FRENCH_OCR=1`.
+The daemon's Linux HTTP conformance job exercises English, French, and German
+scans. To include the extra cases locally, install their Tesseract data and
+set `HOLDER_TEST_FRENCH_OCR=1` and `HOLDER_TEST_SYSTEM_GERMAN_OCR=1`.
 
-The daemon can also install the German recognition model on demand.
+The daemon can install the German recognition model on demand. If the daemon
+can already use German OCR from its Tesseract data path, the pack catalog
+reports it as installed and the install command skips the download.
 
 ```sh
 holderctl ocr packs list

@@ -142,6 +142,14 @@ holder::contract::ExtractionProvenance pdf_provenance() {
   return {pdf_extraction_operation, "poppler-cpp", poppler::version_string(), "reading_order"};
 }
 
+bool ocr_language_available(std::string_view language) {
+  try {
+    return Ocr(language).available;
+  } catch (const OcrLanguageUnavailable&) {
+    return false;
+  }
+}
+
 ExtractedText extract_pdf_text(
     const std::filesystem::path& file,
     const std::atomic<bool>& stop,

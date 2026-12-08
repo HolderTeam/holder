@@ -645,6 +645,7 @@ private void test_dismiss_is_disabled_while_its_request_is_running() {
 private class GermanLanguageApi : MainControllerFakeApi, HolderLinux.ILanguagePackApi {
     public int scan_installs;
     public int translation_installs;
+    public bool scans_ready = false;
     public bool translation_supported = true;
     public bool fail_first_translation_install = true;
     public bool timeout_first_translation_poll = false;
@@ -654,7 +655,7 @@ private class GermanLanguageApi : MainControllerFakeApi, HolderLinux.ILanguagePa
                                                                   string id) throws Error {
         if (kind == HolderLinux.LanguagePackKind.OCR) {
             assert(id == "deu");
-            return new HolderLinux.LanguagePackState(scan_installs > 0 ? "installed" : "available", 100);
+            return new HolderLinux.LanguagePackState(scans_ready || scan_installs > 0 ? "installed" : "available", 100);
         }
         assert(id == "de-en");
         if (!translation_supported) {
@@ -765,6 +766,26 @@ private void test_german_download_recovers_after_a_status_timeout() {
     view.set_active(false);
 }
 
+private void test_add_german_only_downloads_translation_when_ocr_is_ready() {
+    var api = new GermanLanguageApi();
+    api.scans_ready = true;
+    api.fail_first_translation_install = false;
+    var view = new HolderLinux.IntelligenceLanguagesView();
+    view.set_api_client(api);
+    view.set_active(true);
+
+    var chooser = (Gtk.MenuButton) view.widget.get_first_child();
+    var choices = chooser.get_popover();
+    var add = (!) find_button_with_label(choices, "Add German");
+    assert(wait_for_condition(() => add.get_sensitive()));
+    assert("Read text in scans — Ready" in collect_widget_text(view.widget));
+    assert("200 bytes download" in collect_widget_text(choices));
+    add.clicked();
+    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(view.widget)));
+    assert(api.scan_installs == 0 && api.translation_installs == 1);
+    view.set_active(false);
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     if (!Gtk.init_check()) {
@@ -791,6 +812,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/dismiss-failure", test_a_failed_dismissal_is_reported_and_can_be_retried);
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
     Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
+    Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);
     Test.add_func("/holder/ai-panel/add-german-poll-timeout", test_german_download_recovers_after_a_status_timeout);
     return Test.run();
 }
