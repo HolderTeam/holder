@@ -133,7 +133,7 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
         keyboard?.hide()
         shareFile(
             context,
-            fileName = "${project.name}.hrk",
+            fileName = "${project.name}.holder",
             content = file,
             chooserTitle = "Send ${project.name}",
             subject = "Holder project: ${project.name}",

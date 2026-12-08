@@ -1581,6 +1581,23 @@ object HolderNative {
         )
     }
 
+    /** What a Holder Message is, without acting on it; InvalidArgumentException says why it can't be read. */
+    fun readHolderMessage(text: String): team.holder.android.contract.HolderMessageSummary = readLane.call {
+        team.holder.android.contract.Messages.readHolderMessage(it, team.holder.android.contract.HolderMessageRead(message = text))
+    }
+
+    /** This device's request to be added to a repository, as a Holder Message to send. */
+    fun writeDeviceRequestMessage(
+        request: team.holder.android.contract.DeviceRequest,
+        projectId: String?,
+        projectName: String?,
+    ): team.holder.android.contract.HolderMessageFile = readLane.call {
+        team.holder.android.contract.Messages.writeDeviceRequestMessage(
+            it,
+            team.holder.android.contract.DeviceRequestMessageRequest(request = request, projectId = projectId, projectName = projectName),
+        )
+    }
+
     fun exportRecoveryToken(projectId: String, pin: String): RecoveryTokenExportResult {
         val result = backgroundLane.call {
             Recovery.exportProjectRecoveryToken(it, projectId, RecoveryTokenExportRequest(pin = pin))

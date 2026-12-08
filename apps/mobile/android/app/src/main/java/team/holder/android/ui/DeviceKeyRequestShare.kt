@@ -5,6 +5,8 @@ import android.os.Build
 import android.provider.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import team.holder.android.HolderNative
+import team.holder.android.contract.DeviceRequest
 import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.GitIdentity
 import team.holder.android.shareFile
@@ -15,8 +17,8 @@ fun deviceName(context: Context): String =
         ?: Build.MODEL
 
 /** Sends this device's key for [projectId], through the share sheet, to whoever can add it to
- * the repository: as a file their Holder opens, with the same text as the message for anyone
- * adding it by hand. [ownerRepo] is the project's GitHub repository, when it has one. */
+ * the repository: as a Holder Message their Holder opens, with the request as plain text beside
+ * it for anyone adding it by hand. [ownerRepo] is the project's GitHub repository, when it has one. */
 suspend fun shareDeviceKeyRequest(
     context: Context,
     projectId: String,
@@ -31,10 +33,17 @@ suspend fun shareDeviceKeyRequest(
         deviceName = deviceName(context),
         repository = ownerRepo?.let { (owner, repo) -> "$owner/$repo" },
     )
+    val message = withContext(Dispatchers.IO) {
+        HolderNative.writeDeviceRequestMessage(
+            DeviceRequest(request.publicKeyLine, request.deviceName, request.repository),
+            projectId,
+            projectName,
+        )
+    }
     shareFile(
         context,
-        fileName = request.fileName(projectName),
-        content = request.toText(),
+        fileName = message.fileName,
+        content = message.message,
         chooserTitle = "Send device key request",
         subject = "Holder device key request for $projectName",
         text = request.toText(),

@@ -102,7 +102,7 @@ fun RecoverProjectScreen(
     LaunchedEffect(keyboardUp, typing, pin) {
         if (keyboardUp && typing) importButtonView.bringIntoView()
     }
-    // initialToken comes from opening a .hrk file directly (see OpenFileActivity) rather than
+    // initialToken comes from opening a .holder file directly (see OpenFileActivity) rather than
     // pasting one by hand -- seeded once, an editable starting value. Saveable, so rotating the
     // phone keeps it: the opened file is handled only once.
     var token by rememberSaveable { mutableStateOf(initialToken.orEmpty()) }
@@ -146,7 +146,7 @@ fun RecoverProjectScreen(
     val chooseKeyFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         when (val opened = runCatching { readSmallTextFile(context, uri) }.getOrNull()?.let(OpenedFile::of)) {
-            is OpenedFile.RecoveryToken -> {
+            is OpenedFile.RecoveryKey -> {
                 token = opened.text
                 showKey = false
                 error = null
@@ -156,9 +156,13 @@ fun RecoverProjectScreen(
                 token = ""
                 error = "Couldn't read that file."
             }
-            else -> {
+            is OpenedFile.DeviceRequest -> {
                 token = ""
-                error = "That file isn't a Holder recovery key."
+                error = "That file is a device request, not a recovery key. Open it from your Files or email app."
+            }
+            is OpenedFile.Refused -> {
+                token = ""
+                error = opened.reason
             }
         }
     }
@@ -339,7 +343,7 @@ fun RecoverProjectScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(max = 160.dp)
                     .onFocusChanged { typing = it.isFocused },
             )
-            // Some file apps can't hand a .hrk to Holder; the system picker can.
+            // Some file apps can't hand a .holder file to Holder; the system picker can.
             TextButton(onClick = { chooseKeyFile.launch(arrayOf("*/*")) }) { Text("Choose file…") }
             Button(
                 enabled = !isBusy && (plainFile || pin.isNotBlank()) && token.isNotBlank(),
