@@ -376,6 +376,7 @@ add_executable(holderd
   src/app/Entrypoint.cpp
   src/app/FatalError.cpp
   ${HOLDER_COMMON_DIR}/src/platform/BaseDir.cpp
+  ${HOLDER_COMMON_DIR}/src/platform/DetachedProcess.cpp
   src/platform/InstalledDataPath.cpp
   ${HOLDER_COMMON_DIR}/src/platform/Paths.cpp
   src/platform/DatabaseRecovery.cpp

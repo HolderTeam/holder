@@ -68,6 +68,7 @@ class SharedCITests(unittest.TestCase):
                  (['core/tests/example.cpp'], {'core', 'python'}),
                  (['core/src/capi/holder.cpp'], {'core', 'python'}),
                  (['daemon/src/main.cpp'], {'daemon'}), (['python/README.md'], {'python'}),
+                 (['.github/actions/test-portable-ocr/action.yml'], {'daemon'}),
                  (['python/src/holder/client.py'], {'python'}),
                  (['python/scripts/test-installed-wheel.py'], {'python'}),
                  (['python/src/holder/_embedded/__init__.py'], {'python'}),

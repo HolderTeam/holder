@@ -110,6 +110,8 @@ runs:
         install -d "${stage_dir}/release"
 
         DESTDIR="${stage_dir}" cmake --install build-linux
+        cmake "-DDESTINATION=${stage_dir}/usr/share/holder-daemon/tessdata" \
+          -P packaging/stage-ocr-data.cmake
 
         # Subproject install rules also provide development files. The
         # AppImage component artifact needs the shared caste runtime, but

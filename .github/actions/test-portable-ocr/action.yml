@@ -1,0 +1,27 @@
+name: Test portable daemon OCR
+description: Run English and French PDF and image OCR against a staged daemon
+inputs:
+  executable:
+    description: Absolute path to the staged holderd executable
+    required: true
+  data-directory:
+    description: Absolute path to the staged daemon resources
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.14'
+    - name: Recognize English and French scans with the packaged daemon
+      shell: bash
+      working-directory: contract
+      env:
+        HOLDER_DAEMON: ${{ inputs.executable }}
+        HOLDER_DAEMON_CWD: ${{ inputs.data-directory }}
+        HOLDER_TEST_FRENCH_OCR: '1'
+      run: |
+        set -euo pipefail
+        unset TESSDATA_PREFIX
+        python -m pip install -r requirements.txt
+        python -m pytest tests/conformance/test_extractions.py -k 'test_ocr_preserves and (english or french)'

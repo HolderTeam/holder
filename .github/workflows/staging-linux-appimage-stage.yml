@@ -498,6 +498,10 @@ jobs:
           (cd "$extract_dir" && "$appimage" --appimage-extract >/dev/null)
           cmp out/core-provenance.json \
             "$extract_dir/squashfs-root/usr/share/holder/release/holder-core-provenance.json"
+          if [[ -d work/backend-root/usr/share/holder-daemon/tessdata ]]; then
+            diff -r work/backend-root/usr/share/holder-daemon/tessdata \
+              "$extract_dir/squashfs-root/usr/share/holder-daemon/tessdata"
+          fi
           if [[ -n "$RELEASE_MANIFEST" ]]; then
             cmp "sources/holder-framework/release/staging/$RELEASE_MANIFEST" \
               "$extract_dir/squashfs-root/usr/share/holder/release/holder-framework-release.json"

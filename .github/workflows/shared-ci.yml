@@ -584,7 +584,7 @@ jobs:
         # don't select the daemon jobs. The contract's conformance tests run here over HTTP.
         # These exclusions also apply in the generated automatic graph.
         changed=$(grep -vE '^core/(include/holder/holder\.h$|src/capi/(holder|version)\.cpp$|tests/)' <<< "$changed" || true)
-        if grep -qE '^(daemon/|cli/|common/|api/|core/|contract/|VERSION$|\.gitmodules$|\.github/workflows/daemon-|\.github/workflows/core-sdk\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/core-sdk/|\.github/actions/linux-daemon-|\.github/scripts/(linux-daemon-cache-key|ubuntu-daemon-package-key|fetch-daemon-debs|publish-daemon-debs)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
+        if grep -qE '^(daemon/|cli/|common/|api/|core/|contract/|VERSION$|\.gitmodules$|\.github/workflows/daemon-|\.github/workflows/core-sdk\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/core-sdk/|\.github/actions/linux-daemon-|\.github/actions/test-portable-ocr/|\.github/scripts/(linux-daemon-cache-key|ubuntu-daemon-package-key|fetch-daemon-debs|publish-daemon-debs)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
           echo "daemon=true" >> "$GITHUB_OUTPUT"
         else
           echo "daemon=false" >> "$GITHUB_OUTPUT"
@@ -674,8 +674,12 @@ jobs:
         test "$(cat "$STAGE/release/holder-daemon-commit.txt")" = "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
         test -x "$STAGE/usr/bin/holderd"
     - uses: ./.github/actions/linux-daemon-deps
-    - name: Install system German OCR for language-readiness tests
-      run: sudo apt-get install -y tesseract-ocr-deu
+      with:
+        install-ocr-data: 'false'
+    - name: Prepare system German OCR without system English or French data
+      run: |
+        sudo apt-get remove -y tesseract-ocr-eng tesseract-ocr-fra
+        sudo apt-get install -y --no-install-recommends tesseract-ocr-deu
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.14'
@@ -691,6 +695,8 @@ jobs:
         export LD_LIBRARY_PATH="$STAGE/usr/lib/$multiarch:$STAGE/usr/lib"
         export HOLDER_DAEMON="$STAGE/usr/bin/holderd"
         export HOLDER_DAEMON_CWD="$STAGE/usr/share/holder-daemon"
+        export HOLDER_TEST_BUNDLED_OCR_DATA="$HOLDER_DAEMON_CWD/tessdata"
+        unset TESSDATA_PREFIX
         python -m pip install -r requirements.txt
         status=0
         python -m pytest tests/conformance -p no:cacheprovider --junitxml="$RUNNER_TEMP/contract-conformance.xml" || status=$?

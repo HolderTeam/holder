@@ -78,6 +78,9 @@ jobs:
           test -f "${stage_dir}/usr/share/holder-daemon/openapi.yaml"
           test -f "${stage_dir}/usr/share/holder-daemon/core-build.json"
           test -f "${stage_dir}/usr/share/holder-daemon/assets/swagger-ui/index.html"
+          for file in eng.traineddata fra.traineddata LICENSE; do
+            test -s "${stage_dir}/usr/share/holder-daemon/tessdata/${file}"
+          done
           test -f "${stage_dir}/release/holder-daemon-api-version.txt"
           test -f "${stage_dir}/release/holder-daemon-manifest.txt"
 

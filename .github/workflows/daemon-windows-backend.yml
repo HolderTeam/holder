@@ -156,6 +156,9 @@ jobs:
           Copy-Item "$buildDir\holderd.exe", "$buildDir\holderctl.exe", "$buildDir\holder-mcp.exe" -Destination $stageDir
           Copy-Item "$buildDir\schema", "$buildDir\config", "$buildDir\assets" -Destination $stageDir -Recurse
           Copy-Item "$buildDir\openapi.yaml", "$buildDir\core-build.json" -Destination $stageDir
+          $ocrDir = Join-Path (Get-Location).Path "$stageDir\tessdata"
+          cmake "-DDESTINATION=$ocrDir" -P packaging/stage-ocr-data.cmake
+          if ($LASTEXITCODE -ne 0) { throw "Could not stage OCR language data" }
           New-Item -ItemType Directory -Force "$stageDir/release" | Out-Null
           git rev-parse HEAD | Set-Content -Encoding ascii "$stageDir/release/holder-daemon-commit.txt"
           (Get-Content ../VERSION -Raw).Trim() | Set-Content -Encoding ascii "$stageDir/release/holder-daemon-version.txt"
@@ -188,6 +191,11 @@ jobs:
           & ".\holderctl.exe" --help
           & ".\holder-mcp.exe" --help
           Pop-Location
+
+      - uses: ./.github/actions/test-portable-ocr
+        with:
+          executable: ${{ github.workspace }}/daemon/out/artifacts/windows-backend/holderd.exe
+          data-directory: ${{ github.workspace }}/daemon/out/artifacts/windows-backend
 
       - name: Upload backend artifact
         uses: actions/upload-artifact@v7

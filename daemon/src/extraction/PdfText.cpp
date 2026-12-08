@@ -1,5 +1,6 @@
 #include "extraction/PdfText.h"
 #include "extraction/ManagedOcrData.h"
+#include "platform/DetachedProcess.h"
 #include "resource/ExtractionStore.h"
 
 #include <leptonica/allheaders.h>
@@ -11,6 +12,7 @@
 #include <tesseract/ocrclass.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -38,6 +40,48 @@ std::vector<char> read_input(const std::filesystem::path& file) {
 
 bool blank(std::string_view text) {
   return text.find_first_not_of(" \t\r\n\f\v") == std::string_view::npos;
+}
+
+std::filesystem::path bundled_ocr_directory(std::string_view requested) {
+  const char* configured = std::getenv("TESSDATA_PREFIX");
+  if (configured && *configured) return {};
+
+  const auto executable = holder::platform::current_executable_path();
+  if (executable.empty()) return {};
+  const auto bin = executable.parent_path();
+  const auto prefix = bin.parent_path();
+  const std::array directories{
+      bin / "tessdata",
+      prefix / "tessdata",
+      prefix / "share/holder-daemon/tessdata"
+  };
+  for (const auto& directory : directories) {
+    bool has_model = false;
+    for (const auto part : requested | std::views::split('+')) {
+      const std::string_view language(part.begin(), part.end());
+      if (language.empty() || language.front() == '~') continue;
+      std::error_code error;
+      has_model = (language == "eng" || language == "fra") &&
+                  std::filesystem::is_regular_file(
+                      directory / (std::string(language) + ".traineddata"),
+                      error
+                  );
+      if (!has_model) break;
+    }
+    if (has_model) return directory;
+  }
+  return {};
+}
+
+// Open the UTF-8 path from Tesseract through the native filesystem API on Windows.
+bool read_bundled_ocr_file(const char* filename, std::vector<char>* data) {
+  try {
+    const std::string_view name(filename);
+    *data = read_input(std::filesystem::path(std::u8string(name.begin(), name.end())));
+    return true;
+  } catch (const std::runtime_error&) {
+    return false;
+  }
 }
 
 class Ocr {
@@ -75,23 +119,42 @@ class Ocr {
   bool available = false;
 
  private:
-  bool load(const std::string& requested) {
+  int initialize(const std::string& requested) {
     managed_model_ = load_managed_ocr_data(requested);
-    const auto initialized = managed_model_.empty()
-                                 ? api.Init(nullptr, requested.c_str(), tesseract::OEM_LSTM_ONLY)
-                                 : api.Init(
-                                       managed_model_.data(),
-                                       static_cast<int>(managed_model_.size()),
-                                       requested.c_str(),
-                                       tesseract::OEM_LSTM_ONLY,
-                                       nullptr,
-                                       0,
-                                       nullptr,
-                                       nullptr,
-                                       false,
-                                       nullptr
-                                   );
-    if (initialized != 0) return false;
+    if (!managed_model_.empty()) {
+      return api.Init(
+          managed_model_.data(),
+          static_cast<int>(managed_model_.size()),
+          requested.c_str(),
+          tesseract::OEM_LSTM_ONLY,
+          nullptr,
+          0,
+          nullptr,
+          nullptr,
+          false,
+          nullptr
+      );
+    }
+    if (auto directory = bundled_ocr_directory(requested); !directory.empty()) {
+      const auto utf8 = directory.generic_u8string();
+      return api.Init(
+          reinterpret_cast<const char*>(utf8.c_str()),
+          0,
+          requested.c_str(),
+          tesseract::OEM_LSTM_ONLY,
+          nullptr,
+          0,
+          nullptr,
+          nullptr,
+          false,
+          read_bundled_ocr_file
+      );
+    }
+    return api.Init(nullptr, requested.c_str(), tesseract::OEM_LSTM_ONLY);
+  }
+
+  bool load(const std::string& requested) {
+    if (initialize(requested) != 0) return false;
     std::vector<std::string> loaded;
     api.GetLoadedLanguagesAsVector(&loaded);
     for (const auto part : requested | std::views::split('+')) {
