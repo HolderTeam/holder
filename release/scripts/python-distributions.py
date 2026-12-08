@@ -15,9 +15,8 @@ SPEC = importlib.util.spec_from_file_location('python_manifest',
 manifest_tool = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(manifest_tool)
 require = manifest_tool.require
-ARTIFACTS = {'kit': ('kit-release-distributions', 'kit-release-manifest'),
-             'python': ('holder-python-distributions', 'holder-python-release-manifest')}
-WORKFLOWS = {'kit': 'release-kit-pypi.yml', 'python': 'release-holder-python-pypi.yml'}
+ARTIFACTS = {'python': ('holder-python-distributions', 'holder-python-release-manifest')}
+WORKFLOWS = {'python': 'release-holder-python-pypi.yml'}
 PLATFORMS = {'manylinux_2_39_x86_64': 'linux', 'win_amd64': 'windows', 'macosx_15_0_arm64': 'macos'}
 # Older manifests omitted wheel_abis and covered CPython 3.11–3.14.
 HOLDER_PYTHON_ABIS = ('cp311', 'cp312', 'cp313', 'cp314')
@@ -28,14 +27,11 @@ SDK_ARCHITECTURES = {'linux': 'x86_64', 'windows': 'x86_64', 'macos': 'arm64'}
 
 
 def filenames(package, version, *, desktop_wheels=False, python_abis=HOLDER_PYTHON_ABIS):
-    if package == 'python':
-        tags = PLATFORMS if desktop_wheels else (HOLDER_PYTHON_LINUX_TAG,)
-        return {f'holder_python-{version}-{abi}-{abi}-{tag}.whl'
-                for abi in python_abis for tag in tags} | {
-                    f'holder_python-{version}-py3-none-any.whl', f'holder_python-{version}.tar.gz'}
-    return {f'holder_kit-{version}-{python}-{python}-{platform}.whl'
-            for python in ('cp310', 'cp311', 'cp312', 'cp313', 'cp314', 'cp315')
-            for platform in PLATFORMS} | {f'holder_kit-{version}.tar.gz'}
+    require(package == 'python', 'Unknown Python package: ' + str(package))
+    tags = PLATFORMS if desktop_wheels else (HOLDER_PYTHON_LINUX_TAG,)
+    return {f'holder_python-{version}-{abi}-{abi}-{tag}.whl'
+            for abi in python_abis for tag in tags} | {
+                f'holder_python-{version}-py3-none-any.whl', f'holder_python-{version}.tar.gz'}
 
 
 def metadata(data, name, version):
@@ -70,7 +66,7 @@ def check(directory, package, version, selection=None, *, desktop_wheels=False,
           python_abis=HOLDER_PYTHON_ABIS):
     expected = filenames(package, version, desktop_wheels=desktop_wheels, python_abis=python_abis)
     require({file.name for file in directory.iterdir()} == expected, 'Incomplete or unexpected Python distribution set')
-    name = 'holder-kit' if package == 'kit' else 'holder-python'
+    name = 'holder-python'
     stem = name.replace('-', '_') + '-' + version
     for filename in sorted(expected):
         path = directory / filename
@@ -114,19 +110,6 @@ def check(directory, package, version, selection=None, *, desktop_wheels=False,
                             'version': selection['version'], 'platform': platform,
                             'architecture': asset['architecture'], 'build_type': 'Release'}.items()),
                             'Holder Python wheel differs from the pinned SDK')
-                if package == 'kit':
-                    require(selection is not None, 'Kit verification requires the pinned core selection')
-                    platform = PLATFORMS[filename.removesuffix('.whl').split('-')[-1]]
-                    assets = [asset for asset in selection['assets'] if asset['platform'] == platform
-                              and asset['build_type'] == 'Release']
-                    require(len(assets) == 1, 'Kit SDK configuration is missing or ambiguous')
-                    require(wheel.namelist().count('holderkit/_core_build.json') == 1, 'Wheel core metadata is missing or ambiguous')
-                    core = json.loads(wheel.read('holderkit/_core_build.json'))
-                    asset = assets[0]
-                    require(all(core[key] == value for key, value in {
-                        'commit': asset.get('commit', selection['commit']), 'version': version,
-                        'platform': platform, 'architecture': asset['architecture'], 'build_type': 'Release'}.items()),
-                        'Kit wheel differs from the pinned SDK')
         else:
             with tarfile.open(path) as source:
                 entries = [entry for entry in source.getmembers() if entry.name == stem + '/PKG-INFO' and entry.isfile()]
@@ -153,18 +136,9 @@ def verify(directory, package, version, candidate, document, selection=None):
     desktop_wheels, python_abis = holder_wheel_targets(package, document)
     files = check(directory, package, version, selection, desktop_wheels=desktop_wheels, python_abis=python_abis)
     require(document['files'] == files, 'Distribution file hashes differ from the manifest')
-    if package == 'kit':
-        require(selection['commit'] == candidate and selection['version'] == version, 'Pinned core identity differs')
-        core = document['core']
-        require(core['commit'] == candidate and core['version'] == version and
-                core['core_tree'] == selection['core_tree'] and core['sdk_assets'] == selection['assets'] and
-                core['sdk_commits'] == {asset['platform']: asset.get('commit', candidate)
-                    for asset in selection['assets'] if asset['build_type'] == 'Release'},
-                'Kit distribution manifest differs from the pinned SDK selection')
-    else:
-        require(document.get('core') == python_core_evidence(
-            selection, version, candidate, desktop_wheels=desktop_wheels),
-                'Holder Python distribution manifest differs from the pinned SDK selection')
+    require(document.get('core') == python_core_evidence(
+        selection, version, candidate, desktop_wheels=desktop_wheels),
+            'Holder Python distribution manifest differs from the pinned SDK selection')
     return files
 
 

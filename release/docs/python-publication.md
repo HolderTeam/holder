@@ -43,8 +43,7 @@ in the index. It retains a `<package>-<destination>-publication` artifact contai
 commit, destination, complete file hashes and verification time. The coordinator
 checks that receipt and independently verifies the index, then records completion
 under `publications.python_pypi`. The local summary retains each completed
-destination and receipt hash. Earlier paired candidates retain their Kit
-evidence and can still use `--package kit` to resume publication.
+destination and receipt hash.
 
 ## Resume and recover
 
@@ -83,8 +82,8 @@ preview rules remain available when prepared-release inputs are omitted.
 
 For manual publication of prepared bytes, dispatch the existing package workflow
 on the matching release tag, set `destination`, and supply the recorded
-`prepared_release_path` and full immutable `prepared_release_ref`. Leave Kit's
-SDK-manifest inputs empty and holder-python's `preview_number=0`.
+`prepared_release_path` and full immutable `prepared_release_ref`, with
+`preview_number=0`.
 
 Linux signing/promotion and [core SDK publication](sdk-publication.md) also use
 the same record. The [0.2.6 release record](releases/0.2.6.md) documents verified

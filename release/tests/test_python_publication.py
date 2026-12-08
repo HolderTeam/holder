@@ -45,7 +45,7 @@ class PublicationGitHub(preparation.PackageGitHub):
         result = super().api(route, method, data, missing_ok, **query)
         if method == 'POST' and path.endswith('/dispatches') and data['inputs'].get('destination') in publisher.INDEXES:
             identifier = result['workflow_run_id']
-            package = 'kit' if 'release-kit-' in path else 'python'
+            package = 'python'
             destination = data['inputs']['destination']
             self.artifacts[identifier] = [{'id': identifier * 100, 'name': f'{package}-{destination}-publication',
                 'digest': 'sha256:' + 'c' * 64, 'size_in_bytes': 100, 'expired': False,
@@ -84,7 +84,7 @@ class PublicationCoordinatorTests(unittest.TestCase):
         self.coordinator = tool.Coordinator(self.path, self.record, self.github)
         self.finish_packages()
 
-    def publish(self, package='kit', destination='pypi'):
+    def publish(self, package='python', destination='pypi'):
         self.coordinator.advance_publication(package, destination)
         self.github.finish_publication(f'{package}_{destination}')
         self.github.indexes[publisher.index(package, '0.2.6', destination)] = index_response(
@@ -94,95 +94,94 @@ class PublicationCoordinatorTests(unittest.TestCase):
     def test_publish_and_resume_record_exact_inputs_and_keep_builds(self):
         self.publish()
         self.assertEqual(self.record['status'], 'python_publication_completed')
-        step = self.record['steps']['kit_pypi']
+        step = self.record['steps']['python_pypi']
         self.assertEqual(step['ref'], 'holder-v0.2.6')
         self.assertEqual(step['inputs']['prepared_release_ref'], METADATA)
         self.assertNotIn('core_build_type', step['inputs'])
-        self.assertEqual(len(self.github.dispatches()), 8)
+        self.assertEqual(len(self.github.dispatches()), 7)
         self.reload()
-        self.coordinator.advance_publication('kit', 'pypi')
-        self.assertEqual(len(self.github.dispatches()), 8)
-        self.assertEqual(self.record['publications']['kit_pypi']['receipt']['source_run_id'], '60')
+        self.coordinator.advance_publication('python', 'pypi')
+        self.assertEqual(len(self.github.dispatches()), 7)
+        self.assertEqual(self.record['publications']['python_pypi']['receipt']['source_run_id'], '70')
         self.assertFalse(any('/git/ref/tags' in route and method != 'GET' for route, method, _ in self.github.mutations))
 
-    def test_destinations_and_packages_complete_independently(self):
-        self.publish('kit', 'testpypi')
-        self.publish('kit', 'pypi')
+    def test_destinations_complete_independently(self):
+        self.publish('python', 'testpypi')
         self.publish('python', 'pypi')
-        self.assertEqual(set(self.record['publications']), {'kit_testpypi', 'kit_pypi', 'python_pypi'})
-        self.assertEqual(len(self.github.dispatches()), 10)
+        self.assertEqual(set(self.record['publications']), {'python_testpypi', 'python_pypi'})
+        self.assertEqual(len(self.github.dispatches()), 8)
 
     def test_tag_must_exist_and_point_to_candidate(self):
         before = len(self.github.mutations)
         self.github.tag = None
         with self.assertRaisesRegex(ValueError, 'reviewed release tag'):
-            self.coordinator.advance_publication('kit', 'pypi')
+            self.coordinator.advance_publication('python', 'pypi')
         self.github.tag = {'type': 'commit', 'sha': 'b' * 40}
         with self.assertRaisesRegex(ValueError, 'differs from prepared candidate'):
-            self.coordinator.advance_publication('kit', 'pypi')
+            self.coordinator.advance_publication('python', 'pypi')
         self.assertEqual(len(self.github.mutations), before)
         self.github.tag = {'type': 'tag', 'sha': '8' * 40}
-        self.coordinator.advance_publication('kit', 'pypi')
+        self.coordinator.advance_publication('python', 'pypi')
         self.assertEqual(self.record['status'], 'publishing_python')
 
     def test_changed_prepared_set_or_metadata_branch_is_rejected(self):
-        self.coordinator.advance_publication('kit', 'pypi')
+        self.coordinator.advance_publication('python', 'pypi')
         self.github.refs[self.record['python_publication_inputs']['branch']] = '7' * 40
         self.github.files['7' * 40] = self.github.files[METADATA]
         with self.assertRaisesRegex(ValueError, 'Publication branch moved'):
-            self.coordinator.advance_publication('kit', 'pypi')
-        self.record['python_packages']['kit']['files'][0]['sha256'] = '0' * 64
+            self.coordinator.advance_publication('python', 'pypi')
+        self.record['python_packages']['python']['files'][0]['sha256'] = '0' * 64
         with self.assertRaisesRegex(ValueError, 'unchanged prepared'):
-            self.coordinator.advance_publication('kit', 'pypi')
+            self.coordinator.advance_publication('python', 'pypi')
 
     def test_failed_publication_retry_and_index_completion(self):
-        self.coordinator.advance_publication('kit', 'pypi')
-        self.github.finish_publication('kit_pypi', 'failure')
+        self.coordinator.advance_publication('python', 'pypi')
+        self.github.finish_publication('python_pypi', 'failure')
         with self.assertRaisesRegex(ValueError, 'ended failure'):
-            self.coordinator.advance_publication('kit', 'pypi')
-        self.coordinator.retry('kit_pypi')
-        self.github.finish_publication('kit_pypi')
+            self.coordinator.advance_publication('python', 'pypi')
+        self.coordinator.retry('python_pypi')
+        self.github.finish_publication('python_pypi')
         with self.assertRaisesRegex(ValueError, 'index is incomplete'):
-            self.coordinator.advance_publication('kit', 'pypi')
-        self.github.indexes[publisher.index('kit', '0.2.6', 'pypi')] = index_response(self.record['python_packages']['kit']['files'])
-        self.coordinator.advance_publication('kit', 'pypi')
-        self.assertEqual(len(self.github.dispatches()), 8)
-        self.assertEqual(self.record['publications']['kit_pypi']['attempt'], 2)
+            self.coordinator.advance_publication('python', 'pypi')
+        self.github.indexes[publisher.index('python', '0.2.6', 'pypi')] = index_response(self.record['python_packages']['python']['files'])
+        self.coordinator.advance_publication('python', 'pypi')
+        self.assertEqual(len(self.github.dispatches()), 7)
+        self.assertEqual(self.record['publications']['python_pypi']['attempt'], 2)
 
     def test_receipt_mismatch_and_later_index_conflict_are_rejected(self):
-        self.coordinator.advance_publication('kit', 'pypi')
-        self.github.finish_publication('kit_pypi')
-        receipt = self.github.publication(self.record, 'kit_pypi')
+        self.coordinator.advance_publication('python', 'pypi')
+        self.github.finish_publication('python_pypi')
+        receipt = self.github.publication(self.record, 'python_pypi')
         self.github.receipt_override = {**receipt, 'source_artifact_id': 123456}
         with self.assertRaisesRegex(ValueError, 'receipt differs'):
-            self.coordinator.advance_publication('kit', 'pypi')
+            self.coordinator.advance_publication('python', 'pypi')
         self.github.receipt_override = None
-        url = publisher.index('kit', '0.2.6', 'pypi')
-        self.github.indexes[url] = index_response(self.record['python_packages']['kit']['files'])
-        self.coordinator.advance_publication('kit', 'pypi')
+        url = publisher.index('python', '0.2.6', 'pypi')
+        self.github.indexes[url] = index_response(self.record['python_packages']['python']['files'])
+        self.coordinator.advance_publication('python', 'pypi')
         self.github.indexes[url]['urls'][0]['digests']['sha256'] = '0' * 64
         with self.assertRaisesRegex(ValueError, 'differs from prepared bytes'):
-            self.coordinator.advance_publication('kit', 'pypi')
+            self.coordinator.advance_publication('python', 'pypi')
 
     def test_completed_destination_survives_artifact_expiry_but_unpublished_does_not(self):
         self.publish()
         with patch.object(tool, 'now', return_value=datetime(2026, 11, 16, tzinfo=timezone.utc)):
-            self.coordinator.advance_publication('kit', 'pypi')
+            self.coordinator.advance_publication('python', 'pypi')
             with self.assertRaisesRegex(ValueError, 'expired before publication'):
-                self.coordinator.advance_publication('python', 'pypi')
+                self.coordinator.advance_publication('python', 'testpypi')
 
     def test_uncertain_publication_dispatch_is_reconciled_without_another_upload_run(self):
-        self.github.lost_dispatch = 'kit_pypi'
+        self.github.lost_dispatch = 'python_pypi'
         with self.assertRaises(tool.APIError):
-            self.coordinator.advance_publication('kit', 'pypi')
+            self.coordinator.advance_publication('python', 'pypi')
         self.reload()
-        self.coordinator.advance_publication('kit', 'pypi')
-        self.assertEqual(self.record['steps']['kit_pypi']['run_id'], '80')
-        self.assertEqual(len(self.github.dispatches()), 8)
+        self.coordinator.advance_publication('python', 'pypi')
+        self.assertEqual(self.record['steps']['python_pypi']['run_id'], '90')
+        self.assertEqual(len(self.github.dispatches()), 7)
 
     def test_cli_requires_explicit_publication_target(self):
         before = len(self.github.mutations)
-        for arguments in ([], ['--package', 'kit'], ['--destination', 'pypi']):
+        for arguments in ([], ['--package', 'python'], ['--destination', 'pypi']):
             with patch.object(sys, 'argv', ['release.py', 'publish-python', '--record', str(self.path), *arguments]), \
                     patch('sys.stderr', io.StringIO()), self.assertRaises(SystemExit):
                 tool.main()
@@ -198,9 +197,9 @@ class PublicationCoordinatorTests(unittest.TestCase):
             tool.main()
         self.reload()
         self.assertEqual(self.record['status'], 'python_publication_completed')
-        self.assertEqual(len(self.github.dispatches()), 8)
+        self.assertEqual(len(self.github.dispatches()), 7)
 
-    def fetch_inputs(self, package='kit', **overrides):
+    def fetch_inputs(self, package='python', **overrides):
         self.coordinator.prepare_publication()
         directory = Path(self.directory.name) / 'download'
         directory.mkdir(exist_ok=True)
@@ -226,9 +225,9 @@ class PublicationCoordinatorTests(unittest.TestCase):
     def test_publisher_fetches_the_original_bytes_without_building(self):
         with patch.object(publisher.subprocess, 'run', side_effect=AssertionError('No build or external command expected')):
             receipt = self.fetch_inputs()
-        self.assertEqual(receipt['files'], self.record['python_packages']['kit']['files'])
+        self.assertEqual(receipt['files'], self.record['python_packages']['python']['files'])
         directory = Path(self.directory.name) / 'publication-dist'
-        self.assertEqual(len(list(directory.iterdir())), 19)
+        self.assertEqual(len(list(directory.iterdir())), 6)
         for file in receipt['files']:
             self.assertEqual(publisher.packages.manifest_tool.file_sha256(directory / file['name']), file['sha256'])
 
@@ -250,7 +249,7 @@ class IndexPublicationTests(unittest.TestCase):
             (self.dist / name).write_bytes(data)
         self.files = [{'name': path.name, 'size': path.stat().st_size,
                        'sha256': publisher.packages.manifest_tool.file_sha256(path)} for path in sorted(self.dist.iterdir())]
-        self.receipt = {'files': self.files, 'index_url': publisher.index('kit', '0.2.6', 'pypi')}
+        self.receipt = {'files': self.files, 'index_url': publisher.index('python', '0.2.6', 'pypi')}
 
     def test_empty_partial_and_complete_index_upload_only_missing_bytes(self):
         for number in (0, 1, 2):

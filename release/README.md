@@ -72,9 +72,9 @@ Trusted Publishing. The initial `0.2.5` package-only backfill can use
 [`python/docs/publishing.md`](../python/docs/publishing.md) for
 the one-time PyPI project setup and release steps.
 
-New release coordinator records prepare `holder-python` as the Python release.
-For earlier candidates, the [archived Kit publication workflow](../.github/workflows/release-kit-pypi.yml)
-is available to resume their recorded publications.
+The release coordinator prepares `holder-python` as the Python release. Holder
+Kit, its predecessor, ended with `holder-kit` 0.2.7.1, which points to Holder
+Python.
 
 ## Ubuntu packages
 

@@ -25,7 +25,7 @@ INDEXES = {'pypi': 'https://pypi.org', 'testpypi': 'https://test.pypi.org'}
 def index(package, version, destination):
     require(destination in INDEXES and package in packages.ARTIFACTS, 'Invalid package publication target')
     require(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version), 'Prepared publication needs a stable product version')
-    name = 'holder-kit' if package == 'kit' else 'holder-python'
+    name = 'holder-python'
     return f'{INDEXES[destination]}/pypi/{name}/{version}/json'
 
 

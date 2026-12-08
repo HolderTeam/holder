@@ -203,7 +203,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_failed_wrong_workflow_wrong_repository_and_mixed_runs_are_rejected(self):
         for changes in ({'conclusion': 'failure'}, {'status': 'in_progress'},
-                        {'path': '.github/workflows/kit-ci.yml'},
+                        {'path': '.github/workflows/other-ci.yml'},
                         {'repository': {'full_name': 'Someone/else'}}, {'head_sha': SDK_COMMIT}):
             with self.subTest(changes=changes):
                 original = copy.deepcopy(self.github.runs[10])

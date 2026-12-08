@@ -477,8 +477,8 @@ jobs:
 
   ubuntu-packages:
     # Core's libholder0 and libholder-dev packages for both Ubuntu series, built on main for
-    # publish-sdk to add to the core-<tree>-<version> release, so Daemon / CI's and Kit / CI's package jobs
-    # take them instead of building core (they build them themselves when core/ changes).
+    # publish-sdk to add to the core-<tree>-<version> release, so Daemon / CI's package jobs take them
+    # instead of building core (they build them themselves when core/ changes).
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: changes
     strategy:

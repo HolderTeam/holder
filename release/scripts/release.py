@@ -56,10 +56,9 @@ MACOS_SPEC.loader.exec_module(macos_tool)
 require = manifest_tool.require
 WORKFLOWS = {'backend': 'daemon-ci.yml', 'desktop': 'desktop-ci.yml',
              'linux': 'staging-linux-appimage-stage.yml', 'windows': 'staging-windows-stage.yml',
-             'macos': 'staging-macos-stage.yml', 'kit': 'release-kit-pypi.yml',
-             'python': 'release-holder-python-pypi.yml'}
+             'macos': 'staging-macos-stage.yml', 'python': 'release-holder-python-pypi.yml'}
 BUILDS = ('backend', 'desktop')
-PACKAGES = ('kit', 'python')
+PACKAGES = ('python',)
 PUBLICATIONS = {f'{package}_{destination}': (package, destination)
                 for package in PACKAGES for destination in ('pypi', 'testpypi')}
 WORKFLOWS.update({name: WORKFLOWS[package] for name, (package, _) in PUBLICATIONS.items()})
@@ -75,11 +74,9 @@ DESTINATIONS = {
     'windows': ('Windows development installer', 'promote-windows'),
     'macos': ('macOS disk image', 'promote-macos'),
     'sdk': ('Core SDKs', 'publish-sdk'),
-    'kit-pypi': ('Kit on PyPI', 'publish-python --package kit --destination pypi'),
     'python-pypi': ('Holder Python on PyPI', 'publish-python --package python --destination pypi'),
     'ppa': ('Ubuntu PPA', 'observe-ppa'),
     'website': ('Website and update feed', 'observe-website'),
-    'kit-testpypi': ('Kit on TestPyPI', 'publish-python --package kit --destination testpypi'),
     'python-testpypi': ('Holder Python on TestPyPI', 'publish-python --package python --destination testpypi'),
 }
 
@@ -907,7 +904,7 @@ class Coordinator:
         validate_record(self.record)
         require(self.record['repository'] == 'HolderTeam/holder', 'The Holder PPA is associated with HolderTeam/holder releases')
         self.require_release_tag()
-        sources = ppa_tool.BINARIES if 'kit' in python_package_targets(self.record) else ppa_tool.RELEASE_PACKAGES
+        sources = ppa_tool.RELEASE_PACKAGES
         keys = {package + ':' + series for series in ppa_tool.SERIES for package in sources}
         require(set(revisions or {}) <= keys, 'Invalid PPA revision target')
         ppa = self.record.get('ppa')
@@ -1074,8 +1071,7 @@ def destination_summary(record):
         lines = ['Selected release destinations: ' + ', '.join(selected)]
     else:
         selected = [name for name in DESTINATIONS
-                    if ('kit' in python_package_targets(record) or not name.startswith('kit-')) and
-                    ('testpypi' not in name or name.replace('-', '_') in record.get('publications', {}))]
+                    if 'testpypi' not in name or name.replace('-', '_') in record.get('publications', {})]
         lines = ['Release scope is unrecorded. Showing the normal destinations and any recorded TestPyPI publications.',
                  'Select the intended destinations with `scope --include <destinations> --record <candidate.json>`.']
     lines += ['', 'Destination outcomes below use the saved evidence and last recorded checks.', '',
@@ -1254,15 +1250,10 @@ def validate_record(record):
     require(isinstance(record['windows_sign_test_installer'], bool), 'Invalid Windows staging policy')
     if 'python_package_targets' in record:
         require(record['python_package_targets'] == ['python'], 'Invalid saved Python package targets')
-        require(not {'kit', 'kit_pypi', 'kit_testpypi'}.intersection(
-            set(record['steps']) | set(record.get('publications', {}))),
-                'Saved Python package targets differ from dispatched workflows')
     if 'release_scope' in record:
         scope = record['release_scope']
         require(isinstance(scope, list) and scope and all(isinstance(name, str) and name in DESTINATIONS for name in scope) and
                 len(scope) == len(set(scope)), 'Invalid saved release destination scope')
-        require('kit' in python_package_targets(record) or not {'kit-pypi', 'kit-testpypi'}.intersection(scope),
-                'Kit publication is outside this Python release set')
     require(set(record['steps']) <= set(WORKFLOWS), 'Unsupported preparation workflow in release record')
     if record.get('python_publication_inputs'):
         snapshot = record['python_publication_inputs']
@@ -1383,9 +1374,6 @@ def main():
                 save(args.record, record)
             if args.command == 'scope':
                 scope = list(dict.fromkeys(args.include))
-                require('kit' in python_package_targets(record) or
-                        not {'kit-pypi', 'kit-testpypi'}.intersection(scope),
-                        'Kit publication is outside this Python release set')
                 record['release_scope'] = scope
                 save(args.record, record)
                 report = summary(record)

@@ -114,8 +114,8 @@ python3 release/scripts/release.py status \
 
 The selection defines which destinations the completion table tracks. Use the
 existing phase commands to perform each operation. Running `scope` again replaces
-the selection and retains all recorded evidence. Optional `kit-testpypi` and
-`python-testpypi` selections track those destinations independently.
+the selection and retains all recorded evidence. An optional `python-testpypi`
+selection tracks that destination independently.
 
 The table shows the recorded outcome, last check and relevant continuation or
 recheck command. A delivered draft remains labelled as a draft. PPA availability
@@ -261,9 +261,6 @@ upload to a separate index, and the workflows currently differ:
   and `ref=main`; this uploads `<version>.post<number>`. That ref must still name
   the intended source. If `main` has advanced, a preview is evidence about that
   newer revision, not the frozen candidate.
-- Resuming an earlier prepared Kit release requires its immutable prepared
-  inputs and matching `holder-v<version>` tag. Use the Holder Python preview
-  for new TestPyPI checks.
 
 Choose the relevant checks below and record results on disposable profiles or
 machines. The [0.2.6 record](releases/0.2.6.md) supplies actual publication evidence;
@@ -401,13 +398,11 @@ package-only backfill exception is not a general release route. See the
 Launchpad accepts source uploads before all dependent builds are ready. Use
 [the PPA observer](launchpad-availability.md) to record each exact source/series
 version, remote builds and APT index entries. Wait for the matching core development
-packages and then the daemon. Record installed test results separately. Earlier
-saved releases also wait for Kit when it is in their plan.
+packages and then the daemon. Record installed test results separately.
 A packaging-only repair can be dispatched on the intended source ref
 with `packages=<affected package>`, `series=<affected series>`,
 `version=<expected product version>` and a fresh positive `package_revision`.
-That manual dispatch uploads to the PPA. Use `packages=kit` only for a repair
-to an earlier Kit release. Core and Kit orig tarballs are shared across series
+That manual dispatch uploads to the PPA. Core orig tarballs are shared across series
 and revisions for an upstream version, so
 packaging revision changes do not permit replacing different upstream source.
 Select the repaired version with `observe-ppa --ppa-revision <package>:<series>=<revision>`;
