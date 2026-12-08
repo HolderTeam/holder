@@ -65,7 +65,10 @@ void require_no_link_below(
     const std::filesystem::path& root,
     const std::filesystem::path& relative
 ) {
-  if (relative.empty() || relative.is_absolute() || relative.has_root_name())
+  // has_root_directory: on Windows "\cards\x.md" isn't absolute, yet joining it to the root
+  // keeps only the drive.
+  if (relative.empty() || relative.is_absolute() || relative.has_root_name() ||
+      relative.has_root_directory())
     throw std::runtime_error(
         "refusing a path that isn't inside the project: " + relative.generic_string()
     );

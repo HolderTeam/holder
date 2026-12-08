@@ -1626,7 +1626,50 @@ TEST_CASE("Writing into a project never goes through a symlink", "[git][symlinks
       Catch::Matchers::ContainsSubstring("isn't inside")
   );
   CHECK_FALSE(std::filesystem::exists(dir / "escape.md"));
+  CHECK_THROWS_WITH(
+      repo.write_file("/escape.md", "x"),
+      Catch::Matchers::ContainsSubstring("isn't inside")
+  );
   // An ordinary path still writes.
   repo.write_file("notes/ok.md", "x");
   CHECK(std::filesystem::exists(dir / "project" / "notes" / "ok.md"));
+}
+
+TEST_CASE("A pull checks out only with symlinks confirmed off", "[git][symlinks]") {
+  const auto dir = make_temp_dir();
+  holder::git::GitRepo remote;
+  remote.open_or_init(dir / "remote");
+  remote.write_file("cards/a.md", "card");
+  remote.stage_path("cards/a.md");
+  remote.commit("seed");
+
+  holder::git::GitRepo local;
+  local.open_or_init(dir / "local");
+  local.set_remote("origin", (dir / "remote").string());
+  local.fetch_remote("origin");
+  // Something added a later "symlinks = true", which Git takes over Holder's earlier "false".
+  const auto git_dir = dir / "local" / ".git";
+  std::ofstream(git_dir / "config", std::ios::app) << "[core]\n\tsymlinks = true\n";
+  // While the config can't be rewritten, Holder can't turn them off and won't check out.
+  std::filesystem::permissions(
+      git_dir,
+      std::filesystem::perms::owner_write,
+      std::filesystem::perm_options::remove
+  );
+  // Running as root, or on a file system that ignores permissions, it can't be locked this way.
+  if (!std::ofstream(git_dir / "probe")) {
+    CHECK_THROWS_WITH(
+        local.pull_fetched_ff_only("origin"),
+        Catch::Matchers::ContainsSubstring("won't check out")
+    );
+    CHECK_FALSE(std::filesystem::exists(dir / "local" / "cards" / "a.md"));
+  }
+  std::filesystem::permissions(
+      git_dir,
+      std::filesystem::perms::owner_write,
+      std::filesystem::perm_options::add
+  );
+  // Writable again, Holder replaces both entries with "false" and the checkout goes ahead.
+  local.pull_fetched_ff_only("origin");
+  CHECK(std::filesystem::exists(dir / "local" / "cards" / "a.md"));
 }

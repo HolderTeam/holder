@@ -1358,6 +1358,7 @@ void CardStore::hard_delete(
   git_->open_or_init(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   const std::string trash_rel = holder::core::card_trash_rel_path(card.card_id);
+  holder::core::require_no_link_below(git_->repo_dir(), trash_rel);
   const auto trash_path = git_->repo_dir() / trash_rel;
   if (fs_->exists(trash_path)) {
     fs_->remove(trash_path);

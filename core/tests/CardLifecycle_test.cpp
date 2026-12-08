@@ -1706,3 +1706,50 @@ TEST_CASE("A failed subtree trash changes nothing", "[cardstore][lifecycle][subt
   REQUIRE(f.head() == head);
   REQUIRE_FALSE(holder::card::CardMutation::pending(f.project.root_path));
 }
+
+TEST_CASE(
+    "Trash, restore and permanent delete never go through a symlink",
+    "[cardstore][symlinks]"
+) {
+  Fixture f;
+  f.add("card-1");
+  f.add("card-2");
+  f.add("card-3");
+  f.store.trash("card-2", 5);
+  f.store.trash("card-3", 5);
+  const std::filesystem::path root = f.project.root_path;
+  const auto outside = f.dir / "outside";
+  std::filesystem::create_directories(outside);
+  // Moves [relative]'s folder out of the project and leaves a symlink to it in its place.
+  const auto link_parent = [&](const std::string& relative) {
+    const auto folder = (root / relative).parent_path();
+    const auto moved = outside / std::to_string(std::distance(
+                                     std::filesystem::directory_iterator(outside),
+                                     std::filesystem::directory_iterator{}
+                                 ));
+    std::filesystem::rename(folder, moved);
+    std::error_code linked;
+    std::filesystem::create_symlink(moved, folder, linked);
+    return std::pair{!linked, moved / std::filesystem::path(relative).filename()};
+  };
+  const auto journal = root / ".git" / "holder-card-mutation";
+
+  const auto [live_linked, live_outside] = link_parent(holder::core::card_rel_path("card-1"));
+  if (!live_linked) return; // Windows without symlink rights.
+  CHECK_THROWS_WITH(f.store.trash("card-1", 10), Catch::Matchers::ContainsSubstring("symlink"));
+  CHECK(std::filesystem::exists(live_outside));
+  CHECK_FALSE(std::filesystem::exists(journal));
+
+  const auto [trash_linked, trash_outside] = link_parent(holder::core::card_trash_rel_path("card-2")
+  );
+  REQUIRE(trash_linked);
+  CHECK_THROWS_WITH(f.store.restore("card-2", 11), Catch::Matchers::ContainsSubstring("symlink"));
+  CHECK(std::filesystem::exists(trash_outside));
+  CHECK_FALSE(std::filesystem::exists(journal));
+
+  CHECK_THROWS_WITH(f.store.hard_delete("card-3"), Catch::Matchers::ContainsSubstring("symlink"));
+  CHECK(std::filesystem::exists(
+      trash_outside.parent_path() /
+      std::filesystem::path(holder::core::card_trash_rel_path("card-3")).filename()
+  ));
+}

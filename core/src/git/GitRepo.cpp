@@ -448,7 +448,44 @@ static void check_pull_worktree(git_repository* repo, bool diverged = false) {
   }
 }
 
+// Writes core.symlinks=false in the repository's own config, replacing every earlier entry: with
+// two, Git takes the last, so setting only the first would leave a later "true" in force.
+static int set_symlinks_off(git_repository* repo) {
+  git_config* config = nullptr;
+  int rc = git_repository_config(&config, repo);
+  if (rc != 0) return rc; // LCOV_EXCL_LINE
+  git_config* local = nullptr;
+  rc = git_config_open_level(&local, config, GIT_CONFIG_LEVEL_LOCAL);
+  if (rc == 0) {
+    git_config_delete_multivar(local, "core.symlinks", ".*");
+    rc = git_config_set_bool(local, "core.symlinks", 0);
+    git_config_free(local);
+  }
+  git_config_free(config);
+  return rc;
+}
+
+// Checkout writes files from other devices: it goes ahead only with symlinks confirmed off, so a
+// committed link can only arrive as a plain file (see GitRepo::refuse_symlinks_on_checkout).
+static void require_symlinks_off(git_repository* repo) {
+  const auto off = [&] {
+    git_config* config = nullptr;
+    if (git_repository_config(&config, repo) != 0) return false; // LCOV_EXCL_LINE
+    int value = 1;
+    const bool read = git_config_get_bool(&value, config, "core.symlinks") == 0;
+    git_config_free(config);
+    return read && value == 0;
+  };
+  if (off()) return;
+  set_symlinks_off(repo);
+  if (!off())
+    throw std::runtime_error(
+        "Holder couldn't turn off symlinks for this project, so it won't check out files"
+    );
+}
+
 static void checkout_commit_oid(git_repository* repo, const git_oid& oid) {
+  require_symlinks_off(repo);
   git_object* commit_obj = nullptr;
   int rc = git_object_lookup(&commit_obj, repo, &oid, GIT_OBJECT_COMMIT);
   if (rc != 0) throw git_err("git_object_lookup failed", rc);
@@ -640,13 +677,14 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
 // A project's files come from every device that syncs it: a committed symlink is checked out as a
 // small file holding its target, never as a link that could lead outside the project.
 void GitRepo::refuse_symlinks_on_checkout() {
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
   git_config* config = nullptr;
-  int rc = git_repository_config(&config, reinterpret_cast<git_repository*>(repo_));
+  int rc = git_repository_config(&config, repo);
   if (rc != 0) throw git_err("git_repository_config failed", rc); // LCOV_EXCL_LINE
   int current = 1;
-  if (git_config_get_bool(&current, config, "core.symlinks") != 0 || current != 0)
-    rc = git_config_set_bool(config, "core.symlinks", 0);
+  const bool off = git_config_get_bool(&current, config, "core.symlinks") == 0 && current == 0;
   git_config_free(config);
+  if (!off) rc = set_symlinks_off(repo);
   // Another open of the same repository may hold the config's lock; it's setting the same value,
   // and the writes below refuse links anyway, so opening carries on.
   if (rc != 0)

@@ -322,6 +322,12 @@ CardMutation::CardMutation(
   if (fs.exists(s.repository.journal(root)))
     throw std::runtime_error("card mutation recovery required");
   s.saved = {{"version", 2}, {"files", Json::object()}, {"head", nullptr}, {"index", nullptr}};
+  // Every path is checked before anything is read or the journal is written, so a link refused
+  // here leaves nothing to recover.
+  for (const auto& path : paths)
+    holder::core::require_no_link_below(root, journal_file_path(path));
+  for (const auto& [path, bytes] : changes)
+    holder::core::require_no_link_below(root, journal_file_path(path));
   for (const auto& path : paths) {
     journal_file_path(path);
     s.saved["files"][path] = {{"before", snapshot(fs, root / path)}};
@@ -450,6 +456,15 @@ void commit_project_mutation(
     const std::string& message,
     const std::vector<std::string>& deletions
 ) {
+  // Renames, deletions and writes all act in the working tree: none may go through a symlink.
+  for (const auto& path : deletions)
+    holder::core::require_no_link_below(project.root_path, path);
+  for (const auto& [from, to] : renames) {
+    holder::core::require_no_link_below(project.root_path, from);
+    holder::core::require_no_link_below(project.root_path, to);
+  }
+  for (const auto& [path, bytes] : writes)
+    holder::core::require_no_link_below(project.root_path, path);
   std::map<std::string, std::optional<std::string>> file_changes;
   for (const auto& path : deletions)
     file_changes[path] = std::nullopt;
