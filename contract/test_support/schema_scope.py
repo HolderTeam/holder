@@ -43,6 +43,10 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "The ID must be in the daemon's configured model catalog."
     if "recovery_token" in body:
         yield "A recovery token must have a valid format and recovery prerequisites."
+    if operation == "read_holder_message":
+        yield "The message must be a Holder Message of a known version and type, with a valid payload."
+    if operation == "write_device_request_message":
+        yield "The public key must be a complete OpenSSH key and the repository owner/repo."
     if path.startswith("/search/") and "q" in query:
         yield "The query must be valid SQLite FTS5 syntax."
     if operation == "start_asset_import":
