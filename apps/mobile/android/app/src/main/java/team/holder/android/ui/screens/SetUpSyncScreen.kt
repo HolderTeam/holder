@@ -341,6 +341,8 @@ private fun SetUpSyncContent(
                 Button(onClick = { start(fresh = true, openGitHub = false) }) { Text("I've done it") }
                 TextButton(onClick = { start(fresh = false) }) { Text("Open GitHub again") }
             }
+            // The remote is saved by then: only the sync needs another go, not GitHub's side.
+            current == GuidedStep.FirstSync -> Button(onClick = { launchRun { thisRun -> firstSync(thisRun) } }) { Text("Try again") }
             else -> Button(onClick = { start(fresh = true) }) { Text("Try again") }
         }
     }
