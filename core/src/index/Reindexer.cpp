@@ -40,6 +40,10 @@ Reindexer::Reindexer(holder::platform::Db& db)
 
 void Reindexer::run() {
   holder::index::FtsIndexer fts(db_);
+  // One write transaction for the whole rebuild: it waits its turn behind other writers instead of
+  // failing when its open read can't become a write, and searches see the old index until it's
+  // replaced, or keep it if the rebuild fails.
+  holder::platform::Tx tx(db_);
 
   db_.exec("DELETE FROM cards_fts;");
   db_.exec("DELETE FROM ai_fts;");
@@ -97,7 +101,6 @@ void Reindexer::run() {
     }
   }
 
-  holder::platform::Tx tx(db_);
   fts.rebuild_resources();
   tx.commit();
 }
