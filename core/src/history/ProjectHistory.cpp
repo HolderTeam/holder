@@ -261,7 +261,7 @@ ProjectHistoryObjectKind classify_project_history_path(std::string_view relative
     return ProjectHistoryObjectKind::AiData;
   }
   if (relative_path == ".holder/project.json" || relative_path == ".holder/privacy.json" ||
-      starts_with(relative_path, ".holder/devices/")) {
+      relative_path == ".holder/README.md" || starts_with(relative_path, ".holder/devices/")) {
     return ProjectHistoryObjectKind::ProjectSettings;
   }
   return ProjectHistoryObjectKind::Unknown;
