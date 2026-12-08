@@ -4,8 +4,32 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import team.holder.android.GitSyncStatus
+import team.holder.android.git.github.RepositoryAccess
 
 class SyncErrorTextTest {
+    private val refused = "git_remote_fetch failed (rc=-16): authentication required but no callback set"
+
+    private fun status(pullAt: Long?, error: String?) = GitSyncStatus(null, pullAt, 0, 0, null, null, error)
+
+    @Test
+    fun aDeviceThatSyncedAndCanNoLongerSeeTheRepository_lostAccess() {
+        // As the Pixel 6 showed it after its account was removed from Share Test.
+        assertTrue(lostAccessToRepository(RepositoryAccess.NotVisible, status(pullAt = 100, error = refused)))
+    }
+
+    @Test
+    fun aDeviceStillJoining_orOneThatCanSeeTheRepository_hasNotLostAccess() {
+        // Never synced: an invitation not yet accepted, which has its own guidance.
+        assertFalse(lostAccessToRepository(RepositoryAccess.NotVisible, status(pullAt = null, error = refused)))
+        // Can still push: only this device's key is missing, which the owner can add.
+        assertFalse(lostAccessToRepository(RepositoryAccess.Write, status(pullAt = 100, error = refused)))
+        // Offline: nothing has changed about access.
+        assertFalse(lostAccessToRepository(RepositoryAccess.NotVisible, status(pullAt = 100, error = "Could not resolve host: github.com")))
+        assertFalse(lostAccessToRepository(RepositoryAccess.NotVisible, status(pullAt = 100, error = null)))
+        assertFalse(lostAccessToRepository(null, status(pullAt = 100, error = refused)))
+    }
+
     @Test
     fun noNetworkIsOffline_andDoesNotOfferRegisteringTheDevice() {
         // As the Moto showed it with Wi-Fi and data off (#535).

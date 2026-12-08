@@ -43,7 +43,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -54,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.HolderSettings
 import team.holder.android.HolderProject
 import team.holder.android.RecoveryTokenImportGlobalResult
 import team.holder.android.git.github.GitHubBackfill
@@ -83,8 +86,10 @@ fun RecoverProjectScreen(
     onBack: () -> Unit,
     browserLauncher: GitHubConnectionCoordinator.GitHubBrowserLauncher,
     initialToken: String? = null,
+    onOpenProject: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val showDetails by HolderSettings.showSyncDetails(context).collectAsState(initial = false)
     val pinField = rememberTextFieldState()
     val pin = pinField.text.toString()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -101,6 +106,8 @@ fun RecoverProjectScreen(
     // pasting one by hand -- seeded once, an editable starting value. Saveable, so rotating the
     // phone keeps it: the opened file is handled only once.
     var token by rememberSaveable { mutableStateOf(initialToken.orEmpty()) }
+    // A key from a file is shown only on request: it's there to check, not to read.
+    var showKey by rememberSaveable { mutableStateOf(initialToken.isNullOrBlank()) }
     var isBusy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<RecoveryTokenImportGlobalResult?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -141,6 +148,7 @@ fun RecoverProjectScreen(
         when (val opened = runCatching { readSmallTextFile(context, uri) }.getOrNull()?.let(OpenedFile::of)) {
             is OpenedFile.RecoveryToken -> {
                 token = opened.text
+                showKey = false
                 error = null
             }
             // Never leave an earlier key ready to import in place of the one chosen.
@@ -290,13 +298,19 @@ fun RecoverProjectScreen(
                     "that someone has shared with you.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            // A plain project's file holds no key, so it has no password.
+            val plainFile = OpenedFile.isPlainProjectFile(token)
+            val fromFile = !showKey && token.isNotBlank()
             Text(
-                "Paste the recovery key below, or choose its file, and enter its password if it has one, to import the project onto this device.",
+                when {
+                    fromFile && plainFile -> "Import the project in this file onto this device."
+                    fromFile -> "Enter the password you were given with this file to import the project onto this device."
+                    else -> "Paste the recovery key below, or choose its file, and enter its password if it has one, " +
+                        "to import the project onto this device."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            // A plain project's file holds no key, so it has no password.
-            val plainFile = OpenedFile.isPlainProjectFile(token)
             if (!plainFile) {
                 OutlinedSecureTextField(
                     state = pinField,
@@ -305,7 +319,12 @@ fun RecoverProjectScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp).onFocusChanged { typing = it.isFocused },
                 )
             }
-            OutlinedTextField(
+            if (fromFile) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    Text("Project file ready to import.", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showKey = true }) { Text("Show its contents") }
+                }
+            } else OutlinedTextField(
                 value = token,
                 onValueChange = { token = it },
                 label = { Text("Recovery key") },
@@ -386,19 +405,56 @@ fun RecoverProjectScreen(
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 16.dp))
             }
             result?.let { r ->
+                var name by remember(r.projectId) { mutableStateOf<String?>(null) }
+                // The project as it is now: an older key can leave in place a remote it doesn't name.
+                // Null until known: never "kept on this phone only" from a guess.
+                var hasRemote by remember(r.projectId) { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(r.projectId) {
+                    runCatching { withContext(Dispatchers.IO) { HolderNative.getProject(r.projectId) } }.getOrNull()?.let {
+                        name = it.name
+                        hasRemote = !it.gitRemoteUrl.isNullOrBlank()
+                    }
+                }
+                val called = name?.let { "\"$it\"" } ?: "The project"
+                val synced = pullStatus == "succeeded"
                 Column(modifier = Modifier.padding(top = 16.dp)) {
                     Text(
-                        if (r.projectCreated) "Project imported (newly created)." else "Project key re-imported.",
+                        if (r.projectCreated) "$called is on this phone." else "The key for ${name?.let { "\"$it\"" } ?: "this project"} was imported again.",
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    if (r.remoteHintPresent) {
-                        val remoteSummary = if (r.remoteConfigured) {
-                            "configured"
-                        } else {
-                            "failed to configure" + (r.remoteError?.let { " -- $it" } ?: "")
+                    val summary = when {
+                            hasRemote == null -> null
+                            hasRemote == false -> "It's kept on this phone only."
+                            !r.remoteHintPresent -> "It syncs as it did before."
+                            !r.remoteConfigured -> "Holder couldn't set up syncing for it."
+                            synced -> "Its cards are here, and it syncs."
+                            githubOwnerRepo != null && r.projectCreated -> "Its cards arrive once this device can sync. See below."
+                            githubOwnerRepo != null -> "It syncs again once this device can. See below."
+                            else -> "It couldn't sync yet."
                         }
-                        Text("Remote: $remoteSummary")
-                        Text("Pull: $pullStatus" + (pullError?.let { " -- $it" } ?: ""))
+                    summary?.let {
+                        Text(
+                            it,
+                            color = if (r.remoteHintPresent && !r.remoteConfigured) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    // What happened underneath, for anyone troubleshooting.
+                    if (showDetails && r.remoteHintPresent) {
+                        Text(
+                            "Remote: " + (if (r.remoteConfigured) "configured" else "failed" + (r.remoteError?.let { " -- $it" } ?: "")) +
+                                "\nPull: $pullStatus" + (pullError?.let { " -- $it" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    // A project new to this phone opens once its cards are here; one already here can open now.
+                    // A pull that succeeded is enough on its own, even if the project couldn't be read.
+                    if (synced || (hasRemote != null && (hasRemote == false || !r.remoteHintPresent || !r.projectCreated))) {
+                        Button(onClick = { onOpenProject(r.projectId) }, modifier = Modifier.padding(top = 12.dp)) {
+                            Text(name?.let { "Open \"$it\"" } ?: "Open project")
+                        }
                     }
                 }
 

@@ -87,6 +87,7 @@ import team.holder.android.ui.OutputKind
 import team.holder.android.ui.OutputLog
 import team.holder.android.ui.OutputPane
 import team.holder.android.ui.githubErrorMessage
+import team.holder.android.ui.openUrlExternally
 import team.holder.android.ui.rememberLocalNetworkPermission
 
 private val TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("MMM d, HH:mm").withZone(ZoneId.systemDefault())
@@ -136,11 +137,14 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
     // Loaded here too: a notification can open this screen before any other has loaded it.
     LaunchedEffect(Unit) { runCatching { GitHubConnection.status(context) } }
     var repositoryAccess by remember(project.projectId) { mutableStateOf<RepositoryAccess?>(null) }
-    LaunchedEffect(connectedLogin, githubOwnerRepo) {
-        repositoryAccess = null
+    LaunchedEffect(connectedLogin, githubOwnerRepo) { repositoryAccess = null }
+    // Asked again on returning to the page and after each sync GitHub refused: the owner may
+    // have removed or re-invited this account meanwhile. The last answer stays until the next.
+    var accessCheck by remember(project.projectId) { mutableIntStateOf(0) }
+    LaunchedEffect(connectedLogin, githubOwnerRepo, accessCheck) {
         val (owner, repo) = githubOwnerRepo ?: return@LaunchedEffect
         if (connectedLogin == null) return@LaunchedEffect
-        repositoryAccess = (GitHubConnection.repositoryAccess(context, owner, repo) as? GitHubResult.Success)?.value
+        (GitHubConnection.repositoryAccess(context, owner, repo) as? GitHubResult.Success)?.value?.let { repositoryAccess = it }
     }
     val signedInAsSomeoneElse = githubOwnerRepo != null && connectedLogin != null &&
         !canAddDevices(repositoryAccess, connectedLogin, githubOwnerRepo.first)
@@ -169,7 +173,10 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
     suspend fun refreshSyncStatus() {
         nowSeconds = System.currentTimeMillis() / 1000
         runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncStatus(project.projectId) } }
-            .onSuccess { syncStatus = it }
+            .onSuccess {
+                syncStatus = it
+                if (it.lastSyncError?.let(::syncErrorKind)?.offersRegisterDevice == true) accessCheck++
+            }
     }
 
     // Read again every half minute and on returning to the page: background sync may have run
@@ -182,6 +189,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
     }
     LifecycleResumeEffect(project.projectId) {
         otherRequestsReload++
+        accessCheck++
         val job = scope.launch { refreshSyncStatus() }
         onPauseOrDispose { job.cancel() }
     }
@@ -258,13 +266,40 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                 Button(onClick = onSetUpSync, enabled = !isBusy, modifier = Modifier.padding(top = 16.dp)) { Text("Set up sync") }
             }
             syncStatus?.takeUnless { currentRemoteUrl.isNullOrBlank() }?.let { status ->
-                val lastErrorKind = status.lastSyncError?.let(::syncErrorKind)
-                val line = syncStatusLine(status, nowSeconds, backgroundSync)
+                val lostAccess = signedInAsSomeoneElse && githubOwnerRepo != null &&
+                    lostAccessToRepository(repositoryAccess, status)
+                // Removed, nothing here can fix it: no key to register, no request to send.
+                val lastErrorKind = status.lastSyncError?.let(::syncErrorKind).takeUnless { lostAccess }
+                val line = if (lostAccess) {
+                    SyncStatusLine("Holder can't reach ${githubOwnerRepo?.first}'s repository any more.", needsYou = true)
+                } else {
+                    syncStatusLine(status, nowSeconds, backgroundSync)
+                }
                 Text(
                     line.text,
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (line.needsYou) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
+                if (lostAccess) {
+                    val owner = githubOwnerRepo?.first
+                    Text(
+                        "$owner may have removed you from the project, or deleted its repository. The cards already on " +
+                            "this phone stay here, but they won't sync. If you think this is a mistake, ask $owner.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    // GitHub hides the repository until a new invitation is accepted, so its link stays here.
+                    Text(
+                        "If $owner has invited you again, accept on GitHub, then tap Sync now.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    TextButton(onClick = { openUrlExternally(context, "https://github.com/${githubOwnerRepo?.first}/${githubOwnerRepo?.second}/invitations") }) {
+                        Text("Open the invitation on GitHub")
+                    }
+                    // GitHub can't always tell removal apart. Sync now asks again (see refreshSyncStatus):
+                    // re-invited, or Holder given the repository again, the usual guidance comes back.
+                }
                 if (showDetails) {
                         Text(
                             "Last push: ${formatEpochSeconds(status.lastPushAt)} (${status.lastPushStatus ?: "none"})\n" +
@@ -313,7 +348,9 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                     // can fail for other reasons, such as no connection, and Retry must stay.
                     val requestPending = githubOwnerRepo != null &&
                         DeviceRequestStore.issueNumber(context, project.projectId, "${githubOwnerRepo.first}/${githubOwnerRepo.second}") != null
-                    if (signedInAsSomeoneElse && githubOwnerRepo != null && (lastErrorKind?.offersRegisterDevice == true || requestPending)) {
+                    if (signedInAsSomeoneElse && githubOwnerRepo != null && !lostAccess &&
+                        (lastErrorKind?.offersRegisterDevice == true || requestPending)
+                    ) {
                         DeviceRequestOffer(project.projectId, githubOwnerRepo.first, githubOwnerRepo.second, repositoryAccess, onAdded = {
                             val result = runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) } }.getOrNull()
                             if (result != null) output.add("Sync", syncNowOutput(result))
