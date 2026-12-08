@@ -161,8 +161,6 @@ class PpaCoordinatorTests(unittest.TestCase):
 
     def setUp(self):
         preparation.CoordinatorTests.setUp(self)
-        self.record.pop('python_package_targets')
-        tool.save(self.path, self.record)
         self.archive = Archive()
         self.remote = {}
         for series in ppa.SERIES:
@@ -188,7 +186,7 @@ class PpaCoordinatorTests(unittest.TestCase):
     def test_complete_both_series_and_recheck_after_reload(self):
         self.advance()
         self.assertEqual(self.record['status'], 'ppa_available')
-        self.assertEqual(len(self.record['ppa']['targets']), 8)
+        self.assertEqual(len(self.record['ppa']['targets']), 6)
         self.assertEqual(sum(url.startswith(ppa.CONTENT) for url in self.archive.requests), 2)
         saved = copy.deepcopy(self.record['ppa']['targets'])
         self.reload()
@@ -209,21 +207,20 @@ class PpaCoordinatorTests(unittest.TestCase):
             f'{package}:{series}' for package in ppa.RELEASE_PACKAGES for series in ppa.SERIES
         })
         self.assertEqual(len(self.record['ppa']['targets']), 6)
-        self.assertFalse(any('source_name=holder-kit' in url for url in self.archive.requests))
         self.reload()
         self.advance()
         self.assertEqual(self.record['status'], 'ppa_available')
 
     def test_pending_source_and_failed_build_preserve_completed_siblings(self):
-        missing = self.remote['kit:resolute']['source']
+        missing = self.remote['daemon:resolute']['source']
         missing['status'] = 'Superseded'
         self.advance()
         self.assertEqual(self.record['status'], 'awaiting_ppa')
-        self.assertEqual(self.record['ppa']['targets']['kit:resolute']['observation']['status'], 'awaiting_source')
+        self.assertEqual(self.record['ppa']['targets']['daemon:resolute']['observation']['status'], 'awaiting_source')
         missing['status'] = 'Published'
-        build = self.remote['kit:resolute']['builds'][0]
+        build = self.remote['daemon:resolute']['builds'][0]
         build['buildstate'] = 'Failed to build'
-        with self.assertRaisesRegex(ValueError, 'build failures.*kit:resolute'):
+        with self.assertRaisesRegex(ValueError, 'build failures.*daemon:resolute'):
             self.advance()
         self.reload()
         self.assertIn('Failed to build', tool.summary(self.record))
@@ -235,7 +232,7 @@ class PpaCoordinatorTests(unittest.TestCase):
     def test_api_interruption_keeps_completed_targets_for_resume(self):
         request = self.archive.request
         def interrupted(url):
-            if 'source_name=holder-kit' in url:
+            if 'source_name=holder-daemon' in url:
                 raise TimeoutError('Launchpad temporarily unavailable')
             return request(url)
         with patch.object(self.archive, 'request', side_effect=interrupted):
@@ -243,7 +240,7 @@ class PpaCoordinatorTests(unittest.TestCase):
                 self.advance()
         self.reload()
         self.assertIn('completed', self.record['ppa']['targets']['core:noble'])
-        self.assertNotIn('kit:noble', self.record['ppa']['targets'])
+        self.assertNotIn('daemon:noble', self.record['ppa']['targets'])
         self.advance()
         self.assertEqual(self.record['status'], 'ppa_available')
 

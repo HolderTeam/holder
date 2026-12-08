@@ -25,14 +25,14 @@ class ReleaseSummaryTests(unittest.TestCase):
         overview = self.overview()
         self.assertIn('scope is unrecorded', overview)
         self.assertIn('Linux AppImage | Preparation pending | `prepare`', overview)
-        self.assertIn('Kit on PyPI | Pending | `packages`', overview)
+        self.assertIn('Holder Python on PyPI | Pending | `packages`', overview)
         self.assertIn('Ubuntu PPA', overview)
         self.assertNotIn('TestPyPI', overview.split('| Destination |')[1])
         self.assertNotIn('release_scope', self.record)
 
     def test_scope_command_changes_only_local_selection_and_preserves_receipts(self):
         self.record.pop('python_package_targets')
-        self.record['publications'] = {'kit_testpypi': self.ledger()}
+        self.record['publications'] = {'python_testpypi': self.ledger()}
         tool.save(self.path, self.record)
         before = copy.deepcopy(self.record)
         with patch.object(tool, 'GitHub', return_value=self.github), patch.object(sys, 'argv', [
@@ -65,7 +65,7 @@ class ReleaseSummaryTests(unittest.TestCase):
     def test_next_command_tracks_saved_handoff_and_package_inputs(self):
         self.record.pop('python_package_targets')
         self.record['manifest'] = {}
-        self.record['release_scope'] = ['linux', 'macos', 'kit-testpypi']
+        self.record['release_scope'] = ['linux', 'macos', 'python-testpypi']
         self.record['status'] = 'awaiting_linux_signing_approval'
         self.record['macos_handoff'] = {'retained': True}
         table = self.overview()
@@ -75,7 +75,7 @@ class ReleaseSummaryTests(unittest.TestCase):
         self.record['python_packages'] = {'prepared': True}
         table = self.overview()
         self.assertIn('macOS disk image | Pending | `promote-macos`', table)
-        self.assertIn('publish-python --package kit --destination testpypi', table)
+        self.assertIn('publish-python --package python --destination testpypi', table)
 
     def test_ppa_counts_only_current_available_matching_receipts(self):
         key = 'core:noble'

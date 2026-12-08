@@ -41,8 +41,7 @@ checks the relevant public APT indexes. It reports:
 | `available` | The source and all required binaries for the selected architectures are published and the exact package versions appear in the APT indexes. |
 
 The binary set is `libholder0`, `libholder-dev`, `holder-daemon`,
-`holder-desktop` and the architecture-independent `holder` package. Earlier
-saved candidates also retain their `python3-holder-kit` checks. The observer
+`holder-desktop` and the architecture-independent `holder` package. The observer
 follows the selected source publication to its builds and
 binaries, verifies the series, version and architecture, and records package
 filenames, sizes and SHA-256 values from the index. The local `ppa` ledger keeps
@@ -54,7 +53,6 @@ available for review; run the same command again to refresh them.
 For a one-off public archive inspection without a release record, use
 `python3 release/scripts/launchpad-release.py --version <version>`. This prints
 observations without associating them with a Git tag or saving receipts.
-Pass `--include-kit` to inspect an earlier release that included Kit.
 
 ## Packaging repairs
 

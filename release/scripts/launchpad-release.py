@@ -17,7 +17,7 @@ CONTENT = 'https://ppa.launchpadcontent.net/holderteam/holder/ubuntu/'
 SERIES = ('noble', 'resolute')
 ARCHITECTURES = ('amd64', 'arm64', 'armhf', 'ppc64el', 'riscv64', 's390x')
 BINARIES = {'core': ('libholder0', 'libholder-dev'), 'daemon': ('holder-daemon',),
-            'kit': ('python3-holder-kit',), 'desktop': ('holder', 'holder-desktop')}
+            'desktop': ('holder', 'holder-desktop')}
 RELEASE_PACKAGES = ('core', 'daemon', 'desktop')
 WAITING = {'Needs building', 'Dependency wait', 'Currently building', 'Uploading build', 'Gathering build output'}
 
@@ -36,8 +36,8 @@ def package_version(version, revision, series):
 def revisions(values):
     result = {}
     for value in values:
-        match = re.fullmatch(r'(core|daemon|kit|desktop):(noble|resolute)=([1-9][0-9]*)', value)
-        require(match is not None, 'Use --ppa-revision <core|daemon|kit|desktop>:<noble|resolute>=<positive revision>')
+        match = re.fullmatch(r'(core|daemon|desktop):(noble|resolute)=([1-9][0-9]*)', value)
+        require(match is not None, 'Use --ppa-revision <core|daemon|desktop>:<noble|resolute>=<positive revision>')
         key = ':'.join(match.group(1, 2))
         require(key not in result, 'Duplicate PPA revision selection: ' + key)
         result[key] = int(match[3])
@@ -202,12 +202,9 @@ def main():
     parser.add_argument('--version', required=True)
     parser.add_argument('--ppa-revision', action='append', default=[])
     parser.add_argument('--ppa-architecture', action='append', choices=ARCHITECTURES)
-    parser.add_argument('--include-kit', action='store_true', help='inspect an earlier release that included Holder Kit')
     args = parser.parse_args()
     selected = revisions(args.ppa_revision)
-    sources = BINARIES if args.include_kit else RELEASE_PACKAGES
-    require(all(key.split(':', 1)[0] in sources for key in selected),
-            'Pass --include-kit to inspect a Kit revision')
+    sources = RELEASE_PACKAGES
     client = Client()
     result = {}
     for series in SERIES:

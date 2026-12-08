@@ -26,22 +26,6 @@ class SharedCITests(unittest.TestCase):
         matrix = workflow['jobs']['upload']['strategy']['matrix']['package']
         self.assertTrue(matrix.endswith("|| '[\"core\", \"daemon\", \"desktop\"]') }}"))
 
-    def test_legacy_kit_workflow_only_publishes_prepared_files(self):
-        workflow = yaml.safe_load((CI.WORKFLOWS / 'release-kit-pypi.yml').read_text())
-        self.assertEqual(set(workflow[True]), {'workflow_dispatch'})
-        jobs = workflow['jobs']
-        self.assertEqual(jobs['publish']['needs'], 'prepared')
-        self.assertIn("inputs.prepared_release_ref != ''", jobs['prepared']['if'])
-        publish_dirs = [step['with']['packages-dir'] for step in jobs['publish']['steps']
-                        if step.get('uses', '').startswith('pypa/gh-action-pypi-publish@')]
-        self.assertEqual(publish_dirs, ['pending/', 'pending/'])
-
-        self.assertEqual(set(jobs), {'prepared', 'publish', 'final-build', 'final-publish'})
-        self.assertIn('!inputs.final_release', jobs['prepared']['if'])
-        final = [step['with']['packages-dir'] for step in jobs['final-publish']['steps']
-                 if step.get('uses', '').startswith('pypa/gh-action-pypi-publish@')]
-        self.assertEqual(final, ['dist/', 'dist/'])
-        self.assertEqual(jobs['final-publish']['environment'], '${{ inputs.destination }}')
 
     def selected(self, paths, event='pull_request', before='a' * 40):
         with tempfile.TemporaryDirectory() as temporary:

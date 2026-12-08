@@ -54,9 +54,6 @@ publication decision. The coordinator publishes those recorded bytes; direct
 manual PyPI dispatches still build their own distributions unless supplied with
 the prepared-release inputs. Do not treat that default manual path as promotion
 of this prepared set.
-Previously saved candidates retain the package set they started with. For a
-paired candidate such as [0.2.6](releases/0.2.6.md), `packages` still prepares
-both distributions and accepts `--retry kit` for its Kit run.
-
-Kit build recipes for earlier candidates live at their original release
-commits. The current Kit workflow can publish previously prepared artifacts.
+Holder Kit was prepared beside Holder Python up to [0.2.6](releases/0.2.6.md).
+Its build recipes stay at those release commits; the coordinator no longer
+prepares or publishes it.

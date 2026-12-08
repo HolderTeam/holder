@@ -34,7 +34,7 @@ def tar_bytes(files):
 
 def distribution_files(package, selection, *, desktop_wheels=False, python_abis=packages.HOLDER_PYTHON_ABIS):
     result = {}
-    name = 'holder-kit' if package == 'kit' else 'holder-python'
+    name = 'holder-python'
     stem = name.replace('-', '_') + '-0.2.6'
     metadata = f'Name: {name}\nVersion: 0.2.6\nLicense-File: third-party/test.txt\n\nTest package\n'
     for filename in packages.filenames(package, '0.2.6', desktop_wheels=desktop_wheels, python_abis=python_abis):
@@ -42,11 +42,7 @@ def distribution_files(package, selection, *, desktop_wheels=False, python_abis=
             output = io.BytesIO()
             with zipfile.ZipFile(output, 'w') as archive:
                 archive.writestr(stem + '.dist-info/METADATA', metadata)
-                if package == 'kit':
-                    platform = packages.PLATFORMS[filename.removesuffix('.whl').split('-')[-1]]
-                    core = next(asset for asset in selection['assets'] if asset['platform'] == platform)
-                    archive.writestr('holderkit/_core_build.json', json.dumps(core))
-                elif not filename.endswith('-none-any.whl'):
+                if not filename.endswith('-none-any.whl'):
                     platform = packages.PLATFORMS[filename.removesuffix('.whl').split('-')[-1]]
                     core = packages.python_sdk(selection, '0.2.6', platform)
                     archive.writestr('holder/_embedded/_core_build.json', json.dumps(core))
@@ -71,15 +67,10 @@ def release_manifest(package, files, selection, *, desktop_wheels=False, python_
     document = {'source': CANDIDATE, 'version': '0.2.6', 'files': [
         {'name': name, 'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data)}
         for name, data in sorted(files.items())]}
-    if package == 'kit':
-        document['core'] = {'commit': CANDIDATE, 'version': '0.2.6', 'core_tree': selection['core_tree'],
-            'sdk_assets': selection['assets'], 'sdk_commits': {
-                asset['platform']: asset.get('commit', CANDIDATE) for asset in selection['assets']}}
-    else:
-        document['core'] = packages.python_core_evidence(selection, '0.2.6', CANDIDATE,
-                                                         desktop_wheels=desktop_wheels)
-        if python_abis != packages.HOLDER_PYTHON_ABIS:
-            document['wheel_abis'] = list(python_abis)
+    document['core'] = packages.python_core_evidence(selection, '0.2.6', CANDIDATE,
+                                                     desktop_wheels=desktop_wheels)
+    if python_abis != packages.HOLDER_PYTHON_ABIS:
+        document['wheel_abis'] = list(python_abis)
     return document
 
 
@@ -87,7 +78,7 @@ class PackageGitHub(FakeGitHub):
     def __init__(self, directory, *, desktop_wheels=False):
         super().__init__(directory)
         self.collections = 0
-        for package, identifier in (('kit', 60), ('python', 70)):
+        for package, identifier in (('python', 70),):
             self.artifacts[identifier] = []
             files = distribution_files(package, self.payloads.selection, desktop_wheels=desktop_wheels)
             document = release_manifest(package, files, self.payloads.selection, desktop_wheels=desktop_wheels)
@@ -106,9 +97,6 @@ class PackageCoordinatorTests(unittest.TestCase):
 
     def setUp(self):
         preparation.CoordinatorTests.setUp(self)
-        # Most cases exercise an existing paired candidate.
-        self.record.pop('python_package_targets')
-        tool.save(self.path, self.record)
         clock = patch.object(packages.manifest_tool, 'datetime', wraps=datetime)
         clock.start().now.return_value = NOW
         self.addCleanup(clock.stop)
@@ -131,17 +119,15 @@ class PackageCoordinatorTests(unittest.TestCase):
     def test_package_preparation_pins_sdk_inputs_and_never_publishes(self):
         self.finish_packages()
         self.assertEqual(self.record['status'], 'packages_prepared')
-        self.assertEqual(len(self.github.dispatches()), 7)
-        self.assertEqual(self.record['steps']['kit']['inputs']['release_manifest_ref'], MANIFEST)
+        self.assertEqual(len(self.github.dispatches()), 6)
         self.assertEqual(self.record['steps']['python']['inputs']['release_manifest_ref'], MANIFEST)
         for name in tool.PACKAGES:
             self.assertEqual(self.record['steps'][name]['inputs']['destination'], 'none')
             self.assertEqual(self.record['steps'][name]['workflow_commit'], CANDIDATE)
-        self.assertEqual(len(self.record['python_packages']['kit']['files']), 19)
         self.assertEqual(len(self.record['python_packages']['python']['files']), 6)
         self.reload()
         self.coordinator.advance_packages()
-        self.assertEqual(len(self.github.dispatches()), 7)
+        self.assertEqual(len(self.github.dispatches()), 6)
         self.assertEqual(self.github.collections, 1)
         self.assertIn('Python release set SHA256', tool.summary(self.record))
 
@@ -164,45 +150,41 @@ class PackageCoordinatorTests(unittest.TestCase):
         tool.save(self.path, self.record)
         self.coordinator = tool.Coordinator(self.path, self.record, self.github)
         self.reach_packages()
-        self.assertEqual(len(self.github.dispatches('release-kit-pypi.yml')), 0)
         self.reload()
         self.github.finish('python')
         self.coordinator.advance_packages()
         self.assertEqual(self.record['status'], 'packages_prepared')
         self.assertEqual(set(self.record['python_packages']), {'python'})
-        self.assertNotIn('Kit on PyPI', tool.summary(self.record))
-        with self.assertRaisesRegex(ValueError, 'outside this Python release set'):
-            self.coordinator.advance_publication('kit', 'pypi')
         with patch.object(self.coordinator, 'require_release_tag'), patch.object(self.coordinator, 'ensure_metadata'):
             self.coordinator.prepare_publication()
         self.assertEqual(set(self.record['python_publication_inputs']['document']['steps']), {'python'})
 
-    def test_failed_package_retry_keeps_successful_sibling_and_sdk_builds(self):
+    def test_failed_package_retry_keeps_the_sdk_builds(self):
         self.reach_packages()
-        self.github.finish('python')
-        self.github.finish('kit', 'failure')
-        with self.assertRaisesRegex(ValueError, 'kit attempt 1 ended failure'):
+        self.github.finish('python', 'failure')
+        with self.assertRaisesRegex(ValueError, 'python attempt 1 ended failure'):
             self.coordinator.advance_packages()
-        self.coordinator.retry('kit')
-        self.github.finish('kit')
+        self.coordinator.retry('python')
+        self.github.finish('python')
         self.coordinator.advance_packages()
         self.assertEqual(self.record['status'], 'packages_prepared')
-        self.assertEqual(len(self.github.dispatches()), 7)
-        self.assertEqual(self.record['steps']['kit']['history'][0]['conclusion'], 'failure')
+        # A retry reruns the package's own run: the SDK builds aren't dispatched again.
+        self.assertEqual(len(self.github.dispatches()), 6)
+        self.assertEqual(self.record['steps']['python']['history'][0]['conclusion'], 'failure')
 
     def test_lost_package_dispatch_recovers_without_duplicate(self):
-        self.github.lost_dispatch = 'kit'
+        self.github.lost_dispatch = 'python'
         with self.assertRaises(tool.APIError):
             self.reach_packages()
         self.reload()
         self.coordinator.advance_packages()
-        self.assertEqual(len(self.github.dispatches('release-kit-pypi.yml')), 1)
+        self.assertEqual(len(self.github.dispatches('release-holder-python-pypi.yml')), 1)
 
     def test_saved_package_set_cannot_change_or_be_retried(self):
         self.finish_packages()
         with self.assertRaisesRegex(ValueError, 'verified release set'):
-            self.coordinator.retry('kit')
-        self.record['python_packages']['kit']['files'][0]['sha256'] = '0' * 64
+            self.coordinator.retry('python')
+        self.record['python_packages']['python']['files'][0]['sha256'] = '0' * 64
         with self.assertRaisesRegex(ValueError, 'Saved Python release set changed'):
             self.coordinator.advance_packages()
 
@@ -210,7 +192,7 @@ class PackageCoordinatorTests(unittest.TestCase):
         self.reach_packages()
         for name in tool.PACKAGES:
             self.github.finish(name)
-        self.github.runs[60]['head_sha'] = 'b' * 40
+        self.github.runs[70]['head_sha'] = 'b' * 40
         with self.assertRaisesRegex(ValueError, 'differs from candidate source'):
             self.coordinator.advance_packages()
 
@@ -232,7 +214,7 @@ class PackageCoordinatorTests(unittest.TestCase):
 
         def request(route, **query):
             value = original(route, **query)
-            if route.endswith('/actions/runs/60'):
+            if route.endswith('/actions/runs/70'):
                 observations.append(route)
                 if len(observations) > 1:
                     value['run_attempt'] += 1
@@ -245,7 +227,7 @@ class PackageCoordinatorTests(unittest.TestCase):
 
     def test_package_artifact_expiry_and_replacement_are_rejected(self):
         self.finish_packages()
-        item = self.github.artifacts[60][0]
+        item = self.github.artifacts[70][0]
         item['expired'] = True
         with self.assertRaisesRegex(ValueError, 'expired'):
             self.coordinator.advance_packages()
@@ -285,10 +267,9 @@ class DistributionEvidenceTests(unittest.TestCase):
     def verify(self, directory, package, document):
         return packages.verify(directory, package, '0.2.6', CANDIDATE, document, self.selection)
 
-    def test_both_complete_sets_and_metadata_are_verified(self):
-        for package, count in (('kit', 19), ('python', 6)):
-            directory, document = self.write(package)
-            self.assertEqual(len(self.verify(directory, package, document)), count)
+    def test_the_complete_set_and_metadata_are_verified(self):
+        directory, document = self.write('python')
+        self.assertEqual(len(self.verify(directory, 'python', document)), 6)
 
     def test_holder_python_rejects_a_wheel_built_with_another_sdk(self):
         directory, document = self.write('python')
@@ -387,28 +368,18 @@ class DistributionEvidenceTests(unittest.TestCase):
             self.verify(directory, 'python', document)
 
     def test_wrong_candidate_and_sdk_provenance_are_rejected(self):
-        directory, document = self.write('kit')
+        directory, document = self.write('python')
         document['source'] = 'b' * 40
         with self.assertRaisesRegex(ValueError, 'source/version'):
-            self.verify(directory, 'kit', document)
+            self.verify(directory, 'python', document)
         document['source'] = CANDIDATE
-        document['core']['sdk_assets'] = []
+        document['core']['sdk_asset'] = {}
         with self.assertRaisesRegex(ValueError, 'pinned SDK selection'):
-            self.verify(directory, 'kit', document)
+            self.verify(directory, 'python', document)
 
-    def test_wrong_wheel_core_and_package_metadata_are_rejected(self):
-        directory, document = self.write('kit')
-        path = next(directory.glob('*.whl'))
-        with zipfile.ZipFile(path) as archive:
-            files = {name: archive.read(name) for name in archive.namelist()}
-        core = json.loads(files['holderkit/_core_build.json'])
-        core['commit'] = 'f' * 40
-        files['holderkit/_core_build.json'] = json.dumps(core)
-        with zipfile.ZipFile(path, 'w') as archive:
-            for name, data in files.items():
-                archive.writestr(name, data)
-        with self.assertRaisesRegex(ValueError, 'wheel differs from the pinned SDK'):
-            self.verify(directory, 'kit', document)
+    def test_wrong_package_metadata_is_rejected(self):
+        # A wheel whose embedded core differs from the pinned SDK is
+        # test_holder_python_rejects_a_wheel_built_with_another_sdk.
         directory, document = self.write('python')
         path = next(directory.glob('*.whl'))
         with zipfile.ZipFile(path, 'w') as archive:
