@@ -6,6 +6,7 @@
 #include "capi/Context.h"
 #include "git/GitOps.h"
 #include "git/RepoSyncMetrics.h"
+#include "message/HolderMessage.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectPaths.h"
@@ -13,6 +14,8 @@
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
 #include "sync/PullConflictResolution.h"
+
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -52,6 +55,28 @@ holder::model::Project find_project(holder::platform::Db& db, const std::string&
   return std::move(*project);
 }
 
+// The recovery key a Holder Message carries, as the privacy layer reads it. Anything else, a
+// damaged message included, is RecoveryTokenInvalid.
+std::string unwrap_recovery_key(const std::string& text) {
+  try {
+    const auto envelope = holder::message::read(text);
+    if (envelope.type != holder::message::kRecoveryKey)
+      throw RecoveryTokenInvalid("that file isn't a recovery key");
+    return envelope.payload.dump();
+  } catch (const holder::message::MessageInvalid& error) {
+    throw RecoveryTokenInvalid(std::string("that file isn't a recovery key: ") + error.what());
+  }
+}
+
+// [token] wrapped as a recovery.key message. The envelope names no project: an encrypted project's
+// name and ID stay inside the password-wrapped token (docs/PRIVACY_RECOVERY.md).
+std::string wrap_recovery_key(const std::string& token) {
+  holder::message::Envelope envelope;
+  envelope.type = holder::message::kRecoveryKey;
+  envelope.payload = nlohmann::json::parse(token);
+  return holder::message::write(std::move(envelope));
+}
+
 template <class Body> decltype(auto) with_recovery_errors(Body&& body) {
   try {
     return with_contract_errors(std::forward<Body>(body));
@@ -67,8 +92,10 @@ template <class Body> decltype(auto) with_recovery_errors(Body&& body) {
 
 RecoveryTokenGlobalImportResult import_global(
     holder_context& context,
-    const RecoveryTokenImportRequest& request
+    const RecoveryTokenImportRequest& message
 ) {
+  auto request = message;
+  request.recovery_token = unwrap_recovery_key(message.recovery_token);
   const auto plain = holder::privacy::inspect_plain_project_token(request.recovery_token);
   const auto metadata =
       plain ? *plain : holder::privacy::inspect_recovery_token(request.pin, request.recovery_token);
@@ -230,12 +257,12 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
       return ProjectRecoveryTokenExportResult{
           project_id,
           "",
-          holder::privacy::export_plain_project_token(
+          wrap_recovery_key(holder::privacy::export_plain_project_token(
               project_id,
               project.name,
               *remote_for_sharing(project.git_remote_url),
               project.id_scheme
-          )
+          ))
       };
     }
     if (!project.project_key_id) throw InvalidArgument("project has no key material configured");
@@ -251,7 +278,7 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
     return ProjectRecoveryTokenExportResult{
         std::move(project_id),
         *project.project_key_id,
-        std::move(token)
+        wrap_recovery_key(token)
     };
   });
 }
@@ -263,14 +290,15 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
 ) {
   return with_recovery_errors([&] {
     find_project(context.db, project_id);
-    if (holder::privacy::inspect_plain_project_token(request.recovery_token))
+    const auto token = unwrap_recovery_key(request.recovery_token);
+    if (holder::privacy::inspect_plain_project_token(token))
       throw RecoveryTokenInvalid("a plain project's file holds no key to restore");
     holder::project::ProjectRepo repo(context.db);
     holder::privacy::import_recovery_token(
         repo,
         project_id,
         request.pin,
-        request.recovery_token,
+        token,
         now_epoch_seconds()
     );
     return ProjectRecoveryTokenImportResult{std::move(project_id)};

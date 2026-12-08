@@ -139,6 +139,8 @@ set(HOLDER_CORE_SOURCES
   src/api/ProjectDevices.cpp
   src/api/ProjectMaintenance.cpp
   src/api/RecoveryTokens.cpp
+  src/api/Messages.cpp
+  src/message/HolderMessage.cpp
   src/api/RecoverySnapshots.cpp
   src/api/Assets.cpp
   src/api/Rebuild.cpp

@@ -11,13 +11,13 @@ T = TypeVar("T", bound="RecoveryTokenImportRequest")
 
 @_attrs_define
 class RecoveryTokenImportRequest:
-    """PIN and serialized .hrk token to restore.
+    """PIN and recovery key message to restore.
 
     Attributes:
         pin (str): User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project,
             whose file holds
             no key.
-        recovery_token (str): Serialized .hrk token JSON.
+        recovery_token (str): A Holder Message (.holder) of type recovery.key.
     """
 
     pin: str

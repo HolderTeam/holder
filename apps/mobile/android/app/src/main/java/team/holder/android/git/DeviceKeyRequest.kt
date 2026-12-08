@@ -3,9 +3,10 @@ package team.holder.android.git
 import java.nio.ByteBuffer
 import java.util.Base64
 
-/** A device asking a repository's owner to add its SSH key, as text that can go through any
- * channel. The owner's Holder reads it back with [parse]; a bare public key line, such as one
- * copied from the desktop app, is accepted too. */
+/** A device asking a repository's owner to add its SSH key, as text: the body of a GitHub issue
+ * request, and the plain text beside a request message for anyone adding the key by hand. The
+ * owner's Holder reads it back with [parse]; a bare public key line, such as one copied from the
+ * desktop app, is accepted too. Files travel as Holder Messages instead (see OpenedFile). */
 data class DeviceKeyRequest(
     val publicKeyLine: String,
     val deviceName: String? = null,
@@ -19,11 +20,6 @@ data class DeviceKeyRequest(
         appendLine("Key: $publicKeyLine")
         append("Add this key to the repository as a deploy key with write access.")
     }
-
-    /** The name of the file this request travels as, which Holder opens (see the manifest).
-     * Names the project, so one device's requests for several projects are told apart. */
-    fun fileName(projectName: String? = null): String =
-        listOfNotNull(projectName, deviceName ?: "device", "key-request").joinToString("-") + ".$FILE_EXTENSION"
 
     /** The deploy key's title on the host, naming the device when known. The name comes from
      * the request, so it loses any `#`: only Holder's own suffix may name an account by ID (see
@@ -50,7 +46,6 @@ data class DeviceKeyRequest(
             return "SHA256:" + Base64.getEncoder().withoutPadding().encodeToString(digest)
         }
 
-        const val FILE_EXTENSION = "hdk"
         private const val HEADER = "Holder device key request"
         private const val MAX_DEVICE_NAME = 60
         // Lines a wrapped key may continue onto; a key is at most a few hundred characters.

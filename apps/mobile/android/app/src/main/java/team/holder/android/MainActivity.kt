@@ -173,15 +173,17 @@ private fun OpeningStore() {
 }
 
 class MainActivity : ComponentActivity() {
-    // Set from a .hrk file opened directly (Files app, email attachment, etc. -- see
+    // Set from a .holder file opened directly (Files app, email attachment, etc. -- see
     // OpenFileActivity) rather than a token pasted by hand.
     // A regular property with Compose's `by` delegate, not composable state: it needs to be
     // writable from onNewIntent, which runs outside the setContent{} composition entirely.
     private var pendingRecoveryToken by mutableStateOf<String?>(null)
 
-    // Device key request files (.hdk) opened the same way, for the repository owner to approve
+    // Device request messages (.holder) opened the same way, for the repository owner to approve
     // one after another; see DeviceKeyApprovalDialog. A list, so opening several at once loses none.
-    private var pendingDeviceKeyRequests by mutableStateOf<List<DeviceKeyRequest>>(emptyList())
+    // Device request messages waiting for the person, as their files hold them: core reads each
+    // when it's shown, once the store is open.
+    private var pendingDeviceKeyRequests by mutableStateOf<List<String>>(emptyList())
 
     // Set from another app's Share action (see the SEND/SEND_MULTIPLE intent-filters in
     // AndroidManifest.xml) -- mirrors pendingRecoveryToken exactly, same onCreate/onNewIntent
@@ -325,7 +327,14 @@ class MainActivity : ComponentActivity() {
                         coldStart = savedInstanceState == null,
                         pendingRecoveryToken = pendingRecoveryToken,
                         onRecoveryTokenHandled = { pendingRecoveryToken = null },
-                        pendingDeviceKeyRequest = pendingDeviceKeyRequests.firstOrNull(),
+                        pendingDeviceKeyRequest = pendingDeviceKeyRequests.firstOrNull()?.let { text ->
+                            remember(text) {
+                                runCatching { deviceKeyRequestFrom(text) }.onFailure { failure ->
+                                    Toast.makeText(this@MainActivity, failure.message ?: "Couldn't read that device request.", Toast.LENGTH_LONG).show()
+                                    pendingDeviceKeyRequests = pendingDeviceKeyRequests.drop(1)
+                                }.getOrNull()
+                            }
+                        },
                         onDeviceKeyRequestHandled = { pendingDeviceKeyRequests = pendingDeviceKeyRequests.drop(1) },
                         pendingSharedContent = pendingSharedContent,
                         // Each acts only on the share it names (compared by identity): a newer share
@@ -362,7 +371,7 @@ class MainActivity : ComponentActivity() {
         outState.putString(KEY_PENDING_RECOVERY_TOKEN, pendingRecoveryToken)
         outState.putStringArrayList(
             KEY_PENDING_DEVICE_KEY_REQUESTS,
-            ArrayList(pendingDeviceKeyRequests.map { it.toText() }),
+            ArrayList(pendingDeviceKeyRequests),
         )
         when (val shared = pendingSharedContent.takeUnless { sharedContentTaken }) {
             is PendingSharedContent.Text -> outState.putString(KEY_PENDING_SHARED_TEXT, shared.text)
@@ -379,7 +388,6 @@ class MainActivity : ComponentActivity() {
     private fun restorePending(state: Bundle) {
         pendingRecoveryToken = state.getString(KEY_PENDING_RECOVERY_TOKEN)
         pendingDeviceKeyRequests = state.getStringArrayList(KEY_PENDING_DEVICE_KEY_REQUESTS).orEmpty()
-            .mapNotNull { (DeviceKeyRequest.parse(it) as? DeviceKeyRequest.Parsed.Found)?.request }
         pendingSharedContent = state.getString(KEY_PENDING_SHARED_TEXT)?.let { PendingSharedContent.Text(it) }
             ?: BundleCompat.getParcelableArrayList(state, KEY_PENDING_SHARED_FILES, Uri::class.java)
                 ?.let { PendingSharedContent.Files(it) }
@@ -388,7 +396,7 @@ class MainActivity : ComponentActivity() {
         pendingOpenContributors = state.getString(KEY_PENDING_OPEN_CONTRIBUTORS)
     }
 
-    // Fires when a .hrk file is opened while this activity is already running (OpenFileActivity
+    // Fires when a .holder file is opened while this activity is already running (OpenFileActivity
     // starts it in Holder's own task, and launchMode "singleTop" routes it here).
     // GitHub App Link returns have their own narrow exported GitHubCallbackActivity.
     override fun onNewIntent(intent: Intent) {
@@ -410,16 +418,16 @@ class MainActivity : ComponentActivity() {
         val text = openedFileText(intent) ?: return
         fun tell(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         when (val opened = OpenedFile.of(text)) {
-            is OpenedFile.KeyRequest -> if (opened.request !in pendingDeviceKeyRequests) {
-                pendingDeviceKeyRequests = pendingDeviceKeyRequests + opened.request
+            is OpenedFile.DeviceRequest -> if (opened.text !in pendingDeviceKeyRequests) {
+                pendingDeviceKeyRequests = pendingDeviceKeyRequests + opened.text
             }
-            is OpenedFile.RecoveryToken -> pendingRecoveryToken = opened.text
-            OpenedFile.DamagedKeyRequest -> tell("That device key request is incomplete. Ask for a new one.")
-            OpenedFile.Unknown -> tell("This file isn't a Holder recovery key or device key request.")
+            is OpenedFile.RecoveryKey -> pendingRecoveryToken = opened.text
+            is OpenedFile.Refused -> tell(opened.reason)
+            OpenedFile.NotAMessage -> tell("This file isn't one Holder opens.")
         }
     }
 
-    /** A .hrk or .hdk file's text, read by [OpenFileActivity] from a file app or an email
+    /** A .holder file's text, read by [OpenFileActivity] from a file app or an email
      * attachment. Null for any other launch (the normal case: tapping the launcher icon). */
     private fun openedFileText(intent: Intent?): String? {
         if (intent?.action != OpenFileActivity.ACTION_OPEN_FILE_TEXT) return null
@@ -648,7 +656,7 @@ private fun HolderNavHost(
         navController.navigate("projects/${project.projectId}/cards/${card.cardId}")
     }
 
-    // Jumps straight to Recover Project when launched (or resumed) via a .hrk file, rather
+    // Jumps straight to Recover Project when launched (or resumed) via a .holder file, rather
     // than making the user find the recovery icon themselves after already handing over the
     // file's content. Cleared once handled, so opening the same file again goes there again.
     // The recovery key from an opened file goes to the screen that file opens, once: Import
@@ -814,7 +822,7 @@ private fun HolderNavHost(
 
     // The automatic half of BACKUP_RESTORE_IMPLEMENTATION_PLAN.md step 9: jump straight to
     // Restore Backup if Auto Backup restored a snapshot before this install's first launch
-    // (see RestoreOffer). Skipped entirely if a .hrk file already claimed the same first-launch
+    // (see RestoreOffer). Skipped entirely if a .holder file already claimed the same first-launch
     // moment above -- opening one implies a real recovery path is already in hand, so this
     // doesn't also compete for it. Only on a new window: a rebuilt one (after a rotation) keeps
     // its screens, so the offer, or the import that held it back, is still where it was. Across

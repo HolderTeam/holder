@@ -16,6 +16,14 @@ fun readSmallTextFile(context: Context, uri: Uri): String? =
         if (bytes.size > MAX_OPENED_FILE_BYTES) null else bytes.toString(Charsets.UTF_8)
     }
 
+/** The name a file app gives the file at [uri], or null when it gives none. */
+fun displayNameOf(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+        if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+    }
+}.getOrNull()
+
 private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
     val out = java.io.ByteArrayOutputStream()
     val buffer = ByteArray(8192)
@@ -27,40 +35,53 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
     return out.toByteArray()
 }
 
-/** What a file Holder was opened on (a .hrk or .hdk, by email, Files or Drive) holds, by its
- * contents rather than its name, which providers often don't pass on. */
+/** What a Holder Message file (.holder, by email, Files or Drive) declares itself to be, read by
+ * its contents rather than its name, which providers often don't pass on. Only sorted here, as a
+ * file can arrive before Holder's store is open: core reads it properly when it's used (Import
+ * Project for a recovery key, [deviceKeyRequestFrom] for a device request). */
 sealed interface OpenedFile {
-    data class RecoveryToken(val text: String) : OpenedFile
-    data class KeyRequest(val request: DeviceKeyRequest) : OpenedFile
-    /** A device key request with its key cut off or mixed with another. */
-    data object DamagedKeyRequest : OpenedFile
-    data object Unknown : OpenedFile
+    data class RecoveryKey(val text: String) : OpenedFile
+    data class DeviceRequest(val text: String) : OpenedFile
+
+    /** A Holder Message this Holder can't use, such as a kind it doesn't know; [reason] says so,
+     * for the person. Never read any other way. */
+    data class Refused(val reason: String) : OpenedFile
+
+    /** Not a Holder Message at all: plain text, a bare key, or another app's file. */
+    data object NotAMessage : OpenedFile
 
     companion object {
-        fun of(text: String): OpenedFile = when (val parsed = DeviceKeyRequest.parse(text)) {
-            is DeviceKeyRequest.Parsed.Found -> KeyRequest(parsed.request)
-            DeviceKeyRequest.Parsed.NoKey -> when {
-                isRecoveryToken(text) -> RecoveryToken(text)
-                DeviceKeyRequest.looksLikeRequest(text) -> DamagedKeyRequest
-                else -> Unknown
+        private const val FORMAT = "holder-message"
+
+        fun of(text: String): OpenedFile {
+            val message = try {
+                JSONObject(text.trim())
+            } catch (_: JSONException) {
+                null
             }
-            else -> DamagedKeyRequest
+            if (message?.opt("format") != FORMAT) {
+                // Judged by what it claims to be, not by whether it parses: a cut-off message must
+                // never pass for a bare key, which would lose the repository it names.
+                return if (text.contains("\"$FORMAT\"")) Refused("This Holder file is damaged. Ask for a new one.") else NotAMessage
+            }
+            return when (message.optString("type")) {
+                "recovery.key" -> RecoveryKey(text)
+                "device.request" -> DeviceRequest(text)
+                else -> Refused("This is a kind of Holder file this version doesn't know. Update Holder to open it.")
+            }
         }
 
-        /** A recovery token is a JSON object carrying the PIN's key derivation and the wrapped
-         * key, or a plain project's file, which names the project and its remote. */
-        private fun isRecoveryToken(text: String): Boolean = try {
-            val token = JSONObject(text.trim())
-            (token.has("kdf") && token.has("cipher")) || token.has("plain_project")
-        } catch (_: JSONException) {
-            false
-        }
-
-        /** Whether [text] is a plain project's file, which needs no password. */
+        /** Whether [text], a recovery key message, is a plain project's file, which needs no password. */
         fun isPlainProjectFile(text: String): Boolean = try {
-            JSONObject(text.trim()).has("plain_project")
+            JSONObject(text.trim()).optJSONObject("payload")?.has("plain_project") == true
         } catch (_: JSONException) {
             false
         }
     }
+}
+
+/** The device request in message [text], as core reads it: a complete key, a tidy name. */
+fun deviceKeyRequestFrom(text: String): DeviceKeyRequest {
+    val request = requireNotNull(HolderNative.readHolderMessage(text).deviceRequest) { "That file isn't a device request." }
+    return DeviceKeyRequest(request.publicKey, request.deviceName, request.repository)
 }

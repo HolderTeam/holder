@@ -108,7 +108,7 @@ def sync_detailed(
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
+        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -146,7 +146,7 @@ def sync(
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
+        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -179,7 +179,7 @@ async def asyncio_detailed(
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
+        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -215,7 +215,7 @@ async def asyncio(
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
+        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

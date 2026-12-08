@@ -2423,7 +2423,7 @@ private void test_a_recovery_key_can_be_emailed_saved_and_imported() {
     assert(wait_for_condition(() => f.recovery.emailed.size == 1));
     assert(f.has_toast("Opened default email app with recovery key attachment."));
 
-    var saved = Path.build_filename(av_temp_dir(), "Project-1-recovery.hrk");
+    var saved = Path.build_filename(av_temp_dir(), "Project-1-recovery.holder");
     f.picker.chosen = File.new_for_path(saved);
     w.request_save_recovery_key_to_usb();
     f.enter_pin("2468");
@@ -2603,7 +2603,7 @@ private void test_recovery_keys_need_a_project_and_a_daemon() {
     // Without a daemon, an import fails and says so.
     var g = new WindowFixture();
     g.discovery.should_fail = true;
-    var key = Path.build_filename(av_temp_dir(), "key.hrk");
+    var key = Path.build_filename(av_temp_dir(), "key.holder");
     try {
         FileUtils.set_contents(key, "{\"token\":\"fake\"}");
     } catch (FileError e) {

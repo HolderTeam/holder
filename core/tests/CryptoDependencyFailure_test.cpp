@@ -10,6 +10,7 @@
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
+#include "message/HolderMessage.h"
 #include "privacy/CryptoService.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
@@ -172,8 +173,11 @@ TEST_CASE(
   );
   CHECK(repository.head_oid() == head);
   CHECK(
-      holder::privacy::inspect_recovery_token("1234", original_token).project_id ==
-      project.project_id
+      holder::privacy::inspect_recovery_token(
+          "1234",
+          holder::message::read(original_token).payload.dump()
+      )
+          .project_id == project.project_id
   );
   holder_error_destroy(host.error);
   host.error = nullptr;

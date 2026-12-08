@@ -143,7 +143,7 @@ fun ProjectRecoveryKeyScreen(projectId: String, onBack: () -> Unit) {
                     runCatching {
                         shareFile(
                             context,
-                            fileName = "${project.name}-recovery.hrk",
+                            fileName = "${project.name}-recovery.holder",
                             content = token,
                             chooserTitle = "Send recovery key",
                             subject = "Holder recovery key for ${project.name}",

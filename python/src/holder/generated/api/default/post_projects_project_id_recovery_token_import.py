@@ -104,7 +104,7 @@ def sync_detailed(
 
     Args:
         project_id (str):
-        body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
+        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -142,7 +142,7 @@ def sync(
 
     Args:
         project_id (str):
-        body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
+        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -175,7 +175,7 @@ async def asyncio_detailed(
 
     Args:
         project_id (str):
-        body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
+        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -211,7 +211,7 @@ async def asyncio(
 
     Args:
         project_id (str):
-        body (RecoveryTokenImportRequest): PIN and serialized .hrk token to restore.
+        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

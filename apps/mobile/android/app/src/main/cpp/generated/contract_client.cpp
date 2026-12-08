@@ -549,6 +549,17 @@ jobject to_java_holder_recovery_token_global_import_result_pull_status(JNIEnv* e
   return entry;
 }
 
+// HolderMessageSummaryType, from its C value, which counts from 1.
+jobject to_java_holder_holder_message_summary_type(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HolderMessageSummaryType");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/HolderMessageSummaryType;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
 // ConflictComparisonOriginalEditedOn, from its C value, which counts from 1.
 jobject to_java_holder_conflict_comparison_original_edited_on(JNIEnv* env, int value) {
   static const jclass type = global_class(env, "team/holder/android/contract/ConflictComparisonOriginalEditedOn");
@@ -699,6 +710,10 @@ jobject to_java_holder_recovery_snapshot_page(JNIEnv* env, const holder_recovery
 jobject to_java_holder_project_recovery_token_export_result(JNIEnv* env, const holder_project_recovery_token_export_result& value);
 jobject to_java_holder_project_recovery_token_import_result(JNIEnv* env, const holder_project_recovery_token_import_result& value);
 jobject to_java_holder_recovery_token_global_import_result(JNIEnv* env, const holder_recovery_token_global_import_result& value);
+jobject to_java_holder_device_request(JNIEnv* env, const holder_device_request& value);
+bool from_java_holder_device_request(JNIEnv* env, jobject object, holder_device_request& out, Keep& keep);
+jobject to_java_holder_holder_message_summary(JNIEnv* env, const holder_holder_message_summary& value);
+jobject to_java_holder_holder_message_file(JNIEnv* env, const holder_holder_message_file& value);
 jobject to_java_holder_last_pull_changes(JNIEnv* env, const holder_last_pull_changes& value);
 jobject to_java_holder_card_summary(JNIEnv* env, const holder_card_summary& value);
 jobject to_java_holder_conflict_copy(JNIEnv* env, const holder_conflict_copy& value);
@@ -759,6 +774,8 @@ bool from_java_holder_rebuild_request(JNIEnv* env, jobject object, holder_rebuil
 bool from_java_holder_recovery_snapshot_restore(JNIEnv* env, jobject object, holder_recovery_snapshot_restore& out, Keep& keep);
 bool from_java_holder_recovery_token_export_request(JNIEnv* env, jobject object, holder_recovery_token_export_request& out, Keep& keep);
 bool from_java_holder_recovery_token_import_request(JNIEnv* env, jobject object, holder_recovery_token_import_request& out, Keep& keep);
+bool from_java_holder_holder_message_read(JNIEnv* env, jobject object, holder_holder_message_read& out, Keep& keep);
+bool from_java_holder_device_request_message_request(JNIEnv* env, jobject object, holder_device_request_message_request& out, Keep& keep);
 bool from_java_holder_conflict_resolution(JNIEnv* env, jobject object, holder_conflict_resolution& out, Keep& keep);
 bool from_java_holder_separate_conflict_copy_request(JNIEnv* env, jobject object, holder_separate_conflict_copy_request& out, Keep& keep);
 bool from_java_holder_conflict_copy_link_target(JNIEnv* env, jobject object, holder_conflict_copy_link_target& out, Keep& keep);
@@ -1849,6 +1866,61 @@ jobject to_java_holder_recovery_token_global_import_result(JNIEnv* env, const ho
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_device_request(JNIEnv* env, const holder_device_request& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/DeviceRequest");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.public_key));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.device_name));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.repository));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_holder_message_summary(JNIEnv* env, const holder_holder_message_summary& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HolderMessageSummary");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/HolderMessageSummaryType;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/DeviceRequest;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[7] = {};
+  args[0].l = locals.add(string(env, value.id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(to_java_holder_holder_message_summary_type(env, static_cast<int>(value.type)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].j = static_cast<jlong>(value.created_at);
+  args[3].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.project_name));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add(string(env, value.from_device));
+  if (env->ExceptionCheck()) return nullptr;
+  args[6].l = locals.add((value.device_request ? to_java_holder_device_request(env, *value.device_request) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_holder_message_file(JNIEnv* env, const holder_holder_message_file& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HolderMessageFile");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.message));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.file_name));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
 jobject to_java_holder_last_pull_changes(JNIEnv* env, const holder_last_pull_changes& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/LastPullChanges");
   if (!type) return nullptr;
@@ -2777,6 +2849,34 @@ bool from_java_holder_project_device(JNIEnv* env, jobject object, holder_project
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_device_request(JNIEnv* env, jobject object, holder_device_request& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/DeviceRequest");
+  if (!type) return false;
+  static const jfieldID field_public_key = env->GetFieldID(type, "publicKey", "Ljava/lang/String;");
+  static const jfieldID field_device_name = env->GetFieldID(type, "deviceName", "Ljava/lang/String;");
+  static const jfieldID field_repository = env->GetFieldID(type, "repository", "Ljava/lang/String;");
+  out = holder_device_request{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_public_key));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.public_key)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_device_name));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.device_name)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_repository));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.repository)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_new_storage_location(JNIEnv* env, jobject object, holder_new_storage_location& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/NewStorageLocation");
   if (!type) return false;
@@ -3582,6 +3682,49 @@ bool from_java_holder_recovery_token_import_request(JNIEnv* env, jobject object,
     jobject item = locals.add(env->GetObjectField(object, field_recovery_token));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.recovery_token)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_holder_message_read(JNIEnv* env, jobject object, holder_holder_message_read& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HolderMessageRead");
+  if (!type) return false;
+  static const jfieldID field_message = env->GetFieldID(type, "message", "Ljava/lang/String;");
+  out = holder_holder_message_read{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_message));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.message)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_device_request_message_request(JNIEnv* env, jobject object, holder_device_request_message_request& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/DeviceRequestMessageRequest");
+  if (!type) return false;
+  static const jfieldID field_request = env->GetFieldID(type, "request", "Lteam/holder/android/contract/DeviceRequest;");
+  static const jfieldID field_project_id = env->GetFieldID(type, "projectId", "Ljava/lang/String;");
+  static const jfieldID field_project_name = env->GetFieldID(type, "projectName", "Ljava/lang/String;");
+  out = holder_device_request_message_request{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_request));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a record is required"); return false; }
+    if (!from_java_holder_device_request(env, item, out.request, keep)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_project_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.project_id)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_project_name));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.project_name)) return false;
   }
   return !env->ExceptionCheck();
 }
@@ -5364,6 +5507,42 @@ Java_team_holder_android_contract_Recovery_importRecoveryTokenGlobal(JNIEnv* env
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_recovery_token_global_import_result(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Messages_readHolderMessage(JNIEnv* env, jobject, jlong context_handle, jobject a_request) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  if (!a_request) { fail(env, "request is required"); return nullptr; }
+  auto* p_request = keep.make<holder_holder_message_read>();
+  if (!from_java_holder_holder_message_read(env, a_request, *p_request, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_holder_message_summary* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_read_holder_message(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_request,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_holder_message_summary(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Messages_writeDeviceRequestMessage(JNIEnv* env, jobject, jlong context_handle, jobject a_request) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  if (!a_request) { fail(env, "request is required"); return nullptr; }
+  auto* p_request = keep.make<holder_device_request_message_request>();
+  if (!from_java_holder_device_request_message_request(env, a_request, *p_request, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_holder_message_file* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_write_device_request_message(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_request,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_holder_message_file(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

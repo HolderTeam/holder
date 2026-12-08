@@ -9,13 +9,13 @@ private class FakeRecoveryService : Object, HolderLinux.IRecoveryService {
     public string next_loaded_payload = "loaded";
 
     public string build_safe_filename(string project_name) {
-        return "%s-safe.hrk".printf(project_name);
+        return "%s-safe.holder".printf(project_name);
     }
 
     public string write_payload_to_temp_attachment(string project_name, string payload) throws Error {
         last_project_name = project_name;
         last_payload = payload;
-        return "/tmp/fake.hrk";
+        return "/tmp/fake.holder";
     }
 
     public void open_email_with_attachment(string attachment_path) throws Error {
@@ -161,7 +161,7 @@ private void test_service_passthrough_methods() {
     var service = new FakeRecoveryService();
     var controller = new HolderLinux.RecoveryController(context, service);
 
-    assert(controller.build_default_filename("Home") == "Home-safe.hrk");
+    assert(controller.build_default_filename("Home") == "Home-safe.holder");
 
     string attachment = "";
     try {
@@ -169,33 +169,33 @@ private void test_service_passthrough_methods() {
     } catch (Error e) {
         assert_not_reached();
     }
-    assert(attachment == "/tmp/fake.hrk");
+    assert(attachment == "/tmp/fake.holder");
     assert(service.last_project_name == "Home");
     assert(service.last_payload == "payload");
 
     try {
-        controller.open_email_with_attachment("/tmp/fake.hrk");
+        controller.open_email_with_attachment("/tmp/fake.holder");
     } catch (Error e) {
         assert_not_reached();
     }
-    assert(service.last_path == "/tmp/fake.hrk");
+    assert(service.last_path == "/tmp/fake.holder");
 
     try {
-        controller.save_payload_to_path("/tmp/out.hrk", "payload-2");
+        controller.save_payload_to_path("/tmp/out.holder", "payload-2");
     } catch (Error e) {
         assert_not_reached();
     }
-    assert(service.last_path == "/tmp/out.hrk");
+    assert(service.last_path == "/tmp/out.holder");
     assert(service.last_payload == "payload-2");
 
     service.next_loaded_payload = "from-file";
     string loaded = "";
     try {
-        loaded = controller.load_payload_from_path("/tmp/in.hrk");
+        loaded = controller.load_payload_from_path("/tmp/in.holder");
     } catch (Error e) {
         assert_not_reached();
     }
-    assert(service.last_path == "/tmp/in.hrk");
+    assert(service.last_path == "/tmp/in.holder");
     assert(loaded == "from-file");
 }
 

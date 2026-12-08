@@ -8,6 +8,9 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.util.UUID
 
+/** Holder Messages' MIME type, which the manifest opens too. */
+const val HOLDER_MESSAGE_MIME_TYPE = "application/vnd.holder.message+json"
+
 /** Long enough for a slow upload or a message sent later from its draft. */
 internal const val SHARE_LIFETIME_MS = 60 * 60 * 1000L
 
@@ -36,7 +39,7 @@ fun shareFile(
     file.writeText(content)
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val send = Intent(Intent.ACTION_SEND).apply {
-        type = "application/octet-stream"
+        type = HOLDER_MESSAGE_MIME_TYPE
         putExtra(Intent.EXTRA_STREAM, uri)
         subject?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
         text?.let { putExtra(Intent.EXTRA_TEXT, it) }

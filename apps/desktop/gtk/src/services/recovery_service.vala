@@ -10,7 +10,7 @@ public interface IRecoveryService : Object {
 
 public class RecoveryService : Object, IRecoveryService {
     public string build_safe_filename(string project_name) {
-        return "%s-recovery.hrk".printf(project_name.replace(" ", "-"));
+        return "%s-recovery.holder".printf(project_name.replace(" ", "-"));
     }
 
     public string write_payload_to_temp_attachment(string project_name, string payload) throws Error {

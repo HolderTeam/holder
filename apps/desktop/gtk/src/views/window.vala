@@ -2027,7 +2027,7 @@ public class MainWindow : Adw.ApplicationWindow {
     internal void request_send_recovery_key_as_email() {
         recovery_dialog_adapter.request_pin(
             "Email Recovery Key",
-            "Set a recovery key password to export and email your `.hrk` file.",
+            "Set a recovery key password to export and email your `.holder` file.",
             (pin) => {
                 send_recovery_key_as_email.begin(pin);
             },
@@ -2038,7 +2038,7 @@ public class MainWindow : Adw.ApplicationWindow {
     internal void request_save_recovery_key_to_usb() {
         recovery_dialog_adapter.request_pin(
             "Save Recovery Key",
-            "Set a recovery key password to export a `.hrk` file.",
+            "Set a recovery key password to export a `.holder` file.",
             (pin) => {
                 save_recovery_key_to_usb.begin(pin);
             },

@@ -129,7 +129,9 @@ The flow is a release.
   - export wraps project key material under user PIN-derived wrapping key.
   - import validates token/project and restores key material into keyring.
 - Wrong PIN / invalid token returns HTTP error `recovery_token_invalid`.
-- Detailed restore scenarios and proposed `.hrk` evolution are documented in:
+- The token travels as a Holder Message (a `.holder` file) of type `recovery.key`, whose envelope
+  names no project; see `contract/interface/messages`.
+- Detailed restore scenarios and the token's shape are documented in:
   - `docs/PRIVACY_RECOVERY.md`
 
 ## Notes

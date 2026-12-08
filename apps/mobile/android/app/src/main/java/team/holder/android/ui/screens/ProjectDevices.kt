@@ -1,5 +1,11 @@
 package team.holder.android.ui.screens
 
+import team.holder.android.displayNameOf
+
+import team.holder.android.deviceKeyRequestFrom
+
+import team.holder.android.OpenedFile
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -326,9 +332,14 @@ private fun AddDeviceByHand(project: HolderProject, owner: String, repo: String,
             withContext(Dispatchers.IO) { GitIdentity.sshPublicKeyLine(alias = GitIdentity.aliasForProject(project.projectId)) }
         }.getOrElse { "" }
     }
+    val scope = rememberCoroutineScope()
+    // The text of a chosen .holder file, while it's what the field holds: it must then be a
+    // device request core accepts, however its contents look.
+    var chosenMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
     val chooseFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { readSmallTextFile(context, uri) }.getOrNull()
+        chosenMessage = text?.takeIf { displayNameOf(context, uri)?.endsWith(".holder", ignoreCase = true) == true }
         if (text == null) {
             // Never leave an earlier request ready to add in place of the one chosen.
             request.clearText()
@@ -355,8 +366,38 @@ private fun AddDeviceByHand(project: HolderProject, owner: String, repo: String,
     Button(
         enabled = !actions.isBusy && request.text.isNotBlank(),
         modifier = Modifier.padding(top = 8.dp),
-        onClick = {
-            val parsed = DeviceKeyRequest.parse(request.text.toString())
+        onClick = { scope.launch {
+            val text = request.text.toString()
+            // A Holder Message is read by core, so its repository is checked below, or refused: never
+            // mined for a key. Only text that isn't one (a bare key, or a request's plain text) goes
+            // to the text parser; a bare key names no repository, which is the deliberate way to add
+            // a device whose request names a repository since renamed.
+            val opened = OpenedFile.of(text).let { sorted ->
+                if (text == chosenMessage && sorted == OpenedFile.NotAMessage) {
+                    OpenedFile.Refused("This Holder file is damaged. Ask for a new one.")
+                } else {
+                    sorted
+                }
+            }
+            val parsed = when (opened) {
+                is OpenedFile.DeviceRequest ->
+                    runCatching { withContext(Dispatchers.IO) { deviceKeyRequestFrom(text) } }.fold(
+                        onSuccess = { DeviceKeyRequest.Parsed.Found(it) },
+                        onFailure = { failure ->
+                            output.add("Add device", Output.needsYou(failure.message ?: "Couldn't read that device request."))
+                            return@launch
+                        },
+                    )
+                is OpenedFile.RecoveryKey -> {
+                    output.add("Add device", Output.needsYou("That's a recovery key, not a device request."))
+                    return@launch
+                }
+                is OpenedFile.Refused -> {
+                    output.add("Add device", Output.needsYou(opened.reason))
+                    return@launch
+                }
+                OpenedFile.NotAMessage -> DeviceKeyRequest.parse(text)
+            }
             val found = (parsed as? DeviceKeyRequest.Parsed.Found)?.request
             val ownKey = ownKeyLine.trim().split(Regex("""\s+""")).take(2).joinToString(" ")
             when {
@@ -379,7 +420,7 @@ private fun AddDeviceByHand(project: HolderProject, owner: String, repo: String,
                     }
                 }
             }
-        },
+        } },
     ) { Text(if (actions.busyLabel == "Add device") "Adding…" else "Add device") }
 }
 

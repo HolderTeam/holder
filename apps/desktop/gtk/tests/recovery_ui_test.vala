@@ -305,9 +305,9 @@ private void test_pin_and_path_blank_rules_have_one_definition() {
     assert(HolderLinux.RecoveryUiController.accepted_path(null) == null);
     assert(HolderLinux.RecoveryUiController.accepted_path("") == null);
     assert(HolderLinux.RecoveryUiController.accepted_path("  ") == null);
-    assert(HolderLinux.RecoveryUiController.accepted_path("/tmp/key.hrk") == "/tmp/key.hrk");
+    assert(HolderLinux.RecoveryUiController.accepted_path("/tmp/key.holder") == "/tmp/key.holder");
     // The path is handed on untouched, not stripped.
-    assert(HolderLinux.RecoveryUiController.accepted_path(" /tmp/key.hrk ") == " /tmp/key.hrk ");
+    assert(HolderLinux.RecoveryUiController.accepted_path(" /tmp/key.holder ") == " /tmp/key.holder ");
 }
 
 public static int main(string[] args) {

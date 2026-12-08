@@ -1,8 +1,8 @@
 /*
  * Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
- * git, history, links, locations, maintenance, milestones, pagination, projects, recovery,
- * resources, runtime, search, trash) by compiler. Do not edit; change the contract, then run make
- * -C contract update.
+ * git, history, links, locations, maintenance, messages, milestones, pagination, projects,
+ * recovery, resources, runtime, search, trash) by compiler. Do not edit; change the contract, then
+ * run make -C contract update.
  *
  * The standalone C declarations for the contract's operations. Results live in the holder_arena the
  * caller passes, until holder_arena_free.
@@ -580,12 +580,33 @@ typedef struct holder_recovery_token_export_request {
                       for a plain project, whose file holds no key. */
 } holder_recovery_token_export_request;
 
-/* PIN and serialized .hrk token to restore. */
+/* PIN and recovery key message to restore. */
 typedef struct holder_recovery_token_import_request {
   const char* pin; /* User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty,
                       for a plain project, whose file holds no key. */
-  const char* recovery_token; /* Serialized .hrk token JSON. */
+  const char* recovery_token; /* A Holder Message (.holder) of type recovery.key. */
 } holder_recovery_token_import_request;
+
+/* A message to read. */
+typedef struct holder_holder_message_read {
+  const char* message; /* The message as its file holds it. */
+} holder_holder_message_read;
+
+/* A device asking to be added to a project's repository with its own SSH key. */
+typedef struct holder_device_request {
+  const char* public_key; /* The device's OpenSSH public key line, without a comment. */
+  const char* device_name; /* The device's name, as its owner would know it. NULL when absent. */
+  const char*
+      repository; /* The repository as owner/repo, when the device knows it. NULL when absent. */
+} holder_device_request;
+
+/* A device request to write as a message. */
+typedef struct holder_device_request_message_request {
+  holder_device_request request; /* What the device asks. */
+  const char* project_id; /* The project the request is about. NULL when absent. */
+  const char*
+      project_name; /* The project's name, shown to whoever opens the message. NULL when absent. */
+} holder_device_request_message_request;
 
 /* Title and body to keep on the original card. */
 typedef struct holder_conflict_resolution {
@@ -1462,7 +1483,7 @@ typedef struct holder_recovery_snapshot_page {
 typedef struct holder_project_recovery_token_export_result {
   const char* project_id; /* The project whose key was exported. */
   const char* key_id; /* The encrypted project's key ID; empty for a plain project. */
-  const char* recovery_token; /* Serialized .hrk token JSON. */
+  const char* recovery_token; /* A Holder Message (.holder) of type recovery.key. */
 } holder_project_recovery_token_export_result;
 
 /* The project whose key was restored. */
@@ -1490,6 +1511,37 @@ typedef struct holder_recovery_token_global_import_result {
       pull_status; /* Outcome of the attempted pull. */
   const char* pull_error; /* Why pulling failed, or null. May be NULL. */
 } holder_recovery_token_global_import_result;
+
+/* What the message is. */
+typedef enum holder_holder_message_summary_type {
+  HOLDER_HOLDER_MESSAGE_SUMMARY_TYPE_RECOVERY_KEY = 1,
+  HOLDER_HOLDER_MESSAGE_SUMMARY_TYPE_DEVICE_REQUEST = 2,
+  HOLDER_HOLDER_MESSAGE_SUMMARY_TYPE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_holder_message_summary_type;
+
+/* What a message is, read without acting on it. A recovery key's payload stays sealed: importing it
+ * takes its password.
+ */
+typedef struct holder_holder_message_summary {
+  const char* id; /* The message's ID. */
+  holder_holder_message_summary_type type; /* What the message is. */
+  int64_t created_at; /* When the message was made, as its sender's clock had it. */
+  const char* project_id; /* The project the message is about. A recovery key names none: its
+                             project stays inside its encryption. NULL when absent. */
+  const char* project_name; /* That project's name, as the sender named it; absent for a recovery
+                               key. NULL when absent. */
+  const char* from_device; /* The device that sent it, as the sender named it. NULL when absent. */
+  const holder_device_request*
+      device_request; /* For a device request, what the device asks. NULL when absent. */
+} holder_holder_message_summary;
+
+/* A message written for sending. */
+typedef struct holder_holder_message_file {
+  const char* id; /* The message's ID. */
+  const char* message; /* The message as its file holds it. */
+  const char* file_name; /* A name for its file, ending .holder. */
+} holder_holder_message_file;
 
 /* The most recent pull that changed anything, kept until a later pull changes something. This
  * device only; a rebuilt database starts without it.
@@ -3274,6 +3326,28 @@ int holder_import_recovery_token_global(
     const holder_recovery_token_import_request* request,
     holder_arena* arena,
     const holder_recovery_token_global_import_result** out_recovery_token_global_import_result,
+    holder_error** out_error
+);
+
+/* Say what a Holder Message is without acting on it. A message that isn't one, is damaged, is too
+ * big, or has a format version or type this Holder doesn't know is InvalidArgument.
+ */
+int holder_read_holder_message(
+    holder_context* context,
+    const holder_holder_message_read* request,
+    holder_arena* arena,
+    const holder_holder_message_summary** out_holder_message_summary,
+    holder_error** out_error
+);
+
+/* Write a device request as a Holder Message for its sender to deliver. A public key that isn't a
+ * complete OpenSSH key is InvalidArgument; its comment is dropped.
+ */
+int holder_write_device_request_message(
+    holder_context* context,
+    const holder_device_request_message_request* request,
+    holder_arena* arena,
+    const holder_holder_message_file** out_holder_message_file,
     holder_error** out_error
 );
 

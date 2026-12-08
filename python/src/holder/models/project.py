@@ -405,9 +405,9 @@ class Project:
         )
 
     def export_recovery_token(self, *, pin: str) -> str:
-        """Export the project's encrypted key as a serialized .hrk token.
+        """Export the project's key as a recovery key message, the text of a .holder file.
 
-        Keep the returned token and PIN private; the token is not cached here.
+        Keep the returned message and PIN private; it is not cached here.
         """
         if not isinstance(pin, str) or not pin:
             raise ValueError("pin must be a nonempty string")

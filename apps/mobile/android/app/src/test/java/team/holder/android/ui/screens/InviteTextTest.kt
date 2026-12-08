@@ -53,10 +53,11 @@ class InviteTextTest {
 
     @Test
     fun `a plain project's file is recognised, and needs no password`() {
-        val plain = """{"version":1,"plain_project":{"project_id":"p","git_remote_url":"git@github.com:a/b.git"}}"""
-        assertTrue(OpenedFile.of(plain) is OpenedFile.RecoveryToken)
+        val plain = """{"format":"holder-message","version":1,"id":"m","type":"recovery.key","created_at":1,""" +
+            """"payload":{"version":1,"plain_project":{"project_id":"p","git_remote_url":"git@github.com:a/b.git"}}}"""
+        assertTrue(OpenedFile.of(plain) is OpenedFile.RecoveryKey)
         assertTrue(OpenedFile.isPlainProjectFile(plain))
-        assertFalse(OpenedFile.isPlainProjectFile("""{"version":1,"kdf":{},"cipher":{}}"""))
+        assertFalse(OpenedFile.isPlainProjectFile("""{"format":"holder-message","payload":{"kdf":{},"cipher":{}}}"""))
         assertFalse(OpenedFile.isPlainProjectFile("not json"))
     }
 }
