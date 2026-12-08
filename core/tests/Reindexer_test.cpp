@@ -222,3 +222,31 @@ TEST_CASE("Reindexer throws when ai messages scan is interrupted", "[reindex]") 
   );
   sqlite3_progress_handler(db.handle(), 0, nullptr, nullptr);
 }
+
+TEST_CASE("A reindex that fails keeps the index it would have replaced", "[reindex]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  apply_schema(db);
+  db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
+          "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
+  for (int i = 0; i < 2000; ++i) {
+    const std::string id = "card-" + std::to_string(i);
+    db.exec(
+        "INSERT INTO cards(card_id, project_id, title, rel_path, sort_key, created_at, updated_at) "
+        "VALUES('" +
+        id + "', 'proj-1', 'Title', 'cards/aa/bb/" + id + ".md', 0.0, 1, 1);"
+    );
+  }
+  holder::index::Reindexer(db).run();
+  REQUIRE(count_table(db, "cards_fts") == 2000);
+
+  // Far enough in to fall partway through rebuilding the cards.
+  InterruptAfter interrupt{400000};
+  sqlite3_progress_handler(db.handle(), 1, sqlite_interrupt_after, &interrupt);
+  CHECK_THROWS(holder::index::Reindexer(db).run());
+  sqlite3_progress_handler(db.handle(), 0, nullptr, nullptr);
+
+  // Rolled back as a whole: not emptied, not half rebuilt.
+  CHECK(count_table(db, "cards_fts") == 2000);
+}
