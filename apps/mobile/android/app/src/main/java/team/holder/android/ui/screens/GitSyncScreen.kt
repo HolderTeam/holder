@@ -87,6 +87,7 @@ import team.holder.android.ui.OutputKind
 import team.holder.android.ui.OutputLog
 import team.holder.android.ui.OutputPane
 import team.holder.android.ui.githubErrorMessage
+import team.holder.android.ui.openUrlExternally
 import team.holder.android.ui.rememberLocalNetworkPermission
 
 private val TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("MMM d, HH:mm").withZone(ZoneId.systemDefault())
@@ -287,6 +288,15 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 4.dp),
                     )
+                    // GitHub hides the repository until a new invitation is accepted, so its link stays here.
+                    Text(
+                        "If $owner has invited you again, accept on GitHub, then tap Sync now.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    TextButton(onClick = { openUrlExternally(context, "https://github.com/${githubOwnerRepo?.first}/${githubOwnerRepo?.second}/invitations") }) {
+                        Text("Open the invitation on GitHub")
+                    }
                     // GitHub can't always tell removal apart. Sync now asks again (see refreshSyncStatus):
                     // re-invited, or Holder given the repository again, the usual guidance comes back.
                 }

@@ -407,7 +407,8 @@ fun RecoverProjectScreen(
             result?.let { r ->
                 var name by remember(r.projectId) { mutableStateOf<String?>(null) }
                 // The project as it is now: an older key can leave in place a remote it doesn't name.
-                var hasRemote by remember(r.projectId) { mutableStateOf(r.remoteHintPresent) }
+                // Null until known: never "kept on this phone only" from a guess.
+                var hasRemote by remember(r.projectId) { mutableStateOf<Boolean?>(null) }
                 LaunchedEffect(r.projectId) {
                     runCatching { withContext(Dispatchers.IO) { HolderNative.getProject(r.projectId) } }.getOrNull()?.let {
                         name = it.name
@@ -421,19 +422,23 @@ fun RecoverProjectScreen(
                         if (r.projectCreated) "$called is on this phone." else "The key for ${name?.let { "\"$it\"" } ?: "this project"} was imported again.",
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    Text(
-                        when {
-                            !hasRemote -> "It's kept on this phone only."
+                    val summary = when {
+                            hasRemote == null -> null
+                            hasRemote == false -> "It's kept on this phone only."
                             !r.remoteHintPresent -> "It syncs as it did before."
                             !r.remoteConfigured -> "Holder couldn't set up syncing for it."
                             synced -> "Its cards are here, and it syncs."
                             githubOwnerRepo != null && r.projectCreated -> "Its cards arrive once this device can sync. See below."
                             githubOwnerRepo != null -> "It syncs again once this device can. See below."
                             else -> "It couldn't sync yet."
-                        },
-                        color = if (r.remoteHintPresent && !r.remoteConfigured) MaterialTheme.colorScheme.error else Color.Unspecified,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                        }
+                    summary?.let {
+                        Text(
+                            it,
+                            color = if (r.remoteHintPresent && !r.remoteConfigured) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                     // What happened underneath, for anyone troubleshooting.
                     if (showDetails && r.remoteHintPresent) {
                         Text(
@@ -445,7 +450,7 @@ fun RecoverProjectScreen(
                         )
                     }
                     // A project new to this phone opens once its cards are here; one already here can open now.
-                    if (synced || !hasRemote || !r.remoteHintPresent || !r.projectCreated) {
+                    if (hasRemote != null && (synced || hasRemote == false || !r.remoteHintPresent || !r.projectCreated)) {
                         Button(onClick = { onOpenProject(r.projectId) }, modifier = Modifier.padding(top = 12.dp)) {
                             Text(name?.let { "Open \"$it\"" } ?: "Open project")
                         }
