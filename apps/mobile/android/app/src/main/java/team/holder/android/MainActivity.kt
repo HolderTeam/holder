@@ -92,6 +92,7 @@ import team.holder.android.ui.screens.ProjectListScreen
 import team.holder.android.ui.screens.ProjectRecoveryKeyScreen
 import team.holder.android.ui.screens.ProjectSettingsScreen
 import team.holder.android.ui.screens.RemoteRepositoryScreen
+import team.holder.android.ui.screens.SetUpSyncScreen
 import team.holder.android.ui.screens.rememberProjectLoad
 import team.holder.android.ui.screens.ResourcesScreen
 import team.holder.android.ui.screens.ContributorsScreen
@@ -945,7 +946,7 @@ private fun HolderNavHost(
                 GitSyncScreen(
                     project = project,
                     onBack = { navController.popBackStack() },
-                    onSetUpSync = { navController.navigate("projects/$projectId/settings/remote") },
+                    onSetUpSync = { navController.navigate("projects/$projectId/set-up-sync") },
                     onOpenContributors = { navController.navigate("projects/$projectId/share/contributors") },
                 )
             }
@@ -957,6 +958,23 @@ private fun HolderNavHost(
                 onBack = { navController.popBackStack() },
                 onRemoteSettings = { navController.navigate("projects/$projectId/settings/remote") },
                 onRecoveryKey = { navController.navigate("projects/$projectId/settings/recovery-key") },
+            )
+        }
+        composable("projects/{projectId}/set-up-sync") { backStackEntry ->
+            val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
+            SetUpSyncScreen(
+                projectId = projectId,
+                browserLauncher = githubBrowserLauncher,
+                onBack = { navController.popBackStack() },
+                onAdvanced = { navController.navigate("projects/$projectId/settings/remote") },
+                // Into the project, leaving this page and the one that opened it behind.
+                onDone = {
+                    navController.popBackStack()
+                    navController.popBackStack()
+                    if (navController.currentDestination?.route != "projects/{projectId}/cards") {
+                        navController.navigate("projects/$projectId/cards")
+                    }
+                },
             )
         }
         composable("projects/{projectId}/settings/remote") { backStackEntry ->
@@ -972,7 +990,7 @@ private fun HolderNavHost(
             ShareProjectScreen(
                 projectId = projectId,
                 onBack = { navController.popBackStack() },
-                onSetUpSync = { navController.navigate("projects/$projectId/settings/remote") },
+                onSetUpSync = { navController.navigate("projects/$projectId/set-up-sync") },
                 onContributors = { navController.navigate("projects/$projectId/share/contributors") },
             )
         }

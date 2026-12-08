@@ -377,6 +377,20 @@ static bool reference_exists(git_repository* repo, const std::string& refname) {
   return false; // LCOV_EXCL_LINE
 }
 
+// Whether the last fetch brought no branches from [name], as from a repository just made and
+// still empty, which has nothing to pull.
+static bool remote_has_no_branches(git_repository* repo, const std::string& name) {
+  git_reference_iterator* refs = nullptr;
+  const std::string glob = "refs/remotes/" + name + "/*";
+  if (git_reference_iterator_glob_new(&refs, repo, glob.c_str()) != 0)
+    return false; // LCOV_EXCL_LINE
+  git_reference* ref = nullptr;
+  const bool none = git_reference_next(&ref, refs) == GIT_ITEROVER;
+  if (ref != nullptr) git_reference_free(ref);
+  git_reference_iterator_free(refs);
+  return none;
+}
+
 static git_oid remote_branch_target_oid_or_throw(
     git_repository* repo,
     const std::string& remote_name,
@@ -1171,6 +1185,11 @@ void GitRepo::pull_fetched_ff_only(const std::string& name) {
   ensure_open();
   auto* repo = reinterpret_cast<git_repository*>(repo_);
   int rc = 0;
+  if (fetched_default_branch_.find(name) == fetched_default_branch_.end() &&
+      remote_has_no_branches(repo, name)) {
+    spdlog::info("Pull {} skipped (the remote has no branches yet)", name);
+    return;
+  }
   const std::string remote_branch = fetched_remote_branch(name);
   const git_oid remote_oid = remote_branch_target_oid_or_throw(repo, name, remote_branch);
   check_pull_worktree(repo);

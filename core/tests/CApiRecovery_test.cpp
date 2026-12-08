@@ -208,7 +208,18 @@ TEST_CASE(
     CHECK(result->push.status == HOLDER_PUSH_PHASE_STATUS_UP_TO_DATE);
     CHECK(result->status == HOLDER_SYNC_RESULT_STATUS_SUCCEEDED);
   }
-  SECTION("an empty remote reports a failed pull") {
+  SECTION("an empty remote has nothing to pull and takes the first push") {
+    REQUIRE(
+        holder_sync_project(f.source, f.project_id.c_str(), &options, f.arena, &result, &f.error) ==
+        HOLDER_OK
+    );
+    REQUIRE(result != nullptr);
+    CHECK(result->pull.status == HOLDER_PULL_PHASE_STATUS_SUCCEEDED);
+    CHECK(result->push.status == HOLDER_PUSH_PHASE_STATUS_PUSHED);
+    CHECK(result->status == HOLDER_SYNC_RESULT_STATUS_SUCCEEDED);
+  }
+  SECTION("an unreachable remote reports a failed pull") {
+    std::filesystem::remove_all(f.remote);
     REQUIRE(
         holder_sync_project(f.source, f.project_id.c_str(), &options, f.arena, &result, &f.error) ==
         HOLDER_OK

@@ -138,12 +138,17 @@ class WholeAppSmokeTest {
 
             awaitText("Set up sync")
             composeRule.onNodeWithText("Set up sync").performClick()
+            // Set up sync offers the guided GitHub setup first; this takes the manual one.
+            awaitText("Guided Setup (Recommended)")
+            composeRule.onNodeWithText("Configure a Git repo").performClick()
             awaitText("Remote repository")
             awaitTextField()
             composeRule.onNode(hasSetTextAction()).performTextReplacement(remote)
             composeRule.onNodeWithText("Save remote").performClick()
             // Saved shows as the page itself: success isn't announced.
             awaitText("This address is where Holder pulls and pushes this project.")
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            awaitText("but hasn't synced yet", substring = true)
             composeRule.onNodeWithContentDescription("Back").performClick()
 
             awaitText("Send this project to someone who can already reach its repository.", substring = true)

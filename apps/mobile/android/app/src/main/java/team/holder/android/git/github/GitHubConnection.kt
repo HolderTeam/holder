@@ -784,8 +784,21 @@ object GitHubConnection {
                 is CreateRepositoryResponse.Created -> GitHubResult.Success(response.repository)
                 is CreateRepositoryResponse.NameAlreadyExists -> {
                     beforeVerification()
-                    GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                    val existing = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
                         GitHubApi.getRepository(client, accessToken, login, name)
+                    }
+                    // An earlier public setup, or a change on GitHub, can leave a public repository
+                    // under this name: never put a project meant to be private in it.
+                    if (private && existing is GitHubResult.Success && !existing.value.private) {
+                        val repo = existing.value
+                        GitHubResult.Failure(
+                            GitHubError.RepositoryIsPublic(
+                                "${repo.ownerLogin}/${repo.name}",
+                                "https://github.com/${repo.ownerLogin}/${repo.name}/settings",
+                            ),
+                        )
+                    } else {
+                        existing
                     }
                 }
             }

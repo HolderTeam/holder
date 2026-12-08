@@ -249,8 +249,13 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                 .padding(16.dp),
         ) {
             if (currentRemoteUrl.isNullOrBlank()) {
-                Text("This project is stored on this device only.")
-                TextButton(onClick = onSetUpSync, enabled = !isBusy) { Text("Set up sync") }
+                Text("Currently, \"${project.name}\" is stored only on this device. To get the most out of Holder, set up sync.")
+                Text(
+                    "Sync keeps a copy safe if you lose your phone, lets you invite family or friends to contribute, and lets " +
+                        "you work on your project from your computer too, where there are more tools for exploring it.",
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Button(onClick = onSetUpSync, enabled = !isBusy, modifier = Modifier.padding(top = 16.dp)) { Text("Set up sync") }
             }
             syncStatus?.takeUnless { currentRemoteUrl.isNullOrBlank() }?.let { status ->
                 val lastErrorKind = status.lastSyncError?.let(::syncErrorKind)
