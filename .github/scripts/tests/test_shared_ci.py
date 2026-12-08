@@ -210,8 +210,7 @@ class SharedCITests(unittest.TestCase):
 
     def test_result_names_manual_release_and_android_paths(self):
         self.assertEqual({job.get('name') for key, job in JOBS.items() if key.endswith('-result')},
-                         {'Core CI result', 'Daemon CI result', 'Kit CI result', 'Python check result'})
-        self.assertEqual(JOBS['kit-result']['needs'], ['python-result'])
+                         {'Core CI result', 'Daemon CI result', 'Python check result'})
         for name in CI.SOURCES.values():
             triggers = yaml.safe_load((CI.WORKFLOWS / f'{name}.yml').read_text())[True]
             self.assertIn('workflow_dispatch', triggers)
