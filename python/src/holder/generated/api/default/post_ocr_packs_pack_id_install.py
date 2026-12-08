@@ -85,9 +85,9 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | OcrPackResponse]:
-    """Install a verified OCR pack and make it available to the next preview.
+    """Make an OCR language available, downloading its verified pack if needed.
 
-     Install a verified OCR pack and make it available to the next preview.
+     Make an OCR language available, downloading its verified pack if needed.
 
     Args:
         pack_id (str):
@@ -116,9 +116,9 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | OcrPackResponse | None:
-    """Install a verified OCR pack and make it available to the next preview.
+    """Make an OCR language available, downloading its verified pack if needed.
 
-     Install a verified OCR pack and make it available to the next preview.
+     Make an OCR language available, downloading its verified pack if needed.
 
     Args:
         pack_id (str):
@@ -142,9 +142,9 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[ErrorResponse | OcrPackResponse]:
-    """Install a verified OCR pack and make it available to the next preview.
+    """Make an OCR language available, downloading its verified pack if needed.
 
-     Install a verified OCR pack and make it available to the next preview.
+     Make an OCR language available, downloading its verified pack if needed.
 
     Args:
         pack_id (str):
@@ -171,9 +171,9 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> ErrorResponse | OcrPackResponse | None:
-    """Install a verified OCR pack and make it available to the next preview.
+    """Make an OCR language available, downloading its verified pack if needed.
 
-     Install a verified OCR pack and make it available to the next preview.
+     Make an OCR language available, downloading its verified pack if needed.
 
     Args:
         pack_id (str):

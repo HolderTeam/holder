@@ -25,7 +25,7 @@ class OcrPack(Record):
     download_bytes: Int32
     """The size of this model download in bytes."""
     status: Literal["available", "installed"]
-    """Whether the verified model is installed in the daemon's pack directory."""
+    """Whether the daemon can use this language from a managed pack or its Tesseract data path."""
 
 
 class OcrPackCatalog(Record):

@@ -4,6 +4,7 @@
 #include "api/support/VerifiedDownload.h"
 #include "core/ActivityTracker.h"
 #include "extraction/ManagedOcrData.h"
+#include "extraction/PdfText.h"
 #include "platform/Paths.h"
 
 #include <sodium.h>
@@ -77,7 +78,7 @@ std::vector<char> load_managed_ocr_data(std::string_view requested) {
 namespace holder::api {
 
 OcrPackCatalog list_ocr_packs() {
-  return {{describe(!holder::extraction::load_managed_ocr_data(language).empty())}};
+  return {{describe(holder::extraction::ocr_language_available(language))}};
 }
 
 OcrPack install_ocr_pack(std::string pack_id) {
@@ -86,7 +87,7 @@ OcrPack install_ocr_pack(std::string pack_id) {
   if (!lock) throw OcrPackConflict("Another OCR pack installation is running");
   const auto activity = holder::core::activity().begin();
   try {
-    if (!holder::extraction::load_managed_ocr_data(language).empty()) return describe(true);
+    if (holder::extraction::ocr_language_available(language)) return describe(true);
     const auto path = model_path();
     fs::create_directories(path.parent_path());
     const DownloadFile temporary{path.parent_path() / ".deu.download"};

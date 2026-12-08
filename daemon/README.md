@@ -59,9 +59,10 @@ The daemon uses Tesseract for PNG and JPEG attachments and for PDF pages with
 no embedded text. A recognized image is saved as a single page. PDF
 extractions keep their original page numbers and embedded text.
 
-Install Tesseract's language data on the machine running the daemon. The
-default language is `eng`. Set `HOLDER_OCR_LANGUAGE` to another installed
-language or a Tesseract language combination such as `eng+deu`. If the data
+The Ubuntu daemon package recommends English and French Tesseract data,
+which standard APT installs include. Automatic recognition defaults to
+`eng`. Set `HOLDER_OCR_LANGUAGE` to an installed language such as `fra`
+or a Tesseract language combination such as `eng+deu`. If the data
 is stored outside Tesseract's default location, point `TESSDATA_PREFIX` at
 the directory containing the `.traineddata` files. Attachment import and
 PDF embedded-text extraction continue if any requested language data is
@@ -69,7 +70,13 @@ unavailable. The daemon retries those skipped PDF pages at startup and
 with backoff. It fills in deferred pages that are still blank and preserves
 the other saved text.
 
-The daemon can also install the German recognition model on demand.
+The daemon's Linux HTTP conformance job exercises English, French, and German
+scans. To include the extra cases locally, install their Tesseract data and
+set `HOLDER_TEST_FRENCH_OCR=1` and `HOLDER_TEST_SYSTEM_GERMAN_OCR=1`.
+
+The daemon can install the German recognition model on demand. If the daemon
+can already use German OCR from its Tesseract data path, the pack catalog
+reports it as installed and the install command skips the download.
 
 ```sh
 holderctl ocr packs list
@@ -298,7 +305,7 @@ sudo apt install -y \
   libssl-dev \
   libsqlite3-dev nlohmann-json3-dev libspdlog-dev libyaml-cpp-dev \
   libgit2-dev libmd4c-dev libpoppler-cpp-dev catch2 libsodium-dev \
-  libtesseract-dev libleptonica-dev tesseract-ocr-eng libcurl4-openssl-dev \
+  libtesseract-dev libleptonica-dev tesseract-ocr-eng tesseract-ocr-fra libcurl4-openssl-dev \
   libsecret-1-dev \
   lcov
 
@@ -317,7 +324,8 @@ sudo dnf install -y \
   gcc-c++ cmake ninja-build pkgconf-pkg-config git curl ccache python3 \
   boost-devel openssl-devel sqlite-devel json-devel spdlog-devel yaml-cpp-devel \
   'pkgconfig(libgit2)' md4c-devel catch-devel libsodium-devel libsecret-devel \
-  'pkgconfig(poppler-cpp)' 'pkgconfig(tesseract)' 'pkgconfig(lept)' tesseract-langpack-eng libcurl-devel \
+  'pkgconfig(poppler-cpp)' 'pkgconfig(tesseract)' 'pkgconfig(lept)' \
+  tesseract-langpack-eng tesseract-langpack-fra libcurl-devel \
   clang18-tools-extra
 
 ./make.sh

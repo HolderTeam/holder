@@ -40,7 +40,7 @@ def register(contract: Contract) -> None:
         503: {"model": ErrorResponse, "description": "The OCR pack could not be downloaded or installed."},
     })
     def install_ocr_pack(pack_id: Annotated[str, Path(min_length=1)]) -> OcrPack:
-        """Install a verified OCR pack and make it available to the next preview."""
+        """Make an OCR language available, downloading its verified pack if needed."""
 
     @contract.route("GET", "/translation-packs", core=False)
     def list_translation_packs() -> TranslationPackCatalog:

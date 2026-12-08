@@ -28,4 +28,5 @@ runs:
           libcurl4-openssl-dev \
           libleptonica-dev \
           tesseract-ocr-eng \
+          tesseract-ocr-fra \
           libsecret-1-dev
