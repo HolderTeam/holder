@@ -136,11 +136,14 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
     // Loaded here too: a notification can open this screen before any other has loaded it.
     LaunchedEffect(Unit) { runCatching { GitHubConnection.status(context) } }
     var repositoryAccess by remember(project.projectId) { mutableStateOf<RepositoryAccess?>(null) }
-    LaunchedEffect(connectedLogin, githubOwnerRepo) {
-        repositoryAccess = null
+    LaunchedEffect(connectedLogin, githubOwnerRepo) { repositoryAccess = null }
+    // Asked again on returning to the page and after each sync GitHub refused: the owner may
+    // have removed or re-invited this account meanwhile. The last answer stays until the next.
+    var accessCheck by remember(project.projectId) { mutableIntStateOf(0) }
+    LaunchedEffect(connectedLogin, githubOwnerRepo, accessCheck) {
         val (owner, repo) = githubOwnerRepo ?: return@LaunchedEffect
         if (connectedLogin == null) return@LaunchedEffect
-        repositoryAccess = (GitHubConnection.repositoryAccess(context, owner, repo) as? GitHubResult.Success)?.value
+        (GitHubConnection.repositoryAccess(context, owner, repo) as? GitHubResult.Success)?.value?.let { repositoryAccess = it }
     }
     val signedInAsSomeoneElse = githubOwnerRepo != null && connectedLogin != null &&
         !canAddDevices(repositoryAccess, connectedLogin, githubOwnerRepo.first)
@@ -169,7 +172,10 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
     suspend fun refreshSyncStatus() {
         nowSeconds = System.currentTimeMillis() / 1000
         runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncStatus(project.projectId) } }
-            .onSuccess { syncStatus = it }
+            .onSuccess {
+                syncStatus = it
+                if (it.lastSyncError?.let(::syncErrorKind)?.offersRegisterDevice == true) accessCheck++
+            }
     }
 
     // Read again every half minute and on returning to the page: background sync may have run
@@ -182,6 +188,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
     }
     LifecycleResumeEffect(project.projectId) {
         otherRequestsReload++
+        accessCheck++
         val job = scope.launch { refreshSyncStatus() }
         onPauseOrDispose { job.cancel() }
     }
@@ -263,7 +270,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                 // Removed, nothing here can fix it: no key to register, no request to send.
                 val lastErrorKind = status.lastSyncError?.let(::syncErrorKind).takeUnless { lostAccess }
                 val line = if (lostAccess) {
-                    SyncStatusLine("You no longer have access to ${githubOwnerRepo?.first}'s repository.", needsYou = true)
+                    SyncStatusLine("Holder can't reach ${githubOwnerRepo?.first}'s repository any more.", needsYou = true)
                 } else {
                     syncStatusLine(status, nowSeconds, backgroundSync)
                 }
@@ -280,6 +287,8 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 4.dp),
                     )
+                    // GitHub can't always tell removal apart. Sync now asks again (see refreshSyncStatus):
+                    // re-invited, or Holder given the repository again, the usual guidance comes back.
                 }
                 if (showDetails) {
                         Text(

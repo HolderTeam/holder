@@ -406,8 +406,13 @@ fun RecoverProjectScreen(
             }
             result?.let { r ->
                 var name by remember(r.projectId) { mutableStateOf<String?>(null) }
+                // The project as it is now: an older key can leave in place a remote it doesn't name.
+                var hasRemote by remember(r.projectId) { mutableStateOf(r.remoteHintPresent) }
                 LaunchedEffect(r.projectId) {
-                    name = runCatching { withContext(Dispatchers.IO) { HolderNative.getProject(r.projectId) } }.getOrNull()?.name
+                    runCatching { withContext(Dispatchers.IO) { HolderNative.getProject(r.projectId) } }.getOrNull()?.let {
+                        name = it.name
+                        hasRemote = !it.gitRemoteUrl.isNullOrBlank()
+                    }
                 }
                 val called = name?.let { "\"$it\"" } ?: "The project"
                 val synced = pullStatus == "succeeded"
@@ -418,7 +423,8 @@ fun RecoverProjectScreen(
                     )
                     Text(
                         when {
-                            !r.remoteHintPresent -> "It's kept on this phone only."
+                            !hasRemote -> "It's kept on this phone only."
+                            !r.remoteHintPresent -> "It syncs as it did before."
                             !r.remoteConfigured -> "Holder couldn't set up syncing for it."
                             synced -> "Its cards are here, and it syncs."
                             githubOwnerRepo != null && r.projectCreated -> "Its cards arrive once this device can sync. See below."
@@ -439,7 +445,7 @@ fun RecoverProjectScreen(
                         )
                     }
                     // A project new to this phone opens once its cards are here; one already here can open now.
-                    if (synced || !r.remoteHintPresent || !r.projectCreated) {
+                    if (synced || !hasRemote || !r.remoteHintPresent || !r.projectCreated) {
                         Button(onClick = { onOpenProject(r.projectId) }, modifier = Modifier.padding(top = 12.dp)) {
                             Text(name?.let { "Open \"$it\"" } ?: "Open project")
                         }
