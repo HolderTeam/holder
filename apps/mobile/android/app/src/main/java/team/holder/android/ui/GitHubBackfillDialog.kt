@@ -59,13 +59,15 @@ fun GitHubBackfillDialog(projects: List<HolderProject>, onFinished: () -> Unit, 
                         val succeeded = settledResults.count { it.outcome is BackfillOutcome.Success }
                         Text("${succeeded} of ${settledResults.size} synced.")
                         settledResults.filter { it.outcome !is BackfillOutcome.Success }.forEach { result ->
-                            val message = when (val outcome = result.outcome) {
-                                is BackfillOutcome.GitHubFailure -> githubErrorMessage(outcome.error)
-                                is BackfillOutcome.LocalFailure -> outcome.message
+                            val line = when (val outcome = result.outcome) {
+                                is BackfillOutcome.GitHubFailure -> "couldn't sync -- ${githubErrorMessage(outcome.error)}"
+                                is BackfillOutcome.LocalFailure -> "couldn't sync -- ${outcome.message}"
+                                is BackfillOutcome.NotSyncedYet ->
+                                    "its repository is ready, but the first sync didn't finish. Tap Sync now on its Sync page."
                                 BackfillOutcome.Success -> "" // unreachable, filtered above
                             }
                             Text(
-                                "${result.project.name}: couldn't sync -- $message",
+                                "${result.project.name}: $line",
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(top = 4.dp),

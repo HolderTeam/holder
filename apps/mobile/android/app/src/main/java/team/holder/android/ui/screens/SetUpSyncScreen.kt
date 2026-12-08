@@ -119,8 +119,6 @@ private fun SetUpSyncContent(
     LaunchedEffect(finished) {
         if (!finished) return@LaunchedEffect
         readOthers()
-        // Offered here, so Settings' one-time offer needn't ask again.
-        if (!others.isNullOrEmpty()) HolderSettings.setGithubBackfillOfferShown(context, true)
     }
 
     // For a project whose remote is saved: whether it has synced with it yet.
@@ -231,7 +229,11 @@ private fun SetUpSyncContent(
 
     val otherProjects: @Composable () -> Unit = {
         others?.takeIf { it.isNotEmpty() }?.let { list ->
-            OtherProjectsOffer(list.size) { offeringOthers = true }
+            OtherProjectsOffer(list.size) {
+                offeringOthers = true
+                // Seen and opened here, so Settings' one-time offer needn't ask again.
+                scope.launch { HolderSettings.setGithubBackfillOfferShown(context, true) }
+            }
             if (offeringOthers) {
                 GitHubBackfillDialog(list, oneTime = false, onFinished = {
                     offeringOthers = false
