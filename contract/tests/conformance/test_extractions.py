@@ -475,6 +475,9 @@ def test_pdf_retries_deferred_ocr_after_restart(tmp_path, monkeypatch, missing_a
         empty_data = tmp_path / "empty-tessdata"
         empty_data.mkdir()
         monkeypatch.setenv("TESSDATA_PREFIX", str(empty_data))
+    elif bundled_data := os.environ.get("HOLDER_TEST_BUNDLED_OCR_DATA"):
+        # Let Tesseract load English so this run tests rejection of a partial combination.
+        monkeypatch.setenv("TESSDATA_PREFIX", bundled_data)
     monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "eng" if missing_all_data else "eng+zz_missing")
     pdf = tmp_path / "mixed.pdf"
     scan = CONTRACT.parent / "daemon/tests/fixtures/ocr/walnut-market.jpg"
