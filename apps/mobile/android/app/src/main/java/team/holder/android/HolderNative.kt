@@ -763,7 +763,9 @@ object HolderNative {
                 cursor = page.nextCursor
             } while (cursor != null)
         }
-        return result
+        // A sync reordering the level between two pages can repeat a card (or briefly skip one,
+        // until the sync's refresh reloads the level); a repeated ID would crash the Board's list.
+        return result.distinctBy { it.cardId }
     }
 
     /** [cardId]'s path from the top level as (cardId, title), ending with the card itself; null

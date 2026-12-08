@@ -432,7 +432,8 @@ fun CardListScreen(
         // Every card is a possible target, so the whole project is read, but only while this
         // dialog is open.
         var targets by remember(card) { mutableStateOf<List<MoveIntoTarget>?>(null) }
-        LaunchedEffect(card) {
+        // Reloaded with the list, so a sync's changes reach an open picker.
+        LaunchedEffect(card, refreshKey) {
             runCatching { withContext(Dispatchers.IO) { moveIntoTargets(card, HolderNative.listCards(projectId)) } }
                 .onSuccess { targets = it }
                 .onFailure {
