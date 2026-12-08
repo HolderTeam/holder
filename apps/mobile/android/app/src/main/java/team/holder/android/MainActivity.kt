@@ -361,8 +361,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Opening Holder (or coming back to it) brings in what other devices changed.
-        GitSyncScheduler.syncOnOpen(this)
+        // Opening Holder (or coming back to it) brings in what other devices changed, and keeps
+        // doing so while it's open.
+        GitSyncScheduler.foregroundStarted(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A rotation stops and starts the activity at once: it carries on as if nothing happened.
+        if (!isChangingConfigurations) GitSyncScheduler.foregroundStopped(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

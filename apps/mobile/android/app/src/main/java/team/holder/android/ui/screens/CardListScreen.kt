@@ -1,5 +1,9 @@
 package team.holder.android.ui.screens
 
+import team.holder.android.sync.syncNow
+
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -143,6 +147,8 @@ fun CardListScreen(
             breadcrumbs = emptyList()
         }
     }
+
+    var syncing by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
         cardsState = runCatching {
@@ -307,7 +313,19 @@ fun CardListScreen(
                 }
             }
 
-            Box(modifier = Modifier.weight(1f)) {
+            // Pulling the list down syncs this project now.
+            PullToRefreshBox(
+                isRefreshing = syncing,
+                onRefresh = {
+                    syncing = true
+                    scope.launch {
+                        syncNow(listOf(projectId))
+                        refresh()
+                        syncing = false
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            ) {
                 val search = searchState
                 if (search != null) {
                     SearchResultsList(search, onCardClick)

@@ -34,10 +34,15 @@ internal class NativeLane(private val name: String) {
     @Volatile
     var afterCall: (() -> Unit)? = null
 
-    fun <T> call(block: (Long) -> T): T = onLane {
+    fun <T> call(block: (Long) -> T): T = callWithoutChange(block).also { afterCall?.invoke() }
+
+    /** Like [call], for a call on this lane that changes nothing, so [afterCall] doesn't run: a
+     * read kept here for ordering with the lane's writes. Counting it as a change would make every
+     * sync that reads queue another. */
+    fun <T> callWithoutChange(block: (Long) -> T): T = onLane {
         check(handle != 0L) { "HolderNative.initialize() must be called first" }
         block(handle)
-    }.also { afterCall?.invoke() }
+    }
 
     /** Hands an opened context to this lane. Runs after any calls already queued here. */
     fun attach(contextHandle: Long) = onLane {

@@ -640,7 +640,9 @@ object HolderNative {
                 runCatching { team.holder.android.git.GitIdentity.registerWithNative(it, dataDir) }
             }
         }
-        saveLane.call { Projects.ensureHomeProject(it) }
+        // Opening isn't a change unless it made Home: every sync worker run opens Holder.
+        val home = saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
+        if (home.project != null) onLocalChange?.invoke()
     }
 
     /**
@@ -1308,7 +1310,7 @@ object HolderNative {
 
     /** The devices recorded in [projectId], oldest first. */
     fun listProjectDevices(projectId: String): List<ProjectDevice> =
-        saveLane.call { Projects.listProjectDevices(it, projectId) }
+        saveLane.callWithoutChange { Projects.listProjectDevices(it, projectId) }
 
     /** Removes the record of the device with [deployKeyId] from [projectId] and commits that. */
     fun removeProjectDevice(projectId: String, deployKeyId: Long) {
