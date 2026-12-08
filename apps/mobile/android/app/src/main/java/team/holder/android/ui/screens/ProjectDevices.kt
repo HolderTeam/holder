@@ -1,5 +1,7 @@
 package team.holder.android.ui.screens
 
+import team.holder.android.displayNameOf
+
 import team.holder.android.deviceKeyRequestFrom
 
 import team.holder.android.OpenedFile
@@ -331,9 +333,13 @@ private fun AddDeviceByHand(project: HolderProject, owner: String, repo: String,
         }.getOrElse { "" }
     }
     val scope = rememberCoroutineScope()
+    // The text of a chosen .holder file, while it's what the field holds: it must then be a
+    // device request core accepts, however its contents look.
+    var chosenMessage by remember(project.projectId) { mutableStateOf<String?>(null) }
     val chooseFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { readSmallTextFile(context, uri) }.getOrNull()
+        chosenMessage = text?.takeIf { displayNameOf(context, uri)?.endsWith(".holder", ignoreCase = true) == true }
         if (text == null) {
             // Never leave an earlier request ready to add in place of the one chosen.
             request.clearText()
@@ -366,7 +372,14 @@ private fun AddDeviceByHand(project: HolderProject, owner: String, repo: String,
             // mined for a key. Only text that isn't one (a bare key, or a request's plain text) goes
             // to the text parser; a bare key names no repository, which is the deliberate way to add
             // a device whose request names a repository since renamed.
-            val parsed = when (val opened = OpenedFile.of(text)) {
+            val opened = OpenedFile.of(text).let { sorted ->
+                if (text == chosenMessage && sorted == OpenedFile.NotAMessage) {
+                    OpenedFile.Refused("This Holder file is damaged. Ask for a new one.")
+                } else {
+                    sorted
+                }
+            }
+            val parsed = when (opened) {
                 is OpenedFile.DeviceRequest ->
                     runCatching { withContext(Dispatchers.IO) { deviceKeyRequestFrom(text) } }.fold(
                         onSuccess = { DeviceKeyRequest.Parsed.Found(it) },
