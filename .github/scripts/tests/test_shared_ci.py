@@ -36,7 +36,12 @@ class SharedCITests(unittest.TestCase):
                         if step.get('uses', '').startswith('pypa/gh-action-pypi-publish@')]
         self.assertEqual(publish_dirs, ['pending/', 'pending/'])
 
-        self.assertEqual(set(jobs), {'prepared', 'publish'})
+        self.assertEqual(set(jobs), {'prepared', 'publish', 'final-build', 'final-publish'})
+        self.assertIn('!inputs.final_release', jobs['prepared']['if'])
+        final = [step['with']['packages-dir'] for step in jobs['final-publish']['steps']
+                 if step.get('uses', '').startswith('pypa/gh-action-pypi-publish@')]
+        self.assertEqual(final, ['dist/', 'dist/'])
+        self.assertEqual(jobs['final-publish']['environment'], '${{ inputs.destination }}')
 
     def selected(self, paths, event='pull_request', before='a' * 40):
         with tempfile.TemporaryDirectory() as temporary:
