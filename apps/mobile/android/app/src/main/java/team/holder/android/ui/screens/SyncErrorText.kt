@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import team.holder.android.GitSyncStatus
+import team.holder.android.git.github.RepositoryAccess
 
 /** What kind of failure a sync error message is, for telling the user what it means and what
  * (if anything) to do. Core passes pull failures through as libgit2's own text, so this reads
@@ -65,6 +66,15 @@ fun syncErrorSummary(kind: SyncErrorKind, backgroundSync: Boolean = true): Strin
  * repository: never when the phone is offline. */
 val SyncErrorKind.offersRegisterDevice: Boolean
     get() = this == SyncErrorKind.AUTH || this == SyncErrorKind.NOT_FOUND
+
+/** Whether a device that has synced with someone else's repository can no longer see it: its
+ * owner removed this account, or deleted the repository. Not a key to register or a request to
+ * send: those would fail the same way. [access] is this account's, as GitHub reports it. */
+fun lostAccessToRepository(access: RepositoryAccess?, status: GitSyncStatus): Boolean {
+    val kind = status.lastSyncError?.let(::syncErrorKind) ?: return false
+    return access == RepositoryAccess.NotVisible && kind.offersRegisterDevice &&
+        (status.lastPushAt != null || status.lastPullAt != null)
+}
 
 /** The line Sync now leaves on the Sync screen: what happened. Why it failed is the screen's
  * last-error line just above ([syncErrorSummary]), so it isn't repeated here. A pull that fails

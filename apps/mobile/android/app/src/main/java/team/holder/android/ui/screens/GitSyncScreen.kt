@@ -258,13 +258,29 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                 Button(onClick = onSetUpSync, enabled = !isBusy, modifier = Modifier.padding(top = 16.dp)) { Text("Set up sync") }
             }
             syncStatus?.takeUnless { currentRemoteUrl.isNullOrBlank() }?.let { status ->
-                val lastErrorKind = status.lastSyncError?.let(::syncErrorKind)
-                val line = syncStatusLine(status, nowSeconds, backgroundSync)
+                val lostAccess = signedInAsSomeoneElse && githubOwnerRepo != null &&
+                    lostAccessToRepository(repositoryAccess, status)
+                // Removed, nothing here can fix it: no key to register, no request to send.
+                val lastErrorKind = status.lastSyncError?.let(::syncErrorKind).takeUnless { lostAccess }
+                val line = if (lostAccess) {
+                    SyncStatusLine("You no longer have access to ${githubOwnerRepo?.first}'s repository.", needsYou = true)
+                } else {
+                    syncStatusLine(status, nowSeconds, backgroundSync)
+                }
                 Text(
                     line.text,
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (line.needsYou) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
+                if (lostAccess) {
+                    val owner = githubOwnerRepo?.first
+                    Text(
+                        "$owner may have removed you from the project, or deleted its repository. The cards already on " +
+                            "this phone stay here, but they won't sync. If you think this is a mistake, ask $owner.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 if (showDetails) {
                         Text(
                             "Last push: ${formatEpochSeconds(status.lastPushAt)} (${status.lastPushStatus ?: "none"})\n" +
@@ -313,7 +329,9 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                     // can fail for other reasons, such as no connection, and Retry must stay.
                     val requestPending = githubOwnerRepo != null &&
                         DeviceRequestStore.issueNumber(context, project.projectId, "${githubOwnerRepo.first}/${githubOwnerRepo.second}") != null
-                    if (signedInAsSomeoneElse && githubOwnerRepo != null && (lastErrorKind?.offersRegisterDevice == true || requestPending)) {
+                    if (signedInAsSomeoneElse && githubOwnerRepo != null && !lostAccess &&
+                        (lastErrorKind?.offersRegisterDevice == true || requestPending)
+                    ) {
                         DeviceRequestOffer(project.projectId, githubOwnerRepo.first, githubOwnerRepo.second, repositoryAccess, onAdded = {
                             val result = runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) } }.getOrNull()
                             if (result != null) output.add("Sync", syncNowOutput(result))
