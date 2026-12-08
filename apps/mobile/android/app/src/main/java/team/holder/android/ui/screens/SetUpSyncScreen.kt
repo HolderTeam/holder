@@ -32,12 +32,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.HolderSettings
 import team.holder.android.GitSyncStatus
 import team.holder.android.HolderProject
+import team.holder.android.git.github.GitHubBackfill
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.ui.GitHubBackfillDialog
 import team.holder.android.ui.Output
 import team.holder.android.ui.OutputLog
 import team.holder.android.ui.githubCheckFailureReason
@@ -105,6 +108,18 @@ private fun SetUpSyncContent(
     // Advanced by each run and by Cancel, so a superseded run leaves the screen alone.
     var run by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
+    // Other projects kept on this phone only, offered at the end: null until read.
+    var others by remember { mutableStateOf<List<HolderProject>?>(null) }
+    var offeringOthers by remember { mutableStateOf(false) }
+    suspend fun readOthers() {
+        others = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrNull()
+            ?.let(GitHubBackfill::eligibleProjects)
+            ?.filter { it.projectId != project.projectId }
+    }
+    LaunchedEffect(finished) {
+        if (!finished) return@LaunchedEffect
+        readOthers()
+    }
 
     // For a project whose remote is saved: whether it has synced with it yet.
     var synced by remember(project.gitRemoteUrl) { mutableStateOf<Boolean?>(null) }
@@ -212,8 +227,21 @@ private fun SetUpSyncContent(
         if (step == GuidedStep.Approve && !working && githubStatus is GitHubStatus.Connected) start(fresh = false)
     }
 
+    val waiting = others.orEmpty()
+    val offerOthers = {
+        offeringOthers = true
+        // Seen and opened here, so Settings' one-time offer needn't ask again.
+        scope.launch { HolderSettings.setGithubBackfillOfferShown(context, true) }
+        Unit
+    }
+    if (offeringOthers && waiting.isNotEmpty()) {
+        GitHubBackfillDialog(waiting, oneTime = false, onFinished = {
+            offeringOthers = false
+            scope.launch { readOthers() }
+        })
+    }
     if (finished && step == null) {
-        AllSet(project, onDone)
+        AllSet(project, waiting.size, offerOthers, onDone)
         return
     }
     if (!project.gitRemoteUrl.isNullOrBlank() && step == null) {
@@ -323,7 +351,7 @@ private fun SetUpSyncContent(
         }
     }
     if (finished) {
-        AllSet(project, onDone, modifier = Modifier.padding(top = 24.dp))
+        AllSet(project, waiting.size, offerOthers, onDone, modifier = Modifier.padding(top = 24.dp))
         return
     }
     problem?.let { message ->
@@ -351,15 +379,29 @@ private fun SetUpSyncContent(
     }
 }
 
-/** The end of a setup: the project syncs, and the way into it. */
+/** The end of a setup: the project syncs, and the way into it. With [others] projects still kept
+ * on this phone only, syncing them is the next thing to do, and opening the project waits. */
 @Composable
-private fun AllSet(project: HolderProject, onDone: () -> Unit, modifier: Modifier = Modifier) {
+private fun AllSet(project: HolderProject, others: Int, onSyncOthers: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text("You're all set", style = MaterialTheme.typography.titleMedium)
         Text(
-            "\"${project.name}\" is now kept safe on GitHub, and Holder keeps it in sync by itself. Well done. Sync setup is complete. Go create cards and explore your ideas.",
+            "\"${project.name}\" is now kept safe on GitHub, and Holder keeps it in sync by itself." +
+                if (others == 0) " Well done. Sync setup is complete. Go create cards and explore your ideas." else "",
             modifier = Modifier.padding(top = 8.dp),
         )
-        Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text("Open \"${project.name}\"") }
+        val open = "Open \"${project.name}\""
+        if (others > 0) {
+            Text(
+                if (others == 1) "You have 1 other project kept only on this phone." else "You have $others other projects kept only on this phone.",
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Button(onClick = onSyncOthers, modifier = Modifier.padding(top = 12.dp)) {
+                Text(if (others == 1) "Sync it too" else "Sync them too")
+            }
+            TextButton(onClick = onDone) { Text(open) }
+        } else {
+            Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text(open) }
+        }
     }
 }

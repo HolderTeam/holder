@@ -2,6 +2,7 @@ package team.holder.android.git.github
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
@@ -17,7 +18,15 @@ sealed interface BackfillOutcome {
     data object Success : BackfillOutcome
     data class GitHubFailure(val error: GitHubError) : BackfillOutcome
     data class LocalFailure(val message: String) : BackfillOutcome
+
+    /** The repository is made and saved as the remote, but the first sync didn't finish, so
+     * the cards are still only on this phone. [message] is the sync's own error. */
+    data class NotSyncedYet(val message: String) : BackfillOutcome
 }
+
+/** How long to wait before the one retry of a first sync that failed: a key GitHub has just been
+ * given can take a moment to work. */
+private const val FIRST_SYNC_RETRY_MILLIS = 3_000L
 
 data class BackfillResult(val project: HolderProject, val outcome: BackfillOutcome)
 
@@ -59,7 +68,8 @@ object GitHubBackfill {
         return eligibleProjects(allProjects)
     }
 
-    /** Runs [GitHubConnection.ensureProjectRepo] + `HolderNative.updateProjectGitRemote` for
+    /** Runs [GitHubConnection.ensureProjectRepo] + `HolderNative.updateProjectGitRemote`, then
+     * the first sync (a project counts as synced only once that succeeds), for
      * each of [projects], **one at a time, never in parallel** -- concurrent
      * [GitHubConnection] calls would race reading/writing the same stored refresh token (see
      * the plan's Storage section on refresh-token rotation). [onProgress] is called before
@@ -78,6 +88,18 @@ object GitHubBackfill {
         }
     }
 
+    private suspend fun firstSync(projectId: String): BackfillOutcome {
+        suspend fun attempt(): String? = runCatching {
+            withContext(Dispatchers.IO) { HolderNative.gitSyncNow(projectId) }
+        }.fold(
+            onSuccess = { it.pullError ?: it.pushError },
+            onFailure = { it.message ?: it::class.java.simpleName },
+        )
+        val error = attempt() ?: return BackfillOutcome.Success
+        delay(FIRST_SYNC_RETRY_MILLIS)
+        return attempt()?.let { BackfillOutcome.NotSyncedYet(error) } ?: BackfillOutcome.Success
+    }
+
     private suspend fun backfillOne(context: Context, project: HolderProject): BackfillOutcome =
         when (val repoResult = GitHubConnection.ensureProjectRepo(context, project)) {
             is GitHubResult.Failure -> BackfillOutcome.GitHubFailure(repoResult.error)
@@ -86,7 +108,8 @@ object GitHubBackfill {
                     HolderNative.updateProjectGitRemote(project.projectId, repoResult.value)
                 }
             }.fold(
-                onSuccess = { BackfillOutcome.Success },
+                // Synced only once its cards are on GitHub: the first sync, given one more go.
+                onSuccess = { firstSync(project.projectId) },
                 onFailure = { BackfillOutcome.LocalFailure(it.message ?: it::class.java.simpleName) },
             )
         }

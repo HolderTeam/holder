@@ -36,10 +36,11 @@ import team.holder.android.git.github.GitHubBackfill
  * only shows this dialog when [GitHubBackfill.checkAndMarkOfferedOnce] returned something).
  * [onFinished] is called once, whether she declined outright or the sync run completed
  * (successfully or partially) -- the caller's cue to dismiss and, if it cares, refresh its
- * own project list.
+ * own project list. [oneTime] is false when the person asked for it, as from the end of a guided
+ * setup, so it doesn't say it only asks once.
  */
 @Composable
-fun GitHubBackfillDialog(projects: List<HolderProject>, onFinished: () -> Unit) {
+fun GitHubBackfillDialog(projects: List<HolderProject>, onFinished: () -> Unit, oneTime: Boolean = true) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(projects.map { it.projectId }.toSet()) }
@@ -58,13 +59,15 @@ fun GitHubBackfillDialog(projects: List<HolderProject>, onFinished: () -> Unit) 
                         val succeeded = settledResults.count { it.outcome is BackfillOutcome.Success }
                         Text("${succeeded} of ${settledResults.size} synced.")
                         settledResults.filter { it.outcome !is BackfillOutcome.Success }.forEach { result ->
-                            val message = when (val outcome = result.outcome) {
-                                is BackfillOutcome.GitHubFailure -> githubErrorMessage(outcome.error)
-                                is BackfillOutcome.LocalFailure -> outcome.message
+                            val line = when (val outcome = result.outcome) {
+                                is BackfillOutcome.GitHubFailure -> "couldn't sync -- ${githubErrorMessage(outcome.error)}"
+                                is BackfillOutcome.LocalFailure -> "couldn't sync -- ${outcome.message}"
+                                is BackfillOutcome.NotSyncedYet ->
+                                    "its repository is ready, but the first sync didn't finish. Tap Sync now on its Sync page."
                                 BackfillOutcome.Success -> "" // unreachable, filtered above
                             }
                             Text(
-                                "${result.project.name}: couldn't sync -- $message",
+                                "${result.project.name}: $line",
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(top = 4.dp),
@@ -84,8 +87,12 @@ fun GitHubBackfillDialog(projects: List<HolderProject>, onFinished: () -> Unit) 
                     }
                     else -> {
                         Text(
-                            "This only asks once -- leaving a project unticked keeps it on this " +
-                                "device only, for good.",
+                            if (oneTime) {
+                                "This only asks once -- leaving a project unticked keeps it on this " +
+                                    "device only, for good."
+                            } else {
+                                "Each gets its own private repository on your GitHub. Projects left unticked stay on this phone only."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                         )
                         projects.forEach { project ->
