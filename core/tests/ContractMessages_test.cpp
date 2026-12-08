@@ -12,7 +12,9 @@
 #include "message/HolderMessage.h"
 
 #include <nlohmann/json.hpp>
+#include <sodium.h>
 
+#include <initializer_list>
 #include <string>
 
 namespace {
@@ -29,6 +31,43 @@ struct Host {
 // An ed25519 public key as ssh-keygen writes it.
 const std::string kKey =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
+// A public key line of [type] whose blob holds [fields] after the type's name, each
+// length-prefixed.
+std::string key_of(
+    const std::string& type,
+    std::initializer_list<std::string> fields,
+    std::string tail = ""
+) {
+  std::string blob;
+  const auto add = [&](const std::string& field) {
+    const auto size = static_cast<std::uint32_t>(field.size());
+    for (int shift = 24; shift >= 0; shift -= 8)
+      blob.push_back(static_cast<char>((size >> shift) & 0xff));
+    blob += field;
+  };
+  add(type);
+  for (const auto& field : fields)
+    add(field);
+  blob += tail;
+  REQUIRE(sodium_init() >= 0);
+  std::string out(sodium_base64_encoded_len(blob.size(), sodium_base64_VARIANT_ORIGINAL), '\0');
+  sodium_bin2base64(
+      out.data(),
+      out.size(),
+      reinterpret_cast<const unsigned char*>(blob.data()),
+      blob.size(),
+      sodium_base64_VARIANT_ORIGINAL
+  );
+  out.resize(out.find('\0'));
+  return type + " " + out;
+}
+
+std::string point(std::size_t size) {
+  std::string p(size, '\x07');
+  p[0] = '\x04';
+  return p;
+}
 
 std::string read_error(Host& host, const std::string& message) {
   try {
@@ -158,5 +197,46 @@ TEST_CASE("Importing a recovery key refuses another kind of message", "[messages
   CHECK_THROWS_AS(
       contract::import_recovery_token_global(host.context, {"1234", "{\"cipher\": {}}"}),
       contract::RecoveryTokenInvalid
+  );
+}
+
+TEST_CASE("A device request's key must be complete for its type", "[messages]") {
+  Host host;
+  const auto accepts = [&](const std::string& key) {
+    return contract::write_device_request_message(
+               host.context,
+               {{key, {}, {}}, {}, {}}
+           ).message.find(key) != std::string::npos;
+  };
+  const auto refuses = [&](const std::string& key) {
+    try {
+      contract::write_device_request_message(host.context, {{key, {}, {}}, {}, {}});
+    } catch (const contract::InvalidArgument&) {
+      return true;
+    }
+    return false;
+  };
+  const std::string ed(32, '\x01');
+  CHECK(accepts(key_of("ssh-ed25519", {ed})));
+  CHECK(refuses(key_of("ssh-ed25519", {ed}, "extra")));
+  CHECK(accepts(key_of("ssh-rsa", {"\x01\x00\x01", std::string(256, '\x05')})));
+  CHECK(refuses(key_of("ssh-rsa", {})));
+  CHECK(refuses(key_of("ssh-rsa", {"\x01\x00\x01"})));
+  CHECK(refuses(key_of("ssh-rsa", {"", std::string(256, '\x05')})));
+  CHECK(accepts(key_of("ecdsa-sha2-nistp256", {"nistp256", point(65)})));
+  CHECK(accepts(key_of("ecdsa-sha2-nistp384", {"nistp384", point(97)})));
+  CHECK(accepts(key_of("ecdsa-sha2-nistp521", {"nistp521", point(133)})));
+  CHECK(refuses(key_of("ecdsa-sha2-nistp256", {"nistp384", point(65)})));
+  CHECK(refuses(key_of("ecdsa-sha2-nistp256", {"nistp256", point(64)})));
+  CHECK(refuses(key_of("ecdsa-sha2-nistp256", {"nistp256"})));
+  CHECK(accepts(key_of("sk-ssh-ed25519@openssh.com", {ed, "ssh:"})));
+  CHECK(refuses(key_of("sk-ssh-ed25519@openssh.com", {ed})));
+}
+
+TEST_CASE("A message whose format isn't text isn't a Holder Message", "[messages]") {
+  Host host;
+  CHECK_THAT(
+      read_error(host, R"({"format": 1, "version": 1})"),
+      Catch::Matchers::ContainsSubstring("isn't a Holder Message")
   );
 }

@@ -1,5 +1,9 @@
 package team.holder.android.ui.screens
 
+import team.holder.android.deviceKeyRequestFrom
+
+import team.holder.android.OpenedFile
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -326,6 +330,7 @@ private fun AddDeviceByHand(project: HolderProject, owner: String, repo: String,
             withContext(Dispatchers.IO) { GitIdentity.sshPublicKeyLine(alias = GitIdentity.aliasForProject(project.projectId)) }
         }.getOrElse { "" }
     }
+    val scope = rememberCoroutineScope()
     val chooseFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { readSmallTextFile(context, uri) }.getOrNull()
@@ -355,8 +360,21 @@ private fun AddDeviceByHand(project: HolderProject, owner: String, repo: String,
     Button(
         enabled = !actions.isBusy && request.text.isNotBlank(),
         modifier = Modifier.padding(top = 8.dp),
-        onClick = {
-            val parsed = DeviceKeyRequest.parse(request.text.toString())
+        onClick = { scope.launch {
+            val text = request.text.toString()
+            // A Holder Message is read by core, so its repository is checked below; anything else
+            // (a pasted key or request text) by the text parser.
+            val parsed = if (OpenedFile.of(text) is OpenedFile.DeviceRequest) {
+                runCatching { withContext(Dispatchers.IO) { deviceKeyRequestFrom(text) } }.fold(
+                    onSuccess = { DeviceKeyRequest.Parsed.Found(it) },
+                    onFailure = { failure ->
+                        output.add("Add device", Output.needsYou(failure.message ?: "Couldn't read that device request."))
+                        return@launch
+                    },
+                )
+            } else {
+                DeviceKeyRequest.parse(text)
+            }
             val found = (parsed as? DeviceKeyRequest.Parsed.Found)?.request
             val ownKey = ownKeyLine.trim().split(Regex("""\s+""")).take(2).joinToString(" ")
             when {
@@ -379,7 +397,7 @@ private fun AddDeviceByHand(project: HolderProject, owner: String, repo: String,
                     }
                 }
             }
-        },
+        } },
     ) { Text(if (actions.busyLabel == "Add device") "Adding…" else "Add device") }
 }
 

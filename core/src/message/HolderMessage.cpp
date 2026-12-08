@@ -106,10 +106,31 @@ std::string complete_key(const std::string& line) {
     throw MessageInvalid("its key is damaged");
   blob.resize(length);
   std::size_t at = 0;
-  const auto named = read_field(blob, at);
-  if (std::string(named.begin(), named.end()) != type) throw MessageInvalid("its key is damaged");
-  if (type == "ssh-ed25519" && read_field(blob, at).size() != 32)
-    throw MessageInvalid("its key is damaged");
+  const auto text = [](const std::vector<unsigned char>& field) {
+    return std::string(field.begin(), field.end());
+  };
+  const auto require = [](bool ok) {
+    if (!ok) throw MessageInvalid("its key is damaged");
+  };
+  require(text(read_field(blob, at)) == type);
+  if (type == "ssh-ed25519") {
+    require(read_field(blob, at).size() == 32);
+  } else if (type == "sk-ssh-ed25519@openssh.com") {
+    require(read_field(blob, at).size() == 32);
+    require(!read_field(blob, at).empty()); // the application, such as ssh:
+  } else if (type == "ssh-rsa") {
+    require(!read_field(blob, at).empty()); // exponent
+    require(!read_field(blob, at).empty()); // modulus
+  } else {
+    // ecdsa-sha2-<curve>: the curve's name again, then an uncompressed point of its size.
+    const auto curve = type.substr(std::string("ecdsa-sha2-").size());
+    require(text(read_field(blob, at)) == curve);
+    const auto point = read_field(blob, at);
+    const std::size_t size = curve == "nistp256" ? 65 : curve == "nistp384" ? 97 : 133;
+    require(point.size() == size && point[0] == 4);
+  }
+  // Nothing may follow the key's own fields.
+  require(at == blob.size());
   return type + " " + data;
 }
 
@@ -151,8 +172,12 @@ std::string write(Envelope envelope) {
 Envelope read(const std::string& text) {
   if (text.size() > kMaxMessageBytes) throw MessageInvalid("it is too big to be a Holder Message");
   const auto body = nlohmann::json::parse(text, nullptr, false);
-  if (body.is_discarded() || !body.is_object() || body.value("format", "") != kFormat)
-    throw MessageInvalid("it isn't a Holder Message");
+  const auto is_message = [&] {
+    if (body.is_discarded() || !body.is_object()) return false;
+    const auto format = body.find("format");
+    return format != body.end() && format->is_string() && *format == kFormat;
+  };
+  if (!is_message()) throw MessageInvalid("it isn't a Holder Message");
   const auto version = body.find("version");
   if (version == body.end() || !version->is_number_integer())
     throw MessageInvalid("it has no format version");
