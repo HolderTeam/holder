@@ -23,6 +23,9 @@ sealed interface GitHubError {
      * list. See the plan's "Selective-repository installations" section for detection and
      * the friendly recovery route [installationSettingsUrl] drives. */
     data class RepositoryNotAccessible(val ownerSlashRepo: String, val installationSettingsUrl: String) : GitHubError
+    /** A private repository was asked for, but the one GitHub already has under that name is
+     * public, so Holder won't put the project in it. [settingsUrl] is its settings page. */
+    data class RepositoryIsPublic(val ownerSlashRepo: String, val settingsUrl: String) : GitHubError
     data class RateLimited(val retryAfterSeconds: Int?) : GitHubError
     data class NetworkError(val cause: Throwable) : GitHubError
     /** A validated operational failure from the OAuth relay, not api.github.com. */

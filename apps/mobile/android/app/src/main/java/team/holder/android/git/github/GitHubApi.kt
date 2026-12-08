@@ -35,7 +35,8 @@ internal data class GitHubAuthenticatedUser(val id: Long, val login: String)
 
 /** Part of the public protocol surface (returned from [GitHubConnection.createRepository]),
  * unlike [GitHubInstallation] which stays purely internal. */
-data class GitHubRepo(val ownerLogin: String, val name: String, val sshUrl: String)
+/** A repository on GitHub; [private] is false for a public one. */
+data class GitHubRepo(val ownerLogin: String, val name: String, val sshUrl: String, val private: Boolean)
 
 /** What the signed-in GitHub account may do with a repository, as GitHub reports it. */
 enum class RepositoryAccess {
@@ -633,6 +634,8 @@ internal object GitHubApi {
         ownerLogin = getJSONObject("owner").getString("login"),
         name = getString("name"),
         sshUrl = getString("ssh_url"),
+        // Absent only from a reply that isn't GitHub's; treat it as public, which is refused.
+        private = optBoolean("private", false),
     )
 
     private fun authedRequest(accessToken: String, url: String) = Request.Builder()

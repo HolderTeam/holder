@@ -3,6 +3,7 @@ package team.holder.android.ui.screens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import team.holder.android.GitSyncStatus
 import team.holder.android.git.github.GitHubError
 import team.holder.android.git.github.GitHubStatus
 
@@ -34,5 +35,26 @@ class GuidedSetUpTest {
             listOf(GuidedStep.SignIn, GuidedStep.Approve, GuidedStep.MakeRepository, GuidedStep.FirstSync),
             GuidedStep.entries.toList(),
         )
+    }
+
+    private fun status(pushAt: Long?, pullAt: Long?, error: String? = null) =
+        GitSyncStatus(pushAt, pullAt, 0, 0, null, null, error)
+
+    @Test
+    fun `a remote saved by a setup stopped before its first push hasn't synced`() {
+        assertEquals(false, hasSyncedWithRemote(status(pushAt = null, pullAt = null)))
+        // Pulling from the new, empty repository alone puts nothing on it.
+        assertEquals(false, hasSyncedWithRemote(status(pushAt = null, pullAt = 100, error = "push failed")))
+    }
+
+    @Test
+    fun `a remote pushed to has synced, even if a later sync failed`() {
+        assertEquals(true, hasSyncedWithRemote(status(pushAt = 100, pullAt = 100)))
+        assertEquals(true, hasSyncedWithRemote(status(pushAt = 100, pullAt = 200, error = "offline")))
+    }
+
+    @Test
+    fun `sync history not yet read is not known`() {
+        assertNull(hasSyncedWithRemote(null))
     }
 }

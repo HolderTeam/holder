@@ -148,7 +148,7 @@ class WholeAppSmokeTest {
             // Saved shows as the page itself: success isn't announced.
             awaitText("This address is where Holder pulls and pushes this project.")
             composeRule.onNodeWithContentDescription("Back").performClick()
-            awaitText("This project already syncs with", substring = true)
+            awaitText("but hasn't synced yet", substring = true)
             composeRule.onNodeWithContentDescription("Back").performClick()
 
             awaitText("Send this project to someone who can already reach its repository.", substring = true)

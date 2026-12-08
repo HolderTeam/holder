@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.GitSyncStatus
 import team.holder.android.HolderProject
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
@@ -63,6 +64,11 @@ internal fun guidedStepFor(status: GitHubStatus): GuidedStep? = when (status) {
     is GitHubStatus.Connected -> GuidedStep.MakeRepository
     is GitHubStatus.Unchecked -> null
 }
+
+/** Whether a project with a saved remote has synced with it: a push that went through, so the
+ * remote holds the project. Null while that isn't known. A remote saved by a setup that stopped
+ * before its first sync finished hasn't. */
+internal fun hasSyncedWithRemote(status: GitSyncStatus?): Boolean? = status?.let { it.lastPushAt != null }
 
 /** Setting up sync for a project kept on this device: a guided GitHub setup for most people,
  * and the Remote repository screen for anyone who wants their own Git server. */
@@ -100,10 +106,36 @@ private fun SetUpSyncContent(
     var run by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
 
-    if (!project.gitRemoteUrl.isNullOrBlank()) {
-        Text("This project already syncs with ${remoteSummary(project.gitRemoteUrl)}.")
-        Button(onClick = onDone, modifier = Modifier.padding(top = 12.dp)) { Text("Open \"${project.name}\"") }
-        return
+    // For a project whose remote is saved: whether it has synced with it yet.
+    var synced by remember(project.gitRemoteUrl) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(project.projectId, project.gitRemoteUrl) {
+        if (!project.gitRemoteUrl.isNullOrBlank()) {
+            synced = hasSyncedWithRemote(
+                runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncStatus(project.projectId) } }.getOrNull(),
+            ) ?: false
+        }
+    }
+
+    /** The first sync, given a few goes, then the finish. */
+    suspend fun firstSync(thisRun: Int) {
+        suspend fun sync() = withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) }
+        var result = sync()
+        // GitHub can take a moment to accept a key it has just been given, or be having a busy day:
+        // after a setup that may have felt long, give it the benefit of the doubt before asking.
+        for (wait in FIRST_SYNC_RETRY_WAITS_MILLIS) {
+            if (result.pullError == null && result.pushError == null) break
+            output.add("Sync", syncNowOutput(result))
+            delay(wait)
+            result = sync()
+        }
+        output.add("Sync", syncNowOutput(result))
+        if (thisRun != run) return
+        if (result.pullError != null || result.pushError != null) {
+            problem = "The repository is ready, but the first sync didn't finish. Try again in a moment."
+            return
+        }
+        requestNotificationPermission()
+        finished = true
     }
 
     suspend fun makeRepositoryAndSync(thisRun: Int) {
@@ -121,24 +153,7 @@ private fun SetUpSyncContent(
             }
         }
         step = GuidedStep.FirstSync
-        suspend fun sync() = withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) }
-        var synced = sync()
-        // GitHub can take a moment to accept a key it has just been given, or be having a busy day:
-        // after a setup that may have felt long, give it the benefit of the doubt before asking.
-        for (wait in FIRST_SYNC_RETRY_WAITS_MILLIS) {
-            if (synced.pullError == null && synced.pushError == null) break
-            output.add("Sync", syncNowOutput(synced))
-            delay(wait)
-            synced = sync()
-        }
-        output.add("Sync", syncNowOutput(synced))
-        if (thisRun != run) return
-        if (synced.pullError != null || synced.pushError != null) {
-            problem = "The repository is ready, but the first sync didn't finish. Try again in a moment."
-            return
-        }
-        requestNotificationPermission()
-        finished = true
+        firstSync(thisRun)
     }
 
     /** Takes the setup as far as it can go from [status]: signing in waits on the browser,
@@ -170,14 +185,13 @@ private fun SetUpSyncContent(
         }
     }
 
-    fun start(fresh: Boolean, openGitHub: Boolean = true) {
+    fun launchRun(action: suspend (Int) -> Unit) {
         val thisRun = ++run
         problem = null
         working = true
         scope.launch {
             try {
-                val status = if (fresh) GitHubConnection.status(context) else githubStatus
-                carryOn(thisRun, status, openGitHub)
+                action(thisRun)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -188,9 +202,47 @@ private fun SetUpSyncContent(
         }
     }
 
+    fun start(fresh: Boolean, openGitHub: Boolean = true) = launchRun { thisRun ->
+        val status = if (fresh) GitHubConnection.status(context) else githubStatus
+        carryOn(thisRun, status, openGitHub)
+    }
+
     // Approving Holder happens on GitHub; once it returns connected, carry straight on.
     LaunchedEffect(githubStatus, step) {
         if (step == GuidedStep.Approve && !working && githubStatus is GitHubStatus.Connected) start(fresh = false)
+    }
+
+    if (finished && step == null) {
+        AllSet(project, onDone)
+        return
+    }
+    if (!project.gitRemoteUrl.isNullOrBlank() && step == null) {
+        val where = remoteSummary(project.gitRemoteUrl)
+        when (synced) {
+            null -> Text("Checking…")
+            true -> {
+                Text("This project already syncs with $where.")
+                Button(onClick = onDone, modifier = Modifier.padding(top = 12.dp)) { Text("Open \"${project.name}\"") }
+            }
+            false -> {
+                Text("\"${project.name}\" is set up to sync with $where, but hasn't synced yet.")
+                problem?.let { message ->
+                    Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
+                }
+                Button(
+                    onClick = { launchRun { thisRun -> firstSync(thisRun) } },
+                    enabled = !working,
+                    modifier = Modifier.padding(top = 12.dp),
+                ) {
+                    if (working) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("Sync now")
+                    }
+                }
+            }
+        }
+        return
     }
 
     val current = step
@@ -209,8 +261,17 @@ private fun SetUpSyncContent(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                Button(onClick = { start(fresh = true) }, modifier = Modifier.padding(top = 12.dp)) {
-                    Text("Start")
+                // Checking GitHub happens before any step shows, so its progress and any
+                // failure show here.
+                problem?.let { message ->
+                    Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
+                }
+                Button(onClick = { start(fresh = true) }, enabled = !working, modifier = Modifier.padding(top = 12.dp)) {
+                    if (working) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text(if (problem == null) "Start" else "Try again")
+                    }
                 }
             }
         }
@@ -262,12 +323,7 @@ private fun SetUpSyncContent(
         }
     }
     if (finished) {
-        Text("You're all set", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
-        Text(
-            "\"${project.name}\" is now kept safe on GitHub, and Holder keeps it in sync by itself. Well done. Sync setup is complete. Go create cards and explore your ideas.",
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text("Open \"${project.name}\"") }
+        AllSet(project, onDone, modifier = Modifier.padding(top = 24.dp))
         return
     }
     problem?.let { message ->
@@ -290,5 +346,18 @@ private fun SetUpSyncContent(
     }
     if (!working) {
         TextButton(onClick = onAdvanced, modifier = Modifier.padding(top = 8.dp)) { Text("Configure a Git repo instead") }
+    }
+}
+
+/** The end of a setup: the project syncs, and the way into it. */
+@Composable
+private fun AllSet(project: HolderProject, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text("You're all set", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "\"${project.name}\" is now kept safe on GitHub, and Holder keeps it in sync by itself. Well done. Sync setup is complete. Go create cards and explore your ideas.",
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text("Open \"${project.name}\"") }
     }
 }

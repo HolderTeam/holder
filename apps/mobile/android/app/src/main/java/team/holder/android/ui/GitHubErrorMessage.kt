@@ -13,6 +13,9 @@ fun githubErrorMessage(error: GitHubError): String = when (error) {
     GitHubError.AuthorizationRequired -> "GitHub needs to be reconnected"
     is GitHubError.InstallationRequired -> "Holder Project Setup isn't installed on your GitHub account yet"
     is GitHubError.RepositoryNotAccessible -> "GitHub needs one more permission for this repository"
+    is GitHubError.RepositoryIsPublic ->
+        "A public repository for this project already exists on your GitHub (${error.ownerSlashRepo}). " +
+            "Make it private or delete it on GitHub, then try again."
     is GitHubError.RateLimited -> "GitHub request was rate limited -- try again shortly"
     is GitHubError.NetworkError -> "Could not reach GitHub -- check your connection and try again"
     GitHubError.RelayUnavailable -> "GitHub sign-in service is unavailable -- try again"

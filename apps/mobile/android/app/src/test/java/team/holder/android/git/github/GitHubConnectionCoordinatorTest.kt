@@ -2313,7 +2313,7 @@ class GitHubConnectionCoordinatorTest {
 
         assertEquals(
             GitHubResult.Success(
-                GitHubRepo("alice", "holder-project", "git@github.com:alice/holder-project.git"),
+                GitHubRepo("alice", "holder-project", "git@github.com:alice/holder-project.git", private = true),
             ),
             result,
         )
@@ -2323,6 +2323,37 @@ class GitHubConnectionCoordinatorTest {
                 "GET /repos/alice/holder-project Bearer gho_a",
             ),
             requests,
+        )
+    }
+
+    @Test
+    fun aPrivateRepositoryIsNeverTheExistingPublicOneOfTheSameName() = runBlocking(Dispatchers.IO) {
+        val requests = CopyOnWriteArrayList<String>()
+
+        val asked = { private: Boolean ->
+            runBlocking {
+                GitHubConnection.createRepositoryWithAuthority(
+                    context = fakeContext,
+                    authority = controlPlaneAuthority(),
+                    client = collisionClient(requests, existingPrivate = false),
+                    login = "alice",
+                    name = "holder-project",
+                    description = "Project",
+                    private = private,
+                )
+            }
+        }
+
+        assertEquals(
+            GitHubResult.Failure(
+                GitHubError.RepositoryIsPublic("alice/holder-project", "https://github.com/alice/holder-project/settings"),
+            ),
+            asked(true),
+        )
+        // Asked for public, the existing public one is what was wanted.
+        assertEquals(
+            GitHubResult.Success(GitHubRepo("alice", "holder-project", "git@github.com:alice/holder-project.git", private = false)),
+            asked(false),
         )
     }
 
@@ -2506,7 +2537,7 @@ class GitHubConnectionCoordinatorTest {
         accountType = "User",
     )
 
-    private fun collisionClient(requests: MutableList<String>): OkHttpClient =
+    private fun collisionClient(requests: MutableList<String>, existingPrivate: Boolean = true): OkHttpClient =
         OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             requests += "${request.method} ${request.url.encodedPath} ${request.header("Authorization")}"
@@ -2514,7 +2545,7 @@ class GitHubConnectionCoordinatorTest {
                 "POST" to "/user/repos" -> 422 to
                     "{\"message\":\"Repository creation failed.\",\"errors\":[{\"message\":\"name already exists on this account\"}]}"
                 "GET" to "/repos/alice/holder-project" -> 200 to
-                    "{\"owner\":{\"login\":\"alice\"},\"name\":\"holder-project\",\"ssh_url\":\"git@github.com:alice/holder-project.git\"}"
+                    "{\"owner\":{\"login\":\"alice\"},\"name\":\"holder-project\",\"ssh_url\":\"git@github.com:alice/holder-project.git\",\"private\":$existingPrivate}"
                 "POST" to "/repos/alice/holder-project/keys" -> 422 to
                     "{\"message\":\"Validation Failed\",\"errors\":[{\"message\":\"key is already in use\"}]}"
                 "GET" to "/repos/alice/holder-project/keys" -> 200 to
