@@ -1,5 +1,15 @@
 package team.holder.android.ui.screens
 
+import team.holder.android.ui.LocalNetworkPermissionDialog
+
+import team.holder.android.ui.rememberLocalNetworkPermission
+
+import android.widget.Toast
+
+import team.holder.android.sync.syncNow
+
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,6 +110,9 @@ fun ProjectListScreen(
     var syncStatuses by remember { mutableStateOf<Map<String, GitSyncStatus>>(emptyMap()) }
     var activityByProject by remember { mutableStateOf<Map<String, ProjectCardActivity>>(emptyMap()) }
     var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
+    var syncing by remember { mutableStateOf(false) }
+    val localNetwork = rememberLocalNetworkPermission()
+    LocalNetworkPermissionDialog(localNetwork)
 
     suspend fun refreshSyncStatuses(projects: List<HolderProject>) {
         for (project in projects.filterNot { it.gitRemoteUrl.isNullOrBlank() }) {
@@ -178,7 +191,20 @@ fun ProjectListScreen(
             // LazyColumn's scrolling both get the actual remaining bounded height to work
             // with -- the notice banner above (when present) is the only sibling competing
             // for space in this Column.
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            // Pulling the list down syncs every project with a remote now.
+            PullToRefreshBox(
+                isRefreshing = syncing,
+                onRefresh = {
+                    syncing = true
+                    scope.launch {
+                        val blocked = syncNow((state as? LoadState.Success)?.value.orEmpty(), localNetwork)
+                        refresh()
+                        syncing = false
+                        blocked?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                    }
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
                 when (val current = state) {
                     is LoadState.Loading -> CenteredMessage {
                         CircularProgressIndicator()

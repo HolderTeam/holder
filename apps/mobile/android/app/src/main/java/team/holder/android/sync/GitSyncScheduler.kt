@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 
 private const val UNIQUE_WORK_NAME = "git-sync"
 private const val SOON_WORK_NAME = "git-sync-soon"
+private const val OPEN_WORK_NAME = "git-sync-open"
 
 /** Input to [GitSyncWorker]: sync now, not when the user's interval says it's due. */
 internal const val SYNC_SOON_KEY = "soon"
@@ -27,8 +28,9 @@ internal const val SYNC_SOON_KEY = "soon"
  * autosave. */
 internal const val SYNC_AFTER_CHANGE_SECONDS = 30L
 
-/** Opening Holder syncs at most this often, so returning to it again and again doesn't. */
-private const val SYNC_ON_OPEN_MIN_GAP_MS = 60_000L
+/** Opening Holder syncs at most this often, so returning to it again and again doesn't. While
+ * it stays open, it pulls this often too, so another device's changes arrive within a minute. */
+internal const val SYNC_ON_OPEN_MIN_GAP_MS = 60_000L
 
 /** Reconciles WorkManager's scheduled periodic sync with HolderSettings, matching an
  * enable/disable toggle and an interval the user can change from SettingsScreen. Call
@@ -51,6 +53,7 @@ object GitSyncScheduler {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var pending: Job? = null
     private var lastOpenSyncAt = 0L
+    private var whileOpen: Job? = null
 
     /** Syncs [SYNC_AFTER_CHANGE_SECONDS] after the last of a run of local changes. Each change
      * restarts the wait. The sync waits for a network, so changes made offline go out once the
@@ -71,7 +74,47 @@ object GitSyncScheduler {
     fun syncOnOpen(context: Context, nowMs: Long = System.currentTimeMillis()) {
         if (nowMs - lastOpenSyncAt < SYNC_ON_OPEN_MIN_GAP_MS) return
         lastOpenSyncAt = nowMs
-        enqueueSoon(context.applicationContext)
+        enqueueOpenSync(context.applicationContext)
+    }
+
+    /** A pull while Holder is open, in its own queue of at most one: while one waits for a
+     * network or runs, a newer one is dropped, so being offline doesn't pile them up behind the
+     * syncs that send changes. */
+    private fun enqueueOpenSync(context: Context) {
+        val request = OneTimeWorkRequestBuilder<GitSyncWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setInputData(workDataOf(SYNC_SOON_KEY to true))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(OPEN_WORK_NAME, ExistingWorkPolicy.KEEP, request)
+    }
+
+    /** Holder came to the foreground: sync now if it hasn't lately, then about once a minute
+     * while it stays open. A sync with nothing new is one small request per project. */
+    @Synchronized
+    fun foregroundStarted(context: Context) {
+        val appContext = context.applicationContext
+        syncOnOpen(appContext)
+        // Already counting, as after a rotation: carry on, so the minute isn't started over.
+        if (whileOpen?.isActive == true) return
+        whileOpen = scope.launch {
+            while (true) {
+                delay(SYNC_ON_OPEN_MIN_GAP_MS)
+                syncOnOpen(appContext)
+            }
+        }
+    }
+
+    /** Holder left the foreground: stop pulling, and send changes still waiting out
+     * [SYNC_AFTER_CHANGE_SECONDS] now, before Android pauses the app. */
+    @Synchronized
+    fun foregroundStopped(context: Context) {
+        whileOpen?.cancel()
+        whileOpen = null
+        if (pending?.isActive == true) {
+            pending?.cancel()
+            pending = null
+            enqueueSoon(context.applicationContext)
+        }
     }
 
     /** One sync as soon as there's a network. One already running isn't cancelled: this one runs

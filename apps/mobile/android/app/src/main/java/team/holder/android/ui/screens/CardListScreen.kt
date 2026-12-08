@@ -1,5 +1,13 @@
 package team.holder.android.ui.screens
 
+import team.holder.android.ui.LocalNetworkPermissionDialog
+
+import team.holder.android.ui.rememberLocalNetworkPermission
+
+import team.holder.android.sync.syncNow
+
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -143,6 +151,10 @@ fun CardListScreen(
             breadcrumbs = emptyList()
         }
     }
+
+    var syncing by remember { mutableStateOf(false) }
+    val localNetwork = rememberLocalNetworkPermission()
+    LocalNetworkPermissionDialog(localNetwork)
 
     suspend fun refresh() {
         cardsState = runCatching {
@@ -307,7 +319,21 @@ fun CardListScreen(
                 }
             }
 
-            Box(modifier = Modifier.weight(1f)) {
+            // Pulling the list down syncs this project now.
+            PullToRefreshBox(
+                isRefreshing = syncing,
+                onRefresh = {
+                    syncing = true
+                    scope.launch {
+                        val project = runCatching { withContext(Dispatchers.IO) { HolderNative.getProject(projectId) } }.getOrNull()
+                        val blocked = project?.let { syncNow(listOf(it), localNetwork) }
+                        refresh()
+                        syncing = false
+                        blocked?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            ) {
                 val search = searchState
                 if (search != null) {
                     SearchResultsList(search, onCardClick)
@@ -432,12 +458,12 @@ private fun CardListBody(
 ) {
     when (state) {
         is LoadState.Loading -> CenteredMessage { CircularProgressIndicator() }
-        is LoadState.Error -> CenteredMessage { Text("Failed to load cards: ${state.message}") }
+        is LoadState.Error -> PullableMessage { Text("Failed to load cards: ${state.message}") }
         is LoadState.Success -> {
             val allCards = state.value
             val cards = if (boardViewEnabled) sortKeyOrderedSiblings(currentParentId, allCards) else plainListOrder(listOrder, allCards)
             if (cards.isEmpty()) {
-                CenteredMessage { Text("No cards yet") }
+                PullableMessage { Text("No cards yet") }
             } else {
                 val lazyListState = rememberLazyListState()
                 // Hoisted above the per-row `items` scope: the row currently being dragged and
@@ -749,3 +775,14 @@ private fun MoveIntoDialog(
 
 /** Fewer targets than this fit on screen, so the dialog shows no filter. */
 private const val MOVE_INTO_FILTER_FROM = 8
+
+/** A message where the card list would be, that pull to refresh can still be pulled from: it
+ * needs something scrollable under the gesture. */
+@Composable
+private fun PullableMessage(content: @Composable () -> Unit) {
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        item {
+            Box(modifier = Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { content() }
+        }
+    }
+}

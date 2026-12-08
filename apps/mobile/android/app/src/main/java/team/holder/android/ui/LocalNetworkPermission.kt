@@ -35,10 +35,13 @@ class LocalNetworkPermission internal constructor(private val context: Context) 
     private var explanationAnswer: CompletableDeferred<Boolean>? = null
 
     /** Null when [host] can be reached: no host, not local, already allowed, or the user
-     * allows it now. Otherwise the message to show, and the caller should not connect. */
-    suspend fun ensureAllowed(host: String?): String? {
+     * allows it now. Otherwise the message to show, and the caller should not connect. With
+     * [ask] false, a local host that isn't allowed yet is refused without asking, as after the
+     * person has just said no. */
+    suspend fun ensureAllowed(host: String?, ask: Boolean = true): String? {
         if (host == null || LocalNetworkAccess.isGranted(context)) return null
         if (!withContext(Dispatchers.IO) { LocalNetworkAccess.mayBeLocal(host) }) return null
+        if (!ask) return LocalNetworkAccess.BLOCKED_MESSAGE
         val launcher = launcher ?: return LocalNetworkAccess.BLOCKED_MESSAGE
         if (!explain(host)) return LocalNetworkAccess.BLOCKED_MESSAGE
         // One request at a time: a newer one supersedes a request whose result never came
