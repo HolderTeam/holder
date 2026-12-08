@@ -674,6 +674,8 @@ jobs:
         test "$(cat "$STAGE/release/holder-daemon-commit.txt")" = "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
         test -x "$STAGE/usr/bin/holderd"
     - uses: ./.github/actions/linux-daemon-deps
+    - name: Install system German OCR for language-readiness tests
+      run: sudo apt-get install -y tesseract-ocr-deu
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
         python-version: '3.14'
@@ -681,6 +683,8 @@ jobs:
       working-directory: contract
       env:
         HOLDER_CONFORMANCE_EXAMPLES: '100'
+        HOLDER_TEST_FRENCH_OCR: '1'
+        HOLDER_TEST_SYSTEM_GERMAN_OCR: '1'
       run: |
         set -euo pipefail
         multiarch="$(gcc -print-multiarch)"
