@@ -266,6 +266,7 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(
     if language == "deu" and not os.environ.get("HOLDER_TEST_SYSTEM_GERMAN_OCR"):
         pytest.skip("install German Tesseract data and set HOLDER_TEST_SYSTEM_GERMAN_OCR to test system OCR")
     monkeypatch.setenv("HOLDER_OCR_LANGUAGE", language)
+    bundled_data = os.environ.get("HOLDER_TEST_BUNDLED_OCR_DATA")
     fixtures = CONTRACT.parent / "daemon/tests/fixtures/ocr"
     jpeg = fixtures / f"{fixture}.jpg"
     pdf = tmp_path / "mixed.pdf"
@@ -324,6 +325,20 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(
                 hit, = api.call("search_pdf_pages", project_id=project, q=f'"{phrase}"')
                 assert hit["pdf_page"]["asset_id"] == asset_id
                 assert hit["pdf_page"]["page_number"] == page_number
+                if bundled_data and language in ("eng", "fra"):
+                    # The same scanned page must fail explicit OCR when its bundled model is hidden.
+                    model = Path(bundled_data) / f"{language}.traineddata"
+                    hidden = model.rename(model.with_suffix(".hidden"))
+                    try:
+                        target = (
+                            f"/projects/{project}/extractions/preview?resource_id={imported['resource_id']}"
+                            f"&asset_id={asset_id}&ocr_language={language}"
+                        )
+                        status, body = daemon.request("POST", target)
+                        assert status == 422, body
+                        assert "OCR language data is unavailable" in body["error"]["message"]
+                    finally:
+                        hidden.rename(model)
             else:
                 preview = api.call("preview_pdf_extraction", project_id=project,
                                    resource_id=imported["resource_id"], asset_id=asset_id,

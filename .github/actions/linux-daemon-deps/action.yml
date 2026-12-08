@@ -1,5 +1,9 @@
 name: Linux daemon dependencies
 description: Install the Ubuntu packages that build and run holderd
+inputs:
+  install-ocr-data:
+    description: Install system English and French Tesseract data for tests
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -27,6 +31,8 @@ runs:
           libtesseract-dev \
           libcurl4-openssl-dev \
           libleptonica-dev \
-          tesseract-ocr-eng \
-          tesseract-ocr-fra \
           libsecret-1-dev
+    - name: Install system English and French OCR data
+      if: inputs.install-ocr-data == 'true'
+      shell: bash
+      run: sudo apt-get install -y tesseract-ocr-eng tesseract-ocr-fra
