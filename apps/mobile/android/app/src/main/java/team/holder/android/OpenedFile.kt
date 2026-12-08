@@ -51,7 +51,11 @@ sealed interface OpenedFile {
             } catch (_: JSONException) {
                 null
             }
-            if (message?.opt("format") != FORMAT) return NotAMessage
+            if (message?.opt("format") != FORMAT) {
+                // Judged by what it claims to be, not by whether it parses: a cut-off message must
+                // never pass for a bare key, which would lose the repository it names.
+                return if (text.contains("\"$FORMAT\"")) Refused("This Holder file is damaged. Ask for a new one.") else NotAMessage
+            }
             return when (message.optString("type")) {
                 "recovery.key" -> RecoveryKey(text)
                 "device.request" -> DeviceRequest(text)

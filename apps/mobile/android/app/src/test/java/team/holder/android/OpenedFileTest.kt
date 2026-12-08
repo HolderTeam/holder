@@ -44,4 +44,16 @@ class OpenedFileTest {
         assertFalse(OpenedFile.isPlainProjectFile(message("recovery.key", """{"cipher": {}}""")))
         assertFalse(OpenedFile.isPlainProjectFile("not json"))
     }
+
+    @Test
+    fun aDamagedMessageIsRefused_neverTakenForPlainText() {
+        val request = message(
+            "device.request",
+            """{"public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl", "repository": "alice/notes"}""",
+        )
+        for (damaged in listOf(request.dropLast(1), request.take(request.length / 2 + 40))) {
+            val refused = OpenedFile.of(damaged) as OpenedFile.Refused
+            assertTrue(refused.reason.contains("damaged"))
+        }
+    }
 }
