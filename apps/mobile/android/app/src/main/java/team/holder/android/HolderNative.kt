@@ -4,6 +4,8 @@ import android.content.Context
 import team.holder.android.contract.Card
 import team.holder.android.contract.ProjectCardActivity
 import team.holder.android.contract.CardListItem
+import team.holder.android.contract.CardBreadcrumbKind
+import team.holder.android.contract.HierarchyInvalidException
 import team.holder.android.contract.CardMetadata
 import team.holder.android.contract.CardMove
 import team.holder.android.contract.CardMoveIntent
@@ -732,6 +734,48 @@ object HolderNative {
         includeChildCount: Boolean = false,
     ): Page<CardListItem> = readLane.call { context ->
         Cards.listCards(context, projectId, parent, tag, order, limit, cursor, includeContent, includeChildCount)
+    }
+
+    /** One Board level: the live cards directly under [parentCardId] (the top level when null),
+     * in sibling order, each with its live child count. Only that level is read, however large
+     * the project (issue #720). */
+    fun listBoardLevel(projectId: String, parentCardId: String?): List<HolderCard> {
+        val parent = parentCardId?.let { ListCardsParent.CardId(it) } ?: ListCardsParent.Roots
+        val result = ArrayList<HolderCard>()
+        readLane.call { context ->
+            var cursor: String? = null
+            do {
+                val page = Cards.listCards(context, projectId, parent, order = ListCardsOrder.SORT_KEY_ASC,
+                    limit = 500, cursor = cursor, includeChildCount = true)
+                page.items.mapTo(result) { card ->
+                    HolderCard(
+                        cardId = card.cardId,
+                        projectId = card.projectId,
+                        title = card.title,
+                        parentCardId = card.parentCardId,
+                        createdAt = card.createdAt,
+                        updatedAt = card.updatedAt,
+                        sortKey = card.sortKey,
+                        deletedAt = card.deletedAt,
+                        childCount = card.childCount,
+                    )
+                }
+                cursor = page.nextCursor
+            } while (cursor != null)
+        }
+        return result
+    }
+
+    /** [cardId]'s path from the top level as (cardId, title), ending with the card itself; null
+     * when it's gone, trashed or no longer reachable from the top level. */
+    fun cardPath(projectId: String, cardId: String): List<Pair<String, String>>? = try {
+        readLane.call { Cards.getCardBreadcrumbs(it, projectId, cardId) }
+            .filter { it.kind == CardBreadcrumbKind.CARD }
+            .map { it.id to it.title }
+    } catch (_: NotFoundException) {
+        null
+    } catch (_: HierarchyInvalidException) {
+        null
     }
 
     fun listCards(projectId: String): List<HolderCard> {
