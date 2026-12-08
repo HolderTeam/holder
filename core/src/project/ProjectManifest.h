@@ -10,6 +10,12 @@ namespace holder::project {
 
 inline constexpr const char* kProjectBootstrapPath = ".holder/privacy.json";
 inline constexpr const char* kProjectManifestPath = ".holder/project.json";
+// What the .holder folder is, for anyone browsing the repository. Written when missing, never
+// rewritten, so a note someone adds to it stays.
+inline constexpr const char* kProjectReadmePath = ".holder/README.md";
+
+// The README's text: the same in every project, naming nothing about it, since it isn't encrypted.
+std::string project_readme();
 // Device-local marker for a recovery waiting on a remote. It is never tracked by Git.
 inline constexpr const char* kPendingRecoveryPath = ".git/holder-recovery-pending";
 

@@ -106,6 +106,28 @@ std::string render_project_manifest(const holder::model::Project& project) {
   return holder::privacy::encrypt_project_blob(project.project_id, *project.project_key_id, plain);
 }
 
+std::string project_readme() {
+  return R"(# Holder
+
+This folder belongs to Holder (https://www.holder.team). It keeps what
+Holder needs to know about this project, so every device that syncs it
+agrees:
+
+- `privacy.json` — which project this is, and whether its cards are
+  encrypted.
+- `project.json` — the project's name and settings.
+- `devices/` — the devices that have been allowed to sync it, and who
+  allowed them.
+
+Please don't edit, move or delete these files by hand. Holder writes them
+as you use it, and other devices rely on them. To change a setting, use
+Holder.
+
+If this project's cards are encrypted, the files in `cards/` are only
+readable in Holder, with the project's key.
+)";
+}
+
 void write_project_manifest(holder::git::GitOps& git, const holder::model::Project& project) {
   auto operation = git.lock_operation(project.root_path);
   git.open_or_init(project.root_path);
@@ -113,6 +135,17 @@ void write_project_manifest(holder::git::GitOps& git, const holder::model::Proje
   git.write_file(kProjectManifestPath, render_project_manifest(project));
   git.stage_path(kProjectBootstrapPath);
   git.stage_path(kProjectManifestPath);
+  // Only when nothing at all is there: a symlink, even a dangling one, is never followed, since a
+  // synced repository could point it outside the project.
+  std::error_code readme_error;
+  const auto readme = std::filesystem::symlink_status(
+      std::filesystem::path(project.root_path) / kProjectReadmePath,
+      readme_error
+  );
+  if (readme.type() == std::filesystem::file_type::not_found) {
+    git.write_file(kProjectReadmePath, project_readme());
+    git.stage_path(kProjectReadmePath);
+  }
 }
 
 holder::model::Project read_project_manifest(const std::filesystem::path& root_path) {
