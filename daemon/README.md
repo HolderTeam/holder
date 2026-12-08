@@ -325,7 +325,7 @@ sudo dnf install -y \
   boost-devel openssl-devel sqlite-devel json-devel spdlog-devel yaml-cpp-devel \
   'pkgconfig(libgit2)' md4c-devel catch-devel libsodium-devel libsecret-devel \
   'pkgconfig(poppler-cpp)' 'pkgconfig(tesseract)' 'pkgconfig(lept)' \
-  tesseract-langpack-eng tesseract-langpack-fra libcurl-devel \
+  tesseract-langpack-eng tesseract-langpack-fra tesseract-langpack-deu libcurl-devel \
   clang18-tools-extra
 
 ./make.sh
