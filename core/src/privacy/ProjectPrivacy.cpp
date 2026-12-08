@@ -1,4 +1,5 @@
 #include "privacy/ProjectPrivacy.h"
+#include "platform/Fs.h"
 
 #include "privacy/CryptoService.h"
 #include "privacy/PlatformKeyring.h"
@@ -229,6 +230,7 @@ void write_privacy_meta(
     const std::string& project_id,
     const std::string& key_id
 ) {
+  holder::core::require_no_link_below(repo_root, ".holder/privacy.json");
   const auto path = repo_root / ".holder" / "privacy.json";
   std::filesystem::create_directories(path.parent_path());
   nlohmann::json body = {

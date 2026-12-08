@@ -263,6 +263,7 @@ class GitRepo {
   friend class RevisionReferenceResolver;
 
   void ensure_open() const;
+  void refuse_symlinks_on_checkout();
 
   DivergedMergeResult merge_diverged(
       const std::string& name,

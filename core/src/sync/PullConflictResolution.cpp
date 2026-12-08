@@ -1,4 +1,5 @@
 #include "sync/PullConflictResolution.h"
+#include "platform/Fs.h"
 
 #include "card/CardFrontMatter.h"
 #include "card/CardPaths.h"
@@ -172,6 +173,7 @@ int resolve_pull_conflicts(
         !git.read_blob_at(diverged.local_oid_hex, trash_path).has_value() ||
         git.read_blob_at(diverged.remote_oid_hex, trash_path).has_value())
       continue;
+    holder::core::require_no_link_below(git.repo_dir(), trash_path);
     const auto trash_file = git.repo_dir() / trash_path;
     if (!std::filesystem::exists(trash_file)) continue;
     std::filesystem::remove(trash_file);
@@ -291,6 +293,7 @@ int resolve_pull_conflicts(
                     : plain
       );
       git.stage_path(restoration.path);
+      holder::core::require_no_link_below(git.repo_dir(), restoration.trash_path);
       std::filesystem::remove(git.repo_dir() / restoration.trash_path);
       git.remove_path(restoration.trash_path);
       restored_paths.push_back(restoration.path);

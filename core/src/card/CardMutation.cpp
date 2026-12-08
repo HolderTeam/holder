@@ -1,4 +1,5 @@
 #include "card/CardMutation.h"
+#include "platform/Fs.h"
 
 #include "git/GitOps.h"
 #include "platform/Tx.h"
@@ -182,8 +183,10 @@ void restore_original_files(
     const std::filesystem::path& root,
     const Json& saved
 ) {
-  for (const auto& [key, file] : saved.at("files").items())
+  for (const auto& [key, file] : saved.at("files").items()) {
+    holder::core::require_no_link_below(root, journal_file_path(key));
     restore(fs, root / journal_file_path(key), file.at("before"));
+  }
 }
 
 // Restore the index as it was before the operation, then take the operation's
@@ -286,6 +289,7 @@ void recover_journal(
   }
   for (const auto& [key, file] : saved.at("files").items()) {
     if (!file.contains("after")) continue;
+    holder::core::require_no_link_below(root, journal_file_path(key));
     const auto path = root / journal_file_path(key);
     if (snapshot(fs, path) == file.at("after")) {
       restore(fs, path, file.at("before"));

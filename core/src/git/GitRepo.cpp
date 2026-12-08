@@ -1,5 +1,7 @@
 #include "git/GitRepo.h"
 
+#include "platform/Fs.h"
+
 #include "git/GitHubHostTrust.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 
@@ -615,6 +617,7 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
   int rc = git_repository_open(&r, repo_dir_.string().c_str());
   if (rc == 0) {
     repo_ = r;
+    refuse_symlinks_on_checkout();
     spdlog::info("Opened existing git repo: {}", repo_dir_.string());
     return;
   }
@@ -630,7 +633,24 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
   if (rc != 0) throw git_err("git_repository_init_ext failed", rc);
 
   repo_ = r;
+  refuse_symlinks_on_checkout();
   spdlog::info("Initialized new git repo: {}", repo_dir_.string());
+}
+
+// A project's files come from every device that syncs it: a committed symlink is checked out as a
+// small file holding its target, never as a link that could lead outside the project.
+void GitRepo::refuse_symlinks_on_checkout() {
+  git_config* config = nullptr;
+  int rc = git_repository_config(&config, reinterpret_cast<git_repository*>(repo_));
+  if (rc != 0) throw git_err("git_repository_config failed", rc); // LCOV_EXCL_LINE
+  int current = 1;
+  if (git_config_get_bool(&current, config, "core.symlinks") != 0 || current != 0)
+    rc = git_config_set_bool(config, "core.symlinks", 0);
+  git_config_free(config);
+  // Another open of the same repository may hold the config's lock; it's setting the same value,
+  // and the writes below refuse links anyway, so opening carries on.
+  if (rc != 0)
+    spdlog::warn("Couldn't set core.symlinks=false for {}", repo_dir_.string()); // LCOV_EXCL_LINE
 }
 
 void GitRepo::open_existing(const fs::path& repo_dir) {
@@ -644,6 +664,7 @@ void GitRepo::open_existing(const fs::path& repo_dir) {
   const int rc = git_repository_open(&r, repo_dir_.string().c_str());
   if (rc != 0) throw git_err("git_repository_open failed", rc);
   repo_ = r;
+  refuse_symlinks_on_checkout();
 }
 
 void GitRepo::write_file(const fs::path& relative_path, const std::string& content) {
@@ -653,6 +674,7 @@ void GitRepo::write_file(const fs::path& relative_path, const std::string& conte
   const char* wd = git_repository_workdir(reinterpret_cast<git_repository*>(repo_));
   if (!wd) throw std::runtime_error("Repository has no working directory (bare?)");
 
+  holder::core::require_no_link_below(fs::path(wd), relative_path);
   fs::path full = fs::path(wd) / relative_path;
 
   std::error_code ec;
