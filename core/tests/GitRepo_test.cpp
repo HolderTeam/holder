@@ -1673,3 +1673,60 @@ TEST_CASE("A pull checks out only with symlinks confirmed off", "[git][symlinks]
   local.pull_fetched_ff_only("origin");
   CHECK(std::filesystem::exists(dir / "local" / "cards" / "a.md"));
 }
+
+TEST_CASE(
+    "A pull ignores symlinks turned back on after the project was opened",
+    "[git][symlinks]"
+) {
+  const auto dir = make_temp_dir();
+  const auto remote_dir = dir / "remote";
+  const auto local_dir = dir / "local";
+
+  git_libgit2_init();
+  git_repository* remote = nullptr;
+  REQUIRE(git_repository_init(&remote, remote_dir.string().c_str(), 0) == 0);
+  git_config* config = nullptr;
+  REQUIRE(git_repository_config(&config, remote) == 0);
+  REQUIRE(git_config_set_bool(config, "core.symlinks", 1) == 0);
+  git_config_free(config);
+  std::filesystem::create_directories(remote_dir / "cards");
+  std::error_code linked;
+  std::filesystem::create_symlink(dir / "outside.txt", remote_dir / "cards" / "planted.md", linked);
+  if (linked) {
+    git_repository_free(remote);
+    git_libgit2_shutdown();
+    return; // Windows without symlink rights.
+  }
+  git_index* index = nullptr;
+  REQUIRE(git_repository_index(&index, remote) == 0);
+  REQUIRE(git_index_add_bypath(index, "cards/planted.md") == 0);
+  REQUIRE(git_index_write(index) == 0);
+  git_oid tree_id{};
+  REQUIRE(git_index_write_tree(&tree_id, index) == 0);
+  git_index_free(index);
+  git_tree* tree = nullptr;
+  REQUIRE(git_tree_lookup(&tree, remote, &tree_id) == 0);
+  git_signature* who = nullptr;
+  REQUIRE(git_signature_now(&who, "Other", "other@example.invalid") == 0);
+  git_oid commit_id{};
+  REQUIRE(
+      git_commit_create_v(&commit_id, remote, "HEAD", who, who, nullptr, "planted", tree, 0) == 0
+  );
+  git_signature_free(who);
+  git_tree_free(tree);
+  git_repository_free(remote);
+  git_libgit2_shutdown();
+
+  holder::git::GitRepo local;
+  local.open_or_init(local_dir);
+  local.set_remote("origin", remote_dir.string());
+  local.fetch_remote("origin");
+  // Turned back on after Holder opened the project, so the pull's own status check would cache it.
+  std::ofstream(local_dir / ".git" / "config", std::ios::app) << "[core]\n\tsymlinks = true\n";
+  local.pull_fetched_ff_only("origin");
+
+  CHECK(
+      std::filesystem::symlink_status(local_dir / "cards" / "planted.md").type() ==
+      std::filesystem::file_type::regular
+  );
+}

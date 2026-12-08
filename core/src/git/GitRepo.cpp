@@ -467,21 +467,22 @@ static int set_symlinks_off(git_repository* repo) {
 
 // Checkout writes files from other devices: it goes ahead only with symlinks confirmed off, so a
 // committed link can only arrive as a plain file (see GitRepo::refuse_symlinks_on_checkout).
+static bool symlinks_off(git_repository* repo) {
+  git_config* config = nullptr;
+  if (git_repository_config(&config, repo) != 0) return false; // LCOV_EXCL_LINE
+  int value = 1;
+  const bool read = git_config_get_bool(&value, config, "core.symlinks") == 0;
+  git_config_free(config);
+  return read && value == 0;
+}
+
+static constexpr const char* kSymlinksStillOn =
+    "Holder couldn't turn off symlinks for this project, so it won't check out files";
+
+// A last check where files are checked out; GitRepo::confirm_symlinks_off has already made sure
+// the handle itself sees the setting.
 static void require_symlinks_off(git_repository* repo) {
-  const auto off = [&] {
-    git_config* config = nullptr;
-    if (git_repository_config(&config, repo) != 0) return false; // LCOV_EXCL_LINE
-    int value = 1;
-    const bool read = git_config_get_bool(&value, config, "core.symlinks") == 0;
-    git_config_free(config);
-    return read && value == 0;
-  };
-  if (off()) return;
-  set_symlinks_off(repo);
-  if (!off())
-    throw std::runtime_error(
-        "Holder couldn't turn off symlinks for this project, so it won't check out files"
-    );
+  if (!symlinks_off(repo)) throw std::runtime_error(kSymlinksStillOn);
 }
 
 static void checkout_commit_oid(git_repository* repo, const git_oid& oid) {
@@ -1241,7 +1242,24 @@ std::string GitRepo::fetched_remote_oid_hex(const std::string& name) {
   return oid_to_hex(oid);
 }
 
+// Before a pull reads the index or the working tree: libgit2 caches core.symlinks on the handle
+// the first time it needs it, so a setting repaired later would be ignored by checkout. When it has
+// to be repaired here, the repository is opened again, and the new handle reads it as it is now.
+void GitRepo::confirm_symlinks_off() {
+  ensure_open();
+  if (symlinks_off(reinterpret_cast<git_repository*>(repo_))) return;
+  set_symlinks_off(reinterpret_cast<git_repository*>(repo_));
+  git_repository_free(reinterpret_cast<git_repository*>(repo_));
+  repo_ = nullptr;
+  git_repository* reopened = nullptr;
+  const int rc = git_repository_open(&reopened, repo_dir_.string().c_str());
+  if (rc != 0) throw git_err("git_repository_open failed", rc); // LCOV_EXCL_LINE
+  repo_ = reopened;
+  if (!symlinks_off(reopened)) throw std::runtime_error(kSymlinksStillOn);
+}
+
 void GitRepo::pull_fetched_ff_only(const std::string& name) {
+  confirm_symlinks_off();
   ensure_open();
   auto* repo = reinterpret_cast<git_repository*>(repo_);
   int rc = 0;
@@ -1351,7 +1369,7 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
     const std::string& remote_oid_hex,
     bool allow_unrelated
 ) {
-  ensure_open();
+  confirm_symlinks_off();
   auto* repo = reinterpret_cast<git_repository*>(repo_);
   check_pull_worktree(repo, true);
 

@@ -279,6 +279,12 @@ int resolve_pull_conflicts(
       }
       return candidate;
     };
+    // Every path is checked before the loop changes anything: a refusal partway would leave a
+    // restored card staged, which could block the next pull.
+    for (const auto& restoration : restorations) {
+      holder::core::require_no_link_below(git.repo_dir(), restoration.path);
+      holder::core::require_no_link_below(git.repo_dir(), restoration.trash_path);
+    }
     std::vector<std::string> restored_paths;
     for (auto& restoration : restorations) {
       restoration.card.card.parent_card_id = reachable_parent(restoration.card);
@@ -293,7 +299,6 @@ int resolve_pull_conflicts(
                     : plain
       );
       git.stage_path(restoration.path);
-      holder::core::require_no_link_below(git.repo_dir(), restoration.trash_path);
       std::filesystem::remove(git.repo_dir() / restoration.trash_path);
       git.remove_path(restoration.trash_path);
       restored_paths.push_back(restoration.path);

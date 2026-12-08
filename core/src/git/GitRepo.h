@@ -264,6 +264,7 @@ class GitRepo {
 
   void ensure_open() const;
   void refuse_symlinks_on_checkout();
+  void confirm_symlinks_off();
 
   DivergedMergeResult merge_diverged(
       const std::string& name,
