@@ -35,8 +35,12 @@ sealed interface OpenedFile {
     data class RecoveryKey(val text: String) : OpenedFile
     data class DeviceRequest(val text: String) : OpenedFile
 
-    /** Not a message this Holder can use; [reason] says so, for the person. */
+    /** A Holder Message this Holder can't use, such as a kind it doesn't know; [reason] says so,
+     * for the person. Never read any other way. */
     data class Refused(val reason: String) : OpenedFile
+
+    /** Not a Holder Message at all: plain text, a bare key, or another app's file. */
+    data object NotAMessage : OpenedFile
 
     companion object {
         private const val FORMAT = "holder-message"
@@ -47,7 +51,7 @@ sealed interface OpenedFile {
             } catch (_: JSONException) {
                 null
             }
-            if (message?.optString("format") != FORMAT) return Refused("This file isn't one Holder opens.")
+            if (message?.opt("format") != FORMAT) return NotAMessage
             return when (message.optString("type")) {
                 "recovery.key" -> RecoveryKey(text)
                 "device.request" -> DeviceRequest(text)

@@ -362,18 +362,28 @@ private fun AddDeviceByHand(project: HolderProject, owner: String, repo: String,
         modifier = Modifier.padding(top = 8.dp),
         onClick = { scope.launch {
             val text = request.text.toString()
-            // A Holder Message is read by core, so its repository is checked below; anything else
-            // (a pasted key or request text) by the text parser.
-            val parsed = if (OpenedFile.of(text) is OpenedFile.DeviceRequest) {
-                runCatching { withContext(Dispatchers.IO) { deviceKeyRequestFrom(text) } }.fold(
-                    onSuccess = { DeviceKeyRequest.Parsed.Found(it) },
-                    onFailure = { failure ->
-                        output.add("Add device", Output.needsYou(failure.message ?: "Couldn't read that device request."))
-                        return@launch
-                    },
-                )
-            } else {
-                DeviceKeyRequest.parse(text)
+            // A Holder Message is read by core, so its repository is checked below, or refused: never
+            // mined for a key. Only text that isn't one (a bare key, or a request's plain text) goes
+            // to the text parser; a bare key names no repository, which is the deliberate way to add
+            // a device whose request names a repository since renamed.
+            val parsed = when (val opened = OpenedFile.of(text)) {
+                is OpenedFile.DeviceRequest ->
+                    runCatching { withContext(Dispatchers.IO) { deviceKeyRequestFrom(text) } }.fold(
+                        onSuccess = { DeviceKeyRequest.Parsed.Found(it) },
+                        onFailure = { failure ->
+                            output.add("Add device", Output.needsYou(failure.message ?: "Couldn't read that device request."))
+                            return@launch
+                        },
+                    )
+                is OpenedFile.RecoveryKey -> {
+                    output.add("Add device", Output.needsYou("That's a recovery key, not a device request."))
+                    return@launch
+                }
+                is OpenedFile.Refused -> {
+                    output.add("Add device", Output.needsYou(opened.reason))
+                    return@launch
+                }
+                OpenedFile.NotAMessage -> DeviceKeyRequest.parse(text)
             }
             val found = (parsed as? DeviceKeyRequest.Parsed.Found)?.request
             val ownKey = ownKeyLine.trim().split(Regex("""\s+""")).take(2).joinToString(" ")

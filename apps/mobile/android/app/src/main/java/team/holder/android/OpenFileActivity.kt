@@ -33,6 +33,7 @@ class OpenFileActivity : ComponentActivity() {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 )
                 is OpenedFile.Refused -> tell(opened.reason)
+                OpenedFile.NotAMessage -> tell("This file isn't one Holder opens.")
                 null -> tell("Couldn't read that file.")
             }
             finish()

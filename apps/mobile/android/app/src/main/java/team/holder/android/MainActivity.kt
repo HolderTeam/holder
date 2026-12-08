@@ -423,6 +423,7 @@ class MainActivity : ComponentActivity() {
             }
             is OpenedFile.RecoveryKey -> pendingRecoveryToken = opened.text
             is OpenedFile.Refused -> tell(opened.reason)
+            OpenedFile.NotAMessage -> tell("This file isn't one Holder opens.")
         }
     }
 

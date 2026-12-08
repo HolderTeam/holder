@@ -25,10 +25,16 @@ class OpenedFileTest {
     }
 
     @Test
-    fun anythingElseIsRefused_theOldFilesIncluded() {
+    fun anythingElseIsNotAMessage_theOldFilesIncluded() {
         val oldRecoveryKey = """{"version": 1, "kdf": {"name": "pbkdf2-sha256"}, "cipher": {"name": "aes-256-gcm"}}"""
-        for (text in listOf(oldRecoveryKey, "Holder device key request\nKey: ssh-ed25519 AAAA", "Dear Alice", "{}")) {
-            assertTrue(text, OpenedFile.of(text) is OpenedFile.Refused)
+        for (text in listOf(
+            oldRecoveryKey,
+            "Holder device key request\nKey: ssh-ed25519 AAAA",
+            "Dear Alice",
+            "{}",
+            """{"format": 1}""",
+        )) {
+            assertEquals(text, OpenedFile.NotAMessage, OpenedFile.of(text))
         }
     }
 

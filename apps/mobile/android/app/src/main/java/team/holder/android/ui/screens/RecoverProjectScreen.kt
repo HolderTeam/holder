@@ -164,6 +164,10 @@ fun RecoverProjectScreen(
                 token = ""
                 error = opened.reason
             }
+            OpenedFile.NotAMessage -> {
+                token = ""
+                error = "That file isn't a Holder recovery key."
+            }
         }
     }
 
