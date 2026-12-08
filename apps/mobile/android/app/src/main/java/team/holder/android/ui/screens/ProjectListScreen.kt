@@ -1,5 +1,11 @@
 package team.holder.android.ui.screens
 
+import team.holder.android.ui.LocalNetworkPermissionDialog
+
+import team.holder.android.ui.rememberLocalNetworkPermission
+
+import android.widget.Toast
+
 import team.holder.android.sync.syncNow
 
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -105,6 +111,8 @@ fun ProjectListScreen(
     var activityByProject by remember { mutableStateOf<Map<String, ProjectCardActivity>>(emptyMap()) }
     var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     var syncing by remember { mutableStateOf(false) }
+    val localNetwork = rememberLocalNetworkPermission()
+    LocalNetworkPermissionDialog(localNetwork)
 
     suspend fun refreshSyncStatuses(projects: List<HolderProject>) {
         for (project in projects.filterNot { it.gitRemoteUrl.isNullOrBlank() }) {
@@ -189,10 +197,10 @@ fun ProjectListScreen(
                 onRefresh = {
                     syncing = true
                     scope.launch {
-                        val projects = (state as? LoadState.Success)?.value.orEmpty()
-                        syncNow(projects.filterNot { it.gitRemoteUrl.isNullOrBlank() }.map { it.projectId })
+                        val blocked = syncNow((state as? LoadState.Success)?.value.orEmpty(), localNetwork)
                         refresh()
                         syncing = false
+                        blocked?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
                     }
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),

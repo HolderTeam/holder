@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 
 private const val UNIQUE_WORK_NAME = "git-sync"
 private const val SOON_WORK_NAME = "git-sync-soon"
+private const val OPEN_WORK_NAME = "git-sync-open"
 
 /** Input to [GitSyncWorker]: sync now, not when the user's interval says it's due. */
 internal const val SYNC_SOON_KEY = "soon"
@@ -73,7 +74,18 @@ object GitSyncScheduler {
     fun syncOnOpen(context: Context, nowMs: Long = System.currentTimeMillis()) {
         if (nowMs - lastOpenSyncAt < SYNC_ON_OPEN_MIN_GAP_MS) return
         lastOpenSyncAt = nowMs
-        enqueueSoon(context.applicationContext)
+        enqueueOpenSync(context.applicationContext)
+    }
+
+    /** A pull while Holder is open, in its own queue of at most one: while one waits for a
+     * network or runs, a newer one is dropped, so being offline doesn't pile them up behind the
+     * syncs that send changes. */
+    private fun enqueueOpenSync(context: Context) {
+        val request = OneTimeWorkRequestBuilder<GitSyncWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setInputData(workDataOf(SYNC_SOON_KEY to true))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(OPEN_WORK_NAME, ExistingWorkPolicy.KEEP, request)
     }
 
     /** Holder came to the foreground: sync now if it hasn't lately, then about once a minute
