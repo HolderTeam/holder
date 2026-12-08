@@ -450,7 +450,8 @@ fun RecoverProjectScreen(
                         )
                     }
                     // A project new to this phone opens once its cards are here; one already here can open now.
-                    if (hasRemote != null && (synced || hasRemote == false || !r.remoteHintPresent || !r.projectCreated)) {
+                    // A pull that succeeded is enough on its own, even if the project couldn't be read.
+                    if (synced || (hasRemote != null && (hasRemote == false || !r.remoteHintPresent || !r.projectCreated))) {
                         Button(onClick = { onOpenProject(r.projectId) }, modifier = Modifier.padding(top = 12.dp)) {
                             Text(name?.let { "Open \"$it\"" } ?: "Open project")
                         }
