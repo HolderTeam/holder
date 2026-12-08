@@ -15,7 +15,8 @@ suspend fun syncNow(projects: List<HolderProject>, localNetwork: LocalNetworkPer
     var blocked: String? = null
     for (project in projects) {
         val remote = project.gitRemoteUrl?.takeIf { it.isNotBlank() } ?: continue
-        val reason = localNetwork.ensureAllowed(LocalNetworkAccess.hostOfGitRemote(remote))
+        // Asked at most once: after a no, the rest of this refresh's local remotes are skipped.
+        val reason = localNetwork.ensureAllowed(LocalNetworkAccess.hostOfGitRemote(remote), ask = blocked == null)
         if (reason != null) {
             blocked = reason
             continue

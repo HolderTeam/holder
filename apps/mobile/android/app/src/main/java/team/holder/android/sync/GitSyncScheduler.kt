@@ -94,7 +94,8 @@ object GitSyncScheduler {
     fun foregroundStarted(context: Context) {
         val appContext = context.applicationContext
         syncOnOpen(appContext)
-        whileOpen?.cancel()
+        // Already counting, as after a rotation: carry on, so the minute isn't started over.
+        if (whileOpen?.isActive == true) return
         whileOpen = scope.launch {
             while (true) {
                 delay(SYNC_ON_OPEN_MIN_GAP_MS)
