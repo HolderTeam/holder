@@ -61,6 +61,33 @@ std::string RealFs::read_file(const std::filesystem::path& path) const {
   return std::move(content).str();
 }
 
+void require_no_link_below(
+    const std::filesystem::path& root,
+    const std::filesystem::path& relative
+) {
+  // has_root_directory: on Windows "\cards\x.md" isn't absolute, yet joining it to the root
+  // keeps only the drive.
+  if (relative.empty() || relative.is_absolute() || relative.has_root_name() ||
+      relative.has_root_directory())
+    throw std::runtime_error(
+        "refusing a path that isn't inside the project: " + relative.generic_string()
+    );
+  auto current = root;
+  for (const auto& part : relative) {
+    if (part == ".." || part == ".")
+      throw std::runtime_error(
+          "refusing a path that isn't inside the project: " + relative.generic_string()
+      );
+    current /= part;
+    std::error_code error;
+    if (std::filesystem::symlink_status(current, error).type() ==
+        std::filesystem::file_type::symlink)
+      throw std::runtime_error(
+          "refusing to go through a symlink in the project: " + relative.generic_string()
+      );
+  }
+}
+
 void RealFs::write_file(const std::filesystem::path& path, const std::string& content) const {
   std::ofstream out(path, std::ios::binary);
   if (!out.is_open()) {

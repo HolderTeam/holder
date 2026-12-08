@@ -1,5 +1,7 @@
 #include "git/GitRepo.h"
 
+#include "platform/Fs.h"
+
 #include "git/GitHubHostTrust.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 
@@ -446,7 +448,45 @@ static void check_pull_worktree(git_repository* repo, bool diverged = false) {
   }
 }
 
+// Writes core.symlinks=false in the repository's own config, replacing every earlier entry: with
+// two, Git takes the last, so setting only the first would leave a later "true" in force.
+static int set_symlinks_off(git_repository* repo) {
+  git_config* config = nullptr;
+  int rc = git_repository_config(&config, repo);
+  if (rc != 0) return rc; // LCOV_EXCL_LINE
+  git_config* local = nullptr;
+  rc = git_config_open_level(&local, config, GIT_CONFIG_LEVEL_LOCAL);
+  if (rc == 0) {
+    git_config_delete_multivar(local, "core.symlinks", ".*");
+    rc = git_config_set_bool(local, "core.symlinks", 0);
+    git_config_free(local);
+  }
+  git_config_free(config);
+  return rc;
+}
+
+// Checkout writes files from other devices: it goes ahead only with symlinks confirmed off, so a
+// committed link can only arrive as a plain file (see GitRepo::refuse_symlinks_on_checkout).
+static bool symlinks_off(git_repository* repo) {
+  git_config* config = nullptr;
+  if (git_repository_config(&config, repo) != 0) return false; // LCOV_EXCL_LINE
+  int value = 1;
+  const bool read = git_config_get_bool(&value, config, "core.symlinks") == 0;
+  git_config_free(config);
+  return read && value == 0;
+}
+
+static constexpr const char* kSymlinksStillOn =
+    "Holder couldn't turn off symlinks for this project, so it won't check out files";
+
+// A last check where files are checked out; GitRepo::confirm_symlinks_off has already made sure
+// the handle itself sees the setting.
+static void require_symlinks_off(git_repository* repo) {
+  if (!symlinks_off(repo)) throw std::runtime_error(kSymlinksStillOn);
+}
+
 static void checkout_commit_oid(git_repository* repo, const git_oid& oid) {
+  require_symlinks_off(repo);
   git_object* commit_obj = nullptr;
   int rc = git_object_lookup(&commit_obj, repo, &oid, GIT_OBJECT_COMMIT);
   if (rc != 0) throw git_err("git_object_lookup failed", rc);
@@ -615,6 +655,7 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
   int rc = git_repository_open(&r, repo_dir_.string().c_str());
   if (rc == 0) {
     repo_ = r;
+    refuse_symlinks_on_checkout();
     spdlog::info("Opened existing git repo: {}", repo_dir_.string());
     return;
   }
@@ -630,7 +671,25 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
   if (rc != 0) throw git_err("git_repository_init_ext failed", rc);
 
   repo_ = r;
+  refuse_symlinks_on_checkout();
   spdlog::info("Initialized new git repo: {}", repo_dir_.string());
+}
+
+// A project's files come from every device that syncs it: a committed symlink is checked out as a
+// small file holding its target, never as a link that could lead outside the project.
+void GitRepo::refuse_symlinks_on_checkout() {
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  git_config* config = nullptr;
+  int rc = git_repository_config(&config, repo);
+  if (rc != 0) throw git_err("git_repository_config failed", rc); // LCOV_EXCL_LINE
+  int current = 1;
+  const bool off = git_config_get_bool(&current, config, "core.symlinks") == 0 && current == 0;
+  git_config_free(config);
+  if (!off) rc = set_symlinks_off(repo);
+  // Another open of the same repository may hold the config's lock; it's setting the same value,
+  // and the writes below refuse links anyway, so opening carries on.
+  if (rc != 0)
+    spdlog::warn("Couldn't set core.symlinks=false for {}", repo_dir_.string()); // LCOV_EXCL_LINE
 }
 
 void GitRepo::open_existing(const fs::path& repo_dir) {
@@ -644,6 +703,7 @@ void GitRepo::open_existing(const fs::path& repo_dir) {
   const int rc = git_repository_open(&r, repo_dir_.string().c_str());
   if (rc != 0) throw git_err("git_repository_open failed", rc);
   repo_ = r;
+  refuse_symlinks_on_checkout();
 }
 
 void GitRepo::write_file(const fs::path& relative_path, const std::string& content) {
@@ -653,6 +713,7 @@ void GitRepo::write_file(const fs::path& relative_path, const std::string& conte
   const char* wd = git_repository_workdir(reinterpret_cast<git_repository*>(repo_));
   if (!wd) throw std::runtime_error("Repository has no working directory (bare?)");
 
+  holder::core::require_no_link_below(fs::path(wd), relative_path);
   fs::path full = fs::path(wd) / relative_path;
 
   std::error_code ec;
@@ -1181,7 +1242,24 @@ std::string GitRepo::fetched_remote_oid_hex(const std::string& name) {
   return oid_to_hex(oid);
 }
 
+// Before a pull reads the index or the working tree: libgit2 caches core.symlinks on the handle
+// the first time it needs it, so a setting repaired later would be ignored by checkout. When it has
+// to be repaired here, the repository is opened again, and the new handle reads it as it is now.
+void GitRepo::confirm_symlinks_off() {
+  ensure_open();
+  if (symlinks_off(reinterpret_cast<git_repository*>(repo_))) return;
+  set_symlinks_off(reinterpret_cast<git_repository*>(repo_));
+  git_repository_free(reinterpret_cast<git_repository*>(repo_));
+  repo_ = nullptr;
+  git_repository* reopened = nullptr;
+  const int rc = git_repository_open(&reopened, repo_dir_.string().c_str());
+  if (rc != 0) throw git_err("git_repository_open failed", rc); // LCOV_EXCL_LINE
+  repo_ = reopened;
+  if (!symlinks_off(reopened)) throw std::runtime_error(kSymlinksStillOn);
+}
+
 void GitRepo::pull_fetched_ff_only(const std::string& name) {
+  confirm_symlinks_off();
   ensure_open();
   auto* repo = reinterpret_cast<git_repository*>(repo_);
   int rc = 0;
@@ -1291,7 +1369,7 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
     const std::string& remote_oid_hex,
     bool allow_unrelated
 ) {
-  ensure_open();
+  confirm_symlinks_off();
   auto* repo = reinterpret_cast<git_repository*>(repo_);
   check_pull_worktree(repo, true);
 

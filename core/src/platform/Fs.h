@@ -5,6 +5,15 @@
 
 namespace holder::core {
 
+// Refuses [relative], a path inside [root], when anything on the way to it below [root] is a
+// symlink, or when it isn't a plain relative path. A project's files come from every device that
+// syncs it, so a link there could send a write or delete outside the project. [root] itself may be
+// reached through links (a home folder can be).
+void require_no_link_below(
+    const std::filesystem::path& root,
+    const std::filesystem::path& relative
+);
+
 class Fs {
  public:
   virtual ~Fs() = default; // LCOV_EXCL_LINE: compiler-generated destructor alias noise in headers

@@ -1543,3 +1543,190 @@ TEST_CASE("GitRepo latest_change_origin tells this clone's changes from pulled o
   }
   CHECK(local_repo.latest_change_origin("cards/old.md") == ChangeOrigin::ThisDevice);
 }
+
+TEST_CASE("Holder's repositories never check out symlinks", "[git][symlinks]") {
+  const auto dir = make_temp_dir();
+  const auto remote_dir = dir / "remote";
+  const auto local_dir = dir / "local";
+  const auto outside = dir / "outside.txt";
+
+  // Another device commits a symlink, with plain libgit2 where links are allowed.
+  git_libgit2_init();
+  git_repository* remote = nullptr;
+  REQUIRE(git_repository_init(&remote, remote_dir.string().c_str(), 0) == 0);
+  git_config* config = nullptr;
+  REQUIRE(git_repository_config(&config, remote) == 0);
+  REQUIRE(git_config_set_bool(config, "core.symlinks", 1) == 0);
+  git_config_free(config);
+  std::filesystem::create_directories(remote_dir / "cards");
+  std::error_code linked;
+  std::filesystem::create_symlink(outside, remote_dir / "cards" / "planted.md", linked);
+  if (linked) {
+    // Windows may refuse to make symlinks without privileges: then there's nothing to check out.
+    git_repository_free(remote);
+    git_libgit2_shutdown();
+    return;
+  }
+  git_index* index = nullptr;
+  REQUIRE(git_repository_index(&index, remote) == 0);
+  REQUIRE(git_index_add_bypath(index, "cards/planted.md") == 0);
+  REQUIRE(git_index_write(index) == 0);
+  git_oid tree_id{};
+  REQUIRE(git_index_write_tree(&tree_id, index) == 0);
+  git_index_free(index);
+  git_tree* tree = nullptr;
+  REQUIRE(git_tree_lookup(&tree, remote, &tree_id) == 0);
+  git_signature* who = nullptr;
+  REQUIRE(git_signature_now(&who, "Other", "other@example.invalid") == 0);
+  git_oid commit_id{};
+  REQUIRE(
+      git_commit_create_v(&commit_id, remote, "HEAD", who, who, nullptr, "planted", tree, 0) == 0
+  );
+  git_signature_free(who);
+  git_tree_free(tree);
+  git_repository_free(remote);
+  git_libgit2_shutdown();
+
+  holder::git::GitRepo local;
+  local.open_or_init(local_dir);
+  local.set_remote("origin", remote_dir.string());
+  local.pull_remote_ff_only("origin");
+
+  const auto checked_out = local_dir / "cards" / "planted.md";
+  CHECK(std::filesystem::symlink_status(checked_out).type() == std::filesystem::file_type::regular);
+  // A plain file holding the link's target, which leads nowhere.
+  local.write_file("cards/planted.md", "a card");
+  CHECK_FALSE(std::filesystem::exists(outside));
+}
+
+TEST_CASE("Writing into a project never goes through a symlink", "[git][symlinks]") {
+  const auto dir = make_temp_dir();
+  const auto outside = dir / "outside";
+  std::filesystem::create_directories(outside);
+  holder::git::GitRepo repo;
+  repo.open_or_init(dir / "project");
+
+  std::error_code linked;
+  std::filesystem::create_symlink(outside, dir / "project" / "cards", linked);
+  if (linked) return; // Windows without symlink rights.
+  std::filesystem::create_symlink(outside / "file.md", dir / "project" / "linked.md", linked);
+  REQUIRE_FALSE(linked);
+
+  CHECK_THROWS_WITH(
+      repo.write_file("cards/aa/new.md", "x"),
+      Catch::Matchers::ContainsSubstring("through a symlink")
+  );
+  CHECK_THROWS_WITH(
+      repo.write_file("linked.md", "x"),
+      Catch::Matchers::ContainsSubstring("through a symlink")
+  );
+  CHECK(std::filesystem::is_empty(outside));
+  CHECK_THROWS_WITH(
+      repo.write_file("../escape.md", "x"),
+      Catch::Matchers::ContainsSubstring("isn't inside")
+  );
+  CHECK_FALSE(std::filesystem::exists(dir / "escape.md"));
+  CHECK_THROWS_WITH(
+      repo.write_file("/escape.md", "x"),
+      Catch::Matchers::ContainsSubstring("isn't inside")
+  );
+  // An ordinary path still writes.
+  repo.write_file("notes/ok.md", "x");
+  CHECK(std::filesystem::exists(dir / "project" / "notes" / "ok.md"));
+}
+
+TEST_CASE("A pull checks out only with symlinks confirmed off", "[git][symlinks]") {
+  const auto dir = make_temp_dir();
+  holder::git::GitRepo remote;
+  remote.open_or_init(dir / "remote");
+  remote.write_file("cards/a.md", "card");
+  remote.stage_path("cards/a.md");
+  remote.commit("seed");
+
+  holder::git::GitRepo local;
+  local.open_or_init(dir / "local");
+  local.set_remote("origin", (dir / "remote").string());
+  local.fetch_remote("origin");
+  // Something added a later "symlinks = true", which Git takes over Holder's earlier "false".
+  const auto git_dir = dir / "local" / ".git";
+  std::ofstream(git_dir / "config", std::ios::app) << "[core]\n\tsymlinks = true\n";
+  // While the config can't be rewritten, Holder can't turn them off and won't check out.
+  std::filesystem::permissions(
+      git_dir,
+      std::filesystem::perms::owner_write,
+      std::filesystem::perm_options::remove
+  );
+  // Running as root, or on a file system that ignores permissions, it can't be locked this way.
+  if (!std::ofstream(git_dir / "probe")) {
+    CHECK_THROWS_WITH(
+        local.pull_fetched_ff_only("origin"),
+        Catch::Matchers::ContainsSubstring("won't check out")
+    );
+    CHECK_FALSE(std::filesystem::exists(dir / "local" / "cards" / "a.md"));
+  }
+  std::filesystem::permissions(
+      git_dir,
+      std::filesystem::perms::owner_write,
+      std::filesystem::perm_options::add
+  );
+  // Writable again, Holder replaces both entries with "false" and the checkout goes ahead.
+  local.pull_fetched_ff_only("origin");
+  CHECK(std::filesystem::exists(dir / "local" / "cards" / "a.md"));
+}
+
+TEST_CASE(
+    "A pull ignores symlinks turned back on after the project was opened",
+    "[git][symlinks]"
+) {
+  const auto dir = make_temp_dir();
+  const auto remote_dir = dir / "remote";
+  const auto local_dir = dir / "local";
+
+  git_libgit2_init();
+  git_repository* remote = nullptr;
+  REQUIRE(git_repository_init(&remote, remote_dir.string().c_str(), 0) == 0);
+  git_config* config = nullptr;
+  REQUIRE(git_repository_config(&config, remote) == 0);
+  REQUIRE(git_config_set_bool(config, "core.symlinks", 1) == 0);
+  git_config_free(config);
+  std::filesystem::create_directories(remote_dir / "cards");
+  std::error_code linked;
+  std::filesystem::create_symlink(dir / "outside.txt", remote_dir / "cards" / "planted.md", linked);
+  if (linked) {
+    git_repository_free(remote);
+    git_libgit2_shutdown();
+    return; // Windows without symlink rights.
+  }
+  git_index* index = nullptr;
+  REQUIRE(git_repository_index(&index, remote) == 0);
+  REQUIRE(git_index_add_bypath(index, "cards/planted.md") == 0);
+  REQUIRE(git_index_write(index) == 0);
+  git_oid tree_id{};
+  REQUIRE(git_index_write_tree(&tree_id, index) == 0);
+  git_index_free(index);
+  git_tree* tree = nullptr;
+  REQUIRE(git_tree_lookup(&tree, remote, &tree_id) == 0);
+  git_signature* who = nullptr;
+  REQUIRE(git_signature_now(&who, "Other", "other@example.invalid") == 0);
+  git_oid commit_id{};
+  REQUIRE(
+      git_commit_create_v(&commit_id, remote, "HEAD", who, who, nullptr, "planted", tree, 0) == 0
+  );
+  git_signature_free(who);
+  git_tree_free(tree);
+  git_repository_free(remote);
+  git_libgit2_shutdown();
+
+  holder::git::GitRepo local;
+  local.open_or_init(local_dir);
+  local.set_remote("origin", remote_dir.string());
+  local.fetch_remote("origin");
+  // Turned back on after Holder opened the project, so the pull's own status check would cache it.
+  std::ofstream(local_dir / ".git" / "config", std::ios::app) << "[core]\n\tsymlinks = true\n";
+  local.pull_fetched_ff_only("origin");
+
+  CHECK(
+      std::filesystem::symlink_status(local_dir / "cards" / "planted.md").type() ==
+      std::filesystem::file_type::regular
+  );
+}

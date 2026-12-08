@@ -2,6 +2,7 @@
 // a project's devices gave access to its Git repository, one file each under .holder/devices/, so
 // two devices recording at once merge without a conflict.
 #include "api/Contract.h"
+#include "platform/Fs.h"
 
 #include "api/CoreErrors.h"
 
@@ -175,6 +176,7 @@ void remove_project_device(
       throw NotFound("no device recorded with deploy key " + std::to_string(deploy_key_id));
     require_pulled(project);
     git.open_or_init(project.root_path);
+    holder::core::require_no_link_below(project.root_path, path);
     git.remove_path(path);
     std::filesystem::remove(std::filesystem::path(project.root_path) / path);
     git.commit("Remove a device record");

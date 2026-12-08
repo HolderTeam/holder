@@ -1,4 +1,5 @@
 #include "sync/PullConflictResolution.h"
+#include "platform/Fs.h"
 
 #include "card/CardFrontMatter.h"
 #include "card/CardPaths.h"
@@ -172,6 +173,7 @@ int resolve_pull_conflicts(
         !git.read_blob_at(diverged.local_oid_hex, trash_path).has_value() ||
         git.read_blob_at(diverged.remote_oid_hex, trash_path).has_value())
       continue;
+    holder::core::require_no_link_below(git.repo_dir(), trash_path);
     const auto trash_file = git.repo_dir() / trash_path;
     if (!std::filesystem::exists(trash_file)) continue;
     std::filesystem::remove(trash_file);
@@ -277,6 +279,12 @@ int resolve_pull_conflicts(
       }
       return candidate;
     };
+    // Every path is checked before the loop changes anything: a refusal partway would leave a
+    // restored card staged, which could block the next pull.
+    for (const auto& restoration : restorations) {
+      holder::core::require_no_link_below(git.repo_dir(), restoration.path);
+      holder::core::require_no_link_below(git.repo_dir(), restoration.trash_path);
+    }
     std::vector<std::string> restored_paths;
     for (auto& restoration : restorations) {
       restoration.card.card.parent_card_id = reachable_parent(restoration.card);
