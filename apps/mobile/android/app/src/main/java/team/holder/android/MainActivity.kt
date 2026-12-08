@@ -938,6 +938,9 @@ private fun HolderNavHost(
                 onBack = { navController.popBackStack() },
                 browserLauncher = githubBrowserLauncher,
                 initialToken = openedRecoveryToken,
+                onOpenProject = { projectId ->
+                    navController.navigate("projects/$projectId/cards") { popUpTo("recover-project") { inclusive = true } }
+                },
             )
         }
         composable("projects/{projectId}/git-sync") { backStackEntry ->
