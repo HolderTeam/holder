@@ -273,10 +273,28 @@ class CardSequenceTest {
 
     // boardPathAfterReload (issue #104): Board's open folder after a reload.
 
+    /** Each live card's path from the root, as core's breadcrumbs give it; null when it or an
+     * ancestor is gone or trashed. */
+    private fun pathsOf(cards: List<HolderCard>): (String) -> List<Pair<String, String>>? {
+        val live = cards.filter { it.deletedAt == null }.associateBy { it.cardId }
+        return { id ->
+            val path = ArrayList<Pair<String, String>>()
+            var current: String? = id
+            var ok = true
+            while (current != null) {
+                val card = live[current]
+                if (card == null) { ok = false; break }
+                path += card.cardId to card.title
+                current = card.parentCardId
+            }
+            if (ok) path.asReversed() else null
+        }
+    }
+
     @Test
-    fun boardPath_staysPut_andRebuildsTheTrailFromTheCards() {
+    fun boardPath_staysPut_andTakesTheTrailFromCore() {
         val cards = listOf(card("top"), card("mid", "top"), card("leaf", "mid"))
-        val (parent, trail) = boardPathAfterReload("leaf", listOf("top" to "old title", "mid" to "mid", "leaf" to "leaf"), cards)
+        val (parent, trail) = boardPathAfterReload("leaf", listOf("top" to "old title", "mid" to "mid", "leaf" to "leaf"), pathsOf(cards))
         assertEquals("leaf", parent)
         assertEquals(listOf("top" to "top", "mid" to "mid", "leaf" to "leaf"), trail)
     }
@@ -284,7 +302,7 @@ class CardSequenceTest {
     @Test
     fun boardPath_showsAFolderMovedElsewhereInItsNewPlace() {
         val cards = listOf(card("top"), card("other"), card("leaf", "other"))
-        val (parent, trail) = boardPathAfterReload("leaf", listOf("top" to "top", "leaf" to "leaf"), cards)
+        val (parent, trail) = boardPathAfterReload("leaf", listOf("top" to "top", "leaf" to "leaf"), pathsOf(cards))
         assertEquals("leaf", parent)
         assertEquals(listOf("other" to "other", "leaf" to "leaf"), trail)
     }
@@ -292,7 +310,7 @@ class CardSequenceTest {
     @Test
     fun boardPath_fallsBackToTheDeepestSurvivingFolder_whenTheOpenOneIsDeleted() {
         val cards = listOf(card("top"), card("mid", "top"))
-        val (parent, trail) = boardPathAfterReload("leaf", listOf("top" to "top", "mid" to "mid", "leaf" to "leaf"), cards)
+        val (parent, trail) = boardPathAfterReload("leaf", listOf("top" to "top", "mid" to "mid", "leaf" to "leaf"), pathsOf(cards))
         assertEquals("mid", parent)
         assertEquals(listOf("top" to "top", "mid" to "mid"), trail)
     }
@@ -301,6 +319,12 @@ class CardSequenceTest {
     fun boardPath_treatsAFolderUnderATrashedParentAsGone() {
         val cards = listOf(card("top", deletedAt = 3), card("mid", "top"))
         assertEquals(null to emptyList<Pair<String, String>>(),
-            boardPathAfterReload("mid", listOf("top" to "top", "mid" to "mid"), cards))
+            boardPathAfterReload("mid", listOf("top" to "top", "mid" to "mid"), pathsOf(cards)))
+    }
+
+    @Test
+    fun boardPath_atTheTopLevel_asksCoreNothing() {
+        assertEquals(null to emptyList<Pair<String, String>>(),
+            boardPathAfterReload(null, emptyList()) { error("no lookup expected") })
     }
 }

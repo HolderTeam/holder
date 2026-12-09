@@ -123,32 +123,22 @@ fun deckAfterReload(
 
 /**
  * Reconciles Board's open folder with reloaded cards (issue #104). Returns the folder to show
- * and its breadcrumb trail of (cardId, title) from the root down, rebuilt from the cards
- * themselves so a folder moved or renamed on another device shows its real place and name.
+ * and its breadcrumb trail of (cardId, title) from the root down. [pathOf] gives a card's
+ * current path (null when it's gone or unreachable), so a folder moved or renamed on another
+ * device shows its real place and name.
  * When the folder is gone or no longer reachable from the root, falls back to the deepest
  * folder in [breadcrumbs] that still is; to the root (null, empty) when none is.
  */
 fun boardPathAfterReload(
     currentParentId: String?,
     breadcrumbs: List<Pair<String, String>>,
-    allCards: List<HolderCard>,
+    pathOf: (cardId: String) -> List<Pair<String, String>>?,
 ): Pair<String?, List<Pair<String, String>>> {
     if (currentParentId == null) return null to emptyList()
-    val byId = allCards.filter { it.deletedAt == null }.associateBy { it.cardId }
-    fun trail(cardId: String): List<Pair<String, String>>? {
-        val path = ArrayList<Pair<String, String>>()
-        var id: String? = cardId
-        while (id != null) {
-            val card = byId[id] ?: return null
-            if (path.size > byId.size) return null // a cycle: treat as unreachable
-            path += card.cardId to card.title
-            id = card.parentCardId
-        }
-        return path.asReversed()
-    }
-    trail(currentParentId)?.let { return currentParentId to it }
+    pathOf(currentParentId)?.let { return currentParentId to it }
     for ((cardId, _) in breadcrumbs.asReversed()) {
-        trail(cardId)?.let { return cardId to it }
+        if (cardId == currentParentId) continue
+        pathOf(cardId)?.let { return cardId to it }
     }
     return null to emptyList()
 }

@@ -77,6 +77,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -127,12 +128,18 @@ fun CardListScreen(
     var moveError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val boardViewEnabled by HolderSettings.boardViewEnabled(context).collectAsState(initial = false)
+    // Null until the setting is read, so the first load is the right one: a Board level, not
+    // every card in the project.
+    val boardViewSetting by HolderSettings.boardViewEnabled(context).collectAsState(initial = null)
+    val boardViewEnabled = boardViewSetting == true
     val listOrder by HolderSettings.cardListOrder(context).collectAsState(initial = CardListOrder.LAST_MODIFIED)
     var orderMenuOpen by remember { mutableStateOf(false) }
     var currentParentId by remember(projectId) { mutableStateOf<String?>(null) }
     // (cardId, title) trail from the project root down to the folder currently open; root excluded.
     var breadcrumbs by remember(projectId) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    // What cardsState holds: a Board level, or the whole project for the plain list.
+    var loadedFor by remember(projectId) { mutableStateOf<CardsLoad?>(null) }
+    var loadedRefreshKey by remember(projectId) { mutableStateOf<Any?>(null) }
 
     fun navigateUpOrBack() {
         if (boardViewEnabled && currentParentId != null) {
@@ -157,24 +164,49 @@ fun CardListScreen(
     LocalNetworkPermissionDialog(localNetwork)
 
     suspend fun refresh() {
-        cardsState = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listCards(projectId) }
-        }.fold(
-            onSuccess = { cards ->
-                // The open Board folder may have been moved, renamed, trashed or deleted on
-                // another device since it was opened (issue #104).
-                val (parent, trail) = boardPathAfterReload(currentParentId, breadcrumbs, cards)
-                if (parent != currentParentId || trail != breadcrumbs) {
-                    currentParentId = parent
-                    breadcrumbs = trail
+        // Read live: this can run from a frame that saw an older setting.
+        val board = boardViewSetting == true
+        val requested = currentParentId
+        val trail = breadcrumbs
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                if (board) {
+                    // Only the open level is read (issue #720). The open folder may have been
+                    // moved, renamed, trashed or deleted on another device since (issue #104).
+                    val path = boardPathAfterReload(requested, trail) { HolderNative.cardPath(projectId, it) }
+                    path to HolderNative.listBoardLevel(projectId, path.first)
+                } else {
+                    (null to emptyList<Pair<String, String>>()) to HolderNative.listCards(projectId)
                 }
-                LoadState.Success(cards)
+            }
+        }
+        // Left before it finished (the screen closed, or the load restarted): nothing was loaded.
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        // Moved elsewhere meanwhile: the load for where it is now fills the screen.
+        if (board != (boardViewSetting == true) || requested != currentParentId) return
+        result.fold(
+            onSuccess = { (path, cards) ->
+                if (board && (path.first != currentParentId || path.second != breadcrumbs)) {
+                    currentParentId = path.first
+                    breadcrumbs = path.second
+                }
+                loadedFor = CardsLoad(board, path.first)
+                cardsState = LoadState.Success(cards)
             },
-            onFailure = { LoadState.Error(it.message ?: it::class.java.simpleName) },
+            onFailure = {
+                loadedFor = CardsLoad(board, requested)
+                cardsState = LoadState.Error(it.message ?: it::class.java.simpleName)
+            },
         )
     }
 
-    LaunchedEffect(projectId, refreshKey) { refresh() }
+    LaunchedEffect(projectId, refreshKey, boardViewSetting, currentParentId) {
+        if (boardViewSetting == null) return@LaunchedEffect
+        // A reload that moved the open folder lands here again with it already loaded.
+        if (refreshKey == loadedRefreshKey && loadedFor == CardsLoad(boardViewEnabled, currentParentId)) return@LaunchedEffect
+        refresh()
+        loadedRefreshKey = refreshKey
+    }
 
     LaunchedEffect(projectId, query) {
         val trimmed = query.trim()
@@ -339,7 +371,7 @@ fun CardListScreen(
                     SearchResultsList(search, onCardClick)
                 } else {
                     CardListBody(
-                        state = cardsState,
+                        state = if (loadedFor == CardsLoad(boardViewEnabled, currentParentId)) cardsState else LoadState.Loading,
                         menuOpenFor = menuOpenFor,
                         onCardClick = onCardClick,
                         onLongClick = { menuOpenFor = it },
@@ -397,10 +429,22 @@ fun CardListScreen(
     }
 
     cardPendingMoveInto?.let { card ->
-        val allCards = (cardsState as? LoadState.Success)?.value.orEmpty()
+        // Every card is a possible target, so the whole project is read, but only while this
+        // dialog is open.
+        var targets by remember(card) { mutableStateOf<List<MoveIntoTarget>?>(null) }
+        // Reloaded with the list, so a sync's changes reach an open picker.
+        LaunchedEffect(card, refreshKey) {
+            runCatching { withContext(Dispatchers.IO) { moveIntoTargets(card, HolderNative.listCards(projectId)) } }
+                .onSuccess { targets = it }
+                .onFailure {
+                    if (it is CancellationException) throw it // closed before the targets loaded
+                    cardPendingMoveInto = null
+                    moveError = it.message ?: it::class.java.simpleName
+                }
+        }
         MoveIntoDialog(
             card = card,
-            targets = remember(card, allCards) { moveIntoTargets(card, allCards) },
+            targets = targets,
             onDismiss = { cardPendingMoveInto = null },
             onPick = { target ->
                 cardPendingMoveInto = null
@@ -437,6 +481,10 @@ private data class DragState(
 
 private enum class DropPosition { BEFORE, AFTER, INTO }
 
+/** What the card list has loaded: one Board level ([board], under [parentId]; null for the top
+ * level), or every card for the plain list. */
+private data class CardsLoad(val board: Boolean, val parentId: String?)
+
 private data class DropTarget(val cardId: String, val position: DropPosition)
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -460,8 +508,9 @@ private fun CardListBody(
         is LoadState.Loading -> CenteredMessage { CircularProgressIndicator() }
         is LoadState.Error -> PullableMessage { Text("Failed to load cards: ${state.message}") }
         is LoadState.Success -> {
-            val allCards = state.value
-            val cards = if (boardViewEnabled) sortKeyOrderedSiblings(currentParentId, allCards) else plainListOrder(listOrder, allCards)
+            val loaded = state.value
+            // On Board, state holds just the open level, already in sibling order.
+            val cards = if (boardViewEnabled) sortKeyOrderedSiblings(currentParentId, loaded) else plainListOrder(listOrder, loaded)
             if (cards.isEmpty()) {
                 PullableMessage { Text("No cards yet") }
             } else {
@@ -477,11 +526,7 @@ private fun CardListBody(
 
                 LazyColumn(state = lazyListState) {
                     items(cards, key = { it.cardId }) { card ->
-                        val childCount = if (boardViewEnabled) {
-                            allCards.count { it.parentCardId == card.cardId }
-                        } else {
-                            0
-                        }
+                        val childCount = if (boardViewEnabled) card.childCount ?: 0 else 0
                         val isDragging = dragState?.cardId == card.cardId
                         val rowDropTarget = dropTarget?.takeIf { it.cardId == card.cardId }
 
@@ -727,12 +772,12 @@ private fun SearchResultsList(
 @Composable
 private fun MoveIntoDialog(
     card: HolderCard,
-    targets: List<MoveIntoTarget>,
+    targets: List<MoveIntoTarget>?,
     onDismiss: () -> Unit,
     onPick: (MoveIntoTarget) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(targets, query) { filterMoveIntoTargets(targets, query) }
+    val shown = remember(targets, query) { targets?.let { filterMoveIntoTargets(it, query) }.orEmpty() }
     AlertDialog(
         onDismissRequest = onDismiss,
         // Shrinks to the space above the keyboard while the filter is typed in.
@@ -741,7 +786,11 @@ private fun MoveIntoDialog(
         title = { Text("Move “${card.title}” into…") },
         text = {
             Column {
-                if (targets.isEmpty()) {
+                if (targets == null) {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else if (targets.isEmpty()) {
                     Text("There's no other card to move it into.")
                 } else {
                     if (targets.size > MOVE_INTO_FILTER_FROM) {
