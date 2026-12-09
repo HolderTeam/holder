@@ -1,8 +1,8 @@
 """Exercise subtree moves and breadcrumbs through the compiled Tree roles."""
 
 import os
-import time
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
