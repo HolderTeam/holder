@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
@@ -177,22 +178,28 @@ fun CardViewPagerScreen(
     var shownCardId by rememberSaveable(cardId) { mutableStateOf(cardId) }
 
     LaunchedEffect(cardId, projectId, refreshKey) {
-        val allCards = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listCards(projectId) }
-        }.getOrNull()
-        if (allCards == null) {
+        // Cards may have been added, moved, trashed or deleted since the deck was built -- on
+        // another device, arriving by sync (issue #104) -- so keep the shown card by identity,
+        // or move to its nearest surviving sibling. Only the deck's level is read (issue #720).
+        val previous = deck
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                val pathOf = { id: String -> HolderNative.cardPath(projectId, id) }
+                val levelOf = { parent: String? -> HolderNative.listBoardLevel(projectId, parent) }
+                deckAfterReload(shownCardId, previous, pathOf, levelOf)
+                    // Restored after process death with no deck yet, and the card swiped to is
+                    // gone: fall back to the one the deck was opened on.
+                    ?: if (previous == null && shownCardId != cardId) deckAfterReload(cardId, null, pathOf, levelOf) else null
+            }
+        }
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        if (result.isFailure) {
             // The fetch failed: keep whatever deck we already had rather than collapsing a
             // working pager down to a single placeholder page.
             if (deck == null) deck = listOf(HolderCard(cardId, projectId, cardTitle, null, 0L, 0L, 0.0))
             return@LaunchedEffect
         }
-        // Cards may have been added, moved, trashed or deleted since the deck was built -- on
-        // another device, arriving by sync (issue #104) -- so keep the shown card by identity,
-        // or move to its nearest surviving sibling.
-        val next = deckAfterReload(shownCardId, deck, allCards)
-            // Restored after process death with no deck yet, and the card swiped to is gone:
-            // fall back to the one the deck was opened on.
-            ?: if (deck == null && shownCardId != cardId) deckAfterReload(cardId, null, allCards) else null
+        val next = result.getOrNull()
         when {
             next != null -> {
                 shownCardId = next.cardId
