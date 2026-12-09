@@ -146,9 +146,15 @@ CardReferenceResult CardReferenceResolver::resolve(
     }
   }
 
-  return from_candidates(
+  auto exact = from_candidates(
       cards_.find_by_exact_title(project_id, reference, scope, kUniquenessLimit),
       CardReferenceMatchKind::ExactTitle
+  );
+  if (exact.status != CardReferenceStatus::NotFound) return exact;
+  // Last, the title ignoring case: [[shopping list]] finds "Shopping List".
+  return from_candidates(
+      cards_.find_by_title_ignoring_case(project_id, reference, scope, kUniquenessLimit),
+      CardReferenceMatchKind::TitleIgnoringCase
   );
 }
 

@@ -88,6 +88,17 @@ class HolderNativeIntegrationTest {
     }
 
     @Test
+    fun resolveCardReference_findsATitleIgnoringCase() {
+        initialize()
+        val project = HolderNative.createProject("References")
+        val card = HolderNative.createCard(project.projectId, "Straße Notes", "# Straße Notes")
+        val resolution = HolderNative.resolveCardReference(project.projectId, "STRASSE NOTES")
+        assertTrue(resolution is CardReferenceResolution.Resolved)
+        assertEquals(card.cardId, (resolution as CardReferenceResolution.Resolved).card.cardId)
+        assertEquals(CardReferenceResolution.NotFound, HolderNative.resolveCardReference(project.projectId, "Strasse"))
+    }
+
+    @Test
     fun initialize_refusesAnotherStoreWhileOneIsOpen() {
         // Opened while pinned, so no worker can open the app's store first; unpinned only once
         // open, so it's the open-store check that refuses.

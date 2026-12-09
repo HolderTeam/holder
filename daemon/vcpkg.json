@@ -21,6 +21,7 @@
     "openssl",
     { "name": "poppler", "version>=": "26.4.0#1" },
     "spdlog",
+    "utf8proc",
     {
       "name": "sqlite3",
       "features": [

@@ -182,6 +182,7 @@ jobs:
             libsodium \
             libgit2 \
             md4c \
+            utf8proc \
             openssl@3
 
       - name: Build GTK with macOS accessibility

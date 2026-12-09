@@ -19,7 +19,9 @@ class CardReferenceResolveRequest:
 
     Attributes:
         project_id (str):
-        reference (str): A full canonical UUID, eligible UUID prefix, or exact card title.
+        reference (str): A full canonical UUID, eligible UUID prefix, or card title. A title matches exactly first, then
+            ignoring case:
+            full Unicode case folding with canonical normalisation, so "straße" finds "Strasse".
         scope (CardReferenceResolveRequestScope): Which cards may match.
     """
 

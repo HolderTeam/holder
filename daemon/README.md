@@ -20,6 +20,7 @@ Runtime/build dependencies used by this repo:
 - yaml-cpp
 - libgit2
 - md4c
+- utf8proc
 - libsodium
 - platform keyring support: libsecret on Linux, Keychain on macOS, Credential Manager on Windows
 - Catch2 (for the default test-enabled build)
@@ -308,7 +309,7 @@ sudo apt install -y \
   libboost-system-dev libboost-filesystem-dev \
   libssl-dev \
   libsqlite3-dev nlohmann-json3-dev libspdlog-dev libyaml-cpp-dev \
-  libgit2-dev libmd4c-dev libpoppler-cpp-dev catch2 libsodium-dev \
+  libgit2-dev libmd4c-dev libutf8proc-dev libpoppler-cpp-dev catch2 libsodium-dev \
   libtesseract-dev libleptonica-dev tesseract-ocr-eng tesseract-ocr-fra libcurl4-openssl-dev \
   libsecret-1-dev \
   lcov
@@ -327,7 +328,7 @@ Server will start at `127.0.0.1:11499` by default and print docs URL + auth toke
 sudo dnf install -y \
   gcc-c++ cmake ninja-build pkgconf-pkg-config git curl ccache python3 \
   boost-devel openssl-devel sqlite-devel json-devel spdlog-devel yaml-cpp-devel \
-  'pkgconfig(libgit2)' md4c-devel catch-devel libsodium-devel libsecret-devel \
+  'pkgconfig(libgit2)' md4c-devel utf8proc-devel catch-devel libsodium-devel libsecret-devel \
   'pkgconfig(poppler-cpp)' 'pkgconfig(tesseract)' 'pkgconfig(lept)' \
   tesseract-langpack-eng tesseract-langpack-fra tesseract-langpack-deu libcurl-devel \
   clang18-tools-extra
@@ -384,7 +385,7 @@ source references in [glibc.supp](../core/tools/tsan/glibc.supp).
 sudo pkg install \
   cmake ninja pkgconf git curl \
   boost-libs openssl sqlite3 nlohmann-json spdlog yaml-cpp \
-  libgit2 md4c catch2 libsodium
+  libgit2 md4c utf8proc catch2 libsodium
 
 ./make.sh
 ```
@@ -392,7 +393,7 @@ sudo pkg install \
 ## Quick Start (Mac OS)
 
 ```sh
-brew install boost openssl@3 sqlite nlohmann-json spdlog yaml-cpp libgit2 md4c poppler tesseract curl catch2 libsodium lcov
+brew install boost openssl@3 sqlite nlohmann-json spdlog yaml-cpp libgit2 md4c utf8proc poppler tesseract curl catch2 libsodium lcov
 
 CMAKE_PREFIX_PATH="$(brew --prefix curl)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}" ./make.sh
 ```

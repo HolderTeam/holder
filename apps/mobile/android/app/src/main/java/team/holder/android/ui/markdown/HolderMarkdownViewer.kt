@@ -107,7 +107,6 @@ import org.commonmark.parser.Parser
 import org.commonmark.parser.delimiter.DelimiterProcessor
 import org.commonmark.parser.delimiter.DelimiterRun
 import team.holder.android.CardReferenceResolution
-import team.holder.android.HolderCard
 import team.holder.android.HolderNative
 import team.holder.android.R
 import team.holder.android.resource.openResourceExternally
@@ -244,13 +243,6 @@ private class UnderlineDelimiterProcessor : DelimiterProcessor {
     }
 }
 
-// holder-core's CardReferenceResolver (used via HolderNative.resolveCardReference) doesn't do
-// case-insensitive title matching -- its exact-title match is a case-sensitive SQL `=`. This is
-// kept as an Android-side fallback, tried only when the native resolver returns not_found, for
-// existing content that relied on the old hand-rolled resolver's case-insensitive third branch.
-private fun resolveWikilinkCaseInsensitive(target: String, cards: List<HolderCard>): HolderCard? =
-    cards.firstOrNull { it.title.equals(target, ignoreCase = true) }
-
 /**
  * Renders a card's Markdown body as a document -- headings, emphasis, lists, code, quotes,
  * and links, with `[[Name]]` internal links resolved and made tappable. Rendering and
@@ -341,20 +333,8 @@ fun HolderMarkdownViewer(
                         pendingWikilink = target
                     }
                 }
-                is CardReferenceResolution.NotFound -> {
-                    // holder-core's resolver has no case-insensitive title fallback (see
-                    // resolveWikilinkCaseInsensitive) -- only try it, at the cost of fetching
-                    // every live card, once the cheap native call has already failed.
-                    val cards = runCatching {
-                        withContext(Dispatchers.IO) { HolderNative.listCards(projectId) }
-                    }.getOrDefault(emptyList())
-                    val fallback = resolveWikilinkCaseInsensitive(target, cards)
-                    if (fallback != null) {
-                        onNavigateToCard(fallback.cardId, fallback.title)
-                    } else {
-                        pendingWikilink = target
-                    }
-                }
+                // Core also matches a title ignoring case, so not found means no such card.
+                is CardReferenceResolution.NotFound -> pendingWikilink = target
             }
         }
     }

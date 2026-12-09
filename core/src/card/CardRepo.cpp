@@ -1,5 +1,6 @@
 #include "card/CardRepo.h"
 #include "card/TagExtractor.h"
+#include "text/Unicode.h"
 
 #include <sqlite3.h>
 
@@ -258,6 +259,45 @@ std::vector<holder::model::Card> CardRepo::find_by_id_prefix(
     throw_sqlite(db_.handle(), "find cards by id prefix failed"); // LCOV_EXCL_LINE
   }
   sqlite3_finalize(stmt); // LCOV_EXCL_LINE
+  return out;
+}
+
+std::vector<holder::model::Card> CardRepo::find_by_title_ignoring_case(
+    const std::string& project_id,
+    const std::string& title,
+    holder::model::CardScope scope,
+    int limit
+) const {
+  if (limit <= 0) return {};
+  const auto wanted = holder::text::caseless_key(title);
+
+  const std::string sql = "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
+                          "created_at, updated_at, deleted_at "
+                          "FROM cards WHERE project_id = ?" +
+                          deletion_scope_clause(scope) + " ORDER BY card_id;";
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(db_.handle(), sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
+    throw_sqlite(
+        db_.handle(),
+        "prepare find cards by title ignoring case failed"
+    ); // LCOV_EXCL_LINE
+  }
+  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement(
+      stmt,
+      sqlite3_finalize
+  );
+  bind_text(stmt, 1, project_id);
+
+  std::vector<holder::model::Card> out;
+  while (std::cmp_less(out.size(), limit)) {
+    const int rc = sqlite3_step(stmt);
+    if (rc == SQLITE_DONE) break;
+    if (rc != SQLITE_ROW) {
+      throw_sqlite(db_.handle(), "find cards by title ignoring case failed"); // LCOV_EXCL_LINE
+    }
+    const auto* text = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2));
+    if (holder::text::caseless_key(text ? text : "") == wanted) out.push_back(read_card(stmt));
+  }
   return out;
 }
 

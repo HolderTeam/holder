@@ -201,13 +201,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
             patchelf libssl-dev nlohmann-json3-dev libyaml-cpp-dev libspdlog-dev \
-            libsqlite3-dev libsodium-dev libgit2-dev libmd4c-dev libsecret-1-dev
+            libsqlite3-dev libsodium-dev libgit2-dev libmd4c-dev libutf8proc-dev libsecret-1-dev
           python -m pip install 'auditwheel==6.8.2'
       - name: Install macOS build dependencies
         if: matrix.platform == 'macos'
         run: |
           brew install cmake ninja pkg-config nlohmann-json yaml-cpp spdlog sqlite \
-            libsodium libgit2 md4c openssl@3
+            libsodium libgit2 md4c utf8proc openssl@3
           python -m pip install delocate
           echo 'MACOSX_DEPLOYMENT_TARGET=15.0' >> "$GITHUB_ENV"
       - name: Install Windows repair tools

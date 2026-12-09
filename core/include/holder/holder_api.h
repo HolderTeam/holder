@@ -283,7 +283,9 @@ typedef enum holder_card_reference_resolve_request_scope {
 /* A reference to resolve among one project's cards. */
 typedef struct holder_card_reference_resolve_request {
   const char* project_id; /* The project to search. */
-  const char* reference; /* A full canonical UUID, eligible UUID prefix, or exact card title. */
+  const char* reference; /* A full canonical UUID, eligible UUID prefix, or card title. A title
+                            matches exactly first, then ignoring case: full Unicode case folding
+                            with canonical normalisation, so "straße" finds "Strasse". */
   holder_card_reference_resolve_request_scope scope; /* Which cards may match. */
 } holder_card_reference_resolve_request;
 
@@ -912,8 +914,8 @@ typedef enum holder_card_reference_resolve_data_status {
 /* A resolved, ambiguous, or absent card reference. */
 typedef struct holder_card_reference_resolve_data {
   holder_card_reference_resolve_data_status status; /* The resolution outcome. */
-  const char* match_kind; /* How a reference matched: full_id, id_prefix or exact_title. Absent when
-                             no card matched. NULL when absent. */
+  const char* match_kind; /* How a reference matched: full_id, id_prefix, exact_title or
+                             title_ignoring_case. Absent when no card matched. NULL when absent. */
   const holder_card_reference_candidate*
       card; /* The matching card for a resolved reference. NULL when absent. */
   const holder_card_reference_candidate_list*

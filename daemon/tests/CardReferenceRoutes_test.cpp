@@ -152,6 +152,18 @@ TEST_CASE("CardReferenceRoutes maps core resolution outcomes", "[card-reference-
     REQUIRE(data["card"]["deleted_at"] == 42);
   }
 
+  SECTION("resolved title ignoring case") {
+    const auto res = resolve(
+        db,
+        {{"project_id", "proj-1"}, {"reference", "TRASHED CARD"}, {"scope", "trashed"}}
+    );
+    REQUIRE(res.result() == http::status::ok);
+    const auto data = nlohmann::json::parse(res.body()).at("data");
+    REQUIRE(data["status"] == "resolved");
+    REQUIRE(data["match_kind"] == "title_ignoring_case");
+    REQUIRE(data["card"]["card_id"] == trashed_id);
+  }
+
   SECTION("not found in requested scope") {
     const auto res =
         resolve(db, {{"project_id", "proj-1"}, {"reference", "Trashed card"}, {"scope", "live"}});
@@ -280,5 +292,5 @@ TEST_CASE("OpenAPI documents card reference resolution", "[openapi][card-referen
   REQUIRE(document.find("required: [project_id, reference, scope]") != std::string::npos);
   REQUIRE(document.find("enum: [live, trashed, either]") != std::string::npos);
   REQUIRE(document.find("enum: [resolved, ambiguous, not_found]") != std::string::npos);
-  REQUIRE(document.find("id_prefix or exact_title") != std::string::npos);
+  REQUIRE(document.find("exact_title or title_ignoring_case") != std::string::npos);
 }

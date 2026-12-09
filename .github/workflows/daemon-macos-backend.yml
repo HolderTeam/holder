@@ -60,6 +60,7 @@ jobs:
             libsodium \
             libgit2 \
             md4c \
+            utf8proc \
             poppler \
             tesseract \
             curl \

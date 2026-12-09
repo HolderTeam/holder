@@ -9701,7 +9701,7 @@ components:
           title: Status
           description: The resolution outcome.
         match_kind: {type: string, title: Match Kind, description: 'How a reference matched: full_id,
-            id_prefix or exact_title. Absent when no card matched.'}
+            id_prefix, exact_title or title_ignoring_case. Absent when no card matched.'}
         card: {$ref: '#/components/schemas/CardReferenceCandidate', description: The matching card for
             a resolved reference.}
         candidates:
@@ -9725,7 +9725,9 @@ components:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project to search.}
         reference: {type: string, minLength: 1, title: Reference, description: 'A full canonical UUID,
-            eligible UUID prefix, or exact card title.'}
+            eligible UUID prefix, or card title. A title matches exactly first, then ignoring case:
+
+            full Unicode case folding with canonical normalisation, so "straße" finds "Strasse".'}
         scope:
           type: string
           enum: [live, trashed, either]

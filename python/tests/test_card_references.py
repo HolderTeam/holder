@@ -126,3 +126,40 @@ def test_lookup_validates_inputs_and_rejects_invalid_outcomes():
             cards.lookup("title", scope="unknown")
         with pytest.raises(ProtocolError):
             cards.lookup("title")
+
+
+def test_lookup_accepts_titles_matched_ignoring_case():
+    def respond(request):
+        if request.url.path == "/projects/p-0":
+            return ok(project_payload())
+        if json.loads(request.content)["reference"] == "notes":
+            return ok(
+                {
+                    "status": "ambiguous",
+                    "match_kind": "title_ignoring_case",
+                    "candidates": [
+                        {"card_id": "c-0001", "title": "Notes", "deleted_at": None},
+                        {"card_id": "c-0002", "title": "NOTES", "deleted_at": None},
+                    ],
+                }
+            )
+        return ok(
+            {
+                "status": "resolved",
+                "match_kind": "title_ignoring_case",
+                "card": {"card_id": "c-0003", "title": "Straße", "deleted_at": None},
+            }
+        )
+
+    with holder_for(respond) as holder:
+        cards = holder.projects.get("p-0").cards
+        assert cards.lookup("STRASSE") == CardReferenceResult(
+            "resolved",
+            "title_ignoring_case",
+            CardReferenceCandidate("c-0003", "Straße", None),
+            (),
+        )
+        ambiguous = cards.lookup("notes")
+        assert ambiguous.status == "ambiguous"
+        assert ambiguous.match_kind == "title_ignoring_case"
+        assert [candidate.id for candidate in ambiguous.candidates] == ["c-0001", "c-0002"]
