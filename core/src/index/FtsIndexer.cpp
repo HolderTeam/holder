@@ -419,7 +419,7 @@ LIMIT ? OFFSET ?;
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 7)),
             std::string(
                 reinterpret_cast<const char*>(sqlite3_column_text(stmt, 8)),
-                sqlite3_column_bytes(stmt, 8)
+                static_cast<std::size_t>(sqlite3_column_bytes(stmt, 8))
             )
         };
         return row;

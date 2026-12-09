@@ -44,8 +44,10 @@ std::string required_string(const nlohmann::json& object, const char* key) {
 std::optional<std::string> tidy(const std::optional<std::string>& text, std::size_t limit) {
   if (!text) return std::nullopt;
   std::string out;
-  for (const unsigned char c : *text)
-    if (c >= 0x20 && c != 0x7f) out.push_back(static_cast<char>(c));
+  for (const char ch : *text) {
+    const auto c = static_cast<unsigned char>(ch);
+    if (c >= 0x20 && c != 0x7f) out.push_back(ch);
+  }
   const auto first = out.find_first_not_of(' ');
   if (first == std::string::npos) return std::nullopt;
   out = out.substr(first, out.find_last_not_of(' ') - first + 1);
@@ -138,8 +140,10 @@ bool is_repository(const std::string& text) {
   const auto slash = text.find('/');
   if (slash == std::string::npos || slash == 0 || slash + 1 == text.size()) return false;
   if (text.find('/', slash + 1) != std::string::npos) return false;
-  for (const unsigned char c : text)
+  for (const char ch : text) {
+    const auto c = static_cast<unsigned char>(ch);
     if (!std::isalnum(c) && c != '-' && c != '_' && c != '.' && c != '/') return false;
+  }
   return true;
 }
 
@@ -241,8 +245,10 @@ std::string file_name(std::initializer_list<std::optional<std::string>> parts) {
   for (const auto& part : parts) {
     if (!part || part->empty()) continue;
     std::string safe;
-    for (const unsigned char c : *part)
-      safe.push_back(std::isalnum(c) || c == '-' || c == '_' ? static_cast<char>(c) : '-');
+    for (const char ch : *part) {
+      const auto c = static_cast<unsigned char>(ch);
+      safe.push_back(std::isalnum(c) || c == '-' || c == '_' ? ch : '-');
+    }
     if (!name.empty()) name += "-";
     name += safe.substr(0, 60);
   }

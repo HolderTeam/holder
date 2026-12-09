@@ -76,6 +76,9 @@ android {
             cmake {
                 cppFlags += "-std=c++20"
                 arguments += "-DHOLDER_CORE_DIR=${holderCoreDir.absolutePath}"
+                // The NDK's Clang warns about things core's GCC builds don't, so this build is
+                // where they fail.
+                arguments += "-DHOLDER_CORE_WARNINGS_AS_ERRORS=ON"
                 if (!vcpkgRoot.isNullOrBlank()) {
                     val ndkDir = holderNdkDir
                         ?: throw GradleException("ANDROID_HOME, ANDROID_SDK_ROOT, or local.properties sdk.dir is required when VCPKG_ROOT is set")
