@@ -68,6 +68,7 @@ import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.HolderCardSwipeStyle
 import team.holder.android.ui.ResolvedSwipeStyle
 import team.holder.android.ui.SwingPivot
+import team.holder.android.ui.DeckAfterReload
 import team.holder.android.ui.deckAfterReload
 import team.holder.android.ui.initialDeckPage
 import team.holder.android.ui.resolve
@@ -182,17 +183,31 @@ fun CardViewPagerScreen(
         // another device, arriving by sync (issue #104) -- so keep the shown card by identity,
         // or move to its nearest surviving sibling. Only the deck's level is read (issue #720).
         val previous = deck
-        val result = runCatching {
-            withContext(Dispatchers.IO) {
-                val pathOf = { id: String -> HolderNative.cardPath(projectId, id) }
-                val levelOf = { parent: String? -> HolderNative.listBoardLevel(projectId, parent) }
-                deckAfterReload(shownCardId, previous, pathOf, levelOf)
-                    // Restored after process death with no deck yet, and the card swiped to is
-                    // gone: fall back to the one the deck was opened on.
-                    ?: if (previous == null && shownCardId != cardId) deckAfterReload(cardId, null, pathOf, levelOf) else null
+        val pathOf = { id: String -> HolderNative.cardPath(projectId, id) }
+        val levelOf = { parent: String? -> HolderNative.listBoardLevel(projectId, parent) }
+        var result: Result<DeckAfterReload?>
+        var attempts = 0
+        do {
+            val shown = shownCardId
+            result = runCatching {
+                withContext(Dispatchers.IO) {
+                    deckAfterReload(shown, previous, pathOf, levelOf)
+                        // Restored after process death with no deck yet, and the card swiped to
+                        // is gone: fall back to the one the deck was opened on.
+                        ?: if (previous == null && shown != cardId) deckAfterReload(cardId, null, pathOf, levelOf) else null
+                }
             }
-        }
-        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            // Swiped while it read: open on the card swiped to if the new deck has it, or read
+            // again for it, rather than jumping back.
+            val swipedTo = shownCardId
+            if (swipedTo == shown) break
+            val next = result.getOrNull()
+            if (next != null && next.deck.any { it.cardId == swipedTo }) {
+                result = Result.success(DeckAfterReload(next.deck, swipedTo))
+                break
+            }
+        } while (++attempts < 3)
         if (result.isFailure) {
             // The fetch failed: keep whatever deck we already had rather than collapsing a
             // working pager down to a single placeholder page.

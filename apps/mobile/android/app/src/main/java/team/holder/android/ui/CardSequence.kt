@@ -108,7 +108,15 @@ fun deckAfterReload(
     fun deckOf(cardId: String, parentCardId: String?) =
         levelOf(parentCardId).takeIf { level -> level.any { it.cardId == cardId } }?.let { DeckAfterReload(it, cardId) }
 
-    pathOf(shownCardId)?.let { path -> deckOf(shownCardId, parentIn(path))?.let { return it } }
+    // Read twice when they disagree: a sync can move the card between the path and the level.
+    repeat(2) {
+        val path = pathOf(shownCardId) ?: return@repeat
+        deckOf(shownCardId, parentIn(path))?.let { return it }
+        // Still found but in neither read's level: keep the deck it's in until the sync's own
+        // refresh settles it, rather than leaving a card that's still there.
+        if (it == 1) previousDeck?.takeIf { deck -> deck.any { c -> c.cardId == shownCardId } }
+            ?.let { deck -> return DeckAfterReload(deck, shownCardId) }
+    }
     val old = previousDeck ?: return null
     val index = old.indexOfFirst { it.cardId == shownCardId }
     val oldParent = old.getOrNull(index)?.parentCardId ?: old.firstOrNull()?.parentCardId

@@ -246,6 +246,30 @@ class CardSequenceTest {
         assertEquals(listOf("a", "z"), next?.deck?.map { it.cardId })
     }
 
+    @Test
+    fun deckAfterReload_readsAgain_whenTheCardMovedBetweenItsPathAndItsLevel() {
+        val old = listOf(card("a", "p", sortKey = 1.0), card("b", "p", sortKey = 2.0))
+        val after = listOf(card("p"), card("q"), card("a", "p", sortKey = 1.0), card("b", "q"))
+        var levelReads = 0
+        // The first path read is from before the move; everything after sees it under q.
+        var pathReads = 0
+        val next = deckAfterReload("b", old, { id ->
+            if (id == "b" && pathReads++ == 0) listOf("p" to "p", "b" to "b") else pathsOf(after)(id)
+        }) { parent -> levelReads++; sortKeyOrderedSiblings(parent, after) }
+        assertEquals("b", next?.cardId)
+        assertEquals(listOf("b"), next?.deck?.map { it.cardId })
+        assertEquals(2, levelReads)
+    }
+
+    @Test
+    fun deckAfterReload_keepsTheDeck_whenThePathAndLevelKeepDisagreeing() {
+        val old = listOf(card("a", "p", sortKey = 1.0), card("b", "p", sortKey = 2.0))
+        // b's path keeps saying p, but p's level never has it: the reads never agree.
+        val next = deckAfterReload("b", old, { id -> listOf("p" to "p", id to id) }) { listOf(old[0]) }
+        assertEquals("b", next?.cardId)
+        assertEquals(old, next?.deck)
+    }
+
     // boardPathAfterReload (issue #104): Board's open folder after a reload.
 
     /** Each live card's path from the root, as core's breadcrumbs give it; null when it or an
