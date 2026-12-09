@@ -59,6 +59,7 @@ class HolderNativeIntegrationTest {
         dataDir = context.cacheDir.resolve("holder-jni-test-${UUID.randomUUID()}")
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
         schemaSql = context.assets.open("schema.sql").bufferedReader().use { it.readText() }
+        pinTestStore(dataDir)
         HolderNative.close()
     }
 
@@ -66,6 +67,62 @@ class HolderNativeIntegrationTest {
     fun tearDown() {
         HolderNative.close()
         dataDir.deleteRecursively()
+        unpinTestStore()
+    }
+
+    @Test
+    fun initialize_refusesAnotherStoreWhileOneIsOpen() {
+        // Opened while pinned, so no worker can open the app's store first; unpinned only once
+        // open, so it's the open-store check that refuses.
+        HolderNative.initialize(context, dataDir, schemaSql)
+        unpinTestStore()
+        val other = context.cacheDir.resolve("holder-jni-other-${UUID.randomUUID()}")
+        try {
+            val refused = assertThrows(IllegalStateException::class.java) { HolderNative.initialize(context, other, schemaSql) }
+            assertTrue(refused.message, refused.message!!.startsWith("Holder is already open on"))
+            assertFalse(other.exists())
+            // The same store again is fine.
+            HolderNative.initialize(context, dataDir, schemaSql)
+            assertTrue(HolderNative.isInitialized)
+        } finally {
+            other.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pinTestStore_waitsForARunningWorkerToExit() {
+        val seconds = java.util.concurrent.TimeUnit.SECONDS
+        val release = java.util.concurrent.CountDownLatch(1)
+        val started = java.util.concurrent.CountDownLatch(1)
+        // A stand-in worker, bounded so a failure here can't leave it counted for later tests.
+        val worker = Thread { HolderNative.asWorker { started.countDown(); release.await(30, seconds) } }.apply { start() }
+        try {
+            assertTrue("the worker started", started.await(5, seconds))
+            val pinned = java.util.concurrent.CountDownLatch(1)
+            Thread { pinTestStore(dataDir, timeoutMs = 10_000); pinned.countDown() }.start()
+            assertFalse("pinned while the worker ran", pinned.await(500, java.util.concurrent.TimeUnit.MILLISECONDS))
+            release.countDown()
+            assertTrue("pinned once it exited", pinned.await(5, seconds))
+        } finally {
+            release.countDown()
+            worker.join(5_000)
+        }
+    }
+
+    @Test
+    fun initialize_refusesAnotherStoreWhilePinned_evenWhenClosed() {
+        HolderNative.pinnedDataDir = dataDir
+        val other = context.cacheDir.resolve("holder-jni-other-${UUID.randomUUID()}")
+        try {
+            assertFalse(HolderNative.isInitialized)
+            val refused = assertThrows(IllegalStateException::class.java) { HolderNative.initialize(context, other, schemaSql) }
+            assertTrue(refused.message, refused.message!!.startsWith("Holder is pinned to"))
+            assertFalse(other.exists())
+            HolderNative.initialize(context, dataDir, schemaSql)
+            assertTrue(HolderNative.isInitialized)
+        } finally {
+            other.deleteRecursively()
+        }
     }
 
     @Test
@@ -1417,7 +1474,9 @@ class HolderNativeIntegrationTest {
         assertTrue(HolderNative.listProjects().none { it.projectId == project.projectId })
     }
 
+    /** Opens [dataDir], pinning it first: some tests move to a fresh store partway through. */
     private fun initialize() {
+        HolderNative.pinnedDataDir = dataDir
         HolderNative.initialize(
             context = context,
             dataDir = dataDir,

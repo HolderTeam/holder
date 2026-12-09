@@ -28,6 +28,7 @@ class KeyDurabilityProbe {
     @Test
     fun phase() {
         assumeTrue("Run with -e keyPhase create, then -e keyPhase open", phase != null)
+        pinTestStore(dataDir)
         HolderNative.close()
         when (phase) {
             "create" -> {

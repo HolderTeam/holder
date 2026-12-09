@@ -45,6 +45,7 @@ class ContractClientIntegrationTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         dataDir = context.cacheDir.resolve("holder-contract-test-${UUID.randomUUID()}")
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
+        pinTestStore(dataDir)
         HolderNative.close()
         HolderNative.initialize(
             context = context,
@@ -57,6 +58,7 @@ class ContractClientIntegrationTest {
     fun tearDown() {
         HolderNative.close()
         dataDir.deleteRecursively()
+        unpinTestStore()
     }
 
     private fun project(): String = HolderNative.onContract {

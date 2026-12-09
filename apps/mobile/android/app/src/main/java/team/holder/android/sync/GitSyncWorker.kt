@@ -50,7 +50,9 @@ private const val SUCCESSFUL_PULL_STATUS = "succeeded"
  * with nothing in the UI to notice it happened until Settings > Diagnostics is opened by hand.
  */
 class GitSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    override suspend fun doWork(): Result = HolderNative.asWorker { work() }
+
+    private suspend fun work(): Result = withContext(Dispatchers.IO) {
         val logFile = diagnosticsLogFile(applicationContext)
 
         // Overall signal for this run's consecutive-failure counter (see the reliability-count

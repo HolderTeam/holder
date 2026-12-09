@@ -33,6 +33,7 @@ class UpgradedProfileProbe {
         assumeTrue("Run by scripts/upgrade-probe.sh",
             InstrumentationRegistry.getArguments().getString("upgradeVerify") != null)
         val seed = JSONObject(File(context.filesDir, "upgrade-seed.json").readText())
+        pinTestStore(dataDir)
         HolderNative.close()
         HolderNative.initialize(context, dataDir, schemaSql)
         check(seed)

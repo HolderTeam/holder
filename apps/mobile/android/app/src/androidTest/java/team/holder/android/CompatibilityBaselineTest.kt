@@ -31,6 +31,7 @@ class CompatibilityBaselineTest {
         dataDir = context.cacheDir.resolve("holder-baseline-${UUID.randomUUID()}")
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
         schemaSql = context.assets.open("schema.sql").bufferedReader().use { it.readText() }
+        pinTestStore(dataDir)
         HolderNative.close()
         open()
     }
@@ -39,6 +40,7 @@ class CompatibilityBaselineTest {
     fun tearDown() {
         HolderNative.close()
         dataDir.deleteRecursively()
+        unpinTestStore()
     }
 
     @Test

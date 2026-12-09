@@ -49,7 +49,9 @@ import java.io.File
  * an accumulating streak on its own.
  */
 class SnapshotWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    override suspend fun doWork(): Result = HolderNative.asWorker { work() }
+
+    private suspend fun work(): Result = withContext(Dispatchers.IO) {
         val logFile = diagnosticsLogFile(applicationContext)
         // True only once shouldRegenerate has actually said yes this tick -- a plain no-op
         // (nothing changed since the last snapshot) never sets this.
