@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
@@ -67,6 +68,7 @@ import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.HolderCardSwipeStyle
 import team.holder.android.ui.ResolvedSwipeStyle
 import team.holder.android.ui.SwingPivot
+import team.holder.android.ui.DeckAfterReload
 import team.holder.android.ui.deckAfterReload
 import team.holder.android.ui.initialDeckPage
 import team.holder.android.ui.resolve
@@ -177,22 +179,50 @@ fun CardViewPagerScreen(
     var shownCardId by rememberSaveable(cardId) { mutableStateOf(cardId) }
 
     LaunchedEffect(cardId, projectId, refreshKey) {
-        val allCards = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listCards(projectId) }
-        }.getOrNull()
-        if (allCards == null) {
+        // Cards may have been added, moved, trashed or deleted since the deck was built -- on
+        // another device, arriving by sync (issue #104) -- so keep the shown card by identity,
+        // or move to its nearest surviving sibling. Only the deck's level is read (issue #720).
+        val previous = deck
+        val pathOf = { id: String -> HolderNative.cardPath(projectId, id) }
+        val levelOf = { parent: String? -> HolderNative.listBoardLevel(projectId, parent) }
+        var result: Result<DeckAfterReload?>
+        var attempts = 0
+        var current = false
+        do {
+            val shown = shownCardId
+            result = runCatching {
+                withContext(Dispatchers.IO) {
+                    deckAfterReload(shown, previous, pathOf, levelOf)
+                        // Restored after process death with no deck yet, and the card swiped to
+                        // is gone: fall back to the one the deck was opened on.
+                        ?: if (previous == null && shown != cardId) deckAfterReload(cardId, null, pathOf, levelOf) else null
+                }
+            }
+            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            // Swiped while it read: open on the card swiped to if the new deck has it, or read
+            // again for it, rather than jumping back.
+            val swipedTo = shownCardId
+            if (swipedTo == shown) {
+                current = true
+                break
+            }
+            val next = result.getOrNull()
+            if (next != null && next.deck.any { it.cardId == swipedTo }) {
+                result = Result.success(DeckAfterReload(next.deck, swipedTo))
+                current = true
+                break
+            }
+        } while (++attempts < 3)
+        // Still swiping when the tries ran out: the last result is for a card no longer shown, so
+        // keep the deck as it is; the next refresh rebuilds it.
+        if (!current && deck != null) return@LaunchedEffect
+        if (result.isFailure) {
             // The fetch failed: keep whatever deck we already had rather than collapsing a
             // working pager down to a single placeholder page.
             if (deck == null) deck = listOf(HolderCard(cardId, projectId, cardTitle, null, 0L, 0L, 0.0))
             return@LaunchedEffect
         }
-        // Cards may have been added, moved, trashed or deleted since the deck was built -- on
-        // another device, arriving by sync (issue #104) -- so keep the shown card by identity,
-        // or move to its nearest surviving sibling.
-        val next = deckAfterReload(shownCardId, deck, allCards)
-            // Restored after process death with no deck yet, and the card swiped to is gone:
-            // fall back to the one the deck was opened on.
-            ?: if (deck == null && shownCardId != cardId) deckAfterReload(cardId, null, allCards) else null
+        val next = result.getOrNull()
         when {
             next != null -> {
                 shownCardId = next.cardId

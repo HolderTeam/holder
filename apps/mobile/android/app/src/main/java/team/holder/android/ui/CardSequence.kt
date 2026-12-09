@@ -53,20 +53,9 @@ fun plainListOrder(order: CardListOrder, allCards: List<HolderCard>): List<Holde
         allCards.sortedWith(compareBy<HolderCard, String>(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.cardId })
 }
 
-/** [cardId]'s deck for swipeable card navigation (see CardViewPagerScreen): its siblings in
- * Holder's existing sort_key order, including itself. Null when [cardId] isn't found in
- * [allCards] -- a race or a failed fetch -- leaving the caller to decide what to fall back to,
- * rather than this function quietly returning a single-card deck that would look like a real
- * answer instead of a miss. */
-fun cardDeck(cardId: String, allCards: List<HolderCard>): List<HolderCard>? {
-    val current = allCards.find { it.cardId == cardId } ?: return null
-    return sortKeyOrderedSiblings(current.parentCardId, allCards).ifEmpty { listOf(current) }
-}
-
 /** Where [cardId] sits within its own [deck] -- the page a swipeable card-navigation pager
  * should open on. Falls back to the first page if [cardId] is somehow missing from [deck],
- * which shouldn't happen in practice: a deck built by [cardDeck] always includes the card it
- * was built from. */
+ * which shouldn't happen in practice: a deck from [deckAfterReload] always includes its card. */
 fun initialDeckPage(cardId: String, deck: List<HolderCard>): Int =
     deck.indexOfFirst { it.cardId == cardId }.coerceAtLeast(0)
 
@@ -104,21 +93,46 @@ data class DeckAfterReload(val deck: List<HolderCard>, val cardId: String)
  *   [previousDeck] that's still under the same parent, then the nearest before it; failing
  *   that, the nearest one still there at all.
  * - Null when nothing in [previousDeck] is left, and the caller leaves the deck.
+ *
+ * Reads only what it needs (issue #720): [pathOf] gives a card's current path, null when it's
+ * gone or unreachable, and [levelOf] the live cards under a parent, in sibling order.
  */
 fun deckAfterReload(
     shownCardId: String,
     previousDeck: List<HolderCard>?,
-    allCards: List<HolderCard>,
+    pathOf: (cardId: String) -> List<Pair<String, String>>?,
+    levelOf: (parentCardId: String?) -> List<HolderCard>,
 ): DeckAfterReload? {
-    val reachable = reachableCards(allCards)
-    cardDeck(shownCardId, reachable)?.let { return DeckAfterReload(it, shownCardId) }
+    fun parentIn(path: List<Pair<String, String>>) = path.getOrNull(path.size - 2)?.first
+    // The level, if it still holds the card: a change landing between the two reads can move it.
+    fun deckOf(cardId: String, parentCardId: String?) =
+        levelOf(parentCardId).takeIf { level -> level.any { it.cardId == cardId } }?.let { DeckAfterReload(it, cardId) }
+
+    // Read twice when they disagree: a sync can move the card between the path and the level.
+    repeat(2) {
+        val path = pathOf(shownCardId) ?: return@repeat
+        deckOf(shownCardId, parentIn(path))?.let { return it }
+        // Still found but in neither read's level: keep the deck it's in until the sync's own
+        // refresh settles it, rather than leaving a card that's still there.
+        if (it == 1) previousDeck?.takeIf { deck -> deck.any { c -> c.cardId == shownCardId } }
+            ?.let { deck -> return DeckAfterReload(deck, shownCardId) }
+    }
     val old = previousDeck ?: return null
     val index = old.indexOfFirst { it.cardId == shownCardId }
     val oldParent = old.getOrNull(index)?.parentCardId ?: old.firstOrNull()?.parentCardId
     val nearestFirst = if (index < 0) old.indices.toList() else (index + 1 until old.size) + (index - 1 downTo 0)
-    val survivors = nearestFirst.mapNotNull { i -> reachable.find { it.cardId == old[i].cardId } }
-    val neighbour = survivors.firstOrNull { it.parentCardId == oldParent } ?: survivors.firstOrNull() ?: return null
-    return DeckAfterReload(requireNotNull(cardDeck(neighbour.cardId, reachable)), neighbour.cardId)
+    // Still under the same parent: one read of that level answers for every card in the deck.
+    if (oldParent == null || pathOf(oldParent) != null) {
+        val level = levelOf(oldParent)
+        val ids = level.mapTo(HashSet()) { it.cardId }
+        nearestFirst.firstOrNull { old[it].cardId in ids }?.let { return DeckAfterReload(level, old[it].cardId) }
+    }
+    // Moved elsewhere: the nearest still anywhere.
+    for (i in nearestFirst) {
+        val path = pathOf(old[i].cardId) ?: continue
+        deckOf(old[i].cardId, parentIn(path))?.let { return it }
+    }
+    return null
 }
 
 /**
@@ -141,16 +155,4 @@ fun boardPathAfterReload(
         pathOf(cardId)?.let { return cardId to it }
     }
     return null to emptyList()
-}
-
-/** The live cards that can be reached from the root: none trashed, and every ancestor live. */
-private fun reachableCards(allCards: List<HolderCard>): List<HolderCard> {
-    val byId = allCards.filter { it.deletedAt == null }.associateBy { it.cardId }
-    val reachable = HashMap<String, Boolean>()
-    fun isReachable(card: HolderCard, depth: Int = 0): Boolean = reachable.getOrPut(card.cardId) {
-        val parentId = card.parentCardId ?: return@getOrPut true
-        val parent = byId[parentId] ?: return@getOrPut false
-        depth < byId.size && isReachable(parent, depth + 1)
-    }
-    return allCards.filter { it.deletedAt == null && isReachable(it) }
 }

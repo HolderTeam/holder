@@ -53,46 +53,6 @@ class CardSequenceTest {
     }
 
     @Test
-    fun cardDeck_isTheCardsSiblingsInSortKeyOrderIncludingItself() {
-        val first = card("first", parentCardId = "parent", sortKey = 0.0)
-        val middle = card("middle", parentCardId = "parent", sortKey = 1.0)
-        val last = card("last", parentCardId = "parent", sortKey = 2.0)
-        val stranger = card("stranger", parentCardId = "other-parent", sortKey = 1.5)
-        val all = listOf(last, stranger, first, middle)
-
-        val deck = cardDeck("middle", all)
-
-        assertEquals(listOf(first, middle, last), deck)
-    }
-
-    @Test
-    fun cardDeck_pagesRootCardsAmongOtherRootSiblings() {
-        val root1 = card("root1", parentCardId = null, sortKey = 0.0)
-        val root2 = card("root2", parentCardId = null, sortKey = 1.0)
-        val childOfSomethingElse = card("child", parentCardId = "someone")
-        val all = listOf(root1, root2, childOfSomethingElse)
-
-        val deck = cardDeck("root1", all)
-
-        assertEquals(listOf(root1, root2), deck)
-    }
-
-    @Test
-    fun cardDeck_isJustTheCardItselfForAnOnlyChild() {
-        val onlyChild = card("only", parentCardId = "parent")
-        val all = listOf(onlyChild)
-
-        assertEquals(listOf(onlyChild), cardDeck("only", all))
-    }
-
-    @Test
-    fun cardDeck_isNullWhenTheCardIsMissingFromAllCards() {
-        val all = listOf(card("a"), card("b"))
-
-        assertNull(cardDeck("missing", all))
-    }
-
-    @Test
     fun initialDeckPage_isWhereTheCardSitsInItsOwnDeck() {
         val deck = listOf(card("a"), card("b"), card("c"))
 
@@ -222,12 +182,18 @@ class CardSequenceTest {
 
     // deckAfterReload (issue #104): a deck reloaded after a sync keeps its card by identity.
 
+    /** [deckAfterReload] against [cards] as core would answer: each card's path, each level. */
+    private fun reload(shown: String, old: List<HolderCard>?, cards: List<HolderCard>) =
+        deckAfterReload(shown, old, pathsOf(cards)) { parent ->
+            sortKeyOrderedSiblings(parent, cards.filter { it.deletedAt == null })
+        }
+
     @Test
     fun deckAfterReload_keepsTheShownCard_whenASiblingIsAddedBeforeIt() {
         val a = card("a", "p", sortKey = 1.0)
         val b = card("b", "p", sortKey = 2.0)
         val inserted = card("new", "p", sortKey = 0.5)
-        val next = deckAfterReload("b", listOf(a, b), listOf(card("p"), a, b, inserted))
+        val next = reload("b", listOf(a, b), listOf(card("p"), a, b, inserted))
         assertEquals("b", next?.cardId)
         assertEquals(listOf("new", "a", "b"), next?.deck?.map { it.cardId })
     }
@@ -235,7 +201,7 @@ class CardSequenceTest {
     @Test
     fun deckAfterReload_followsACardMovedUnderAnotherParent() {
         val moved = card("b", "q", sortKey = 1.0)
-        val next = deckAfterReload("b", listOf(card("a", "p"), card("b", "p", sortKey = 1.0)),
+        val next = reload("b", listOf(card("a", "p"), card("b", "p", sortKey = 1.0)),
             listOf(card("p"), card("q"), card("a", "p"), moved, card("c", "q", sortKey = 2.0)))
         assertEquals("b", next?.cardId)
         assertEquals(listOf("b", "c"), next?.deck?.map { it.cardId })
@@ -244,7 +210,7 @@ class CardSequenceTest {
     @Test
     fun deckAfterReload_movesToTheNextSibling_whenTheShownCardIsGone() {
         val old = listOf(card("a", "p", sortKey = 1.0), card("b", "p", sortKey = 2.0), card("c", "p", sortKey = 3.0))
-        val next = deckAfterReload("b", old, listOf(card("p"), old[0], old[2]))
+        val next = reload("b", old, listOf(card("p"), old[0], old[2]))
         assertEquals("c", next?.cardId)
         assertEquals(listOf("a", "c"), next?.deck?.map { it.cardId })
     }
@@ -252,7 +218,7 @@ class CardSequenceTest {
     @Test
     fun deckAfterReload_movesToThePreviousSibling_whenTheLastCardIsTrashed() {
         val old = listOf(card("a", "p", sortKey = 1.0), card("b", "p", sortKey = 2.0))
-        val next = deckAfterReload("b", old, listOf(card("p"), old[0], card("b", "p", sortKey = 2.0, deletedAt = 5)))
+        val next = reload("b", old, listOf(card("p"), old[0], card("b", "p", sortKey = 2.0, deletedAt = 5)))
         assertEquals("a", next?.cardId)
     }
 
@@ -260,15 +226,48 @@ class CardSequenceTest {
     fun deckAfterReload_isNull_whenTheParentWasDeletedWithEveryCardUnderIt() {
         // A remote deletion of the parent: its children are still live rows, but unreachable.
         val old = listOf(card("a", "p", sortKey = 1.0), card("b", "p", sortKey = 2.0))
-        assertNull(deckAfterReload("a", old, listOf(card("p", deletedAt = 9), old[0], old[1])))
+        assertNull(reload("a", old, listOf(card("p", deletedAt = 9), old[0], old[1])))
     }
 
     @Test
     fun deckAfterReload_prefersASurvivorStillUnderTheSameParent() {
         val old = listOf(card("a", "p", sortKey = 1.0), card("b", "p", sortKey = 2.0), card("c", "p", sortKey = 3.0))
         val cMoved = card("c", "q")
-        val next = deckAfterReload("b", old, listOf(card("p"), card("q"), old[0], cMoved))
+        val next = reload("b", old, listOf(card("p"), card("q"), old[0], cMoved))
         assertEquals("a", next?.cardId)
+    }
+
+    @Test
+    fun deckAfterReload_followsANeighbourMovedElsewhere_whenNothingIsLeftUnderTheParent() {
+        val old = listOf(card("a", "p", sortKey = 1.0), card("b", "p", sortKey = 2.0))
+        val aMoved = card("a", "q", sortKey = 1.0)
+        val next = reload("b", old, listOf(card("p"), card("q"), aMoved, card("z", "q", sortKey = 2.0)))
+        assertEquals("a", next?.cardId)
+        assertEquals(listOf("a", "z"), next?.deck?.map { it.cardId })
+    }
+
+    @Test
+    fun deckAfterReload_readsAgain_whenTheCardMovedBetweenItsPathAndItsLevel() {
+        val old = listOf(card("a", "p", sortKey = 1.0), card("b", "p", sortKey = 2.0))
+        val after = listOf(card("p"), card("q"), card("a", "p", sortKey = 1.0), card("b", "q"))
+        var levelReads = 0
+        // The first path read is from before the move; everything after sees it under q.
+        var pathReads = 0
+        val next = deckAfterReload("b", old, { id ->
+            if (id == "b" && pathReads++ == 0) listOf("p" to "p", "b" to "b") else pathsOf(after)(id)
+        }) { parent -> levelReads++; sortKeyOrderedSiblings(parent, after) }
+        assertEquals("b", next?.cardId)
+        assertEquals(listOf("b"), next?.deck?.map { it.cardId })
+        assertEquals(2, levelReads)
+    }
+
+    @Test
+    fun deckAfterReload_keepsTheDeck_whenThePathAndLevelKeepDisagreeing() {
+        val old = listOf(card("a", "p", sortKey = 1.0), card("b", "p", sortKey = 2.0))
+        // b's path keeps saying p, but p's level never has it: the reads never agree.
+        val next = deckAfterReload("b", old, { id -> listOf("p" to "p", id to id) }) { listOf(old[0]) }
+        assertEquals("b", next?.cardId)
+        assertEquals(old, next?.deck)
     }
 
     // boardPathAfterReload (issue #104): Board's open folder after a reload.
