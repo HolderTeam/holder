@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import team.holder.android.HolderCard
+import team.holder.android.HolderCardRef
+import team.holder.android.HolderCardNeighbours
 
 private fun card(
     id: String,
@@ -67,79 +69,6 @@ class CardSequenceTest {
     }
 
     @Test
-    fun nextAndPrevious_walkAllCardsByRecencyRegardlessOfParent() {
-        val a = card("a", updatedAt = 1L)
-        val b = card("b", parentCardId = "other", updatedAt = 2L)
-        val c = card("c", updatedAt = 3L)
-        val all = listOf(a, b, c)
-
-        val links = cardSequenceLinks("b", "other", all)
-
-        assertEquals(c.toRef(), links.next)
-        assertEquals(a.toRef(), links.previous)
-    }
-
-    @Test
-    fun nextAndPrevious_areNullAtEitherEndOfRecencyOrder() {
-        val oldest = card("oldest", updatedAt = 1L)
-        val newest = card("newest", updatedAt = 2L)
-        val all = listOf(oldest, newest)
-
-        assertNull(cardSequenceLinks("newest", null, all).next)
-        assertNull(cardSequenceLinks("oldest", null, all).previous)
-    }
-
-    @Test
-    fun nextAndPrevious_areNullWhenCardIsMissingFromTheList() {
-        val all = listOf(card("a", updatedAt = 1L), card("b", updatedAt = 2L))
-
-        val links = cardSequenceLinks("missing", null, all)
-
-        assertNull(links.next)
-        assertNull(links.previous)
-    }
-
-    @Test
-    fun followsAndPrecedes_walkOnlySiblingsSharingTheSameParentBySortKey() {
-        val first = card("first", parentCardId = "parent", sortKey = 0.0)
-        val middle = card("middle", parentCardId = "parent", sortKey = 1.0)
-        val last = card("last", parentCardId = "parent", sortKey = 2.0)
-        val stranger = card("stranger", parentCardId = "other-parent", sortKey = 1.5)
-        val all = listOf(first, middle, last, stranger)
-
-        val links = cardSequenceLinks("middle", "parent", all)
-
-        assertEquals(last.toRef(), links.follows)
-        assertEquals(first.toRef(), links.precedes)
-    }
-
-    @Test
-    fun followsAndPrecedes_areNullForAnOnlyChild() {
-        val onlyChild = card("only", parentCardId = "parent", sortKey = 0.0)
-        val all = listOf(onlyChild)
-
-        val links = cardSequenceLinks("only", "parent", all)
-
-        assertNull(links.follows)
-        assertNull(links.precedes)
-    }
-
-    @Test
-    fun followsAndPrecedes_breakSortKeyTiesByCardId_asCoreDoes() {
-        // Issue #102: the most recently updated of two tied cards used to come first, while
-        // core's move resolver puts the lower card ID first -- so "Move Up" could do nothing.
-        val lowerIdOlder = card("a-tie", parentCardId = "parent", sortKey = 1.0, updatedAt = 1L)
-        val higherIdNewer = card("b-tie", parentCardId = "parent", sortKey = 1.0, updatedAt = 2L)
-        // Most recently updated, so Next is empty and Follows isn't dropped as a duplicate of it.
-        val subject = card("subject", parentCardId = "parent", sortKey = 0.0, updatedAt = 5L)
-        val all = listOf(subject, higherIdNewer, lowerIdOlder)
-
-        val links = cardSequenceLinks("subject", "parent", all)
-
-        assertEquals(lowerIdOlder.toRef(), links.follows)
-    }
-
-    @Test
     fun siblingOrder_onCompleteTies_isCardIdOrder_whateverTheTitlesOrRecency() {
         val zulu = card("01-z", sortKey = 1.0, updatedAt = 1L).copy(title = "Zulu")
         val alpha = card("02-a", sortKey = 1.0, updatedAt = 9L).copy(title = "alpha")
@@ -148,36 +77,28 @@ class CardSequenceTest {
         assertEquals(listOf("00-first", "01-z", "02-a"), sortKeyOrderedSiblings(null, listOf(alpha, zulu, first)).map { it.cardId })
     }
 
+    // cardSequenceLinks: the four links from core's neighbours (issue #720).
+
+    private fun ref(id: String) = HolderCardRef(id, id.uppercase())
+
     @Test
-    fun followsIsDroppedWhenItWouldDuplicateNext_andPrecedesWhenItWouldDuplicatePrevious() {
-        // Two siblings where sort_key order matches update-recency order, so Follows/Precedes
-        // would point at the exact same card as Next/Previous.
-        val older = card("older", parentCardId = "parent", sortKey = 0.0, updatedAt = 1L)
-        val subject = card("subject", parentCardId = "parent", sortKey = 1.0, updatedAt = 2L)
-        val newer = card("newer", parentCardId = "parent", sortKey = 2.0, updatedAt = 3L)
-        val all = listOf(older, subject, newer)
+    fun sequenceLinks_mapNeighboursToNextPreviousFollowsAndPrecedes() {
+        val links = cardSequenceLinks(HolderCardNeighbours(ref("n"), ref("o"), ref("s"), ref("p")))
+        assertEquals(CardSequenceLinks(next = ref("n"), previous = ref("o"), follows = ref("s"), precedes = ref("p")), links)
+    }
 
-        val links = cardSequenceLinks("subject", "parent", all)
-
-        assertEquals(newer.toRef(), links.next)
-        assertEquals(older.toRef(), links.previous)
+    @Test
+    fun sequenceLinks_dropFollowsWhenItIsNext_andPrecedesWhenItIsPrevious() {
+        val links = cardSequenceLinks(HolderCardNeighbours(ref("a"), ref("b"), ref("a"), ref("b")))
+        assertEquals(ref("a"), links.next)
+        assertEquals(ref("b"), links.previous)
         assertNull(links.follows)
         assertNull(links.precedes)
     }
 
     @Test
-    fun followsAndPrecedes_surviveDedupWhenTheyDifferFromNextAndPrevious() {
-        // Sibling sort order disagrees with recency order, so Follows/Precedes carry
-        // information Next/Previous don't.
-        val siblingNewer = card("sibling-newer", parentCardId = "parent", sortKey = 1.0, updatedAt = 1L)
-        val subject = card("subject", parentCardId = "parent", sortKey = 0.0, updatedAt = 3L)
-        val unrelatedMostRecent = card("unrelated-most-recent", updatedAt = 4L)
-        val all = listOf(subject, siblingNewer, unrelatedMostRecent)
-
-        val links = cardSequenceLinks("subject", "parent", all)
-
-        assertEquals(unrelatedMostRecent.toRef(), links.next)
-        assertEquals(siblingNewer.toRef(), links.follows)
+    fun sequenceLinks_areNone_whileTheNeighboursAreUnknown() {
+        assertEquals(CardSequenceLinks(null, null, null, null), cardSequenceLinks(null))
     }
 
     // deckAfterReload (issue #104): a deck reloaded after a sync keeps its card by identity.

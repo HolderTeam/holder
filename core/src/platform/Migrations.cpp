@@ -388,6 +388,17 @@ CREATE VIRTUAL TABLE IF NOT EXISTS pdf_pages_fts USING fts5(
   tx.commit();
 }
 
+void migrate_v11_to_v12(Db& db) {
+  Tx tx(db);
+  db.exec(R"sql(
+DROP INDEX IF EXISTS idx_cards_project_parent_sort;
+CREATE INDEX idx_cards_project_parent_sort
+  ON cards(project_id, parent_card_id, sort_key, card_id);
+UPDATE schema_version SET version = 12 WHERE version = 11;
+)sql");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -491,6 +502,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 10:
       migrate_resource_search_to_v11(db);
       version = 11;
+      migrated = true;
+      break;
+    case 11:
+      migrate_v11_to_v12(db);
+      version = 12;
       migrated = true;
       break;
     default:

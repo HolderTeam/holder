@@ -57,7 +57,6 @@ import kotlinx.coroutines.withContext
 import team.holder.android.HolderCard
 import team.holder.android.HolderCardLinks
 import team.holder.android.HolderNative
-import team.holder.android.ui.CardSequenceLinks
 import team.holder.android.HolderCardNeighbours
 import team.holder.android.HolderSettings
 import team.holder.android.splitTitleLine
@@ -358,7 +357,7 @@ private fun ConnectionsSummary(
     val links = (state as? LoadState.Success)?.value
 
     if (links == null) return
-    val sequence = neighbours?.let(::cardSequenceLinks) ?: CardSequenceLinks(null, null, null, null)
+    val sequence = cardSequenceLinks(neighbours)
     // Excludes "resource" links (a photo attached via the toolbar's structural attachment
     // record) -- there's no card to navigate to, and the image is already visible inline in
     // the body via its holder://resource/ reference.

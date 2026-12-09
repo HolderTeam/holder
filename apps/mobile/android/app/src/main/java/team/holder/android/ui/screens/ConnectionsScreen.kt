@@ -43,12 +43,13 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import team.holder.android.HolderCard
 import team.holder.android.HolderCardLinks
 import team.holder.android.HolderNative
+import team.holder.android.HolderCardNeighbours
 import team.holder.android.HolderOutgoingLink
 import team.holder.android.R
 import team.holder.android.ui.CenteredMessage
@@ -76,7 +77,10 @@ fun ConnectionsScreen(
     onBack: () -> Unit,
 ) {
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
-    var allCards by remember(cardId) { mutableStateOf<List<HolderCard>>(emptyList()) }
+    // The four cards around this one and around the Map's centre, for the Next/Previous/
+    // Follows/Precedes rows (issue #720). Failing just leaves those rows off.
+    var neighbours by remember(cardId) { mutableStateOf<HolderCardNeighbours?>(null) }
+    var mapNeighbours by remember(cardId) { mutableStateOf<HolderCardNeighbours?>(null) }
     var menuOpenFor by remember { mutableStateOf<String?>(null) }
     var pendingRemove by remember { mutableStateOf<HolderOutgoingLink?>(null) }
     // Guards remove against double-tap, same rationale as other screens' isSubmitting.
@@ -107,6 +111,7 @@ fun ConnectionsScreen(
     // identical Map fetch nobody asked for; re-fires (cheaply, cache-warm) each time Map opens.
     LaunchedEffect(mapCenterCardId, refreshKey, showMap) {
         if (!showMap) return@LaunchedEffect
+        mapNeighbours = loadNeighbours(projectId, mapCenterCardId)
         mapLinksState = runCatching {
             withContext(Dispatchers.IO) { HolderNative.listCardLinks(projectId, mapCenterCardId) }
         }.fold(
@@ -115,14 +120,7 @@ fun ConnectionsScreen(
         )
     }
 
-    // There's no single-card fetch, so the Next/Previous/Follows/Precedes rows below piggyback
-    // on the project's full list -- same approach CardViewScreen's ConnectionsSummary uses.
-    // Failing just leaves those rows off rather than blocking the rest of the screen.
-    LaunchedEffect(cardId, projectId, refreshKey) {
-        allCards = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listCards(projectId) }
-        }.getOrDefault(emptyList())
-    }
+    LaunchedEffect(cardId, projectId, refreshKey) { neighbours = loadNeighbours(projectId, cardId) }
 
     fun remove(link: HolderOutgoingLink) {
         if (isSubmitting) return
@@ -183,8 +181,7 @@ fun ConnectionsScreen(
                         }
                     is LoadState.Success -> {
                         val links = state.value
-                        val parentId = allCards.find { it.cardId == mapCenterCardId }?.parentCardId
-                        val sequence = cardSequenceLinks(mapCenterCardId, parentId, allCards)
+                        val sequence = cardSequenceLinks(mapNeighbours)
                         ConnectionsGraphView(
                             centerTitle = mapCenterCardTitle,
                             nodes = buildConnectionGraphNodes(links, sequence),
@@ -205,7 +202,7 @@ fun ConnectionsScreen(
                         CenteredMessage(Modifier.fillMaxSize()) { Text("Failed to load connections: ${state.message}") }
                     is LoadState.Success -> {
                         val links = state.value
-                        val sequence = cardSequenceLinks(cardId, links.parent?.cardId, allCards)
+                        val sequence = cardSequenceLinks(neighbours)
                         // Excludes "resource" links (a photo attached via the toolbar's structural
                         // attachment record) -- those live on the Tools dashboard's Resources tile
                         // instead, since there's no card to navigate to or manage here.
@@ -394,3 +391,9 @@ private fun connectionHeadline(kindLabel: String, title: String, label: String?,
         }
     }
 
+/** [cardId]'s neighbours, or null when they couldn't be read. */
+private suspend fun loadNeighbours(projectId: String, cardId: String): HolderCardNeighbours? {
+    val result = runCatching { withContext(Dispatchers.IO) { HolderNative.cardNeighbours(projectId, cardId) } }
+    result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+    return result.getOrNull()
+}

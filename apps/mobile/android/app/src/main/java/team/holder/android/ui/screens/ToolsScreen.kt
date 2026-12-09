@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,6 +61,7 @@ import team.holder.android.HolderCard
 import team.holder.android.HolderCardLinks
 import team.holder.android.HolderMilestone
 import team.holder.android.HolderNative
+import team.holder.android.HolderCardNeighbours
 import team.holder.android.HolderOutgoingLink
 import team.holder.android.R
 import team.holder.android.ui.CenteredMessage
@@ -97,7 +99,9 @@ fun ToolsScreen(
     onTagClick: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    var allCards by remember(cardId) { mutableStateOf<List<HolderCard>>(emptyList()) }
+    // This card and the four around it, not every card in the project (issue #720).
+    var card by remember(cardId) { mutableStateOf<HolderCard?>(null) }
+    var neighbours by remember(cardId) { mutableStateOf<HolderCardNeighbours?>(null) }
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
     var milestones by remember(cardId) { mutableStateOf<List<HolderMilestone>>(emptyList()) }
     var historySummary by remember(cardId) { mutableStateOf<HistorySummary?>(null) }
@@ -148,9 +152,12 @@ fun ToolsScreen(
     }
 
     LaunchedEffect(cardId, projectId, refreshKey) {
-        allCards = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listCards(projectId) }
-        }.getOrDefault(emptyList())
+        val loaded = runCatching { withContext(Dispatchers.IO) { HolderNative.getCard(projectId, cardId) } }
+        loaded.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        card = loaded.getOrNull()
+        val around = runCatching { withContext(Dispatchers.IO) { HolderNative.cardNeighbours(projectId, cardId) } }
+        around.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        neighbours = around.getOrNull()
     }
     LaunchedEffect(cardId, refreshKey) { refreshTags() }
     LaunchedEffect(projectId, refreshKey, tagRefreshKey) {
@@ -233,13 +240,13 @@ fun ToolsScreen(
         },
     ) { innerPadding ->
         val connectionsSummary = (linksState as? LoadState.Success)?.let {
-            connectionsSummary(cardId, it.value, allCards)
+            connectionsSummary(it.value, neighbours)
         }
         val resourceAttachments = (linksState as? LoadState.Success)?.value?.outgoing
             ?.filter { it.toType == "resource" && it.kind == "attachment" }
 
         LazyColumn(modifier = Modifier.padding(innerPadding)) {
-            allCards.find { it.cardId == cardId }?.let { card ->
+            card?.let { card ->
                 item { CardVitalsLine(card, historySummary, onClick = onHistoryClick) }
             }
 
@@ -370,8 +377,8 @@ private data class ConnectionsSummary(
     val isEmpty: Boolean get() = named.isEmpty() && childCount == 0 && outgoingCount == 0 && backlinkCount == 0
 }
 
-private fun connectionsSummary(cardId: String, links: HolderCardLinks, allCards: List<HolderCard>): ConnectionsSummary {
-    val sequence = cardSequenceLinks(cardId, links.parent?.cardId, allCards)
+private fun connectionsSummary(links: HolderCardLinks, neighbours: HolderCardNeighbours?): ConnectionsSummary {
+    val sequence = cardSequenceLinks(neighbours)
     val named = buildList {
         links.parent?.let { add(Triple("Parent", it.cardId, it.title)) }
         sequence.follows?.let { add(Triple("Follows", it.cardId, it.title)) }
