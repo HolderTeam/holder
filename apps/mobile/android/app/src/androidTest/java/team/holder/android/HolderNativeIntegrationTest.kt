@@ -71,14 +71,44 @@ class HolderNativeIntegrationTest {
     }
 
     @Test
-    fun initialize_refusesAnotherStoreWhileOneIsOpenOrPinned_andAcceptsTheSameOneAgain() {
+    fun initialize_refusesAnotherStoreWhileOneIsOpen() {
+        unpinTestStore()
         HolderNative.initialize(context, dataDir, schemaSql)
         val other = context.cacheDir.resolve("holder-jni-other-${UUID.randomUUID()}")
         try {
-            assertThrows(IllegalStateException::class.java) { HolderNative.initialize(context, other, schemaSql) }
-            // Closed, the pin still keeps any other store out.
-            HolderNative.close()
-            assertThrows(IllegalStateException::class.java) { HolderNative.initialize(context, other, schemaSql) }
+            val refused = assertThrows(IllegalStateException::class.java) { HolderNative.initialize(context, other, schemaSql) }
+            assertTrue(refused.message, refused.message!!.startsWith("Holder is already open on"))
+            assertFalse(other.exists())
+            // The same store again is fine.
+            HolderNative.initialize(context, dataDir, schemaSql)
+            assertTrue(HolderNative.isInitialized)
+        } finally {
+            other.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pinTestStore_waitsForARunningWorkerToExit() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val started = java.util.concurrent.CountDownLatch(1)
+        val worker = Thread { HolderNative.asWorker { started.countDown(); release.await() } }.apply { start() }
+        started.await()
+        val pinned = java.util.concurrent.CountDownLatch(1)
+        Thread { pinTestStore(dataDir); pinned.countDown() }.start()
+        assertFalse("pinned while the worker ran", pinned.await(500, java.util.concurrent.TimeUnit.MILLISECONDS))
+        release.countDown()
+        worker.join()
+        assertTrue("pinned once it exited", pinned.await(5, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun initialize_refusesAnotherStoreWhilePinned_evenWhenClosed() {
+        HolderNative.pinnedDataDir = dataDir
+        val other = context.cacheDir.resolve("holder-jni-other-${UUID.randomUUID()}")
+        try {
+            assertFalse(HolderNative.isInitialized)
+            val refused = assertThrows(IllegalStateException::class.java) { HolderNative.initialize(context, other, schemaSql) }
+            assertTrue(refused.message, refused.message!!.startsWith("Holder is pinned to"))
             assertFalse(other.exists())
             HolderNative.initialize(context, dataDir, schemaSql)
             assertTrue(HolderNative.isInitialized)

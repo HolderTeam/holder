@@ -582,6 +582,20 @@ object HolderNative {
     @Volatile
     internal var pinnedDataDir: File? = null
 
+    /** Background workers whose body is running; see [asWorker]. */
+    internal val activeWorkers = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Runs a background worker's body, counted in [activeWorkers] until it has exited, so a
+     * test can wait for workers on the app's store before opening its own. */
+    internal inline fun <T> asWorker(body: () -> T): T {
+        activeWorkers.incrementAndGet()
+        try {
+            return body()
+        } finally {
+            activeWorkers.decrementAndGet()
+        }
+    }
+
     /** True once [initialize] has opened the native store (and until [close]). */
     val isInitialized: Boolean get() = isOpen
 
