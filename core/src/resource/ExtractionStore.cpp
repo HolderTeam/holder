@@ -298,9 +298,12 @@ std::optional<holder::contract::Extraction> save(
             std::cmp_greater(number, saved_pages.size()))
           return std::nullopt;
         previous = number;
-        auto& old_text = old_pages->second[number - 1];
+        const auto index = static_cast<std::size_t>(
+            number - 1
+        ); // 1 to the page count, checked above
+        auto& old_text = old_pages->second[index];
         if (old_text.find_first_not_of(" \t\r\n\f\v") != std::string::npos) continue;
-        old_text = saved_pages[number - 1];
+        old_text = saved_pages[index];
         if (ocr && std::ranges::binary_search(
                        ocr->pages,
                        number,
