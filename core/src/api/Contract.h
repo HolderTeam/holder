@@ -2018,15 +2018,19 @@ std::vector<Milestone> list_milestones_by_instant(
 /// one of its instants falls in the window; a day has no time zone, so it is compared with the
 /// days, never turned into an instant. Cards are made and changed at instants. Core works out the
 /// window's instants from the zone, across daylight-saving changes, so every client gets the same
-/// answer. An unknown zone is an invalid argument.
+/// answer. An unknown zone is an invalid argument. With include_cards false, created_cards and
+/// updated_cards are empty, for a client that wants only the milestones over a long window.
 /// @param time_zone The zone the days are in, such as Europe/London; omit for this device's zone.
+/// @param include_cards Whether to list the cards made and changed in the window; false for
+/// milestones only.
 /// @throws NotFound
 Calendar get_calendar(
     holder_context& context,
     std::string project_id,
     std::string first_day,
     std::string last_day,
-    std::optional<std::string> time_zone
+    std::optional<std::string> time_zone,
+    bool include_cards
 );
 
 /// Import a local file into a project and attach it to a card.

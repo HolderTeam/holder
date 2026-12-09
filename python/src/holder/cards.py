@@ -890,12 +890,19 @@ class EmbeddedWorkspace:
         last_day: str,
         *,
         time_zone: str | None = None,
+        include_cards: bool = True,
     ) -> Calendar:
-        """Read milestones and card changes over an inclusive window of days."""
+        """Read milestones and card changes over an inclusive window of days; with
+        include_cards false, only the milestones."""
         return cast(
             "Calendar",
             self._call(
-                CALENDAR_OPERATION, project_id, first_day, last_day, time_zone=time_zone
+                CALENDAR_OPERATION,
+                project_id,
+                first_day,
+                last_day,
+                time_zone=time_zone,
+                include_cards=include_cards,
             ),
         )
 

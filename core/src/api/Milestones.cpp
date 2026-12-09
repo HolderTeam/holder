@@ -203,7 +203,8 @@ Calendar calendar(
     const std::string& project_id,
     const std::string& first_day,
     const std::string& last_day,
-    const std::optional<std::string>& time_zone
+    const std::optional<std::string>& time_zone,
+    bool include_cards
 ) {
   checked_day(first_day, "first_day");
   checked_day(last_day, "last_day");
@@ -214,6 +215,7 @@ Calendar calendar(
   for (auto& card : holder::card::CardRepo(context.db).list_all(project_id)) {
     if (card.deleted_at) continue;
     titles.emplace(card.card_id, card.title);
+    if (!include_cards) continue;
     if (card.created_at >= first_instant && card.created_at <= last_instant)
       out.created_cards.push_back(card);
     if (card.updated_at != card.created_at && card.updated_at >= first_instant &&
@@ -322,10 +324,11 @@ Calendar get_calendar(
     std::string project_id,
     std::string first_day,
     std::string last_day,
-    std::optional<std::string> time_zone
+    std::optional<std::string> time_zone,
+    bool include_cards
 ) {
   return with_contract_errors([&] {
-    return calendar(context, project_id, first_day, last_day, time_zone);
+    return calendar(context, project_id, first_day, last_day, time_zone, include_cards);
   });
 }
 

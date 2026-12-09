@@ -71,12 +71,14 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderCard
 import team.holder.android.HolderMilestone
 import team.holder.android.HolderNative
+import team.holder.android.HolderCalendarCards
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
 
@@ -115,6 +117,13 @@ internal fun calendarDayActivity(milestones: List<HolderMilestone>, cards: List<
         updatedDays = cards.filter { it.updatedAt != it.createdAt }.map { it.updatedAt.toLocalDate() }.toSet(),
     )
 
+/** The cards made and changed on [firstDay] to [lastDay], or null when they couldn't be read. */
+private suspend fun loadCalendarCards(projectId: String, firstDay: LocalDate, lastDay: LocalDate): HolderCalendarCards? {
+    val result = runCatching { withContext(Dispatchers.IO) { HolderNative.calendarCards(projectId, firstDay, lastDay) } }
+    result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+    return result.getOrNull()
+}
+
 /** The dates for a month grid, padded with leading/trailing days from adjacent months so the
  * grid is always a whole number of weeks starting on firstDayOfWeek. */
 internal fun monthGridDates(month: YearMonth, firstDayOfWeek: DayOfWeek): List<LocalDate> {
@@ -146,7 +155,10 @@ fun CalendarScreen(
     val today = LocalDate.now(CALENDAR_ZONE)
     val context = LocalContext.current
     var state by remember(projectId) { mutableStateOf<LoadState<List<HolderMilestone>>>(LoadState.Loading) }
-    var allCards by remember(projectId) { mutableStateOf<List<HolderCard>>(emptyList()) }
+    // Only the cards made and changed in the weeks the grid shows, and on the selected day, not
+    // the whole project's (issue #720).
+    var gridCards by remember(projectId) { mutableStateOf<HolderCalendarCards?>(null) }
+    var dayCards by remember(projectId) { mutableStateOf<Pair<LocalDate, HolderCalendarCards>?>(null) }
     var visibleMonth by remember(projectId) { mutableStateOf(YearMonth.from(today)) }
     var selectedDay by remember(projectId) { mutableStateOf<LocalDate?>(null) }
     var menuOpenFor by remember { mutableStateOf<String?>(null) }
@@ -172,10 +184,13 @@ fun CalendarScreen(
     }
 
     LaunchedEffect(projectId, refreshKey) { refresh() }
-    LaunchedEffect(projectId, refreshKey) {
-        allCards = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listCards(projectId) }
-        }.getOrDefault(emptyList())
+    // A week either side of the month covers the days the grid pads it with.
+    LaunchedEffect(projectId, refreshKey, visibleMonth) {
+        gridCards = loadCalendarCards(projectId, visibleMonth.atDay(1).minusDays(7), visibleMonth.atEndOfMonth().plusDays(7))
+    }
+    LaunchedEffect(projectId, refreshKey, selectedDay) {
+        val day = selectedDay ?: return@LaunchedEffect
+        dayCards = loadCalendarCards(projectId, day, day)?.let { day to it }
     }
 
     fun remove(milestone: HolderMilestone) {
@@ -194,7 +209,10 @@ fun CalendarScreen(
     }
 
     val milestones = (state as? LoadState.Success)?.value ?: emptyList()
-    val activity = calendarDayActivity(milestones, allCards)
+    val activity = calendarDayActivity(
+        milestones,
+        gridCards?.let { (it.created + it.updated).distinctBy { card -> card.cardId } }.orEmpty(),
+    )
     val (milestoneDays, createdDays, updatedDays) = activity
 
     Scaffold(
@@ -239,10 +257,8 @@ fun CalendarScreen(
                     DayDetailPanel(
                         date = selected,
                         milestones = milestones.filter { it.startDay() == selected },
-                        createdCards = allCards.filter { it.createdAt.toLocalDate() == selected },
-                        updatedCards = allCards.filter {
-                            it.updatedAt != it.createdAt && it.updatedAt.toLocalDate() == selected
-                        },
+                        createdCards = dayCards?.takeIf { it.first == selected }?.second?.created.orEmpty(),
+                        updatedCards = dayCards?.takeIf { it.first == selected }?.second?.updated.orEmpty(),
                         menuOpenFor = menuOpenFor,
                         onDismiss = { selectedDay = null },
                         onNavigateToCard = onNavigateToCard,

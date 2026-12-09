@@ -2789,8 +2789,11 @@ int holder_list_milestones_by_instant(
  * one of its instants falls in the window; a day has no time zone, so it is compared with the days,
  * never turned into an instant. Cards are made and changed at instants. Core works out the window's
  * instants from the zone, across daylight-saving changes, so every client gets the same answer. An
- * unknown zone is an invalid argument. time_zone: The zone the days are in, such as Europe/London;
- * omit for this device's zone. May be NULL. Errors: HOLDER_ERROR_NOT_FOUND.
+ * unknown zone is an invalid argument. With include_cards false, created_cards and updated_cards
+ * are empty, for a client that wants only the milestones over a long window. time_zone: The zone
+ * the days are in, such as Europe/London; omit for this device's zone. May be NULL. include_cards:
+ * Whether to list the cards made and changed in the window; false for milestones only. NULL for
+ * true. Errors: HOLDER_ERROR_NOT_FOUND.
  */
 int holder_get_calendar(
     holder_context* context,
@@ -2798,6 +2801,7 @@ int holder_get_calendar(
     const char* first_day,
     const char* last_day,
     const char* time_zone,
+    const bool* include_cards,
     holder_arena* arena,
     const holder_calendar** out_calendar,
     holder_error** out_error

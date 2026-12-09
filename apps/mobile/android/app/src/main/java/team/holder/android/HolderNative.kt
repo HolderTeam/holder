@@ -120,6 +120,9 @@ data class HolderCard(
     val childCount: Int? = null,
 )
 
+/** Cards made, and cards last changed other than by being made, over some days. */
+data class HolderCalendarCards(val created: List<HolderCard>, val updated: List<HolderCard>)
+
 data class HolderTrashedCard(val cardId: String, val title: String, val deletedAt: Long)
 
 data class HolderOutgoingLink(
@@ -1353,6 +1356,19 @@ object HolderNative {
         }
     }
 
+    /** The live cards made and last changed on the device-local days [firstDay] to [lastDay], from
+     * core's calendar: only those cards, not the project's (issue #720). */
+    fun calendarCards(projectId: String, firstDay: LocalDate, lastDay: LocalDate): HolderCalendarCards {
+        val zone = ZoneId.systemDefault()
+        val calendar = readLane.call {
+            Milestones.getCalendar(it, projectId, firstDay.toString(), lastDay.toString(), zone.id)
+        }
+        return HolderCalendarCards(
+            created = calendar.createdCards.map(::fromContractMetadata),
+            updated = calendar.updatedCards.map(::fromContractMetadata),
+        )
+    }
+
     /** Every milestone in projectId with a date in the device-local days from [from] to [to], ordered
      * by start -- the Calendar's primary query. Core decides what is in the window: a day milestone by
      * its days, a timed one by its instants in this zone. Never includes a trashed card's milestones. */
@@ -1360,7 +1376,8 @@ object HolderNative {
         val zone = ZoneId.systemDefault()
         val firstDay = Instant.ofEpochSecond(from).atZone(zone).toLocalDate().toString()
         val lastDay = Instant.ofEpochSecond(to).atZone(zone).toLocalDate().toString()
-        return readLane.call { Milestones.getCalendar(it, projectId, firstDay, lastDay, zone.id) }.milestones
+        // Milestones only: over a window of years, the cards made and changed would be nearly all.
+        return readLane.call { Milestones.getCalendar(it, projectId, firstDay, lastDay, zone.id, includeCards = false) }.milestones
             .mapNotNull { m ->
                 holderMilestone(m.milestoneId, m.cardId, m.dates, m.kind, m.description, m.createdAt, m.updatedAt, m.cardTitle)
             }

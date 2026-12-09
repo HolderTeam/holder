@@ -197,3 +197,18 @@ def test_project_result_lazy_card_lookup_checks_scope():
             _ = result.card
         with pytest.raises(NotFoundError):
             result.update(description="Nope")
+
+
+def test_calendar_can_leave_out_the_cards():
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return ok({"milestones": [], "created_cards": [], "updated_cards": []})
+
+    with holder_for(respond) as holder:
+        holder.get_calendar("p-0", "2026-01-01", "2026-12-31", include_cards=False)
+        holder.get_calendar("p-0", "2026-01-01", "2026-12-31")
+    assert requests[0].url.path == "/projects/p-0/calendar"
+    assert requests[0].url.params["include_cards"] == "false"
+    assert requests[1].url.params.get("include_cards", "true") == "true"

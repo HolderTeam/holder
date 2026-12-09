@@ -3103,9 +3103,10 @@ get_calendar(ContextObject *self, PyObject *args, PyObject *kwargs, bool complet
     const char *first_day = NULL;
     const char *last_day = NULL;
     const char *time_zone = NULL;
-    static char *keywords[] = {"project_id", "first_day", "last_day", "time_zone", NULL};
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss|z:calendar_milestones", keywords,
-                                    &project_id, &first_day, &last_day, &time_zone) ||
+    int include_cards = 1;
+    static char *keywords[] = {"project_id", "first_day", "last_day", "time_zone", "include_cards", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sss|zp:calendar_milestones", keywords,
+                                    &project_id, &first_day, &last_day, &time_zone, &include_cards) ||
         !ensure_context_open(self)) {
         return NULL;
     }
@@ -3113,8 +3114,9 @@ get_calendar(ContextObject *self, PyObject *args, PyObject *kwargs, bool complet
     if (arena == NULL) return PyErr_NoMemory();
     const holder_calendar *calendar = NULL;
     holder_error *error = NULL;
-    const int result = holder_get_calendar(self->context, project_id, first_day, last_day, time_zone, arena,
-                                           &calendar, &error);
+    const bool with_cards = include_cards != 0;
+    const int result = holder_get_calendar(self->context, project_id, first_day, last_day, time_zone,
+                                           &with_cards, arena, &calendar, &error);
     if (result != HOLDER_OK) {
         raise_holder_error(self, result, error);
         holder_arena_free(arena);

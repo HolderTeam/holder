@@ -1809,6 +1809,7 @@ TEST_CASE(
           "2026-10-05",
           "2026-10-05",
           "UTC",
+          nullptr,
           f.arena,
           &calendar,
           &f.error
@@ -1826,12 +1827,31 @@ TEST_CASE(
           "2026-10-02",
           "2026-10-02",
           "UTC",
+          nullptr,
           f.arena,
           &calendar,
           &f.error
       ) == HOLDER_OK
   );
   CHECK(calendar->created_cards.count == 3);
+  CHECK(calendar->updated_cards.count == 0);
+
+  // Milestones only: the same window lists no cards.
+  const bool without_cards = false;
+  REQUIRE(
+      holder_get_calendar(
+          f.context,
+          f.project_id.c_str(),
+          "2026-10-02",
+          "2026-10-02",
+          "UTC",
+          &without_cards,
+          f.arena,
+          &calendar,
+          &f.error
+      ) == HOLDER_OK
+  );
+  CHECK(calendar->created_cards.count == 0);
   CHECK(calendar->updated_cards.count == 0);
 }
 
@@ -1991,6 +2011,7 @@ TEST_CASE("A project's milestones by day, by instant and on its calendar", "[cap
           "2026-10-01",
           "2099-12-31",
           "UTC",
+          nullptr,
           f.arena,
           &calendar,
           &f.error
@@ -2009,13 +2030,47 @@ TEST_CASE("A project's milestones by day, by instant and on its calendar", "[cap
       std::tuple(made[1].created_at, std::string(made[1].card_id))
   );
 
+  // Milestones only: the same milestones, still with their cards' titles, and no cards.
+  const bool without_cards = false;
+  const holder_calendar* milestones_only = nullptr;
+  REQUIRE(
+      holder_get_calendar(
+          f.context,
+          project,
+          "2026-10-01",
+          "2099-12-31",
+          "UTC",
+          &without_cards,
+          f.arena,
+          &milestones_only,
+          &f.error
+      ) == HOLDER_OK
+  );
+  REQUIRE(milestones_only->milestones.count == calendar->milestones.count);
+  for (std::size_t i = 0; i < milestones_only->milestones.count; ++i)
+    CHECK(
+        titles.at(milestones_only->milestones.items[i].milestone_id) ==
+        milestones_only->milestones.items[i].card_title
+    );
+  CHECK(milestones_only->created_cards.count == 0);
+  CHECK(milestones_only->updated_cards.count == 0);
+
   // One day's milestones in a zone. The timed milestone, at 01:30 UTC on the 18th, is on the 18th
   // in UTC but still the 17th in Los Angeles. The day milestone's start, the 16th, is on the 16th
   // wherever the caller is.
   const auto on = [&](const char* day, const char* zone) {
     REQUIRE(
-        holder_get_calendar(f.context, project, day, day, zone, f.arena, &calendar, &f.error) ==
-        HOLDER_OK
+        holder_get_calendar(
+            f.context,
+            project,
+            day,
+            day,
+            zone,
+            nullptr,
+            f.arena,
+            &calendar,
+            &f.error
+        ) == HOLDER_OK
     );
     std::vector<std::string> out;
     for (std::size_t i = 0; i < calendar->milestones.count; ++i)
@@ -2049,6 +2104,7 @@ TEST_CASE("A project's milestones by day, by instant and on its calendar", "[cap
           "2026-10-01",
           "2099-12-31",
           "UTC",
+          nullptr,
           f.arena,
           &calendar,
           &f.error
@@ -2063,6 +2119,7 @@ TEST_CASE("A project's milestones by day, by instant and on its calendar", "[cap
           "2026-10-01",
           "October",
           "UTC",
+          nullptr,
           f.arena,
           &calendar,
           &f.error
@@ -2075,6 +2132,7 @@ TEST_CASE("A project's milestones by day, by instant and on its calendar", "[cap
           "2026-10-01",
           "2026-10-31",
           "Mars/Olympus_Mons",
+          nullptr,
           f.arena,
           &calendar,
           &f.error
@@ -2087,6 +2145,7 @@ TEST_CASE("A project's milestones by day, by instant and on its calendar", "[cap
           project,
           "2026-10-01",
           "2099-12-31",
+          nullptr,
           nullptr,
           f.arena,
           &calendar,

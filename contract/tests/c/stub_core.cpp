@@ -293,8 +293,8 @@ std::vector<Milestone> list_milestones_by_instant(holder_context& context, std::
 }
 
 Calendar get_calendar(holder_context& context, std::string project_id, std::string first_day, std::string last_day,
-                      std::optional<std::string> time_zone) {
-  (void)first_day, (void)last_day, (void)time_zone;
+                      std::optional<std::string> time_zone, bool include_cards) {
+  (void)first_day, (void)last_day, (void)time_zone, (void)include_cards;
   Calendar out;
   for (const auto& milestone : context.milestones)
     if (milestone.project_id == project_id)

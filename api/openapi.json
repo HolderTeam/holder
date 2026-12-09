@@ -6442,7 +6442,7 @@
     "/projects/{project_id}/calendar": {
       "get": {
         "summary": "What happens in a project over a window of days in a time zone.",
-        "description": "The window runs from the start of first_day to the end of last_day in the zone, so it is empty when first_day is\nafter last_day. A milestone is in it when one of its days is in the days, or one of its instants falls in the\nwindow; a day has no time zone, so it is compared with the days, never turned into an instant. Cards are made and\nchanged at instants. Core works out the window's instants from the zone, across daylight-saving changes, so every\nclient gets the same answer. An unknown zone is an invalid argument.",
+        "description": "The window runs from the start of first_day to the end of last_day in the zone, so it is empty when first_day is\nafter last_day. A milestone is in it when one of its days is in the days, or one of its instants falls in the\nwindow; a day has no time zone, so it is compared with the days, never turned into an instant. Cards are made and\nchanged at instants. Core works out the window's instants from the zone, across daylight-saving changes, so every\nclient gets the same answer. An unknown zone is an invalid argument. With include_cards false, created_cards and\nupdated_cards are empty, for a client that wants only the milestones over a long window.",
         "parameters": [
           {
             "name": "project_id",
@@ -6486,6 +6486,18 @@
               "title": "Time Zone"
             },
             "description": "The zone the days are in, such as Europe/London; omit for this device's zone."
+          },
+          {
+            "name": "include_cards",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Whether to list the cards made and changed in the window; false for milestones only.",
+              "default": true,
+              "title": "Include Cards"
+            },
+            "description": "Whether to list the cards made and changed in the window; false for milestones only."
           }
         ],
         "responses": {

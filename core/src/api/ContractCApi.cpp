@@ -4158,6 +4158,7 @@ int holder_get_calendar(
     const char* first_day,
     const char* last_day,
     const char* time_zone,
+    const bool* include_cards,
     holder_arena* arena,
     const holder_calendar** out_calendar,
     holder_error** out_error
@@ -4170,6 +4171,7 @@ int holder_get_calendar(
     const auto first_day_value = text(first_day, "first_day", 10, 10);
     const auto last_day_value = text(last_day, "last_day", 10, 10);
     const auto time_zone_value = optional_text(time_zone, "time_zone", 1, SIZE_MAX);
+    const auto include_cards_value = (include_cards ? *include_cards : bool{true});
     auto* out = make<holder_calendar>(arena);
     *out = to_c(
         arena,
@@ -4178,7 +4180,8 @@ int holder_get_calendar(
             project_id_value,
             first_day_value,
             last_day_value,
-            time_zone_value
+            time_zone_value,
+            include_cards_value
         )
     );
     *out_calendar = out;
