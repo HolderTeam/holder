@@ -227,6 +227,7 @@ TEST_CASE("migrate_to_latest adds UUID4 ID scheme to v4 projects", "[migrations]
           "project_id TEXT NOT NULL,"
           "parent_card_id TEXT NULL,"
           "sort_key REAL NOT NULL DEFAULT 0,"
+          "created_at INTEGER NOT NULL DEFAULT 0,"
           "updated_at INTEGER NOT NULL"
           ");"
           "CREATE TABLE card_tags ("
@@ -344,7 +345,10 @@ TEST_CASE("migrate_to_latest adds card_id to the v11 sibling order index", "[mig
           "UPDATE schema_version SET version = 11;");
 
   REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
-  REQUIRE_NOTHROW(holder::platform::Migrations::ensure_schema_version(db, 12));
+  REQUIRE_NOTHROW(holder::platform::Migrations::ensure_schema_version(
+      db,
+      holder::platform::Migrations::latest_schema_version
+  ));
   std::vector<std::string> names;
   sqlite3_stmt* stmt = nullptr;
   REQUIRE(
@@ -362,6 +366,33 @@ TEST_CASE("migrate_to_latest adds card_id to the v11 sibling order index", "[mig
   REQUIRE(names == std::vector<std::string>{"project_id", "parent_card_id", "sort_key", "card_id"});
 }
 
+TEST_CASE("migrate_to_latest adds the v12 created-order index", "[migrations]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  holder::platform::Migrations::ensure_schema(db, find_schema_sql());
+  db.exec("DROP INDEX idx_cards_project_created;"
+          "UPDATE schema_version SET version = 12;");
+
+  REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
+  REQUIRE_NOTHROW(holder::platform::Migrations::ensure_schema_version(db, 13));
+  std::vector<std::string> names;
+  sqlite3_stmt* stmt = nullptr;
+  REQUIRE(
+      sqlite3_prepare_v2(
+          db.handle(),
+          "SELECT name FROM pragma_index_info('idx_cards_project_created') ORDER BY seqno;",
+          -1,
+          &stmt,
+          nullptr
+      ) == SQLITE_OK
+  );
+  while (sqlite3_step(stmt) == SQLITE_ROW)
+    names.emplace_back(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0)));
+  sqlite3_finalize(stmt);
+  REQUIRE(names == std::vector<std::string>{"project_id", "created_at", "card_id"});
+}
+
 TEST_CASE("migrate_to_latest gives v7 links qualified target identity", "[migrations]") {
   const auto dir = make_temp_dir();
   holder::platform::Db db;
@@ -369,7 +400,8 @@ TEST_CASE("migrate_to_latest gives v7 links qualified target identity", "[migrat
   db.exec("CREATE TABLE projects(project_id TEXT PRIMARY KEY);"
           "INSERT INTO projects VALUES('source');"
           "CREATE TABLE cards(card_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, "
-          "parent_card_id TEXT NULL, sort_key REAL NOT NULL DEFAULT 0);"
+          "parent_card_id TEXT NULL, sort_key REAL NOT NULL DEFAULT 0, "
+          "created_at INTEGER NOT NULL DEFAULT 0);"
           "CREATE TABLE card_links ("
           "project_id TEXT NOT NULL, from_card_id TEXT NOT NULL, to_card_id TEXT NOT NULL, "
           "to_type TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NULL, "

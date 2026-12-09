@@ -158,7 +158,7 @@ fun CalendarScreen(
     // Only the cards made and changed in the weeks the grid shows, and on the selected day, not
     // the whole project's (issue #720).
     var gridCards by remember(projectId) { mutableStateOf<HolderCalendarCards?>(null) }
-    var dayCards by remember(projectId) { mutableStateOf<Pair<LocalDate, HolderCalendarCards>?>(null) }
+    var dayCards by remember(projectId) { mutableStateOf<Pair<LocalDate, LoadState<HolderCalendarCards>>?>(null) }
     var visibleMonth by remember(projectId) { mutableStateOf(YearMonth.from(today)) }
     var selectedDay by remember(projectId) { mutableStateOf<LocalDate?>(null) }
     var menuOpenFor by remember { mutableStateOf<String?>(null) }
@@ -190,7 +190,14 @@ fun CalendarScreen(
     }
     LaunchedEffect(projectId, refreshKey, selectedDay) {
         val day = selectedDay ?: return@LaunchedEffect
-        dayCards = loadCalendarCards(projectId, day, day)?.let { day to it }
+        // Kept while the same day reloads; a new day starts as loading.
+        if (dayCards?.first != day) dayCards = day to LoadState.Loading
+        val result = runCatching { withContext(Dispatchers.IO) { HolderNative.calendarCards(projectId, day, day) } }
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        dayCards = day to result.fold(
+            onSuccess = { LoadState.Success(it) },
+            onFailure = { LoadState.Error(it.message ?: it::class.java.simpleName) },
+        )
     }
 
     fun remove(milestone: HolderMilestone) {
@@ -257,8 +264,7 @@ fun CalendarScreen(
                     DayDetailPanel(
                         date = selected,
                         milestones = milestones.filter { it.startDay() == selected },
-                        createdCards = dayCards?.takeIf { it.first == selected }?.second?.created.orEmpty(),
-                        updatedCards = dayCards?.takeIf { it.first == selected }?.second?.updated.orEmpty(),
+                        cards = dayCards?.takeIf { it.first == selected }?.second ?: LoadState.Loading,
                         menuOpenFor = menuOpenFor,
                         onDismiss = { selectedDay = null },
                         onNavigateToCard = onNavigateToCard,
@@ -498,8 +504,7 @@ private fun Dot(color: Color) {
 private fun DayDetailPanel(
     date: LocalDate,
     milestones: List<HolderMilestone>,
-    createdCards: List<HolderCard>,
-    updatedCards: List<HolderCard>,
+    cards: LoadState<HolderCalendarCards>,
     menuOpenFor: String?,
     onDismiss: () -> Unit,
     onNavigateToCard: (cardId: String, title: String) -> Unit,
@@ -523,8 +528,16 @@ private fun DayDetailPanel(
             TextButton(onClick = onDismiss) { Text("Show all") }
         }
 
-        if (milestones.isEmpty() && createdCards.isEmpty() && updatedCards.isEmpty()) {
+        val loaded = (cards as? LoadState.Success)?.value
+        val createdCards = loaded?.created.orEmpty()
+        val updatedCards = loaded?.updated.orEmpty()
+        // "Nothing" only once the day's cards have loaded and there really are none.
+        if (milestones.isEmpty() && loaded != null && createdCards.isEmpty() && updatedCards.isEmpty()) {
             CenteredMessage(Modifier.weight(1f)) { Text("Nothing on this day") }
+        } else if (milestones.isEmpty() && cards is LoadState.Loading) {
+            CenteredMessage(Modifier.weight(1f)) { CircularProgressIndicator() }
+        } else if (milestones.isEmpty() && cards is LoadState.Error) {
+            CenteredMessage(Modifier.weight(1f)) { Text("Couldn't load this day's cards") }
         } else {
             LazyColumn(modifier = Modifier.weight(1f)) {
                 if (milestones.isNotEmpty()) {
@@ -541,6 +554,21 @@ private fun DayDetailPanel(
                             onRemoveRequested = { onRemoveRequested(milestone) },
                         )
                     }
+                }
+                when (cards) {
+                    is LoadState.Loading -> item {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(24.dp))
+                        }
+                    }
+                    is LoadState.Error -> item {
+                        Text(
+                            "Couldn't load this day's cards",
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                    is LoadState.Success -> Unit
                 }
                 if (createdCards.isNotEmpty()) {
                     item { CalendarSectionHeader("Created") }

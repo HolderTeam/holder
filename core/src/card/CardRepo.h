@@ -109,6 +109,19 @@ class CardRepo {
   std::optional<long long> last_change_at(const std::string& project_id) const;
   int count_children_not_deleted(const std::string& project_id, const std::string& parent_card_id)
       const;
+  /// Live cards made from [first] to [last] (inclusive), by when and then by card ID.
+  std::vector<holder::model::Card> list_created_between(
+      const std::string& project_id,
+      long long first,
+      long long last
+  ) const;
+  /// Live cards last changed from [first] to [last], other than by being made, by when and then
+  /// by card ID.
+  std::vector<holder::model::Card> list_updated_between(
+      const std::string& project_id,
+      long long first,
+      long long last
+  ) const;
   /// [card]'s live neighbours in its project. Edit order is updated_at, then card_id, as in
   /// UpdatedDesc pages; sibling order is sort_key, then card_id.
   CardNeighbourCards find_neighbours(const holder::model::Card& card) const;
