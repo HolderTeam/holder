@@ -27,6 +27,19 @@ TEST_CASE("caseless_key normalises canonically equivalent forms", "[text][unicod
   CHECK(equal_ignoring_case("CAF\xC3\x89", "cafe\xCC\x81"));
 }
 
+TEST_CASE("caseless_key folds after canonical ordering", "[text][unicode]") {
+  // Alpha with acute and iota subscript (U+0345), in either order, and precomposed ᾴ (U+1FB4).
+  // The subscript folds to a plain iota, so folding before canonical ordering would split them.
+  const std::string acute_then_iota = "\xCE\xB1\xCC\x81\xCD\x85";
+  const std::string iota_then_acute = "\xCE\xB1\xCD\x85\xCC\x81";
+  const std::string precomposed = "\xE1\xBE\xB4";
+  CHECK(equal_ignoring_case(acute_then_iota, iota_then_acute));
+  CHECK(equal_ignoring_case(precomposed, acute_then_iota));
+  CHECK(equal_ignoring_case(precomposed, iota_then_acute));
+  // Capital alpha with acute and the subscript, too.
+  CHECK(equal_ignoring_case("\xCE\x91\xCD\x85\xCC\x81", precomposed));
+}
+
 TEST_CASE("caseless_key keeps compatibility forms and invisible characters", "[text][unicode]") {
   CHECK_FALSE(equal_ignoring_case("x\xC2\xB2", "x2")); // superscript two
   CHECK_FALSE(equal_ignoring_case("\xEF\xBC\xA8", "H")); // full-width H

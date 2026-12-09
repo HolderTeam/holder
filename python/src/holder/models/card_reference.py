@@ -34,7 +34,7 @@ class CardReferenceResult:
     """A lookup outcome, including limited examples when ambiguous."""
 
     status: Literal["resolved", "ambiguous", "not_found"]
-    match_kind: Literal["full_id", "id_prefix", "exact_title"] | None
+    match_kind: Literal["full_id", "id_prefix", "exact_title", "title_ignoring_case"] | None
     card: CardReferenceCandidate | None
     candidates: tuple[CardReferenceCandidate, ...]
 
@@ -56,13 +56,13 @@ class CardReferenceResult:
             (
                 status == "resolved"
                 and card is not None
-                and match_kind in ("full_id", "id_prefix", "exact_title")
+                and match_kind in ("full_id", "id_prefix", "exact_title", "title_ignoring_case")
                 and not candidates
             )
             or (
                 status == "ambiguous"
                 and card is None
-                and match_kind in ("id_prefix", "exact_title")
+                and match_kind in ("id_prefix", "exact_title", "title_ignoring_case")
                 and len(candidates) >= 2
             )
             or (
