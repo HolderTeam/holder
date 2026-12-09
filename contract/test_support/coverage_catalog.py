@@ -56,6 +56,10 @@ STORAGE_NATIVE = [
 # Transport, test file, scenario. These links describe native coverage independently
 # of the Python conformance run and do not imply that a native test ran in that job.
 NATIVE = {
+    "get_card_neighbours": (
+        "C", "core/tests/ContractCardNeighbours_test.cpp",
+        "Edit-order and sibling neighbours, ties, live cards only, and not-found cards",
+    ),
     "read_holder_message": (
         "C", "core/tests/ContractMessages_test.cpp",
         "A device request goes out as a message and is read back as one",
@@ -308,6 +312,9 @@ SCENARIOS = (
     ("test_tree", "test_tree_breadcrumbs_reject_trashed_ancestors[{transport}]",
      "Reject a rebuilt live chain through a trashed ancestor and recover after restore", ("C", "HTTP"),
      ("get_card_breadcrumbs",)),
+    ("test_tree", "test_card_neighbours_follow_sibling_and_edit_order[{transport}]",
+     "Sibling and edit-order neighbours, live cards only, and a trashed card not found", ("C", "HTTP"),
+     ("get_card_neighbours",)),
     ("test_taggable", "test_taggable_edits_and_project_counts[{transport}]",
      "Case-insensitive tag edits, repeat requests, prose conflicts, scoped counts and Trash", ("C", "HTTP"),
      ("add_card_tag", "remove_card_tag", "list_project_tags")),

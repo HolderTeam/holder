@@ -139,6 +139,7 @@ add_executable(holder_core_tests
   ContractTrash_test.cpp
   ContractSearch_test.cpp
   ContractBreadcrumbs_test.cpp
+  ContractCardNeighbours_test.cpp
   ContractCardReference_test.cpp
   ContractProjectMaintenance_test.cpp
   ContractLinks_test.cpp

@@ -8,6 +8,7 @@ import team.holder.android.contract.CardBreadcrumbKind
 import team.holder.android.contract.HierarchyInvalidException
 import team.holder.android.contract.CardMetadata
 import team.holder.android.contract.CardMove
+import team.holder.android.contract.CardSummary
 import team.holder.android.contract.CardMoveIntent
 import team.holder.android.contract.CardReferenceResolveDataStatus
 import team.holder.android.contract.CardReferenceResolveRequest
@@ -139,6 +140,15 @@ data class HolderBacklink(
 data class HolderCardRef(
     val cardId: String,
     val title: String,
+)
+
+/** The cards around one: edited just after and before it in its project, and beside it among
+ * its siblings. */
+data class HolderCardNeighbours(
+    val newer: HolderCardRef?,
+    val older: HolderCardRef?,
+    val nextSibling: HolderCardRef?,
+    val previousSibling: HolderCardRef?,
 )
 
 /** Result of [HolderNative.resolveCardReference] -- mirrors holder-core's
@@ -793,6 +803,13 @@ object HolderNative {
         // A sync reordering the level between two pages can repeat a card (or briefly skip one,
         // until the sync's refresh reloads the level); a repeated ID would crash the Board's list.
         return result.distinctBy { it.cardId }
+    }
+
+    /** The cards around [cardId], from core rather than from every card in the project. */
+    fun cardNeighbours(projectId: String, cardId: String): HolderCardNeighbours {
+        val around = readLane.call { Cards.getCardNeighbours(it, projectId, cardId) }
+        fun CardSummary?.ref() = this?.let { HolderCardRef(it.cardId, it.title) }
+        return HolderCardNeighbours(around.newer.ref(), around.older.ref(), around.nextSibling.ref(), around.previousSibling.ref())
     }
 
     /** [cardId]'s path from the top level as (cardId, title), ending with the card itself; null

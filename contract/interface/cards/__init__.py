@@ -8,6 +8,7 @@ from .models import (
     CardListItem,
     CardMetadata,
     CardMove,
+    CardNeighbours,
     CardSummary,
     CardUpdate,
     NewCard,
@@ -18,6 +19,6 @@ from .models import (
 
 __all__ = (
     "Card", "CardBreadcrumb", "CardId", "CardListItem", "CardMetadata", "CardMove",
-    "CardSummary", "CardUpdate", "NewCard", "Tag", "TagCount",
+    "CardNeighbours", "CardSummary", "CardUpdate", "NewCard", "Tag", "TagCount",
     "TagOccurrence",
 )

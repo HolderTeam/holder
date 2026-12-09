@@ -1,6 +1,8 @@
 package team.holder.android.ui
 
 import team.holder.android.HolderCard
+import team.holder.android.HolderCardNeighbours
+import team.holder.android.HolderCardRef
 
 /** The four ordering-based connections shown for a card, alongside its explicit links:
  * Next/Previous walk the whole project by last-modified time; Follows/Precedes walk Flowboard's
@@ -10,11 +12,21 @@ import team.holder.android.HolderCard
  * agree (a freshly appended sibling is often also the most recently touched card), so without
  * deduping, an untouched project would show every card connected to itself under two labels. */
 data class CardSequenceLinks(
-    val next: HolderCard?,
-    val previous: HolderCard?,
-    val follows: HolderCard?,
-    val precedes: HolderCard?,
+    val next: HolderCardRef?,
+    val previous: HolderCardRef?,
+    val follows: HolderCardRef?,
+    val precedes: HolderCardRef?,
 )
+
+/** The links for a card from its [neighbours], as core gives them (issue #720). */
+fun cardSequenceLinks(neighbours: HolderCardNeighbours): CardSequenceLinks = CardSequenceLinks(
+    next = neighbours.newer,
+    previous = neighbours.older,
+    follows = neighbours.nextSibling?.takeIf { it.cardId != neighbours.newer?.cardId },
+    precedes = neighbours.previousSibling?.takeIf { it.cardId != neighbours.older?.cardId },
+)
+
+fun HolderCard.toRef() = HolderCardRef(cardId, title)
 
 /** parentCardId's children (or, when null, every root card in the project), in Holder's
  * canonical sibling order: sort_key ascending, then card ID ascending for equal keys. That is
@@ -71,12 +83,12 @@ fun cardSequenceLinks(cardId: String, parentCardId: String?, allCards: List<Hold
     val newerSibling = sortKeyIndex.takeIf { it >= 0 }?.let { bySortKey.getOrNull(it + 1) }
     val olderSibling = sortKeyIndex.takeIf { it >= 0 }?.let { bySortKey.getOrNull(it - 1) }
 
-    return CardSequenceLinks(
-        next = next,
-        previous = previous,
-        follows = newerSibling?.takeIf { it.cardId != next?.cardId },
-        precedes = olderSibling?.takeIf { it.cardId != previous?.cardId },
-    )
+    return cardSequenceLinks(HolderCardNeighbours(
+        newer = next?.toRef(),
+        older = previous?.toRef(),
+        nextSibling = newerSibling?.toRef(),
+        previousSibling = olderSibling?.toRef(),
+    ))
 }
 
 /** What a swipe deck should show after its cards were reloaded: [deck], opened on [cardId]. */

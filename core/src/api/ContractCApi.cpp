@@ -678,6 +678,12 @@ holder_card_breadcrumb_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::CardBreadcrumb>& values
 );
+holder_card_summary to_c(holder_arena* arena, const contract::CardSummary& value);
+holder_card_summary_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::CardSummary>& values
+);
+holder_card_neighbours to_c(holder_arena* arena, const contract::CardNeighbours& value);
 holder_card_reference_candidate to_c(
     holder_arena* arena,
     const contract::CardReferenceCandidate& value
@@ -876,11 +882,6 @@ holder_holder_message_summary to_c(
 );
 holder_holder_message_file to_c(holder_arena* arena, const contract::HolderMessageFile& value);
 holder_last_pull_changes to_c(holder_arena* arena, const contract::LastPullChanges& value);
-holder_card_summary to_c(holder_arena* arena, const contract::CardSummary& value);
-holder_card_summary_list to_c_list(
-    holder_arena* arena,
-    const std::vector<contract::CardSummary>& values
-);
 holder_conflict_copy to_c(holder_arena* arena, const contract::ConflictCopy& value);
 holder_conflict_copy_list to_c_list(
     holder_arena* arena,
@@ -1151,6 +1152,43 @@ holder_card_breadcrumb_list to_c_list(
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
+}
+
+holder_card_summary to_c(holder_arena* arena, const contract::CardSummary& value) {
+  holder_card_summary out{};
+  out.card_id = copy(arena, value.card_id);
+  out.title = copy(arena, value.title);
+  out.deleted_at = copy_value<int64_t>(arena, value.deleted_at);
+  return out;
+}
+
+holder_card_summary_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::CardSummary>& values
+) {
+  auto* items = make<holder_card_summary>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_card_neighbours to_c(holder_arena* arena, const contract::CardNeighbours& value) {
+  holder_card_neighbours out{};
+  out.newer = copy_optional<holder_card_summary>(arena, value.newer, [&](const auto& item) {
+    return to_c(arena, item);
+  });
+  out.older = copy_optional<holder_card_summary>(arena, value.older, [&](const auto& item) {
+    return to_c(arena, item);
+  });
+  out.next_sibling =
+      copy_optional<holder_card_summary>(arena, value.next_sibling, [&](const auto& item) {
+        return to_c(arena, item);
+      });
+  out.previous_sibling =
+      copy_optional<holder_card_summary>(arena, value.previous_sibling, [&](const auto& item) {
+        return to_c(arena, item);
+      });
+  return out;
 }
 
 holder_card_reference_candidate to_c(
@@ -1990,24 +2028,6 @@ holder_last_pull_changes to_c(holder_arena* arena, const contract::LastPullChang
   out.hidden_cards_repaired = value.hidden_cards_repaired;
   out.pulled_at = value.pulled_at;
   return out;
-}
-
-holder_card_summary to_c(holder_arena* arena, const contract::CardSummary& value) {
-  holder_card_summary out{};
-  out.card_id = copy(arena, value.card_id);
-  out.title = copy(arena, value.title);
-  out.deleted_at = copy_value<int64_t>(arena, value.deleted_at);
-  return out;
-}
-
-holder_card_summary_list to_c_list(
-    holder_arena* arena,
-    const std::vector<contract::CardSummary>& values
-) {
-  auto* items = make<holder_card_summary>(arena, values.size());
-  for (std::size_t i = 0; i < values.size(); ++i)
-    items[i] = to_c(arena, values[i]);
-  return {items, values.size()};
 }
 
 holder_conflict_copy to_c(holder_arena* arena, const contract::ConflictCopy& value) {
@@ -3474,6 +3494,26 @@ int holder_get_card_breadcrumbs(
     *out =
         to_c_list(arena, contract::get_card_breadcrumbs(*context, project_id_value, card_id_value));
     *out_card_breadcrumb_list = out;
+  });
+}
+
+int holder_get_card_neighbours(
+    holder_context* context,
+    const char* project_id,
+    const char* card_id,
+    holder_arena* arena,
+    const holder_card_neighbours** out_card_neighbours,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_card_neighbours != nullptr, "out_card_neighbours must not be null");
+    *out_card_neighbours = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto card_id_value = text(card_id, "card_id", 1, SIZE_MAX);
+    auto* out = make<holder_card_neighbours>(arena);
+    *out = to_c(arena, contract::get_card_neighbours(*context, project_id_value, card_id_value));
+    *out_card_neighbours = out;
   });
 }
 

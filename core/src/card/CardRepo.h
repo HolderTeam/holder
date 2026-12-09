@@ -18,6 +18,14 @@ struct CardPageCursor {
   std::optional<double> sort_key = std::nullopt;
 };
 
+/// The live cards around one: by when they were last edited, and among its siblings.
+struct CardNeighbourCards {
+  std::optional<holder::model::Card> newer;
+  std::optional<holder::model::Card> older;
+  std::optional<holder::model::Card> next_sibling;
+  std::optional<holder::model::Card> previous_sibling;
+};
+
 struct CardPageAll {};
 struct CardPageRoots {};
 struct CardPageChildrenOf {
@@ -93,6 +101,9 @@ class CardRepo {
   std::optional<long long> last_change_at(const std::string& project_id) const;
   int count_children_not_deleted(const std::string& project_id, const std::string& parent_card_id)
       const;
+  /// [card]'s live neighbours in its project. Edit order is updated_at, then card_id, as in
+  /// UpdatedDesc pages; sibling order is sort_key, then card_id.
+  CardNeighbourCards find_neighbours(const holder::model::Card& card) const;
   // Empty when adding 1.0 cannot produce a finite key strictly after the last sibling.
   std::optional<double> next_sort_key(
       const std::string& project_id,

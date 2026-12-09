@@ -75,8 +75,8 @@ class CardSequenceTest {
 
         val links = cardSequenceLinks("b", "other", all)
 
-        assertEquals(c, links.next)
-        assertEquals(a, links.previous)
+        assertEquals(c.toRef(), links.next)
+        assertEquals(a.toRef(), links.previous)
     }
 
     @Test
@@ -109,8 +109,8 @@ class CardSequenceTest {
 
         val links = cardSequenceLinks("middle", "parent", all)
 
-        assertEquals(last, links.follows)
-        assertEquals(first, links.precedes)
+        assertEquals(last.toRef(), links.follows)
+        assertEquals(first.toRef(), links.precedes)
     }
 
     @Test
@@ -136,7 +136,7 @@ class CardSequenceTest {
 
         val links = cardSequenceLinks("subject", "parent", all)
 
-        assertEquals(lowerIdOlder, links.follows)
+        assertEquals(lowerIdOlder.toRef(), links.follows)
     }
 
     @Test
@@ -159,8 +159,8 @@ class CardSequenceTest {
 
         val links = cardSequenceLinks("subject", "parent", all)
 
-        assertEquals(newer, links.next)
-        assertEquals(older, links.previous)
+        assertEquals(newer.toRef(), links.next)
+        assertEquals(older.toRef(), links.previous)
         assertNull(links.follows)
         assertNull(links.precedes)
     }
@@ -176,8 +176,8 @@ class CardSequenceTest {
 
         val links = cardSequenceLinks("subject", "parent", all)
 
-        assertEquals(unrelatedMostRecent, links.next)
-        assertEquals(siblingNewer, links.follows)
+        assertEquals(unrelatedMostRecent.toRef(), links.next)
+        assertEquals(siblingNewer.toRef(), links.follows)
     }
 
     // deckAfterReload (issue #104): a deck reloaded after a sync keeps its card by identity.

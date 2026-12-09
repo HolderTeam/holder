@@ -71,6 +71,23 @@ class HolderNativeIntegrationTest {
     }
 
     @Test
+    fun cardNeighbours_comeFromCoreThroughJni() {
+        initialize()
+        val project = HolderNative.createProject("Neighbours")
+        val a = HolderNative.createCard(project.projectId, "A", "# A")
+        val b = HolderNative.createCard(project.projectId, "B", "# B")
+        val c = HolderNative.createCard(project.projectId, "C", "# C")
+        val around = HolderNative.cardNeighbours(project.projectId, b.cardId)
+        assertEquals(HolderCardRef(a.cardId, "A"), around.previousSibling)
+        assertEquals(HolderCardRef(c.cardId, "C"), around.nextSibling)
+        HolderNative.deleteCard(project.projectId, c.cardId)
+        assertNull(HolderNative.cardNeighbours(project.projectId, b.cardId).nextSibling)
+        assertThrows(team.holder.android.contract.NotFoundException::class.java) {
+            HolderNative.cardNeighbours(project.projectId, c.cardId)
+        }
+    }
+
+    @Test
     fun initialize_refusesAnotherStoreWhileOneIsOpen() {
         // Opened while pinned, so no worker can open the app's store first; unpinned only once
         // open, so it's the open-store check that refuses.

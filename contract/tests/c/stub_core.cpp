@@ -54,6 +54,11 @@ CardMetadata get_card_any_state(holder_context& context, std::string project_id,
   return card_in(context, project_id, card_id);
 }
 
+CardNeighbours get_card_neighbours(holder_context& context, std::string project_id, std::string card_id) {
+  live_card(context, project_id, card_id);
+  return {};
+}
+
 std::vector<CardBreadcrumb> get_card_breadcrumbs(holder_context& context, std::string project_id,
                                                  std::string card_id) {
   live_card(context, project_id, card_id);

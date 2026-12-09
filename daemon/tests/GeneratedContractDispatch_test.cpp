@@ -42,6 +42,10 @@ CardMetadata get_card_metadata(holder_context& context, std::string, std::string
   context.invoke("get_card_metadata");
   return {};
 }
+CardNeighbours get_card_neighbours(holder_context& context, std::string, std::string) {
+  context.invoke("get_card_neighbours");
+  return {};
+}
 std::vector<CardBreadcrumb> get_card_breadcrumbs(
     holder_context& context,
     std::string,
@@ -610,6 +614,17 @@ TEST_CASE(
             409,
             [] {
               throw holder::contract::HierarchyInvalid("operation rejected");
+            }},
+       }},
+      {"get_card_neighbours",
+       "GET",
+       "/projects/a/cards/a/neighbours",
+       "",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
             }},
        }},
       {"resolve_card_reference",

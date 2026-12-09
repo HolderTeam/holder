@@ -1,6 +1,7 @@
 """Exercise subtree moves and breadcrumbs through the compiled Tree roles."""
 
 import os
+import time
 import subprocess
 from pathlib import Path
 
@@ -188,3 +189,33 @@ def test_tree_breadcrumbs_reject_trashed_ancestors(transport):
     transport.call("restore_card", project_id=project, card_id=parent)
     assert breadcrumbs(transport, project, child) == [project, parent, child]
     assert breadcrumbs(transport, project, leaf) == [project, parent, child, leaf]
+
+
+def test_card_neighbours_follow_sibling_and_edit_order(transport):
+    project = transport.create_project("Card neighbours")
+    a = create_card(transport, project, "A")
+    b = create_card(transport, project, "B")
+    c = create_card(transport, project, "C")
+    child = create_card(transport, project, "Child", a)
+
+    def around(card_id):
+        result = transport.call("get_card_neighbours", project_id=project, card_id=card_id)
+        return {key: value and value["card_id"] for key, value in result.items()}
+
+    assert around(b)["previous_sibling"] == a
+    assert around(b)["next_sibling"] == c
+    assert around(child)["previous_sibling"] is None and around(child)["next_sibling"] is None
+
+    # Edited a second later than the rest, A is the newest card and nothing is newer.
+    time.sleep(1.1)
+    transport.call("update_card", project_id=project, card_id=a, update={"title": "A, edited"})
+    assert around(a)["newer"] is None
+    assert around(a)["older"] in {b, c, child}
+    assert all(around(card)["newer"] is not None for card in (b, c, child))
+
+    # Trashed cards are neither neighbours nor found.
+    transport.call("trash_card", project_id=project, card_id=c, children="promote")
+    assert around(b)["next_sibling"] is None
+    with pytest.raises(OperationError) as missing:
+        around(c)
+    assert missing.value.kind == "NotFound"

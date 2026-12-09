@@ -18,6 +18,7 @@ from .models import (
     CardListItem,
     CardMetadata,
     CardMove,
+    CardNeighbours,
     Tag,
     TagCount,
 )
@@ -64,6 +65,15 @@ def register(contract: Contract) -> None:
         """,
         errors=[NotFound, HierarchyInvalid],
     )
+
+    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/neighbours",
+                    authority=ProjectAuthority("read"), errors=[NotFound])
+    def get_card_neighbours(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> CardNeighbours:
+        """Read the cards around a live card: edited just before and after it, and beside it among its siblings.
+
+        Lets a client offer next and previous cards without listing the project. A missing or trashed card is not
+        found.
+        """
 
     @contract.route("POST", "/card-references/resolve",
                     authority=ProjectAuthority("read", project_argument="request.project_id"), errors=[NotFound])

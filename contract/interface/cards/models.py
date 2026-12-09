@@ -41,6 +41,20 @@ class CardSummary(Record):
     """When the card was moved to the trash; null when it is not in the trash."""
 
 
+class CardNeighbours(Record):
+    """The cards around a live card: edited just before and after it, and beside it among its siblings."""
+
+    newer: CardSummary | None
+    """The live card in the project edited next after this one; null when this one was edited last. Cards edited in
+    the same second are ordered by card ID."""
+    older: CardSummary | None
+    """The live card in the project edited just before this one; null when this one was edited first."""
+    next_sibling: CardSummary | None
+    """The live sibling after this one, in sibling order; null when it is the last."""
+    previous_sibling: CardSummary | None
+    """The live sibling before this one, in sibling order; null when it is the first."""
+
+
 class CardBreadcrumb(Record):
     """One project or live card in a card's path from its project root."""
 

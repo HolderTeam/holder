@@ -50,12 +50,15 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderCard
 import team.holder.android.HolderCardLinks
 import team.holder.android.HolderNative
+import team.holder.android.ui.CardSequenceLinks
+import team.holder.android.HolderCardNeighbours
 import team.holder.android.HolderSettings
 import team.holder.android.splitTitleLine
 import team.holder.android.ui.CenteredMessage
@@ -333,7 +336,8 @@ private fun ConnectionsSummary(
     onNavigateToCard: (cardId: String, title: String) -> Unit,
 ) {
     var state by remember(cardId, refreshKey) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
-    var allCards by remember(cardId, refreshKey) { mutableStateOf<List<HolderCard>>(emptyList()) }
+    // Null until loaded, or when it couldn't be: then the links section shows no sequence links.
+    var neighbours by remember(cardId, refreshKey) { mutableStateOf<HolderCardNeighbours?>(null) }
 
     LaunchedEffect(cardId, refreshKey) {
         state = runCatching {
@@ -345,15 +349,16 @@ private fun ConnectionsSummary(
     }
 
     LaunchedEffect(cardId, projectId, refreshKey) {
-        allCards = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listCards(projectId) }
-        }.getOrDefault(emptyList())
+        // Only the four cards around this one, not the whole project (issue #720).
+        val result = runCatching { withContext(Dispatchers.IO) { HolderNative.cardNeighbours(projectId, cardId) } }
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        neighbours = result.getOrNull()
     }
 
     val links = (state as? LoadState.Success)?.value
 
     if (links == null) return
-    val sequence = cardSequenceLinks(cardId, links.parent?.cardId, allCards)
+    val sequence = neighbours?.let(::cardSequenceLinks) ?: CardSequenceLinks(null, null, null, null)
     // Excludes "resource" links (a photo attached via the toolbar's structural attachment
     // record) -- there's no card to navigate to, and the image is already visible inline in
     // the body via its holder://resource/ reference.

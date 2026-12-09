@@ -569,6 +569,72 @@ int CardRepo::count_children_not_deleted(
   return 0; // LCOV_EXCL_LINE
 }
 
+namespace {
+
+// The first live card a neighbour query finds. The query names the card's own values as :id,
+// :updated, :parent and :sort, and each is bound only where it is used.
+std::optional<holder::model::Card> first_neighbour(
+    sqlite3* db,
+    const std::string& where_and_order,
+    const holder::model::Card& card
+) {
+  const std::string sql = "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
+                          "created_at, updated_at, deleted_at FROM cards "
+                          "WHERE project_id = :project AND deleted_at IS NULL AND " +
+                          where_and_order + " LIMIT 1;";
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
+    throw_sqlite(db, "prepare card neighbour failed"); // LCOV_EXCL_LINE
+  }
+  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement(
+      stmt,
+      sqlite3_finalize
+  );
+  const auto index = [stmt](const char* name) {
+    return sqlite3_bind_parameter_index(stmt, name);
+  };
+  bind_text(stmt, index(":project"), card.project_id);
+  bind_text(stmt, index(":id"), card.card_id);
+  if (const int i = index(":updated")) bind_int64(stmt, i, card.updated_at);
+  if (const int i = index(":parent")) bind_text_optional(stmt, i, card.parent_card_id);
+  if (const int i = index(":sort")) bind_double(stmt, i, card.sort_key);
+  const int rc = sqlite3_step(stmt);
+  if (rc == SQLITE_ROW) return read_card(stmt);
+  if (rc != SQLITE_DONE) throw_sqlite(db, "find card neighbour failed"); // LCOV_EXCL_LINE
+  return std::nullopt;
+}
+
+} // namespace
+
+CardNeighbourCards CardRepo::find_neighbours(const holder::model::Card& card) const {
+  return {
+      .newer = first_neighbour(
+          db_.handle(),
+          "(updated_at > :updated OR (updated_at = :updated AND card_id > :id)) "
+          "ORDER BY updated_at ASC, card_id ASC",
+          card
+      ),
+      .older = first_neighbour(
+          db_.handle(),
+          "(updated_at < :updated OR (updated_at = :updated AND card_id < :id)) "
+          "ORDER BY updated_at DESC, card_id DESC",
+          card
+      ),
+      .next_sibling = first_neighbour(
+          db_.handle(),
+          "parent_card_id IS :parent AND (sort_key > :sort OR (sort_key = :sort AND card_id > :id)) "
+          "ORDER BY sort_key ASC, card_id ASC",
+          card
+      ),
+      .previous_sibling = first_neighbour(
+          db_.handle(),
+          "parent_card_id IS :parent AND (sort_key < :sort OR (sort_key = :sort AND card_id < :id)) "
+          "ORDER BY sort_key DESC, card_id DESC",
+          card
+      ),
+  };
+}
+
 std::optional<double> CardRepo::next_sort_key(
     const std::string& project_id,
     const std::optional<std::string>& parent_card_id
