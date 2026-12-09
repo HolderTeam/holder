@@ -609,6 +609,11 @@ object HolderNative {
     @Synchronized
     fun initialize(context: Context, dataDir: File, schemaSql: String) {
         loadError?.let { throw it }
+        // Opening another store while one is open would quietly keep the first: a test's own
+        // store swapped for the app's, or the reverse.
+        this.dataDir?.takeIf { isOpen && it.canonicalFile != dataDir.canonicalFile }?.let {
+            throw IllegalStateException("Holder is already open on $it, not $dataDir")
+        }
         configureSqliteTempDir(context)
 
         if (!isOpen) {

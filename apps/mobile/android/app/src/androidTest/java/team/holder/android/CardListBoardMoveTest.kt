@@ -51,6 +51,7 @@ class CardListBoardMoveTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         dataDir = context.cacheDir.resolve("card-list-board-move-${UUID.randomUUID()}")
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
+        quietBackgroundWork()
         HolderNative.close()
         HolderNative.initialize(
             context = context,

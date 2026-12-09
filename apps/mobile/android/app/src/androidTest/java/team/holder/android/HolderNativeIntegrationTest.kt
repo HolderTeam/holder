@@ -59,6 +59,7 @@ class HolderNativeIntegrationTest {
         dataDir = context.cacheDir.resolve("holder-jni-test-${UUID.randomUUID()}")
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
         schemaSql = context.assets.open("schema.sql").bufferedReader().use { it.readText() }
+        quietBackgroundWork()
         HolderNative.close()
     }
 
@@ -66,6 +67,20 @@ class HolderNativeIntegrationTest {
     fun tearDown() {
         HolderNative.close()
         dataDir.deleteRecursively()
+    }
+
+    @Test
+    fun initialize_refusesAnotherStoreWhileOneIsOpen_andAcceptsTheSameOneAgain() {
+        HolderNative.initialize(context, dataDir, schemaSql)
+        val other = context.cacheDir.resolve("holder-jni-other-${UUID.randomUUID()}")
+        try {
+            assertThrows(IllegalStateException::class.java) { HolderNative.initialize(context, other, schemaSql) }
+            assertFalse(other.exists())
+            HolderNative.initialize(context, dataDir, schemaSql)
+            assertTrue(HolderNative.isInitialized)
+        } finally {
+            other.deleteRecursively()
+        }
     }
 
     @Test

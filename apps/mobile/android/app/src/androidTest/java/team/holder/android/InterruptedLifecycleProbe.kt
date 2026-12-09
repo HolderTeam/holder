@@ -37,6 +37,7 @@ class InterruptedLifecycleProbe {
     @Test
     fun phase() {
         assumeTrue("Run by scripts/interrupt-probe.sh", phase != null)
+        quietBackgroundWork()
         HolderNative.close()
         when (phase) {
             "prepare" -> prepare()

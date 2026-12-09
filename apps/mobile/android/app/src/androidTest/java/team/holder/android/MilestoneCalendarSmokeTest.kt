@@ -50,6 +50,7 @@ class MilestoneCalendarSmokeTest {
         // Force a fresh context on this test's own dataDir -- initialize() is a no-op reopen
         // once contextHandle is already set, so a handle left open by a previous test would
         // otherwise seed/query the previous test's dataDir instead of this one's.
+        quietBackgroundWork()
         HolderNative.close()
         HolderNative.initialize(
             context = context,
