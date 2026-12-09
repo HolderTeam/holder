@@ -77,10 +77,9 @@ fun ConnectionsScreen(
     onBack: () -> Unit,
 ) {
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
-    // The four cards around this one and around the Map's centre, for the Next/Previous/
-    // Follows/Precedes rows (issue #720). Failing just leaves those rows off.
+    // The four cards around this one, for the Next/Previous/Follows/Precedes rows (issue #720).
+    // Failing just leaves those rows off.
     var neighbours by remember(cardId) { mutableStateOf<HolderCardNeighbours?>(null) }
-    var mapNeighbours by remember(cardId) { mutableStateOf<HolderCardNeighbours?>(null) }
     var menuOpenFor by remember { mutableStateOf<String?>(null) }
     var pendingRemove by remember { mutableStateOf<HolderOutgoingLink?>(null) }
     // Guards remove against double-tap, same rationale as other screens' isSubmitting.
@@ -94,7 +93,9 @@ fun ConnectionsScreen(
     // screen transition.
     var mapCenterCardId by remember(cardId) { mutableStateOf(cardId) }
     var mapCenterCardTitle by remember(cardId) { mutableStateOf(cardTitle) }
-    var mapLinksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
+    // The centre's links and neighbours, loaded together and for one card, so the Map never
+    // shows a new centre with the last one's connections.
+    var mapLoad by remember(cardId) { mutableStateOf<MapLoad?>(null) }
 
     suspend fun refresh() {
         linksState = runCatching {
@@ -111,13 +112,14 @@ fun ConnectionsScreen(
     // identical Map fetch nobody asked for; re-fires (cheaply, cache-warm) each time Map opens.
     LaunchedEffect(mapCenterCardId, refreshKey, showMap) {
         if (!showMap) return@LaunchedEffect
-        mapNeighbours = loadNeighbours(projectId, mapCenterCardId)
-        mapLinksState = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listCardLinks(projectId, mapCenterCardId) }
-        }.fold(
-            onSuccess = { LoadState.Success(it) },
+        val center = mapCenterCardId
+        val links = runCatching { withContext(Dispatchers.IO) { HolderNative.listCardLinks(projectId, center) } }
+        links.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        val around = if (links.isSuccess) loadNeighbours(projectId, center) else null
+        mapLoad = MapLoad(center, links.fold(
+            onSuccess = { LoadState.Success(it to around) },
             onFailure = { LoadState.Error(it.message ?: it::class.java.simpleName) },
-        )
+        ))
     }
 
     LaunchedEffect(cardId, projectId, refreshKey) { neighbours = loadNeighbours(projectId, cardId) }
@@ -172,7 +174,7 @@ fun ConnectionsScreen(
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             if (showMap) {
-                when (val state = mapLinksState) {
+                when (val state = mapLoad?.takeIf { it.centerCardId == mapCenterCardId }?.state ?: LoadState.Loading) {
                     is LoadState.Loading ->
                         CenteredMessage(Modifier.fillMaxSize().padding(innerPadding)) { CircularProgressIndicator() }
                     is LoadState.Error ->
@@ -180,7 +182,7 @@ fun ConnectionsScreen(
                             Text("Failed to load connections: ${state.message}")
                         }
                     is LoadState.Success -> {
-                        val links = state.value
+                        val (links, mapNeighbours) = state.value
                         val sequence = cardSequenceLinks(mapNeighbours)
                         ConnectionsGraphView(
                             centerTitle = mapCenterCardTitle,
@@ -397,3 +399,9 @@ private suspend fun loadNeighbours(projectId: String, cardId: String): HolderCar
     result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
     return result.getOrNull()
 }
+
+/** What the Map has loaded for [centerCardId]: its links and neighbours, as one result. */
+private data class MapLoad(
+    val centerCardId: String,
+    val state: LoadState<Pair<HolderCardLinks, HolderCardNeighbours?>>,
+)
