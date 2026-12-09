@@ -72,8 +72,10 @@ class HolderNativeIntegrationTest {
 
     @Test
     fun initialize_refusesAnotherStoreWhileOneIsOpen() {
-        unpinTestStore()
+        // Opened while pinned, so no worker can open the app's store first; unpinned only once
+        // open, so it's the open-store check that refuses.
         HolderNative.initialize(context, dataDir, schemaSql)
+        unpinTestStore()
         val other = context.cacheDir.resolve("holder-jni-other-${UUID.randomUUID()}")
         try {
             val refused = assertThrows(IllegalStateException::class.java) { HolderNative.initialize(context, other, schemaSql) }
@@ -89,16 +91,22 @@ class HolderNativeIntegrationTest {
 
     @Test
     fun pinTestStore_waitsForARunningWorkerToExit() {
+        val seconds = java.util.concurrent.TimeUnit.SECONDS
         val release = java.util.concurrent.CountDownLatch(1)
         val started = java.util.concurrent.CountDownLatch(1)
-        val worker = Thread { HolderNative.asWorker { started.countDown(); release.await() } }.apply { start() }
-        started.await()
-        val pinned = java.util.concurrent.CountDownLatch(1)
-        Thread { pinTestStore(dataDir); pinned.countDown() }.start()
-        assertFalse("pinned while the worker ran", pinned.await(500, java.util.concurrent.TimeUnit.MILLISECONDS))
-        release.countDown()
-        worker.join()
-        assertTrue("pinned once it exited", pinned.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        // A stand-in worker, bounded so a failure here can't leave it counted for later tests.
+        val worker = Thread { HolderNative.asWorker { started.countDown(); release.await(30, seconds) } }.apply { start() }
+        try {
+            assertTrue("the worker started", started.await(5, seconds))
+            val pinned = java.util.concurrent.CountDownLatch(1)
+            Thread { pinTestStore(dataDir, timeoutMs = 10_000); pinned.countDown() }.start()
+            assertFalse("pinned while the worker ran", pinned.await(500, java.util.concurrent.TimeUnit.MILLISECONDS))
+            release.countDown()
+            assertTrue("pinned once it exited", pinned.await(5, seconds))
+        } finally {
+            release.countDown()
+            worker.join(5_000)
+        }
     }
 
     @Test
