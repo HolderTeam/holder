@@ -187,6 +187,7 @@ fun CardViewPagerScreen(
         val levelOf = { parent: String? -> HolderNative.listBoardLevel(projectId, parent) }
         var result: Result<DeckAfterReload?>
         var attempts = 0
+        var current = false
         do {
             val shown = shownCardId
             result = runCatching {
@@ -201,13 +202,20 @@ fun CardViewPagerScreen(
             // Swiped while it read: open on the card swiped to if the new deck has it, or read
             // again for it, rather than jumping back.
             val swipedTo = shownCardId
-            if (swipedTo == shown) break
+            if (swipedTo == shown) {
+                current = true
+                break
+            }
             val next = result.getOrNull()
             if (next != null && next.deck.any { it.cardId == swipedTo }) {
                 result = Result.success(DeckAfterReload(next.deck, swipedTo))
+                current = true
                 break
             }
         } while (++attempts < 3)
+        // Still swiping when the tries ran out: the last result is for a card no longer shown, so
+        // keep the deck as it is; the next refresh rebuilds it.
+        if (!current && deck != null) return@LaunchedEffect
         if (result.isFailure) {
             // The fetch failed: keep whatever deck we already had rather than collapsing a
             // working pager down to a single placeholder page.
