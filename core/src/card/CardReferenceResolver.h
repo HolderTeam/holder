@@ -19,6 +19,7 @@ enum class CardReferenceMatchKind {
   FullId,
   IdPrefix,
   ExactTitle,
+  TitleIgnoringCase,
 };
 
 // Result invariants:

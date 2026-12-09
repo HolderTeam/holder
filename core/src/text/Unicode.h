@@ -1,0 +1,19 @@
+#pragma once
+
+#include <string>
+#include <string_view>
+
+namespace holder::text {
+
+/// [text] with full Unicode case folding and canonical composition (NFC), so strings that differ
+/// only in case, or in how their characters are composed, have the same key: "Straße" and
+/// "STRASSE", or "é" as one character and as "e" with a combining accent. Nothing else is folded:
+/// compatibility forms such as "x²" or full-width letters, and invisible characters such as
+/// joiners, stay as they are. Text that isn't valid UTF-8 comes back unchanged, so it matches only
+/// itself.
+std::string caseless_key(std::string_view text);
+
+/// Whether [a] and [b] have the same [caseless_key].
+bool equal_ignoring_case(std::string_view a, std::string_view b);
+
+} // namespace holder::text

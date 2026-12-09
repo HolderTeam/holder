@@ -172,6 +172,7 @@ jobs:
             libgtksourceview-5-dev \
             libjson-glib-dev \
             libmd4c-dev \
+            libutf8proc-dev \
             libsecret-1-dev \
             libsodium-dev \
             libsoup-3.0-dev \

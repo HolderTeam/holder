@@ -298,8 +298,57 @@ TEST_CASE(
   REQUIRE(either.candidates.size() == 2);
 
   require_not_found(resolver.resolve("proj-1", "Road", holder::model::CardScope::Either));
-  require_not_found(resolver.resolve("proj-1", "ROADMAP", holder::model::CardScope::Either));
+  // Matched only ignoring case, by several cards: ambiguous, never a guess.
+  const auto shouted = resolver.resolve("proj-1", "ROADMAP", holder::model::CardScope::Either);
+  REQUIRE(shouted.status == holder::card::CardReferenceStatus::Ambiguous);
+  REQUIRE(shouted.match_kind == holder::card::CardReferenceMatchKind::TitleIgnoringCase);
   require_not_found(resolver.resolve("proj-2", "Roadmap", holder::model::CardScope::Either));
+}
+
+TEST_CASE(
+    "CardReferenceResolver matches a title ignoring case only after an exact title",
+    "[card][reference]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  create_project(db, "proj-1");
+  create_project(db, "proj-2");
+
+  holder::card::CardRepo cards(db);
+  holder::card::CardReferenceResolver resolver(cards);
+  const std::string list_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const std::string street_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const std::string upper_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const std::string lower_id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  create_card(cards, list_id, "proj-1", "Shopping List");
+  create_card(cards, street_id, "proj-1", "Straße");
+  create_card(cards, upper_id, "proj-1", "Notes");
+  create_card(cards, lower_id, "proj-1", "NOTES");
+  create_card(cards, "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "proj-2", "Other Project");
+
+  require_resolved(
+      resolver.resolve("proj-1", "shopping list", holder::model::CardScope::Live),
+      holder::card::CardReferenceMatchKind::TitleIgnoringCase,
+      list_id
+  );
+  require_resolved(
+      resolver.resolve("proj-1", "STRASSE", holder::model::CardScope::Live),
+      holder::card::CardReferenceMatchKind::TitleIgnoringCase,
+      street_id
+  );
+  // An exact title wins over cards that match only ignoring case.
+  require_resolved(
+      resolver.resolve("proj-1", "Notes", holder::model::CardScope::Live),
+      holder::card::CardReferenceMatchKind::ExactTitle,
+      upper_id
+  );
+  // Two cards that match only ignoring case are ambiguous.
+  const auto both = resolver.resolve("proj-1", "notes", holder::model::CardScope::Live);
+  REQUIRE(both.status == holder::card::CardReferenceStatus::Ambiguous);
+  REQUIRE(both.match_kind == holder::card::CardReferenceMatchKind::TitleIgnoringCase);
+  REQUIRE(both.candidates.size() == 2);
+  // Another project's titles don't match.
+  require_not_found(resolver.resolve("proj-1", "other project", holder::model::CardScope::Live));
 }
 
 TEST_CASE("CardReferenceResolver propagates repository errors", "[card][reference]") {

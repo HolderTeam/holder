@@ -32,6 +32,8 @@ std::string match_kind_name(holder::card::CardReferenceMatchKind value) {
     return "id_prefix";
   case holder::card::CardReferenceMatchKind::ExactTitle:
     return "exact_title";
+  case holder::card::CardReferenceMatchKind::TitleIgnoringCase:
+    return "title_ignoring_case";
   }
   return {}; // LCOV_EXCL_LINE
 }

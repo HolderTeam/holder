@@ -22,8 +22,8 @@ class CardReferenceResolveData:
 
     Attributes:
         status (CardReferenceResolveDataStatus): The resolution outcome.
-        match_kind (str | Unset): How a reference matched: full_id, id_prefix or exact_title. Absent when no card
-            matched.
+        match_kind (str | Unset): How a reference matched: full_id, id_prefix, exact_title or title_ignoring_case.
+            Absent when no card matched.
         card (CardReferenceCandidate | Unset): A card that matches a reference.
         candidates (list[CardReferenceCandidate] | Unset): Two candidate cards for an ambiguous reference.
     """

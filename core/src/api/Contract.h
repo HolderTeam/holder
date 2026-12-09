@@ -172,7 +172,9 @@ enum class CardReferenceResolveRequestScope { Live, Trashed, Either };
 /// A reference to resolve among one project's cards.
 struct CardReferenceResolveRequest {
   std::string project_id; ///< The project to search.
-  std::string reference; ///< A full canonical UUID, eligible UUID prefix, or exact card title.
+  std::string reference; ///< A full canonical UUID, eligible UUID prefix, or card title. A title
+                         ///< matches exactly first, then ignoring case: full Unicode case folding
+                         ///< with canonical normalisation, so "straße" finds "Strasse".
   CardReferenceResolveRequestScope scope; ///< Which cards may match.
 };
 
@@ -653,8 +655,9 @@ enum class CardReferenceResolveDataStatus { Resolved, Ambiguous, NotFound };
 /// A resolved, ambiguous, or absent card reference.
 struct CardReferenceResolveData {
   CardReferenceResolveDataStatus status; ///< The resolution outcome.
-  std::optional<std::string> match_kind; ///< How a reference matched: full_id, id_prefix or
-                                         ///< exact_title. Absent when no card matched.
+  std::optional<std::string>
+      match_kind; ///< How a reference matched: full_id, id_prefix, exact_title or
+                  ///< title_ignoring_case. Absent when no card matched.
   std::optional<CardReferenceCandidate> card; ///< The matching card for a resolved reference.
   std::optional<std::vector<CardReferenceCandidate>>
       candidates; ///< Two candidate cards for an ambiguous reference.

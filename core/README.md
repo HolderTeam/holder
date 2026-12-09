@@ -67,12 +67,13 @@ Required dependencies are intentionally core dependencies, not optional plugins:
 - libgit2
 - libsodium
 - md4c
+- utf8proc
 - OpenSSL
 - nlohmann-json
 - yaml-cpp
 - spdlog
 
-On Linux and macOS, CMake currently finds SQLite, libgit2, libsodium, and md4c via `pkg-config`. On Windows and Android, use the vcpkg packages that `holder-daemon` already uses.
+On Linux and macOS, CMake currently finds SQLite, libgit2, libsodium, md4c and utf8proc via `pkg-config`. On Windows and Android, use the vcpkg packages that `holder-daemon` already uses.
 
 Catch2 is also required by the default configuration (`BUILD_TESTING=ON`). For
 a library-only build, configure with `-DBUILD_TESTING=OFF`. On Linux, optional
@@ -87,7 +88,7 @@ inspect cache use.
 
 ```sh
 sudo dnf install -y gcc-c++ cmake ninja-build git pkgconf-pkg-config \
-  sqlite-devel 'pkgconfig(libgit2)' libsodium-devel md4c-devel \
+  sqlite-devel 'pkgconfig(libgit2)' libsodium-devel md4c-devel utf8proc-devel \
   openssl-devel json-devel yaml-cpp-devel spdlog-devel catch-devel \
   libsecret-devel
 ```
@@ -117,7 +118,7 @@ sudo dnf install -y valgrind libasan libubsan libtsan clang18-tools-extra
 ```sh
 sudo apt update
 sudo apt install -y build-essential cmake ninja-build git pkg-config \
-  libsqlite3-dev libgit2-dev libsodium-dev libmd4c-dev libssl-dev \
+  libsqlite3-dev libgit2-dev libsodium-dev libmd4c-dev libutf8proc-dev libssl-dev \
   nlohmann-json3-dev libyaml-cpp-dev libspdlog-dev catch2 libsecret-1-dev
 ```
 
@@ -156,7 +157,7 @@ With Xcode Command Line Tools and Homebrew installed:
 
 ```sh
 brew install cmake ninja git pkg-config ccache \
-  sqlite libgit2 libsodium md4c openssl@3 \
+  sqlite libgit2 libsodium md4c utf8proc openssl@3 \
   nlohmann-json yaml-cpp spdlog catch2
 
 ./make.sh

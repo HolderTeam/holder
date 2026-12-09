@@ -90,15 +90,20 @@ if(WIN32 OR ANDROID)
 
   find_package(md4c CONFIG REQUIRED)
   set(HOLDER_CORE_MD4C_TARGET md4c::md4c)
+
+  find_package(utf8proc CONFIG REQUIRED)
+  set(HOLDER_CORE_UTF8PROC_TARGET utf8proc::utf8proc)
 else()
   pkg_check_modules(SQLITE3 REQUIRED IMPORTED_TARGET sqlite3)
   pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
   pkg_check_modules(LIBGIT2 REQUIRED IMPORTED_TARGET libgit2)
   pkg_check_modules(MD4C REQUIRED IMPORTED_TARGET md4c)
+  pkg_check_modules(UTF8PROC REQUIRED IMPORTED_TARGET libutf8proc)
   set(HOLDER_CORE_SQLITE3_TARGET PkgConfig::SQLITE3)
   set(HOLDER_CORE_SODIUM_TARGET PkgConfig::SODIUM)
   set(HOLDER_CORE_LIBGIT2_TARGET PkgConfig::LIBGIT2)
   set(HOLDER_CORE_MD4C_TARGET PkgConfig::MD4C)
+  set(HOLDER_CORE_UTF8PROC_TARGET PkgConfig::UTF8PROC)
 endif()
 
 if(HOLDER_CORE_USE_PKG_CONFIG_DEPS AND NOT APPLE)
@@ -199,6 +204,7 @@ set(HOLDER_CORE_SOURCES
   src/platform/Db.cpp
   src/platform/DatabaseRebuild.cpp
   src/platform/Fs.cpp
+  src/text/Unicode.cpp
   src/platform/Migrations.cpp
   src/platform/Tx.cpp
   src/platform/time_zone/TimeZones.cpp
@@ -308,6 +314,8 @@ function(holder_configure_library target)
     spdlog::spdlog
     ${HOLDER_CORE_YAML_CPP_TARGET}
   )
+  # Unicode case folding (src/text/Unicode.cpp); none of its types appear in core's headers.
+  target_link_libraries(${target} PRIVATE ${HOLDER_CORE_UTF8PROC_TARGET})
 
   if(HOLDER_CORE_HAVE_MACOS_KEYCHAIN)
     target_link_libraries(${target} PUBLIC
@@ -393,7 +401,7 @@ if(UNIX AND NOT ANDROID)
   else()
     set(HOLDER_PC_PREFIX_REL "../..")
   endif()
-  set(HOLDER_PC_PRIVATE_REQUIRES "openssl sqlite3 libsodium libgit2 md4c spdlog yaml-cpp")
+  set(HOLDER_PC_PRIVATE_REQUIRES "openssl sqlite3 libsodium libgit2 md4c libutf8proc spdlog yaml-cpp")
   if(LIBSECRET_FOUND)
     string(APPEND HOLDER_PC_PRIVATE_REQUIRES " libsecret-1")
   endif()

@@ -160,7 +160,7 @@ data class CardReferenceCandidate(
 data class CardReferenceResolveData(
     /** The resolution outcome. */
     val status: CardReferenceResolveDataStatus,
-    /** How a reference matched: full_id, id_prefix or exact_title. Absent when no card matched. */
+    /** How a reference matched: full_id, id_prefix, exact_title or title_ignoring_case. Absent when no card matched. */
     val matchKind: String? = null,
     /** The matching card for a resolved reference. */
     val card: CardReferenceCandidate? = null,
@@ -206,7 +206,7 @@ data class TagCount(
 data class CardReferenceResolveRequest(
     /** The project to search. */
     val projectId: String,
-    /** A full canonical UUID, eligible UUID prefix, or exact card title. */
+    /** A full canonical UUID, eligible UUID prefix, or card title. A title matches exactly first, then ignoring case: full Unicode case folding with canonical normalisation, so "straße" finds "Strasse". */
     val reference: String,
     /** Which cards may match. */
     val scope: CardReferenceResolveRequestScope,

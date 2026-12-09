@@ -14,7 +14,8 @@ class CardReferenceResolveRequest(Record):
     project_id: ProjectId
     """The project to search."""
     reference: Annotated[str, Field(min_length=1)]
-    """A full canonical UUID, eligible UUID prefix, or exact card title."""
+    """A full canonical UUID, eligible UUID prefix, or card title. A title matches exactly first, then ignoring case:
+    full Unicode case folding with canonical normalisation, so "straße" finds "Strasse"."""
     scope: Literal["live", "trashed", "either"]
     """Which cards may match."""
 
@@ -36,7 +37,7 @@ class CardReferenceResolveData(Record):
     status: Literal["resolved", "ambiguous", "not_found"]
     """The resolution outcome."""
     match_kind: str | MISSING = MISSING
-    """How a reference matched: full_id, id_prefix or exact_title. Absent when no card matched."""
+    """How a reference matched: full_id, id_prefix, exact_title or title_ignoring_case. Absent when no card matched."""
     card: CardReferenceCandidate | MISSING = MISSING
     """The matching card for a resolved reference."""
     candidates: list[CardReferenceCandidate] | MISSING = MISSING
