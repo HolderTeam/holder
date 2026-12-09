@@ -861,6 +861,33 @@ typedef struct holder_card_breadcrumb_list {
   size_t count;
 } holder_card_breadcrumb_list;
 
+/* Just enough to name a card, as in a reference or a backlink. */
+typedef struct holder_card_summary {
+  const char* card_id; /* The card's ID. */
+  const char* title; /* The card's title. */
+  const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
+                                trash. May be NULL. */
+} holder_card_summary;
+
+typedef struct holder_card_summary_list {
+  const holder_card_summary* items;
+  size_t count;
+} holder_card_summary_list;
+
+/* The cards around a live card: edited just before and after it, and beside it among its siblings.
+ */
+typedef struct holder_card_neighbours {
+  const holder_card_summary*
+      newer; /* The live card in the project edited next after this one; null when this one was
+                edited last. Cards edited in the same second are ordered by card ID. May be NULL. */
+  const holder_card_summary* older; /* The live card in the project edited just before this one;
+                                       null when this one was edited first. May be NULL. */
+  const holder_card_summary* next_sibling; /* The live sibling after this one, in sibling order;
+                                              null when it is the last. May be NULL. */
+  const holder_card_summary* previous_sibling; /* The live sibling before this one, in sibling
+                                                  order; null when it is the first. May be NULL. */
+} holder_card_neighbours;
+
 /* A card that matches a reference. */
 typedef struct holder_card_reference_candidate {
   const char* card_id; /* The card's canonical full UUID. */
@@ -1564,19 +1591,6 @@ typedef struct holder_last_pull_changes {
                                     reachable again. */
   int64_t pulled_at; /* When that pull happened. */
 } holder_last_pull_changes;
-
-/* Just enough to name a card, as in a reference or a backlink. */
-typedef struct holder_card_summary {
-  const char* card_id; /* The card's ID. */
-  const char* title; /* The card's title. */
-  const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
-                                trash. May be NULL. */
-} holder_card_summary;
-
-typedef struct holder_card_summary_list {
-  const holder_card_summary* items;
-  size_t count;
-} holder_card_summary_list;
 
 /* A local card version preserved during a divergent pull. */
 typedef struct holder_conflict_copy {
@@ -2356,6 +2370,19 @@ int holder_get_card_breadcrumbs(
     const char* card_id,
     holder_arena* arena,
     const holder_card_breadcrumb_list** out_card_breadcrumb_list,
+    holder_error** out_error
+);
+
+/* Read the cards around a live card: edited just before and after it, and beside it among its
+ * siblings. Lets a client offer next and previous cards without listing the project. A missing or
+ * trashed card is not found. Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_get_card_neighbours(
+    holder_context* context,
+    const char* project_id,
+    const char* card_id,
+    holder_arena* arena,
+    const holder_card_neighbours** out_card_neighbours,
     holder_error** out_error
 );
 

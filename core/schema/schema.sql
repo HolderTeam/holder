@@ -47,8 +47,10 @@ CREATE TABLE IF NOT EXISTS cards (
 CREATE INDEX IF NOT EXISTS idx_cards_project_updated
   ON cards(project_id, updated_at, card_id);
 
+-- card_id breaks sort_key ties, so a level's pages and a card's sibling neighbours need no
+-- sort step.
 CREATE INDEX IF NOT EXISTS idx_cards_project_parent_sort
-  ON cards(project_id, parent_card_id, sort_key);
+  ON cards(project_id, parent_card_id, sort_key, card_id);
 
 -- Root and children collection pages, in card_id and updated order, without scanning the
 -- whole project for a parent's cards.
@@ -509,7 +511,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 11 if empty
+-- Initialize schema version to 12 if empty
 INSERT INTO schema_version(version)
-SELECT 11
+SELECT 12
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

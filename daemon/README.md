@@ -196,7 +196,9 @@ by unsetting `HOLDER_MCP_PROJECT`, `HOLDER_MCP_TOKEN`, and
 
 The selected project can be browsed with `list_cards` and searched with
 `search_cards`. Use `get_card` for a card body, `get_card_metadata` for
-metadata without the body, and `get_card_breadcrumbs` for its position.
+metadata without the body, `get_card_breadcrumbs` for its position, and
+`get_card_neighbours` for the cards edited just before and after it and
+beside it.
 Use `resolve_card_reference` to match an ID, eligible ID prefix, or exact
 title. Set `request.scope` to `live`, `trashed`, or `either` and omit
 `request.project_id` to use the granted project.

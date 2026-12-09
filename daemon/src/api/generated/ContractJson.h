@@ -986,6 +986,14 @@ template <> struct codec<holder::contract::CardBreadcrumb> {
   static json encode(const holder::contract::CardBreadcrumb& value);
   static holder::contract::CardBreadcrumb decode(const json& value);
 };
+template <> struct codec<holder::contract::CardSummary> {
+  static json encode(const holder::contract::CardSummary& value);
+  static holder::contract::CardSummary decode(const json& value);
+};
+template <> struct codec<holder::contract::CardNeighbours> {
+  static json encode(const holder::contract::CardNeighbours& value);
+  static holder::contract::CardNeighbours decode(const json& value);
+};
 template <> struct codec<holder::contract::CardReferenceCandidate> {
   static json encode(const holder::contract::CardReferenceCandidate& value);
   static holder::contract::CardReferenceCandidate decode(const json& value);
@@ -1193,10 +1201,6 @@ template <> struct codec<holder::contract::HolderMessageFile> {
 template <> struct codec<holder::contract::LastPullChanges> {
   static json encode(const holder::contract::LastPullChanges& value);
   static holder::contract::LastPullChanges decode(const json& value);
-};
-template <> struct codec<holder::contract::CardSummary> {
-  static json encode(const holder::contract::CardSummary& value);
-  static holder::contract::CardSummary decode(const json& value);
 };
 template <> struct codec<holder::contract::ConflictCopy> {
   static json encode(const holder::contract::ConflictCopy& value);
@@ -2191,6 +2195,95 @@ inline holder::contract::CardBreadcrumb codec<holder::contract::CardBreadcrumb>:
     );
   } else {
     throw std::invalid_argument("title is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::CardSummary>::encode(const holder::contract::CardSummary& value
+) {
+  json result = json::object();
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["title"] = codec<std::string>::encode(value.title);
+  result["deleted_at"] = value.deleted_at ? codec<long long>::encode(*value.deleted_at)
+                                          : json(nullptr);
+  return result;
+}
+inline holder::contract::CardSummary codec<holder::contract::CardSummary>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a CardSummary object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card_id" && it.key() != "title" && it.key() != "deleted_at")
+      throw std::invalid_argument("CardSummary has no field " + it.key());
+  holder::contract::CardSummary out;
+  if (value.contains("card_id") && !value.at("card_id").is_null()) {
+    const auto& item = value.at("card_id");
+    out.card_id = check_text(
+        decode_field<std::string>(item, "card_id"),
+        "card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("card_id is required and must not be null");
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("title is required and must not be null");
+  }
+  if (value.contains("deleted_at") && !value.at("deleted_at").is_null()) {
+    const auto& item = value.at("deleted_at");
+    out.deleted_at = decode_field<long long>(item, "deleted_at");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::CardNeighbours>::encode(
+    const holder::contract::CardNeighbours& value
+) {
+  json result = json::object();
+  result["newer"] = value.newer ? codec<holder::contract::CardSummary>::encode(*value.newer)
+                                : json(nullptr);
+  result["older"] = value.older ? codec<holder::contract::CardSummary>::encode(*value.older)
+                                : json(nullptr);
+  result["next_sibling"] = value.next_sibling
+                               ? codec<holder::contract::CardSummary>::encode(*value.next_sibling)
+                               : json(nullptr);
+  result["previous_sibling"] =
+      value.previous_sibling ? codec<holder::contract::CardSummary>::encode(*value.previous_sibling)
+                             : json(nullptr);
+  return result;
+}
+inline holder::contract::CardNeighbours codec<holder::contract::CardNeighbours>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a CardNeighbours object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "newer" && it.key() != "older" && it.key() != "next_sibling" &&
+        it.key() != "previous_sibling")
+      throw std::invalid_argument("CardNeighbours has no field " + it.key());
+  holder::contract::CardNeighbours out;
+  if (value.contains("newer") && !value.at("newer").is_null()) {
+    const auto& item = value.at("newer");
+    out.newer = codec<holder::contract::CardSummary>::decode(item);
+  }
+  if (value.contains("older") && !value.at("older").is_null()) {
+    const auto& item = value.at("older");
+    out.older = codec<holder::contract::CardSummary>::decode(item);
+  }
+  if (value.contains("next_sibling") && !value.at("next_sibling").is_null()) {
+    const auto& item = value.at("next_sibling");
+    out.next_sibling = codec<holder::contract::CardSummary>::decode(item);
+  }
+  if (value.contains("previous_sibling") && !value.at("previous_sibling").is_null()) {
+    const auto& item = value.at("previous_sibling");
+    out.previous_sibling = codec<holder::contract::CardSummary>::decode(item);
   }
   return out;
 }
@@ -5662,51 +5755,6 @@ inline holder::contract::LastPullChanges codec<holder::contract::LastPullChanges
     out.pulled_at = decode_field<long long>(item, "pulled_at");
   } else {
     throw std::invalid_argument("pulled_at is required and must not be null");
-  }
-  return out;
-}
-
-inline json codec<holder::contract::CardSummary>::encode(const holder::contract::CardSummary& value
-) {
-  json result = json::object();
-  result["card_id"] = codec<std::string>::encode(value.card_id);
-  result["title"] = codec<std::string>::encode(value.title);
-  result["deleted_at"] = value.deleted_at ? codec<long long>::encode(*value.deleted_at)
-                                          : json(nullptr);
-  return result;
-}
-inline holder::contract::CardSummary codec<holder::contract::CardSummary>::decode(const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected a CardSummary object");
-  for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "card_id" && it.key() != "title" && it.key() != "deleted_at")
-      throw std::invalid_argument("CardSummary has no field " + it.key());
-  holder::contract::CardSummary out;
-  if (value.contains("card_id") && !value.at("card_id").is_null()) {
-    const auto& item = value.at("card_id");
-    out.card_id = check_text(
-        decode_field<std::string>(item, "card_id"),
-        "card_id",
-        1,
-        std::numeric_limits<std::size_t>::max()
-    );
-  } else {
-    throw std::invalid_argument("card_id is required and must not be null");
-  }
-  if (value.contains("title") && !value.at("title").is_null()) {
-    const auto& item = value.at("title");
-    out.title = check_text(
-        decode_field<std::string>(item, "title"),
-        "title",
-        0,
-        std::numeric_limits<std::size_t>::max()
-    );
-  } else {
-    throw std::invalid_argument("title is required and must not be null");
-  }
-  if (value.contains("deleted_at") && !value.at("deleted_at").is_null()) {
-    const auto& item = value.at("deleted_at");
-    out.deleted_at = decode_field<long long>(item, "deleted_at");
   }
   return out;
 }

@@ -118,6 +118,8 @@ from .card_metadata import CardMetadata
 from .card_metadata_response import CardMetadataResponse
 from .card_move import CardMove
 from .card_move_intent import CardMoveIntent
+from .card_neighbours import CardNeighbours
+from .card_neighbours_response import CardNeighboursResponse
 from .card_reference_candidate import CardReferenceCandidate
 from .card_reference_resolve_data import CardReferenceResolveData
 from .card_reference_resolve_data_response import CardReferenceResolveDataResponse
@@ -481,6 +483,8 @@ __all__ = (
     "CardMetadataResponse",
     "CardMove",
     "CardMoveIntent",
+    "CardNeighbours",
+    "CardNeighboursResponse",
     "CardReferenceCandidate",
     "CardReferenceResolveData",
     "CardReferenceResolveDataResponse",

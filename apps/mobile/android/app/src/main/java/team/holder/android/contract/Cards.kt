@@ -124,6 +124,28 @@ data class CardBreadcrumb(
     val title: String,
 )
 
+/** Just enough to name a card, as in a reference or a backlink. */
+data class CardSummary(
+    /** The card's ID. */
+    val cardId: String,
+    /** The card's title. */
+    val title: String,
+    /** When the card was moved to the trash; null when it is not in the trash. */
+    val deletedAt: Long? = null,
+)
+
+/** The cards around a live card: edited just before and after it, and beside it among its siblings. */
+data class CardNeighbours(
+    /** The live card in the project edited next after this one; null when this one was edited last. Cards edited in the same second are ordered by card ID. */
+    val newer: CardSummary? = null,
+    /** The live card in the project edited just before this one; null when this one was edited first. */
+    val older: CardSummary? = null,
+    /** The live sibling after this one, in sibling order; null when it is the last. */
+    val nextSibling: CardSummary? = null,
+    /** The live sibling before this one, in sibling order; null when it is the first. */
+    val previousSibling: CardSummary? = null,
+)
+
 /** A card that matches a reference. */
 data class CardReferenceCandidate(
     /** The card's canonical full UUID. */
@@ -178,16 +200,6 @@ data class TagCount(
     val tag: String,
     /** The live cards in the project that carry the tag: at least one, or the tag is not listed. */
     val cardCount: Int,
-)
-
-/** Just enough to name a card, as in a reference or a backlink. */
-data class CardSummary(
-    /** The card's ID. */
-    val cardId: String,
-    /** The card's title. */
-    val title: String,
-    /** When the card was moved to the trash; null when it is not in the trash. */
-    val deletedAt: Long? = null,
 )
 
 /** A reference to resolve among one project's cards. */
@@ -293,6 +305,17 @@ object Cards {
         projectId: String,
         cardId: String,
     ): List<CardBreadcrumb>
+
+    /**
+     * Read the cards around a live card: edited just before and after it, and beside it among its siblings.
+     * Lets a client offer next and previous cards without listing the project. A missing or trashed card is not
+     * found.
+     */
+    external fun getCardNeighbours(
+        contextHandle: Long,
+        projectId: String,
+        cardId: String,
+    ): CardNeighbours
 
     /** Resolve a card reference within a project and deletion scope. */
     external fun resolveCardReference(

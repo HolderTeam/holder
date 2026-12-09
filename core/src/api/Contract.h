@@ -619,6 +619,27 @@ struct CardBreadcrumb {
   std::string title; ///< The project or card title.
 };
 
+/// Just enough to name a card, as in a reference or a backlink.
+struct CardSummary {
+  std::string card_id; ///< The card's ID.
+  std::string title; ///< The card's title.
+  std::optional<long long>
+      deleted_at; ///< When the card was moved to the trash; null when it is not in the trash.
+};
+
+/// The cards around a live card: edited just before and after it, and beside it among its siblings.
+struct CardNeighbours {
+  std::optional<CardSummary>
+      newer; ///< The live card in the project edited next after this one; null when this one was
+             ///< edited last. Cards edited in the same second are ordered by card ID.
+  std::optional<CardSummary> older; ///< The live card in the project edited just before this one;
+                                    ///< null when this one was edited first.
+  std::optional<CardSummary> next_sibling; ///< The live sibling after this one, in sibling order;
+                                           ///< null when it is the last.
+  std::optional<CardSummary> previous_sibling; ///< The live sibling before this one, in sibling
+                                               ///< order; null when it is the first.
+};
+
 /// A card that matches a reference.
 struct CardReferenceCandidate {
   std::string card_id; ///< The card's canonical full UUID.
@@ -1092,14 +1113,6 @@ struct PullChanges {
 /// device only; a rebuilt database starts without it.
 struct LastPullChanges : PullChanges {
   long long pulled_at{}; ///< When that pull happened.
-};
-
-/// Just enough to name a card, as in a reference or a backlink.
-struct CardSummary {
-  std::string card_id; ///< The card's ID.
-  std::string title; ///< The card's title.
-  std::optional<long long>
-      deleted_at; ///< When the card was moved to the trash; null when it is not in the trash.
 };
 
 /// A local card version preserved during a divergent pull.
@@ -1719,6 +1732,16 @@ CardMetadata get_card_any_state(
 /// card is not found; a broken or cyclic ancestor chain is invalid.
 /// @throws NotFound, HierarchyInvalid
 std::vector<CardBreadcrumb> get_card_breadcrumbs(
+    holder_context& context,
+    std::string project_id,
+    std::string card_id
+);
+
+/// Read the cards around a live card: edited just before and after it, and beside it among its
+/// siblings. Lets a client offer next and previous cards without listing the project. A missing or
+/// trashed card is not found.
+/// @throws NotFound
+CardNeighbours get_card_neighbours(
     holder_context& context,
     std::string project_id,
     std::string card_id

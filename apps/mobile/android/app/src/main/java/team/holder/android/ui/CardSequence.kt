@@ -1,8 +1,11 @@
 package team.holder.android.ui
 
 import team.holder.android.HolderCard
+import team.holder.android.HolderCardNeighbours
+import team.holder.android.HolderCardRef
 
-/** The four ordering-based connections shown for a card, alongside its explicit links:
+/** The four ordering-based connections shown for a card, alongside its explicit links, from
+ * core's get_card_neighbours, so every screen shows the same ones (ties go by card ID):
  * Next/Previous walk the whole project by last-modified time; Follows/Precedes walk Flowboard's
  * sort_key-ordered siblings (which defaults to creation order until someone drags cards around
  * on desktop -- Android has no reorder UI of its own). Follows is dropped when it's the same
@@ -10,10 +13,19 @@ import team.holder.android.HolderCard
  * agree (a freshly appended sibling is often also the most recently touched card), so without
  * deduping, an untouched project would show every card connected to itself under two labels. */
 data class CardSequenceLinks(
-    val next: HolderCard?,
-    val previous: HolderCard?,
-    val follows: HolderCard?,
-    val precedes: HolderCard?,
+    val next: HolderCardRef?,
+    val previous: HolderCardRef?,
+    val follows: HolderCardRef?,
+    val precedes: HolderCardRef?,
+)
+
+/** The links for a card from its [neighbours], as core gives them (issue #720); none while
+ * they're unknown. */
+fun cardSequenceLinks(neighbours: HolderCardNeighbours?): CardSequenceLinks = CardSequenceLinks(
+    next = neighbours?.newer,
+    previous = neighbours?.older,
+    follows = neighbours?.nextSibling?.takeIf { it.cardId != neighbours.newer?.cardId },
+    precedes = neighbours?.previousSibling?.takeIf { it.cardId != neighbours.older?.cardId },
 )
 
 /** parentCardId's children (or, when null, every root card in the project), in Holder's
@@ -58,26 +70,6 @@ fun plainListOrder(order: CardListOrder, allCards: List<HolderCard>): List<Holde
  * which shouldn't happen in practice: a deck from [deckAfterReload] always includes its card. */
 fun initialDeckPage(cardId: String, deck: List<HolderCard>): Int =
     deck.indexOfFirst { it.cardId == cardId }.coerceAtLeast(0)
-
-fun cardSequenceLinks(cardId: String, parentCardId: String?, allCards: List<HolderCard>): CardSequenceLinks {
-    val byRecency = allCards.sortedByDescending { it.updatedAt }
-    val recencyIndex = byRecency.indexOfFirst { it.cardId == cardId }
-    val next = recencyIndex.takeIf { it >= 0 }?.let { byRecency.getOrNull(it - 1) }
-    val previous = recencyIndex.takeIf { it >= 0 }?.let { byRecency.getOrNull(it + 1) }
-
-    val bySortKey = sortKeyOrderedSiblings(parentCardId, allCards)
-    val sortKeyIndex = bySortKey.indexOfFirst { it.cardId == cardId }
-    // Higher sort_key comes after (newer/"follows"); lower comes before (older/"precedes").
-    val newerSibling = sortKeyIndex.takeIf { it >= 0 }?.let { bySortKey.getOrNull(it + 1) }
-    val olderSibling = sortKeyIndex.takeIf { it >= 0 }?.let { bySortKey.getOrNull(it - 1) }
-
-    return CardSequenceLinks(
-        next = next,
-        previous = previous,
-        follows = newerSibling?.takeIf { it.cardId != next?.cardId },
-        precedes = olderSibling?.takeIf { it.cardId != previous?.cardId },
-    )
-}
 
 /** What a swipe deck should show after its cards were reloaded: [deck], opened on [cardId]. */
 data class DeckAfterReload(val deck: List<HolderCard>, val cardId: String)

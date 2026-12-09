@@ -8270,6 +8270,82 @@
         }
       }
     },
+    "/projects/{project_id}/cards/{card_id}/neighbours": {
+      "get": {
+        "summary": "Read the cards around a live card: edited just before and after it, and beside it among its siblings.",
+        "description": "Lets a client offer next and previous cards without listing the project. A missing or trashed card is not\nfound.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CardId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardNeighboursResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/cards/{card_id}/resources": {
       "get": {
         "summary": "List the resources attached to a card.",
@@ -18676,6 +18752,82 @@
         ],
         "title": "CardMove",
         "description": "Where to move a card, relative to another card or among its siblings."
+      },
+      "CardNeighbours": {
+        "properties": {
+          "newer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live card in the project edited next after this one; null when this one was edited last. Cards edited in\nthe same second are ordered by card ID."
+          },
+          "older": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live card in the project edited just before this one; null when this one was edited first."
+          },
+          "next_sibling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live sibling after this one, in sibling order; null when it is the last."
+          },
+          "previous_sibling": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live sibling before this one, in sibling order; null when it is the first."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "newer",
+          "older",
+          "next_sibling",
+          "previous_sibling"
+        ],
+        "title": "CardNeighbours",
+        "description": "The cards around a live card: edited just before and after it, and beside it among its siblings."
+      },
+      "CardNeighboursResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CardNeighbours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "CardNeighboursResponse"
       },
       "CardReferenceCandidate": {
         "properties": {

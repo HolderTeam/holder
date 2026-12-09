@@ -3701,6 +3701,155 @@
       }
     },
     {
+      "name": "get_card_neighbours",
+      "description": "Read the cards around a live card: edited just before and after it, and beside it among its siblings.\n\nLets a client offer next and previous cards without listing the project. A missing or trashed card is not\nfound.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "card_id": {
+            "$ref": "#/$defs/CardId"
+          }
+        },
+        "required": [
+          "card_id"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CardNeighbours"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "CardNeighbours": {
+            "properties": {
+              "newer": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CardSummary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The live card in the project edited next after this one; null when this one was edited last. Cards edited in\nthe same second are ordered by card ID."
+              },
+              "older": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CardSummary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The live card in the project edited just before this one; null when this one was edited first."
+              },
+              "next_sibling": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CardSummary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The live sibling after this one, in sibling order; null when it is the last."
+              },
+              "previous_sibling": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CardSummary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The live sibling before this one, in sibling order; null when it is the first."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "newer",
+              "older",
+              "next_sibling",
+              "previous_sibling"
+            ],
+            "title": "CardNeighbours",
+            "description": "The cards around a live card: edited just before and after it, and beside it among its siblings."
+          },
+          "CardSummary": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card's ID."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card's title."
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Deleted At",
+                "description": "When the card was moved to the trash; null when it is not in the trash."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "title",
+              "deleted_at"
+            ],
+            "title": "CardSummary",
+            "description": "Just enough to name a card, as in a reference or a backlink."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "get_extraction_ocr",
       "description": "Read the saved recognition settings and OCR page numbers for an extraction.\n\nAn extraction without recognized text, or one outside the requested project, is not found.\nThe original PDF or image need not be available on this device.",
       "annotations": {
