@@ -577,6 +577,11 @@ object HolderNative {
     @Volatile
     private var isOpen = false
 
+    /** Set only by tests that use their own store: while set, [initialize] opens no other, even
+     * while Holder is closed, so a background worker can't open the app's store mid-test. */
+    @Volatile
+    internal var pinnedDataDir: File? = null
+
     /** True once [initialize] has opened the native store (and until [close]). */
     val isInitialized: Boolean get() = isOpen
 
@@ -613,6 +618,9 @@ object HolderNative {
         // store swapped for the app's, or the reverse.
         this.dataDir?.takeIf { isOpen && it.canonicalFile != dataDir.canonicalFile }?.let {
             throw IllegalStateException("Holder is already open on $it, not $dataDir")
+        }
+        pinnedDataDir?.takeIf { it.canonicalFile != dataDir.canonicalFile }?.let {
+            throw IllegalStateException("Holder is pinned to $it, not $dataDir")
         }
         configureSqliteTempDir(context)
 

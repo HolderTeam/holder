@@ -59,7 +59,7 @@ class HolderNativeIntegrationTest {
         dataDir = context.cacheDir.resolve("holder-jni-test-${UUID.randomUUID()}")
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
         schemaSql = context.assets.open("schema.sql").bufferedReader().use { it.readText() }
-        quietBackgroundWork()
+        pinTestStore(dataDir)
         HolderNative.close()
     }
 
@@ -67,13 +67,17 @@ class HolderNativeIntegrationTest {
     fun tearDown() {
         HolderNative.close()
         dataDir.deleteRecursively()
+        unpinTestStore()
     }
 
     @Test
-    fun initialize_refusesAnotherStoreWhileOneIsOpen_andAcceptsTheSameOneAgain() {
+    fun initialize_refusesAnotherStoreWhileOneIsOpenOrPinned_andAcceptsTheSameOneAgain() {
         HolderNative.initialize(context, dataDir, schemaSql)
         val other = context.cacheDir.resolve("holder-jni-other-${UUID.randomUUID()}")
         try {
+            assertThrows(IllegalStateException::class.java) { HolderNative.initialize(context, other, schemaSql) }
+            // Closed, the pin still keeps any other store out.
+            HolderNative.close()
             assertThrows(IllegalStateException::class.java) { HolderNative.initialize(context, other, schemaSql) }
             assertFalse(other.exists())
             HolderNative.initialize(context, dataDir, schemaSql)
@@ -1432,7 +1436,9 @@ class HolderNativeIntegrationTest {
         assertTrue(HolderNative.listProjects().none { it.projectId == project.projectId })
     }
 
+    /** Opens [dataDir], pinning it first: some tests move to a fresh store partway through. */
     private fun initialize() {
+        HolderNative.pinnedDataDir = dataDir
         HolderNative.initialize(
             context = context,
             dataDir = dataDir,

@@ -43,7 +43,7 @@ class ResourceAttachmentViewerTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         dataDir = context.cacheDir.resolve("holder-resource-viewer-test-${UUID.randomUUID()}")
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
-        quietBackgroundWork()
+        pinTestStore(dataDir)
         HolderNative.close()
         HolderNative.initialize(
             context = context,
@@ -56,6 +56,7 @@ class ResourceAttachmentViewerTest {
     fun tearDown() {
         HolderNative.close()
         dataDir.deleteRecursively()
+        unpinTestStore()
     }
 
     @Test

@@ -51,7 +51,7 @@ class CardListBoardMoveTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         dataDir = context.cacheDir.resolve("card-list-board-move-${UUID.randomUUID()}")
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
-        quietBackgroundWork()
+        pinTestStore(dataDir)
         HolderNative.close()
         HolderNative.initialize(
             context = context,
@@ -69,6 +69,7 @@ class CardListBoardMoveTest {
         runBlocking { HolderSettings.setBoardViewEnabled(context, false) }
         HolderNative.close()
         dataDir.deleteRecursively()
+        unpinTestStore()
     }
 
     private fun setContent(projectId: String, projectName: String, onCreateChildCard: (HolderCard) -> Unit = {}) {
