@@ -755,6 +755,11 @@ holder_translation_provenance to_c(
     const contract::TranslationProvenance& value
 );
 holder_translation to_c(holder_arena* arena, const contract::Translation& value);
+holder_translation_reference to_c(holder_arena* arena, const contract::TranslationReference& value);
+holder_translation_reference_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::TranslationReference>& values
+);
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value);
 holder_extraction_provenance to_c(holder_arena* arena, const contract::ExtractionProvenance& value);
 holder_extraction_page to_c(holder_arena* arena, const contract::ExtractionPage& value);
@@ -1526,6 +1531,25 @@ holder_translation to_c(holder_arena* arena, const contract::Translation& value)
   out.project_id = copy(arena, value.project_id);
   out.created_at = value.created_at;
   return out;
+}
+
+holder_translation_reference to_c(
+    holder_arena* arena,
+    const contract::TranslationReference& value
+) {
+  holder_translation_reference out{};
+  out.resource_id = copy(arena, value.resource_id);
+  return out;
+}
+
+holder_translation_reference_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::TranslationReference>& values
+) {
+  auto* items = make<holder_translation_reference>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
 }
 
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value) {
@@ -4490,6 +4514,39 @@ int holder_get_translation(
     auto* out = make<holder_translation>(arena);
     *out = to_c(arena, contract::get_translation(*context, project_id_value, resource_id_value));
     *out_translation = out;
+  });
+}
+
+int holder_list_extraction_translations(
+    holder_context* context,
+    const char* project_id,
+    const char* extraction_id,
+    const char* target_language,
+    holder_arena* arena,
+    const holder_translation_reference_list** out_translation_reference_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(
+        out_translation_reference_list != nullptr,
+        "out_translation_reference_list must not be null"
+    );
+    *out_translation_reference_list = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto extraction_id_value = text(extraction_id, "extraction_id", 4, SIZE_MAX);
+    const auto target_language_value = text(target_language, "target_language", 1, SIZE_MAX);
+    auto* out = make<holder_translation_reference_list>(arena);
+    *out = to_c_list(
+        arena,
+        contract::list_extraction_translations(
+            *context,
+            project_id_value,
+            extraction_id_value,
+            target_language_value
+        )
+    );
+    *out_translation_reference_list = out;
   });
 }
 

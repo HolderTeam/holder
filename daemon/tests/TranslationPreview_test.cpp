@@ -40,12 +40,15 @@ TEST_CASE(
   std::atomic<int> calls{0};
   std::promise<void> started;
   auto active = started.get_future();
+  std::promise<void> finished;
+  auto inactive = finished.get_future();
   holder::api::TranslationPreviewJobs jobs([&](auto, auto, auto, const std::atomic<bool>& stop) {
     if (++calls == 1) {
       started.set_value();
       const auto deadline = std::chrono::steady_clock::now() + 5s;
       while (!stop.load() && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(1ms);
+      finished.set_value();
     }
     return holder::translation::EngineResult{};
   });
@@ -55,14 +58,24 @@ TEST_CASE(
       "de",
       "en"
   };
-  jobs.enqueue("project", source);
+  const auto running = jobs.enqueue("project", source);
   REQUIRE(active.wait_for(5s) == std::future_status::ready);
   const auto queued = jobs.enqueue("project", source);
-  const auto before_stop = std::chrono::steady_clock::now();
-  jobs.request_stop();
-  CHECK_THROWS_AS(jobs.enqueue("project", source), holder::api::TranslationPreviewUnavailable);
-  jobs.stop();
-  CHECK(std::chrono::steady_clock::now() - before_stop < 4s);
+  SECTION("shutdown stops running work") {
+    const auto before_stop = std::chrono::steady_clock::now();
+    jobs.request_stop();
+    CHECK_THROWS_AS(jobs.enqueue("project", source), holder::api::TranslationPreviewUnavailable);
+    jobs.stop();
+    CHECK(std::chrono::steady_clock::now() - before_stop < 4s);
+  }
+  SECTION("discard stops running work and releases both jobs") {
+    CHECK_FALSE(jobs.discard("another-project", running.job_id));
+    CHECK(jobs.discard("project", queued.job_id));
+    CHECK(jobs.discard("project", running.job_id));
+    CHECK(inactive.wait_for(2s) == std::future_status::ready);
+    CHECK_FALSE(jobs.discard("project", running.job_id));
+    CHECK_THROWS_AS(jobs.get("project", running.job_id), holder::api::TranslationPreviewNotFound);
+  }
   CHECK(calls.load() == 1);
   CHECK_THROWS_AS(jobs.get("project", queued.job_id), holder::api::TranslationPreviewNotFound);
 }
@@ -309,6 +322,22 @@ TEST_CASE(
             .at("data");
     CHECK(saved.at("source") == preview.at("source"));
     CHECK(saved.at("pages") == preview.at("pages"));
+    CHECK(
+        send(
+            http::verb::delete_,
+            "/projects/other-project/translation-previews/" + job_id,
+            nullptr,
+            http::status::ok
+        )
+            .at("data")
+            .at("discarded") == false
+    );
+    CHECK(
+        send(http::verb::delete_, path + "/" + job_id, nullptr, http::status::ok)
+            .at("data")
+            .at("discarded") == true
+    );
+    send(http::verb::get, path + "/" + job_id, nullptr, http::status::not_found);
   }
 
   SECTION("the encoded save limit applies to completed HTTP previews") {

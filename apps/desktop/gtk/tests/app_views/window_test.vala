@@ -208,6 +208,74 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     }
 }
 
+private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslationApi {
+    public string? translation_source;
+    public bool delay_translation;
+    public SourceFunc? finish_translation;
+    public int translation_saves;
+    public int translation_reads;
+    public int translation_discards;
+    public HolderLinux.PdfTranslation? stored_translation;
+    public bool delay_translation_lookup;
+    public SourceFunc? finish_translation_lookup;
+
+    public async HolderLinux.PdfTranslationJob start_pdf_translation(string project_id, string extraction_id,
+                                                                      string? source_language) throws Error {
+        assert(project_id == "p1" && extraction_id == "current");
+        translation_source = source_language;
+        if (source_language == null) {
+            return new HolderLinux.PdfTranslationJob("job", "failed", null, "Choose a source language.");
+        }
+        if (source_language == "de") {
+            return new HolderLinux.PdfTranslationJob("job", "failed", null, "Install the German translation model.");
+        }
+        return new HolderLinux.PdfTranslationJob("job", "queued");
+    }
+
+    public async HolderLinux.PdfTranslationJob get_pdf_translation_job(string project_id, string extraction_id,
+                                                                        string job_id) throws Error {
+        assert(project_id == "p1" && extraction_id == "current" && job_id == "job");
+        if (delay_translation) {
+            finish_translation = get_pdf_translation_job.callback;
+            yield;
+        }
+        var pages = new string[current_pdf_pages.length];
+        for (int i = 0; i < pages.length; i++) pages[i] = "English page %d".printf(i + 1);
+        return new HolderLinux.PdfTranslationJob(job_id, "completed",
+            new HolderLinux.PdfTranslation(null, pages, new Json.Object()));
+    }
+
+    public async HolderLinux.PdfTranslation save_pdf_translation(string project_id, string extraction_id,
+                                                                 HolderLinux.PdfTranslation preview) throws Error {
+        assert(project_id == "p1" && extraction_id == "current" && preview.resource_id == null);
+        translation_saves++;
+        stored_translation = new HolderLinux.PdfTranslation("stored", preview.pages, new Json.Object());
+        return stored_translation;
+    }
+
+    public async void discard_pdf_translation(string project_id, string job_id) throws Error {
+        assert(project_id == "p1" && job_id == "job");
+        translation_discards++;
+    }
+
+    public async string? find_pdf_translation(string project_id, string extraction_id) throws Error {
+        assert(project_id == "p1" && extraction_id == "current");
+        if (delay_translation_lookup) {
+            finish_translation_lookup = find_pdf_translation.callback;
+            yield;
+        }
+        return stored_translation?.resource_id;
+    }
+
+    public async HolderLinux.PdfTranslation read_pdf_translation(string project_id, string extraction_id,
+                                                                  string resource_id) throws Error {
+        assert(project_id == "p1" && extraction_id == "current" && resource_id == "stored");
+        assert(stored_translation != null);
+        translation_reads++;
+        return stored_translation;
+    }
+}
+
 // Answers file choosers the way a test sets: a chosen file, nothing (cancelled), or an error.
 private class ScriptedFilePicker : Object, HolderLinux.IFilePicker {
     public File? chosen = null;
@@ -964,6 +1032,81 @@ private void test_review_pdf_ocr(bool has_saved_text) {
     assert(wait_for_condition(() => f.shows_label("Unsaved OCR preview")));
     workspace.asset_preview_toggled(false);
     assert(api.discarded_ocr_previews.size == 3 && api.discarded_ocr_previews[2] == "review-4");
+    f.destroy();
+}
+
+private void test_translate_saved_pdf_text() {
+    var f = new WindowFixture();
+    var api = new WindowTranslationApi();
+    prepare_pdf_search(api);
+    api.current_pdf_pages = new string[11];
+    for (int i = 0; i < 11; i++) api.current_pdf_pages[i] = "Texte français %d".printf(i + 1);
+    var earlier_pages = new string[11];
+    for (int i = 0; i < 11; i++) earlier_pages[i] = "Earlier English page %d".printf(i + 1);
+    api.stored_translation = new HolderLinux.PdfTranslation("stored", earlier_pages, new Json.Object());
+    api.delay_translation_lookup = true;
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    var pane = workspace.asset_preview;
+    var resource = api.picked_resource;
+    var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
+    attachments.add(new HolderLinux.CardAttachment("c1", resource, resource.assets[1]));
+    w.apply_card_attachments(attachments);
+    workspace.asset_preview_toggled(true);
+    assert(wait_for_condition(() => f.preview_state() == "pdf"));
+    ((Gtk.ToggleButton) preview_button(pane, "Show saved PDF text")).set_active(true);
+    assert(wait_for_condition(() => preview_button(pane, "Translate to English").get_visible()));
+    assert(wait_for_condition(() => api.finish_translation_lookup != null));
+    preview_button(pane, "Next page").clicked();
+    Gtk.TextView? reader = null;
+    Gtk.DropDown? language = null;
+    foreach (var widget in av_descendants(pane.widget)) {
+        if (widget is Gtk.TextView) reader = (Gtk.TextView) widget;
+        if (widget is Gtk.DropDown && widget.get_tooltip_text() == "Source language") {
+            language = (Gtk.DropDown) widget;
+        }
+    }
+    assert(reader != null && language != null && reader.buffer.text == "Texte français 2");
+
+    preview_button(pane, "Translate to English").clicked();
+    assert(f.shows_label("Choose a source language."));
+    language.set_selected(2);
+    preview_button(pane, "Retry Translation").clicked();
+    assert(f.shows_label("Install the German translation model."));
+    preview_button(pane, "Add languages").clicked();
+    assert(workspace.is_ai_panel_visible());
+
+    api.delay_translation = true;
+    language.set_selected(1);
+    preview_button(pane, "Retry Translation").clicked();
+    assert(wait_for_condition(() => api.finish_translation != null, 3000));
+    preview_button(pane, "Back to PDF Text").clicked();
+    api.delay_translation = false;
+    api.finish_translation();
+    api.finish_translation_lookup();
+    av_settle();
+    assert(reader.buffer.text == "Texte français 2" && api.translation_saves == 0);
+    assert(api.translation_discards == 3);
+    assert(preview_button(pane, "Open Saved Translation").get_visible());
+    preview_button(pane, "Open Saved Translation").clicked();
+    assert(wait_for_condition(() => api.translation_reads == 1 && reader.buffer.text == "Earlier English page 2"));
+    preview_button(pane, "Back to PDF Text").clicked();
+
+    preview_button(pane, "Translate to English").clicked();
+    language.set_selected(1);
+    preview_button(pane, "Retry Translation").clicked();
+    assert(wait_for_condition(() => f.shows_label("Unsaved English translation"), 3000));
+    assert(api.translation_source == "fr" && api.translation_saves == 0);
+    assert(reader.buffer.text == "English page 2" && f.shows_label("Page 2 of 11"));
+    preview_button(pane, "Save Translation").clicked();
+    assert(f.shows_label("Saved English translation") && api.translation_saves == 1);
+    preview_button(pane, "Back to PDF Text").clicked();
+    assert(reader.buffer.text == "Texte français 2");
+    preview_button(pane, "Open Saved Translation").clicked();
+    assert(wait_for_condition(() => api.translation_reads == 2 && reader.buffer.text == "English page 2"));
     f.destroy();
 }
 
@@ -1997,14 +2140,18 @@ private void test_an_unsaveable_card_asks_before_closing() {
     assert(f.window.on_window_close_requested());
     var dialog = f.wait_for_dialog();
     assert(dialog.get_heading() == HolderLinux.WindowCloseGuard.UNSAFE_DIALOG_TITLE);
+    wait_for_dialog_open_frames(dialog);
     av_answer(dialog, "keep");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
     assert(f.presence.leaves == 0);
 
     // Retrying fails again and asks again; quitting then closes without saving.
     assert(f.window.on_window_close_requested());
     var again = f.wait_for_dialog(dialog);
+    wait_for_dialog_open_frames(again);
     av_answer(again, "retry");
     var third = f.wait_for_dialog(again);
+    wait_for_dialog_open_frames(third);
     av_answer(third, "quit");
     assert(wait_for_condition(() => !f.window.get_visible()));
     assert(f.presence.leaves == 1);
@@ -2884,6 +3031,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/saved_pdf_text_refresh", test_pdf_text_survives_card_attachment_refresh);
     av_add_test("/app_views/window/review_pdf_ocr_replace", () => test_review_pdf_ocr(true));
     av_add_test("/app_views/window/review_pdf_ocr_create", () => test_review_pdf_ocr(false));
+    av_add_test("/app_views/window/translate_saved_pdf_text", test_translate_saved_pdf_text);
     av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
     av_add_test("/app_views/window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
     av_add_test("/app_views/window/pdf_refresh_during_download",

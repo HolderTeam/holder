@@ -1966,8 +1966,38 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_74("^/projects/([^/]+)/extractions/preview$");
-  if (method == "POST" && std::regex_match(route_path, match, route_74)) {
+  static const std::regex route_74("^/projects/([^/]+)/translation\\-previews/([^/]+)$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_74)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_project_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_job_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[2].str(), false),
+          "job_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result = holder::api::discard_translation_preview(
+          context.translation_jobs,
+          std::move(arg_project_id),
+          std::move(arg_job_id)
+      );
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  static const std::regex route_75("^/projects/([^/]+)/extractions/preview$");
+  if (method == "POST" && std::regex_match(route_path, match, route_75)) {
     try {
       const auto values = contract_http::decode_query(query);
       contract_http::check_query_names(
@@ -2040,8 +2070,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_75("^/projects/([^/]+)/extractions/preview/([^/]+)$");
-  if (method == "POST" && std::regex_match(route_path, match, route_75)) {
+  static const std::regex route_76("^/projects/([^/]+)/extractions/preview/([^/]+)$");
+  if (method == "POST" && std::regex_match(route_path, match, route_76)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_project_id = daemon_json::check_text(
@@ -2083,8 +2113,8 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
-  static const std::regex route_76("^/projects/([^/]+)/extractions/preview/([^/]+)$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_76)) {
+  static const std::regex route_77("^/projects/([^/]+)/extractions/preview/([^/]+)$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_77)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto arg_project_id = daemon_json::check_text(

@@ -13,6 +13,8 @@
 #include "resource/ResourcePaths.h"
 #include "resource/ResourceStore.h"
 
+#include <algorithm>
+#include <chrono>
 #include <limits>
 #include <utility>
 
@@ -74,7 +76,15 @@ Translation create_translation(
     validate_source(*current, translation);
 
     const auto id = holder::identity::uuid_v4();
-    const auto time = now_epoch_seconds();
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    const auto time = std::chrono::duration_cast<std::chrono::seconds>(now).count();
+    const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now).count();
+    holder::resource::ResourceRepo resources(context.db);
+    const auto previous_order = resources.latest_translation_save_order(project_id);
+    if (previous_order == std::numeric_limits<std::int64_t>::max())
+      throw DataCorrupted("Invalid saved translation order");
+    // Persist the order in the resource so Git sync and index rebuilds keep it.
+    const auto save_order = std::max<std::int64_t>(micros, previous_order + 1);
     holder::model::ResourceBundle bundle{
         {id,
          project_id,
@@ -83,6 +93,7 @@ Translation create_translation(
          {{source_id, {translation.source.resource_id}},
           {source_commit, {translation.source.revision_oid}},
           {language, {translation.target_language}},
+          {"translation.save_order", {std::to_string(save_order)}},
           {processor, {translation.provenance.processor}},
           {processor_version, {translation.provenance.processor_version}}},
          time,
@@ -107,7 +118,7 @@ Translation create_translation(
     const auto path = holder::resource::resource_rel_path(id);
     holder::core::RealFs fs;
     holder::platform::Tx tx(context.db);
-    holder::resource::ResourceRepo(context.db).put_bundle(bundle);
+    resources.put_bundle(bundle);
     holder::card::commit_project_mutation(
         fs,
         git,
@@ -156,6 +167,21 @@ Translation get_translation(
   for (const auto& page : text->second)
     value.pages.push_back({++page_number, page});
   return Translation{std::move(value), resource_id, project_id, saved->created_at};
+}
+
+std::vector<TranslationReference> list_extraction_translations(
+    holder_context& context,
+    std::string project_id,
+    std::string extraction_id,
+    std::string target_language
+) {
+  if (!holder::project::ProjectRepo(context.db).get(project_id))
+    throw NotFound("Project not found");
+  std::vector<TranslationReference> result;
+  for (auto& id : holder::resource::ResourceRepo(context.db)
+                      .list_translation_ids(project_id, extraction_id, target_language))
+    result.push_back({std::move(id)});
+  return result;
 }
 
 } // namespace holder::contract

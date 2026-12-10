@@ -3,6 +3,7 @@
 #include "model/Resource.h"
 #include "platform/Db.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,6 +31,12 @@ class ResourceRepo {
       const std::string& project_id,
       const std::string& asset_id
   ) const;
+  std::vector<std::string> list_translation_ids(
+      const std::string& project_id,
+      const std::string& extraction_id,
+      const std::string& target_language
+  ) const;
+  std::int64_t latest_translation_save_order(const std::string& project_id) const;
   bool has_extraction_source(
       const std::string& project_id,
       const std::string& asset_id,

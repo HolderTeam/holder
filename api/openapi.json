@@ -12830,9 +12830,159 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Release a translation preview job and ask active inference to stop.",
+        "description": "Repeating a discard is safe. This never deletes a saved translation.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationPreviewDiscardResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/projects/{project_id}/translations": {
+      "get": {
+        "summary": "List saved translations for an extraction and target language, newest first.",
+        "description": "Includes translations of previous revisions. The saved translation identifies its\nexact source revision and is readable without the PDF or its source history.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "extraction_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceId"
+            }
+          },
+          {
+            "name": "target_language",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Target Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationReferenceListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "summary": "Save supplied translated pages as a new project resource.",
         "description": "The source must identify a saved PDF extraction at a commit reachable from this project's HEAD.\nA missing or foreign source is not found. Submitted page numbers must exactly match the source\npages, in order, including pages with empty text. Each successful call creates a separate resource.",
@@ -25048,6 +25198,40 @@
         "title": "TranslationPage",
         "description": "Text translated from one page of the pinned extraction."
       },
+      "TranslationPreviewDiscard": {
+        "properties": {
+          "discarded": {
+            "type": "boolean",
+            "title": "Discarded",
+            "description": "False if the job is absent or belongs to another project."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "discarded"
+        ],
+        "title": "TranslationPreviewDiscard",
+        "description": "Whether a translation preview job was removed."
+      },
+      "TranslationPreviewDiscardResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TranslationPreviewDiscard"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "TranslationPreviewDiscardResponse"
+      },
       "TranslationPreviewJob": {
         "properties": {
           "job_id": {
@@ -25212,6 +25396,43 @@
         ],
         "title": "TranslationProvenance",
         "description": "How the translation was generated, with commit history recording later edits."
+      },
+      "TranslationReference": {
+        "properties": {
+          "resource_id": {
+            "$ref": "#/components/schemas/ResourceId",
+            "description": "The resource ID to pass to get_translation."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resource_id"
+        ],
+        "title": "TranslationReference",
+        "description": "A saved translation linked to an extraction."
+      },
+      "TranslationReferenceListResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TranslationReference"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "TranslationReferenceListResponse"
       },
       "TranslationResponse": {
         "properties": {

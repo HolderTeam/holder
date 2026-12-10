@@ -762,6 +762,10 @@ template <> struct codec<holder::api::TranslationPreviewJob> {
   static json encode(const holder::api::TranslationPreviewJob& value);
   static holder::api::TranslationPreviewJob decode(const json& value);
 };
+template <> struct codec<holder::api::TranslationPreviewDiscard> {
+  static json encode(const holder::api::TranslationPreviewDiscard& value);
+  static holder::api::TranslationPreviewDiscard decode(const json& value);
+};
 template <> struct codec<holder::api::ExtractionPreview> {
   static json encode(const holder::api::ExtractionPreview& value);
   static holder::api::ExtractionPreview decode(const json& value);
@@ -5595,6 +5599,27 @@ inline holder::api::TranslationPreviewJob codec<holder::api::TranslationPreviewJ
           std::numeric_limits<std::size_t>::max()
       );
     }
+  }
+  return result;
+}
+
+inline json codec<holder::api::TranslationPreviewDiscard>::encode(
+    const holder::api::TranslationPreviewDiscard& value
+) {
+  json result = json::object();
+  result["discarded"] = codec<bool>::encode(value.discarded);
+  return result;
+}
+inline holder::api::TranslationPreviewDiscard codec<holder::api::TranslationPreviewDiscard>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "discarded") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::TranslationPreviewDiscard result{};
+  if (!value.contains("discarded")) throw std::invalid_argument("discarded must be a boolean");
+  if (value.contains("discarded")) {
+    result.discarded = decode_field<bool>(value.at("discarded"), "discarded");
   }
   return result;
 }

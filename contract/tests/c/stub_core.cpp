@@ -331,6 +331,12 @@ Translation get_translation(holder_context&, std::string, std::string) {
   return {};
 }
 
+std::vector<TranslationReference> list_extraction_translations(
+    holder_context&, std::string, std::string, std::string
+) {
+  return {};
+}
+
 Resource get_resource(holder_context& context, std::string project_id, std::string resource_id) {
   return resource_in(context, project_id, resource_id);
 }

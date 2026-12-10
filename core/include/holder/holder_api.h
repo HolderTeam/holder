@@ -1152,6 +1152,16 @@ typedef struct holder_translation {
   int64_t created_at; /* When the translation was first saved. */
 } holder_translation;
 
+/* A saved translation linked to an extraction. */
+typedef struct holder_translation_reference {
+  const char* resource_id; /* The resource ID to pass to get_translation. */
+} holder_translation_reference;
+
+typedef struct holder_translation_reference_list {
+  const holder_translation_reference* items;
+  size_t count;
+} holder_translation_reference_list;
+
 /* The exact asset bytes from which text was extracted. */
 typedef struct holder_extraction_source {
   const char* resource_id; /* The resource that owns the source asset. */
@@ -3009,6 +3019,21 @@ int holder_get_translation(
     const char* resource_id,
     holder_arena* arena,
     const holder_translation** out_translation,
+    holder_error** out_error
+);
+
+/* List saved translations for an extraction and target language, newest first.
+ * Includes translations of previous revisions. The saved translation identifies its
+ * exact source revision and is readable without the PDF or its source history.
+ * Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_list_extraction_translations(
+    holder_context* context,
+    const char* project_id,
+    const char* extraction_id,
+    const char* target_language,
+    holder_arena* arena,
+    const holder_translation_reference_list** out_translation_reference_list,
     holder_error** out_error
 );
 

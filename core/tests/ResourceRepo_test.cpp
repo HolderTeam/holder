@@ -411,6 +411,42 @@ TEST_CASE("Resource and Location repositories preserve complete projection", "[r
   REQUIRE_FALSE(locations.get("location-1234").has_value());
 }
 
+TEST_CASE("Saved translation order breaks timestamp ties and supports legacy saves", "[resource]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  apply_schema(db);
+  create_project(db, "project-1234");
+  holder::resource::ResourceRepo resources(db);
+
+  holder::model::ResourceBundle bundle{
+      {"aaaa-older",
+       "project-1234",
+       holder::resource::translation_resource_type,
+       "Older save",
+       {{"translation.source.resource_id", {"extraction-1234"}},
+        {"translation.target_language", {"en"}},
+        {"translation.save_order", {"10000001"}}},
+       10,
+       10},
+      {}
+  };
+  resources.put_bundle(bundle);
+  bundle.resource.resource_id = "zzzz-newer";
+  bundle.resource.metadata["translation.save_order"] = {"10000002"};
+  resources.put_bundle(bundle);
+  // Rebuilds can encounter resources in filename order. An older write to the index
+  // must not outrank the newer translation.
+  bundle.resource.resource_id = "bbbb-legacy";
+  bundle.resource.metadata.erase("translation.save_order");
+  resources.put_bundle(bundle);
+  CHECK(resources.latest_translation_save_order("project-1234") == 10000002);
+  CHECK(
+      resources.list_translation_ids("project-1234", "extraction-1234", "en") ==
+      std::vector<std::string>{"zzzz-newer", "aaaa-older", "bbbb-legacy"}
+  );
+}
+
 TEST_CASE("Resource repository validates ownership links", "[resource]") {
   const auto dir = make_temp_dir();
   holder::platform::Db db;

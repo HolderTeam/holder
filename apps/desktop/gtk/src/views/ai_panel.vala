@@ -19,6 +19,7 @@ public class AiPanel : Object {
     private Gtk.Button send_btn;
     private AiConfigPanelView ai_config_panel;
     private IntelligenceLanguagesView languages = new IntelligenceLanguagesView();
+    private Gtk.Stack page_stack;
     private AiPanelRenderState render_state;
     private string? nudges_project_id;
     private string? nudges_card_id;
@@ -66,6 +67,11 @@ public class AiPanel : Object {
 
     public void refresh_config(string? project_id = null) {
         ai_config_panel.refresh.begin(project_id);
+    }
+
+    internal void show_languages() {
+        page_stack.set_visible_child_name("languages");
+        languages.refresh();
     }
 
     public void refresh_nudges(string? project_id = null, string? card_id = null) {
@@ -176,6 +182,7 @@ public class AiPanel : Object {
         box.append(header);
 
         var stack = new Gtk.Stack();
+        page_stack = stack;
         stack.set_vexpand(true);
         stack.set_hexpand(true);
         var switcher = new Gtk.StackSwitcher();

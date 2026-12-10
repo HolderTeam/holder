@@ -67,6 +67,9 @@ def test_translation_preview_requires_a_ready_model_and_existing_extraction():
     status, body = daemon.request("GET", f"{path}/missing-job")
     assert status == 404
     assert body["error"]["code"] == "not_found"
+    assert api.call("discard_translation_preview", project_id=project, job_id="missing-job") == {
+        "discarded": False,
+    }
 
 
 def test_translation_pack_catalog_and_unknown_id():
@@ -325,6 +328,32 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(
                 hit, = api.call("search_pdf_pages", project_id=project, q=f'"{phrase}"')
                 assert hit["pdf_page"]["asset_id"] == asset_id
                 assert hit["pdf_page"]["page_number"] == page_number
+                if language == "fra" and os.environ.get("HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION"):
+                    extraction_id = result["extraction_id"]
+                    job = api.call("start_translation_preview", project_id=project, request={
+                        "extraction_id": extraction_id, "source_language": "fr", "target_language": "en",
+                    })
+                    completed = eventually(
+                        lambda job_id=job["job_id"]: api.call(
+                            "get_translation_preview_job", project_id=project, job_id=job_id,
+                        ),
+                        lambda status: status["status"] in ("completed", "failed"),
+                    )
+                    assert completed["status"] == "completed", completed
+                    translated_page = completed["result"]["pages"][1]
+                    assert translated_page["source_page_number"] == page_number
+                    assert "idea" in translated_page["text"].lower()
+                    translation = api.call("create_translation", project_id=project, translation=completed["result"])
+                    assert api.call("discard_translation_preview", project_id=project, job_id=job["job_id"]) == {
+                        "discarded": True,
+                    }
+                    assert api.call("list_extraction_translations", project_id=project,
+                                    extraction_id=extraction_id, target_language="en") == [
+                        {"resource_id": translation["resource_id"]},
+                    ]
+                    daemon.restart()
+                    assert api.call("get_translation", project_id=project,
+                                    resource_id=translation["resource_id"]) == translation
                 if bundled_data and language in ("eng", "fra"):
                     # The same scanned page must fail explicit OCR when its bundled model is hidden.
                     model = Path(bundled_data) / f"{language}.traineddata"
@@ -739,6 +768,13 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
             time.sleep(0.1)
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=translated["resource_id"]) == translated
+        params = {"extraction_id": document, "target_language": "fr"}
+        assert api.call("list_extraction_translations", project_id=project, **params) == [
+            {"resource_id": translated["resource_id"]},
+        ]
+        assert api.call("list_extraction_translations", project_id=foreign, **params) == []
+        assert api.call("list_extraction_translations", project_id=project,
+                        extraction_id=document, target_language="en") == []
         pinned = api.call("get_resource_history_snapshot", project_id=project, resource_id=document,
                           oid=translated["source"]["revision_oid"])["snapshot"]
         assert pinned["metadata"]["extraction.pages"] == ["First page", "Phrase on page two"]
@@ -908,6 +944,10 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR")
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
+        assert api.call("list_extraction_translations", project_id=project,
+                        extraction_id=extraction["resource_id"], target_language="en") == [
+            {"resource_id": saved["resource_id"]},
+        ]
     finally:
         daemon.close()
 

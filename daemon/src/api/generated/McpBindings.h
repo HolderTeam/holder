@@ -1178,6 +1178,47 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (name == "list_extraction_translations") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "extraction_id" && it.key() != "target_language")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("extraction_id"))
+      throw std::invalid_argument("extraction_id is required");
+    auto extraction_id = check_text(
+        decode_field<std::string>(arguments.at("extraction_id"), "extraction_id"),
+        "extraction_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("target_language"))
+      throw std::invalid_argument("target_language is required");
+    auto target_language = check_text(
+        decode_field<std::string>(arguments.at("target_language"), "target_language"),
+        "target_language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_extraction_translations(
+             context,
+             std::move(project_id),
+             std::move(extraction_id),
+             std::move(target_language)
+         ))}
+    };
+  }
   if (name == "list_milestones_by_day") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "first_day" && it.key() != "last_day" &&

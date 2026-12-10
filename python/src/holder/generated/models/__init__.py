@@ -354,11 +354,15 @@ from .translation_pack_catalog_response import TranslationPackCatalogResponse
 from .translation_pack_response import TranslationPackResponse
 from .translation_pack_status import TranslationPackStatus
 from .translation_page import TranslationPage
+from .translation_preview_discard import TranslationPreviewDiscard
+from .translation_preview_discard_response import TranslationPreviewDiscardResponse
 from .translation_preview_job import TranslationPreviewJob
 from .translation_preview_job_response import TranslationPreviewJobResponse
 from .translation_preview_job_status import TranslationPreviewJobStatus
 from .translation_preview_request import TranslationPreviewRequest
 from .translation_provenance import TranslationProvenance
+from .translation_reference import TranslationReference
+from .translation_reference_list_response import TranslationReferenceListResponse
 from .translation_response import TranslationResponse
 from .trash_conflict_copy_request import TrashConflictCopyRequest
 from .trash_delete_result import TrashDeleteResult
@@ -701,11 +705,15 @@ __all__ = (
     "TranslationPackResponse",
     "TranslationPackStatus",
     "TranslationPage",
+    "TranslationPreviewDiscard",
+    "TranslationPreviewDiscardResponse",
     "TranslationPreviewJob",
     "TranslationPreviewJobResponse",
     "TranslationPreviewJobStatus",
     "TranslationPreviewRequest",
     "TranslationProvenance",
+    "TranslationReference",
+    "TranslationReferenceListResponse",
     "TranslationResponse",
     "TrashConflictCopyRequest",
     "TrashDeleteResult",

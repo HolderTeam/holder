@@ -798,6 +798,11 @@ struct Translation : NewTranslation {
   long long created_at{}; ///< When the translation was first saved.
 };
 
+/// A saved translation linked to an extraction.
+struct TranslationReference {
+  std::string resource_id; ///< The resource ID to pass to get_translation.
+};
+
 /// The exact asset bytes from which text was extracted.
 struct ExtractionSource {
   std::string resource_id; ///< The resource that owns the source asset.
@@ -2164,6 +2169,17 @@ Translation get_translation(
     holder_context& context,
     std::string project_id,
     std::string resource_id
+);
+
+/// List saved translations for an extraction and target language, newest first.
+/// Includes translations of previous revisions. The saved translation identifies its
+/// exact source revision and is readable without the PDF or its source history.
+/// @throws NotFound
+std::vector<TranslationReference> list_extraction_translations(
+    holder_context& context,
+    std::string project_id,
+    std::string extraction_id,
+    std::string target_language
 );
 
 /// Read saved extractions for an asset, most recently updated first.

@@ -49,6 +49,12 @@ data class Translation(
     val createdAt: Long,
 )
 
+/** A saved translation linked to an extraction. */
+data class TranslationReference(
+    /** The resource ID to pass to get_translation. */
+    val resourceId: String,
+)
+
 /** The exact asset bytes from which text was extracted. */
 data class ExtractionSource(
     /** The resource that owns the source asset. */
@@ -151,6 +157,18 @@ object Extractions {
         projectId: String,
         resourceId: String,
     ): Translation
+
+    /**
+     * List saved translations for an extraction and target language, newest first.
+     * Includes translations of previous revisions. The saved translation identifies its
+     * exact source revision and is readable without the PDF or its source history.
+     */
+    external fun listExtractionTranslations(
+        contextHandle: Long,
+        projectId: String,
+        extractionId: String,
+        targetLanguage: String,
+    ): List<TranslationReference>
 
     /**
      * Read saved extractions for an asset, most recently updated first.

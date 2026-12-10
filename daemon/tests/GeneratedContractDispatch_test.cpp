@@ -210,6 +210,15 @@ Translation get_translation(holder_context& context, std::string, std::string) {
   context.invoke("get_translation");
   return {};
 }
+std::vector<TranslationReference> list_extraction_translations(
+    holder_context& context,
+    std::string,
+    std::string,
+    std::string
+) {
+  context.invoke("list_extraction_translations");
+  return {};
+}
 Resource get_resource(holder_context& context, std::string, std::string) {
   context.invoke("get_resource");
   return {};

@@ -40,6 +40,7 @@ class TranslationPreviewJobs {
       holder::translation::PinnedTranslationSource source
   );
   TranslationPreviewJob get(const std::string& project_id, const std::string& job_id);
+  bool discard(const std::string& project_id, const std::string& job_id);
 
  private:
   using Clock = std::chrono::steady_clock;
@@ -48,10 +49,12 @@ class TranslationPreviewJobs {
     std::string project_id;
     TranslationPreviewJob state;
     std::optional<Clock::time_point> expires;
+    holder::translation::PinnedTranslationSource source;
+    std::shared_ptr<std::atomic<bool>> cancelled = std::make_shared<std::atomic<bool>>(false);
   };
 
   void prune();
-  void run(const std::string& id, holder::translation::PinnedTranslationSource source);
+  void run(const std::string& id);
 
   holder::translation::TranslateSegments engine_;
   std::unique_ptr<TranslationPackService> packs_;

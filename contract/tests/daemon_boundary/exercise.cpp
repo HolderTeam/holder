@@ -468,6 +468,12 @@ TranslationPreviewJob get_translation_preview_job(
   return {std::move(job_id), "queued", std::nullopt, std::nullopt};
 }
 
+TranslationPreviewDiscard discard_translation_preview(
+    TranslationPreviewJobs*, std::string project_id, std::string job_id
+) {
+  return {project_id == "project" && job_id == "preview-job"};
+}
+
 ExtractionPreview preview_pdf_extraction(
     holder::platform::Db&, holder::privacy::SecretStore*, holder::git::GitOps*,
     const std::function<std::string()>& uuid_v4, std::string project_id,
@@ -602,6 +608,11 @@ int main() {
       "GET", "/projects/other/translation-previews/preview-job", "", context
   );
   assert(missing_preview && missing_preview->status == 404);
+  const auto discarded_preview = daemon_http::dispatch(
+      "DELETE", "/projects/project/translation-previews/preview-job", "", context
+  );
+  assert(discarded_preview && discarded_preview->status == 200);
+  assert(discarded_preview->body["data"]["discarded"] == true);
   const auto model_config = daemon_http::dispatch("GET", "/ai/local-models/config", "", context);
   assert(model_config && model_config->status == 200);
   assert(model_config->body["data"]["fast_model"] == "fast");

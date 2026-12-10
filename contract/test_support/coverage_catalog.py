@@ -80,13 +80,16 @@ NATIVE = {
     ),
     **{
         name: ("C", "daemon/tests/PdfExtraction_test.cpp", "Save and read translations across Git checkouts")
-        for name in ("create_translation", "get_translation")
+        for name in ("create_translation", "get_translation", "list_extraction_translations")
     },
     **{
         name: ("HTTP", "daemon/tests/TranslationPreview_test.cpp",
                "Queue and read a pinned translation preview through a live daemon")
         for name in ("start_translation_preview", "get_translation_preview_job")
     },
+    "discard_translation_preview": (
+        "HTTP", "daemon/tests/TranslationPreview_test.cpp", "Discard a translation preview job in its project",
+    ),
     "compare_conflict_copy": (
         "C",
         "core/tests/PullConflictResolution_test.cpp",
@@ -283,7 +286,7 @@ SCENARIOS = (
      ("HTTP",), ("discard_pdf_extraction_preview", "preview_pdf_extraction", "save_pdf_extraction_preview")),
     ("test_extractions", "test_pdf_import_restart_review_and_suppression",
      "Save pages against a pinned extraction, reject foreign sources and read after restart",
-     ("HTTP",), ("create_translation", "get_translation")),
+     ("HTTP",), ("create_translation", "get_translation", "list_extraction_translations")),
     ("test_extractions", "test_extraction_reads_saved_pages_in_project",
      "Read saved pages and provenance with project scope", ("HTTP",), ("list_asset_extractions",)),
     ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[list_card_backlinks]",

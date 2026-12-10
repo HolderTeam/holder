@@ -21,6 +21,7 @@
 
 #include <atomic>
 #include <fstream>
+#include <initializer_list>
 #include <iomanip>
 #include <sstream>
 #include <utility>
@@ -362,6 +363,10 @@ TEST_CASE(
   REQUIRE(create_translation() == HOLDER_OK);
   REQUIRE(stored_translation);
   const std::string translation_id = stored_translation->resource_id;
+  REQUIRE(create_translation() == HOLDER_OK);
+  REQUIRE(stored_translation);
+  const std::string later_translation_id = stored_translation->resource_id;
+  REQUIRE(later_translation_id != translation_id);
   const holder_resource* renamed = nullptr;
   const holder_resource_update rename{nullptr, "French translation", nullptr, nullptr};
   REQUIRE(
@@ -443,7 +448,28 @@ TEST_CASE(
   const auto received_translation = holder::resource::ResourceRepo(second_db).get(translation_id);
   REQUIRE(received_translation);
   CHECK(received_translation->label == "French translation");
-  const auto check_translation = [&](holder_context& checkout, const std::string& project_id) {
+  const auto check_translation = [&](holder_context& checkout,
+                                     const std::string& project_id,
+                                     std::initializer_list<std::string> expected_ids) {
+    const holder_translation_reference_list* list = nullptr;
+    REQUIRE(
+        holder_list_extraction_translations(
+            &checkout,
+            project_id.c_str(),
+            saved.front().extraction_id.c_str(),
+            "fr",
+            translation_arena.get(),
+            &list,
+            nullptr
+        ) == HOLDER_OK
+    );
+    REQUIRE(list);
+    REQUIRE(list->count == expected_ids.size());
+    std::size_t index = 0;
+    for (const auto& expected_id : expected_ids) {
+      CHECK(std::string(list->items[index].resource_id) == expected_id);
+      ++index;
+    }
     const holder_translation* result = nullptr;
     REQUIRE(
         holder_get_translation(
@@ -486,7 +512,7 @@ TEST_CASE(
         saved.front().source.plaintext_sha256
     );
   };
-  check_translation(context, project.project_id);
+  check_translation(context, project.project_id, {later_translation_id, translation_id});
   const std::unique_ptr<holder_arena, decltype(&holder_arena_free)> arena(
       holder_arena_new(),
       holder_arena_free
@@ -578,7 +604,7 @@ TEST_CASE(
   REQUIRE(merged_second.size() == 1);
   CHECK(merged_second.front().extraction_id == alternative_id);
   CHECK_FALSE(holder::resource::needs_extraction(second_resources, extracted_source, operation));
-  check_translation(context, project.project_id);
+  check_translation(context, project.project_id, {later_translation_id, translation_id});
   check_original_snapshot();
 
   // A receiving checkout with just the current translation can display it before receiving history.
@@ -604,7 +630,7 @@ TEST_CASE(
       ),
       holder::contract::NotFound
   );
-  check_translation(snapshot_context, project.project_id);
+  check_translation(snapshot_context, project.project_id, {translation_id});
 
   const auto saved_bundle = holder::resource::ResourceRepo(snapshot_db).get_bundle(translation_id);
   REQUIRE(saved_bundle);
