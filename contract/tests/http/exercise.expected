@@ -172,8 +172,8 @@ GET /projects/p1/cards?limit=ten
   400 list_cards {"error":{"code":"invalid_argument","message":"limit must be an integer in range"},"ok":false}
 GET /projects/p1/cards?limit=99999999999
   400 list_cards {"error":{"code":"invalid_argument","message":"limit must be an integer in range"},"ok":false}
-GET /projects/p1/cards?order=title_asc
-  400 list_cards {"error":{"code":"invalid_argument","message":"order must be one of card_id_asc, updated_desc, sort_key_asc"},"ok":false}
+GET /projects/p1/cards?order=title_desc
+  400 list_cards {"error":{"code":"invalid_argument","message":"order must be one of card_id_asc, updated_desc, sort_key_asc, created_desc, title_asc"},"ok":false}
 GET /projects/p1/cards?parent=
   400 list_cards {"error":{"code":"invalid_argument","message":"parent must not be empty"},"ok":false}
 GET /projects/p1/cards?include_content=yes

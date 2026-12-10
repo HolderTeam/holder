@@ -709,6 +709,69 @@ TEST_CASE("holder_list_cards pages through every card once", "[capi][contract]")
   REQUIRE(seen.size() == 5);
 }
 
+TEST_CASE("holder_list_cards pages by creation and by title ignoring case", "[capi][contract]") {
+  Fixture f;
+  const auto create = [&](const char* title, int64_t created_at) {
+    holder_new_card request{};
+    request.title = title;
+    request.content = "";
+    request.created_at = &created_at;
+    request.updated_at = &created_at;
+    const holder_card* card = nullptr;
+    REQUIRE(
+        holder_create_card(f.context, f.project_id.c_str(), &request, f.arena, &card, &f.error) ==
+        HOLDER_OK
+    );
+    return std::string(card->card_id);
+  };
+  const auto zebra = create("Zebra", 30);
+  const auto apple = create("apple", 10);
+  const auto apple_capital = create("Apple", 10);
+  const auto strasse = create("Straße", 20);
+  const auto banana = create("banana", 40);
+  const auto pages = [&](holder_list_cards_order order) {
+    holder_list_cards_parent all{};
+    const int32_t two = 2;
+    std::vector<std::string> seen;
+    std::string cursor;
+    do {
+      const auto* page =
+          f.list(all, &two, cursor.empty() ? nullptr : cursor.c_str(), false, false, order);
+      for (std::size_t i = 0; i < page->items.count; ++i)
+        seen.emplace_back(page->items.items[i].card_id);
+      cursor = page->next_cursor ? page->next_cursor : "";
+    } while (!cursor.empty());
+    return seen;
+  };
+  const auto [low_apple, high_apple] =
+      std::minmax(apple, apple_capital); // same key, so card ID decides
+  CHECK(
+      pages(HOLDER_LIST_CARDS_ORDER_TITLE_ASC) ==
+      std::vector<std::string>{low_apple, high_apple, banana, strasse, zebra}
+  );
+  CHECK(
+      pages(HOLDER_LIST_CARDS_ORDER_CREATED_DESC) ==
+      std::vector<std::string>{banana, zebra, strasse, high_apple, low_apple}
+  );
+
+  // Renaming moves a card in title order.
+  holder_card_update update{};
+  update.title = "aardvark";
+  const holder_card* updated = nullptr;
+  REQUIRE(
+      holder_update_card(
+          f.context,
+          f.project_id.c_str(),
+          zebra.c_str(),
+          &update,
+          f.arena,
+          &updated,
+          &f.error
+      ) == HOLDER_OK
+  );
+  CHECK(pages(HOLDER_LIST_CARDS_ORDER_TITLE_ASC).front() == zebra);
+}
+
 TEST_CASE("holder_list_cards filters tags without case sensitivity", "[capi][contract]") {
   Fixture f;
   const std::string tagged = f.create("Tagged", "Body #Draft")->card_id;

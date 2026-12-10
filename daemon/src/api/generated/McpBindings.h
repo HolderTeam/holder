@@ -38,6 +38,10 @@ template <> struct codec<holder::contract::ListCardsOrder> {
       return "updated_desc";
     case holder::contract::ListCardsOrder::SortKeyAsc:
       return "sort_key_asc";
+    case holder::contract::ListCardsOrder::CreatedDesc:
+      return "created_desc";
+    case holder::contract::ListCardsOrder::TitleAsc:
+      return "title_asc";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -47,7 +51,11 @@ template <> struct codec<holder::contract::ListCardsOrder> {
     if (text == "card_id_asc") return holder::contract::ListCardsOrder::CardIdAsc;
     if (text == "updated_desc") return holder::contract::ListCardsOrder::UpdatedDesc;
     if (text == "sort_key_asc") return holder::contract::ListCardsOrder::SortKeyAsc;
-    throw std::invalid_argument("must be one of card_id_asc, updated_desc, sort_key_asc");
+    if (text == "created_desc") return holder::contract::ListCardsOrder::CreatedDesc;
+    if (text == "title_asc") return holder::contract::ListCardsOrder::TitleAsc;
+    throw std::invalid_argument(
+        "must be one of card_id_asc, updated_desc, sort_key_asc, created_desc, title_asc"
+    );
   }
 };
 

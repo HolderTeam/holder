@@ -120,6 +120,9 @@ data class HolderCard(
     val childCount: Int? = null,
 )
 
+/** One page of cards, and where the next starts; null when this is the last. */
+data class HolderCardPage(val cards: List<HolderCard>, val nextCursor: String?)
+
 /** Cards made, and cards last changed other than by being made, over some days. */
 data class HolderCalendarCards(val created: List<HolderCard>, val updated: List<HolderCard>)
 
@@ -774,6 +777,27 @@ object HolderNative {
         includeChildCount: Boolean = false,
     ): Page<CardListItem> = readLane.call { context ->
         Cards.listCards(context, projectId, parent, tag, order, limit, cursor, includeContent, includeChildCount)
+    }
+
+    /** One page of the project's live cards in [order], from [cursor] (null for the first page),
+     * for the plain card list (issue #720). */
+    fun cardPage(projectId: String, order: ListCardsOrder, cursor: String?, limit: Int = 100): HolderCardPage {
+        val page = readLane.call { Cards.listCards(it, projectId, order = order, limit = limit, cursor = cursor) }
+        return HolderCardPage(
+            cards = page.items.map { card ->
+                HolderCard(
+                    cardId = card.cardId,
+                    projectId = card.projectId,
+                    title = card.title,
+                    parentCardId = card.parentCardId,
+                    createdAt = card.createdAt,
+                    updatedAt = card.updatedAt,
+                    sortKey = card.sortKey,
+                    deletedAt = card.deletedAt,
+                )
+            },
+            nextCursor = page.nextCursor,
+        )
     }
 
     /** One Board level: the live cards directly under [parentCardId] (the top level when null),

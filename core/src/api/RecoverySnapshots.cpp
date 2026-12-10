@@ -637,7 +637,7 @@ RecoverySnapshotPage read(
   const json scope = {{"project_id", project_id}, {"order", "recovery_snapshot"}};
   holder::card::CardPageQuery query;
   query.order = holder::card::CardPageOrder::UpdatedDesc;
-  if (cursor) query.cursor = decode_cursor(*cursor, scope, false);
+  if (cursor) query.cursor = decode_cursor(*cursor, scope, query.order);
   auto page = card_store(context).list_collection_page(project_id, query, limit, true);
   RecoverySnapshotPage out;
   for (auto& [card, content] : page.cards) {

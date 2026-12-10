@@ -30,7 +30,7 @@ inline std::string encode_cursor(const nlohmann::json& value) {
 inline holder::card::CardPageCursor decode_cursor(
     const std::string& cursor,
     const nlohmann::json& scope,
-    bool sort_key
+    holder::card::CardPageOrder order
 ) {
   if (cursor.size() % 2) throw InvalidArgument("invalid cursor");
   const auto digit = [](char c) -> int {
@@ -53,10 +53,24 @@ inline holder::card::CardPageCursor decode_cursor(
              static_cast<unsigned long long>(std::numeric_limits<long long>::max())))
       throw InvalidArgument("invalid cursor");
     holder::card::CardPageCursor result{id, timestamp.get<long long>()};
-    if (sort_key) {
+    if (order == holder::card::CardPageOrder::SortKeyAsc) {
       const auto& key = decoded.at("sort_key");
       if (!key.is_number()) throw InvalidArgument("invalid cursor");
       result.sort_key = key.get<double>();
+    }
+    if (order == holder::card::CardPageOrder::CreatedDesc) {
+      const auto& created = decoded.at("created_at");
+      if (!created.is_number_integer() ||
+          (created.is_number_unsigned() &&
+           created.get<unsigned long long>() >
+               static_cast<unsigned long long>(std::numeric_limits<long long>::max())))
+        throw InvalidArgument("invalid cursor");
+      result.created_at = created.get<long long>();
+    }
+    if (order == holder::card::CardPageOrder::TitleAsc) {
+      const auto& key = decoded.at("title_key");
+      if (!key.is_string()) throw InvalidArgument("invalid cursor");
+      result.title_key = key.get<std::string>();
     }
     return result;
   } catch (const nlohmann::json::exception&) {

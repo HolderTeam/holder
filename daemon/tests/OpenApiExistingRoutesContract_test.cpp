@@ -293,7 +293,8 @@ TEST_CASE(
   CHECK(parameter_named(operation, "parent")["schema"]["anyOf"].size() == 3);
   CHECK(
       parameter_named(operation, "order")["schema"]["enum"].as<std::vector<std::string>>() ==
-      std::vector<std::string>{"card_id_asc", "updated_desc", "sort_key_asc"}
+      std::vector<
+          std::string>{"card_id_asc", "updated_desc", "sort_key_asc", "created_desc", "title_asc"}
   );
   for (const auto& param : operation["parameters"])
     CHECK(param["name"].as<std::string>() != "include_deleted");

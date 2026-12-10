@@ -5,6 +5,8 @@ enum class ListCardsOrder(val value: String) {
     CARD_ID_ASC("card_id_asc"),
     UPDATED_DESC("updated_desc"),
     SORT_KEY_ASC("sort_key_asc"),
+    CREATED_DESC("created_desc"),
+    TITLE_ASC("title_asc"),
 }
 
 enum class TrashCardChildren(val value: String) {

@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS cards (
   card_id        TEXT PRIMARY KEY,       -- UUID
   project_id     TEXT NOT NULL,
   title          TEXT NOT NULL,
+  title_key      TEXT NOT NULL DEFAULT '', -- the title folded for caseless order and lookup (core's caseless_key)
   rel_path       TEXT NOT NULL,          -- path relative to project root (e.g. cards/ab/cd/<uuid>.md)
   parent_card_id TEXT NULL,              -- folder-like nesting (optional)
   sort_key       REAL NOT NULL DEFAULT 0.0, -- manual ordering within a parent scope
@@ -66,6 +67,10 @@ CREATE INDEX IF NOT EXISTS idx_cards_project_parent_updated
 
 CREATE INDEX IF NOT EXISTS idx_cards_project_title
   ON cards(project_id, title);
+
+-- Titles ignoring case: title order, and a reference that matches only ignoring case.
+CREATE INDEX IF NOT EXISTS idx_cards_project_title_key
+  ON cards(project_id, title_key, card_id);
 
 CREATE INDEX IF NOT EXISTS idx_cards_project_card_id
   ON cards(project_id, card_id);
@@ -515,7 +520,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 13 if empty
+-- Initialize schema version to 14 if empty
 INSERT INTO schema_version(version)
-SELECT 13
+SELECT 14
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

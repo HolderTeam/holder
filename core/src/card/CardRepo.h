@@ -10,13 +10,18 @@
 
 namespace holder::card {
 
-enum class CardPageOrder { CardIdAsc, UpdatedDesc, SortKeyAsc };
+enum class CardPageOrder { CardIdAsc, UpdatedDesc, SortKeyAsc, CreatedDesc, TitleAsc };
 
 struct CardPageCursor {
   std::string card_id;
   std::optional<long long> updated_at;
   std::optional<double> sort_key = std::nullopt;
+  std::optional<long long> created_at = std::nullopt;
+  std::optional<std::string> title_key = std::nullopt;
 };
+
+/// Where the page after [last] starts, in any order.
+CardPageCursor page_cursor_after(const holder::model::Card& last);
 
 /// The live cards around one: by when they were last edited, and among its siblings.
 struct CardNeighbourCards {

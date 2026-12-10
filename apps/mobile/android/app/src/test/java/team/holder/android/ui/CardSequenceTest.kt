@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import team.holder.android.HolderCard
 import team.holder.android.HolderCardRef
+import team.holder.android.contract.ListCardsOrder
 import team.holder.android.HolderCardNeighbours
 
 private fun card(
@@ -27,31 +28,11 @@ private fun card(
 
 class CardSequenceTest {
     @Test
-    fun lastModifiedFirstOrdersTheWholeProjectByEditTimeWhateverItsSortKeys() {
-        val cards = listOf(
-            card("old-root", updatedAt = 10, sortKey = 1.0),
-            card("new-child", parentCardId = "old-root", updatedAt = 30, sortKey = 9.0),
-            card("tie-b", updatedAt = 20, sortKey = 2.0),
-            card("tie-a", updatedAt = 20, sortKey = 3.0),
-        )
-        assertEquals(listOf("new-child", "tie-a", "tie-b", "old-root"), lastModifiedFirst(cards).map { it.cardId })
-    }
-
-    @Test
-    fun plainListOrder_eachChoiceOrdersTheWholeProject() {
-        val cards = listOf(
-            card("banana", createdAt = 10, updatedAt = 40),
-            card("Apple", parentCardId = "banana", createdAt = 30, updatedAt = 30),
-            card("cherry", createdAt = 20, updatedAt = 50),
-            card("apple", createdAt = 5, updatedAt = 5),
-        )
-        assertEquals(listOf("cherry", "banana", "Apple", "apple"),
-            plainListOrder(CardListOrder.LAST_MODIFIED, cards).map { it.cardId })
-        assertEquals(listOf("Apple", "cherry", "banana", "apple"),
-            plainListOrder(CardListOrder.CREATED, cards).map { it.cardId })
-        // A to Z ignoring case; "Apple" and "apple" tie on title and fall back to card ID.
-        assertEquals(listOf("Apple", "apple", "banana", "cherry"),
-            plainListOrder(CardListOrder.TITLE, cards).map { it.cardId })
+    fun eachPlainListChoice_pagesInCoresMatchingOrder() {
+        // Core orders and pages the plain list (issue #720); its tests cover the orders themselves.
+        assertEquals(ListCardsOrder.UPDATED_DESC, CardListOrder.LAST_MODIFIED.coreOrder)
+        assertEquals(ListCardsOrder.CREATED_DESC, CardListOrder.CREATED.coreOrder)
+        assertEquals(ListCardsOrder.TITLE_ASC, CardListOrder.TITLE.coreOrder)
     }
 
     @Test

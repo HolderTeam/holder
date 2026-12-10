@@ -3586,6 +3586,12 @@ int holder_list_cards(
     case HOLDER_LIST_CARDS_ORDER_SORT_KEY_ASC:
       order_value = contract::ListCardsOrder::SortKeyAsc;
       break;
+    case HOLDER_LIST_CARDS_ORDER_CREATED_DESC:
+      order_value = contract::ListCardsOrder::CreatedDesc;
+      break;
+    case HOLDER_LIST_CARDS_ORDER_TITLE_ASC:
+      order_value = contract::ListCardsOrder::TitleAsc;
+      break;
     default:
       throw ArgumentError("order is not a holder_list_cards_order value");
     }

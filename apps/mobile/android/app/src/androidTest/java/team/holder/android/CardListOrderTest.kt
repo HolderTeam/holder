@@ -1,6 +1,9 @@
 package team.holder.android
 
 import android.os.Build
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -14,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -91,6 +95,27 @@ class CardListOrderTest {
 
     private fun awaitText(text: String) = composeRule.waitUntil(timeoutMs) {
         composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun thePlainListLoadsTheNextPageAsItsEndComesIntoView() {
+        // More than one page (100): in title order, "Cherry" comes after every "Card" title.
+        runBlocking { HolderSettings.setCardListOrder(composeRule.activity, CardListOrder.TITLE) }
+        for (i in 0 until 120) {
+            HolderNative.createCard(project.projectId, "Card $run ${"%03d".format(i)}", "# Card")
+        }
+        awaitContentDescription("Projects")
+        composeRule.onAllNodesWithContentDescription("Projects").onFirst().performClick()
+        awaitText("Order $run")
+        composeRule.onAllNodesWithText("Order $run").onFirst().performClick()
+        awaitText("Apple $run")
+        // Not on the first page.
+        assertTrue(composeRule.onAllNodesWithText("Cherry $run").fetchSemanticsNodes().isEmpty())
+        composeRule.waitUntil(timeoutMs) {
+            composeRule.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp() }
+            composeRule.onAllNodesWithText("Cherry $run").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText("Card $run 119").onFirst().assertExists()
     }
 
     private fun awaitContentDescription(description: String) = composeRule.waitUntil(timeoutMs) {
