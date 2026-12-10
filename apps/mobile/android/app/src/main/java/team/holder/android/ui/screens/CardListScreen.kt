@@ -442,6 +442,9 @@ fun CardListScreen(
                     CardListBody(
                         state = if (loadedFor == wanted()) cardsState else LoadState.Loading,
                         onNearEnd = { if (!loadMoreFailed) loadMore() },
+                        // Whether a next page could load now; the observer rechecks when this turns
+                        // true, as after a refresh clears a failure, even if nothing scrolled.
+                        canLoadMore = nextCursor != null && !loadingMore && !loadMoreFailed,
                         // The list's end: loading, failed with a retry, or nothing.
                         listEnd = when {
                             nextCursor == null -> ListEnd.None
@@ -592,6 +595,7 @@ private fun CardListBody(
     boardViewEnabled: Boolean,
     listOrder: CardListOrder,
     onNearEnd: () -> Unit,
+    canLoadMore: Boolean,
     listEnd: ListEnd,
     onRetryMore: () -> Unit,
     currentParentId: String?,
@@ -612,7 +616,8 @@ private fun CardListBody(
                 val lazyListState = rememberLazyListState()
                 // The next page loads as the end comes into view.
                 val currentOnNearEnd by rememberUpdatedState(onNearEnd)
-                LaunchedEffect(lazyListState, cards.size) {
+                LaunchedEffect(lazyListState, cards.size, canLoadMore) {
+                    if (!canLoadMore) return@LaunchedEffect
                     snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
                         .collect { last -> if (last >= cards.size - LOAD_MORE_WITHIN) currentOnNearEnd() }
                 }
