@@ -34,6 +34,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private AssetPreviewPane asset_preview; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private AttachmentLoadTicket? preview_load_ticket;
     private SearchPdfResult? preview_pdf_match;
+    private string? saved_pdf_extraction_id;
     private int preview_initial_page = 1;
     private PdfDownloadState pdf_download_state;
     private ToolboxPane toolbox; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -479,6 +480,9 @@ public class MainWindow : Adw.ApplicationWindow {
             load_attachment.begin((int) index);
         });
         asset_preview.saved_text_requested.connect((use_current) => load_saved_pdf_text.begin(use_current));
+        asset_preview.ocr_review_opened.connect(() => check_german_ocr.begin());
+        asset_preview.ocr_preview_requested.connect((language) => preview_pdf_ocr.begin(language));
+        asset_preview.ocr_save_requested.connect((preview) => save_pdf_ocr.begin(preview));
         asset_preview.attach_requested.connect(() => pick_attachment.begin());
         asset_preview.linked_cards_requested.connect((resource) => controller.show_resource_references(resource));
         asset_preview.open_external_requested.connect(() => {
@@ -1259,11 +1263,12 @@ public class MainWindow : Adw.ApplicationWindow {
         }
         preview_load_ticket = ticket;
         preview_pdf_match = match;
+        saved_pdf_extraction_id = null;
         preview_initial_page = match?.page_number ?? 1;
         var attachment = ((!) ticket).attachment;
         asset_preview.show_loading(attachment);
         if (attachment.asset.media_type == "application/pdf" && controller.get_api_client() is IPdfTextApi) {
-            asset_preview.enable_saved_pdf_text(preview_initial_page);
+            asset_preview.enable_saved_pdf_text(preview_initial_page, controller.get_api_client() is IPdfOcrApi);
         }
         yield load_original_attachment(ticket, preview_initial_page);
     }
@@ -1327,10 +1332,10 @@ public class MainWindow : Adw.ApplicationWindow {
         var project_id = ticket.attachment.resource.project_id;
         if (use_current_extraction) preview_pdf_match = null;
         var match = preview_pdf_match;
-        string[] pages = {};
+        PdfExtractionText? saved = null;
         string? error = null;
         try {
-            pages = yield api.read_pdf_text(project_id, ticket.attachment.asset, match?.extraction_id);
+            saved = yield api.read_pdf_text(project_id, ticket.attachment.asset, match?.extraction_id);
         } catch (Error e) {
             error = e.message;
         }
@@ -1341,6 +1346,7 @@ public class MainWindow : Adw.ApplicationWindow {
             asset_preview.show_saved_pdf_text_error(error);
             return;
         }
+        var pages = saved == null ? new string[0] : saved.pages;
         if (match != null) {
             if (pages.length == 0) {
                 asset_preview.show_saved_pdf_text({}, "The saved extraction for this search result is no longer available.");
@@ -1353,7 +1359,63 @@ public class MainWindow : Adw.ApplicationWindow {
                 return;
             }
         }
+        saved_pdf_extraction_id = saved?.extraction_id;
         asset_preview.show_saved_pdf_text(pages);
+    }
+
+    private bool is_ocr_review_current(AttachmentLoadTicket ticket, Object api, uint generation) {
+        return workspace.is_asset_preview_visible() && attachment_selection.is_load_current(ticket) &&
+            generation == asset_preview.ocr_review_generation &&
+            controller.get_current_project()?.project_id == ticket.attachment.resource.project_id &&
+            api == controller.get_api_client();
+    }
+
+    private async void check_german_ocr() {
+        var ticket = preview_load_ticket;
+        var api = controller.get_api_client() as ILanguagePackApi;
+        var generation = asset_preview.ocr_review_generation;
+        if (ticket == null || api == null || !is_ocr_review_current(ticket, api, generation)) return;
+        try {
+            var german = yield api.get_language_pack(LanguagePackKind.OCR, "deu");
+            if (german?.status == "installed" && is_ocr_review_current(ticket, api, generation)) {
+                asset_preview.offer_german_ocr();
+            }
+        } catch (Error e) {
+            debug("Could not check German OCR availability: %s", e.message);
+        }
+    }
+
+    private async void preview_pdf_ocr(string language) {
+        var ticket = preview_load_ticket;
+        var api = controller.get_api_client() as IPdfOcrApi;
+        var generation = asset_preview.ocr_review_generation;
+        if (ticket == null || api == null || !is_ocr_review_current(ticket, api, generation)) return;
+        try {
+            var review = yield api.preview_pdf_ocr(
+                ticket.attachment.resource.project_id, ticket.attachment.asset, saved_pdf_extraction_id, language
+            );
+            if (is_ocr_review_current(ticket, api, generation)) asset_preview.show_ocr_review_result(review);
+        } catch (Error e) {
+            if (is_ocr_review_current(ticket, api, generation)) asset_preview.show_ocr_review_error(e.message);
+        }
+    }
+
+    private async void save_pdf_ocr(PdfOcrPreview preview) {
+        var ticket = preview_load_ticket;
+        var api = controller.get_api_client() as IPdfOcrApi;
+        var generation = asset_preview.ocr_review_generation;
+        if (ticket == null || api == null || !is_ocr_review_current(ticket, api, generation)) return;
+        try {
+            var saved = yield api.save_pdf_ocr(
+                ticket.attachment.resource.project_id, ticket.attachment.asset, preview
+            );
+            if (!is_ocr_review_current(ticket, api, generation)) return;
+            saved_pdf_extraction_id = saved.extraction_id;
+            preview_pdf_match = null;
+            asset_preview.finish_ocr_review(saved);
+        } catch (Error e) {
+            if (is_ocr_review_current(ticket, api, generation)) asset_preview.show_ocr_review_error(e.message);
+        }
     }
 
     private async string ensure_attachment_cached(CardAttachment attachment) throws Error {

@@ -53,6 +53,16 @@ public class AssetPreviewPane : Object {
     private Gtk.Label saved_text_status;
     private Gtk.Button copy_page_button;
     private Gtk.Button current_text_button;
+    private Gtk.Button review_ocr_button;
+    private Gtk.Box ocr_review_controls;
+    private Gtk.DropDown ocr_language;
+    private Gtk.StringList ocr_language_names;
+    private Gtk.Button preview_ocr_button;
+    private Gtk.Button save_ocr_button;
+    private Gtk.Button cancel_ocr_button;
+    private Gtk.Label ocr_status;
+    private PdfOcrPreview? ocr_preview;
+    private bool ocr_supported;
     private Gtk.Widget page_navigation;
     private Gtk.Box zoom_controls;
     private string[] saved_pages = {};
@@ -67,6 +77,10 @@ public class AssetPreviewPane : Object {
 
     public Gtk.Widget widget { get; private set; }
     public signal void saved_text_requested(bool use_current_extraction);
+    internal signal void ocr_review_opened();
+    internal signal void ocr_preview_requested(string language);
+    internal signal void ocr_save_requested(PdfOcrPreview preview);
+    internal uint ocr_review_generation { get; private set; }
     public signal void attach_requested();
     public signal void close_requested();
     public signal void attachment_selected(uint index);
@@ -142,8 +156,9 @@ public class AssetPreviewPane : Object {
         state_stack.set_visible_child_name("image");
     }
 
-    public void enable_saved_pdf_text(int page_number) {
+    public void enable_saved_pdf_text(int page_number, bool can_review_ocr = false) {
         page_index = page_number - 1;
+        ocr_supported = can_review_ocr;
         text_button.set_visible(true);
     }
 
@@ -173,6 +188,7 @@ public class AssetPreviewPane : Object {
         loading_saved_text = false;
         saved_pages = pages;
         current_text_button.set_visible(match_unavailable != null);
+        review_ocr_button.set_visible(ocr_supported && match_unavailable == null);
         saved_text_status.set_text(match_unavailable ?? "No saved text is available for this PDF yet.");
         update_pdf_view();
     }
@@ -185,7 +201,8 @@ public class AssetPreviewPane : Object {
 
     private void on_text_toggled() {
         if (!text_button.get_visible()) return;
-        if (text_button.get_active() && saved_pages.length == 0 && !loading_saved_text) {
+        if (text_button.get_active() && saved_pages.length == 0 && !loading_saved_text &&
+            !ocr_review_controls.get_visible()) {
             request_saved_text(false);
         } else {
             update_pdf_view();
@@ -195,6 +212,7 @@ public class AssetPreviewPane : Object {
     private void request_saved_text(bool use_current_extraction) {
         loading_saved_text = true;
         current_text_button.set_visible(false);
+        review_ocr_button.set_visible(false);
         saved_text_status.set_text("Loading saved text…");
         update_pdf_view();
         saved_text_requested(use_current_extraction);
@@ -207,8 +225,9 @@ public class AssetPreviewPane : Object {
 
     private void update_pdf_view() {
         var show_text = text_button.get_active();
+        unowned string[] pages = ocr_preview == null ? saved_pages : ocr_preview.result.pages;
         zoom_controls.set_visible(!show_text);
-        var page_count = show_text && saved_pages.length > 0 ? saved_pages.length : (pdf?.get_n_pages() ?? 0);
+        var page_count = show_text && pages.length > 0 ? pages.length : (pdf?.get_n_pages() ?? 0);
         if (page_count > 0) {
             page_index = page_index.clamp(0, page_count - 1);
             page_label.set_text("Page %d of %d".printf(page_index + 1, page_count));
@@ -217,15 +236,16 @@ public class AssetPreviewPane : Object {
         previous_page.set_sensitive(page_index > 0);
         next_page.set_sensitive(page_index + 1 < page_count);
         if (show_text) {
-            var has_saved_page = page_index >= 0 && page_index < saved_pages.length;
-            var text = has_saved_page ? saved_pages[page_index] : "";
+            var has_saved_page = page_index >= 0 && page_index < pages.length;
+            var text = has_saved_page ? pages[page_index] : "";
             if (saved_text_view.buffer.text != text) {
                 saved_text_view.buffer.set_text(text);
                 saved_text_scroll.get_vadjustment().set_value(0);
             }
             saved_text_scroll.set_visible(has_saved_page && text.length > 0);
             if (has_saved_page && text.length == 0) {
-                saved_text_status.set_text("No text was saved for this page.");
+                saved_text_status.set_text(ocr_preview == null
+                    ? "No text was saved for this page." : "No text was recognized on this page.");
             }
             saved_text_status.set_visible(!saved_text_scroll.get_visible());
             copy_page_button.set_sensitive(saved_text_scroll.get_visible());
@@ -241,6 +261,9 @@ public class AssetPreviewPane : Object {
     }
 
     private void reset_saved_text() {
+        reset_ocr_review();
+        ocr_supported = false;
+        review_ocr_button.set_visible(false);
         text_button.set_visible(false);
         text_button.set_active(false);
         page_navigation.set_visible(false);
@@ -251,6 +274,91 @@ public class AssetPreviewPane : Object {
         current_text_button.set_visible(false);
         loading_saved_text = false;
         saved_text_view.buffer.set_text("");
+    }
+
+    public void offer_german_ocr() {
+        ocr_language_names.append("German");
+    }
+
+    public void show_ocr_review_result(PdfOcrPreview preview) {
+        ocr_preview = preview;
+        ocr_status.set_text("Unsaved OCR preview");
+        save_ocr_button.set_label(preview.replaces_saved ? "Replace Saved Text" : "Save Extracted Text");
+        save_ocr_button.set_visible(true);
+        save_ocr_button.set_sensitive(true);
+        update_pdf_view();
+    }
+
+    public void show_ocr_review_error(string message) {
+        ocr_status.set_text(message);
+        preview_ocr_button.set_sensitive(ocr_preview == null);
+        ocr_language.set_sensitive(ocr_preview == null);
+        save_ocr_button.set_sensitive(ocr_preview != null);
+        cancel_ocr_button.set_sensitive(true);
+    }
+
+    public void finish_ocr_review(PdfExtractionText saved) {
+        reset_ocr_review();
+        show_saved_pdf_text(saved.pages);
+    }
+
+    private void reset_ocr_review() {
+        ocr_review_generation++;
+        ocr_preview = null;
+        ocr_review_controls.set_visible(false);
+        review_ocr_button.set_sensitive(true);
+    }
+
+    private void build_ocr_review(Gtk.Box text_box) {
+        review_ocr_button = new Gtk.Button.with_label("Review OCR…") { halign = Gtk.Align.CENTER };
+        text_box.append(review_ocr_button);
+
+        ocr_review_controls = new Gtk.Box(Gtk.Orientation.VERTICAL, 6) { margin_start = 12, margin_end = 12 };
+        ocr_language_names = new Gtk.StringList(null);
+        ocr_language = new Gtk.DropDown(ocr_language_names, null);
+        ocr_language.set_tooltip_text("OCR language");
+        preview_ocr_button = new Gtk.Button.with_label("Preview OCR");
+        save_ocr_button = new Gtk.Button.with_label("Save Extracted Text");
+        save_ocr_button.add_css_class("suggested-action");
+        cancel_ocr_button = new Gtk.Button.with_label("Cancel Review");
+        ocr_status = new Gtk.Label("") { wrap = true, xalign = 0 };
+        ocr_review_controls.append(ocr_language);
+        ocr_review_controls.append(preview_ocr_button);
+        ocr_review_controls.append(ocr_status);
+        ocr_review_controls.append(save_ocr_button);
+        ocr_review_controls.append(cancel_ocr_button);
+        text_box.append(ocr_review_controls);
+
+        review_ocr_button.clicked.connect(() => {
+            review_ocr_button.set_sensitive(false);
+            ocr_language_names.splice(0, ocr_language_names.get_n_items(), {"English", "French"});
+            ocr_language.set_selected(0);
+            ocr_language.set_sensitive(true);
+            preview_ocr_button.set_sensitive(true);
+            save_ocr_button.set_visible(false);
+            cancel_ocr_button.set_sensitive(true);
+            ocr_status.set_text("OCR applies to pages without embedded text.");
+            ocr_review_controls.set_visible(true);
+            ocr_review_opened();
+        });
+        preview_ocr_button.clicked.connect(() => {
+            ocr_status.set_text("Preparing OCR preview…");
+            preview_ocr_button.set_sensitive(false);
+            ocr_language.set_sensitive(false);
+            var selected = ocr_language.get_selected();
+            ocr_preview_requested(selected == 1 ? "fra" : selected == 2 ? "deu" : "eng");
+        });
+        save_ocr_button.clicked.connect(() => {
+            if (ocr_preview == null) return;
+            ocr_status.set_text("Saving reviewed text…");
+            save_ocr_button.set_sensitive(false);
+            cancel_ocr_button.set_sensitive(false);
+            ocr_save_requested(ocr_preview);
+        });
+        cancel_ocr_button.clicked.connect(() => {
+            reset_ocr_review();
+            show_saved_pdf_text(saved_pages);
+        });
     }
 
     private void clear_pdf() {
@@ -409,6 +517,7 @@ public class AssetPreviewPane : Object {
         current_text_button.set_halign(Gtk.Align.CENTER);
         current_text_button.clicked.connect(() => request_saved_text(true));
         text_box.append(current_text_button);
+        build_ocr_review(text_box);
         state_stack.add_named(text_box, "pdf-text");
 
         text_button = new Gtk.ToggleButton.with_label("Text");

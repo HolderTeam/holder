@@ -45,7 +45,7 @@ private const string WINDOW_PNG_BASE64 =
 
 // The fake API with resource storage: a local Storage Location, imports that finish at once (or
 // fail), and assets that download as a one-pixel PNG (or fail).
-private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceStorageApi, HolderLinux.IPdfPageSearchApi, HolderLinux.IPdfTextApi {
+private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceStorageApi, HolderLinux.IPdfPageSearchApi, HolderLinux.IPdfTextApi, HolderLinux.IPdfOcrApi {
     public string? preferred_location = "loc1";
     public bool fail_import = false;
     public bool fail_download = false;
@@ -66,6 +66,12 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     public string[] saved_pdf_pages = {};
     public string[] current_pdf_pages = {};
     public string? pdf_text_extraction_id;
+    public string? ocr_language;
+    public string? ocr_extraction_id;
+    public int ocr_saves;
+    public string[] ocr_pages = {};
+    public bool delay_ocr_preview;
+    public SourceFunc? finish_ocr_preview;
 
     public int pdf_reference_reads;
     public Gee.ArrayList<HolderLinux.SearchPdfResult> pdf_search_results =
@@ -82,12 +88,35 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
         return pdf_search_results;
     }
 
-    public async string[] read_pdf_text(string project_id, HolderLinux.ResourceAsset asset,
-                                        string? extraction_id = null) throws Error {
+    public async HolderLinux.PdfExtractionText? read_pdf_text(string project_id, HolderLinux.ResourceAsset asset,
+                                                               string? extraction_id = null) throws Error {
         assert(project_id == "p1" && asset.asset_id == picked_resource.assets[1].asset_id);
         pdf_text_reads++;
         pdf_text_extraction_id = extraction_id;
-        return extraction_id == null ? current_pdf_pages : saved_pdf_pages;
+        var pages = extraction_id == null ? current_pdf_pages : saved_pdf_pages;
+        return pages.length == 0 ? null : new HolderLinux.PdfExtractionText(extraction_id ?? "current", pages);
+    }
+
+    public async HolderLinux.PdfOcrPreview preview_pdf_ocr(string project_id, HolderLinux.ResourceAsset asset,
+                                                           string? extraction_id, string language) throws Error {
+        assert(project_id == "p1" && asset.asset_id == picked_resource.assets[1].asset_id);
+        ocr_extraction_id = extraction_id;
+        ocr_language = language;
+        if (delay_ocr_preview) {
+            finish_ocr_preview = preview_pdf_ocr.callback;
+            yield;
+        }
+        var result = new HolderLinux.PdfExtractionText(extraction_id ?? "created", ocr_pages);
+        return new HolderLinux.PdfOcrPreview("review", result, extraction_id != null);
+    }
+
+    public async HolderLinux.PdfExtractionText save_pdf_ocr(string project_id, HolderLinux.ResourceAsset asset,
+                                                            HolderLinux.PdfOcrPreview preview) throws Error {
+        assert(project_id == "p1" && asset.asset_id == picked_resource.assets[1].asset_id);
+        assert(preview.preview_id == "review");
+        ocr_saves++;
+        current_pdf_pages = preview.result.pages;
+        return preview.result;
     }
 
     public async HolderLinux.ProjectResource get_pdf_search_resource(string project_id,
@@ -843,6 +872,82 @@ private void test_read_saved_pdf_text(bool original_available, bool matched_avai
     assert(f.preview_state() == expected_preview);
     if (original_available) assert(f.shows_label("Page 10 of 11"));
     api.finish_pdf_references();
+    f.destroy();
+}
+
+private void test_review_pdf_ocr(bool has_saved_text) {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    prepare_pdf_search(api);
+    api.ocr_pages = new string[11];
+    for (int i = 0; i < 11; i++) api.ocr_pages[i] = "Texte reconnu %d".printf(i + 1);
+    if (has_saved_text) {
+        api.current_pdf_pages = new string[11];
+        for (int i = 0; i < 11; i++) api.current_pdf_pages[i] = "Saved page %d".printf(i + 1);
+    }
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    var pane = workspace.asset_preview;
+    var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
+    var resource = api.picked_resource;
+    attachments.add(new HolderLinux.CardAttachment("c1", resource, resource.assets[1]));
+    w.apply_card_attachments(attachments);
+    workspace.asset_preview_toggled(true);
+    assert(wait_for_condition(() => f.preview_state() == "pdf"));
+    ((Gtk.ToggleButton) preview_button(pane, "Show saved PDF text")).set_active(true);
+    assert(wait_for_condition(() => preview_button(pane, "Review OCR…").get_visible()));
+    preview_button(pane, "Next page").clicked();
+    assert(f.shows_label("Page 2 of 11"));
+    Gtk.TextView? reader = null;
+    Gtk.DropDown? language = null;
+    foreach (var widget in av_descendants(pane.widget)) {
+        if (widget is Gtk.TextView) reader = (Gtk.TextView) widget;
+        if (widget is Gtk.DropDown && widget.get_tooltip_text() == "OCR language") {
+            language = (Gtk.DropDown) widget;
+        }
+    }
+    assert(reader != null && language != null);
+
+    // A canceled in-flight preview must not leak into an open review or the saved text.
+    api.delay_ocr_preview = true;
+    preview_button(pane, "Review OCR…").clicked();
+    preview_button(pane, "Preview OCR").clicked();
+    assert(wait_for_condition(() => api.finish_ocr_preview != null));
+    preview_button(pane, "Cancel Review").clicked();
+    preview_button(pane, "Review OCR…").clicked();
+    api.delay_ocr_preview = false;
+    api.finish_ocr_preview();
+    av_settle();
+    assert(reader.buffer.text == (has_saved_text ? "Saved page 2" : ""));
+    assert(api.ocr_saves == 0);
+    preview_button(pane, "Cancel Review").clicked();
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+        preview_button(pane, "Review OCR…").clicked();
+        language.set_selected(1);
+        preview_button(pane, "Preview OCR").clicked();
+        assert(wait_for_condition(() => f.shows_label("Unsaved OCR preview")));
+        assert(api.ocr_language == "fra");
+        assert(api.ocr_extraction_id == (has_saved_text ? "current" : null));
+        assert(api.ocr_saves == 0);
+        assert(f.shows_label("Page 2 of 11"));
+        assert(reader.buffer.text == "Texte reconnu 2");
+        if (attempt == 0) {
+            preview_button(pane, "Cancel Review").clicked();
+            assert(!preview_button(pane, "Cancel Review").get_mapped());
+            assert(reader.buffer.text == (has_saved_text ? "Saved page 2" : ""));
+            assert(preview_button(pane, "Copy Page Text").get_sensitive() == has_saved_text);
+            assert(api.ocr_saves == 0);
+        }
+    }
+    preview_button(pane, has_saved_text ? "Replace Saved Text" : "Save Extracted Text").clicked();
+    assert(wait_for_condition(() => api.ocr_saves == 1 &&
+        preview_button(pane, "Copy Page Text").get_sensitive()));
+    assert(f.shows_label("Page 2 of 11"));
+    assert(reader.buffer.text == "Texte reconnu 2");
     f.destroy();
 }
 
@@ -2761,6 +2866,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/missing_pdf_search_extraction", () => test_read_saved_pdf_text(true, false));
     av_add_test("/app_views/window/changed_pdf_search_extraction", () => test_read_saved_pdf_text(true, true, true));
     av_add_test("/app_views/window/saved_pdf_text_refresh", test_pdf_text_survives_card_attachment_refresh);
+    av_add_test("/app_views/window/review_pdf_ocr_replace", () => test_review_pdf_ocr(true));
+    av_add_test("/app_views/window/review_pdf_ocr_create", () => test_review_pdf_ocr(false));
     av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
     av_add_test("/app_views/window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
     av_add_test("/app_views/window/pdf_refresh_during_download",
