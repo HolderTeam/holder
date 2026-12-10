@@ -55,6 +55,17 @@ runs:
           ccache-${{ runner.os }}-${{ inputs.build-type }}-${{ inputs.build-testing }}-
           ccache-${{ runner.os }}-${{ inputs.build-type }}-
 
+    - name: Build the pinned CTranslate2 runtime
+      shell: bash
+      working-directory: daemon
+      env:
+        CMAKE_C_COMPILER_LAUNCHER: ccache
+        CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      run: |
+        root="$RUNNER_TEMP/holder-ctranslate2"
+        bash packaging/prepare-ctranslate2-source.sh "$root/source"
+        bash packaging/build-ctranslate2.sh "$root/source" "$root/build" "$root/install"
+
     - name: Configure CMake
       shell: bash
       working-directory: daemon
@@ -69,6 +80,8 @@ runs:
           -DCMAKE_INSTALL_PREFIX=/usr \
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/holder-ctranslate2/install" \
+          -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
           -DBUILD_TESTING="$BUILD_TESTING"
 
     - name: Build backend executables
@@ -110,6 +123,11 @@ runs:
         install -d "${stage_dir}/release"
 
         DESTDIR="${stage_dir}" cmake --install build-linux
+        multiarch="$(gcc -print-multiarch)"
+        install -d "${stage_dir}/usr/lib/${multiarch}" "${stage_dir}/usr/share/doc/holder-daemon/ctranslate2"
+        cp -a "$RUNNER_TEMP/holder-ctranslate2/install/lib/"libctranslate2.so.* "${stage_dir}/usr/lib/${multiarch}/"
+        cp -a "$RUNNER_TEMP/holder-ctranslate2/install/share/ctranslate2/licenses/." \
+          "${stage_dir}/usr/share/doc/holder-daemon/ctranslate2/"
         cmake "-DDESTINATION=${stage_dir}/usr/share/holder-daemon/tessdata" \
           -P packaging/stage-ocr-data.cmake
 

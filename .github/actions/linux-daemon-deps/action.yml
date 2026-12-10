@@ -31,6 +31,10 @@ runs:
           libpoppler-cpp-dev \
           libtesseract-dev \
           libcurl4-openssl-dev \
+          libabsl-dev \
+          libarchive-dev \
+          libicu-dev \
+          libsentencepiece-dev \
           libleptonica-dev \
           libsecret-1-dev
     - name: Install system English and French OCR data

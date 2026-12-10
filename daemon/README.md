@@ -194,6 +194,11 @@ Portable packages can place `translation-models/fr-en` beside the executable
 or at its installation root. The daemon finds the French model there without
 an override or a user setup step. German → English remains an optional download.
 
+The Linux and macOS release jobs build the pinned CPU-only CTranslate2 library
+from source. Windows builds the same version through the daemon's vcpkg overlay.
+The Ubuntu source package includes the engine sources and approved model archive
+so the package build can run offline.
+
 To verify the installed daemon, point `HOLDER_DAEMON` at the installed binary
 and `HOLDER_DAEMON_CWD` at its installed data directory containing `schema/`.
 Set `HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION=1` and run

@@ -67,7 +67,7 @@ jobs:
       - name: Install Debian packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends devscripts debhelper dh-python meson dput gnupg equivs
+          sudo apt-get install -y --no-install-recommends ca-certificates cmake devscripts debhelper dh-python meson dput gnupg equivs
 
       - name: Copy the contract, holderctl and shared sources into daemon/
         if: matrix.package == 'daemon'

@@ -7,6 +7,9 @@ inputs:
   data-directory:
     description: Absolute path to the staged daemon resources
     required: true
+  test-translation:
+    description: Also exercise the staged French translation model
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -20,8 +23,14 @@ runs:
         HOLDER_DAEMON: ${{ inputs.executable }}
         HOLDER_DAEMON_CWD: ${{ inputs.data-directory }}
         HOLDER_TEST_FRENCH_OCR: '1'
+        TEST_TRANSLATION: ${{ inputs.test-translation }}
       run: |
         set -euo pipefail
         unset TESSDATA_PREFIX
         python -m pip install -r requirements.txt
-        python -m pytest tests/conformance/test_extractions.py -k 'test_ocr_preserves and (english or french)'
+        selection='test_ocr_preserves and (english or french)'
+        if [[ "$TEST_TRANSLATION" == true ]]; then
+          export HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION=1
+          selection="($selection) or bundled_french_translation"
+        fi
+        python -m pytest tests/conformance/test_extractions.py -k "$selection"

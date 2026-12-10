@@ -81,6 +81,8 @@ jobs:
           for file in eng.traineddata fra.traineddata LICENSE; do
             test -s "${stage_dir}/usr/share/holder-daemon/tessdata/${file}"
           done
+          test -s "${stage_dir}/usr/share/holder-daemon/translation-models/fr-en/model/model.bin"
+          test -s "${stage_dir}/usr/lib/${multiarch}/libctranslate2.so.4"
           test -f "${stage_dir}/release/holder-daemon-api-version.txt"
           test -f "${stage_dir}/release/holder-daemon-manifest.txt"
 

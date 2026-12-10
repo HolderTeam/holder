@@ -167,6 +167,10 @@ jobs:
             libpoppler-cpp-dev \
             libtesseract-dev \
             libcurl4-openssl-dev \
+            libabsl-dev \
+            libarchive-dev \
+            libicu-dev \
+            libsentencepiece-dev \
             libleptonica-dev \
             libpoppler-glib-dev \
             libgtksourceview-5-dev \
@@ -437,6 +441,10 @@ jobs:
               exit 1
             fi
           done
+          if [[ -d "${appdir}/usr/share/holder-daemon/translation-models" ]]; then
+            test -s "${appdir}/usr/lib/${multiarch}/libctranslate2.so.4"
+            ldd "${appdir}/usr/bin/holderd" | grep -F "${appdir}/usr/lib/${multiarch}/libctranslate2.so.4"
+          fi
 
           runtime_dir="$(mktemp -d)"
           export XDG_DATA_HOME="${runtime_dir}/data"
@@ -502,6 +510,10 @@ jobs:
           if [[ -d work/backend-root/usr/share/holder-daemon/tessdata ]]; then
             diff -r work/backend-root/usr/share/holder-daemon/tessdata \
               "$extract_dir/squashfs-root/usr/share/holder-daemon/tessdata"
+          fi
+          if [[ -d work/backend-root/usr/share/holder-daemon/translation-models ]]; then
+            diff -r work/backend-root/usr/share/holder-daemon/translation-models \
+              "$extract_dir/squashfs-root/usr/share/holder-daemon/translation-models"
           fi
           if [[ -n "$RELEASE_MANIFEST" ]]; then
             cmp "sources/holder-framework/release/staging/$RELEASE_MANIFEST" \
