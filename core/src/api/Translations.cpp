@@ -158,4 +158,19 @@ Translation get_translation(
   return Translation{std::move(value), resource_id, project_id, saved->created_at};
 }
 
+std::vector<TranslationReference> list_extraction_translations(
+    holder_context& context,
+    std::string project_id,
+    std::string extraction_id,
+    std::string target_language
+) {
+  if (!holder::project::ProjectRepo(context.db).get(project_id))
+    throw NotFound("Project not found");
+  std::vector<TranslationReference> result;
+  for (auto& id : holder::resource::ResourceRepo(context.db)
+                      .list_translation_ids(project_id, extraction_id, target_language))
+    result.push_back({std::move(id)});
+  return result;
+}
+
 } // namespace holder::contract

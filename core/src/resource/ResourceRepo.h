@@ -30,6 +30,11 @@ class ResourceRepo {
       const std::string& project_id,
       const std::string& asset_id
   ) const;
+  std::vector<std::string> list_translation_ids(
+      const std::string& project_id,
+      const std::string& extraction_id,
+      const std::string& target_language
+  ) const;
   bool has_extraction_source(
       const std::string& project_id,
       const std::string& asset_id,

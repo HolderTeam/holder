@@ -6060,6 +6060,85 @@
       }
     },
     {
+      "name": "list_extraction_translations",
+      "description": "List saved translations for an extraction and target language, newest first.\n\nIncludes translations of previous revisions. The saved translation identifies its\nexact source revision and is readable without the PDF or its source history.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "extraction_id": {
+            "$ref": "#/$defs/ResourceId"
+          },
+          "target_language": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Target Language"
+          }
+        },
+        "required": [
+          "extraction_id",
+          "target_language"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/$defs/TranslationReference"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "TranslationReference": {
+            "properties": {
+              "resource_id": {
+                "$ref": "#/$defs/ResourceId",
+                "description": "The resource ID to pass to get_translation."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "resource_id"
+            ],
+            "title": "TranslationReference",
+            "description": "A saved translation linked to an extraction."
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      }
+    },
+    {
       "name": "list_milestones_by_day",
       "description": "List a project's milestones with a day in a range.\n\nThe range holds first_day, last_day and the days between; it is empty when first_day is after last_day. A\nmilestone is listed once, by its first day in the range and then by ID. Milestones on cards in the trash are\nleft out.",
       "annotations": {

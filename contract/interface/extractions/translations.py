@@ -88,6 +88,13 @@ class Translation(NewTranslation):
     """When the translation was first saved."""
 
 
+class TranslationReference(Record):
+    """A saved translation linked to an extraction."""
+
+    resource_id: ResourceId
+    """The resource ID to pass to get_translation."""
+
+
 class TranslationPreviewRequest(Record):
     """The saved extraction and language settings for a preview."""
 
@@ -110,6 +117,13 @@ class TranslationPreviewJob(Record):
     """The completed preview, which can be reviewed and submitted to create_translation."""
     error: str | None
     """The failure message, when the job failed."""
+
+
+class TranslationPreviewDiscard(Record):
+    """Whether a translation preview job was removed."""
+
+    discarded: bool
+    """False if the job is absent or belongs to another project."""
 
 
 class TranslationPack(Record):

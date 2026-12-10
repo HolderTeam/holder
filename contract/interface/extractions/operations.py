@@ -25,8 +25,10 @@ from .translations import (
     Translation,
     TranslationPack,
     TranslationPackCatalog,
+    TranslationPreviewDiscard,
     TranslationPreviewJob,
     TranslationPreviewRequest,
+    TranslationReference,
 )
 
 
@@ -84,6 +86,16 @@ def register(contract: Contract) -> None:
         Completed and failed jobs are held for ten minutes. Restarting the daemon discards its jobs.
         """
 
+    @contract.route("DELETE", "/projects/{project_id}/translation-previews/{job_id}", core=False)
+    def discard_translation_preview(
+        project_id: Annotated[ProjectId, Path()],
+        job_id: Annotated[str, Path(min_length=1)],
+    ) -> TranslationPreviewDiscard:
+        """Release a translation preview job and ask active inference to stop.
+
+        Repeating a discard is safe. This never deletes a saved translation.
+        """
+
     @contract.route("POST", "/projects/{project_id}/translations", status=201,
                     authority=ProjectAuthority("write"), errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
     def create_translation(
@@ -107,6 +119,19 @@ def register(contract: Contract) -> None:
 
         The source reference can be passed to the resource history snapshot operation to read the
         original page text and PDF hash when project history is available.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/translations",
+                    authority=ProjectAuthority("read"), errors=[NotFound])
+    def list_extraction_translations(
+        project_id: Annotated[ProjectId, Path()],
+        extraction_id: Annotated[ResourceId, Query()],
+        target_language: Annotated[str, Query(min_length=1)],
+    ) -> list[TranslationReference]:
+        """List saved translations for an extraction and target language, newest first.
+
+        Includes translations of previous revisions. The saved translation identifies its
+        exact source revision and is readable without the PDF or its source history.
         """
 
     @contract.route("GET", "/projects/{project_id}/extractions",

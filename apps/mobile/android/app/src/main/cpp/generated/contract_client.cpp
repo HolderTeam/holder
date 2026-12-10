@@ -683,6 +683,7 @@ bool from_java_holder_translation_page(JNIEnv* env, jobject object, holder_trans
 jobject to_java_holder_translation_provenance(JNIEnv* env, const holder_translation_provenance& value);
 bool from_java_holder_translation_provenance(JNIEnv* env, jobject object, holder_translation_provenance& out, Keep& keep);
 jobject to_java_holder_translation(JNIEnv* env, const holder_translation& value);
+jobject to_java_holder_translation_reference(JNIEnv* env, const holder_translation_reference& value);
 jobject to_java_holder_extraction_source(JNIEnv* env, const holder_extraction_source& value);
 jobject to_java_holder_extraction_provenance(JNIEnv* env, const holder_extraction_provenance& value);
 jobject to_java_holder_extraction_page(JNIEnv* env, const holder_extraction_page& value);
@@ -1380,6 +1381,18 @@ jobject to_java_holder_translation(JNIEnv* env, const holder_translation& value)
   args[5].l = locals.add(string(env, value.project_id));
   if (env->ExceptionCheck()) return nullptr;
   args[6].j = static_cast<jlong>(value.created_at);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_translation_reference(JNIEnv* env, const holder_translation_reference& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/TranslationReference");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].l = locals.add(string(env, value.resource_id));
+  if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -5085,6 +5098,29 @@ Java_team_holder_android_contract_Extractions_getTranslation(JNIEnv* env, jobjec
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_translation(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Extractions_listExtractionTranslations(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_extraction_id, jstring a_target_language) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_extraction_id = nullptr;
+  if (!c_text(env, a_extraction_id, keep, p_extraction_id)) return nullptr;
+  const char* p_target_language = nullptr;
+  if (!c_text(env, a_target_language, keep, p_target_language)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_translation_reference_list* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_extraction_translations(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_extraction_id,
+      p_target_language,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_translation_reference(env, item); });
 }
 
 extern "C" JNIEXPORT jobject JNICALL

@@ -45,6 +45,11 @@ TranslationPreviewJobs::~TranslationPreviewJobs() { stop(); }
 
 void TranslationPreviewJobs::request_stop() {
   stop_.store(true);
+  {
+    const std::lock_guard lock(mutex_);
+    for (const auto& entry : jobs_)
+      entry.second.cancelled->store(true);
+  }
   if (packs_) packs_->request_stop();
   if (bundled_pack_) bundled_pack_->request_stop();
 }
@@ -105,15 +110,14 @@ TranslationPreviewJob TranslationPreviewJobs::enqueue(
     throw TranslationPreviewUnavailable("Too many translation preview jobs");
   const auto id = holder::identity::uuid_v4();
   const TranslationPreviewJob queued{id, "queued", std::nullopt, std::nullopt};
-  jobs_.emplace(id, Job{std::move(project_id), queued, std::nullopt});
+  jobs_.emplace(id, Job{std::move(project_id), queued, std::nullopt, std::move(source)});
   try {
     auto activity = std::make_shared<holder::core::ActivityTracker::Scope>(
         holder::core::activity().begin()
     );
-    worker_.submit([this, id, source = std::move(source), activity = std::move(activity)](
-                   ) mutable {
+    worker_.submit([this, id, activity = std::move(activity)] {
       (void)activity;
-      run(id, std::move(source));
+      run(id);
     });
   } catch (...) {
     jobs_.erase(id);
@@ -122,19 +126,21 @@ TranslationPreviewJob TranslationPreviewJobs::enqueue(
   return queued;
 }
 
-void TranslationPreviewJobs::run(
-    const std::string& id,
-    holder::translation::PinnedTranslationSource source
-) {
+void TranslationPreviewJobs::run(const std::string& id) {
+  std::shared_ptr<std::atomic<bool>> cancelled;
+  holder::translation::PinnedTranslationSource source;
   {
     const std::lock_guard lock(mutex_);
-    if (stop_.load()) return;
-    jobs_.at(id).state.status = "running";
+    const auto job = jobs_.find(id);
+    if (stop_.load() || job == jobs_.end()) return;
+    job->second.state.status = "running";
+    cancelled = job->second.cancelled;
+    source = std::move(job->second.source);
   }
   TranslationPreviewJob outcome{id, "failed", std::nullopt, std::nullopt};
   try {
-    auto preview = holder::translation::prepare_translation(std::move(source), engine_, stop_);
-    if (stop_.load()) return;
+    auto preview = holder::translation::prepare_translation(std::move(source), engine_, *cancelled);
+    if (cancelled->load()) return;
     if (!text_fits(preview.pages)) {
       outcome.error = "The translated text is too large for a preview";
     } else if (contract_json::encode(preview).dump().size() >
@@ -153,9 +159,10 @@ void TranslationPreviewJobs::run(
     outcome.error = "The translation engine could not complete the preview";
   }
   const std::lock_guard lock(mutex_);
-  auto& job = jobs_.at(id);
-  job.state = std::move(outcome);
-  job.expires = Clock::now() + result_lifetime;
+  const auto job = jobs_.find(id);
+  if (job == jobs_.end()) return;
+  job->second.state = std::move(outcome);
+  job->second.expires = Clock::now() + result_lifetime;
 }
 
 TranslationPreviewJob TranslationPreviewJobs::get(
@@ -168,6 +175,16 @@ TranslationPreviewJob TranslationPreviewJobs::get(
   if (job == jobs_.end() || job->second.project_id != project_id)
     throw TranslationPreviewNotFound("Translation preview job not found");
   return job->second.state;
+}
+
+bool TranslationPreviewJobs::discard(const std::string& project_id, const std::string& job_id) {
+  const std::lock_guard lock(mutex_);
+  prune();
+  const auto job = jobs_.find(job_id);
+  if (job == jobs_.end() || job->second.project_id != project_id) return false;
+  job->second.cancelled->store(true);
+  jobs_.erase(job);
+  return true;
 }
 
 TranslationPreviewJob start_translation_preview(
@@ -211,6 +228,14 @@ TranslationPreviewJob get_translation_preview_job(
 ) {
   if (!jobs) throw TranslationPreviewNotFound("Translation preview job not found");
   return jobs->get(project_id, job_id);
+}
+
+TranslationPreviewDiscard discard_translation_preview(
+    TranslationPreviewJobs* jobs,
+    std::string project_id,
+    std::string job_id
+) {
+  return {jobs && jobs->discard(project_id, job_id)};
 }
 
 } // namespace holder::api

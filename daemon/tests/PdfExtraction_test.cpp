@@ -444,6 +444,21 @@ TEST_CASE(
   REQUIRE(received_translation);
   CHECK(received_translation->label == "French translation");
   const auto check_translation = [&](holder_context& checkout, const std::string& project_id) {
+    const holder_translation_reference_list* list = nullptr;
+    REQUIRE(
+        holder_list_extraction_translations(
+            &checkout,
+            project_id.c_str(),
+            saved.front().extraction_id.c_str(),
+            "fr",
+            translation_arena.get(),
+            &list,
+            nullptr
+        ) == HOLDER_OK
+    );
+    REQUIRE(list);
+    REQUIRE(list->count == 1);
+    CHECK(std::string(list->items[0].resource_id) == translation_id);
     const holder_translation* result = nullptr;
     REQUIRE(
         holder_get_translation(

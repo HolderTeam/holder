@@ -1074,6 +1074,10 @@ template <> struct codec<holder::contract::Translation> {
   static json encode(const holder::contract::Translation& value);
   static holder::contract::Translation decode(const json& value);
 };
+template <> struct codec<holder::contract::TranslationReference> {
+  static json encode(const holder::contract::TranslationReference& value);
+  static holder::contract::TranslationReference decode(const json& value);
+};
 template <> struct codec<holder::contract::ExtractionSource> {
   static json encode(const holder::contract::ExtractionSource& value);
   static holder::contract::ExtractionSource decode(const json& value);
@@ -3629,6 +3633,35 @@ inline holder::contract::Translation codec<holder::contract::Translation>::decod
     out.created_at = decode_field<long long>(item, "created_at");
   } else {
     throw std::invalid_argument("created_at is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::TranslationReference>::encode(
+    const holder::contract::TranslationReference& value
+) {
+  json result = json::object();
+  result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  return result;
+}
+inline holder::contract::TranslationReference codec<holder::contract::TranslationReference>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a TranslationReference object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "resource_id")
+      throw std::invalid_argument("TranslationReference has no field " + it.key());
+  holder::contract::TranslationReference out;
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("resource_id is required and must not be null");
   }
   return out;
 }

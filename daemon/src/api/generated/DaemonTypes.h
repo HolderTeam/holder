@@ -787,6 +787,10 @@ struct TranslationPreviewJob {
   std::optional<std::string> error{};
 };
 
+struct TranslationPreviewDiscard {
+  bool discarded{};
+};
+
 struct ExtractionPreview {
   std::string preview_id{};
   holder::contract::Extraction result{};
@@ -1179,6 +1183,12 @@ holder::api::TranslationPreviewJob start_translation_preview(
 );
 
 holder::api::TranslationPreviewJob get_translation_preview_job(
+    holder::api::TranslationPreviewJobs* translation_jobs,
+    std::string project_id,
+    std::string job_id
+);
+
+holder::api::TranslationPreviewDiscard discard_translation_preview(
     holder::api::TranslationPreviewJobs* translation_jobs,
     std::string project_id,
     std::string job_id
