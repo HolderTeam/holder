@@ -119,7 +119,7 @@ def register(contract: Contract) -> None:
                     Query(
                         description="updated_desc and created_desc put the latest first and break ties by descending "
                         "card ID; sort_key_asc follows sibling order; title_asc orders titles ignoring case (full Unicode "
-                        "case folding with canonical normalisation) and breaks ties by card ID."
+                        "case folding with canonical normalisation, compared on the first 1,024 bytes) and breaks ties by card ID."
                     ),
                 ],
                 default="card_id_asc",

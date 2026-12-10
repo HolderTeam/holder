@@ -1770,7 +1770,8 @@ enum class ListCardsOrder { CardIdAsc, UpdatedDesc, SortKeyAsc, CreatedDesc, Tit
 /// @param tag Only cards with this tag.
 /// @param order updated_desc and created_desc put the latest first and break ties by descending
 /// card ID; sort_key_asc follows sibling order; title_asc orders titles ignoring case (full Unicode
-/// case folding with canonical normalisation) and breaks ties by card ID.
+/// case folding with canonical normalisation, compared on the first 1,024 bytes) and breaks ties by
+/// card ID.
 /// @param limit At most 1000 when include_content is true.
 /// @param cursor The previous page's next_cursor. Keep the project, filters and order unchanged.
 /// @param include_content Include each card's body.

@@ -157,7 +157,7 @@ def sync_detailed(
         order (GetProjectsProjectIdCardsOrder | Unset): updated_desc and created_desc put the
             latest first and break ties by descending card ID; sort_key_asc follows sibling order;
             title_asc orders titles ignoring case (full Unicode case folding with canonical
-            normalisation) and breaks ties by card ID. Default:
+            normalisation, compared on the first 1,024 bytes) and breaks ties by card ID. Default:
             GetProjectsProjectIdCardsOrder.CARD_ID_ASC.
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
@@ -221,7 +221,7 @@ def sync(
         order (GetProjectsProjectIdCardsOrder | Unset): updated_desc and created_desc put the
             latest first and break ties by descending card ID; sort_key_asc follows sibling order;
             title_asc orders titles ignoring case (full Unicode case folding with canonical
-            normalisation) and breaks ties by card ID. Default:
+            normalisation, compared on the first 1,024 bytes) and breaks ties by card ID. Default:
             GetProjectsProjectIdCardsOrder.CARD_ID_ASC.
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
@@ -280,7 +280,7 @@ async def asyncio_detailed(
         order (GetProjectsProjectIdCardsOrder | Unset): updated_desc and created_desc put the
             latest first and break ties by descending card ID; sort_key_asc follows sibling order;
             title_asc orders titles ignoring case (full Unicode case folding with canonical
-            normalisation) and breaks ties by card ID. Default:
+            normalisation, compared on the first 1,024 bytes) and breaks ties by card ID. Default:
             GetProjectsProjectIdCardsOrder.CARD_ID_ASC.
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
@@ -342,7 +342,7 @@ async def asyncio(
         order (GetProjectsProjectIdCardsOrder | Unset): updated_desc and created_desc put the
             latest first and break ties by descending card ID; sort_key_asc follows sibling order;
             title_asc orders titles ignoring case (full Unicode case folding with canonical
-            normalisation) and breaks ties by card ID. Default:
+            normalisation, compared on the first 1,024 bytes) and breaks ties by card ID. Default:
             GetProjectsProjectIdCardsOrder.CARD_ID_ASC.
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
