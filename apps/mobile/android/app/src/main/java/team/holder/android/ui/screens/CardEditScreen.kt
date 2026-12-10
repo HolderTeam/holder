@@ -109,7 +109,7 @@ fun CardEditScreen(
     // for a new card that ended up with nothing in it and so was never kept.
     onDone: (cardId: String?) -> Unit,
     // Only ever called for an existing card (cardId != null) confirmed-deleted from the
-    // "Delete this empty card?" dialog below -- unlike onDone, this needs to pop back past the
+    // empty-card confirmation below -- unlike onDone, this needs to pop back past the
     // now-nonexistent card's own view, not just one level.
     onDeleted: () -> Unit = {},
     // Fired the moment a "new card" screen's card is first created (first autosave with text in
@@ -315,7 +315,6 @@ fun CardEditScreen(
     var leaving by remember { mutableStateOf(false) }
     var showDeleteEmptyDialog by remember { mutableStateOf(false) }
     var showLeaveAnywayDialog by remember { mutableStateOf(false) }
-    var isDeleting by remember { mutableStateOf(false) }
 
     fun finish(savedCardId: String?) {
         scope.launch(Dispatchers.Main.immediate) { runCatching { HolderSettings.setEditorSession(context, null) } }
@@ -485,36 +484,27 @@ fun CardEditScreen(
     // An existing card wiped down to nothing -- almost always means "get rid of this", so this
     // offers the delete (to the trash) instead of quietly keeping an empty placeholder.
     // The emptied text is already saved either way, and the card's history has what it was.
-    if (showDeleteEmptyDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!isDeleting) showDeleteEmptyDialog = false },
-            title = { Text("Delete this empty card?") },
-            text = { Text("You have cleared the title and content.") },
-            confirmButton = {
-                TextButton(
-                    enabled = !isDeleting,
-                    onClick = {
-                        if (!isDeleting) {
-                            isDeleting = true
-                            scope.launch(Dispatchers.Main.immediate) {
-                                runCatching { autosaver.discardEmpty() }
-                                isDeleting = false
-                                showDeleteEmptyDialog = false
-                                runCatching { HolderSettings.setEditorSession(context, null) }
-                                onDeleted()
-                            }
-                        }
-                    },
-                ) { Text("Delete") }
+    if (showDeleteEmptyDialog && cardId != null) {
+        TrashCardDialog(
+            projectId = projectId,
+            cardId = cardId,
+            cardTitle = initialTitle.ifEmpty { defaultTitle },
+            leafTitle = "Delete this empty card?",
+            leafMessage = "You have cleared the title and content.",
+            leafCancelLabel = "Keep",
+            onLeafCancel = {
+                showDeleteEmptyDialog = false
+                finish(currentCardId)
             },
-            dismissButton = {
-                TextButton(
-                    enabled = !isDeleting,
-                    onClick = {
-                        showDeleteEmptyDialog = false
-                        finish(currentCardId)
-                    },
-                ) { Text("Keep") }
+            onDismiss = { showDeleteEmptyDialog = false },
+            onTrashed = {
+                showDeleteEmptyDialog = false
+                onDeleted()
+            },
+            loadChildCount = { writer.countChildren(projectId, cardId) },
+            trash = { children ->
+                autosaver.discardEmpty(children)
+                runCatching { HolderSettings.setEditorSession(context, null) }
             },
         )
     }

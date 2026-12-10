@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,7 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +36,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +49,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderCard
 import team.holder.android.HolderCardLinks
@@ -87,13 +83,10 @@ fun CardViewScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val separateTitle by HolderSettings.separateTitleEnabled(context).collectAsState(initial = true)
     var state by remember(cardId, refreshKey) { mutableStateOf<LoadState<String>>(LoadState.Loading) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember(projectId, cardId) { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
-    // Guards delete against double-tap, same rationale as CardListScreen's isSubmitting.
-    var isDeleting by remember { mutableStateOf(false) }
     var cardMeta by remember(cardId, refreshKey) { mutableStateOf<HolderCard?>(null) }
 
     // Back exits focus mode instead of leaving the card, mirroring a video player's fullscreen.
@@ -263,29 +256,14 @@ fun CardViewScreen(
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!isDeleting) showDeleteDialog = false },
-            title = { Text("Delete \"${cardTitle.ifEmpty { "this card" }}\"?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (!isDeleting) {
-                        isDeleting = true
-                        scope.launch {
-                            runCatching { withContext(Dispatchers.IO) { HolderNative.deleteCard(projectId, cardId) } }
-                            // Explicitly back on the main thread before onDeleted() -- which
-                            // navigates -- rather than relying on withContext(IO) to resume there
-                            // on its own; see AddMilestoneScreen for why.
-                            withContext(Dispatchers.Main.immediate) {
-                                isDeleting = false
-                                showDeleteDialog = false
-                                onDeleted()
-                            }
-                        }
-                    }
-                }) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(enabled = !isDeleting, onClick = { showDeleteDialog = false }) { Text("Cancel") }
+        TrashCardDialog(
+            projectId = projectId,
+            cardId = cardId,
+            cardTitle = cardTitle.ifEmpty { "this card" },
+            onDismiss = { showDeleteDialog = false },
+            onTrashed = {
+                showDeleteDialog = false
+                onDeleted()
             },
         )
     }

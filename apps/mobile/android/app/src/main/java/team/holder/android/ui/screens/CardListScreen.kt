@@ -123,11 +123,9 @@ fun CardListScreen(
     var cardPendingDelete by remember { mutableStateOf<HolderCard?>(null) }
     var cardPendingMoveInto by remember { mutableStateOf<HolderCard?>(null) }
     var menuOpenFor by remember { mutableStateOf<String?>(null) }
-    // Guards a native write (delete or a Board move) against double-tap: a second tap can reach
-    // the same dialog/menu-item action before recomposition dismisses it, re-running the write.
+    // Guards a Board move against double-taps before recomposition dismisses the action.
     var isSubmitting by remember { mutableStateOf(false) }
-    // Set (briefly) when a Board move-action or drag-drop fails, so the failure is surfaced the
-    // same way delete failures already crash silently into the void -- rather than not at all.
+    // Set when a Board move action or drag-and-drop fails.
     var moveError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -486,24 +484,14 @@ fun CardListScreen(
     }
 
     cardPendingDelete?.let { card ->
-        AlertDialog(
-            onDismissRequest = { cardPendingDelete = null },
-            title = { Text("Delete \"${card.title}\"?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (!isSubmitting) {
-                        isSubmitting = true
-                        cardPendingDelete = null
-                        scope.launch {
-                            runCatching { withContext(Dispatchers.IO) { HolderNative.deleteCard(projectId, card.cardId) } }
-                            isSubmitting = false
-                            refresh()
-                        }
-                    }
-                }) { Text("Delete") }
-            },
-            dismissButton = {
-                TextButton(onClick = { cardPendingDelete = null }) { Text("Cancel") }
+        TrashCardDialog(
+            projectId = projectId,
+            cardId = card.cardId,
+            cardTitle = card.title,
+            onDismiss = { cardPendingDelete = null },
+            onTrashed = {
+                cardPendingDelete = null
+                scope.launch { refresh() }
             },
         )
     }

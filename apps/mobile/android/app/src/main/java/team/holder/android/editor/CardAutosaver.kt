@@ -10,14 +10,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.contract.TrashCardChildren
 
 /** Where the autosaver writes cards. An interface so tests can stand in for libholder. */
 interface CardWriter {
     /** Creates the card and returns its id. */
     suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): String
     suspend fun update(projectId: String, cardId: String, title: String, content: String)
-    /** Moves the card to the trash (recoverable), as Delete elsewhere in the app does. */
-    suspend fun trash(projectId: String, cardId: String)
+    suspend fun countChildren(projectId: String, cardId: String): Int
+    suspend fun trash(projectId: String, cardId: String, children: TrashCardChildren)
 }
 
 object HolderCardWriter : CardWriter {
@@ -28,8 +29,11 @@ object HolderCardWriter : CardWriter {
         withContext(Dispatchers.IO) { HolderNative.updateCard(projectId, cardId, title, content) }
     }
 
-    override suspend fun trash(projectId: String, cardId: String) {
-        withContext(Dispatchers.IO) { HolderNative.deleteCard(projectId, cardId) }
+    override suspend fun countChildren(projectId: String, cardId: String): Int =
+        withContext(Dispatchers.IO) { HolderNative.countCardChildren(projectId, cardId) }
+
+    override suspend fun trash(projectId: String, cardId: String, children: TrashCardChildren) {
+        withContext(Dispatchers.IO) { HolderNative.deleteCard(projectId, cardId, children) }
     }
 }
 
@@ -150,11 +154,16 @@ class CardAutosaver(
      * The card should go: it was emptied, or it's a new card that ended up with nothing in it.
      * Trashes it if it was ever created, and drops the recovery copy either way.
      */
-    suspend fun discardEmpty() {
+    suspend fun discardEmpty(children: TrashCardChildren = TrashCardChildren.PROMOTE) {
         saveJob?.cancel()
         discarded = true
         withContext(NonCancellable) { mutex.withLock {
-            cardId?.let { writer.trash(projectId, it) }
+            try {
+                cardId?.let { writer.trash(projectId, it, children) }
+            } catch (error: Exception) {
+                discarded = false
+                throw error
+            }
             runCatching { store.remove(recoveryKey) }
         } }
     }

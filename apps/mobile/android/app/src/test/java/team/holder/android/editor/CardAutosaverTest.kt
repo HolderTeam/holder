@@ -16,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import team.holder.android.contract.TrashCardChildren
 
 class CardAutosaverTest {
     private lateinit var dir: File
@@ -237,7 +238,13 @@ class CardAutosaverTest {
             calls += "update $cardId: $content"
         }
 
-        override suspend fun trash(projectId: String, cardId: String) {
+        override suspend fun countChildren(projectId: String, cardId: String): Int = 0
+
+        override suspend fun trash(
+            projectId: String,
+            cardId: String,
+            children: TrashCardChildren,
+        ) {
             calls += "trash $cardId"
         }
     }

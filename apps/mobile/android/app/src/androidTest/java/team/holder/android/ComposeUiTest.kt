@@ -15,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import team.holder.android.contract.TrashCardChildren
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.ui.markdown.HolderMarkdownViewer
 import team.holder.android.ui.screens.CardEditScreen
@@ -205,7 +206,13 @@ class ComposeUiTest {
         override suspend fun update(projectId: String, cardId: String, title: String, content: String) {
             calls += "update $cardId: $content"
         }
-        override suspend fun trash(projectId: String, cardId: String) {
+        override suspend fun countChildren(projectId: String, cardId: String): Int = 0
+
+        override suspend fun trash(
+            projectId: String,
+            cardId: String,
+            children: TrashCardChildren,
+        ) {
             calls += "trash $cardId"
         }
     }

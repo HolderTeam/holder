@@ -44,6 +44,7 @@ import team.holder.android.contract.RecoverySnapshotRestore
 import team.holder.android.contract.RecoverySnapshotRestorePrivacyMode
 import team.holder.android.contract.Search
 import team.holder.android.contract.Trash
+import team.holder.android.contract.TrashCardChildren
 import team.holder.android.contract.CardHistoryRestoreResult
 import team.holder.android.contract.CardHistoryVersion
 import team.holder.android.contract.CompareCardHistoryMode
@@ -858,6 +859,19 @@ object HolderNative {
         return result.distinctBy { it.cardId }
     }
 
+    /** Counts the live cards directly under [cardId]. */
+    fun countCardChildren(projectId: String, cardId: String): Int = readLane.call { context ->
+        val parent = ListCardsParent.CardId(cardId)
+        var count = 0
+        var cursor: String? = null
+        do {
+            val page = Cards.listCards(context, projectId, parent, limit = 500, cursor = cursor)
+            count += page.items.size
+            cursor = page.nextCursor
+        } while (cursor != null)
+        count
+    }
+
     /** The cards around [cardId], from core rather than from every card in the project. */
     fun cardNeighbours(projectId: String, cardId: String): HolderCardNeighbours {
         val around = readLane.call { Cards.getCardNeighbours(it, projectId, cardId) }
@@ -1016,8 +1030,12 @@ object HolderNative {
     }
 
     /** Soft-deletes (trashes) a card; it stops appearing in listCards until restored or purged. */
-    fun deleteCard(projectId: String, cardId: String) {
-        saveLane.call { Cards.trashCard(it, projectId, cardId) }
+    fun deleteCard(
+        projectId: String,
+        cardId: String,
+        children: TrashCardChildren = TrashCardChildren.PROMOTE,
+    ) {
+        saveLane.call { Cards.trashCard(it, projectId, cardId, children) }
     }
 
     fun listTrashedCards(projectId: String): List<HolderTrashedCard> =
