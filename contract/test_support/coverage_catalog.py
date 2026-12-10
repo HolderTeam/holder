@@ -60,6 +60,10 @@ NATIVE = {
         "C", "core/tests/ContractCardNeighbours_test.cpp",
         "Edit-order and sibling neighbours, ties, live cards only, and not-found cards",
     ),
+    "search_cards_by_exact_title": (
+        "C", "apps/mobile/android/app/src/androidTest/java/team/holder/android/CardListBoardMoveTest.kt",
+        "Exact emoji and punctuation titles through JNI, with pagination across duplicate titles",
+    ),
     "read_holder_message": (
         "C", "core/tests/ContractMessages_test.cpp",
         "A device request goes out as a message and is read back as one",
