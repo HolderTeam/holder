@@ -9,9 +9,12 @@
 
 #include <atomic>
 #include <boost/asio.hpp>
+#include <chrono>
 #include <cstddef>
+#include <cstdio>
 #include <functional>
 #include <future>
+#include <latch>
 #include <optional>
 #include <string>
 #include <thread>
@@ -947,20 +950,36 @@ TEST_CASE("Listener stop closes queued save requests and queued responses", "[li
 }
 
 TEST_CASE("Listener stop drops queued background work and returns promptly", "[listener]") {
-  namespace http = boost::beast::http;
+  using Clock = std::chrono::steady_clock;
+  const auto started_at = Clock::now();
+  const auto record = [started_at](const char* event) {
+    const auto now = Clock::now();
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - started_at);
+    std::fprintf(
+        stderr,
+        "listener shutdown test +%lld ms: %s\n",
+        static_cast<long long>(elapsed.count()),
+        event
+    );
+    std::fflush(stderr);
+    return now;
+  };
 
   const auto dir = make_temp_dir();
   const auto db_path = dir / "holder.db";
   holder::platform::Db db;
   db.open(db_path);
-  std::atomic<int> foreground_started{0};
+  std::promise<void> foreground_started;
+  auto foreground_entered = foreground_started.get_future();
+  std::latch foreground_gate{1};
   std::atomic<int> background_runs{0};
 
   HookedSecretStore secrets;
-  secrets.on_get = [&foreground_started](const std::string&) {
-    foreground_started.fetch_add(1);
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    return std::optional<holder::privacy::StoredSecret>();
+  secrets.on_get = [&](const std::string&) -> std::optional<holder::privacy::StoredSecret> {
+    foreground_started.set_value();
+    foreground_gate.wait();
+    record("foreground handler completed");
+    return std::nullopt;
   };
   secrets.on_remove = [&background_runs](const std::string&) {
     background_runs.fetch_add(1);
@@ -1007,58 +1026,60 @@ TEST_CASE("Listener stop drops queued background work and returns promptly", "[l
   }
 
   holder::core::SignalHandler signals;
-  auto run_future = std::async(std::launch::async, [&listener, &signals]() {
+  auto run_future = std::async(std::launch::async, [&]() {
     listener.run(signals);
+    record("listener run completed");
   });
+  // Destroy this before the run future can wait for the general worker during unwinding.
+  struct ShutdownGuard {
+    holder::api::Listener& listener;
+    std::latch& gate;
+    bool released = false;
+
+    void release_foreground() {
+      if (!released) {
+        gate.count_down();
+        released = true;
+      }
+    }
+
+    ~ShutdownGuard() {
+      release_foreground();
+      listener.stop();
+    }
+  } shutdown{listener, foreground_gate};
   REQUIRE(wait_for_http_listener(bound.bind, bound.port));
 
-  auto foreground = std::async(std::launch::async, [&]() {
-    return holder::test::http_request_raw(
-        bound.bind,
-        bound.port,
-        token,
-        http::verb::get,
-        "/locations?project_id=slow"
-    );
-  });
-
-  for (int i = 0; i < 50 && foreground_started.load() < 1; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  }
-  REQUIRE(foreground_started.load() == 1);
-
   boost::asio::io_context ioc;
-  boost::asio::ip::tcp::resolver resolver(ioc);
-  auto endpoints = resolver.resolve(bound.bind, std::to_string(bound.port));
-  boost::asio::ip::tcp::socket background_socket(ioc);
-  boost::asio::connect(background_socket, endpoints);
-  const std::string background_request = "DELETE /ai/providers/credentials/queued HTTP/1.1\r\n"
-                                         "Host: " +
-                                         bound.bind +
-                                         "\r\n"
-                                         "Authorization: Bearer " +
-                                         token +
-                                         "\r\n"
-                                         "Connection: close\r\n"
-                                         "\r\n";
-  boost::asio::write(background_socket, boost::asio::buffer(background_request));
+  const auto headers = "Host: " + bound.bind + "\r\nAuthorization: Bearer " + token +
+                       "\r\nConnection: close\r\n\r\n";
+  auto foreground_socket = connect_test_socket(ioc, bound.bind, bound.port);
+  write_raw_request(foreground_socket, "GET /locations?project_id=slow HTTP/1.1\r\n" + headers);
+  REQUIRE(foreground_entered.wait_for(std::chrono::seconds(3)) == std::future_status::ready);
 
-  for (int i = 0; i < 50 && listener.background_queue_count() < 1; ++i) {
+  auto background_socket = connect_test_socket(ioc, bound.bind, bound.port);
+  write_raw_request(
+      background_socket,
+      "DELETE /ai/providers/credentials/queued HTTP/1.1\r\n" + headers
+  );
+
+  const auto queue_deadline = Clock::now() + std::chrono::seconds(3);
+  while (listener.background_queue_count() == 0 && Clock::now() < queue_deadline) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   REQUIRE(listener.background_queue_count() >= 1);
+  record("background request observed queued");
 
+  record("stop entered");
   listener.stop();
-  REQUIRE(run_future.wait_for(std::chrono::seconds(3)) == std::future_status::ready);
+  const auto stopped_at = record("stop returned");
+  record("releasing foreground handler");
+  shutdown.release_foreground();
+  const auto status = run_future.wait_until(stopped_at + std::chrono::seconds(3));
+  if (status != std::future_status::ready) record("listener run missed its shutdown deadline");
+  REQUIRE(status == std::future_status::ready);
   run_future.get();
   REQUIRE(background_runs.load() == 0);
-
-  try {
-    (void)foreground.get();
-  } catch (const std::exception& ex) {
-    (void)ex;
-    // Stop may cancel active non-save work as part of deterministic shutdown.
-  }
 }
 
 TEST_CASE("Listener stop cancels in-flight writer response and returns promptly", "[listener]") {
