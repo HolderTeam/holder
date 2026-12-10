@@ -178,6 +178,28 @@ Set `HOLDER_TEST_INSTALL_TRANSLATION_PACK=1` and run the
 `managed_translation_pack` conformance case to exercise the real download
 and the same preview flow against a fresh daemon data directory.
 
+### Bundling French → English
+
+For a native-enabled daemon build, set `-DHOLDER_BUNDLE_FRENCH_TRANSLATION=ON`
+to stage the pinned Argos French → English 1.9 model during the build.
+The build verifies the 66.6 MB archive and stages about 81.8 MB of files,
+including the upstream README and the OPUS-MT CC BY 4.0 attribution.
+Set `HOLDER_FRENCH_TRANSLATION_ARCHIVE` to a local copy of the pinned archive
+to build without a network download.
+
+`cmake --install` puts the model under
+`${CMAKE_INSTALL_DATADIR}/holder-daemon/translation-models/fr-en`.
+Portable packages can place `translation-models/fr-en` beside the executable
+or at its installation root. The daemon finds the French model there without
+an override or a user setup step. German → English remains an optional download.
+
+To verify the installed daemon, point `HOLDER_DAEMON` at the installed binary
+and `HOLDER_DAEMON_CWD` at its installed data directory containing `schema/`.
+Set `HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION=1` and run
+`python -m pytest contract/tests/conformance/test_extractions.py -k bundled_french_translation`.
+The test rejects outgoing package downloads using a local proxy setting and
+checks model provenance and saved pages after a restart.
+
 ## HTTP Request Limits
 
 The daemon accepts a request target of up to 128 KiB on the wire. This covers

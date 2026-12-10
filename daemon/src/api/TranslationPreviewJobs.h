@@ -26,13 +26,15 @@ class TranslationPreviewJobs {
   explicit TranslationPreviewJobs(
       holder::translation::TranslateSegments engine,
       std::unique_ptr<TranslationPackService> packs = {},
-      bool manual_model = false
+      bool manual_model = false,
+      std::optional<TranslationPack> bundled_pack = {}
   );
   ~TranslationPreviewJobs();
   void request_stop();
   void stop();
   bool ready() const;
   TranslationPackService* packs() const { return packs_.get(); }
+  const std::optional<TranslationPack>& bundled_pack() const { return bundled_pack_; }
   TranslationPreviewJob enqueue(
       std::string project_id,
       holder::translation::PinnedTranslationSource source
@@ -54,6 +56,7 @@ class TranslationPreviewJobs {
   holder::translation::TranslateSegments engine_;
   std::unique_ptr<TranslationPackService> packs_;
   bool manual_model_;
+  std::optional<TranslationPack> bundled_pack_;
   std::atomic<bool> stop_{false};
   std::mutex mutex_;
   std::unordered_map<std::string, Job> jobs_;

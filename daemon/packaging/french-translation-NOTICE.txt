@@ -1,0 +1,12 @@
+French to English model (Argos Translate package 1.9)
+https://data.argosopentech.com/argospm/v1/translate-fr_en-1_9.argosmodel
+
+This package includes the Argos conversion of the OPUS-MT model, credited to
+Jörg Tiedemann and Santhosh Thottingal. The OPUS-MT model is licensed under
+Creative Commons Attribution 4.0 International.
+https://aclanthology.org/2020.eamt-1.61/
+https://creativecommons.org/licenses/by/4.0/
+
+Holder includes the upstream metadata, SentencePiece tokenizer and CTranslate2
+model files without modification. The upstream README is included. Holder uses
+ICU for sentence boundaries and omits the Stanza tokenizer data from the archive.
