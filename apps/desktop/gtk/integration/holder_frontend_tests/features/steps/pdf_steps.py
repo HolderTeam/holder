@@ -1,3 +1,4 @@
+from hashlib import sha256
 from pathlib import Path
 from time import monotonic, sleep
 from urllib.parse import urlencode
@@ -26,7 +27,7 @@ def import_pdf(project_id, card_id, location_id, path):
     raise AssertionError(f"Timed out importing {path.name}")
 
 
-def seed_project(name, include_locke):
+def seed_project(name):
     project = fixture_request("POST", "/projects", {"name": name, "privacy_mode": "plain"})
     project_id = project["project_id"]
     card = fixture_request("POST", f"/projects/{project_id}/cards", {"title": "PDF sources"})
@@ -38,10 +39,7 @@ def seed_project(name, include_locke):
         "values": {"root_path": str(Path(project["root_path"]).parent / f"{project_id}-assets")},
         "preview": "PDF fixtures",
     })
-    if include_locke:
-        import_pdf(project_id, card["card_id"], location_id, LOCKE)
-    scan = import_pdf(project_id, card["card_id"], location_id, SCAN)
-    return project, scan
+    return project, card, location_id
 
 
 def find_scan(project, scan):
@@ -60,12 +58,52 @@ def find_scan(project, scan):
     raise AssertionError(f"No search result for the scanned page in {project['name']}")
 
 
-@given("two projects contain the same French scan")
+@given("a PDF source card and a separate project with a French scan")
 def seed_pdf_projects(context):
-    context.pdf_project, context.pdf_scan = seed_project("French PDF workflow", include_locke=True)
-    other, other_scan = seed_project("Separate French PDF", include_locke=False)
+    context.pdf_project, context.pdf_card, location_id = seed_project("French PDF workflow")
+    fixture_request("PUT", "/locations/preferred", {
+        "project_id": context.pdf_project["project_id"], "location_id": location_id,
+    })
+    other, other_card, other_location = seed_project("Separate French PDF")
+    other_scan = import_pdf(other["project_id"], other_card["card_id"], other_location, SCAN)
     find_scan(other, other_scan)
-    context.pdf_hit = find_scan(context.pdf_project, context.pdf_scan)
+
+
+@when("I open the PDF source card")
+def open_pdf_card(context):
+    context.driver.select_project(context.pdf_project["name"])
+    context.driver.open_sidebar_card(context.pdf_card["title"])
+
+
+def find_card_asset(project_id, card_id, path):
+    digest = sha256(path.read_bytes()).hexdigest()
+    deadline = monotonic() + 30
+    while monotonic() < deadline:
+        resources = fixture_request("GET", f"/projects/{project_id}/cards/{card_id}/resources")
+        for resource in resources:
+            for asset in resource["assets"]:
+                if asset["original_filename"] == path.name and asset["plaintext_sha256"] == digest:
+                    return {"resource_id": resource["resource_id"], "asset_id": asset["asset_id"]}
+        sleep(0.1)
+    raise AssertionError(f"{path.name} was not attached to the PDF source card")
+
+
+@when('I attach the PDF fixture "{name}"')
+def attach_pdf_fixture(context, name):
+    path = {"Locke": LOCKE, "French scan": SCAN}[name]
+    context.driver.attach_pdf(str(path))
+    project_id = context.pdf_project["project_id"]
+    attached = find_card_asset(project_id, context.pdf_card["card_id"], path)
+    if path == SCAN:
+        context.pdf_scan = attached
+        context.pdf_hit = find_scan(context.pdf_project, attached)
+    else:
+        deadline = monotonic() + 30
+        while monotonic() < deadline:
+            if fixture_request("GET", f"/projects/{project_id}/extractions?asset_id={attached['asset_id']}"):
+                return
+            sleep(0.1)
+        raise AssertionError(f"No extraction was saved for {path.name}")
 
 
 @when("I open the scanned page from project search")

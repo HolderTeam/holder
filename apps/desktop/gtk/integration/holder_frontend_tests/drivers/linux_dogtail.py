@@ -164,6 +164,38 @@ class LinuxDogtailDriver(FrontendDriver):
         width, height = label.size
         rawinput.doubleClick(int(x + width / 2), int(y + height / 2))
 
+    def attach_pdf(self, path: str) -> None:
+        from dogtail import tree
+
+        window = self._current_window()
+        if self._find_visible_named(window, "Attach File…") is None:
+            self.click_pdf_control("Toggle Asset Preview")
+        self.click_pdf_control("Attach File…")
+
+        def file_chooser():
+            # The system file portal can present the chooser in a separate app.
+            return next((child for app in tree.root.children for child in app.children
+                         if child.name == "Attach File"), None)
+
+        try:
+            chooser = self._wait_for(file_chooser)
+        except RuntimeError as exc:
+            windows = [(child.name, child.roleName) for app in tree.root.children for child in app.children]
+            raise AssertionError(f"Attach File chooser did not open. Visible windows: {windows!r}") from exc
+        rawinput.keyCombo("<Control>l")
+        location = self._wait_for(lambda: next((
+            entry for entry in self._text_entries(chooser)
+            if entry.showing and entry.focused
+        ), None))
+        self._set_text(location, path)
+
+        def ready_to_open():
+            button = self._find_visible_named(chooser, "Open")
+            return button if button is not None and button.sensitive else None
+
+        self._click_node(self._wait_for(ready_to_open))
+        self._wait_for(lambda: True if file_chooser() is None else None)
+
     def wait_for_pdf_label(self, text: str) -> None:
         window = self._current_window()
         try:

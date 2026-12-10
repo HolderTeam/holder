@@ -82,10 +82,12 @@ HOLDER_TEST_PACKAGED_PDF=1 HOLDER_OCR_LANGUAGE=fra \
   ./make.sh --name 'Reopen a translated French scan'
 ```
 
-The scenario imports test attachments through the daemon API, then uses GTK
-to open the OCR match, preview and save the translation, and reopen the saved
-page after rebuilding the project. The two-page `fiche-par-idee.pdf` fixture
-uses the existing OCR test JPEG on page 2 and embedded text on page 1.
+The scenario attaches an embedded-text PDF and a French scan using GTK's
+file picker. It checks automatic preview and saved text, opens the OCR match,
+and saves and reopens the translation after rebuilding the project. The
+daemon API seeds the separate project's copy of the scan. The two-page
+`fiche-par-idee.pdf` fixture uses the existing OCR test JPEG on page 2 and
+embedded text on page 1.
 
 ## Runner design
 
