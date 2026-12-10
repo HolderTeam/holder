@@ -499,12 +499,25 @@ std::vector<holder::contract::Extraction> read_extractions(
   return out;
 }
 
-bool valid_extraction_reference(const holder::contract::DocumentRevision& source) {
+static bool valid_extraction_id(const std::string& id) {
   constexpr auto id_characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
-  return source.resource_id.size() >= 4 &&
-         source.resource_id.find_first_not_of(id_characters) == std::string::npos &&
-         source.revision_oid.size() == 40 &&
+  return id.size() >= 4 && id.find_first_not_of(id_characters) == std::string::npos;
+}
+
+bool valid_extraction_reference(const holder::contract::DocumentRevision& source) {
+  return valid_extraction_id(source.resource_id) && source.revision_oid.size() == 40 &&
          source.revision_oid.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+holder::contract::DocumentRevision current_extraction_revision(
+    holder::git::GitRepo& git,
+    const std::string& extraction_id
+) {
+  using namespace holder::contract;
+  if (!valid_extraction_id(extraction_id)) throw InvalidArgument("Invalid source extraction ID");
+  auto revision = git.current_blob_revision(resource_rel_path(extraction_id));
+  if (!revision) throw NotFound("No saved extraction revision");
+  return {extraction_id, std::move(*revision)};
 }
 
 holder::contract::Extraction read_extraction_revision(

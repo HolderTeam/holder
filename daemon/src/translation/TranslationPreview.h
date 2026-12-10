@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <functional>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -41,7 +42,7 @@ using TranslateSegments = std::function<EngineResult(
 struct PinnedTranslationSource {
   holder::contract::DocumentRevision revision;
   std::vector<holder::contract::ExtractionPage> pages;
-  std::string source_language;
+  std::optional<std::string> source_language;
   std::string target_language;
 };
 
@@ -49,7 +50,7 @@ PinnedTranslationSource pin_translation_source(
     holder::platform::Db& db,
     const std::string& project_id,
     const std::string& extraction_id,
-    const std::string& source_language,
+    const std::optional<std::string>& source_language,
     const std::string& target_language
 );
 

@@ -92,13 +92,17 @@ def sync_detailed(
 ) -> Response[ErrorResponse | TranslationPreviewJobResponse]:
     """Pin a saved extraction and queue a translation preview.
 
-     The daemon reads the committed text before queuing work, including when the source PDF is offline.
-    The requested languages must contain text, and the extraction must contain translatable text.
+     With no source language, the worker tries local language detection on the pinned text.
+    The job fails if detection is unavailable, inconclusive, or finds the target language.
+
+    The daemon reads the committed text before queuing work, including when the source PDF is offline.
+    Supplied language tags must contain text, and the extraction must contain translatable text.
     Poll the job for its result. Creating a preview does not save a translation.
 
     Args:
         project_id (str):
-        body (TranslationPreviewRequest): The saved extraction and language pair to translate.
+        body (TranslationPreviewRequest): The saved extraction and language settings for a
+            preview.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -128,13 +132,17 @@ def sync(
 ) -> ErrorResponse | TranslationPreviewJobResponse | None:
     """Pin a saved extraction and queue a translation preview.
 
-     The daemon reads the committed text before queuing work, including when the source PDF is offline.
-    The requested languages must contain text, and the extraction must contain translatable text.
+     With no source language, the worker tries local language detection on the pinned text.
+    The job fails if detection is unavailable, inconclusive, or finds the target language.
+
+    The daemon reads the committed text before queuing work, including when the source PDF is offline.
+    Supplied language tags must contain text, and the extraction must contain translatable text.
     Poll the job for its result. Creating a preview does not save a translation.
 
     Args:
         project_id (str):
-        body (TranslationPreviewRequest): The saved extraction and language pair to translate.
+        body (TranslationPreviewRequest): The saved extraction and language settings for a
+            preview.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -159,13 +167,17 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | TranslationPreviewJobResponse]:
     """Pin a saved extraction and queue a translation preview.
 
-     The daemon reads the committed text before queuing work, including when the source PDF is offline.
-    The requested languages must contain text, and the extraction must contain translatable text.
+     With no source language, the worker tries local language detection on the pinned text.
+    The job fails if detection is unavailable, inconclusive, or finds the target language.
+
+    The daemon reads the committed text before queuing work, including when the source PDF is offline.
+    Supplied language tags must contain text, and the extraction must contain translatable text.
     Poll the job for its result. Creating a preview does not save a translation.
 
     Args:
         project_id (str):
-        body (TranslationPreviewRequest): The saved extraction and language pair to translate.
+        body (TranslationPreviewRequest): The saved extraction and language settings for a
+            preview.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -193,13 +205,17 @@ async def asyncio(
 ) -> ErrorResponse | TranslationPreviewJobResponse | None:
     """Pin a saved extraction and queue a translation preview.
 
-     The daemon reads the committed text before queuing work, including when the source PDF is offline.
-    The requested languages must contain text, and the extraction must contain translatable text.
+     With no source language, the worker tries local language detection on the pinned text.
+    The job fails if detection is unavailable, inconclusive, or finds the target language.
+
+    The daemon reads the committed text before queuing work, including when the source PDF is offline.
+    Supplied language tags must contain text, and the extraction must contain translatable text.
     Poll the job for its result. Creating a preview does not save a translation.
 
     Args:
         project_id (str):
-        body (TranslationPreviewRequest): The saved extraction and language pair to translate.
+        body (TranslationPreviewRequest): The saved extraction and language settings for a
+            preview.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

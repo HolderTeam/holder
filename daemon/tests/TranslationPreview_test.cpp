@@ -108,6 +108,11 @@ TEST_CASE(
   holder_context context(db, fts, &git);
 
   SECTION("an in-flight translation keeps its original revision when the extraction is corrected") {
+    history.write_file("unrelated.txt", "Unrelated project change");
+    history.stage_path("unrelated.txt");
+    history.commit("Unrelated write");
+    REQUIRE(history.head_oid() != original_revision);
+
     const auto engine = [&](std::span<const holder::translation::TranslationSegment> segments,
                             std::string_view from,
                             std::string_view to,
@@ -141,7 +146,9 @@ TEST_CASE(
         engine
     );
     CHECK(preview.source.revision_oid == *original_revision);
-    CHECK(history.head_oid() != original_revision);
+    const auto corrected_revision = history.head_oid();
+    REQUIRE(corrected_revision);
+    CHECK(corrected_revision != original_revision);
     CHECK(holder::resource::ResourceRepo(db).list(project_id).size() == 1);
     const auto saved = holder::contract::create_translation(context, project_id, preview);
     const auto read = holder::contract::get_translation(context, project_id, saved.resource_id);
@@ -151,6 +158,10 @@ TEST_CASE(
     CHECK(read.provenance.source_language == "fi");
     CHECK(read.provenance.processor == "fixture-engine");
     CHECK(read.provenance.processor_version == "1");
+    const auto corrected =
+        holder::translation::pin_translation_source(db, project_id, extraction_id, "fi", "en");
+    CHECK(corrected.revision.revision_oid == *corrected_revision);
+    CHECK(corrected.pages.at(0).text == "Corrected Finnish text");
     REQUIRE(read.pages.size() == english.size());
     for (std::size_t i = 0; i < english.size(); ++i) {
       CHECK(std::cmp_equal(read.pages[i].source_page_number, i + 1));

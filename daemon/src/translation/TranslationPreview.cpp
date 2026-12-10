@@ -5,6 +5,7 @@
 #include "git/RepoLocks.h"
 #include "project/ProjectRepo.h"
 #include "resource/ExtractionStore.h"
+#include "translation/LanguageDetection.h"
 
 #include <algorithm>
 #include <mutex>
@@ -30,11 +31,11 @@ PinnedTranslationSource pin_translation_source(
     holder::platform::Db& db,
     const std::string& project_id,
     const std::string& extraction_id,
-    const std::string& source_language,
+    const std::optional<std::string>& source_language,
     const std::string& target_language
 ) {
-  if (blank(source_language) || blank(target_language))
-    throw holder::contract::InvalidArgument("Source and target languages are required");
+  if ((source_language && blank(*source_language)) || blank(target_language))
+    throw holder::contract::InvalidArgument("Language tags must contain text");
   return holder::contract::with_contract_errors([&] {
     holder::project::ProjectRepo projects(db);
     const auto project = projects.get(project_id);
@@ -50,9 +51,7 @@ PinnedTranslationSource pin_translation_source(
 
     holder::git::GitRepo git;
     git.open_existing(current->root_path);
-    const auto head = git.head_oid();
-    if (!head) throw holder::contract::NotFound("No saved extraction revision");
-    holder::contract::DocumentRevision reference{extraction_id, *head};
+    auto reference = holder::resource::current_extraction_revision(git, extraction_id);
     auto extraction = holder::resource::read_extraction_revision(git, *current, reference);
     if (std::ranges::all_of(extraction.pages, [](const auto& page) {
           return blank(page.text);
@@ -79,7 +78,13 @@ holder::contract::NewTranslation prepare_translation(
   if (segments.empty())
     throw holder::contract::InvalidArgument("Saved extraction contains no text to translate");
 
-  auto result = translate(segments, source.source_language, source.target_language, stop);
+  if (!source.source_language) {
+    source.source_language = detect_source_language(source.pages);
+    const auto target = std::string_view(source.target_language);
+    if (*source.source_language == target.substr(0, target.find('-')))
+      throw SourceLanguageError("The source text already appears to be in the target language.");
+  }
+  auto result = translate(segments, *source.source_language, source.target_language, stop);
   if (result.text.size() != segments.size() || std::ranges::any_of(result.text, blank))
     throw std::runtime_error("Translation engine returned incomplete segments");
   if (blank(result.provenance.processor) || blank(result.provenance.processor_version))

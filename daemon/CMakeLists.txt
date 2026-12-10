@@ -62,6 +62,7 @@ option(CARD_SERVER_ENABLE_MD4C "Enable markdown parsing via md4c" ON)
 option(CARD_SERVER_ENABLE_LIBGIT2 "Enable git support via libgit2" ON)
 option(HOLDER_ENABLE_ENCRYPTED_GIT "Enable encrypted_git feature paths" ON)
 option(HOLDER_ENABLE_NATIVE_TRANSLATION "Enable the experimental local CTranslate2 engine" OFF)
+option(HOLDER_ENABLE_LANGUAGE_DETECTION "Enable local source-language detection with libexttextcat" OFF)
 option(HOLDER_USE_SYSTEM_CASTE "Use packaged libcaste instead of submodules/caste" OFF)
 option(HOLDER_USE_SYSTEM_CORE "Link packaged shared libholder instead of the canonical SDK" OFF)
 option(HOLDER_CATCH_DISCOVER_TESTS "Discover Catch2 tests as individual CTest tests" ON)
@@ -369,6 +370,19 @@ configure_file(
 # ----------------------------
 # Target
 # ----------------------------
+add_library(holder_language_detection STATIC src/translation/LanguageDetection.cpp)
+target_include_directories(holder_language_detection PRIVATE src)
+target_link_libraries(holder_language_detection PRIVATE ${HOLDER_CORE_TARGET})
+if(HOLDER_ENABLE_LANGUAGE_DETECTION)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(EXTTEXTCAT REQUIRED IMPORTED_TARGET libexttextcat>=3.4.7)
+  set(HOLDER_LANGUAGE_FINGERPRINTS_DIR "/usr/share/libexttextcat" CACHE PATH
+    "Directory containing the libexttextcat fingerprint catalogue")
+  target_compile_definitions(holder_language_detection PRIVATE
+    HOLDER_LANGUAGE_FINGERPRINTS_DIR="${HOLDER_LANGUAGE_FINGERPRINTS_DIR}")
+  target_link_libraries(holder_language_detection PRIVATE PkgConfig::EXTTEXTCAT)
+endif()
+
 add_executable(holderd
   src/main.cpp
   src/app/DaemonApp.cpp
@@ -584,6 +598,7 @@ if(HOLDER_ENABLE_NATIVE_TRANSLATION)
 endif()
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 target_link_libraries(holderd PRIVATE
+  holder_language_detection
   ${HOLDER_POPPLER_CPP_TARGET}
   ${HOLDER_OCR_TARGETS}
   CURL::libcurl

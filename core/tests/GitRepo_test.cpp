@@ -1492,6 +1492,8 @@ TEST_CASE("GitRepo latest_change_origin tells this clone's changes from pulled o
   remote_repo.write_file("cards/old.md", "made before the clone");
   remote_repo.stage_paths({"cards/shared.md", "cards/old.md"});
   remote_repo.commit("seed");
+  const auto seed_revision = remote_repo.head_oid();
+  REQUIRE(seed_revision);
 
   holder::git::GitRepo local_repo;
   local_repo.open_or_init(local_dir);
@@ -1500,6 +1502,7 @@ TEST_CASE("GitRepo latest_change_origin tells this clone's changes from pulled o
   // Everything the clone started from is older than its log: it cannot say who made it.
   CHECK(local_repo.latest_change_origin("cards/old.md") == ChangeOrigin::Unknown);
   CHECK(local_repo.latest_change_origin("cards/missing.md") == ChangeOrigin::Unknown);
+  CHECK_FALSE(local_repo.current_blob_revision("cards/missing.md"));
 
   // A fast-forward pull brings another device's change.
   remote_repo.write_file("cards/pulled.md", "made on the other clone");
@@ -1518,6 +1521,8 @@ TEST_CASE("GitRepo latest_change_origin tells this clone's changes from pulled o
   remote_repo.write_file("cards/remote-only.md", "remote");
   remote_repo.stage_paths({"cards/shared.md", "cards/remote-only.md"});
   remote_repo.commit("remote commit");
+  const auto remote_revision = remote_repo.head_oid();
+  REQUIRE(remote_revision);
 
   std::string local_oid;
   std::string remote_oid;
@@ -1532,6 +1537,7 @@ TEST_CASE("GitRepo latest_change_origin tells this clone's changes from pulled o
 
   // The merge commit was made here, but it only kept the other clone's content.
   CHECK(local_repo.latest_change_origin("cards/shared.md") == ChangeOrigin::AnotherDevice);
+  CHECK(local_repo.current_blob_revision("cards/shared.md") == remote_revision);
   CHECK(local_repo.latest_change_origin("cards/remote-only.md") == ChangeOrigin::AnotherDevice);
   CHECK(local_repo.latest_change_origin("cards/local-only.md") == ChangeOrigin::ThisDevice);
   CHECK(local_repo.latest_change_origin("cards/old.md") == ChangeOrigin::Unknown);
@@ -1542,6 +1548,7 @@ TEST_CASE("GitRepo latest_change_origin tells this clone's changes from pulled o
     out << "edited, not committed";
   }
   CHECK(local_repo.latest_change_origin("cards/old.md") == ChangeOrigin::ThisDevice);
+  CHECK(local_repo.current_blob_revision("cards/old.md") == seed_revision);
 }
 
 TEST_CASE("Holder's repositories never check out symlinks", "[git][symlinks]") {

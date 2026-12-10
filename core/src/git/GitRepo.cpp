@@ -1632,6 +1632,18 @@ struct CommitFree {
 };
 using CommitPtr = std::unique_ptr<git_commit, CommitFree>;
 
+CommitPtr head_commit(git_repository* repo) {
+  git_oid head{};
+  int rc = git_reference_name_to_id(&head, repo, "HEAD");
+  if (rc == GIT_ENOTFOUND || rc == GIT_EUNBORNBRANCH) return {};
+  if (rc != 0) throw git_err("git_reference_name_to_id failed", rc); // LCOV_EXCL_LINE
+
+  git_commit* raw = nullptr;
+  rc = git_commit_lookup(&raw, repo, &head);
+  if (rc != 0) throw git_err("git_commit_lookup failed", rc); // LCOV_EXCL_LINE
+  return CommitPtr(raw);
+}
+
 // The blob at relative_path in commit, or nullopt when the path is absent.
 std::optional<git_oid> blob_in_commit(
     git_commit* commit,
@@ -1649,24 +1661,51 @@ std::optional<git_oid> blob_in_commit(
   return out;
 }
 
+git_oid blob_introduction(
+    CommitPtr commit,
+    const git_oid& blob,
+    const std::filesystem::path& relative_path
+) {
+  for (;;) {
+    CommitPtr same_parent;
+    const auto parents = git_commit_parentcount(commit.get());
+    for (unsigned int i = 0; i < parents && !same_parent; ++i) {
+      git_commit* parent = nullptr;
+      const int rc = git_commit_parent(&parent, commit.get(), i);
+      // At a shallow boundary this is the earliest available snapshot of the blob.
+      if (rc == GIT_ENOTFOUND && git_repository_is_shallow(git_commit_owner(commit.get())))
+        continue;
+      if (rc != 0) throw git_err("git_commit_parent failed", rc); // LCOV_EXCL_LINE
+      CommitPtr owned(parent);
+      const auto parent_blob = blob_in_commit(parent, relative_path);
+      if (parent_blob && git_oid_equal(&*parent_blob, &blob)) same_parent = std::move(owned);
+    }
+    if (!same_parent) return *git_commit_id(commit.get());
+    commit = std::move(same_parent);
+  }
+}
+
 bool starts_with(const char* text, std::string_view prefix) {
   return text != nullptr && std::string_view(text).starts_with(prefix);
 }
 
 } // namespace
 
+std::optional<std::string> GitRepo::current_blob_revision(const std::filesystem::path& relative_path
+) {
+  ensure_open();
+  auto commit = head_commit(reinterpret_cast<git_repository*>(repo_));
+  if (!commit) return std::nullopt;
+  const auto blob = blob_in_commit(commit.get(), relative_path);
+  if (!blob) return std::nullopt;
+  return oid_to_hex(blob_introduction(std::move(commit), *blob, relative_path));
+}
+
 ChangeOrigin GitRepo::latest_change_origin(const std::filesystem::path& relative_path) {
   ensure_open();
   auto* repo = reinterpret_cast<git_repository*>(repo_);
-  git_oid head{};
-  int rc = git_reference_name_to_id(&head, repo, "HEAD");
-  if (rc == GIT_ENOTFOUND || rc == GIT_EUNBORNBRANCH) return ChangeOrigin::Unknown;
-  if (rc != 0) throw git_err("git_reference_name_to_id failed", rc); // LCOV_EXCL_LINE
-
-  git_commit* raw = nullptr;
-  rc = git_commit_lookup(&raw, repo, &head);
-  if (rc != 0) throw git_err("git_commit_lookup failed", rc); // LCOV_EXCL_LINE
-  CommitPtr commit(raw);
+  auto commit = head_commit(repo);
+  if (!commit) return ChangeOrigin::Unknown;
   const auto blob = blob_in_commit(commit.get(), relative_path);
   if (!blob) return ChangeOrigin::Unknown;
 
@@ -1675,30 +1714,15 @@ ChangeOrigin GitRepo::latest_change_origin(const std::filesystem::path& relative
     git_oid disk{};
     // Applies the filters Git would, such as core.autocrlf, as when staging the file.
     const auto rel = relative_path.generic_string();
-    rc = git_repository_hashfile(&disk, repo, rel.c_str(), GIT_OBJECT_BLOB, nullptr);
+    const int rc = git_repository_hashfile(&disk, repo, rel.c_str(), GIT_OBJECT_BLOB, nullptr);
     if (rc != 0) throw git_err("git_repository_hashfile failed", rc); // LCOV_EXCL_LINE
     if (!git_oid_equal(&disk, &*blob)) return ChangeOrigin::ThisDevice;
   }
 
-  // Walk back while some parent already had this content. History is a DAG, so this ends.
-  for (;;) {
-    CommitPtr same_parent;
-    const auto parents = git_commit_parentcount(commit.get());
-    for (unsigned int i = 0; i < parents && !same_parent; ++i) {
-      git_commit* parent = nullptr;
-      rc = git_commit_parent(&parent, commit.get(), i);
-      if (rc != 0) throw git_err("git_commit_parent failed", rc); // LCOV_EXCL_LINE
-      CommitPtr owned(parent);
-      const auto parent_blob = blob_in_commit(parent, relative_path);
-      if (parent_blob && git_oid_equal(&*parent_blob, &*blob)) same_parent = std::move(owned);
-    }
-    if (!same_parent) break;
-    commit = std::move(same_parent);
-  }
-  const git_oid introduced = *git_commit_id(commit.get());
+  const auto introduced = blob_introduction(std::move(commit), *blob, relative_path);
 
   git_reflog* reflog = nullptr;
-  rc = git_reflog_read(&reflog, repo, "HEAD");
+  const int rc = git_reflog_read(&reflog, repo, "HEAD");
   if (rc != 0) throw git_err("git_reflog_read failed", rc); // LCOV_EXCL_LINE
   const auto count = git_reflog_entrycount(reflog);
   auto origin = ChangeOrigin::Unknown;
