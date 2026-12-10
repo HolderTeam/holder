@@ -116,6 +116,7 @@ fun CardListScreen(
     onCalendarClick: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val projectTitle = projectName.ifEmpty { "Cards" }
     var cardsState by remember(projectId) { mutableStateOf<LoadState<List<HolderCard>>>(LoadState.Loading) }
     var query by remember(projectId) { mutableStateOf("") }
     // Null means "not searching" -- show the normal card list instead.
@@ -314,7 +315,7 @@ fun CardListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(projectName.ifEmpty { "Cards" }) },
+                title = { Text(projectTitle) },
                 navigationIcon = {
                     IconButton(onClick = { navigateUpOrBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -395,7 +396,7 @@ fun CardListScreen(
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = projectName.ifEmpty { "Cards" },
+                        text = projectTitle,
                         modifier = Modifier.clickable {
                             breadcrumbs = emptyList()
                             currentParentId = null
@@ -468,7 +469,8 @@ fun CardListScreen(
                         },
                         boardViewEnabled = boardViewEnabled,
                         listOrder = listOrder,
-                        currentParentId = currentParentId,
+                        projectTitle = projectTitle,
+                        breadcrumbs = breadcrumbs,
                         onDrillIn = { card ->
                             breadcrumbs = breadcrumbs + (card.cardId to card.title)
                             currentParentId = card.cardId
@@ -586,7 +588,8 @@ private fun CardListBody(
     canLoadMore: Boolean,
     listEnd: ListEnd,
     onRetryMore: () -> Unit,
-    currentParentId: String?,
+    projectTitle: String,
+    breadcrumbs: List<Pair<String, String>>,
     onDrillIn: (HolderCard) -> Unit,
     onMove: (card: HolderCard, intent: CardPlacementIntent, targetCardId: String?) -> Unit,
 ) {
@@ -597,7 +600,8 @@ private fun CardListBody(
             val loaded = state.value
             // On Board, state holds just the open level, already in sibling order.
             // The plain list arrives in its order from core, a page at a time.
-            val cards = if (boardViewEnabled) sortKeyOrderedSiblings(currentParentId, loaded) else loaded
+            val parent = breadcrumbs.lastOrNull()
+            val cards = if (boardViewEnabled) sortKeyOrderedSiblings(parent?.first, loaded) else loaded
             if (cards.isEmpty()) {
                 PullableMessage { Text("No cards yet") }
             } else {
@@ -717,11 +721,18 @@ private fun CardListBody(
                                         text = { Text("Move Into…") },
                                         onClick = { onMoveIntoRequested(card) },
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text("Move Up a Level") },
-                                        enabled = card.parentCardId != null,
-                                        onClick = { onMove(card, CardPlacementIntent.UP_LEVEL, null) },
-                                    )
+                                    if (parent != null) {
+                                        DropdownMenuItem(
+                                            text = { Text("Move Out of \"${parent.second}\"") },
+                                            onClick = { onMove(card, CardPlacementIntent.UP_LEVEL, null) },
+                                        )
+                                    }
+                                    if (breadcrumbs.size >= 2) {
+                                        DropdownMenuItem(
+                                            text = { Text("Move to \"$projectTitle\"") },
+                                            onClick = { onMove(card, CardPlacementIntent.TO_PROJECT_ROOT, null) },
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text("Move Up") },
                                         onClick = { onMove(card, CardPlacementIntent.LEFT, null) },

@@ -168,9 +168,8 @@ sealed interface CardReferenceResolution {
 
 data class HolderCardReferenceCandidate(val cardId: String, val title: String, val deletedAt: Long?)
 
-/** The contract's move_card intents (CardMove.intent) -- see core's CardPlacementResolver for
- * the full algorithm each one runs. */
-enum class CardPlacementIntent { INTO, BEFORE, AFTER, TO_START, TO_END, LEFT, RIGHT, UP_LEVEL }
+/** Board move actions. TO_PROJECT_ROOT appends to the top level using the contract's TO_END intent. */
+enum class CardPlacementIntent { INTO, BEFORE, AFTER, TO_START, TO_END, LEFT, RIGHT, UP_LEVEL, TO_PROJECT_ROOT }
 
 /** Result of [HolderNative.moveCard] -- the card's new placement, same shape holder-daemon's
  * /move route already returns. [revision] is the card's updated_at after the move. */
@@ -1005,13 +1004,14 @@ object HolderNative {
             Cards.updateCard(it, projectId, cardId, CardUpdate(title = title.ifEmpty { null }, content = content))
         })
 
-    /** Resolves and applies one of eight relative-placement intents to cardId within
+    /** Resolves and applies a placement intent to cardId within
      * projectId, via holder-core's CardPlacementResolver (see that class for the full
      * algorithm/error vocabulary this shares with holder-daemon's /move route). [targetCardId]
      * is required for [CardPlacementIntent.INTO]/[CardPlacementIntent.BEFORE]/
      * [CardPlacementIntent.AFTER] and ignored otherwise. [parentCardId] is an optional override
      * for [CardPlacementIntent.TO_START]/[CardPlacementIntent.TO_END]/[CardPlacementIntent.LEFT]/
-     * [CardPlacementIntent.RIGHT]; when omitted, cardId's current parent is used. Driven by
+     * [CardPlacementIntent.RIGHT]; when omitted, cardId's current parent is used.
+     * [CardPlacementIntent.TO_PROJECT_ROOT] appends to the project's top level. Driven by
      * Board mode's per-card move menu and its drag-to-reorder handle -- see CardListScreen. */
     fun moveCard(
         projectId: String,
@@ -1020,11 +1020,15 @@ object HolderNative {
         targetCardId: String? = null,
         parentCardId: String? = null,
     ): HolderCardMoveResult {
-        val move = CardMove(
-            intent = CardMoveIntent.valueOf(intent.name),
-            targetCardId = targetCardId,
-            parentCardId = parentCardId?.let { Change.Set(it) } ?: Change.Keep,
-        )
+        val move = if (intent == CardPlacementIntent.TO_PROJECT_ROOT) {
+            CardMove(intent = CardMoveIntent.TO_END, parentCardId = Change.Clear)
+        } else {
+            CardMove(
+                intent = CardMoveIntent.valueOf(intent.name),
+                targetCardId = targetCardId,
+                parentCardId = parentCardId?.let { Change.Set(it) } ?: Change.Keep,
+            )
+        }
         val card = saveLane.call { Cards.moveCard(it, projectId, cardId, move) }
         return HolderCardMoveResult(cardId = card.cardId, parentCardId = card.parentCardId, sortKey = card.sortKey)
     }
