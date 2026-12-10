@@ -100,7 +100,13 @@ def test_translation_preview_preserves_positional_language_order():
         "source_language": "de",
         "target_language": "en",
     }
-    assert TranslationPreviewRequest("abcd", "de", "en").to_dict() == german_to_english
+    request = TranslationPreviewRequest("abcd", "de", "en")
+    assert request.to_dict() == german_to_english
+    match request:
+        case TranslationPreviewRequest(extraction_id, source_language, target_language):
+            assert (extraction_id, source_language, target_language) == ("abcd", "de", "en")
+        case _:
+            pytest.fail("The request did not match positionally")
     assert TranslationPreviewRequest.from_dict(german_to_english).to_dict() == german_to_english
 
     automatic = {"extraction_id": "abcd", "target_language": "en"}

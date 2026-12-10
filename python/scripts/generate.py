@@ -44,7 +44,7 @@ def installed_generator_commit() -> str | None:
     return json.loads(direct_url).get("vcs_info", {}).get("commit_id")
 
 
-def preserve_translation_preview_constructor(output: Path) -> None:
+def preserve_translation_preview_positional_order(output: Path) -> None:
     """Keep the existing positional language order when the source becomes optional."""
     path = output / "models" / "translation_preview_request.py"
     source = path.read_text(encoding="utf-8")
@@ -53,7 +53,9 @@ def preserve_translation_preview_constructor(output: Path) -> None:
     anchor = fields + "\n    def to_dict("
     if source.count(decorator) != 1 or source.count(anchor) != 1:
         raise ValueError("Unexpected generated TranslationPreviewRequest layout")
-    constructor = '''
+    compatibility = '''
+    __match_args__ = ("extraction_id", "source_language", "target_language")
+
     def __init__(
         self,
         extraction_id: str,
@@ -69,10 +71,10 @@ def preserve_translation_preview_constructor(output: Path) -> None:
         )
 '''
     source = source.replace(
-        decorator, "@_attrs_define(init=False)\nclass TranslationPreviewRequest:"
+        decorator, "@_attrs_define(init=False, match_args=False)\nclass TranslationPreviewRequest:"
     )
     path.write_text(
-        source.replace(anchor, fields + constructor + "\n    def to_dict("),
+        source.replace(anchor, fields + compatibility + "\n    def to_dict("),
         encoding="utf-8",
     )
 
@@ -419,7 +421,7 @@ def main() -> int:
             cwd=temporary,
         )
         try:
-            preserve_translation_preview_constructor(output)
+            preserve_translation_preview_positional_order(output)
         except (OSError, ValueError) as error:
             parser.error(str(error))
         # Generator's metadata-free output still includes a Ruff cache.
