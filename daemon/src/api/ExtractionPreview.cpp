@@ -182,4 +182,18 @@ holder::contract::Extraction save_pdf_extraction_preview(
   }
 }
 
+ExtractionPreviewDiscard discard_pdf_extraction_preview(
+    std::string project_id,
+    std::string preview_id
+) {
+  const std::lock_guard lock(preview_mutex);
+  prune_previews();
+  const auto it = previews.find(preview_id);
+  if (it == previews.end() || it->second->preview.result.project_id != project_id ||
+      it->second->applying)
+    return {false};
+  previews.erase(it);
+  return {true};
+}
+
 } // namespace holder::api

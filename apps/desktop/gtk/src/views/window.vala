@@ -10,6 +10,26 @@ public class MainWindow : Adw.ApplicationWindow {
         FAILED
     }
 
+    private class PendingOcrReview : Object {
+        public IPdfOcrApi api;
+        public string project_id;
+        public PdfOcrPreview preview;
+
+        public PendingOcrReview(IPdfOcrApi api, string project_id, PdfOcrPreview preview) {
+            this.api = api;
+            this.project_id = project_id;
+            this.preview = preview;
+        }
+
+        public async void discard() {
+            try {
+                yield api.discard_pdf_ocr(project_id, preview.preview_id);
+            } catch (Error e) {
+                debug("Could not discard OCR preview: %s", e.message);
+            }
+        }
+    }
+
     private Adw.ToastOverlay toast_overlay; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
 
     private GLib.ListStore project_store; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -35,6 +55,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private AttachmentLoadTicket? preview_load_ticket;
     private SearchPdfResult? preview_pdf_match;
     private string? saved_pdf_extraction_id;
+    private PendingOcrReview? pending_ocr_review;
     private int preview_initial_page = 1;
     private PdfDownloadState pdf_download_state;
     private ToolboxPane toolbox; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -461,6 +482,7 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.asset_preview_toggled.connect((visible) => {
             workspace.set_asset_preview_visible(visible);
             if (!visible) {
+                asset_preview.close_ocr_review();
                 var was_pdf_search_preview = pdf_preview_project_id != null;
                 clear_pdf_search_preview();
                 attachment_selection.dismiss_preview();
@@ -481,6 +503,8 @@ public class MainWindow : Adw.ApplicationWindow {
         });
         asset_preview.saved_text_requested.connect((use_current) => load_saved_pdf_text.begin(use_current));
         asset_preview.ocr_review_opened.connect(() => check_german_ocr.begin());
+        asset_preview.ocr_review_closed.connect(discard_pending_ocr);
+        asset_preview.widget.unrealize.connect(asset_preview.close_ocr_review);
         asset_preview.ocr_preview_requested.connect((language) => preview_pdf_ocr.begin(language));
         asset_preview.ocr_save_requested.connect((preview) => save_pdf_ocr.begin(preview));
         asset_preview.attach_requested.connect(() => pick_attachment.begin());
@@ -1070,6 +1094,7 @@ public class MainWindow : Adw.ApplicationWindow {
         persist_window_state();
         var decision = close_guard.request_close();
         if (decision != WindowCloseDecision.BLOCK) {
+            asset_preview.close_ocr_review();
             controller.leave_backend();
         }
         return decision == WindowCloseDecision.BLOCK;
@@ -1390,11 +1415,18 @@ public class MainWindow : Adw.ApplicationWindow {
         var api = controller.get_api_client() as IPdfOcrApi;
         var generation = asset_preview.ocr_review_generation;
         if (ticket == null || api == null || !is_ocr_review_current(ticket, api, generation)) return;
+        var project_id = ticket.attachment.resource.project_id;
         try {
-            var review = yield api.preview_pdf_ocr(
-                ticket.attachment.resource.project_id, ticket.attachment.asset, saved_pdf_extraction_id, language
+            var preview = yield api.preview_pdf_ocr(
+                project_id, ticket.attachment.asset, saved_pdf_extraction_id, language
             );
-            if (is_ocr_review_current(ticket, api, generation)) asset_preview.show_ocr_review_result(review);
+            var review = new PendingOcrReview(api, project_id, preview);
+            if (!is_ocr_review_current(ticket, api, generation)) {
+                review.discard.begin();
+                return;
+            }
+            pending_ocr_review = review;
+            asset_preview.show_ocr_review_result(preview);
         } catch (Error e) {
             if (is_ocr_review_current(ticket, api, generation)) asset_preview.show_ocr_review_error(e.message);
         }
@@ -1402,20 +1434,32 @@ public class MainWindow : Adw.ApplicationWindow {
 
     private async void save_pdf_ocr(PdfOcrPreview preview) {
         var ticket = preview_load_ticket;
-        var api = controller.get_api_client() as IPdfOcrApi;
+        var review = pending_ocr_review;
         var generation = asset_preview.ocr_review_generation;
-        if (ticket == null || api == null || !is_ocr_review_current(ticket, api, generation)) return;
+        if (ticket == null || review == null || review.preview != preview ||
+            !is_ocr_review_current(ticket, review.api, generation)) return;
+        // The save owns the preview until it finishes. Closing the view must not discard it.
+        pending_ocr_review = null;
         try {
-            var saved = yield api.save_pdf_ocr(
-                ticket.attachment.resource.project_id, ticket.attachment.asset, preview
-            );
-            if (!is_ocr_review_current(ticket, api, generation)) return;
+            var saved = yield review.api.save_pdf_ocr(review.project_id, ticket.attachment.asset, preview);
+            if (!is_ocr_review_current(ticket, review.api, generation)) return;
             saved_pdf_extraction_id = saved.extraction_id;
             preview_pdf_match = null;
             asset_preview.finish_ocr_review(saved);
         } catch (Error e) {
-            if (is_ocr_review_current(ticket, api, generation)) asset_preview.show_ocr_review_error(e.message);
+            if (is_ocr_review_current(ticket, review.api, generation)) {
+                pending_ocr_review = review;
+                asset_preview.show_ocr_review_error(e.message);
+            } else {
+                review.discard.begin();
+            }
         }
+    }
+
+    private void discard_pending_ocr() {
+        var review = pending_ocr_review;
+        pending_ocr_review = null;
+        if (review != null) review.discard.begin();
     }
 
     private async string ensure_attachment_cached(CardAttachment attachment) throws Error {
@@ -1604,6 +1648,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     internal void on_api_client_connected(IHolderApi api_client) {
+        asset_preview.close_ocr_review();
         disconnect_api_diagnostics();
         diagnostic_client = api_client as ApiClient;
         if (diagnostic_client != null) {
@@ -2202,6 +2247,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     protected override void dispose() {
+        discard_pending_ocr();
         disconnect_api_diagnostics();
         ai_run_controller.stop();
         base.dispose();

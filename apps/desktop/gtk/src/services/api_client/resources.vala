@@ -61,7 +61,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         query.insert("asset_id", asset.asset_id);
         query.insert("ocr_language", language);
         if (extraction_id != null) query.insert("extraction_id", extraction_id);
-        var root = yield client.request_json("POST", extractions_path(project_id) + "/preview", null, query);
+        var root = yield client.request_json("POST", extractions_path(project_id) + "/preview", null, query, true);
         var data = ApiParsersCommon.object_member_or_null(root, "data");
         var result = data == null ? null : ApiParsersCommon.object_member_or_null(data, "result");
         if (result == null || !matches_pdf_source(result, asset)) {
@@ -87,6 +87,11 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
             throw new ApiError.PARSE("Holder received saved text for an unexpected PDF.");
         }
         return parse_pdf_extraction(data);
+    }
+
+    public static async void discard_pdf_ocr(ApiClient client, string project_id, string preview_id) throws Error {
+        var path = extractions_path(project_id) + "/preview/" + Uri.escape_string(preview_id);
+        yield client.request_json("DELETE", path, null, null);
     }
 
     private static bool matches_pdf_source(Json.Object item, ResourceAsset asset) {

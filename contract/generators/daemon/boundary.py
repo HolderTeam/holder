@@ -777,6 +777,14 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             },
             response_mode="envelope",
         ),
+        "discard_pdf_extraction_preview": BoundaryBinding(
+            handler="holder::api::discard_pdf_extraction_preview",
+            header="api/ExtractionPreview.h",
+            services=(),
+            arguments=("project_id", "preview_id"),
+            exceptions={},
+            response_mode="envelope",
+        ),
     }
 
 

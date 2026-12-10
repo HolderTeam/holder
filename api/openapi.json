@@ -9355,6 +9355,72 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Release an unsaved preview in this project. Repeating a discard is safe.",
+        "description": "Release an unsaved preview in this project. Repeating a discard is safe.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "preview_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Preview Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractionPreviewDiscardResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/projects/{project_id}/extractions/{resource_id}/ocr": {
@@ -20128,6 +20194,40 @@
         ],
         "title": "ExtractionPreview",
         "description": "A temporary result of an explicit PDF rerun."
+      },
+      "ExtractionPreviewDiscard": {
+        "properties": {
+          "discarded": {
+            "type": "boolean",
+            "title": "Discarded",
+            "description": "False when the preview was absent, belonged to another project, or was being saved."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "discarded"
+        ],
+        "title": "ExtractionPreviewDiscard",
+        "description": "Whether this request released a temporary extraction preview."
+      },
+      "ExtractionPreviewDiscardResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ExtractionPreviewDiscard"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "ExtractionPreviewDiscardResponse"
       },
       "ExtractionPreviewResponse": {
         "properties": {

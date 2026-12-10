@@ -34,6 +34,7 @@ public interface IPdfOcrApi : Object {
                                                        string? extraction_id, string language) throws Error;
     public abstract async PdfExtractionText save_pdf_ocr(string project_id, ResourceAsset asset,
                                                          PdfOcrPreview preview) throws Error;
+    public abstract async void discard_pdf_ocr(string project_id, string preview_id) throws Error;
 }
 
 public interface IPdfPageSearchApi : Object {

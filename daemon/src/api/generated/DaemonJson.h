@@ -770,6 +770,10 @@ template <> struct codec<holder::api::ExtractionDecision> {
   static json encode(const holder::api::ExtractionDecision& value);
   static holder::api::ExtractionDecision decode(const json& value);
 };
+template <> struct codec<holder::api::ExtractionPreviewDiscard> {
+  static json encode(const holder::api::ExtractionPreviewDiscard& value);
+  static holder::api::ExtractionPreviewDiscard decode(const json& value);
+};
 inline json codec<holder::api::Error>::encode(const holder::api::Error& value) {
   json result = json::object();
   result["code"] = codec<std::string>::encode(value.code);
@@ -5660,6 +5664,27 @@ inline holder::api::ExtractionDecision codec<holder::api::ExtractionDecision>::d
         "mode",
         {"create", "replace", "alternative"}
     );
+  }
+  return result;
+}
+
+inline json codec<holder::api::ExtractionPreviewDiscard>::encode(
+    const holder::api::ExtractionPreviewDiscard& value
+) {
+  json result = json::object();
+  result["discarded"] = codec<bool>::encode(value.discarded);
+  return result;
+}
+inline holder::api::ExtractionPreviewDiscard codec<holder::api::ExtractionPreviewDiscard>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "discarded") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ExtractionPreviewDiscard result{};
+  if (!value.contains("discarded")) throw std::invalid_argument("discarded must be a boolean");
+  if (value.contains("discarded")) {
+    result.discarded = decode_field<bool>(value.at("discarded"), "discarded");
   }
   return result;
 }

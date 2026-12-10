@@ -161,6 +161,58 @@ private void test_review_pdf_ocr_sends_language_and_saves_explicitly(bool replac
     assert(transport.last_content_type == "application/json");
 }
 
+private void test_ocr_preview_can_outlast_normal_requests() {
+    var server = new Soup.Server("server-header", "holder-ocr-preview-test");
+    var extraction = """{"extraction_id":"saved",
+        "source":{"resource_id":"res","asset_id":"pdf","plaintext_sha256":"current"},
+        "pages":[{"page_number":1,"text":"Texte reconnu"}]}""";
+    server.add_handler("/projects/project-1/extractions", (srv, msg, path, query) => {
+        var body = path.has_suffix("/preview")
+            ? """{"ok":true,"data":{"preview_id":"review","base_revision":null,"result":%s}}""".printf(extraction)
+            : """{"ok":true,"data":[%s]}""".printf(extraction);
+        msg.pause();
+        Timeout.add(2500, () => {
+            msg.set_status(200, null);
+            msg.set_response("application/json", Soup.MemoryUse.COPY, (uint8[]) body.data);
+            msg.unpause();
+            return Source.REMOVE;
+        });
+    });
+    try {
+        assert(server.listen(new InetSocketAddress(new InetAddress.from_string("127.0.0.1"), 0),
+                             (Soup.ServerListenOptions) 0));
+    } catch (Error e) {
+        Test.skip(e.message);
+        return;
+    }
+    var base_url = server.get_uris().nth_data(0).to_string();
+    if (base_url.has_suffix("/")) base_url = base_url.substring(0, base_url.length - 1);
+    var normal = new Soup.Session() { timeout = 1 };
+    var client = new HolderLinux.ApiClient(base_url, "token", new HolderLinux.SoupApiHttpTransport(normal));
+    var asset = new HolderLinux.ResourceAsset("pdf", "res", "History.pdf", "application/pdf", 1, "current");
+    bool normal_timed_out = false;
+    HolderLinux.PdfOcrPreview? preview = null;
+    client.read_pdf_text.begin("project-1", asset, null, (obj, result) => {
+        try {
+            client.read_pdf_text.end(result);
+            assert_not_reached();
+        } catch (Error e) {
+            assert(e is HolderLinux.ApiError.TRANSPORT && "timed out" in e.message);
+            normal_timed_out = true;
+        }
+    });
+    client.preview_pdf_ocr.begin("project-1", asset, null, "fra", (obj, result) => {
+        try {
+            preview = client.preview_pdf_ocr.end(result);
+        } catch (Error e) {
+            assert_not_reached();
+        }
+    });
+    assert(wait_for_condition(() => normal_timed_out && preview != null, 6000));
+    assert(preview.preview_id == "review" && preview.result.pages[0] == "Texte reconnu");
+    server.disconnect();
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
 
@@ -173,6 +225,7 @@ public static int main(string[] args) {
     Test.add_func("/api_client_search/read_pdf_text", () => test_read_pdf_text_uses_current_asset_revision(null));
     Test.add_func("/api_client_search/review_pdf_ocr_replace", () => test_review_pdf_ocr_sends_language_and_saves_explicitly(true));
     Test.add_func("/api_client_search/review_pdf_ocr_create", () => test_review_pdf_ocr_sends_language_and_saves_explicitly(false));
+    Test.add_func("/api_client_search/ocr_preview_can_outlast_normal_requests", test_ocr_preview_can_outlast_normal_requests);
     Test.add_func("/api_client_search/read_matching_extraction",
                   () => test_read_pdf_text_uses_current_asset_revision("alternative"));
     return Test.run();

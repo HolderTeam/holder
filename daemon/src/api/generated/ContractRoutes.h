@@ -4032,7 +4032,7 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   static const std::regex path_91("^/locations/([^/]+)/oauth/google\\-drive/callback$");
   if (std::regex_match(route_path, path_91)) return {"GET"};
   static const std::regex path_92("^/projects/([^/]+)/extractions/preview/([^/]+)$");
-  if (std::regex_match(route_path, path_92)) return {"POST"};
+  if (std::regex_match(route_path, path_92)) return {"DELETE", "POST"};
   static const std::regex path_93("^/projects/([^/]+)/history/cards/([^/]+)$");
   if (std::regex_match(route_path, path_93)) return {"GET"};
   static const std::regex path_94("^/projects/([^/]+)/history/resources/([^/]+)$");

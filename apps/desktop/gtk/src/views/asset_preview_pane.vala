@@ -78,6 +78,7 @@ public class AssetPreviewPane : Object {
     public Gtk.Widget widget { get; private set; }
     public signal void saved_text_requested(bool use_current_extraction);
     internal signal void ocr_review_opened();
+    internal signal void ocr_review_closed();
     internal signal void ocr_preview_requested(string language);
     internal signal void ocr_save_requested(PdfOcrPreview preview);
     internal uint ocr_review_generation { get; private set; }
@@ -302,11 +303,19 @@ public class AssetPreviewPane : Object {
         show_saved_pdf_text(saved.pages);
     }
 
+    public void close_ocr_review() {
+        if (!ocr_review_controls.get_visible()) return;
+        reset_ocr_review();
+        show_saved_pdf_text(saved_pages);
+    }
+
     private void reset_ocr_review() {
+        var was_open = ocr_review_controls.get_visible();
         ocr_review_generation++;
         ocr_preview = null;
         ocr_review_controls.set_visible(false);
         review_ocr_button.set_sensitive(true);
+        if (was_open) ocr_review_closed();
     }
 
     private void build_ocr_review(Gtk.Box text_box) {
@@ -355,10 +364,7 @@ public class AssetPreviewPane : Object {
             cancel_ocr_button.set_sensitive(false);
             ocr_save_requested(ocr_preview);
         });
-        cancel_ocr_button.clicked.connect(() => {
-            reset_ocr_review();
-            show_saved_pdf_text(saved_pages);
-        });
+        cancel_ocr_button.clicked.connect(close_ocr_review);
     }
 
     private void clear_pdf() {

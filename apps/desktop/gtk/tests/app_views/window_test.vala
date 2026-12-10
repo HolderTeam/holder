@@ -69,6 +69,8 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     public string? ocr_language;
     public string? ocr_extraction_id;
     public int ocr_saves;
+    public int ocr_previews;
+    public Gee.ArrayList<string> discarded_ocr_previews = new Gee.ArrayList<string>();
     public string[] ocr_pages = {};
     public bool delay_ocr_preview;
     public SourceFunc? finish_ocr_preview;
@@ -102,21 +104,27 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
         assert(project_id == "p1" && asset.asset_id == picked_resource.assets[1].asset_id);
         ocr_extraction_id = extraction_id;
         ocr_language = language;
+        var id = "review-%d".printf(++ocr_previews);
         if (delay_ocr_preview) {
             finish_ocr_preview = preview_pdf_ocr.callback;
             yield;
         }
         var result = new HolderLinux.PdfExtractionText(extraction_id ?? "created", ocr_pages);
-        return new HolderLinux.PdfOcrPreview("review", result, extraction_id != null);
+        return new HolderLinux.PdfOcrPreview(id, result, extraction_id != null);
     }
 
     public async HolderLinux.PdfExtractionText save_pdf_ocr(string project_id, HolderLinux.ResourceAsset asset,
                                                             HolderLinux.PdfOcrPreview preview) throws Error {
         assert(project_id == "p1" && asset.asset_id == picked_resource.assets[1].asset_id);
-        assert(preview.preview_id == "review");
+        assert(preview.preview_id == "review-3" && !discarded_ocr_previews.contains(preview.preview_id));
         ocr_saves++;
         current_pdf_pages = preview.result.pages;
         return preview.result;
+    }
+
+    public async void discard_pdf_ocr(string project_id, string preview_id) throws Error {
+        assert(project_id == "p1");
+        discarded_ocr_previews.add(preview_id);
     }
 
     public async HolderLinux.ProjectResource get_pdf_search_resource(string project_id,
@@ -921,6 +929,7 @@ private void test_review_pdf_ocr(bool has_saved_text) {
     api.delay_ocr_preview = false;
     api.finish_ocr_preview();
     av_settle();
+    assert(api.discarded_ocr_previews.size == 1 && api.discarded_ocr_previews[0] == "review-1");
     assert(reader.buffer.text == (has_saved_text ? "Saved page 2" : ""));
     assert(api.ocr_saves == 0);
     preview_button(pane, "Cancel Review").clicked();
@@ -941,6 +950,7 @@ private void test_review_pdf_ocr(bool has_saved_text) {
             assert(reader.buffer.text == (has_saved_text ? "Saved page 2" : ""));
             assert(preview_button(pane, "Copy Page Text").get_sensitive() == has_saved_text);
             assert(api.ocr_saves == 0);
+            assert(api.discarded_ocr_previews.size == 2 && api.discarded_ocr_previews[1] == "review-2");
         }
     }
     preview_button(pane, has_saved_text ? "Replace Saved Text" : "Save Extracted Text").clicked();
@@ -948,6 +958,12 @@ private void test_review_pdf_ocr(bool has_saved_text) {
         preview_button(pane, "Copy Page Text").get_sensitive()));
     assert(f.shows_label("Page 2 of 11"));
     assert(reader.buffer.text == "Texte reconnu 2");
+    assert(api.discarded_ocr_previews.size == 2);
+    preview_button(pane, "Review OCR…").clicked();
+    preview_button(pane, "Preview OCR").clicked();
+    assert(wait_for_condition(() => f.shows_label("Unsaved OCR preview")));
+    workspace.asset_preview_toggled(false);
+    assert(api.discarded_ocr_previews.size == 3 && api.discarded_ocr_previews[2] == "review-4");
     f.destroy();
 }
 

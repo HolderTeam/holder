@@ -119,3 +119,10 @@ class ExtractionDecision(Record):
 
     mode: Literal["create", "replace", "alternative"]
     """Create a missing extraction, revise the selected extraction, or keep a separate document."""
+
+
+class ExtractionPreviewDiscard(Record):
+    """Whether this request released a temporary extraction preview."""
+
+    discarded: bool
+    """False when the preview was absent, belonged to another project, or was being saved."""

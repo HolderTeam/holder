@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-76 complete daemon-only HTTP boundaries.
+77 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -87,3 +87,4 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_translation_preview_job` | `GET /projects/{project_id}/translation-previews/{job_id}` | `holder::api::get_translation_preview_job` | translation_jobs |
 | `preview_pdf_extraction` | `POST /projects/{project_id}/extractions/preview` | `holder::api::preview_pdf_extraction` | db, secret_store, git_ops, uuid_v4 |
 | `save_pdf_extraction_preview` | `POST /projects/{project_id}/extractions/preview/{preview_id}` | `holder::api::save_pdf_extraction_preview` | db, git_ops |
+| `discard_pdf_extraction_preview` | `DELETE /projects/{project_id}/extractions/preview/{preview_id}` | `holder::api::discard_pdf_extraction_preview` |  |

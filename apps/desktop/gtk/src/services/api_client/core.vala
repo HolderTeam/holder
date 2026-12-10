@@ -553,6 +553,10 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
         return yield ApiClientResourcesEndpoints.save_pdf_ocr(this, project_id, asset, preview);
     }
 
+    public async void discard_pdf_ocr(string project_id, string preview_id) throws Error {
+        yield ApiClientResourcesEndpoints.discard_pdf_ocr(this, project_id, preview_id);
+    }
+
     public async Gee.ArrayList<SearchPdfResult> search_pdf_pages(string project_id, string query_text) throws Error {
         return yield ApiClientSearchEndpoints.search_pdf_pages(this, project_id, query_text);
     }
@@ -604,7 +608,8 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
     internal async Json.Object request_json(string method, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                             string path,
                                             string? request_body,
-                                            HashTable<string, string>? query) throws Error {
+                                            HashTable<string, string>? query,
+                                            bool ocr_preview = false) throws Error {
         return yield ApiClientTransport.request_json( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
             transport,
             base_url,
@@ -613,7 +618,8 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
             path,
             request_body,
             query,
-            (line) => { request_failed(line); }
+            (line) => { request_failed(line); },
+            ocr_preview
         );
     }
 
