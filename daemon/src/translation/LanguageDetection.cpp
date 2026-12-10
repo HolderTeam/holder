@@ -1,0 +1,103 @@
+#include "translation/LanguageDetection.h"
+
+#ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
+#include <libexttextcat/textcat.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <filesystem>
+#include <memory>
+#include <string_view>
+#include <vector>
+#endif
+
+namespace holder::translation {
+#ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
+namespace {
+
+constexpr std::size_t sample_bytes = 768;
+constexpr int minimum_letters = 120;
+constexpr auto undetermined = "Could not determine the source language. Choose it explicitly.";
+
+bool continuation(char byte) { return (static_cast<unsigned char>(byte) & 0xc0U) == 0x80U; }
+
+std::string_view sample(std::string_view text, std::size_t start) {
+  while (start < text.size() && continuation(text[start]))
+    ++start;
+  auto end = std::min(text.size(), start + sample_bytes);
+  while (end < text.size() && continuation(text[end]))
+    --end;
+  return text.substr(start, end - start);
+}
+
+bool worth_classifying(std::string_view text) {
+  return std::ranges::count_if(text, [](unsigned char byte) {
+           return (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') || byte >= 0xc2U;
+         }) >= minimum_letters;
+}
+
+std::string classify(void* classifier, std::string_view sample_text) {
+  // Older libexttextcat builds expect a NUL-terminated input even when given a length.
+  const std::string input(sample_text);
+  const auto* output = textcat_Classify(classifier, input.c_str(), input.size());
+  const std::string_view guess(output ? output : "");
+  if (!guess.starts_with('[') || !guess.ends_with(']') ||
+      guess.find('[', 1) != std::string_view::npos)
+    throw SourceLanguageError(undetermined);
+
+  const auto label = guess.substr(1, guess.size() - 2);
+  const auto code = label.substr(0, label.find('-'));
+  if (code.size() < 2 || code.size() > 3 ||
+      code.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string_view::npos)
+    throw SourceLanguageError(undetermined);
+  return std::string(code);
+}
+
+} // namespace
+#endif
+
+std::string detect_source_language(std::span<const holder::contract::ExtractionPage> pages) {
+#ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
+  std::vector<std::string_view> samples;
+  for (const auto& page : pages) {
+    const auto first = sample(page.text, 0);
+    if (worth_classifying(first)) samples.push_back(first);
+    if (page.text.size() >= 2 * sample_bytes) {
+      const auto last = sample(page.text, page.text.size() - sample_bytes);
+      if (worth_classifying(last)) samples.push_back(last);
+    }
+  }
+  if (samples.empty()) throw SourceLanguageError(undetermined);
+
+  const auto* configured = std::getenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR");
+  const std::filesystem::path directory(
+      configured && *configured ? configured : HOLDER_LANGUAGE_FINGERPRINTS_DIR
+  );
+  const auto config = (directory / "fpdb.conf").string();
+  const auto prefix = (directory / "").generic_string();
+  const std::unique_ptr<void, decltype(&textcat_Done)> classifier(
+      special_textcat_Init(config.c_str(), prefix.c_str()),
+      textcat_Done
+  );
+  if (!classifier)
+    throw SourceLanguageError("Language detection data is unavailable. Choose a source language.");
+
+  const auto language = classify(classifier.get(), samples.front());
+  const std::array positions{samples.size() / 2, samples.size() - 1};
+  std::size_t previous = 0;
+  for (const auto position : positions) {
+    if (position != previous && classify(classifier.get(), samples[position]) != language)
+      throw SourceLanguageError(undetermined);
+    previous = position;
+  }
+  return language;
+#else
+  (void)pages;
+  throw SourceLanguageError(
+      "Language detection is unavailable on this daemon. Choose a source language."
+  );
+#endif
+}
+
+} // namespace holder::translation

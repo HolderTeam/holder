@@ -295,6 +295,7 @@ else()
 endif()
 
 target_link_libraries(holder_daemon_tests PRIVATE
+  holder_language_detection
   ${HOLDER_CORE_TARGET}
   ${HOLDER_POPPLER_CPP_TARGET}
   ${HOLDER_OCR_TARGETS}

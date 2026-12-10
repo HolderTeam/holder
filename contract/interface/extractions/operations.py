@@ -64,8 +64,11 @@ def register(contract: Contract) -> None:
     ) -> TranslationPreviewJob:
         """Pin a saved extraction and queue a translation preview.
 
+        With no source language, the worker tries local language detection on the pinned text.
+        The job fails if detection is unavailable, inconclusive, or finds the target language.
+
         The daemon reads the committed text before queuing work, including when the source PDF is offline.
-        The requested languages must contain text, and the extraction must contain translatable text.
+        Supplied language tags must contain text, and the extraction must contain translatable text.
         Poll the job for its result. Creating a preview does not save a translation.
         """
 

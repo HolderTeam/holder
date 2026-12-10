@@ -12669,7 +12669,7 @@
     "/projects/{project_id}/translation-previews": {
       "post": {
         "summary": "Pin a saved extraction and queue a translation preview.",
-        "description": "The daemon reads the committed text before queuing work, including when the source PDF is offline.\nThe requested languages must contain text, and the extraction must contain translatable text.\nPoll the job for its result. Creating a preview does not save a translation.",
+        "description": "With no source language, the worker tries local language detection on the pinned text.\nThe job fails if detection is unavailable, inconclusive, or finds the target language.\n\nThe daemon reads the committed text before queuing work, including when the source PDF is offline.\nSupplied language tags must contain text, and the extraction must contain translatable text.\nPoll the job for its result. Creating a preview does not save a translation.",
         "parameters": [
           {
             "name": "project_id",
@@ -25125,28 +25125,34 @@
             "$ref": "#/components/schemas/ResourceId",
             "description": "The ID of the saved extraction in the project."
           },
-          "source_language": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Source Language",
-            "description": "The language tag for the saved source text."
-          },
           "target_language": {
             "type": "string",
             "minLength": 1,
             "title": "Target Language",
             "description": "The desired language tag for the translated text."
+          },
+          "source_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Language",
+            "description": "The source language tag. Omit it to detect the language locally on supported daemons."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "extraction_id",
-          "source_language",
           "target_language"
         ],
         "title": "TranslationPreviewRequest",
-        "description": "The saved extraction and language pair to translate."
+        "description": "The saved extraction and language settings for a preview."
       },
       "TranslationProvenance": {
         "properties": {

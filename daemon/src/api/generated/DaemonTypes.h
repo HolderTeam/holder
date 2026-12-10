@@ -776,8 +776,8 @@ struct TranslationPackCatalog {
 
 struct TranslationPreviewRequest {
   std::string extraction_id{};
-  std::string source_language{};
   std::string target_language{};
+  std::optional<std::string> source_language{};
 };
 
 struct TranslationPreviewJob {

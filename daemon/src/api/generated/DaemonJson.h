@@ -5489,8 +5489,10 @@ inline json codec<holder::api::TranslationPreviewRequest>::encode(
 ) {
   json result = json::object();
   result["extraction_id"] = codec<std::string>::encode(value.extraction_id);
-  result["source_language"] = codec<std::string>::encode(value.source_language);
   result["target_language"] = codec<std::string>::encode(value.target_language);
+  result["source_language"] = value.source_language
+                                  ? codec<std::string>::encode(*value.source_language)
+                                  : json(nullptr);
   return result;
 }
 inline holder::api::TranslationPreviewRequest codec<holder::api::TranslationPreviewRequest>::decode(
@@ -5498,8 +5500,8 @@ inline holder::api::TranslationPreviewRequest codec<holder::api::TranslationPrev
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "extraction_id" && it.key() != "source_language" &&
-        it.key() != "target_language")
+    if (it.key() != "extraction_id" && it.key() != "target_language" &&
+        it.key() != "source_language")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::TranslationPreviewRequest result{};
   if (!value.contains("extraction_id"))
@@ -5512,16 +5514,6 @@ inline holder::api::TranslationPreviewRequest codec<holder::api::TranslationPrev
         std::numeric_limits<std::size_t>::max()
     );
   }
-  if (!value.contains("source_language"))
-    throw std::invalid_argument("source_language must be a string");
-  if (value.contains("source_language")) {
-    result.source_language = check_text(
-        decode_field<std::string>(value.at("source_language"), "source_language"),
-        "source_language",
-        1,
-        std::numeric_limits<std::size_t>::max()
-    );
-  }
   if (!value.contains("target_language"))
     throw std::invalid_argument("target_language must be a string");
   if (value.contains("target_language")) {
@@ -5531,6 +5523,18 @@ inline holder::api::TranslationPreviewRequest codec<holder::api::TranslationPrev
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  }
+  if (value.contains("source_language")) {
+    if (value.at("source_language").is_null()) {
+      result.source_language.reset();
+    } else {
+      result.source_language = check_text(
+          decode_field<std::string>(value.at("source_language"), "source_language"),
+          "source_language",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
   }
   return result;
 }

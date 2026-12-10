@@ -757,6 +757,68 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         daemon.close()
 
 
+def test_native_translation_can_detect_source_language(monkeypatch):
+    binary = os.environ.get("HOLDER_DAEMON")
+    model = os.environ.get("HOLDER_TEST_TRANSLATION_MODEL_DIR")
+    if not binary or not model or not os.environ.get("HOLDER_TEST_TRANSLATION_LANGUAGE_DETECTION"):
+        pytest.skip("enable source-language detection and set HOLDER_TEST_TRANSLATION_LANGUAGE_DETECTION to test it")
+    monkeypatch.setenv("HOLDER_TRANSLATION_MODEL_DIR", model)
+    german = (
+        "Sehr geehrte Frau Schneider, vielen Dank für Ihren Brief. Wir haben die Unterlagen geprüft und werden "
+        "Ihnen die schriftliche Bestätigung in der nächsten Woche zusenden. Bitte teilen Sie uns mit, falls sich "
+        "Ihre Anschrift inzwischen geändert hat."
+    )
+    french = (
+        "Madame, nous vous remercions pour votre lettre. Nous avons bien reçu les documents et nous vous "
+        "adresserons une confirmation écrite la semaine prochaine. Veuillez nous prévenir si votre adresse "
+        "a changé depuis notre dernière rencontre."
+    )
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("Translation with local language detection")
+
+        def translate(pages, **settings):
+            extraction = api.call("create_resource", project_id=project, resource={
+                "type": "extraction", "label": "Saved extraction",
+                "metadata": {
+                    "extraction.source.resource_id": ["pdf-source"],
+                    "extraction.source.asset_id": ["pdf-asset"],
+                    "extraction.source.plaintext_sha256": ["a" * 64],
+                    "extraction.operation": ["pdf_embedded_text"],
+                    "extraction.processor": ["poppler-cpp"],
+                    "extraction.processor_version": ["1"],
+                    "extraction.text_layout": ["reading_order"],
+                    "extraction.pages": pages,
+                },
+            })
+            job = api.call("start_translation_preview", project_id=project, request={
+                "extraction_id": extraction["resource_id"], "target_language": "en", **settings,
+            })
+            return eventually(
+                lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
+                lambda status: status["status"] in ("completed", "failed"),
+            )
+
+        translated = translate([german, ""])
+        assert translated["status"] == "completed", translated
+        assert translated["result"]["provenance"]["source_language"] == "de"
+        assert "letter" in translated["result"]["pages"][0]["text"].lower()
+        assert translated["result"]["pages"][1] == {"source_page_number": 2, "text": ""}
+        for pages in (["Danke"], [german, french]):
+            failed = translate(pages)
+            assert failed["status"] == "failed" and failed["result"] is None
+            assert "Could not determine the source language" in failed["error"]
+        english_fixture = CONTRACT.parent / "daemon/tests/fixtures/translation/forging_of_the_sampo.en.txt"
+        same_language = translate([english_fixture.read_text(encoding="utf-8")[:740]])
+        assert same_language["status"] == "failed" and same_language["result"] is None
+        assert "already appears to be in the target language" in same_language["error"]
+        explicit = translate(["Danke"], source_language="de")
+        assert explicit["status"] == "completed", explicit
+    finally:
+        daemon.close()
+
+
 def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
     binary = os.environ.get("HOLDER_DAEMON")
     model = os.environ.get("HOLDER_TEST_TRANSLATION_MODEL_DIR")

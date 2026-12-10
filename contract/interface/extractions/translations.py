@@ -89,14 +89,14 @@ class Translation(NewTranslation):
 
 
 class TranslationPreviewRequest(Record):
-    """The saved extraction and language pair to translate."""
+    """The saved extraction and language settings for a preview."""
 
     extraction_id: ResourceId
     """The ID of the saved extraction in the project."""
-    source_language: Annotated[str, Field(min_length=1)]
-    """The language tag for the saved source text."""
     target_language: Annotated[str, Field(min_length=1)]
     """The desired language tag for the translated text."""
+    source_language: Annotated[str, Field(min_length=1)] | None = None
+    """The source language tag. Omit it to detect the language locally on supported daemons."""
 
 
 class TranslationPreviewJob(Record):

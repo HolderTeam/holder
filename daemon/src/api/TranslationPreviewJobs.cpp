@@ -5,6 +5,7 @@
 #include "api/support/HttpBodyLimits.h"
 #include "core/ActivityTracker.h"
 #include "identity/Uuid.h"
+#include "translation/LanguageDetection.h"
 
 #include <memory>
 #include <utility>
@@ -132,6 +133,8 @@ void TranslationPreviewJobs::run(
       outcome.result = std::move(preview);
     }
   } catch (const holder::translation::SentenceTooLong& error) {
+    outcome.error = error.what();
+  } catch (const holder::translation::SourceLanguageError& error) {
     outcome.error = error.what();
   } catch (...) {
     // Engine errors can contain private input or service details.
