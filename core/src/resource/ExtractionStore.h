@@ -51,6 +51,11 @@ std::optional<holder::contract::OcrProvenance> decode_extraction_ocr(
 
 bool valid_extraction_reference(const holder::contract::DocumentRevision& source);
 
+holder::contract::DocumentRevision current_extraction_revision(
+    holder::git::GitRepo& git,
+    const std::string& extraction_id
+);
+
 // Read the saved text at a project revision with no dependency on the asset bytes.
 holder::contract::Extraction read_extraction_revision(
     holder::git::GitRepo& git,

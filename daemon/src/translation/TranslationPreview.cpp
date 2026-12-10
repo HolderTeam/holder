@@ -51,9 +51,7 @@ PinnedTranslationSource pin_translation_source(
 
     holder::git::GitRepo git;
     git.open_existing(current->root_path);
-    const auto head = git.head_oid();
-    if (!head) throw holder::contract::NotFound("No saved extraction revision");
-    holder::contract::DocumentRevision reference{extraction_id, *head};
+    auto reference = holder::resource::current_extraction_revision(git, extraction_id);
     auto extraction = holder::resource::read_extraction_revision(git, *current, reference);
     if (std::ranges::all_of(extraction.pages, [](const auto& page) {
           return blank(page.text);

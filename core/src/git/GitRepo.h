@@ -229,6 +229,10 @@ class GitRepo {
   // Current commit OID, or nullopt for an unborn repository.
   std::optional<std::string> head_oid();
 
+  // Commit that introduced the file's content at HEAD. Follow a parent that already had
+  // the same blob, including through merges. Return nullopt if the path is absent at HEAD.
+  std::optional<std::string> current_blob_revision(const std::filesystem::path& relative_path);
+
   // Whether HEAD is this full commit ID or descends from it.
   bool head_contains_commit(const std::string& commit_oid_hex);
 
