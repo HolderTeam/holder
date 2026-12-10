@@ -1,7 +1,10 @@
 from hashlib import sha256
+import json
 from pathlib import Path
+import subprocess
 from time import monotonic, sleep
 from urllib.parse import urlencode
+from uuid import uuid4
 
 from behave import given, then, when
 
@@ -98,12 +101,58 @@ def attach_pdf_fixture(context, name):
         context.pdf_scan = attached
         context.pdf_hit = find_scan(context.pdf_project, attached)
     else:
+        context.pdf_book = attached
         deadline = monotonic() + 30
         while monotonic() < deadline:
             if fixture_request("GET", f"/projects/{project_id}/extractions?asset_id={attached['asset_id']}"):
                 return
             sleep(0.1)
         raise AssertionError(f"No extraction was saved for {path.name}")
+
+
+def manifest_path(root, resource_id):
+    return root / "resources" / resource_id[:2] / resource_id[2:4] / f"{resource_id}.json"
+
+
+@when("I load a project revision with both PDFs in one Resource")
+def load_multi_asset_revision(context):
+    project_id = context.pdf_project["project_id"]
+    root = Path(context.pdf_project["root_path"])
+    book_path = manifest_path(root, context.pdf_book["resource_id"])
+    scan_path = manifest_path(root, context.pdf_scan["resource_id"])
+    book = json.loads(book_path.read_text(encoding="utf-8"))
+    scan = json.loads(scan_path.read_text(encoding="utf-8"))
+    book_asset, = book["assets"]
+    scan_asset, = scan["assets"]
+    assert scan_asset["asset_id"] == context.pdf_scan["asset_id"]
+    # Give the scan in the incoming revision its own identity so the daemon
+    # indexes it independently. Keep it second to catch selection of the first asset.
+    scan_asset["asset_id"] = str(uuid4())
+    scan_asset["created_at"] = max(scan_asset["created_at"], book_asset["created_at"] + 1)
+    scan_asset["updated_at"] = max(scan_asset["updated_at"], scan_asset["created_at"])
+    for placement in scan_asset["placements"]:
+        placement["placement_id"] = str(uuid4())
+    book["assets"].append(scan_asset)
+    scan["assets"] = []
+    for path, manifest in ((book_path, book), (scan_path, scan)):
+        path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-c", "user.name=Holder test", "-c", "user.email=test@example.invalid",
+         "commit", "-m", "Group PDF fixtures under one resource", "--",
+         str(book_path.relative_to(root)), str(scan_path.relative_to(root))],
+        cwd=root, check=True, capture_output=True, timeout=10,
+    )
+    previous_extraction = context.pdf_hit["extraction_id"]
+    fixture_request("POST", "/rebuild", {"project_id": project_id})
+
+    resource_id = context.pdf_book["resource_id"]
+    resource = fixture_request("GET", f"/projects/{project_id}/resources/{resource_id}")
+    assert [asset["asset_id"] for asset in resource["assets"]] == [
+        context.pdf_book["asset_id"], scan_asset["asset_id"],
+    ]
+    context.pdf_scan = {"resource_id": resource_id, "asset_id": scan_asset["asset_id"]}
+    context.pdf_hit = find_scan(context.pdf_project, context.pdf_scan)
+    assert context.pdf_hit["extraction_id"] != previous_extraction
 
 
 @when("I open the scanned page from project search")
