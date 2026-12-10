@@ -608,8 +608,7 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
     internal async Json.Object request_json(string method, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                             string path,
                                             string? request_body,
-                                            HashTable<string, string>? query,
-                                            bool ocr_preview = false) throws Error {
+                                            HashTable<string, string>? query) throws Error {
         return yield ApiClientTransport.request_json( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
             transport,
             base_url,
@@ -618,8 +617,13 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
             path,
             request_body,
             query,
-            (line) => { request_failed(line); },
-            ocr_preview
+            (line) => { request_failed(line); }
+        );
+    }
+
+    internal async Json.Object request_ocr_preview(string path, HashTable<string, string> query) throws Error {
+        return yield ApiClientTransport.request_ocr_preview(
+            transport, base_url, auth_token, path, query, (line) => { request_failed(line); }
         );
     }
 

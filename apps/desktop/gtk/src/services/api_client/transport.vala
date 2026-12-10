@@ -10,10 +10,19 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                                                    string path,
                                                    string? request_body,
                                                    HashTable<string, string>? query,
-                                                   ApiRequestDiagnostic? diagnostic = null,
-                                                   bool ocr_preview = false) throws Error {
+                                                   ApiRequestDiagnostic? diagnostic = null) throws Error {
         return yield request_object(transport, base_url, auth_token, method, path,
-                                    request_body, query, true, diagnostic, ocr_preview);
+                                    request_body, query, true, diagnostic, false);
+    }
+
+    internal static async Json.Object request_ocr_preview(IApiHttpTransport transport,
+                                                          string base_url,
+                                                          string auth_token,
+                                                          string path,
+                                                          HashTable<string, string> query,
+                                                          ApiRequestDiagnostic? diagnostic = null) throws Error {
+        return yield request_object(transport, base_url, auth_token, "POST", path,
+                                    null, query, true, diagnostic, true);
     }
 
     internal static async Json.Object request_json_unwrapped(IApiHttpTransport transport,

@@ -61,7 +61,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         query.insert("asset_id", asset.asset_id);
         query.insert("ocr_language", language);
         if (extraction_id != null) query.insert("extraction_id", extraction_id);
-        var root = yield client.request_json("POST", extractions_path(project_id) + "/preview", null, query, true);
+        var root = yield client.request_ocr_preview(extractions_path(project_id) + "/preview", query);
         var data = ApiParsersCommon.object_member_or_null(root, "data");
         var result = data == null ? null : ApiParsersCommon.object_member_or_null(data, "result");
         if (result == null || !matches_pdf_source(result, asset)) {
