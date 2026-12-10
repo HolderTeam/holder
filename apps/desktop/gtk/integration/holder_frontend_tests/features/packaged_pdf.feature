@@ -3,8 +3,15 @@ Feature: Search and translate a scanned PDF with the installed daemon
 
   @isolated @packaged_pdf
   Scenario: Reopen a translated French scan after rebuilding the project
-    Given two projects contain the same French scan
+    Given a PDF source card and a separate project with a French scan
     And the Holder frontend is running
+    When I open the PDF source card
+    And I attach the PDF fixture "Locke"
+    Then the PDF preview should show "Page 1 of 12"
+    When I click the PDF control "Text"
+    Then the PDF text should contain "NEW METHOD"
+    When I attach the PDF fixture "French scan"
+    Then the PDF preview should show "Page 1 of 2"
     When I open the scanned page from project search
     Then the PDF preview should show "Page 2 of 2"
     When I click the PDF control "Text"
