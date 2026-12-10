@@ -94,6 +94,109 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         yield client.request_json("DELETE", path, null, null);
     }
 
+    private static string project_path(string project_id) {
+        return "/projects/" + Uri.escape_string(project_id);
+    }
+
+    public static async PdfTranslationJob start_pdf_translation(ApiClient client, string project_id,
+                                                                 string extraction_id, string? source_language) throws Error {
+        var body = new Json.Object();
+        body.set_string_member("extraction_id", extraction_id);
+        body.set_string_member("target_language", "en");
+        if (source_language != null) body.set_string_member("source_language", source_language);
+        var root = yield client.request_json("POST", project_path(project_id) + "/translation-previews",
+                                             translation_json(body), null);
+        return parse_translation_job(root, extraction_id);
+    }
+
+    public static async PdfTranslationJob get_pdf_translation_job(ApiClient client, string project_id,
+                                                                   string extraction_id, string job_id) throws Error {
+        var path = project_path(project_id) + "/translation-previews/" + Uri.escape_string(job_id);
+        var root = yield client.request_json("GET", path, null, null);
+        var result = parse_translation_job(root, extraction_id);
+        if (result.job_id != job_id) throw new ApiError.PARSE("Holder received an unexpected translation job.");
+        return result;
+    }
+
+    public static async void discard_pdf_translation(ApiClient client, string project_id, string job_id) throws Error {
+        var path = project_path(project_id) + "/translation-previews/" + Uri.escape_string(job_id);
+        yield client.request_json("DELETE", path, null, null);
+    }
+
+    public static async PdfTranslation save_pdf_translation(ApiClient client, string project_id,
+                                                            string extraction_id, PdfTranslation preview) throws Error {
+        var root = yield client.request_json("POST", project_path(project_id) + "/translations",
+                                             translation_json(preview.payload), null);
+        return parse_translation(ApiParsersCommon.object_member_or_null(root, "data"), extraction_id, true);
+    }
+
+    public static async string? find_pdf_translation(ApiClient client, string project_id,
+                                                      string extraction_id) throws Error {
+        var query = new HashTable<string, string>(str_hash, str_equal);
+        query.insert("extraction_id", extraction_id);
+        query.insert("target_language", "en");
+        var root = yield client.request_json("GET", project_path(project_id) + "/translations", null, query);
+        var data = root.get_member("data");
+        if (data == null || data.get_node_type() != Json.NodeType.ARRAY) {
+            throw new ApiError.PARSE("Holder received an unreadable translation list.");
+        }
+        var items = data.get_array();
+        if (items.get_length() == 0) return null;
+        var item = items.get_element(0);
+        if (item.get_node_type() != Json.NodeType.OBJECT) {
+            throw new ApiError.PARSE("Holder received an unreadable saved translation.");
+        }
+        var resource_id = item.get_object().get_string_member_with_default("resource_id", "");
+        if (resource_id == "") throw new ApiError.PARSE("Holder received a translation without an ID.");
+        return resource_id;
+    }
+
+    public static async PdfTranslation read_pdf_translation(ApiClient client, string project_id,
+                                                            string extraction_id, string resource_id) throws Error {
+        var path = project_path(project_id) + "/translations/" + Uri.escape_string(resource_id);
+        var root = yield client.request_json("GET", path, null, null);
+        var result = parse_translation(ApiParsersCommon.object_member_or_null(root, "data"), extraction_id, true);
+        if (result.resource_id != resource_id) throw new ApiError.PARSE("Holder received an unexpected translation.");
+        return result;
+    }
+
+    private static string translation_json(Json.Object body) {
+        var node = new Json.Node(Json.NodeType.OBJECT);
+        node.set_object(body);
+        return Json.to_string(node, false);
+    }
+
+    private static PdfTranslationJob parse_translation_job(Json.Object root, string extraction_id) throws Error {
+        var data = ApiParsersCommon.object_member_or_null(root, "data");
+        var job_id = data?.get_string_member_with_default("job_id", "") ?? "";
+        var status = data?.get_string_member_with_default("status", "") ?? "";
+        if (data == null || job_id == "" ||
+            (status != "queued" && status != "running" && status != "completed" && status != "failed")) {
+            throw new ApiError.PARSE("Holder received an unreadable translation job.");
+        }
+        var result = status == "completed"
+            ? parse_translation(ApiParsersCommon.object_member_or_null(data, "result"), extraction_id, false)
+            : null;
+        return new PdfTranslationJob(job_id, status, result,
+                                     ApiParsersCommon.nullable_string_member_or_null(data, "error"));
+    }
+
+    private static PdfTranslation parse_translation(Json.Object? data, string extraction_id,
+                                                     bool saved) throws Error {
+        var source = data == null ? null : ApiParsersCommon.object_member_or_null(data, "source");
+        var pages = data?.get_member("pages");
+        var resource_id = saved ? data?.get_string_member_with_default("resource_id", "") : null;
+        if (data == null || source == null ||
+            source.get_string_member_with_default("resource_id", "") != extraction_id ||
+            source.get_string_member_with_default("revision_oid", "").length != 40 ||
+            data.get_string_member_with_default("target_language", "") != "en" ||
+            (saved && (resource_id == null || resource_id == "")) ||
+            pages == null || pages.get_node_type() != Json.NodeType.ARRAY || pages.get_array().get_length() == 0) {
+            throw new ApiError.PARSE("Holder received a translation for an unexpected PDF extraction.");
+        }
+        return new PdfTranslation(resource_id, parse_pdf_pages(pages.get_array(), "source_page_number"), data);
+    }
+
     private static bool matches_pdf_source(Json.Object item, ResourceAsset asset) {
         var source = ApiParsersCommon.object_member_or_null(item, "source");
         return source != null &&
@@ -108,7 +211,10 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         if (id == "" || pages_node == null || pages_node.get_node_type() != Json.NodeType.ARRAY) {
             throw new ApiError.PARSE("Holder received unreadable PDF text.");
         }
-        var pages = pages_node.get_array();
+        return new PdfExtractionText(id, parse_pdf_pages(pages_node.get_array(), "page_number"));
+    }
+
+    private static string[] parse_pdf_pages(Json.Array pages, string number_field) throws Error {
         var texts = new string[pages.get_length()];
         for (uint j = 0; j < pages.get_length(); j++) {
             var page_node = pages.get_element(j);
@@ -116,7 +222,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
                 throw new ApiError.PARSE("Holder received an unreadable PDF page.");
             }
             var page = page_node.get_object();
-            if (page.get_int_member_with_default("page_number", 0) != (int64) j + 1) {
+            if (page.get_int_member_with_default(number_field, 0) != (int64) j + 1) {
                 throw new ApiError.PARSE("Holder received PDF pages out of order.");
             }
             var page_text = page.get_member("text");
@@ -126,7 +232,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
             }
             texts[j] = page_text.get_string();
         }
-        return new PdfExtractionText(id, texts);
+        return texts;
     }
 
     public static async ProjectResource get_resource(ApiClient client, string project_id,

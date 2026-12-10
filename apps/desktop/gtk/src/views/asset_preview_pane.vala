@@ -63,6 +63,18 @@ public class AssetPreviewPane : Object {
     private Gtk.Label ocr_status;
     private PdfOcrPreview? ocr_preview;
     private bool ocr_supported;
+    private Gtk.Button translate_button;
+    private Gtk.Button read_translation_button;
+    private Gtk.Box translation_controls;
+    private Gtk.Label translation_status;
+    private Gtk.DropDown translation_language;
+    private Gtk.Button retry_translation_button;
+    private Gtk.Button save_translation_button;
+    private Gtk.Button translation_languages_button;
+    private Gtk.Button close_translation_button;
+    private PdfTranslation? translation;
+    private bool translation_source_available;
+    private bool saved_translation_available;
     private Gtk.Widget page_navigation;
     private Gtk.Box zoom_controls;
     private string[] saved_pages = {};
@@ -82,6 +94,11 @@ public class AssetPreviewPane : Object {
     internal signal void ocr_preview_requested(string language);
     internal signal void ocr_save_requested(PdfOcrPreview preview);
     internal uint ocr_review_generation { get; private set; }
+    internal uint translation_generation { get; private set; }
+    internal signal void translate_requested(string? source_language);
+    internal signal void saved_translation_requested();
+    internal signal void translation_save_requested(PdfTranslation preview);
+    internal signal void translation_languages_requested();
     public signal void attach_requested();
     public signal void close_requested();
     public signal void attachment_selected(uint index);
@@ -214,6 +231,7 @@ public class AssetPreviewPane : Object {
         loading_saved_text = true;
         current_text_button.set_visible(false);
         review_ocr_button.set_visible(false);
+        set_translation_source(false);
         saved_text_status.set_text("Loading saved text…");
         update_pdf_view();
         saved_text_requested(use_current_extraction);
@@ -226,7 +244,13 @@ public class AssetPreviewPane : Object {
 
     private void update_pdf_view() {
         var show_text = text_button.get_active();
-        unowned string[] pages = ocr_preview == null ? saved_pages : ocr_preview.result.pages;
+        unowned string[] pages = saved_pages;
+        if (translation != null) pages = translation.pages;
+        else if (ocr_preview != null) pages = ocr_preview.result.pages;
+        var show_translation_actions = !translation_controls.get_visible() && !ocr_review_controls.get_visible();
+        translate_button.set_visible(show_translation_actions && translation_source_available);
+        read_translation_button.set_visible(show_translation_actions && saved_translation_available);
+        review_ocr_button.set_sensitive(!translation_controls.get_visible() && !ocr_review_controls.get_visible());
         zoom_controls.set_visible(!show_text);
         var page_count = show_text && pages.length > 0 ? pages.length : (pdf?.get_n_pages() ?? 0);
         if (page_count > 0) {
@@ -245,8 +269,8 @@ public class AssetPreviewPane : Object {
             }
             saved_text_scroll.set_visible(has_saved_page && text.length > 0);
             if (has_saved_page && text.length == 0) {
-                saved_text_status.set_text(ocr_preview == null
-                    ? "No text was saved for this page." : "No text was recognized on this page.");
+                saved_text_status.set_text(translation != null ? "No translated text on this page."
+                    : ocr_preview == null ? "No text was saved for this page." : "No text was recognized on this page.");
             }
             saved_text_status.set_visible(!saved_text_scroll.get_visible());
             copy_page_button.set_sensitive(saved_text_scroll.get_visible());
@@ -263,6 +287,7 @@ public class AssetPreviewPane : Object {
 
     private void reset_saved_text() {
         reset_ocr_review();
+        set_translation_source(false);
         ocr_supported = false;
         review_ocr_button.set_visible(false);
         text_button.set_visible(false);
@@ -275,6 +300,104 @@ public class AssetPreviewPane : Object {
         current_text_button.set_visible(false);
         loading_saved_text = false;
         saved_text_view.buffer.set_text("");
+    }
+
+    internal void set_translation_source(bool available) {
+        translation_source_available = available;
+        saved_translation_available = false;
+        close_translation();
+        translate_button.set_visible(available);
+        read_translation_button.set_visible(false);
+    }
+
+    internal void offer_saved_pdf_translation() {
+        saved_translation_available = true;
+        update_pdf_view();
+    }
+
+    internal void close_translation() {
+        if (!translation_controls.get_visible()) return;
+        translation_generation++;
+        translation = null;
+        translation_controls.set_visible(false);
+        update_pdf_view();
+    }
+
+    internal void set_translation_progress(string message, bool saving = false) {
+        translation_status.set_text(message);
+        translation_language.set_visible(false);
+        retry_translation_button.set_visible(false);
+        save_translation_button.set_visible(false);
+        translation_languages_button.set_visible(false);
+        close_translation_button.set_sensitive(!saving);
+    }
+
+    internal void show_translation_result(PdfTranslation result) {
+        translation = result;
+        set_translation_progress(result.resource_id == null ? "Unsaved English translation" : "Saved English translation");
+        save_translation_button.set_visible(result.resource_id == null);
+        if (result.resource_id != null) saved_translation_available = true;
+        update_pdf_view();
+    }
+
+    internal void show_translation_error(string message, bool retry, bool offer_languages) {
+        set_translation_progress(message);
+        translation_language.set_visible(retry);
+        retry_translation_button.set_visible(retry);
+        translation_languages_button.set_visible(offer_languages);
+        save_translation_button.set_visible(translation != null && translation.resource_id == null);
+    }
+
+    private void build_translation(Gtk.Box text_box) {
+        translate_button = new Gtk.Button.with_label("Translate to English") { halign = Gtk.Align.CENTER };
+        read_translation_button = new Gtk.Button.with_label("Open Saved Translation") { halign = Gtk.Align.CENTER };
+        text_box.append(translate_button);
+        text_box.append(read_translation_button);
+
+        translation_controls = new Gtk.Box(Gtk.Orientation.VERTICAL, 6) {
+            visible = false, margin_start = 12, margin_end = 12
+        };
+        translation_status = new Gtk.Label("") { wrap = true, xalign = 0 };
+        translation_language = new Gtk.DropDown(new Gtk.StringList({"Detect Language", "French", "German"}), null);
+        translation_language.set_tooltip_text("Source language");
+        retry_translation_button = new Gtk.Button.with_label("Retry Translation");
+        translation_languages_button = new Gtk.Button.with_label("Add languages");
+        save_translation_button = new Gtk.Button.with_label("Save Translation");
+        save_translation_button.add_css_class("suggested-action");
+        close_translation_button = new Gtk.Button.with_label("Back to PDF Text");
+        translation_controls.append(translation_status);
+        translation_controls.append(translation_language);
+        translation_controls.append(retry_translation_button);
+        translation_controls.append(translation_languages_button);
+        translation_controls.append(save_translation_button);
+        translation_controls.append(close_translation_button);
+        text_box.append(translation_controls);
+
+        translate_button.clicked.connect(() => {
+            translation_controls.set_visible(true);
+            translation_language.set_selected(0);
+            set_translation_progress("Starting translation…");
+            update_pdf_view();
+            translate_requested(null);
+        });
+        retry_translation_button.clicked.connect(() => {
+            set_translation_progress("Starting translation…");
+            var selected = translation_language.get_selected();
+            translate_requested(selected == 1 ? "fr" : selected == 2 ? "de" : null);
+        });
+        read_translation_button.clicked.connect(() => {
+            translation_controls.set_visible(true);
+            set_translation_progress("Loading saved translation…");
+            update_pdf_view();
+            saved_translation_requested();
+        });
+        save_translation_button.clicked.connect(() => {
+            if (translation == null || translation.resource_id != null) return;
+            set_translation_progress("Saving translation…", true);
+            translation_save_requested(translation);
+        });
+        close_translation_button.clicked.connect(close_translation);
+        translation_languages_button.clicked.connect(() => translation_languages_requested());
     }
 
     public void offer_german_ocr() {
@@ -348,6 +471,7 @@ public class AssetPreviewPane : Object {
             cancel_ocr_button.set_sensitive(true);
             ocr_status.set_text("OCR applies to pages without embedded text.");
             ocr_review_controls.set_visible(true);
+            update_pdf_view();
             ocr_review_opened();
         });
         preview_ocr_button.clicked.connect(() => {
@@ -524,6 +648,7 @@ public class AssetPreviewPane : Object {
         current_text_button.clicked.connect(() => request_saved_text(true));
         text_box.append(current_text_button);
         build_ocr_review(text_box);
+        build_translation(text_box);
         state_stack.add_named(text_box, "pdf-text");
 
         text_button = new Gtk.ToggleButton.with_label("Text");

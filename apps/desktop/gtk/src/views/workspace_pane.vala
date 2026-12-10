@@ -8,6 +8,7 @@ public class WorkspacePane : Object {
     private Gtk.ToggleButton editor_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton toolbox_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton asset_preview_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.ToggleButton ai_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label save_state_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Revealer message_revealer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label message_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -228,6 +229,11 @@ public class WorkspacePane : Object {
         }
     }
 
+    internal void show_ai_languages() {
+        ai_toggle_btn.set_active(true);
+        ai_panel.show_languages();
+    }
+
     public bool is_ai_panel_visible() {
         return ai_panel_visible;
     }
@@ -436,7 +442,7 @@ public class WorkspacePane : Object {
             toggle_find_replace_bar(true);
         });
 
-        var ai_toggle_btn = new Gtk.ToggleButton();
+        ai_toggle_btn = new Gtk.ToggleButton();
         ai_toggle_btn.set_icon_name("holder-intelligence-symbolic");
         ai_toggle_btn.set_tooltip_text("Toggle Intelligence panel");
         ai_toggle_btn.toggled.connect(() => {

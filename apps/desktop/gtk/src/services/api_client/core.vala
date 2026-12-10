@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     private IApiHttpTransport transport; // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     private string base_url;
     private string auth_token;
@@ -555,6 +555,34 @@ public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi,
 
     public async void discard_pdf_ocr(string project_id, string preview_id) throws Error {
         yield ApiClientResourcesEndpoints.discard_pdf_ocr(this, project_id, preview_id);
+    }
+
+    public async PdfTranslationJob start_pdf_translation(string project_id, string extraction_id,
+                                                         string? source_language) throws Error {
+        return yield ApiClientResourcesEndpoints.start_pdf_translation(this, project_id, extraction_id, source_language);
+    }
+
+    public async PdfTranslationJob get_pdf_translation_job(string project_id, string extraction_id,
+                                                           string job_id) throws Error {
+        return yield ApiClientResourcesEndpoints.get_pdf_translation_job(this, project_id, extraction_id, job_id);
+    }
+
+    public async void discard_pdf_translation(string project_id, string job_id) throws Error {
+        yield ApiClientResourcesEndpoints.discard_pdf_translation(this, project_id, job_id);
+    }
+
+    public async PdfTranslation save_pdf_translation(string project_id, string extraction_id,
+                                                    PdfTranslation preview) throws Error {
+        return yield ApiClientResourcesEndpoints.save_pdf_translation(this, project_id, extraction_id, preview);
+    }
+
+    public async string? find_pdf_translation(string project_id, string extraction_id) throws Error {
+        return yield ApiClientResourcesEndpoints.find_pdf_translation(this, project_id, extraction_id);
+    }
+
+    public async PdfTranslation read_pdf_translation(string project_id, string extraction_id,
+                                                     string resource_id) throws Error {
+        return yield ApiClientResourcesEndpoints.read_pdf_translation(this, project_id, extraction_id, resource_id);
     }
 
     public async Gee.ArrayList<SearchPdfResult> search_pdf_pages(string project_id, string query_text) throws Error {

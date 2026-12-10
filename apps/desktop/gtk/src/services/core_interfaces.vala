@@ -37,6 +37,45 @@ public interface IPdfOcrApi : Object {
     public abstract async void discard_pdf_ocr(string project_id, string preview_id) throws Error;
 }
 
+public class PdfTranslation : Object {
+    public string? resource_id { get; private set; }
+    public string[] pages;
+    internal Json.Object payload { get; private set; }
+
+    public PdfTranslation(string? resource_id, string[] pages, Json.Object payload) {
+        this.resource_id = resource_id;
+        this.pages = pages;
+        this.payload = payload;
+    }
+}
+
+public class PdfTranslationJob : Object {
+    public string job_id;
+    public string status;
+    public PdfTranslation? result;
+    public string? error;
+
+    public PdfTranslationJob(string job_id, string status, PdfTranslation? result = null, string? error = null) {
+        this.job_id = job_id;
+        this.status = status;
+        this.result = result;
+        this.error = error;
+    }
+}
+
+public interface IPdfTranslationApi : Object {
+    public abstract async PdfTranslationJob start_pdf_translation(string project_id, string extraction_id,
+                                                                  string? source_language) throws Error;
+    public abstract async PdfTranslationJob get_pdf_translation_job(string project_id, string extraction_id,
+                                                                    string job_id) throws Error;
+    public abstract async void discard_pdf_translation(string project_id, string job_id) throws Error;
+    public abstract async PdfTranslation save_pdf_translation(string project_id, string extraction_id,
+                                                             PdfTranslation preview) throws Error;
+    public abstract async string? find_pdf_translation(string project_id, string extraction_id) throws Error;
+    public abstract async PdfTranslation read_pdf_translation(string project_id, string extraction_id,
+                                                              string resource_id) throws Error;
+}
+
 public interface IPdfPageSearchApi : Object {
     public abstract async Gee.ArrayList<SearchPdfResult> search_pdf_pages(string project_id,
                                                                           string query_text) throws Error;

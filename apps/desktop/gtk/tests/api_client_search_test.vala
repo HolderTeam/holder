@@ -213,6 +213,48 @@ private void test_ocr_preview_can_outlast_normal_requests() {
     server.disconnect();
 }
 
+private async void exercise_pdf_translation(FakeApiHttpTransport transport) throws Error {
+    var preview = """{"source":{"resource_id":"extraction","revision_oid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+        "target_language":"en","pages":[{"source_page_number":1,"text":""},{"source_page_number":2,"text":"The text"}],
+        "provenance":{"processor":"ctranslate2","processor_version":"1","source_language":"fr"}}""";
+    var saved = preview.substring(0, preview.length - 1) + ""","resource_id":"saved","project_id":"project"}""";
+    transport.enqueue_read(202, """{"ok":true,"data":{"job_id":"job","status":"queued"}}""");
+    transport.enqueue_read(200, """{"ok":true,"data":{"job_id":"job","status":"completed","result":%s}}""".printf(preview));
+    transport.enqueue_read(201, """{"ok":true,"data":%s}""".printf(saved));
+    transport.enqueue_read(200, """{"ok":true,"data":[{"resource_id":"saved"}]}""");
+    transport.enqueue_read(200, """{"ok":true,"data":%s}""".printf(saved));
+    var client = make_client(transport);
+
+    var queued = yield client.start_pdf_translation("project", "extraction", null);
+    assert(queued.status == "queued" && queued.result == null && transport.last_method == "POST");
+    assert(transport.last_uri.contains("/projects/project/translation-previews"));
+    assert(transport.last_content_type == "application/json");
+    var completed = yield client.get_pdf_translation_job("project", "extraction", queued.job_id);
+    assert(completed.result != null && completed.result.pages[0] == "" && completed.result.pages[1] == "The text");
+    assert(transport.last_uri.has_suffix("/translation-previews/job"));
+    var translation = yield client.save_pdf_translation("project", "extraction", completed.result);
+    assert(translation.resource_id == "saved" && transport.last_method == "POST");
+    assert(transport.last_uri.has_suffix("/translations") && transport.last_content_type == "application/json");
+    var resource_id = yield client.find_pdf_translation("project", "extraction");
+    assert(resource_id == "saved" && transport.last_uri.contains("extraction_id=extraction"));
+    assert(transport.last_uri.contains("target_language=en"));
+    var reopened = yield client.read_pdf_translation("project", "extraction", resource_id);
+    assert(reopened.pages[1] == "The text" && transport.last_uri.has_suffix("/translations/saved"));
+}
+
+private void test_pdf_translation_transport() {
+    bool done = false;
+    exercise_pdf_translation.begin(new FakeApiHttpTransport(), (obj, result) => {
+        try {
+            exercise_pdf_translation.end(result);
+        } catch (Error e) {
+            assert_not_reached();
+        }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
 
@@ -226,6 +268,7 @@ public static int main(string[] args) {
     Test.add_func("/api_client_search/review_pdf_ocr_replace", () => test_review_pdf_ocr_sends_language_and_saves_explicitly(true));
     Test.add_func("/api_client_search/review_pdf_ocr_create", () => test_review_pdf_ocr_sends_language_and_saves_explicitly(false));
     Test.add_func("/api_client_search/ocr_preview_can_outlast_normal_requests", test_ocr_preview_can_outlast_normal_requests);
+    Test.add_func("/api_client_search/pdf_translation_transport", test_pdf_translation_transport);
     Test.add_func("/api_client_search/read_matching_extraction",
                   () => test_read_pdf_text_uses_current_asset_revision("alternative"));
     return Test.run();
