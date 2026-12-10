@@ -19,7 +19,6 @@ import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -97,8 +96,12 @@ class CardListBoardMoveTest {
         }
     }
 
-    private fun openMenuAndSelect(cardTitle: String, menuItemText: String) {
+    private fun openMenu(cardTitle: String) {
         composeRule.onNodeWithText(cardTitle).performTouchInput { longClick() }
+    }
+
+    private fun openMenuAndSelect(cardTitle: String, menuItemText: String) {
+        openMenu(cardTitle)
         composeRule.onNodeWithText(menuItemText).performClick()
     }
 
@@ -156,7 +159,7 @@ class CardListBoardMoveTest {
     }
 
     @Test
-    fun moveUpALevel_reparentsCardToGrandparent() {
+    fun moveOutOfTopLevelParent_movesCardToProjectRootWithoutADuplicateOption() {
         val project = HolderNative.createProject("Board move project")
         val parentTitle = "Parent ${UUID.randomUUID()}"
         val parent = HolderNative.createCard(project.projectId, parentTitle, "")
@@ -173,12 +176,39 @@ class CardListBoardMoveTest {
             composeRule.onAllNodesWithText(childTitle).fetchSemanticsNodes().isNotEmpty()
         }
 
-        openMenuAndSelect(childTitle, "Move Up a Level")
+        openMenu(childTitle)
+        composeRule.onNodeWithText("Move to \"${project.name}\"").assertDoesNotExist()
+        composeRule.onNodeWithText("Move Out of \"$parentTitle\"").performClick()
 
-        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
-            HolderNative.listCards(project.projectId).find { it.cardId == child.cardId }?.parentCardId == null
+        waitForOrder(project.projectId, null, listOf(parent.cardId, child.cardId))
+    }
+
+    @Test
+    fun moveToProject_movesDeeplyNestedCardAndItsChildrenDirectlyToTheProjectRoot() {
+        val project = HolderNative.createProject("Board move project")
+        val top = HolderNative.createCard(project.projectId, "Top folder", "")
+        val parent = HolderNative.createCard(project.projectId, "Nested folder", "", top.cardId)
+        val moving = HolderNative.createCard(project.projectId, "Moving folder", "", parent.cardId)
+        val child = HolderNative.createCard(project.projectId, "Child", "", moving.cardId)
+        val otherTop = HolderNative.createCard(project.projectId, "Other top-level card", "")
+
+        setContent(project.projectId, project.name)
+        for (folder in listOf(top, parent)) {
+            composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+                composeRule.onAllNodesWithText(folder.title).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithText(folder.title).performClick()
         }
-        assertNull(HolderNative.listCards(project.projectId).find { it.cardId == child.cardId }?.parentCardId)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText(moving.title).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        openMenu(moving.title)
+        composeRule.onNodeWithText("Move Out of \"${parent.title}\"").assertExists()
+        composeRule.onNodeWithText("Move to \"${project.name}\"").performClick()
+
+        waitForOrder(project.projectId, null, listOf(top.cardId, otherTop.cardId, moving.cardId))
+        assertEquals(listOf(child.cardId), siblingIds(project.projectId, moving.cardId))
     }
 
     @Test
@@ -218,7 +248,10 @@ class CardListBoardMoveTest {
             composeRule.onAllNodesWithText(b.title).fetchSemanticsNodes().isNotEmpty()
         }
 
-        openMenuAndSelect(b.title, "Move Up")
+        openMenu(b.title)
+        composeRule.onNodeWithText("Move Out of", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Move to \"${project.name}\"").assertDoesNotExist()
+        composeRule.onNodeWithText("Move Up").performClick()
 
         waitForOrder(project.projectId, null, listOf(b.cardId, a.cardId, c.cardId))
     }
