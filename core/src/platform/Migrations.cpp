@@ -399,6 +399,16 @@ UPDATE schema_version SET version = 12 WHERE version = 11;
   tx.commit();
 }
 
+void migrate_v12_to_v13(Db& db) {
+  Tx tx(db);
+  db.exec(R"sql(
+CREATE INDEX IF NOT EXISTS idx_cards_project_created
+  ON cards(project_id, created_at, card_id);
+UPDATE schema_version SET version = 13 WHERE version = 12;
+)sql");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -507,6 +517,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 11:
       migrate_v11_to_v12(db);
       version = 12;
+      migrated = true;
+      break;
+    case 12:
+      migrate_v12_to_v13(db);
+      version = 13;
       migrated = true;
       break;
     default:

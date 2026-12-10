@@ -17,6 +17,7 @@ def _get_kwargs(
     first_day: str,
     last_day: str,
     time_zone: None | str | Unset = UNSET,
+    include_cards: bool | Unset = True,
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
@@ -31,6 +32,8 @@ def _get_kwargs(
     else:
         json_time_zone = time_zone
     params["time_zone"] = json_time_zone
+
+    params["include_cards"] = include_cards
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -97,6 +100,7 @@ def sync_detailed(
     first_day: str,
     last_day: str,
     time_zone: None | str | Unset = UNSET,
+    include_cards: bool | Unset = True,
 ) -> Response[CalendarResponse | ErrorResponse]:
     """What happens in a project over a window of days in a time zone.
 
@@ -108,7 +112,9 @@ def sync_detailed(
     are made and
     changed at instants. Core works out the window's instants from the zone, across daylight-saving
     changes, so every
-    client gets the same answer. An unknown zone is an invalid argument.
+    client gets the same answer. An unknown zone is an invalid argument. With include_cards false,
+    created_cards and
+    updated_cards are empty, for a client that wants only the milestones over a long window.
 
     Args:
         project_id (str):
@@ -116,6 +122,8 @@ def sync_detailed(
         last_day (str):
         time_zone (None | str | Unset): The zone the days are in, such as Europe/London; omit for
             this device's zone.
+        include_cards (bool | Unset): Whether to list the cards made and changed in the window;
+            false for milestones only. Default: True.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -130,6 +138,7 @@ def sync_detailed(
         first_day=first_day,
         last_day=last_day,
         time_zone=time_zone,
+        include_cards=include_cards,
     )
 
     response = client.get_httpx_client().request(
@@ -146,6 +155,7 @@ def sync(
     first_day: str,
     last_day: str,
     time_zone: None | str | Unset = UNSET,
+    include_cards: bool | Unset = True,
 ) -> CalendarResponse | ErrorResponse | None:
     """What happens in a project over a window of days in a time zone.
 
@@ -157,7 +167,9 @@ def sync(
     are made and
     changed at instants. Core works out the window's instants from the zone, across daylight-saving
     changes, so every
-    client gets the same answer. An unknown zone is an invalid argument.
+    client gets the same answer. An unknown zone is an invalid argument. With include_cards false,
+    created_cards and
+    updated_cards are empty, for a client that wants only the milestones over a long window.
 
     Args:
         project_id (str):
@@ -165,6 +177,8 @@ def sync(
         last_day (str):
         time_zone (None | str | Unset): The zone the days are in, such as Europe/London; omit for
             this device's zone.
+        include_cards (bool | Unset): Whether to list the cards made and changed in the window;
+            false for milestones only. Default: True.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -180,6 +194,7 @@ def sync(
         first_day=first_day,
         last_day=last_day,
         time_zone=time_zone,
+        include_cards=include_cards,
     ).parsed
 
 
@@ -190,6 +205,7 @@ async def asyncio_detailed(
     first_day: str,
     last_day: str,
     time_zone: None | str | Unset = UNSET,
+    include_cards: bool | Unset = True,
 ) -> Response[CalendarResponse | ErrorResponse]:
     """What happens in a project over a window of days in a time zone.
 
@@ -201,7 +217,9 @@ async def asyncio_detailed(
     are made and
     changed at instants. Core works out the window's instants from the zone, across daylight-saving
     changes, so every
-    client gets the same answer. An unknown zone is an invalid argument.
+    client gets the same answer. An unknown zone is an invalid argument. With include_cards false,
+    created_cards and
+    updated_cards are empty, for a client that wants only the milestones over a long window.
 
     Args:
         project_id (str):
@@ -209,6 +227,8 @@ async def asyncio_detailed(
         last_day (str):
         time_zone (None | str | Unset): The zone the days are in, such as Europe/London; omit for
             this device's zone.
+        include_cards (bool | Unset): Whether to list the cards made and changed in the window;
+            false for milestones only. Default: True.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -223,6 +243,7 @@ async def asyncio_detailed(
         first_day=first_day,
         last_day=last_day,
         time_zone=time_zone,
+        include_cards=include_cards,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -237,6 +258,7 @@ async def asyncio(
     first_day: str,
     last_day: str,
     time_zone: None | str | Unset = UNSET,
+    include_cards: bool | Unset = True,
 ) -> CalendarResponse | ErrorResponse | None:
     """What happens in a project over a window of days in a time zone.
 
@@ -248,7 +270,9 @@ async def asyncio(
     are made and
     changed at instants. Core works out the window's instants from the zone, across daylight-saving
     changes, so every
-    client gets the same answer. An unknown zone is an invalid argument.
+    client gets the same answer. An unknown zone is an invalid argument. With include_cards false,
+    created_cards and
+    updated_cards are empty, for a client that wants only the milestones over a long window.
 
     Args:
         project_id (str):
@@ -256,6 +280,8 @@ async def asyncio(
         last_day (str):
         time_zone (None | str | Unset): The zone the days are in, such as Europe/London; omit for
             this device's zone.
+        include_cards (bool | Unset): Whether to list the cards made and changed in the window;
+            false for milestones only. Default: True.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -272,5 +298,6 @@ async def asyncio(
             first_day=first_day,
             last_day=last_day,
             time_zone=time_zone,
+            include_cards=include_cards,
         )
     ).parsed

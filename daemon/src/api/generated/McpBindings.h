@@ -569,7 +569,7 @@ inline nlohmann::json invoke_tool(
   if (name == "get_calendar") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "first_day" && it.key() != "last_day" &&
-          it.key() != "time_zone")
+          it.key() != "time_zone" && it.key() != "include_cards")
         throw std::invalid_argument("unknown tool argument");
     }
     auto project_id = check_text(
@@ -604,6 +604,8 @@ inline nlohmann::json invoke_tool(
           1,
           std::numeric_limits<std::size_t>::max()
       );
+    auto include_cards =
+        decode_field<bool>(arguments.value("include_cards", json(true)), "include_cards");
     authorize_project(project_id);
     return json{
         {"data",
@@ -612,7 +614,8 @@ inline nlohmann::json invoke_tool(
              std::move(project_id),
              std::move(first_day),
              std::move(last_day),
-             std::move(time_zone)
+             std::move(time_zone),
+             include_cards
          ))}
     };
   }

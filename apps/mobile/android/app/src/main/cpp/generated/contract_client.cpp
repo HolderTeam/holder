@@ -4784,7 +4784,7 @@ Java_team_holder_android_contract_Milestones_listMilestonesByInstant(JNIEnv* env
 }
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_team_holder_android_contract_Milestones_getCalendar(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_first_day, jstring a_last_day, jstring a_time_zone) {
+Java_team_holder_android_contract_Milestones_getCalendar(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_first_day, jstring a_last_day, jstring a_time_zone, jboolean a_include_cards) {
   if (!context_handle) { fail(env, "context is required"); return nullptr; }
   Keep keep;
   const char* p_project_id = nullptr;
@@ -4795,6 +4795,8 @@ Java_team_holder_android_contract_Milestones_getCalendar(JNIEnv* env, jobject, j
   if (!c_text(env, a_last_day, keep, p_last_day)) return nullptr;
   const char* p_time_zone = nullptr;
   if (!c_text(env, a_time_zone, keep, p_time_zone)) return nullptr;
+  bool v_include_cards = a_include_cards == JNI_TRUE;
+  const bool* p_include_cards = &v_include_cards;
   Arena arena;
   if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
   const holder_calendar* out = nullptr;
@@ -4804,6 +4806,7 @@ Java_team_holder_android_contract_Milestones_getCalendar(JNIEnv* env, jobject, j
       p_first_day,
       p_last_day,
       p_time_zone,
+      p_include_cards,
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_calendar(env, (*out));

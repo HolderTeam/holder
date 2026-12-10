@@ -1172,9 +1172,10 @@ inline std::optional<response> dispatch(
     std::string first_day{};
     std::string last_day{};
     std::optional<std::string> time_zone{};
+    bool include_cards{};
     try {
       const auto query_values = decode_query(query_string);
-      check_query_names(query_values, {"first_day", "last_day", "time_zone"});
+      check_query_names(query_values, {"first_day", "last_day", "time_zone", "include_cards"});
       project_id = contract_json::check_text(
           decode_uri_component(match[1].str(), false),
           "project_id",
@@ -1205,6 +1206,13 @@ inline std::optional<response> dispatch(
             std::numeric_limits<std::size_t>::max()
         );
       }
+      const auto query_include_cards = query_values.find("include_cards");
+      if (query_include_cards != query_values.end()) {
+        const auto& text = query_include_cards->second;
+        include_cards = decode_bool(text, "include_cards");
+      } else {
+        include_cards = true;
+      }
     } catch (const std::invalid_argument& error) {
       return failure(400, "invalid_argument", error.what(), "get_calendar");
     }
@@ -1214,7 +1222,8 @@ inline std::optional<response> dispatch(
           std::move(project_id),
           std::move(first_day),
           std::move(last_day),
-          std::move(time_zone)
+          std::move(time_zone),
+          include_cards
       );
       return success(200, contract_json::encode(result), "get_calendar");
     } catch (const holder::contract::NotFound& error) {

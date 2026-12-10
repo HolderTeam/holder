@@ -100,7 +100,8 @@ class Core:
         try:
             out = c_out(self.model, op)
             result = self.ffi.new(f"const {out[0]}**") if out else None
-            status = getattr(self.lib, f"holder_{operation}")(*c_arguments, arena, *([result] if out else []),
+            # An operation with no result takes no arena either (generators/core/render.py).
+            status = getattr(self.lib, f"holder_{operation}")(*c_arguments, *([arena, result] if out else []),
                                                               self.error_slot())
             self.check(status)
             if not out:

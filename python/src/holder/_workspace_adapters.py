@@ -872,6 +872,7 @@ def read_calendar(
     first_day: str,
     last_day: str,
     time_zone: str | None = None,
+    include_cards: bool = True,
 ) -> Calendar:
     return call(
         calendar_route,
@@ -879,4 +880,5 @@ def read_calendar(
         first_day=first_day,
         last_day=last_day,
         time_zone=time_zone,
+        include_cards=include_cards,
     )

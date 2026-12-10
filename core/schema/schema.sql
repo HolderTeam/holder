@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS cards (
 CREATE INDEX IF NOT EXISTS idx_cards_project_updated
   ON cards(project_id, updated_at, card_id);
 
+-- The cards made in a window of time, as the calendar lists them, with card_id for ties.
+CREATE INDEX IF NOT EXISTS idx_cards_project_created
+  ON cards(project_id, created_at, card_id);
+
 -- card_id breaks sort_key ties, so a level's pages and a card's sibling neighbours need no
 -- sort step.
 CREATE INDEX IF NOT EXISTS idx_cards_project_parent_sort
@@ -511,7 +515,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 12 if empty
+-- Initialize schema version to 13 if empty
 INSERT INTO schema_version(version)
-SELECT 12
+SELECT 13
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

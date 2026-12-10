@@ -107,6 +107,8 @@ def register(contract: Contract) -> None:
         last_day: Annotated[Day, Query()],
         time_zone: Annotated[Annotated[str, Field(min_length=1)] | None, Query(
             description="The zone the days are in, such as Europe/London; omit for this device's zone.")] = None,
+        include_cards: Annotated[bool, Query(
+            description="Whether to list the cards made and changed in the window; false for milestones only.")] = True,
     ) -> Calendar:
         """What happens in a project over a window of days in a time zone.
 
@@ -114,5 +116,6 @@ def register(contract: Contract) -> None:
         after last_day. A milestone is in it when one of its days is in the days, or one of its instants falls in the
         window; a day has no time zone, so it is compared with the days, never turned into an instant. Cards are made and
         changed at instants. Core works out the window's instants from the zone, across daylight-saving changes, so every
-        client gets the same answer. An unknown zone is an invalid argument.
+        client gets the same answer. An unknown zone is an invalid argument. With include_cards false, created_cards and
+        updated_cards are empty, for a client that wants only the milestones over a long window.
         """

@@ -71,12 +71,14 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderCard
 import team.holder.android.HolderMilestone
 import team.holder.android.HolderNative
+import team.holder.android.HolderCalendarCards
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
 
@@ -115,6 +117,13 @@ internal fun calendarDayActivity(milestones: List<HolderMilestone>, cards: List<
         updatedDays = cards.filter { it.updatedAt != it.createdAt }.map { it.updatedAt.toLocalDate() }.toSet(),
     )
 
+/** The cards made and changed on [firstDay] to [lastDay], or null when they couldn't be read. */
+private suspend fun loadCalendarCards(projectId: String, firstDay: LocalDate, lastDay: LocalDate): HolderCalendarCards? {
+    val result = runCatching { withContext(Dispatchers.IO) { HolderNative.calendarCards(projectId, firstDay, lastDay) } }
+    result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+    return result.getOrNull()
+}
+
 /** The dates for a month grid, padded with leading/trailing days from adjacent months so the
  * grid is always a whole number of weeks starting on firstDayOfWeek. */
 internal fun monthGridDates(month: YearMonth, firstDayOfWeek: DayOfWeek): List<LocalDate> {
@@ -146,7 +155,10 @@ fun CalendarScreen(
     val today = LocalDate.now(CALENDAR_ZONE)
     val context = LocalContext.current
     var state by remember(projectId) { mutableStateOf<LoadState<List<HolderMilestone>>>(LoadState.Loading) }
-    var allCards by remember(projectId) { mutableStateOf<List<HolderCard>>(emptyList()) }
+    // Only the cards made and changed in the weeks the grid shows, and on the selected day, not
+    // the whole project's (issue #720).
+    var gridCards by remember(projectId) { mutableStateOf<HolderCalendarCards?>(null) }
+    var dayCards by remember(projectId) { mutableStateOf<Pair<LocalDate, LoadState<HolderCalendarCards>>?>(null) }
     var visibleMonth by remember(projectId) { mutableStateOf(YearMonth.from(today)) }
     var selectedDay by remember(projectId) { mutableStateOf<LocalDate?>(null) }
     var menuOpenFor by remember { mutableStateOf<String?>(null) }
@@ -172,10 +184,20 @@ fun CalendarScreen(
     }
 
     LaunchedEffect(projectId, refreshKey) { refresh() }
-    LaunchedEffect(projectId, refreshKey) {
-        allCards = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listCards(projectId) }
-        }.getOrDefault(emptyList())
+    // A week either side of the month covers the days the grid pads it with.
+    LaunchedEffect(projectId, refreshKey, visibleMonth) {
+        gridCards = loadCalendarCards(projectId, visibleMonth.atDay(1).minusDays(7), visibleMonth.atEndOfMonth().plusDays(7))
+    }
+    LaunchedEffect(projectId, refreshKey, selectedDay) {
+        val day = selectedDay ?: return@LaunchedEffect
+        // Kept while the same day reloads; a new day starts as loading.
+        if (dayCards?.first != day) dayCards = day to LoadState.Loading
+        val result = runCatching { withContext(Dispatchers.IO) { HolderNative.calendarCards(projectId, day, day) } }
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        dayCards = day to result.fold(
+            onSuccess = { LoadState.Success(it) },
+            onFailure = { LoadState.Error(it.message ?: it::class.java.simpleName) },
+        )
     }
 
     fun remove(milestone: HolderMilestone) {
@@ -194,7 +216,10 @@ fun CalendarScreen(
     }
 
     val milestones = (state as? LoadState.Success)?.value ?: emptyList()
-    val activity = calendarDayActivity(milestones, allCards)
+    val activity = calendarDayActivity(
+        milestones,
+        gridCards?.let { (it.created + it.updated).distinctBy { card -> card.cardId } }.orEmpty(),
+    )
     val (milestoneDays, createdDays, updatedDays) = activity
 
     Scaffold(
@@ -239,10 +264,7 @@ fun CalendarScreen(
                     DayDetailPanel(
                         date = selected,
                         milestones = milestones.filter { it.startDay() == selected },
-                        createdCards = allCards.filter { it.createdAt.toLocalDate() == selected },
-                        updatedCards = allCards.filter {
-                            it.updatedAt != it.createdAt && it.updatedAt.toLocalDate() == selected
-                        },
+                        cards = dayCards?.takeIf { it.first == selected }?.second ?: LoadState.Loading,
                         menuOpenFor = menuOpenFor,
                         onDismiss = { selectedDay = null },
                         onNavigateToCard = onNavigateToCard,
@@ -482,8 +504,7 @@ private fun Dot(color: Color) {
 private fun DayDetailPanel(
     date: LocalDate,
     milestones: List<HolderMilestone>,
-    createdCards: List<HolderCard>,
-    updatedCards: List<HolderCard>,
+    cards: LoadState<HolderCalendarCards>,
     menuOpenFor: String?,
     onDismiss: () -> Unit,
     onNavigateToCard: (cardId: String, title: String) -> Unit,
@@ -507,8 +528,16 @@ private fun DayDetailPanel(
             TextButton(onClick = onDismiss) { Text("Show all") }
         }
 
-        if (milestones.isEmpty() && createdCards.isEmpty() && updatedCards.isEmpty()) {
+        val loaded = (cards as? LoadState.Success)?.value
+        val createdCards = loaded?.created.orEmpty()
+        val updatedCards = loaded?.updated.orEmpty()
+        // "Nothing" only once the day's cards have loaded and there really are none.
+        if (milestones.isEmpty() && loaded != null && createdCards.isEmpty() && updatedCards.isEmpty()) {
             CenteredMessage(Modifier.weight(1f)) { Text("Nothing on this day") }
+        } else if (milestones.isEmpty() && cards is LoadState.Loading) {
+            CenteredMessage(Modifier.weight(1f)) { CircularProgressIndicator() }
+        } else if (milestones.isEmpty() && cards is LoadState.Error) {
+            CenteredMessage(Modifier.weight(1f)) { Text("Couldn't load this day's cards") }
         } else {
             LazyColumn(modifier = Modifier.weight(1f)) {
                 if (milestones.isNotEmpty()) {
@@ -525,6 +554,21 @@ private fun DayDetailPanel(
                             onRemoveRequested = { onRemoveRequested(milestone) },
                         )
                     }
+                }
+                when (cards) {
+                    is LoadState.Loading -> item {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(24.dp))
+                        }
+                    }
+                    is LoadState.Error -> item {
+                        Text(
+                            "Couldn't load this day's cards",
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                    is LoadState.Success -> Unit
                 }
                 if (createdCards.isNotEmpty()) {
                     item { CalendarSectionHeader("Created") }

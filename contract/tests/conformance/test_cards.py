@@ -911,6 +911,10 @@ class Cards(RuleBasedStateMachine):
         expected = [{**m, "card_title": self.cards[m["card_id"]]["title"]}
                     for m in self.made_order(self.live_milestones(project)) if any(map(in_window, m["dates"]))]
         assert calendar["milestones"] == expected
+        if not arguments.get("include_cards", True):
+            # Milestones only: no cards, however many were made or changed in the window.
+            assert calendar["created_cards"] == [] and calendar["updated_cards"] == []
+            return
         cards = self.live(project)
         assert calendar["created_cards"] == [
             {name: c[name] for name in METADATA}

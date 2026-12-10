@@ -179,8 +179,14 @@ std::vector<Milestone> list_milestones_by_instant(
   context.invoke("list_milestones_by_instant");
   return {};
 }
-Calendar
-get_calendar(holder_context& context, std::string, std::string, std::string, std::optional<std::string>) {
+Calendar get_calendar(
+    holder_context& context,
+    std::string,
+    std::string,
+    std::string,
+    std::optional<std::string>,
+    bool
+) {
   context.invoke("get_calendar");
   return {};
 }

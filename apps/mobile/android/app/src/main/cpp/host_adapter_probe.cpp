@@ -23,7 +23,7 @@ Java_team_holder_android_HostAdapterNativeProbe_calendarFromNativeThread(
     holder_error* error = nullptr;
     result = holder_get_calendar(
         reinterpret_cast<holder_context*>(static_cast<uintptr_t>(context_handle)),
-        project.c_str(), "2026-11-01", "2026-11-02", nullptr,
+        project.c_str(), "2026-11-01", "2026-11-02", nullptr, nullptr,
         arena, &calendar, &error);
     holder_error_destroy(error);
     holder_arena_free(arena);

@@ -203,29 +203,19 @@ Calendar calendar(
     const std::string& project_id,
     const std::string& first_day,
     const std::string& last_day,
-    const std::optional<std::string>& time_zone
+    const std::optional<std::string>& time_zone,
+    bool include_cards
 ) {
   checked_day(first_day, "first_day");
   checked_day(last_day, "last_day");
   require_project(context, project_id);
   const auto [first_instant, last_instant] = instant_window(first_day, last_day, time_zone);
   Calendar out;
-  std::map<std::string, std::string> titles;
-  for (auto& card : holder::card::CardRepo(context.db).list_all(project_id)) {
-    if (card.deleted_at) continue;
-    titles.emplace(card.card_id, card.title);
-    if (card.created_at >= first_instant && card.created_at <= last_instant)
-      out.created_cards.push_back(card);
-    if (card.updated_at != card.created_at && card.updated_at >= first_instant &&
-        card.updated_at <= last_instant)
-      out.updated_cards.push_back(std::move(card));
+  holder::card::CardRepo cards(context.db);
+  if (include_cards) {
+    out.created_cards = cards.list_created_between(project_id, first_instant, last_instant);
+    out.updated_cards = cards.list_updated_between(project_id, first_instant, last_instant);
   }
-  std::ranges::sort(out.created_cards, {}, [](const auto& card) {
-    return std::tie(card.created_at, card.card_id);
-  });
-  std::ranges::sort(out.updated_cards, {}, [](const auto& card) {
-    return std::tie(card.updated_at, card.card_id);
-  });
 
   holder::card::MilestoneRepo repo(context.db);
   auto milestones = repo.list_days_in_range(project_id, std::nullopt, first_day, last_day);
@@ -239,10 +229,18 @@ Calendar calendar(
   std::ranges::sort(milestones, {}, [](const auto& m) {
     return std::tie(m.created_at, m.milestone_id);
   });
+  // Titles for just the milestones' cards. A card that isn't live has no title here, and its
+  // milestones are left out.
+  std::map<std::string, std::optional<std::string>> titles;
   for (const auto& milestone : milestones) {
-    const auto title = titles.find(milestone.card_id);
-    if (title == titles.end()) continue;
-    out.milestones.push_back({to_milestone(milestone), title->second});
+    auto [title, unseen] = titles.try_emplace(milestone.card_id);
+    if (unseen) {
+      if (auto card =
+              cards.find_by_id(project_id, milestone.card_id, holder::model::CardScope::Live))
+        title->second = std::move(card->title);
+    }
+    if (!title->second) continue;
+    out.milestones.push_back({to_milestone(milestone), *title->second});
   }
   return out;
 }
@@ -322,10 +320,11 @@ Calendar get_calendar(
     std::string project_id,
     std::string first_day,
     std::string last_day,
-    std::optional<std::string> time_zone
+    std::optional<std::string> time_zone,
+    bool include_cards
 ) {
   return with_contract_errors([&] {
-    return calendar(context, project_id, first_day, last_day, time_zone);
+    return calendar(context, project_id, first_day, last_day, time_zone, include_cards);
   });
 }
 

@@ -715,14 +715,17 @@ class Holder:
         last_day: str,
         *,
         time_zone: str | None = None,
+        include_cards: bool = True,
     ) -> Calendar:
-        """Read milestones and card changes over an inclusive window of days."""
+        """Read milestones and card changes over an inclusive window of days; with
+        include_cards false, only the milestones."""
         result = read_calendar(
             self._call,
             project_id,
             first_day=first_day,
             last_day=last_day,
             time_zone=time_zone,
+            include_cards=include_cards,
         )
         return cast("Calendar", result.to_dict())
 

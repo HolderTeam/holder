@@ -646,6 +646,71 @@ std::optional<holder::model::Card> first_neighbour(
 
 } // namespace
 
+namespace {
+
+// Live cards whose [column] is from [first] to [last], in that column's order and then by card ID.
+std::vector<holder::model::Card> cards_between(
+    sqlite3* db,
+    const char* sql,
+    const std::string& project_id,
+    long long first,
+    long long last
+) {
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+    throw_sqlite(db, "prepare cards in a window failed"); // LCOV_EXCL_LINE
+  }
+  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement(
+      stmt,
+      sqlite3_finalize
+  );
+  bind_text(stmt, 1, project_id);
+  bind_int64(stmt, 2, first);
+  bind_int64(stmt, 3, last);
+  std::vector<holder::model::Card> out;
+  while (true) {
+    const int rc = sqlite3_step(stmt);
+    if (rc == SQLITE_DONE) break;
+    if (rc != SQLITE_ROW) throw_sqlite(db, "cards in a window failed"); // LCOV_EXCL_LINE
+    out.push_back(read_card(stmt));
+  }
+  return out;
+}
+
+} // namespace
+
+std::vector<holder::model::Card> CardRepo::list_created_between(
+    const std::string& project_id,
+    long long first,
+    long long last
+) const {
+  return cards_between(
+      db_.handle(),
+      "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, "
+      "updated_at, deleted_at FROM cards WHERE project_id = ?1 AND created_at BETWEEN ?2 AND ?3 "
+      "AND deleted_at IS NULL ORDER BY created_at, card_id;",
+      project_id,
+      first,
+      last
+  );
+}
+
+std::vector<holder::model::Card> CardRepo::list_updated_between(
+    const std::string& project_id,
+    long long first,
+    long long last
+) const {
+  return cards_between(
+      db_.handle(),
+      "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, "
+      "updated_at, deleted_at FROM cards WHERE project_id = ?1 AND updated_at BETWEEN ?2 AND ?3 "
+      "AND updated_at != created_at AND deleted_at IS NULL ORDER BY updated_at, card_id;",
+      project_id,
+      first,
+      last
+  );
+}
+
 CardNeighbourCards CardRepo::find_neighbours(const holder::model::Card& card) const {
   return {
       .newer = first_neighbour(
