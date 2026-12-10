@@ -83,9 +83,10 @@ HOLDER_TEST_PACKAGED_PDF=1 HOLDER_OCR_LANGUAGE=fra \
 ```
 
 The scenario attaches an embedded-text PDF and a French scan using GTK's
-file picker. It checks automatic preview and saved text, opens the OCR match,
-and saves and reopens the translation after rebuilding the project. The
-daemon API seeds the separate project's copy of the scan. The two-page
+file picker and checks automatic preview and saved text. It then loads a Git
+revision grouping both PDFs in one Resource, opens the matching scan, and
+saves and reopens the translation after rebuilding the project. The daemon
+API seeds the separate project's copy of the scan. The two-page
 `fiche-par-idee.pdf` fixture uses the existing OCR test JPEG on page 2 and
 embedded text on page 1.
 

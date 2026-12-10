@@ -12,7 +12,8 @@ Feature: Search and translate a scanned PDF with the installed daemon
     Then the PDF text should contain "NEW METHOD"
     When I attach the PDF fixture "French scan"
     Then the PDF preview should show "Page 1 of 2"
-    When I open the scanned page from project search
+    When I load a project revision with both PDFs in one Resource
+    And I open the scanned page from project search
     Then the PDF preview should show "Page 2 of 2"
     When I click the PDF control "Text"
     Then the PDF text should contain "UNE FICHE PAR IDÉE"
