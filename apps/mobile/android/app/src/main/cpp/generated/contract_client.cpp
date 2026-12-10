@@ -6136,6 +6136,31 @@ Java_team_holder_android_contract_Search_searchCards(JNIEnv* env, jobject, jlong
 }
 
 extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Search_searchCardsByExactTitle(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_title, jint a_limit, jint a_offset) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_title = nullptr;
+  if (!c_text(env, a_title, keep, p_title)) return nullptr;
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const int32_t p_offset = static_cast<int32_t>(a_offset);
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_card_summary_list* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_search_cards_by_exact_title(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_title,
+      p_limit,
+      p_offset,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_card_summary(env, item); });
+}
+
+extern "C" JNIEXPORT jobject JNICALL
 Java_team_holder_android_contract_Search_searchAiMessages(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_q, jint a_limit, jint a_offset) {
   if (!context_handle) { fail(env, "context is required"); return nullptr; }
   Keep keep;

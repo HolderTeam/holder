@@ -5833,6 +5833,43 @@ int holder_search_cards(
   });
 }
 
+int holder_search_cards_by_exact_title(
+    holder_context* context,
+    const char* project_id,
+    const char* title,
+    const int32_t* limit,
+    int32_t offset,
+    holder_arena* arena,
+    const holder_card_summary_list** out_card_summary_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_card_summary_list != nullptr, "out_card_summary_list must not be null");
+    *out_card_summary_list = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto title_value = text(title, "title", 1, SIZE_MAX);
+    const auto limit_value =
+        (limit
+             ? in_range<std::int32_t>(*limit, "limit", 1, std::numeric_limits<std::int32_t>::max())
+             : std::int32_t{20});
+    const auto offset_value =
+        in_range<std::int32_t>(offset, "offset", 0, std::numeric_limits<std::int32_t>::max());
+    auto* out = make<holder_card_summary_list>(arena);
+    *out = to_c_list(
+        arena,
+        contract::search_cards_by_exact_title(
+            *context,
+            project_id_value,
+            title_value,
+            limit_value,
+            offset_value
+        )
+    );
+    *out_card_summary_list = out;
+  });
+}
+
 int holder_search_ai_messages(
     holder_context* context,
     const char* project_id,

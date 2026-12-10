@@ -321,14 +321,15 @@ std::vector<holder::model::Card> CardRepo::find_by_exact_title(
     const std::string& project_id,
     const std::string& title,
     holder::model::CardScope scope,
-    int limit
+    int limit,
+    int offset
 ) const {
   if (limit <= 0) return {};
 
   const std::string sql = "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
                           "created_at, updated_at, deleted_at "
                           "FROM cards WHERE project_id = ? AND title = ?" +
-                          deletion_scope_clause(scope) + " LIMIT ?;";
+                          deletion_scope_clause(scope) + " ORDER BY card_id LIMIT ? OFFSET ?;";
 
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
@@ -338,6 +339,7 @@ std::vector<holder::model::Card> CardRepo::find_by_exact_title(
   bind_text(stmt, 1, project_id);
   bind_text(stmt, 2, title);
   sqlite3_bind_int(stmt, 3, limit);
+  sqlite3_bind_int(stmt, 4, offset);
 
   std::vector<holder::model::Card> out;
   while (true) {

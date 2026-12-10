@@ -73,7 +73,8 @@ class CardRepo {
       const std::string& project_id,
       const std::string& title,
       holder::model::CardScope scope,
-      int limit
+      int limit,
+      int offset = 0
   ) const;
   /// Cards whose title equals [title] ignoring case (holder::text::caseless_key), in card ID
   /// order. Reads the project's titles, so call it only after cheaper lookups miss.
