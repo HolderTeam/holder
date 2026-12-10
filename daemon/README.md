@@ -180,8 +180,9 @@ and the same preview flow against a fresh daemon data directory.
 
 ### Bundling French → English
 
-For a native-enabled daemon build, set `-DHOLDER_BUNDLE_FRENCH_TRANSLATION=ON`
-to stage the pinned Argos French → English 1.9 model during the build.
+Native translation builds stage the pinned Argos French → English 1.9 model
+by default. Set `-DHOLDER_BUNDLE_FRENCH_TRANSLATION=OFF` to build the native
+engine without the bundled model.
 The build verifies the 66.6 MB archive and stages about 81.8 MB of files,
 including the upstream README and the OPUS-MT CC BY 4.0 attribution.
 Set `HOLDER_FRENCH_TRANSLATION_ARCHIVE` to a local copy of the pinned archive
