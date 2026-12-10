@@ -779,6 +779,32 @@ object HolderNative {
         Cards.listCards(context, projectId, parent, tag, order, limit, cursor, includeContent, includeChildCount)
     }
 
+    /** One page of a Board level: the live cards directly under [parentCardId] (the top level when
+     * null), in sibling order with child counts, from [cursor] (null for the first page). */
+    fun boardLevelPage(projectId: String, parentCardId: String?, cursor: String?, limit: Int = 100): HolderCardPage {
+        val parent = parentCardId?.let { ListCardsParent.CardId(it) } ?: ListCardsParent.Roots
+        val page = readLane.call {
+            Cards.listCards(it, projectId, parent, order = ListCardsOrder.SORT_KEY_ASC, limit = limit,
+                cursor = cursor, includeChildCount = true)
+        }
+        return HolderCardPage(
+            cards = page.items.map { card ->
+                HolderCard(
+                    cardId = card.cardId,
+                    projectId = card.projectId,
+                    title = card.title,
+                    parentCardId = card.parentCardId,
+                    createdAt = card.createdAt,
+                    updatedAt = card.updatedAt,
+                    sortKey = card.sortKey,
+                    deletedAt = card.deletedAt,
+                    childCount = card.childCount,
+                )
+            },
+            nextCursor = page.nextCursor,
+        )
+    }
+
     /** One page of the project's live cards in [order], from [cursor] (null for the first page),
      * for the plain card list (issue #720). */
     fun cardPage(projectId: String, order: ListCardsOrder, cursor: String?, limit: Int = 100): HolderCardPage {
