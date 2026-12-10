@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -147,6 +148,8 @@ fun CardListScreen(
     // The plain list's next page; null when the last is loaded, or on Board.
     var plainCursor by remember(projectId) { mutableStateOf<String?>(null) }
     var loadingMore by remember(projectId) { mutableStateOf(false) }
+    // The last next-page load failed: the list ends in a retry rather than looking complete.
+    var loadMoreFailed by remember(projectId) { mutableStateOf(false) }
     // What the screen should show now: compared with loadedFor.
     fun wanted() = CardsLoad(boardViewEnabled, currentParentId, if (boardViewEnabled) null else listOrder)
 
@@ -218,6 +221,7 @@ fun CardListScreen(
                 }
                 loadedFor = CardsLoad(board, path.first, order)
                 plainCursor = cursor
+                loadMoreFailed = false
                 cardsState = LoadState.Success(cards)
             },
             onFailure = {
@@ -235,6 +239,7 @@ fun CardListScreen(
         val order = listOrder
         val shown = loadedFor
         loadingMore = true
+        loadMoreFailed = false
         scope.launch {
             val page = runCatching {
                 withContext(Dispatchers.IO) { HolderNative.cardPage(projectId, order.coreOrder, cursor, PLAIN_PAGE) }
@@ -247,7 +252,7 @@ fun CardListScreen(
             page.onSuccess {
                 cardsState = LoadState.Success((loaded + it.cards).distinctBy { card -> card.cardId })
                 plainCursor = it.nextCursor
-            }
+            }.onFailure { loadMoreFailed = true }
         }
     }
 
@@ -423,7 +428,14 @@ fun CardListScreen(
                 } else {
                     CardListBody(
                         state = if (loadedFor == wanted()) cardsState else LoadState.Loading,
-                        onNearEnd = { loadMore() },
+                        onNearEnd = { if (!loadMoreFailed) loadMore() },
+                        // The plain list's end: loading, failed with a retry, or nothing.
+                        listEnd = when {
+                            boardViewEnabled || plainCursor == null -> ListEnd.None
+                            loadMoreFailed -> ListEnd.Failed
+                            else -> ListEnd.More
+                        },
+                        onRetryMore = { loadMore() },
                         menuOpenFor = menuOpenFor,
                         onCardClick = onCardClick,
                         onLongClick = { menuOpenFor = it },
@@ -544,6 +556,9 @@ private data class Loaded(
     val cursor: String?,
 )
 
+/** What follows the plain list's last loaded card. */
+private enum class ListEnd { None, More, Failed }
+
 /** Cards per plain-list page, and how close to the end the next page starts loading. */
 private const val PLAIN_PAGE = 100
 private const val LOAD_MORE_WITHIN = 20
@@ -564,6 +579,8 @@ private fun CardListBody(
     boardViewEnabled: Boolean,
     listOrder: CardListOrder,
     onNearEnd: () -> Unit,
+    listEnd: ListEnd,
+    onRetryMore: () -> Unit,
     currentParentId: String?,
     onDrillIn: (HolderCard) -> Unit,
     onMove: (card: HolderCard, intent: CardPlacementIntent, targetCardId: String?) -> Unit,
@@ -725,6 +742,23 @@ private fun CardListBody(
                                 )
                             }
                         }
+                    }
+                    when (listEnd) {
+                        ListEnd.More -> item(key = "list-end") {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(24.dp))
+                            }
+                        }
+                        ListEnd.Failed -> item(key = "list-end") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Text("Couldn't load more", modifier = Modifier.weight(1f))
+                                TextButton(onClick = onRetryMore) { Text("Retry") }
+                            }
+                        }
+                        ListEnd.None -> Unit
                     }
                 }
             }

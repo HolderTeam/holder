@@ -1,4 +1,5 @@
 #include "platform/Migrations.h"
+#include "card/CardRepo.h"
 #include "index/FtsIndexer.h"
 #include "platform/Tx.h"
 #include "text/Unicode.h"
@@ -442,7 +443,7 @@ void migrate_v13_to_v14(Db& db) {
   while (sqlite3_step(select) == SQLITE_ROW) {
     const auto* id = reinterpret_cast<const char*>(sqlite3_column_text(select, 0));
     const auto* title = reinterpret_cast<const char*>(sqlite3_column_text(select, 1));
-    const auto key = holder::text::caseless_key(title ? title : "");
+    const auto key = holder::card::title_key(title ? title : "");
     sqlite3_bind_text(update, 1, key.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(update, 2, id, -1, SQLITE_TRANSIENT);
     if (sqlite3_step(update) != SQLITE_DONE)

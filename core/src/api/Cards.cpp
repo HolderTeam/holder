@@ -134,15 +134,7 @@ Page<CardListItem> list_page(
 
   Page<CardListItem> out;
   if (page.next_cursor) {
-    out.next_cursor = encode_cursor(
-        {{"version", 1}, // LCOV_EXCL_LINE - GCC cleanup-only counter
-         {"query", scope},
-         {"card_id", page.next_cursor->card_id},
-         {"updated_at", *page.next_cursor->updated_at},
-         {"sort_key", *page.next_cursor->sort_key},
-         {"created_at", *page.next_cursor->created_at},
-         {"title_key", *page.next_cursor->title_key}}
-    );
+    out.next_cursor = encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
   }
   for (auto& [card, content] : page.cards) {
     CardListItem item{card, std::nullopt, std::nullopt};

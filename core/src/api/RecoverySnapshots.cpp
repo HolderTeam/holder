@@ -645,12 +645,7 @@ RecoverySnapshotPage read(
     out.lines.push_back(encode_line(out.cards.back()));
   }
   if (page.next_cursor) {
-    out.next_cursor = encode_cursor(
-        {{"version", 1}, // LCOV_EXCL_LINE - GCC cleanup-only counter
-         {"query", scope},
-         {"card_id", page.next_cursor->card_id},
-         {"updated_at", *page.next_cursor->updated_at}}
-    );
+    out.next_cursor = encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
   }
   return out;
 }

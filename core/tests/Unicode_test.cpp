@@ -52,6 +52,17 @@ TEST_CASE("caseless_key keeps compatibility forms and invisible characters", "[t
   ); // variation selector
 }
 
+TEST_CASE("utf8_prefix never splits a character", "[text][unicode]") {
+  using holder::text::utf8_prefix;
+  CHECK(utf8_prefix("abc", 5) == "abc");
+  CHECK(utf8_prefix("abcdef", 3) == "abc");
+  // é is two bytes: a cut inside it backs off to before it.
+  CHECK(utf8_prefix("a\xC3\xA9", 2) == "a");
+  CHECK(utf8_prefix("a\xC3\xA9", 3) == "a\xC3\xA9");
+  // An emoji is four bytes.
+  CHECK(utf8_prefix("\xF0\x9F\x98\x80x", 3).empty());
+}
+
 TEST_CASE("caseless_key leaves text that isn't UTF-8 as it is", "[text][unicode]") {
   const std::string invalid = "A\xFF"
                               "B";

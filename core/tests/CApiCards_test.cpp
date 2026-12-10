@@ -772,6 +772,74 @@ TEST_CASE("holder_list_cards pages by creation and by title ignoring case", "[ca
   CHECK(pages(HOLDER_LIST_CARDS_ORDER_TITLE_ASC).front() == zebra);
 }
 
+TEST_CASE(
+    "Long titles and tied keys page completely, with cursors within the limit",
+    "[capi][contract]"
+) {
+  Fixture f;
+  const auto create = [&](const std::string& title, int64_t at) {
+    holder_new_card request{};
+    request.title = title.c_str();
+    request.content = "";
+    request.created_at = &at;
+    request.updated_at = &at;
+    const holder_card* card = nullptr;
+    REQUIRE(
+        holder_create_card(f.context, f.project_id.c_str(), &request, f.arena, &card, &f.error) ==
+        HOLDER_OK
+    );
+    return std::string(card->card_id);
+  };
+  // Titles past the key's 1024 bytes, agreeing that far: control characters, which JSON escapes
+  // at six bytes each, and Chinese, three bytes a character.
+  const std::string controls(5000, '\x12');
+  const auto long_a = create(controls + "a", 7);
+  const auto long_b = create(controls + "b", 7);
+  std::string han;
+  for (int i = 0; i < 2000; ++i)
+    han += "\xE6\xBC\xA2";
+  const auto long_han = create(han, 7);
+  // Many cards tied on every first column.
+  std::vector<std::string> tied;
+  for (int i = 0; i < 30; ++i)
+    tied.push_back(create("Same", 7));
+
+  for (const auto order :
+       {HOLDER_LIST_CARDS_ORDER_TITLE_ASC,
+        HOLDER_LIST_CARDS_ORDER_CREATED_DESC,
+        HOLDER_LIST_CARDS_ORDER_UPDATED_DESC,
+        HOLDER_LIST_CARDS_ORDER_CARD_ID_ASC}) {
+    holder_list_cards_parent all{};
+    const int32_t two = 2;
+    std::vector<std::string> seen;
+    std::string cursor;
+    do {
+      const auto* page =
+          f.list(all, &two, cursor.empty() ? nullptr : cursor.c_str(), false, false, order);
+      for (std::size_t i = 0; i < page->items.count; ++i)
+        seen.emplace_back(page->items.items[i].card_id);
+      cursor = page->next_cursor ? page->next_cursor : "";
+      CHECK(cursor.size() <= 8192);
+    } while (!cursor.empty());
+    CHECK(seen.size() == 33);
+    CHECK(std::set<std::string>(seen.begin(), seen.end()).size() == 33);
+  }
+  // A link to a long title resolves exactly, though the two long ones share a key.
+  const holder_card_reference_resolve_data* resolved = nullptr;
+  const std::string reference = controls + "B";
+  holder_card_reference_resolve_request request{};
+  request.project_id = f.project_id.c_str();
+  request.reference = reference.c_str();
+  request.scope = HOLDER_CARD_REFERENCE_RESOLVE_REQUEST_SCOPE_LIVE;
+  REQUIRE(
+      holder_resolve_card_reference(f.context, &request, f.arena, &resolved, &f.error) == HOLDER_OK
+  );
+  REQUIRE(resolved->status == HOLDER_CARD_REFERENCE_RESOLVE_DATA_STATUS_RESOLVED);
+  CHECK(std::string(resolved->card->card_id) == long_b);
+  (void)long_a;
+  (void)long_han;
+}
+
 TEST_CASE("holder_list_cards filters tags without case sensitivity", "[capi][contract]") {
   Fixture f;
   const std::string tagged = f.create("Tagged", "Body #Draft")->card_id;
@@ -2654,10 +2722,6 @@ TEST_CASE(
   SECTION("missing card id") { data.erase("card_id"); }
   SECTION("empty card id") { data["card_id"] = ""; }
   SECTION("nonstring card id") { data["card_id"] = 42; }
-  SECTION("fractional timestamp") { data["updated_at"] = 1.5; }
-  SECTION("unsigned timestamp overflow") {
-    data["updated_at"] = std::numeric_limits<unsigned long long>::max();
-  }
   SECTION("nonnumeric sort key") { data["sort_key"] = "first"; }
   SECTION("missing sort key") { data.erase("sort_key"); }
   const auto cursor = raw.empty() ? holder::contract::encode_cursor(data) : raw;
@@ -2684,6 +2748,61 @@ TEST_CASE(
       f.list(all, &limit, valid.c_str(), false, false, HOLDER_LIST_CARDS_ORDER_SORT_KEY_ASC);
   REQUIRE(next->items.count == 1);
   REQUIRE(std::string(next->items.items[0].card_id) != first->items.items[0].card_id);
+}
+
+TEST_CASE(
+    "Card page cursors reject bad data for the field their order seeks by",
+    "[capi][cursor-validation]"
+) {
+  Fixture f;
+  f.create("First");
+  f.create("Second");
+  const holder_list_cards_parent all{HOLDER_LIST_CARDS_PARENT_NONE, nullptr};
+  const int32_t limit = 1;
+  const auto bad = [&](holder_list_cards_order order, const char* field, const nlohmann::json& value
+                   ) {
+    const auto* first = f.list(all, &limit, nullptr, false, false, order);
+    REQUIRE(first->next_cursor != nullptr);
+    const std::string valid = first->next_cursor;
+    std::string decoded;
+    for (size_t i = 0; i < valid.size(); i += 2)
+      decoded += static_cast<char>(std::stoul(valid.substr(i, 2), nullptr, 16));
+    auto data = nlohmann::json::parse(decoded);
+    REQUIRE(data.contains(field));
+    if (value.is_null())
+      data.erase(field);
+    else
+      data[field] = value;
+    const auto cursor = holder::contract::encode_cursor(data);
+    const holder_card_list_item_page* page = nullptr;
+    CHECK(
+        f.failed(holder_list_cards(
+            f.context,
+            f.project_id.c_str(),
+            all,
+            nullptr,
+            order,
+            &limit,
+            cursor.c_str(),
+            false,
+            false,
+            f.arena,
+            &page,
+            &f.error
+        )) == HOLDER_ERROR_INVALID_ARGUMENT
+    );
+  };
+  for (const auto& [order, field] :
+       {std::pair{HOLDER_LIST_CARDS_ORDER_UPDATED_DESC, "updated_at"},
+        std::pair{HOLDER_LIST_CARDS_ORDER_CREATED_DESC, "created_at"}}) {
+    bad(order, field, 1.5);
+    bad(order, field, std::numeric_limits<unsigned long long>::max());
+    bad(order, field, nullptr);
+  }
+  bad(HOLDER_LIST_CARDS_ORDER_TITLE_ASC, "title_key", 42);
+  bad(HOLDER_LIST_CARDS_ORDER_TITLE_ASC, "title_key", "zz");
+  bad(HOLDER_LIST_CARDS_ORDER_TITLE_ASC, "title_key", "abc");
+  bad(HOLDER_LIST_CARDS_ORDER_TITLE_ASC, "title_key", nullptr);
 }
 
 TEST_CASE(
