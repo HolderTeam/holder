@@ -1456,8 +1456,17 @@ object HolderNative {
             .sortedBy { it.startAt }
     }
 
-    fun searchCards(projectId: String, query: String, limit: Int = 50): List<HolderSearchResult> {
-        return readLane.call { Search.searchCards(it, projectId, query, limit) }
+    fun searchCards(projectId: String, query: String, limit: Int = 50): List<HolderSearchResult> =
+        searchCardsPage(projectId, query, limit, offset = 0)
+
+    /** Searches indexed titles for a phrase, allowing a prefix match on the last word. */
+    fun searchCardTitles(projectId: String, query: String, limit: Int, offset: Int): List<HolderSearchResult> {
+        val phrase = query.replace("\"", "\"\"")
+        return searchCardsPage(projectId, "title : \"$phrase\"*", limit, offset)
+    }
+
+    private fun searchCardsPage(projectId: String, query: String, limit: Int, offset: Int): List<HolderSearchResult> {
+        return readLane.call { Search.searchCards(it, projectId, query, limit, offset) }
             .map { HolderSearchResult(cardId = it.cardId, title = it.title, snippet = it.snippet) }
     }
 

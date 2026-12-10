@@ -1,8 +1,15 @@
 package team.holder.android
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.center
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.onAllNodesWithText
@@ -10,6 +17,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -103,6 +113,15 @@ class CardListBoardMoveTest {
     private fun openMenuAndSelect(cardTitle: String, menuItemText: String) {
         openMenu(cardTitle)
         composeRule.onNodeWithText(menuItemText).performClick()
+    }
+
+    private fun inPicker(text: String) = hasAnyAncestor(isDialog()) and hasText(text)
+
+    private fun awaitPicker(text: String, clickable: Boolean = false) {
+        val matcher = if (clickable) inPicker(text) and hasClickAction() else inPicker(text)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun dragHandleOnto(draggedTitle: String, targetCardId: String, fractionOfTargetHeight: Float) {
@@ -213,8 +232,6 @@ class CardListBoardMoveTest {
 
     @Test
     fun moveInto_viaBoardMenu_reparentsCardUnderThePickedCard() {
-        // #535: a card can go into any other, not only one a drag can reach. C is inside B, so
-        // it isn't on the Board's root at all; the picker shows it with its path.
         val project = HolderNative.createProject("Board move project")
         val a = HolderNative.createCard(project.projectId, "A ${UUID.randomUUID()}", "")
         val b = HolderNative.createCard(project.projectId, "B ${UUID.randomUUID()}", "")
@@ -226,13 +243,98 @@ class CardListBoardMoveTest {
         }
 
         openMenuAndSelect(a.title, "Move Into…")
-        composeRule.onNodeWithText("in ${b.title}").assertExists()
-        composeRule.onNodeWithText(c.title).performClick()
+        awaitPicker(b.title)
+        composeRule.onNode(inPicker(a.title)).assertDoesNotExist()
+        composeRule.onNode(inPicker(c.title)).assertDoesNotExist()
+        composeRule.onNode(inPicker("Move here")).assertIsNotEnabled()
+        composeRule.onNode(inPicker(b.title)).performClick()
+        awaitPicker(c.title)
+        composeRule.onNode(inPicker(project.name)).performScrollTo().performClick()
+        awaitPicker(b.title, clickable = true)
+        composeRule.onNode(inPicker(c.title)).assertDoesNotExist()
+        composeRule.onNode(inPicker(b.title)).performClick()
+        awaitPicker(c.title)
+        composeRule.onNode(inPicker(c.title)).performClick()
+        composeRule.onNode(inPicker("Move here")).performClick()
 
+        waitForOrder(project.projectId, c.cardId, listOf(a.cardId))
+    }
+
+    @Test
+    fun moveInto_searchesTitlesAcrossLevelsAndExcludesTheMovingSubtree() {
+        val project = HolderNative.createProject("Board move project")
+        val moving = HolderNative.createCard(project.projectId, "Archive target source", "")
+        val descendant = HolderNative.createCard(project.projectId, "Archive target descendant", "", moving.cardId)
+        val folder = HolderNative.createCard(project.projectId, "Folder", "")
+        val target = HolderNative.createCard(project.projectId, "Archive target destination", "", folder.cardId)
+        val bodyMatch = HolderNative.createCard(project.projectId, "Body match", "archive target", folder.cardId)
+        setContent(project.projectId, project.name)
         composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
-            HolderNative.listCards(project.projectId).find { it.cardId == a.cardId }?.parentCardId == c.cardId
+            composeRule.onAllNodesWithText(moving.title).fetchSemanticsNodes().isNotEmpty()
         }
-        assertEquals(c.cardId, HolderNative.listCards(project.projectId).find { it.cardId == a.cardId }?.parentCardId)
+
+        openMenuAndSelect(moving.title, "Move Into…")
+        composeRule.onNode(hasAnyAncestor(isDialog()) and hasSetTextAction()).performTextInput("archive \"tar")
+        awaitPicker(target.title)
+        composeRule.onNode(inPicker("in ${folder.title}")).assertExists()
+        composeRule.onNode(inPicker(moving.title)).assertDoesNotExist()
+        composeRule.onNode(inPicker(descendant.title)).assertDoesNotExist()
+        composeRule.onNode(inPicker(bodyMatch.title)).assertDoesNotExist()
+        composeRule.onNode(inPicker(target.title)).performClick()
+        composeRule.onNode(inPicker("Move here")).performClick()
+
+        waitForOrder(project.projectId, target.cardId, listOf(moving.cardId))
+    }
+
+    @Test
+    fun moveInto_moveHereAtTheProjectLevelMovesTheCardToTheRoot() {
+        val project = HolderNative.createProject("Board move project")
+        val folder = HolderNative.createCard(project.projectId, "Folder", "")
+        val moving = HolderNative.createCard(project.projectId, "Moving card", "", folder.cardId)
+        setContent(project.projectId, project.name)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText(folder.title).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(folder.title).performClick()
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText(moving.title).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        openMenuAndSelect(moving.title, "Move Into…")
+        awaitPicker(folder.title)
+        composeRule.onNode(inPicker("Move here")).performClick()
+
+        waitForOrder(project.projectId, null, listOf(folder.cardId, moving.cardId))
+    }
+
+    @Test
+    fun moveInto_scrollsToDestinationsBeyondTheFirstPage() {
+        val project = HolderNative.createProject("Board move project")
+        val moving = HolderNative.createCard(project.projectId, "Moving card", "")
+        val folder = HolderNative.createCard(project.projectId, "Folder", "")
+        val destinations = (0..102).map {
+            HolderNative.createCard(project.projectId, "Destination $it", "", folder.cardId)
+        }
+        val last = destinations.last()
+        setContent(project.projectId, project.name)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText(moving.title).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        openMenuAndSelect(moving.title, "Move Into…")
+        awaitPicker(folder.title)
+        composeRule.onNode(inPicker(folder.title)).performClick()
+        awaitPicker(destinations.first().title)
+        val destinationList = composeRule.onNode(hasAnyAncestor(isDialog()) and hasScrollToIndexAction())
+        destinationList.performScrollToIndex(99)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            destinationList.performScrollToIndex(destinations.lastIndex)
+            composeRule.onAllNodes(inPicker(last.title)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(inPicker(last.title)).performClick()
+        composeRule.onNode(inPicker("Move here")).performClick()
+
+        waitForOrder(project.projectId, last.cardId, listOf(moving.cardId))
     }
 
     @Test
