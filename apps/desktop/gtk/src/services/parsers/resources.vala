@@ -16,6 +16,7 @@ public class ApiParsersResources { // LCOV_EXCL_LINE
     }
 
     public static ProjectResource parse_resource(Json.Object item) {
+        var resource_id = ApiParsersCommon.string_member_or_empty(item, "resource_id");
         var metadata = new Gee.HashMap<string, Gee.ArrayList<string>>();
         if (item.has_member("metadata")) {
             var metadata_object = item.get_object_member("metadata");
@@ -53,7 +54,7 @@ public class ApiParsersResources { // LCOV_EXCL_LINE
                 }
                 assets.add(new ResourceAsset(
                     ApiParsersCommon.string_member_or_empty(asset_object, "asset_id"),
-                    ApiParsersCommon.string_member_or_empty(asset_object, "resource_id"),
+                    resource_id,
                     ApiParsersCommon.string_member_or_empty(asset_object, "original_filename"),
                     ApiParsersCommon.string_member_or_empty(asset_object, "media_type"),
                     asset_object.has_member("byte_size") ? asset_object.get_int_member("byte_size") : 0,
@@ -89,7 +90,7 @@ public class ApiParsersResources { // LCOV_EXCL_LINE
         var identifier = metadata.get("identifier");
         var descriptions = metadata.get("description");
         return new ProjectResource( // LCOV_EXCL_BR_LINE
-            ApiParsersCommon.string_member_or_empty(item, "resource_id"),
+            resource_id,
             ApiParsersCommon.string_member_or_empty(item, "project_id"),
             ApiParsersCommon.string_member_or_empty(item, "type"),
             identifier != null && identifier.size > 0 ? identifier[0] : "",

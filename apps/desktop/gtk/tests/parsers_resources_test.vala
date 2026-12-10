@@ -28,10 +28,10 @@ private void test_parse_resources_missing_data_is_protocol_error() {
 private void test_parse_resources_full_and_defaults() {
     var root = parse_json_object(
         "{\"data\":[" +
-        "{\"resource_id\":\"r1\",\"project_id\":\"p1\",\"type\":\"website\",\"label\":\"Example\",\"metadata\":{\"identifier\":[\"https://example.com\"],\"description\":[\"Docs\"],\"creator\":[\"One\",\"Two\"]},\"assets\":[{\"asset_id\":\"a1\",\"resource_id\":\"r1\",\"original_filename\":\"page.pdf\",\"media_type\":\"application/pdf\",\"byte_size\":42,\"plaintext_sha256\":\"abc123\",\"placements\":[{\"placement_id\":\"pl1\",\"location_id\":\"l1\",\"encoding\":\"plain\",\"stored_byte_size\":42}]}],\"referenced_by_cards\":[{\"card_id\":\"c1\",\"title\":\"Research notes\",\"updated_at\":333,\"link_kinds\":[\"attachment\",\"reference\"]}],\"created_at\":111,\"updated_at\":222}," +
+        "{\"resource_id\":\"r1\",\"project_id\":\"p1\",\"type\":\"website\",\"label\":\"Example\",\"metadata\":{\"identifier\":[\"https://example.com\"],\"description\":[\"Docs\"],\"creator\":[\"One\",\"Two\"]},\"assets\":[{\"asset_id\":\"a1\",\"original_filename\":\"page.pdf\",\"media_type\":\"application/pdf\",\"byte_size\":42,\"plaintext_sha256\":\"abc123\",\"placements\":[{\"placement_id\":\"pl1\",\"location_id\":\"l1\",\"encoding\":\"plain\",\"stored_byte_size\":42}]}],\"referenced_by_cards\":[{\"card_id\":\"c1\",\"title\":\"Research notes\",\"updated_at\":333,\"link_kinds\":[\"attachment\",\"reference\"]}],\"created_at\":111,\"updated_at\":222}," +
         "{\"resource_id\":\"r2\",\"project_id\":\"p2\",\"type\":\"document\",\"label\":\"Local\",\"metadata\":{},\"assets\":[]}," +
         "{\"resource_id\":\"r3\"}," +
-        "{\"resource_id\":\"r4\",\"assets\":[{\"asset_id\":\"a2\",\"resource_id\":\"r4\",\"original_filename\":\"note.txt\",\"media_type\":\"text/plain\",\"placements\":[{\"placement_id\":\"pl2\",\"location_id\":\"l2\",\"encoding\":\"plain\"}]}]," +
+        "{\"resource_id\":\"r4\",\"assets\":[{\"asset_id\":\"a2\",\"original_filename\":\"note.txt\",\"media_type\":\"text/plain\",\"placements\":[{\"placement_id\":\"pl2\",\"location_id\":\"l2\",\"encoding\":\"plain\"}]}]," +
         "\"referenced_by_cards\":[{\"card_id\":\"c2\",\"title\":\"Untimed note\"}]}" +
         "]}"
     );
@@ -56,6 +56,7 @@ private void test_parse_resources_full_and_defaults() {
     assert(r1.updated_at == 222);
     assert(r1.metadata.get("creator").size == 2);
     assert(r1.assets.size == 1);
+    assert(r1.assets[0].resource_id == "r1");
     assert(r1.assets[0].original_filename == "page.pdf");
     assert(r1.assets[0].plaintext_sha256 == "abc123");
     assert(r1.assets[0].placements.size == 1);
@@ -89,6 +90,7 @@ private void test_parse_resources_full_and_defaults() {
 
     var r4 = resources[3];
     assert(r4.assets.size == 1);
+    assert(r4.assets[0].resource_id == "r4");
     assert(r4.assets[0].placements.size == 1);
     assert(r4.assets[0].placements[0].stored_byte_size == 0);
     assert(r4.assets[0].byte_size == 0);
