@@ -955,8 +955,12 @@ TEST_CASE("Listener stop drops queued background work and returns promptly", "[l
   const auto record = [started_at](const char* event) {
     const auto now = Clock::now();
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - started_at);
-    std::fprintf(stderr, "listener shutdown test +%lld ms: %s\n",
-                 static_cast<long long>(elapsed.count()), event);
+    std::fprintf(
+        stderr,
+        "listener shutdown test +%lld ms: %s\n",
+        static_cast<long long>(elapsed.count()),
+        event
+    );
     std::fflush(stderr);
     return now;
   };
@@ -1055,7 +1059,8 @@ TEST_CASE("Listener stop drops queued background work and returns promptly", "[l
 
   auto background_socket = connect_test_socket(ioc, bound.bind, bound.port);
   write_raw_request(
-      background_socket, "DELETE /ai/providers/credentials/queued HTTP/1.1\r\n" + headers
+      background_socket,
+      "DELETE /ai/providers/credentials/queued HTTP/1.1\r\n" + headers
   );
 
   const auto queue_deadline = Clock::now() + std::chrono::seconds(3);
