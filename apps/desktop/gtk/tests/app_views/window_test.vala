@@ -2140,14 +2140,18 @@ private void test_an_unsaveable_card_asks_before_closing() {
     assert(f.window.on_window_close_requested());
     var dialog = f.wait_for_dialog();
     assert(dialog.get_heading() == HolderLinux.WindowCloseGuard.UNSAFE_DIALOG_TITLE);
+    wait_for_dialog_open_frames(dialog);
     av_answer(dialog, "keep");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
     assert(f.presence.leaves == 0);
 
     // Retrying fails again and asks again; quitting then closes without saving.
     assert(f.window.on_window_close_requested());
     var again = f.wait_for_dialog(dialog);
+    wait_for_dialog_open_frames(again);
     av_answer(again, "retry");
     var third = f.wait_for_dialog(again);
+    wait_for_dialog_open_frames(third);
     av_answer(third, "quit");
     assert(wait_for_condition(() => !f.window.get_visible()));
     assert(f.presence.leaves == 1);
