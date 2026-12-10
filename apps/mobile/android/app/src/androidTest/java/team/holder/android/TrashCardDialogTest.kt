@@ -162,6 +162,24 @@ class TrashCardDialogTest {
         composeRule.waitUntil(15_000) { trashedIds() == setOf(parent.cardId, child.cardId) }
     }
 
+    @Test
+    fun list_offersBothChoicesWhenSyncAddsAChildWhileTheConfirmationIsOpen() {
+        val parent = createCard("Parent")
+        showList()
+        selectDeleteFromList(parent)
+        awaitText("Delete \"Parent\"?")
+
+        val child = createCard("Child", parent)
+        HolderNative.notifyProjectDataChanged(project.projectId)
+
+        awaitText("Move \"Parent\" to Trash?")
+        composeRule.onNodeWithText("Delete").assertDoesNotExist()
+        composeRule.onNodeWithText("Move to Trash and Keep Children").assertIsDisplayed()
+        assertEquals(emptySet<String>(), trashedIds())
+        composeRule.onNodeWithText("Move Entire Subtree to Trash").assertIsDisplayed().performClick()
+        composeRule.waitUntil(15_000) { trashedIds() == setOf(parent.cardId, child.cardId) }
+    }
+
     private fun createCard(title: String, parent: HolderCard? = null): HolderCard =
         HolderNative.createCard(project.projectId, title, "Body of $title", parent?.cardId)
 

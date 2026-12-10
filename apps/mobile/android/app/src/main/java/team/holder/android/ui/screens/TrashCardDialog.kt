@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +25,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
@@ -52,19 +56,28 @@ internal fun TrashCardDialog(
     var submitting by remember(projectId, cardId) { mutableStateOf(false) }
     var trashError by remember(projectId, cardId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val readChildCount by rememberUpdatedState(loadChildCount)
 
     LaunchedEffect(projectId, cardId) {
-        childCount = try {
-            LoadState.Success(loadChildCount())
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            LoadState.Error(error.message ?: error::class.java.simpleName)
-        }
+        HolderNative.projectDataChanged
+            .onSubscription { emit(projectId) }
+            .filter { it == projectId }
+            .collectLatest {
+                childCount = LoadState.Loading
+                childCount = try {
+                    LoadState.Success(readChildCount())
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    LoadState.Error(error.message ?: error::class.java.simpleName)
+                }
+            }
     }
 
+    val count = (childCount as? LoadState.Success)?.value
+
     fun confirm(children: TrashCardChildren) {
-        if (submitting) return
+        if (submitting || count == null || (childCount as? LoadState.Success)?.value != count) return
         submitting = true
         trashError = null
         scope.launch(Dispatchers.Main.immediate) {
@@ -82,7 +95,6 @@ internal fun TrashCardDialog(
         }
     }
 
-    val count = (childCount as? LoadState.Success)?.value
     val hasChildren = count != null && count > 0
     val message = when (val loaded = childCount) {
         LoadState.Loading -> "Checking for child cards…"
