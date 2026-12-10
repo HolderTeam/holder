@@ -84,6 +84,15 @@ object Search {
         offset: Int = 0,
     ): List<SearchCard>
 
+    /** Find live cards with exactly this title, ordered by card ID. */
+    external fun searchCardsByExactTitle(
+        contextHandle: Long,
+        projectId: String,
+        title: String,
+        limit: Int = 20,
+        offset: Int = 0,
+    ): List<CardSummary>
+
     /** Search a project's AI messages, ordered by relevance, best first. */
     external fun searchAiMessages(
         contextHandle: Long,

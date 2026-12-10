@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -281,6 +282,46 @@ class CardListBoardMoveTest {
         composeRule.onNode(inPicker(descendant.title)).assertDoesNotExist()
         composeRule.onNode(inPicker(bodyMatch.title)).assertDoesNotExist()
         composeRule.onNode(inPicker(target.title)).performClick()
+        composeRule.onNode(inPicker("Move here")).performClick()
+
+        waitForOrder(project.projectId, target.cardId, listOf(moving.cardId))
+    }
+
+    @Test
+    fun moveInto_findsExactEmojiAndPunctuationTitles() {
+        val project = HolderNative.createProject("Board move project")
+        val moving = HolderNative.createCard(project.projectId, "Moving card", "")
+        val folder = HolderNative.createCard(project.projectId, "Inbox folder", "")
+        val target = HolderNative.createCard(project.projectId, "📥", "", folder.cardId)
+        val other = HolderNative.createCard(project.projectId, "📥", "")
+        val descendant = HolderNative.createCard(project.projectId, "📥", "", moving.cardId)
+        HolderNative.createCard(project.projectId, "!?", "", folder.cardId)
+        HolderNative.createCard(project.projectId, "📥📥", "", folder.cardId)
+
+        val expectedIds = listOf(target.cardId, other.cardId, descendant.cardId).sorted()
+        val pagedIds = expectedIds.indices.flatMap { offset ->
+            HolderNative.searchCardTitles(project.projectId, "📥", limit = 1, offset = offset).map { it.cardId }
+        }
+        assertEquals(expectedIds, pagedIds)
+
+        setContent(project.projectId, project.name)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText(moving.title).fetchSemanticsNodes().isNotEmpty()
+        }
+        openMenuAndSelect(moving.title, "Move Into…")
+        val searchField = composeRule.onNode(hasAnyAncestor(isDialog()) and hasSetTextAction())
+        searchField.performTextInput("!?")
+        awaitPicker("in ${folder.title}")
+        composeRule.onNode(inPicker("!?") and hasText("in ${folder.title}")).assertExists()
+
+        searchField.performTextReplacement("📥")
+        val destination = inPicker("📥") and hasText("in ${folder.title}") and hasClickAction()
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodes(destination).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(inPicker("📥📥") and hasClickAction()).assertDoesNotExist()
+        composeRule.onNode(inPicker("in ${moving.title}")).assertDoesNotExist()
+        composeRule.onNode(destination).performClick()
         composeRule.onNode(inPicker("Move here")).performClick()
 
         waitForOrder(project.projectId, target.cardId, listOf(moving.cardId))

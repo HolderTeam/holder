@@ -1,6 +1,7 @@
 #include "api/Contract.h"
 
 #include "capi/Context.h"
+#include "card/CardRepo.h"
 #include "index/FtsIndexer.h"
 #include "resource/AssetEnvelope.h"
 
@@ -34,6 +35,24 @@ std::vector<SearchCard> search_cards(
   } catch (const holder::index::FtsQueryError& error) {
     throw InvalidArgument(error.what());
   }
+}
+
+std::vector<CardSummary> search_cards_by_exact_title(
+    holder_context& context,
+    std::string project_id,
+    std::string title,
+    std::int32_t limit,
+    std::int32_t offset
+) {
+  holder::card::CardRepo repo(context.db);
+  auto cards =
+      repo.find_by_exact_title(project_id, title, holder::model::CardScope::Live, limit, offset);
+  std::vector<CardSummary> items;
+  items.reserve(cards.size());
+  for (auto& card : cards) {
+    items.push_back({std::move(card.card_id), std::move(card.title), card.deleted_at});
+  }
+  return items;
 }
 
 std::vector<SearchMessage> search_ai_messages(

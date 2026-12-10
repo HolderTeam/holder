@@ -4,10 +4,10 @@ from typing import Annotated
 
 from fastapi import Query
 
-from authoring import Contract, Int32, McpTool, ProjectAuthority
+from authoring import Contract, Field, Int32, McpTool, ProjectAuthority
 from authoring.routes import ResourceOperation
 
-from ..cards.models import Card
+from ..cards.models import Card, CardSummary
 from ..projects.ids import ProjectId
 from ..resources.models import Resource
 from .models import SearchCard, SearchMessage, SearchPdfMatch, SearchResource
@@ -22,6 +22,14 @@ def register(contract: Contract) -> None:
         doc="Search a project's cards, ordered by relevance, best first.",
     )
 
+    @contract.core_operation()
+    def search_cards_by_exact_title(
+        project_id: ProjectId,
+        title: Annotated[str, Field(min_length=1, description="The literal, case-sensitive card title.")],
+        limit: Annotated[Int32, Field(ge=1)] = 20,
+        offset: Annotated[Int32, Field(ge=0)] = 0,
+    ) -> list[CardSummary]:
+        """Find live cards with exactly this title, ordered by card ID."""
 
     @contract.route("GET", "/search/ai",
                     authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
