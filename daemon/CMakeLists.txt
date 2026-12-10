@@ -62,6 +62,8 @@ option(CARD_SERVER_ENABLE_MD4C "Enable markdown parsing via md4c" ON)
 option(CARD_SERVER_ENABLE_LIBGIT2 "Enable git support via libgit2" ON)
 option(HOLDER_ENABLE_ENCRYPTED_GIT "Enable encrypted_git feature paths" ON)
 option(HOLDER_ENABLE_NATIVE_TRANSLATION "Enable the experimental local CTranslate2 engine" OFF)
+option(HOLDER_BUNDLE_FRENCH_TRANSLATION "Bundle French to English model data in native translation builds" ON)
+set(HOLDER_FRENCH_TRANSLATION_ARCHIVE "" CACHE FILEPATH "Use a local copy of the pinned French translation archive")
 option(HOLDER_ENABLE_LANGUAGE_DETECTION "Enable local source-language detection with libexttextcat" OFF)
 option(HOLDER_USE_SYSTEM_CASTE "Use packaged libcaste instead of submodules/caste" OFF)
 option(HOLDER_USE_SYSTEM_CORE "Link packaged shared libholder instead of the canonical SDK" OFF)
@@ -570,6 +572,7 @@ endif()
 
 # Link libs
 if(HOLDER_ENABLE_NATIVE_TRANSLATION)
+  include(packaging/french-translation-model.cmake)
   find_package(ctranslate2 4.9 CONFIG REQUIRED)
   find_package(ICU REQUIRED COMPONENTS i18n uc)
   find_path(HOLDER_SENTENCEPIECE_INCLUDE_DIR sentencepiece_processor.h REQUIRED)
@@ -583,6 +586,8 @@ if(HOLDER_ENABLE_NATIVE_TRANSLATION)
     COMPILE_DEFINITIONS HOLDER_ENABLE_NATIVE_TRANSLATION=1)
   set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS HOLDER_CTRANSLATE2_VERSION="${ctranslate2_VERSION}")
+  set_property(SOURCE src/translation/NativeTranslationPacks.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS HOLDER_FRENCH_MODEL_SHA256="${HOLDER_FRENCH_MODEL_SHA256}")
   target_link_libraries(holderd PRIVATE CTranslate2::ctranslate2 ICU::i18n ICU::uc absl::status
     LibArchive::LibArchive
     "${HOLDER_SENTENCEPIECE_LIBRARY}")
@@ -765,6 +770,25 @@ install(FILES
 )
 install(FILES ${HOLDER_API_DIR}/openapi.yaml DESTINATION ${CMAKE_INSTALL_DATADIR}/holder-daemon)
 install(DIRECTORY assets/swagger-ui DESTINATION ${CMAKE_INSTALL_DATADIR}/holder-daemon/assets)
+
+if(HOLDER_ENABLE_NATIVE_TRANSLATION AND HOLDER_BUNDLE_FRENCH_TRANSLATION)
+  set(french_model_stage "${CMAKE_CURRENT_BINARY_DIR}/bundled-translation")
+  set(french_model_stamp "${french_model_stage}/fr-en/.archive-sha256")
+  set(french_model_files ${HOLDER_FRENCH_MODEL_FILES} french-translation-NOTICE.txt)
+  list(TRANSFORM french_model_files PREPEND "${french_model_stage}/fr-en/")
+  add_custom_command(OUTPUT "${french_model_stamp}"
+    BYPRODUCTS ${french_model_files}
+    COMMAND "${CMAKE_COMMAND}" "-DSTAGING_DIR=${french_model_stage}"
+      "-DARCHIVE=${HOLDER_FRENCH_TRANSLATION_ARCHIVE}"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/packaging/stage-french-translation.cmake"
+    DEPENDS packaging/stage-french-translation.cmake packaging/french-translation-model.cmake
+      packaging/french-translation-NOTICE.txt ${HOLDER_FRENCH_TRANSLATION_ARCHIVE}
+    VERBATIM)
+  add_custom_target(holder_french_translation_model DEPENDS "${french_model_stamp}")
+  add_dependencies(holderd holder_french_translation_model)
+  install(DIRECTORY "${french_model_stage}/fr-en"
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/holder-daemon/translation-models)
+endif()
 
 # ----------------------------
 # Tests

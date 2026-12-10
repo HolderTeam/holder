@@ -31,11 +31,13 @@ bool text_fits(const auto& pages) {
 TranslationPreviewJobs::TranslationPreviewJobs(
     holder::translation::TranslateSegments engine,
     std::unique_ptr<TranslationPackService> packs,
-    bool manual_model
+    bool manual_model,
+    std::unique_ptr<TranslationPackService> bundled_pack
 )
     : engine_(std::move(engine)),
       packs_(std::move(packs)),
-      manual_model_(manual_model) {
+      manual_model_(manual_model),
+      bundled_pack_(std::move(bundled_pack)) {
   if (!engine_) throw std::invalid_argument("A translation engine is required");
 }
 
@@ -44,27 +46,37 @@ TranslationPreviewJobs::~TranslationPreviewJobs() { stop(); }
 void TranslationPreviewJobs::request_stop() {
   stop_.store(true);
   if (packs_) packs_->request_stop();
+  if (bundled_pack_) bundled_pack_->request_stop();
 }
 
 void TranslationPreviewJobs::stop() {
   request_stop();
   worker_.stop(holder::core::SerialExecutor::Shutdown::DiscardPending);
   if (packs_) packs_->stop();
+  if (bundled_pack_) bundled_pack_->stop();
   const std::lock_guard lock(mutex_);
   jobs_.clear();
   engine_ = {};
 }
 
 bool TranslationPreviewJobs::ready() const {
-  return !stop_.load() && (!packs_ || manual_model_ || packs_->status().status == "installed");
+  return !stop_.load() && (!packs_ || manual_model_ ||
+                           (bundled_pack_ && bundled_pack_->status().status == "installed") ||
+                           packs_->status().status == "installed");
 }
 
 TranslationPackCatalog list_translation_packs(TranslationPreviewJobs* jobs) {
-  if (jobs && jobs->packs()) return {{jobs->packs()->status()}};
-  return {};
+  TranslationPackCatalog result;
+  if (jobs) {
+    if (jobs->packs()) result.packs.push_back(jobs->packs()->status());
+    if (jobs->bundled_pack()) result.packs.push_back(jobs->bundled_pack()->status());
+  }
+  return result;
 }
 
 TranslationPack install_translation_pack(TranslationPreviewJobs* jobs, std::string pack_id) {
+  if (jobs && jobs->bundled_pack() && jobs->bundled_pack()->status().pack_id == pack_id)
+    return jobs->bundled_pack()->install();
   if (!jobs || !jobs->packs())
     throw TranslationPreviewUnavailable("Translation pack installation is unavailable");
   if (jobs->packs()->status().pack_id != pack_id)
@@ -164,7 +176,14 @@ TranslationPreviewJob start_translation_preview(
     std::string project_id,
     TranslationPreviewRequest request
 ) {
-  if (!jobs || !jobs->ready()) throw TranslationPreviewUnavailable("No translation model is ready");
+  if (!jobs || !jobs->ready()) {
+    if (jobs && jobs->bundled_pack() && request.target_language == "en" &&
+        (!request.source_language || *request.source_language == "fr")) {
+      const auto bundled = jobs->bundled_pack()->status();
+      if (bundled.error) throw TranslationPreviewUnavailable(*bundled.error);
+    }
+    throw TranslationPreviewUnavailable("No translation model is ready");
+  }
   try {
     auto source = holder::translation::pin_translation_source(
         db,

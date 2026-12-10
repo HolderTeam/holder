@@ -3,6 +3,9 @@
 #include "api/TranslationPreviewRoutes.h"
 #include "api/support/VerifiedDownload.h"
 #include "core/ActivityTracker.h"
+#include "platform/DetachedProcess.h"
+#include "platform/InstalledDataPath.h"
+#include "translation/LanguageDetection.h"
 #include "translation/NativeTranslation.h"
 
 #include <archive.h>
@@ -10,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <fstream>
 #include <utility>
 
@@ -49,6 +53,20 @@ constexpr std::array<PackFile, 5> files{{
      "41e881d1ac9afab5ccb383d87eb7423808423de35a41cab227a57685f72d3c02"},
 }};
 
+constexpr auto french_checksum = HOLDER_FRENCH_MODEL_SHA256;
+constexpr std::array<PackFile, 5> french_files{{
+    {"metadata.json", 134, "b10f3c55823794941855b002d8056db85cb5ae19e58ceb3349f2f27461255188"},
+    {"sentencepiece.model",
+     802397,
+     "78d0e717c77053f1c4b856d8661d9cb87c64f083a35418c087b9146300e4f585"},
+    {"model/config.json", 196, "b28e3136fc7a103e29585c10c8124849fb01d649531f58e00cbe240111560cd7"},
+    {"model/model.bin", 79860078, "12f4dd41956b8975067b710675ce0668073b4d682892a9b1c496287cecbd0802"
+    },
+    {"model/shared_vocabulary.json",
+     1112211,
+     "528a527b3504bda364600f8bd7a2db1b0d7f82ef97a33ba0e80c289c4ae63c24"},
+}};
+
 struct Stage {
   fs::path path;
   ~Stage() {
@@ -61,20 +79,127 @@ void ensure_running(const std::atomic<bool>& stop) {
   if (stop.load()) throw std::runtime_error("Translation pack installation cancelled");
 }
 
-bool valid_installed_pack(const fs::path& model, const std::atomic<bool>& stop) {
+bool matches_receipt(const fs::path& model, std::string_view expected) {
   std::ifstream verified(model / receipt, std::ios::binary);
   std::array<char, 64> hash{};
   return verified.read(hash.data(), hash.size()) &&
-         std::string_view(hash.data(), hash.size()) == checksum &&
-         std::ranges::all_of(files, [&](const PackFile& entry) {
-           ensure_running(stop);
-           const auto path = model / entry.path;
-           std::error_code error;
-           return fs::is_regular_file(fs::symlink_status(path, error)) &&
-                  fs::file_size(path, error) == entry.size &&
-                  holder::api::support::matches_file_checksum(path, entry.sha256, stop);
-         });
+         std::string_view(hash.data(), hash.size()) == expected;
 }
+
+bool matches_size(const fs::path& model, const PackFile& entry) {
+  const auto path = model / entry.path;
+  std::error_code error;
+  return fs::is_regular_file(fs::symlink_status(path, error)) &&
+         fs::file_size(path, error) == entry.size;
+}
+
+bool valid_files(
+    const fs::path& model,
+    std::span<const PackFile> entries,
+    const std::atomic<bool>& stop
+) {
+  return std::ranges::all_of(entries, [&](const PackFile& entry) {
+    ensure_running(stop);
+    return matches_size(model, entry) &&
+           holder::api::support::matches_file_checksum(model / entry.path, entry.sha256, stop);
+  });
+}
+
+bool valid_installed_pack(const fs::path& model, const std::atomic<bool>& stop) {
+  return matches_receipt(model, checksum) && valid_files(model, files, stop);
+}
+
+std::vector<fs::path> bundled_french_candidates() {
+  std::vector<fs::path> candidates;
+  const fs::path relative = "translation-models/fr-en";
+  const auto executable = holder::platform::current_executable_path();
+  if (!executable.empty()) {
+    const auto bin = executable.parent_path();
+    const auto prefix = bin.parent_path();
+    candidates = {bin / relative, prefix / relative, prefix / "share/holder-daemon" / relative};
+  }
+  const auto installed = holder::core::installed_data_path(relative);
+  if (installed && std::ranges::find(candidates, *installed) == candidates.end())
+    candidates.push_back(*installed);
+  return candidates;
+}
+
+constexpr auto french_repair_message =
+    "The bundled French translation model is damaged. Repair or reinstall Holder.";
+
+class BundledFrenchModel final : public holder::api::TranslationPackService {
+ public:
+  BundledFrenchModel() { refresh(); }
+
+  TranslationPack status() const override {
+    const std::lock_guard lock(mutex_);
+    return current();
+  }
+
+  TranslationPack install() override {
+    const std::lock_guard lock(mutex_);
+    if (stop_.load())
+      throw holder::api::TranslationPreviewUnavailable("Translation pack service is shutting down");
+    refresh();
+    return current();
+  }
+
+  void request_stop() override { stop_.store(true); }
+  void stop() override { request_stop(); }
+
+  EngineResult translate(
+      std::span<const TranslationSegment> segments,
+      std::string_view source,
+      std::string_view target,
+      const std::atomic<bool>& stop
+  ) {
+    TranslateSegments engine;
+    {
+      const std::lock_guard lock(mutex_);
+      if (!engine_) {
+        // Check again before opening the model in case files changed after startup.
+        refresh();
+        if (!selected_) throw SourceLanguageError(french_repair_message);
+        engine_ = make_native_translation_engine(*selected_, french_checksum);
+      }
+      engine = engine_;
+    }
+    return engine(segments, source, target, stop);
+  }
+
+ private:
+  TranslationPack current() const {
+    return {
+        "fr-en",
+        "fr",
+        "en",
+        "1.9",
+        french_checksum,
+        66585033,
+        selected_ ? "installed" : "failed",
+        0,
+        selected_ ? std::nullopt : std::optional<std::string>(french_repair_message)
+    };
+  }
+
+  void refresh() {
+    const auto candidates = bundled_french_candidates();
+    const auto verified = std::ranges::find_if(candidates, [&](const fs::path& path) {
+      return !stop_.load() && matches_receipt(path, french_checksum) &&
+             valid_files(path, french_files, stop_);
+    });
+    const auto next = verified == candidates.end() ? std::nullopt : std::optional(*verified);
+    if (selected_ != next) {
+      selected_ = next;
+      engine_ = {};
+    }
+  }
+
+  mutable std::mutex mutex_;
+  std::atomic<bool> stop_{false};
+  std::optional<fs::path> selected_;
+  TranslateSegments engine_;
+};
 
 void publish_pack(const fs::path& model, const fs::path& path, const fs::path& backup) {
   fs::remove_all(backup);
@@ -295,19 +420,49 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
 
 } // namespace
 
-fs::path managed_translation_model_path(const fs::path& data) {
-  return data / "translation-packs" / "de-en-1.3";
-}
-
-std::string_view managed_translation_model_checksum() { return checksum; }
-
-std::unique_ptr<holder::api::TranslationPackService> make_native_translation_packs(
-    const fs::path& data,
-    std::shared_ptr<ModelPublication> publication
+std::unique_ptr<holder::api::TranslationPreviewJobs> make_native_translation_jobs(
+    const fs::path& data
 ) {
-  return std::make_unique<NativeTranslationPacks>(
-      managed_translation_model_path(data),
-      std::move(publication)
+  const auto german_path = data / "translation-packs" / "de-en-1.3";
+  auto publication = std::make_shared<ModelPublication>();
+  auto packs = std::make_unique<NativeTranslationPacks>(german_path, publication);
+  if (const auto* package = std::getenv("HOLDER_TRANSLATION_MODEL_DIR"); package && *package) {
+    return std::make_unique<holder::api::TranslationPreviewJobs>(
+        make_native_translation_engine(package),
+        std::move(packs),
+        true
+    );
+  }
+
+  const auto candidates = bundled_french_candidates();
+  std::unique_ptr<BundledFrenchModel> bundled;
+  if (std::ranges::any_of(candidates, [](const auto& path) {
+        std::error_code error;
+        return fs::exists(fs::symlink_status(path, error));
+      }))
+    bundled = std::make_unique<BundledFrenchModel>();
+
+  auto german = make_native_translation_engine(german_path, checksum, std::move(publication));
+  auto engine = [german = std::move(german), french = bundled.get(), german_pack = packs.get()](
+                    std::span<const TranslationSegment> segments,
+                    std::string_view source,
+                    std::string_view target,
+                    const std::atomic<bool>& stop
+                ) {
+    if (source == "fr" && target == "en" && french)
+      return french->translate(segments, source, target, stop);
+    if (source == "de" && target == "en") {
+      if (german_pack->status().status != "installed")
+        throw SourceLanguageError("Install the German to English translation model first.");
+      return german(segments, source, target, stop);
+    }
+    throw SourceLanguageError("No translation model is installed for this language pair.");
+  };
+  return std::make_unique<holder::api::TranslationPreviewJobs>(
+      std::move(engine),
+      std::move(packs),
+      false,
+      std::move(bundled)
   );
 }
 
