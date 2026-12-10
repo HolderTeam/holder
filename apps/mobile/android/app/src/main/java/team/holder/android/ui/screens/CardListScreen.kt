@@ -145,8 +145,8 @@ fun CardListScreen(
     // What cardsState holds: a Board level, or the whole project for the plain list.
     var loadedFor by remember(projectId) { mutableStateOf<CardsLoad?>(null) }
     var loadedRefreshKey by remember(projectId) { mutableStateOf<Any?>(null) }
-    // The plain list's next page; null when the last is loaded, or on Board.
-    var plainCursor by remember(projectId) { mutableStateOf<String?>(null) }
+    // The next page of the Board level or plain list; null when the last is loaded.
+    var nextCursor by remember(projectId) { mutableStateOf<String?>(null) }
     var loadingMore by remember(projectId) { mutableStateOf(false) }
     // The last next-page load failed: the list ends in a retry rather than looking complete.
     var loadMoreFailed by remember(projectId) { mutableStateOf(false) }
@@ -181,8 +181,8 @@ fun CardListScreen(
         val requested = currentParentId
         val trail = breadcrumbs
         val order = if (board) null else listOrder
-        // A reload keeps as many cards as the plain list was showing, so it doesn't jump to the top.
-        val showing = if (!board && loadedFor == CardsLoad(false, null, order)) {
+        // A reload keeps as many cards as were showing, so the list doesn't jump to the top.
+        val showing = if (loadedFor == CardsLoad(board, requested, order)) {
             (cardsState as? LoadState.Success)?.value?.size ?: 0
         } else {
             0
@@ -193,16 +193,24 @@ fun CardListScreen(
                     // Only the open level is read (issue #720). The open folder may have been
                     // moved, renamed, trashed or deleted on another device since (issue #104).
                     val path = boardPathAfterReload(requested, trail) { HolderNative.cardPath(projectId, it) }
-                    Loaded(path, HolderNative.listBoardLevel(projectId, path.first), null)
+                    // The level a page at a time, too.
+                    var cards = emptyList<HolderCard>()
+                    var cursor: String? = null
+                    do {
+                        val page = HolderNative.boardLevelPage(projectId, path.first, cursor, PAGE_SIZE)
+                        cards = (cards + page.cards).distinctBy { it.cardId }
+                        cursor = page.nextCursor
+                    } while (cursor != null && cards.size < maxOf(PAGE_SIZE, showing))
+                    Loaded(path, cards, cursor)
                 } else {
                     // The plain list a page at a time, in core's order (issue #720).
                     var cards = emptyList<HolderCard>()
                     var cursor: String? = null
                     do {
-                        val page = HolderNative.cardPage(projectId, order!!.coreOrder, cursor, PLAIN_PAGE)
+                        val page = HolderNative.cardPage(projectId, order!!.coreOrder, cursor, PAGE_SIZE)
                         cards = (cards + page.cards).distinctBy { it.cardId }
                         cursor = page.nextCursor
-                    } while (cursor != null && cards.size < maxOf(PLAIN_PAGE, showing))
+                    } while (cursor != null && cards.size < maxOf(PAGE_SIZE, showing))
                     Loaded(null to emptyList(), cards, cursor)
                 }
             }
@@ -220,38 +228,43 @@ fun CardListScreen(
                     breadcrumbs = path.second
                 }
                 loadedFor = CardsLoad(board, path.first, order)
-                plainCursor = cursor
+                nextCursor = cursor
                 loadMoreFailed = false
                 cardsState = LoadState.Success(cards)
             },
             onFailure = {
                 loadedFor = CardsLoad(board, requested, order)
-                plainCursor = null
+                nextCursor = null
                 cardsState = LoadState.Error(it.message ?: it::class.java.simpleName)
             },
         )
     }
 
-    /** The plain list's next page, appended; ignored on Board, at the end, or while one loads. */
+    /** The next page of whichever list is showing, appended; ignored at the end or while one loads. */
     fun loadMore() {
-        val cursor = plainCursor ?: return
-        if (loadingMore || boardViewEnabled) return
-        val order = listOrder
-        val shown = loadedFor
+        val cursor = nextCursor ?: return
+        val shown = loadedFor ?: return
+        if (loadingMore) return
         loadingMore = true
         loadMoreFailed = false
         scope.launch {
             val page = runCatching {
-                withContext(Dispatchers.IO) { HolderNative.cardPage(projectId, order.coreOrder, cursor, PLAIN_PAGE) }
+                withContext(Dispatchers.IO) {
+                    if (shown.board) {
+                        HolderNative.boardLevelPage(projectId, shown.parentId, cursor, PAGE_SIZE)
+                    } else {
+                        HolderNative.cardPage(projectId, shown.order!!.coreOrder, cursor, PAGE_SIZE)
+                    }
+                }
             }
             loadingMore = false
             page.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             // A reload or another order replaced the list meanwhile: its own load is current.
-            if (loadedFor != shown || plainCursor != cursor) return@launch
+            if (loadedFor != shown || nextCursor != cursor) return@launch
             val loaded = (cardsState as? LoadState.Success)?.value ?: return@launch
             page.onSuccess {
                 cardsState = LoadState.Success((loaded + it.cards).distinctBy { card -> card.cardId })
-                plainCursor = it.nextCursor
+                nextCursor = it.nextCursor
             }.onFailure { loadMoreFailed = true }
         }
     }
@@ -429,9 +442,12 @@ fun CardListScreen(
                     CardListBody(
                         state = if (loadedFor == wanted()) cardsState else LoadState.Loading,
                         onNearEnd = { if (!loadMoreFailed) loadMore() },
-                        // The plain list's end: loading, failed with a retry, or nothing.
+                        // Whether a next page could load now; the observer rechecks when this turns
+                        // true, as after a refresh clears a failure, even if nothing scrolled.
+                        canLoadMore = nextCursor != null && !loadingMore && !loadMoreFailed,
+                        // The list's end: loading, failed with a retry, or nothing.
                         listEnd = when {
-                            boardViewEnabled || plainCursor == null -> ListEnd.None
+                            nextCursor == null -> ListEnd.None
                             loadMoreFailed -> ListEnd.Failed
                             else -> ListEnd.More
                         },
@@ -556,11 +572,11 @@ private data class Loaded(
     val cursor: String?,
 )
 
-/** What follows the plain list's last loaded card. */
+/** What follows the list's last loaded card. */
 private enum class ListEnd { None, More, Failed }
 
-/** Cards per plain-list page, and how close to the end the next page starts loading. */
-private const val PLAIN_PAGE = 100
+/** Cards per page, Board level or plain list, and how close to the end the next page loads. */
+private const val PAGE_SIZE = 100
 private const val LOAD_MORE_WITHIN = 20
 
 private data class DropTarget(val cardId: String, val position: DropPosition)
@@ -579,6 +595,7 @@ private fun CardListBody(
     boardViewEnabled: Boolean,
     listOrder: CardListOrder,
     onNearEnd: () -> Unit,
+    canLoadMore: Boolean,
     listEnd: ListEnd,
     onRetryMore: () -> Unit,
     currentParentId: String?,
@@ -597,13 +614,12 @@ private fun CardListBody(
                 PullableMessage { Text("No cards yet") }
             } else {
                 val lazyListState = rememberLazyListState()
-                // The plain list loads its next page as the end comes into view.
-                if (!boardViewEnabled) {
-                    val currentOnNearEnd by rememberUpdatedState(onNearEnd)
-                    LaunchedEffect(lazyListState, cards.size) {
-                        snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-                            .collect { last -> if (last >= cards.size - LOAD_MORE_WITHIN) currentOnNearEnd() }
-                    }
+                // The next page loads as the end comes into view.
+                val currentOnNearEnd by rememberUpdatedState(onNearEnd)
+                LaunchedEffect(lazyListState, cards.size, canLoadMore) {
+                    if (!canLoadMore) return@LaunchedEffect
+                    snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                        .collect { last -> if (last >= cards.size - LOAD_MORE_WITHIN) currentOnNearEnd() }
                 }
                 // Hoisted above the per-row `items` scope: the row currently being dragged and
                 // the row currently under the pointer are two different composable instances, so

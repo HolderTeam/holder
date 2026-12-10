@@ -118,6 +118,29 @@ class CardListOrderTest {
         composeRule.onAllNodesWithText("Card $run 119").onFirst().assertExists()
     }
 
+    @Test
+    fun aBoardLevelLoadsTheNextPageAsItsEndComesIntoView() {
+        // More than one page (100) at the top level, in sibling order: the last made comes last.
+        runBlocking { HolderSettings.setBoardViewEnabled(composeRule.activity, true) }
+        try {
+            for (i in 0 until 120) {
+                HolderNative.createCard(project.projectId, "Board $run ${"%03d".format(i)}", "# Board")
+            }
+            awaitContentDescription("Projects")
+            composeRule.onAllNodesWithContentDescription("Projects").onFirst().performClick()
+            awaitText("Order $run")
+            composeRule.onAllNodesWithText("Order $run").onFirst().performClick()
+            awaitText("Banana $run")
+            assertTrue(composeRule.onAllNodesWithText("Board $run 119").fetchSemanticsNodes().isEmpty())
+            composeRule.waitUntil(timeoutMs) {
+                composeRule.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp() }
+                composeRule.onAllNodesWithText("Board $run 119").fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
+            runBlocking { HolderSettings.setBoardViewEnabled(composeRule.activity, false) }
+        }
+    }
+
     private fun awaitContentDescription(description: String) = composeRule.waitUntil(timeoutMs) {
         composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
     }
