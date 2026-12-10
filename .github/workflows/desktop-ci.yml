@@ -380,6 +380,7 @@ jobs:
             python3-behave \
             python3-dogtail \
             python3-xlib \
+            tesseract-ocr-fra \
             xvfb
 
       - name: Download tested desktop
@@ -415,6 +416,8 @@ jobs:
         timeout-minutes: 10
         env:
           GSK_RENDERER: cairo
+          HOLDER_OCR_LANGUAGE: fra
+          HOLDER_TEST_PACKAGED_PDF: '1'
         run: |
           set -euo pipefail
           export HOLDER_BACKEND_BIN=/usr/bin/holderd

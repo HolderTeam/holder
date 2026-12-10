@@ -158,6 +158,73 @@ class LinuxDogtailDriver(FrontendDriver):
         except RuntimeError:
             return False
 
+    def open_search_result(self, title: str) -> None:
+        label = self._wait_for(lambda: self._find_search_result_title(title))
+        x, y = label.position
+        width, height = label.size
+        rawinput.doubleClick(int(x + width / 2), int(y + height / 2))
+
+    def wait_for_pdf_label(self, text: str) -> None:
+        window = self._current_window()
+        try:
+            self._wait_for(lambda: self._find_visible_named(window, text))
+        except RuntimeError as exc:
+            raise AssertionError(
+                f"Expected PDF label {text!r}. Visible labels: {self._visible_labels(window)!r}"
+            ) from exc
+
+    def click_pdf_control(self, name: str) -> None:
+        window = self._current_window()
+
+        def ready_control():
+            control = self._find_visible_named(window, name)
+            return control if control is not None and control.sensitive else None
+
+        self._click_node(self._wait_for(ready_control))
+
+    def wait_for_pdf_text(self, text: str) -> None:
+        window = self._current_window()
+
+        def visible_text():
+            return [node.queryText().getText(0, -1) for node in self._text_entries(window)
+                    if node.showing and node.visible]
+
+        expected = " ".join(text.casefold().split())
+        try:
+            self._wait_for(lambda: next((
+                content for content in visible_text() if expected in " ".join(content.casefold().split())
+            ), None))
+        except RuntimeError as exc:
+            raise AssertionError(
+                f"Expected PDF text {text!r}. Visible text: {visible_text()!r}. "
+                f"Visible labels: {self._visible_labels(window)!r}"
+            ) from exc
+
+    @staticmethod
+    def _visible_labels(window):
+        return [node.name for node in window.findChildren(
+            lambda node: node.roleName == "label" and node.showing and node.visible
+        ) if node.name]
+
+    def preview_french_pdf_translation(self) -> None:
+        self.click_pdf_control("Translate to English")
+        window = self._current_window()
+        state = self._wait_for(lambda: (
+            self._find_visible_named(window, "Unsaved English translation")
+            or self._find_visible_named(window, "Retry Translation")
+        ))
+        if state.name == "Retry Translation":
+            dropdown = self._wait_for(lambda: self._find_named_with_role_containing(
+                window, "Detect Language", "combo"
+            ))
+            self._click_node(dropdown)
+            self._wait_for(lambda: self._find_visible_named(dropdown, "French"))
+            rawinput.pressKey("Home")
+            rawinput.pressKey("Down")
+            rawinput.pressKey("Return")
+            self._wait_for(lambda: self._find_named_with_role_containing(window, "French", "combo"))
+            self.click_pdf_control("Retry Translation")
+
     def open_sidebar_card(self, text: str) -> None:
         search_entry = self._find_search_entry()
         sidebar_right = search_entry.position[0] if search_entry is not None else 290
