@@ -805,12 +805,15 @@ def test_native_translation_can_detect_source_language(monkeypatch):
         assert translated["result"]["provenance"]["source_language"] == "de"
         assert "letter" in translated["result"]["pages"][0]["text"].lower()
         assert translated["result"]["pages"][1] == {"source_page_number": 2, "text": ""}
-        for pages in (["Danke"], [german, french]):
+        english_fixture = CONTRACT.parent / "daemon/tests/fixtures/translation/forging_of_the_sampo.en.txt"
+        english = english_fixture.read_text(encoding="utf-8")[:740]
+        english_edge = (english + "\n\n") * 2
+        mixed_page = english_edge + (german + "\n\n") * 16 + english_edge
+        for pages in (["Danke"], [german, french], [mixed_page]):
             failed = translate(pages)
             assert failed["status"] == "failed" and failed["result"] is None
             assert "Could not determine the source language" in failed["error"]
-        english_fixture = CONTRACT.parent / "daemon/tests/fixtures/translation/forging_of_the_sampo.en.txt"
-        same_language = translate([english_fixture.read_text(encoding="utf-8")[:740]])
+        same_language = translate([english])
         assert same_language["status"] == "failed" and same_language["result"] is None
         assert "already appears to be in the target language" in same_language["error"]
         explicit = translate(["Danke"], source_language="de")

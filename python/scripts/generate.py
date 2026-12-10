@@ -44,6 +44,39 @@ def installed_generator_commit() -> str | None:
     return json.loads(direct_url).get("vcs_info", {}).get("commit_id")
 
 
+def preserve_translation_preview_constructor(output: Path) -> None:
+    """Keep the existing positional language order when the source becomes optional."""
+    path = output / "models" / "translation_preview_request.py"
+    source = path.read_text(encoding="utf-8")
+    decorator = "@_attrs_define\nclass TranslationPreviewRequest:"
+    fields = "    target_language: str\n    source_language: None | str | Unset = UNSET\n"
+    anchor = fields + "\n    def to_dict("
+    if source.count(decorator) != 1 or source.count(anchor) != 1:
+        raise ValueError("Unexpected generated TranslationPreviewRequest layout")
+    constructor = '''
+    def __init__(
+        self,
+        extraction_id: str,
+        source_language: None | str | Unset = UNSET,
+        target_language: str | Unset = UNSET,
+    ) -> None:
+        if isinstance(target_language, Unset):
+            raise TypeError("TranslationPreviewRequest requires target_language")
+        self.__attrs_init__(
+            extraction_id=extraction_id,
+            target_language=target_language,
+            source_language=source_language,
+        )
+'''
+    source = source.replace(
+        decorator, "@_attrs_define(init=False)\nclass TranslationPreviewRequest:"
+    )
+    path.write_text(
+        source.replace(anchor, fields + constructor + "\n    def to_dict("),
+        encoding="utf-8",
+    )
+
+
 def workspace_adapter_source(schema: Path, config_path: Path, output: Path) -> str:
     """Use the HTTP generator's parsed names and verify they match its output."""
     from openapi_python_client.config import Config, ConfigFile, MetaType
@@ -385,6 +418,10 @@ def main() -> int:
             check=True,
             cwd=temporary,
         )
+        try:
+            preserve_translation_preview_constructor(output)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
         # Generator's metadata-free output still includes a Ruff cache.
         generated = {
             name: content

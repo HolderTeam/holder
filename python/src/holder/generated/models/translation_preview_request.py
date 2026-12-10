@@ -11,7 +11,7 @@ from ..types import UNSET, Unset
 T = TypeVar("T", bound="TranslationPreviewRequest")
 
 
-@_attrs_define
+@_attrs_define(init=False)
 class TranslationPreviewRequest:
     """The saved extraction and language settings for a preview.
 
@@ -25,6 +25,20 @@ class TranslationPreviewRequest:
     extraction_id: str
     target_language: str
     source_language: None | str | Unset = UNSET
+
+    def __init__(
+        self,
+        extraction_id: str,
+        source_language: None | str | Unset = UNSET,
+        target_language: str | Unset = UNSET,
+    ) -> None:
+        if isinstance(target_language, Unset):
+            raise TypeError("TranslationPreviewRequest requires target_language")
+        self.__attrs_init__(
+            extraction_id=extraction_id,
+            target_language=target_language,
+            source_language=source_language,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         extraction_id = self.extraction_id

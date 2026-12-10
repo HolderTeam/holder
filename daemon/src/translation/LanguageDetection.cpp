@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <memory>
 #include <string_view>
+#include <utility>
 #include <vector>
 #endif
 
@@ -59,14 +60,20 @@ std::string classify(void* classifier, std::string_view sample_text) {
 
 std::string detect_source_language(std::span<const holder::contract::ExtractionPage> pages) {
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
-  std::vector<std::string_view> samples;
+  std::vector<std::array<std::string_view, 3>> samples;
   for (const auto& page : pages) {
-    const auto first = sample(page.text, 0);
-    if (worth_classifying(first)) samples.push_back(first);
-    if (page.text.size() >= 2 * sample_bytes) {
-      const auto last = sample(page.text, page.text.size() - sample_bytes);
-      if (worth_classifying(last)) samples.push_back(last);
+    std::array<std::string_view, 3> windows{sample(page.text, 0), {}, {}};
+    if (page.text.size() > sample_bytes) {
+      if (page.text.size() >= 2 * sample_bytes)
+        windows[1] = sample(page.text, (page.text.size() - sample_bytes) / 2);
+      windows[2] = sample(page.text, page.text.size() - sample_bytes);
     }
+    for (auto& window : windows)
+      if (!worth_classifying(window)) window = {};
+    if (std::ranges::any_of(windows, [](auto window) {
+          return !window.empty();
+        }))
+      samples.push_back(windows);
   }
   if (samples.empty()) throw SourceLanguageError(undetermined);
 
@@ -83,12 +90,20 @@ std::string detect_source_language(std::span<const holder::contract::ExtractionP
   if (!classifier)
     throw SourceLanguageError("Language detection data is unavailable. Choose a source language.");
 
-  const auto language = classify(classifier.get(), samples.front());
-  const std::array positions{samples.size() / 2, samples.size() - 1};
-  std::size_t previous = 0;
+  // Check all windows on up to three representative pages.
+  std::string language;
+  const std::array<std::size_t, 3> positions{0, samples.size() / 2, samples.size() - 1};
+  std::size_t previous = samples.size();
   for (const auto position : positions) {
-    if (position != previous && classify(classifier.get(), samples[position]) != language)
-      throw SourceLanguageError(undetermined);
+    if (position == previous) continue;
+    for (const auto window : samples[position]) {
+      if (window.empty()) continue;
+      auto guess = classify(classifier.get(), window);
+      if (language.empty())
+        language = std::move(guess);
+      else if (guess != language)
+        throw SourceLanguageError(undetermined);
+    }
     previous = position;
   }
   return language;

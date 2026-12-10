@@ -42,6 +42,7 @@ from holder.generated.models import (
     ProjectUpdate,
     RunnerCapabilitiesData,
     RunnerPullJob,
+    TranslationPreviewRequest,
 )
 from holder.generated.streams import StreamError
 
@@ -91,6 +92,22 @@ def test_owning_contract_matches_provenance():
         ),
         "ruff": "0.16.10",
     }
+
+
+def test_translation_preview_preserves_positional_language_order():
+    german_to_english = {
+        "extraction_id": "abcd",
+        "source_language": "de",
+        "target_language": "en",
+    }
+    assert TranslationPreviewRequest("abcd", "de", "en").to_dict() == german_to_english
+    assert TranslationPreviewRequest.from_dict(german_to_english).to_dict() == german_to_english
+
+    automatic = {"extraction_id": "abcd", "target_language": "en"}
+    assert TranslationPreviewRequest("abcd", target_language="en").to_dict() == automatic
+    assert TranslationPreviewRequest.from_dict(automatic).to_dict() == automatic
+    with pytest.raises(TypeError, match="target_language"):
+        TranslationPreviewRequest("abcd", "de")
 
 
 def test_all_generated_modules_import():
