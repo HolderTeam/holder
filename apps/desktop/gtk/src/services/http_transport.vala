@@ -9,6 +9,9 @@ public errordomain ApiError {
 
 public interface IApiHttpTransport : Object {
     public abstract async ApiHttpBytesResponse send_and_read(Soup.Message message) throws Error;
+    public virtual async ApiHttpBytesResponse send_and_read_ocr_preview(Soup.Message message) throws Error {
+        return yield send_and_read(message);
+    }
     public abstract async ApiHttpStreamResponse send(Soup.Message message) throws Error;
 }
 
@@ -31,10 +34,12 @@ public class ApiHttpStreamResponse : Object {
 }
 
 public class SoupApiHttpTransport : Object, IApiHttpTransport {
+    private const uint OCR_PREVIEW_TIMEOUT_SECONDS = 600;
     private Soup.Session session;
     private Soup.Session streaming_session;
+    private Soup.Session ocr_preview_session;
 
-    public SoupApiHttpTransport(Soup.Session? session = null) {
+    public SoupApiHttpTransport(Soup.Session? session = null, Soup.Session? ocr_preview_session = null) {
         this.session = session ?? new Soup.Session.with_options(
             "max-conns", 32,
             "max-conns-per-host", 16
@@ -43,6 +48,12 @@ public class SoupApiHttpTransport : Object, IApiHttpTransport {
             "max-conns", 32,
             "max-conns-per-host", 16
         );
+        this.ocr_preview_session = ocr_preview_session ?? new Soup.Session.with_options(
+            "timeout", OCR_PREVIEW_TIMEOUT_SECONDS,
+            "max-conns", 2,
+            "max-conns-per-host", 2
+        );
+        if (ocr_preview_session == null) this.ocr_preview_session.proxy_resolver = null;
         if (session == null) {
             this.session.proxy_resolver = null;
             this.streaming_session.proxy_resolver = null;
@@ -53,6 +64,11 @@ public class SoupApiHttpTransport : Object, IApiHttpTransport {
 
     public async ApiHttpBytesResponse send_and_read(Soup.Message message) throws Error {
         var body = yield session.send_and_read_async(message, Priority.DEFAULT, null);
+        return new ApiHttpBytesResponse(message.get_status(), body);
+    }
+
+    public async ApiHttpBytesResponse send_and_read_ocr_preview(Soup.Message message) throws Error {
+        var body = yield ocr_preview_session.send_and_read_async(message, Priority.DEFAULT, null);
         return new ApiHttpBytesResponse(message.get_status(), body);
     }
 

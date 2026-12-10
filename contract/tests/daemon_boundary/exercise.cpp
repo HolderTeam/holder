@@ -492,6 +492,10 @@ holder::contract::Extraction save_pdf_extraction_preview(
   return result;
 }
 
+ExtractionPreviewDiscard discard_pdf_extraction_preview(std::string, std::string) {
+  return {true};
+}
+
 StorageLocationListResponse get_locations(
     holder::platform::Db& db,
     holder::privacy::SecretStore*,

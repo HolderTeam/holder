@@ -2,9 +2,39 @@ namespace HolderLinux {
 
 public delegate void AiRunEventHandler(string event_name, Json.Object data);
 
+public class PdfExtractionText : Object {
+    public string extraction_id { get; private set; }
+    public string[] pages;
+
+    public PdfExtractionText(string extraction_id, string[] pages) {
+        this.extraction_id = extraction_id;
+        this.pages = pages;
+    }
+}
+
+public class PdfOcrPreview : Object {
+    public string preview_id { get; private set; }
+    public PdfExtractionText result { get; private set; }
+    public bool replaces_saved { get; private set; }
+
+    public PdfOcrPreview(string preview_id, PdfExtractionText result, bool replaces_saved) {
+        this.preview_id = preview_id;
+        this.result = result;
+        this.replaces_saved = replaces_saved;
+    }
+}
+
 public interface IPdfTextApi : Object {
-    public abstract async string[] read_pdf_text(string project_id, ResourceAsset asset,
-                                        string? extraction_id = null) throws Error;
+    public abstract async PdfExtractionText? read_pdf_text(string project_id, ResourceAsset asset,
+                                                           string? extraction_id = null) throws Error;
+}
+
+public interface IPdfOcrApi : Object {
+    public abstract async PdfOcrPreview preview_pdf_ocr(string project_id, ResourceAsset asset,
+                                                       string? extraction_id, string language) throws Error;
+    public abstract async PdfExtractionText save_pdf_ocr(string project_id, ResourceAsset asset,
+                                                         PdfOcrPreview preview) throws Error;
+    public abstract async void discard_pdf_ocr(string project_id, string preview_id) throws Error;
 }
 
 public interface IPdfPageSearchApi : Object {

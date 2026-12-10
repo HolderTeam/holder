@@ -154,7 +154,7 @@ list_ocr_packs install_ocr_pack
 list_translation_packs install_translation_pack
 """,
     "Exercise PDF rerun and review decisions through the running daemon.": """
-preview_pdf_extraction save_pdf_extraction_preview
+preview_pdf_extraction save_pdf_extraction_preview discard_pdf_extraction_preview
 """,
     "Add live ABI evidence for initialization, teardown, errors or host callback ownership as applicable.": """
 version register_time_zone_provider register_keyring_provider register_storage_provider configure_git_home
@@ -278,6 +278,9 @@ SCENARIOS = (
     ("test_extractions", "test_pdf_import_restart_review_and_suppression",
      "Real PDF import, restart, review, stale-revision rejection and suppression", ("HTTP",),
      ("preview_pdf_extraction", "save_pdf_extraction_preview", "list_asset_extractions")),
+    ("test_extractions", "test_discard_pdf_previews_releases_capacity_without_saving",
+     "Discard project-scoped OCR previews idempotently, release capacity, and reject saving a discarded preview",
+     ("HTTP",), ("discard_pdf_extraction_preview", "preview_pdf_extraction", "save_pdf_extraction_preview")),
     ("test_extractions", "test_pdf_import_restart_review_and_suppression",
      "Save pages against a pinned extraction, reject foreign sources and read after restart",
      ("HTTP",), ("create_translation", "get_translation")),

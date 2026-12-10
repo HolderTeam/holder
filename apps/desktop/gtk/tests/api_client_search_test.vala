@@ -92,7 +92,7 @@ private void test_read_pdf_text_uses_current_asset_revision(string? extraction_i
     transport.enqueue_read(200, """{"ok":true,"data":[
         {"source":{"resource_id":"res","asset_id":"pdf","plaintext_sha256":"old"},
          "pages":[{"page_number":1,"text":"Stale text"}]},
-        {"source":{"resource_id":"res","asset_id":"pdf","plaintext_sha256":"current"},
+        {"extraction_id":"current-extraction","source":{"resource_id":"res","asset_id":"pdf","plaintext_sha256":"current"},
          "pages":[{"page_number":1,"text":""},{"page_number":2,"text":"Résumé"}]},
         {"extraction_id":"alternative","source":{"resource_id":"res","asset_id":"pdf","plaintext_sha256":"current"},
          "pages":[{"page_number":1,"text":"Older alternative"}]}]}""");
@@ -101,8 +101,11 @@ private void test_read_pdf_text_uses_current_asset_revision(string? extraction_i
     bool done = false;
     client.read_pdf_text.begin("project-1", asset, extraction_id, (obj, res) => {
         try {
-            var pages = client.read_pdf_text.end(res);
+            var saved = client.read_pdf_text.end(res);
+            assert(saved != null);
+            var pages = saved.pages;
             if (extraction_id == null) {
+                assert(saved.extraction_id == "current-extraction");
                 assert(pages.length == 2 && pages[0] == "" && pages[1] == "Résumé");
             } else {
                 assert(pages.length == 1 && pages[0] == "Older alternative");
@@ -117,6 +120,99 @@ private void test_read_pdf_text_uses_current_asset_revision(string? extraction_i
     assert(transport.last_uri.contains("/projects/project-1/extractions?asset_id=pdf"));
 }
 
+private void test_review_pdf_ocr_sends_language_and_saves_explicitly(bool replace) {
+    var transport = new FakeApiHttpTransport();
+    var extraction = """{"extraction_id":"saved","source":{"resource_id":"res","asset_id":"pdf","plaintext_sha256":"current"},
+        "pages":[{"page_number":1,"text":"Première page"},{"page_number":2,"text":""}]}""";
+    var revision = replace ? "\"source-revision\"" : "null";
+    transport.enqueue_read(200, """{"ok":true,"data":{"preview_id":"review","base_revision":%s,"result":%s}}"""
+        .printf(revision, extraction));
+    transport.enqueue_read(201, """{"ok":true,"data":%s}""".printf(extraction));
+    var client = make_client(transport);
+    var asset = new HolderLinux.ResourceAsset("pdf", "res", "History.pdf", "application/pdf", 1, "current");
+    bool done = false;
+    client.preview_pdf_ocr.begin("project-1", asset, replace ? "saved" : null, "fra", (obj, res) => {
+        try {
+            var preview = client.preview_pdf_ocr.end(res);
+            assert(transport.last_method == "POST");
+            assert(transport.last_uri.contains("/projects/project-1/extractions/preview?"));
+            assert(transport.last_uri.contains("resource_id=res"));
+            assert(transport.last_uri.contains("asset_id=pdf"));
+            assert(transport.last_uri.contains("ocr_language=fra"));
+            assert(transport.last_uri.contains("extraction_id=saved") == replace);
+            assert(preview.replaces_saved == replace);
+            assert(preview.result.pages.length == 2 && preview.result.pages[1] == "");
+            client.save_pdf_ocr.begin("project-1", asset, preview, (obj, save_res) => {
+                try {
+                    var saved = client.save_pdf_ocr.end(save_res);
+                    assert(saved.pages[0] == "Première page");
+                } catch (Error e) {
+                    assert_not_reached();
+                }
+                done = true;
+            });
+        } catch (Error e) {
+            assert_not_reached();
+        }
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_method == "POST");
+    assert(transport.last_uri.has_suffix("/projects/project-1/extractions/preview/review"));
+    assert(transport.last_content_type == "application/json");
+}
+
+private void test_ocr_preview_can_outlast_normal_requests() {
+    var server = new Soup.Server("server-header", "holder-ocr-preview-test");
+    var extraction = """{"extraction_id":"saved",
+        "source":{"resource_id":"res","asset_id":"pdf","plaintext_sha256":"current"},
+        "pages":[{"page_number":1,"text":"Texte reconnu"}]}""";
+    server.add_handler("/projects/project-1/extractions", (srv, msg, path, query) => {
+        var body = path.has_suffix("/preview")
+            ? """{"ok":true,"data":{"preview_id":"review","base_revision":null,"result":%s}}""".printf(extraction)
+            : """{"ok":true,"data":[%s]}""".printf(extraction);
+        msg.pause();
+        Timeout.add(2500, () => {
+            msg.set_status(200, null);
+            msg.set_response("application/json", Soup.MemoryUse.COPY, (uint8[]) body.data);
+            msg.unpause();
+            return Source.REMOVE;
+        });
+    });
+    try {
+        assert(server.listen(new InetSocketAddress(new InetAddress.from_string("127.0.0.1"), 0),
+                             (Soup.ServerListenOptions) 0));
+    } catch (Error e) {
+        Test.skip(e.message);
+        return;
+    }
+    var base_url = server.get_uris().nth_data(0).to_string();
+    if (base_url.has_suffix("/")) base_url = base_url.substring(0, base_url.length - 1);
+    var normal = new Soup.Session() { timeout = 1 };
+    var client = new HolderLinux.ApiClient(base_url, "token", new HolderLinux.SoupApiHttpTransport(normal));
+    var asset = new HolderLinux.ResourceAsset("pdf", "res", "History.pdf", "application/pdf", 1, "current");
+    bool normal_timed_out = false;
+    HolderLinux.PdfOcrPreview? preview = null;
+    client.read_pdf_text.begin("project-1", asset, null, (obj, result) => {
+        try {
+            client.read_pdf_text.end(result);
+            assert_not_reached();
+        } catch (Error e) {
+            assert(e is HolderLinux.ApiError.TRANSPORT && "timed out" in e.message);
+            normal_timed_out = true;
+        }
+    });
+    client.preview_pdf_ocr.begin("project-1", asset, null, "fra", (obj, result) => {
+        try {
+            preview = client.preview_pdf_ocr.end(result);
+        } catch (Error e) {
+            assert_not_reached();
+        }
+    });
+    assert(wait_for_condition(() => normal_timed_out && preview != null, 6000));
+    assert(preview.preview_id == "review" && preview.result.pages[0] == "Texte reconnu");
+    server.disconnect();
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
 
@@ -127,6 +223,9 @@ public static int main(string[] args) {
     Test.add_func("/api_client_search/pdf_page_matches", test_pdf_search_selects_page_matches);
 
     Test.add_func("/api_client_search/read_pdf_text", () => test_read_pdf_text_uses_current_asset_revision(null));
+    Test.add_func("/api_client_search/review_pdf_ocr_replace", () => test_review_pdf_ocr_sends_language_and_saves_explicitly(true));
+    Test.add_func("/api_client_search/review_pdf_ocr_create", () => test_review_pdf_ocr_sends_language_and_saves_explicitly(false));
+    Test.add_func("/api_client_search/ocr_preview_can_outlast_normal_requests", test_ocr_preview_can_outlast_normal_requests);
     Test.add_func("/api_client_search/read_matching_extraction",
                   () => test_read_pdf_text_uses_current_asset_revision("alternative"));
     return Test.run();

@@ -797,6 +797,10 @@ struct ExtractionDecision {
   std::string mode{};
 };
 
+struct ExtractionPreviewDiscard {
+  bool discarded{};
+};
+
 holder::api::AiLocalModelConfigResponse get_local_model_config(holder::platform::Db& db);
 
 holder::api::AiLocalModelConfigResponse put_local_model_config(
@@ -1198,6 +1202,11 @@ holder::contract::Extraction save_pdf_extraction_preview(
     std::string project_id,
     std::string preview_id,
     holder::api::ExtractionDecision decision
+);
+
+holder::api::ExtractionPreviewDiscard discard_pdf_extraction_preview(
+    std::string project_id,
+    std::string preview_id
 );
 
 } // namespace holder::api

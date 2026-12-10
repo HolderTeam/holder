@@ -14,6 +14,7 @@ from .models import (
     Extraction,
     ExtractionDecision,
     ExtractionPreview,
+    ExtractionPreviewDiscard,
     OcrLanguageCode,
     OcrPack,
     OcrPackCatalog,
@@ -168,3 +169,10 @@ def register(contract: Contract) -> None:
         A replacement preserves its extraction ID and requires the reviewed document to be current.
         An alternative gets a new ID. Creating a missing extraction clears suppression from deletion.
         """
+
+    @contract.route("DELETE", "/projects/{project_id}/extractions/preview/{preview_id}", core=False)
+    def discard_pdf_extraction_preview(
+        project_id: Annotated[ProjectId, Path()],
+        preview_id: Annotated[str, Path(min_length=1)],
+    ) -> ExtractionPreviewDiscard:
+        """Release an unsaved preview in this project. Repeating a discard is safe."""

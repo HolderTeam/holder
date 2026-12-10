@@ -540,6 +540,68 @@ def test_pdf_retries_deferred_ocr_after_restart(tmp_path, monkeypatch, missing_a
         daemon.close()
 
 
+def test_discard_pdf_previews_releases_capacity_without_saving(tmp_path):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("Discard PDF previews")
+        other = api.create_project("Another project")
+        card = api.call("create_card", project_id=project, card={"title": "Source"})
+        location = api.expect(*daemon.request(
+            "POST", "/locations",
+            json.dumps({
+                "project_id": project, "name": "Files", "provider": "local_directory", "configuration": {},
+            }).encode(),
+        ))["location_id"]
+        api.call("put_location_binding", location_id=location, request={
+            "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
+        })
+        pdf = tmp_path / "guide.pdf"
+        write_pdf(pdf)
+        job = api.call("start_asset_import", request={
+            "project_id": project, "card_id": card["card_id"], "location_id": location, "source_path": str(pdf),
+        })
+        imported = eventually(
+            lambda: api.call("get_asset_import_job", job_id=job["job_id"]),
+            lambda state: state["status"] in ("completed", "failed"),
+        )
+        assert imported["status"] == "completed", imported
+
+        def preview():
+            return api.call("preview_pdf_extraction", project_id=project, resource_id=imported["resource_id"],
+                            asset_id=imported["asset_id"])["preview_id"]
+
+        def discard(preview_id, project_id=project):
+            return api.call("discard_pdf_extraction_preview", project_id=project_id, preview_id=preview_id)
+
+        ids = [preview() for _ in range(8)]
+        assert discard(ids[0], other) == {"discarded": False}
+        target = (f"/projects/{project}/extractions/preview?resource_id={imported['resource_id']}"
+                  f"&asset_id={imported['asset_id']}")
+        status, full = daemon.request("POST", target)
+        assert status == 503
+        assert full["error"]["code"] == "extraction_unavailable"
+        assert "Too many PDF previews" in full["error"]["message"]
+        for preview_id in ids:
+            assert discard(preview_id) == {"discarded": True}
+            assert discard(preview_id) == {"discarded": False}
+
+        status, _ = daemon.request(
+            "POST", f"/projects/{project}/extractions/preview/{ids[0]}", b'{"mode":"alternative"}',
+        )
+        assert status == 404
+        new_id = preview()
+        saved = api.call("save_pdf_extraction_preview", project_id=project, preview_id=new_id,
+                         decision={"mode": "alternative"})
+        assert saved["pages"][1]["text"] == "Phrase on page two"
+        assert discard(new_id) == {"discarded": False}
+    finally:
+        daemon.close()
+
+
 def test_pdf_import_restart_review_and_suppression(tmp_path):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary:

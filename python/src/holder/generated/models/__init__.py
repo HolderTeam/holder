@@ -174,6 +174,8 @@ from .extraction_decision_mode import ExtractionDecisionMode
 from .extraction_list_response import ExtractionListResponse
 from .extraction_page import ExtractionPage
 from .extraction_preview import ExtractionPreview
+from .extraction_preview_discard import ExtractionPreviewDiscard
+from .extraction_preview_discard_response import ExtractionPreviewDiscardResponse
 from .extraction_preview_response import ExtractionPreviewResponse
 from .extraction_provenance import ExtractionProvenance
 from .extraction_response import ExtractionResponse
@@ -537,6 +539,8 @@ __all__ = (
     "ExtractionListResponse",
     "ExtractionPage",
     "ExtractionPreview",
+    "ExtractionPreviewDiscard",
+    "ExtractionPreviewDiscardResponse",
     "ExtractionPreviewResponse",
     "ExtractionProvenance",
     "ExtractionResponse",
