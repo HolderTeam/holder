@@ -157,7 +157,8 @@ def test_parameters_come_from_fastapis_analysis_of_the_routes():
     assert parameters["limit"]["required"] is False
     limit = parameters["limit"]["schema"]
     assert (limit["format"], limit["minimum"], limit["maximum"], limit["default"]) == ("int32", 1, 5000, 200)
-    assert parameters["order"]["schema"]["enum"] == ["card_id_asc", "updated_desc", "sort_key_asc"]
+    assert parameters["order"]["schema"]["enum"] == [
+        "card_id_asc", "updated_desc", "sort_key_asc", "created_desc", "title_asc"]
     assert {"const": "roots", "type": "string"} in parameters["parent"]["schema"]["anyOf"]
     assert operation["summary"] == "Page through a project's live cards."
 

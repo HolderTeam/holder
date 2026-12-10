@@ -3,6 +3,7 @@ package team.holder.android.ui
 import team.holder.android.HolderCard
 import team.holder.android.HolderCardNeighbours
 import team.holder.android.HolderCardRef
+import team.holder.android.contract.ListCardsOrder
 
 /** The four ordering-based connections shown for a card, alongside its explicit links, from
  * core's get_card_neighbours, so every screen shows the same ones (ties go by card ID):
@@ -41,14 +42,8 @@ fun sortKeyOrderedSiblings(parentCardId: String?, allCards: List<HolderCard>): L
         .filter { it.parentCardId == parentCardId }
         .sortedWith(compareBy<HolderCard> { it.sortKey }.thenBy { it.cardId })
 
-/** Every card in the project, last modified first: the plain card list's order, as on Desktop.
- * sort_key only orders siblings, so across a whole project it reads as no order at all. Ties
- * (cards saved in the same second) fall back to card ID, so the order is stable. */
-fun lastModifiedFirst(allCards: List<HolderCard>): List<HolderCard> =
-    allCards.sortedWith(compareByDescending<HolderCard> { it.updatedAt }.thenBy { it.cardId })
-
 /** The orders the plain card list (Board view off) can show, chosen from its top bar and
- * remembered on this device. Board view always uses [sortKeyOrderedSiblings]. */
+ * remembered on this device. Board view always uses sibling order. */
 enum class CardListOrder(val label: String) {
     LAST_MODIFIED("Last modified"),
     CREATED("Created"),
@@ -57,13 +52,14 @@ enum class CardListOrder(val label: String) {
 
 /** Every card in the project in [order]. Last modified and Created put the newest first; Title
  * runs A to Z, ignoring case. Ties fall back to card ID, so the order is stable. */
-fun plainListOrder(order: CardListOrder, allCards: List<HolderCard>): List<HolderCard> = when (order) {
-    CardListOrder.LAST_MODIFIED -> lastModifiedFirst(allCards)
-    CardListOrder.CREATED ->
-        allCards.sortedWith(compareByDescending<HolderCard> { it.createdAt }.thenBy { it.cardId })
-    CardListOrder.TITLE ->
-        allCards.sortedWith(compareBy<HolderCard, String>(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.cardId })
-}
+/** Core's order for each plain-list choice; core pages the list in it (issue #720). Ties go by
+ * card ID, descending for the latest-first orders. */
+val CardListOrder.coreOrder: ListCardsOrder
+    get() = when (this) {
+        CardListOrder.LAST_MODIFIED -> ListCardsOrder.UPDATED_DESC
+        CardListOrder.CREATED -> ListCardsOrder.CREATED_DESC
+        CardListOrder.TITLE -> ListCardsOrder.TITLE_ASC
+    }
 
 /** Where [cardId] sits within its own [deck] -- the page a swipeable card-navigation pager
  * should open on. Falls back to the first page if [cardId] is somehow missing from [deck],

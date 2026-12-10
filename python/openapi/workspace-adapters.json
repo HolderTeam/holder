@@ -299,7 +299,9 @@
     "order_values": [
       "card_id_asc",
       "updated_desc",
-      "sort_key_asc"
+      "sort_key_asc",
+      "created_desc",
+      "title_asc"
     ],
     "order_default": "card_id_asc",
     "limit": 200

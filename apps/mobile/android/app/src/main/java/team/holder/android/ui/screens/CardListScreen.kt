@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -62,6 +63,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -95,7 +98,7 @@ import team.holder.android.ui.MoveIntoTarget
 import team.holder.android.ui.boardPathAfterReload
 import team.holder.android.ui.filterMoveIntoTargets
 import team.holder.android.ui.moveIntoTargets
-import team.holder.android.ui.plainListOrder
+import team.holder.android.ui.coreOrder
 import team.holder.android.ui.sortKeyOrderedSiblings
 
 private const val SEARCH_DEBOUNCE_MS = 300L
@@ -132,7 +135,9 @@ fun CardListScreen(
     // every card in the project.
     val boardViewSetting by HolderSettings.boardViewEnabled(context).collectAsState(initial = null)
     val boardViewEnabled = boardViewSetting == true
-    val listOrder by HolderSettings.cardListOrder(context).collectAsState(initial = CardListOrder.LAST_MODIFIED)
+    // Null until read, like boardViewSetting: the plain list's first page is in the saved order.
+    val listOrderSetting by HolderSettings.cardListOrder(context).collectAsState(initial = null)
+    val listOrder = listOrderSetting ?: CardListOrder.LAST_MODIFIED
     var orderMenuOpen by remember { mutableStateOf(false) }
     var currentParentId by remember(projectId) { mutableStateOf<String?>(null) }
     // (cardId, title) trail from the project root down to the folder currently open; root excluded.
@@ -140,6 +145,13 @@ fun CardListScreen(
     // What cardsState holds: a Board level, or the whole project for the plain list.
     var loadedFor by remember(projectId) { mutableStateOf<CardsLoad?>(null) }
     var loadedRefreshKey by remember(projectId) { mutableStateOf<Any?>(null) }
+    // The plain list's next page; null when the last is loaded, or on Board.
+    var plainCursor by remember(projectId) { mutableStateOf<String?>(null) }
+    var loadingMore by remember(projectId) { mutableStateOf(false) }
+    // The last next-page load failed: the list ends in a retry rather than looking complete.
+    var loadMoreFailed by remember(projectId) { mutableStateOf(false) }
+    // What the screen should show now: compared with loadedFor.
+    fun wanted() = CardsLoad(boardViewEnabled, currentParentId, if (boardViewEnabled) null else listOrder)
 
     fun navigateUpOrBack() {
         if (boardViewEnabled && currentParentId != null) {
@@ -168,42 +180,86 @@ fun CardListScreen(
         val board = boardViewSetting == true
         val requested = currentParentId
         val trail = breadcrumbs
+        val order = if (board) null else listOrder
+        // A reload keeps as many cards as the plain list was showing, so it doesn't jump to the top.
+        val showing = if (!board && loadedFor == CardsLoad(false, null, order)) {
+            (cardsState as? LoadState.Success)?.value?.size ?: 0
+        } else {
+            0
+        }
         val result = runCatching {
             withContext(Dispatchers.IO) {
                 if (board) {
                     // Only the open level is read (issue #720). The open folder may have been
                     // moved, renamed, trashed or deleted on another device since (issue #104).
                     val path = boardPathAfterReload(requested, trail) { HolderNative.cardPath(projectId, it) }
-                    path to HolderNative.listBoardLevel(projectId, path.first)
+                    Loaded(path, HolderNative.listBoardLevel(projectId, path.first), null)
                 } else {
-                    (null to emptyList<Pair<String, String>>()) to HolderNative.listCards(projectId)
+                    // The plain list a page at a time, in core's order (issue #720).
+                    var cards = emptyList<HolderCard>()
+                    var cursor: String? = null
+                    do {
+                        val page = HolderNative.cardPage(projectId, order!!.coreOrder, cursor, PLAIN_PAGE)
+                        cards = (cards + page.cards).distinctBy { it.cardId }
+                        cursor = page.nextCursor
+                    } while (cursor != null && cards.size < maxOf(PLAIN_PAGE, showing))
+                    Loaded(null to emptyList(), cards, cursor)
                 }
             }
         }
         // Left before it finished (the screen closed, or the load restarted): nothing was loaded.
         result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
         // Moved elsewhere meanwhile: the load for where it is now fills the screen.
-        if (board != (boardViewSetting == true) || requested != currentParentId) return
+        if (board != (boardViewSetting == true) || requested != currentParentId ||
+            (!board && order != listOrder)
+        ) return
         result.fold(
-            onSuccess = { (path, cards) ->
+            onSuccess = { (path, cards, cursor) ->
                 if (board && (path.first != currentParentId || path.second != breadcrumbs)) {
                     currentParentId = path.first
                     breadcrumbs = path.second
                 }
-                loadedFor = CardsLoad(board, path.first)
+                loadedFor = CardsLoad(board, path.first, order)
+                plainCursor = cursor
+                loadMoreFailed = false
                 cardsState = LoadState.Success(cards)
             },
             onFailure = {
-                loadedFor = CardsLoad(board, requested)
+                loadedFor = CardsLoad(board, requested, order)
+                plainCursor = null
                 cardsState = LoadState.Error(it.message ?: it::class.java.simpleName)
             },
         )
     }
 
-    LaunchedEffect(projectId, refreshKey, boardViewSetting, currentParentId) {
-        if (boardViewSetting == null) return@LaunchedEffect
+    /** The plain list's next page, appended; ignored on Board, at the end, or while one loads. */
+    fun loadMore() {
+        val cursor = plainCursor ?: return
+        if (loadingMore || boardViewEnabled) return
+        val order = listOrder
+        val shown = loadedFor
+        loadingMore = true
+        loadMoreFailed = false
+        scope.launch {
+            val page = runCatching {
+                withContext(Dispatchers.IO) { HolderNative.cardPage(projectId, order.coreOrder, cursor, PLAIN_PAGE) }
+            }
+            loadingMore = false
+            page.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            // A reload or another order replaced the list meanwhile: its own load is current.
+            if (loadedFor != shown || plainCursor != cursor) return@launch
+            val loaded = (cardsState as? LoadState.Success)?.value ?: return@launch
+            page.onSuccess {
+                cardsState = LoadState.Success((loaded + it.cards).distinctBy { card -> card.cardId })
+                plainCursor = it.nextCursor
+            }.onFailure { loadMoreFailed = true }
+        }
+    }
+
+    LaunchedEffect(projectId, refreshKey, boardViewSetting, currentParentId, listOrderSetting) {
+        if (boardViewSetting == null || listOrderSetting == null) return@LaunchedEffect
         // A reload that moved the open folder lands here again with it already loaded.
-        if (refreshKey == loadedRefreshKey && loadedFor == CardsLoad(boardViewEnabled, currentParentId)) return@LaunchedEffect
+        if (refreshKey == loadedRefreshKey && loadedFor == wanted()) return@LaunchedEffect
         refresh()
         loadedRefreshKey = refreshKey
     }
@@ -371,7 +427,15 @@ fun CardListScreen(
                     SearchResultsList(search, onCardClick)
                 } else {
                     CardListBody(
-                        state = if (loadedFor == CardsLoad(boardViewEnabled, currentParentId)) cardsState else LoadState.Loading,
+                        state = if (loadedFor == wanted()) cardsState else LoadState.Loading,
+                        onNearEnd = { if (!loadMoreFailed) loadMore() },
+                        // The plain list's end: loading, failed with a retry, or nothing.
+                        listEnd = when {
+                            boardViewEnabled || plainCursor == null -> ListEnd.None
+                            loadMoreFailed -> ListEnd.Failed
+                            else -> ListEnd.More
+                        },
+                        onRetryMore = { loadMore() },
                         menuOpenFor = menuOpenFor,
                         onCardClick = onCardClick,
                         onLongClick = { menuOpenFor = it },
@@ -483,7 +547,21 @@ private enum class DropPosition { BEFORE, AFTER, INTO }
 
 /** What the card list has loaded: one Board level ([board], under [parentId]; null for the top
  * level), or every card for the plain list. */
-private data class CardsLoad(val board: Boolean, val parentId: String?)
+private data class CardsLoad(val board: Boolean, val parentId: String?, val order: CardListOrder? = null)
+
+/** What a load read: the Board's folder path, the cards, and the plain list's next page. */
+private data class Loaded(
+    val path: Pair<String?, List<Pair<String, String>>>,
+    val cards: List<HolderCard>,
+    val cursor: String?,
+)
+
+/** What follows the plain list's last loaded card. */
+private enum class ListEnd { None, More, Failed }
+
+/** Cards per plain-list page, and how close to the end the next page starts loading. */
+private const val PLAIN_PAGE = 100
+private const val LOAD_MORE_WITHIN = 20
 
 private data class DropTarget(val cardId: String, val position: DropPosition)
 
@@ -500,6 +578,9 @@ private fun CardListBody(
     onMoveIntoRequested: (HolderCard) -> Unit,
     boardViewEnabled: Boolean,
     listOrder: CardListOrder,
+    onNearEnd: () -> Unit,
+    listEnd: ListEnd,
+    onRetryMore: () -> Unit,
     currentParentId: String?,
     onDrillIn: (HolderCard) -> Unit,
     onMove: (card: HolderCard, intent: CardPlacementIntent, targetCardId: String?) -> Unit,
@@ -510,11 +591,20 @@ private fun CardListBody(
         is LoadState.Success -> {
             val loaded = state.value
             // On Board, state holds just the open level, already in sibling order.
-            val cards = if (boardViewEnabled) sortKeyOrderedSiblings(currentParentId, loaded) else plainListOrder(listOrder, loaded)
+            // The plain list arrives in its order from core, a page at a time.
+            val cards = if (boardViewEnabled) sortKeyOrderedSiblings(currentParentId, loaded) else loaded
             if (cards.isEmpty()) {
                 PullableMessage { Text("No cards yet") }
             } else {
                 val lazyListState = rememberLazyListState()
+                // The plain list loads its next page as the end comes into view.
+                if (!boardViewEnabled) {
+                    val currentOnNearEnd by rememberUpdatedState(onNearEnd)
+                    LaunchedEffect(lazyListState, cards.size) {
+                        snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                            .collect { last -> if (last >= cards.size - LOAD_MORE_WITHIN) currentOnNearEnd() }
+                    }
+                }
                 // Hoisted above the per-row `items` scope: the row currently being dragged and
                 // the row currently under the pointer are two different composable instances, so
                 // both need to read the same state to render (dim the dragged row, highlight the
@@ -652,6 +742,23 @@ private fun CardListBody(
                                 )
                             }
                         }
+                    }
+                    when (listEnd) {
+                        ListEnd.More -> item(key = "list-end") {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(24.dp))
+                            }
+                        }
+                        ListEnd.Failed -> item(key = "list-end") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Text("Couldn't load more", modifier = Modifier.weight(1f))
+                                TextButton(onClick = onRetryMore) { Text("Retry") }
+                            }
+                        }
+                        ListEnd.None -> Unit
                     }
                 }
             }

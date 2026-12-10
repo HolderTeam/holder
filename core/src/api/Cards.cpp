@@ -59,6 +59,10 @@ const char* order_name(ListCardsOrder order) {
     return "updated_desc";
   case ListCardsOrder::SortKeyAsc:
     return "sort_key_asc";
+  case ListCardsOrder::CreatedDesc:
+    return "created_desc";
+  case ListCardsOrder::TitleAsc:
+    return "title_asc";
   case ListCardsOrder::CardIdAsc:
     break;
   }
@@ -102,13 +106,15 @@ Page<CardListItem> list_page(
     throw InvalidArgument("limit must be from 1 to 1000 when include_content is true");
   if (order == ListCardsOrder::UpdatedDesc) query.order = holder::card::CardPageOrder::UpdatedDesc;
   if (order == ListCardsOrder::SortKeyAsc) query.order = holder::card::CardPageOrder::SortKeyAsc;
+  if (order == ListCardsOrder::CreatedDesc) query.order = holder::card::CardPageOrder::CreatedDesc;
+  if (order == ListCardsOrder::TitleAsc) query.order = holder::card::CardPageOrder::TitleAsc;
   const nlohmann::json scope = {
       {"project_id", project_id},
       {"tag", normalized_tag},
       {"parent", parent_value},
       {"order", order_name(order)} // LCOV_EXCL_LINE - GCC cleanup-only counter
   };
-  if (cursor) query.cursor = decode_cursor(*cursor, scope, order == ListCardsOrder::SortKeyAsc);
+  if (cursor) query.cursor = decode_cursor(*cursor, scope, query.order);
   if (!holder::project::ProjectRepo(context.db).get(project_id))
     throw NotFound("project not found: " + project_id);
 
@@ -120,11 +126,7 @@ Page<CardListItem> list_page(
     auto rows = cards.list_collection_page(project_id, query, limit + 1);
     if (rows.size() > static_cast<std::size_t>(limit)) {
       rows.resize(static_cast<std::size_t>(limit));
-      page.next_cursor = holder::card::CardPageCursor{
-          rows.back().card_id,
-          rows.back().updated_at,
-          rows.back().sort_key
-      };
+      page.next_cursor = holder::card::page_cursor_after(rows.back());
     }
     for (auto& card : rows)
       page.cards.push_back({std::move(card), {}});
@@ -132,13 +134,7 @@ Page<CardListItem> list_page(
 
   Page<CardListItem> out;
   if (page.next_cursor) {
-    out.next_cursor = encode_cursor(
-        {{"version", 1}, // LCOV_EXCL_LINE - GCC cleanup-only counter
-         {"query", scope},
-         {"card_id", page.next_cursor->card_id},
-         {"updated_at", *page.next_cursor->updated_at},
-         {"sort_key", *page.next_cursor->sort_key}}
-    );
+    out.next_cursor = encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
   }
   for (auto& [card, content] : page.cards) {
     CardListItem item{card, std::nullopt, std::nullopt};

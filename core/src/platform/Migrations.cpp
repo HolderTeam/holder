@@ -1,8 +1,11 @@
 #include "platform/Migrations.h"
+#include "card/CardRepo.h"
 #include "index/FtsIndexer.h"
 #include "platform/Tx.h"
+#include "text/Unicode.h"
 
 #include <fstream>
+#include <memory>
 #include <spdlog/spdlog.h>
 #include <sqlite3.h>
 #include <sstream>
@@ -409,6 +412,52 @@ UPDATE schema_version SET version = 13 WHERE version = 12;
   tx.commit();
 }
 
+void migrate_v13_to_v14(Db& db) {
+  Tx tx(db);
+  if (!table_has_column(db, "cards", "title_key"))
+    db.exec("ALTER TABLE cards ADD COLUMN title_key TEXT NOT NULL DEFAULT '';");
+  // Every existing title's key, from the same folding new writes use.
+  sqlite3_stmt* select = nullptr;
+  sqlite3_stmt* update = nullptr;
+  if (sqlite3_prepare_v2(db.handle(), "SELECT card_id, title FROM cards;", -1, &select, nullptr) !=
+          SQLITE_OK ||
+      sqlite3_prepare_v2(
+          db.handle(),
+          "UPDATE cards SET title_key = ? WHERE card_id = ?;",
+          -1,
+          &update,
+          nullptr
+      ) != SQLITE_OK) {
+    sqlite3_finalize(select); // LCOV_EXCL_LINE
+    sqlite3_finalize(update); // LCOV_EXCL_LINE
+    throw std::runtime_error("prepare title key backfill failed"); // LCOV_EXCL_LINE
+  }
+  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> select_owner(
+      select,
+      sqlite3_finalize
+  );
+  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> update_owner(
+      update,
+      sqlite3_finalize
+  );
+  while (sqlite3_step(select) == SQLITE_ROW) {
+    const auto* id = reinterpret_cast<const char*>(sqlite3_column_text(select, 0));
+    const auto* title = reinterpret_cast<const char*>(sqlite3_column_text(select, 1));
+    const auto key = holder::card::title_key(title ? title : "");
+    sqlite3_bind_text(update, 1, key.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(update, 2, id, -1, SQLITE_TRANSIENT);
+    if (sqlite3_step(update) != SQLITE_DONE)
+      throw std::runtime_error("title key backfill failed"); // LCOV_EXCL_LINE
+    sqlite3_reset(update);
+  }
+  db.exec(R"sql(
+CREATE INDEX IF NOT EXISTS idx_cards_project_title_key
+  ON cards(project_id, title_key, card_id);
+UPDATE schema_version SET version = 14 WHERE version = 13;
+)sql");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -522,6 +571,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 12:
       migrate_v12_to_v13(db);
       version = 13;
+      migrated = true;
+      break;
+    case 13:
+      migrate_v13_to_v14(db);
+      version = 14;
       migrated = true;
       break;
     default:

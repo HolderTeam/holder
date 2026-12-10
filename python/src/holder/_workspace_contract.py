@@ -582,7 +582,7 @@ class CardOperations(Protocol):
         *,
         parent: Literal["roots"] | CardId | None = None,
         tag: Tag | None = None,
-        order: Literal["card_id_asc", "updated_desc", "sort_key_asc"] = "card_id_asc",
+        order: Literal["card_id_asc", "updated_desc", "sort_key_asc", "created_desc", "title_asc"] = "card_id_asc",
         limit: int = 200,
         cursor: str | None = None,
         include_content: bool = False,

@@ -9,7 +9,7 @@ from ._workspace_contract import Project as ProjectRecord
 from ._workspace_contract import Resource as ResourceRecord
 from .exceptions import ProtocolError
 
-type _CardOrder = Literal["card_id_asc", "updated_desc", "sort_key_asc"]
+type _CardOrder = Literal["card_id_asc", "updated_desc", "sort_key_asc", "created_desc", "title_asc"]
 
 
 class TagMembership(TypedDict):

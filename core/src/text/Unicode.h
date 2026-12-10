@@ -16,4 +16,8 @@ std::string caseless_key(std::string_view text);
 /// Whether [a] and [b] have the same [caseless_key].
 bool equal_ignoring_case(std::string_view a, std::string_view b);
 
+/// At most the first [max_bytes] bytes of [text], cut before a UTF-8 continuation byte so a
+/// character is never split.
+std::string utf8_prefix(std::string_view text, std::size_t max_bytes);
+
 } // namespace holder::text

@@ -5,18 +5,31 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
 namespace holder::card {
 
-enum class CardPageOrder { CardIdAsc, UpdatedDesc, SortKeyAsc };
+enum class CardPageOrder { CardIdAsc, UpdatedDesc, SortKeyAsc, CreatedDesc, TitleAsc };
 
 struct CardPageCursor {
   std::string card_id;
   std::optional<long long> updated_at;
   std::optional<double> sort_key = std::nullopt;
+  std::optional<long long> created_at = std::nullopt;
+  std::optional<std::string> title_key = std::nullopt;
 };
+
+/// The most a stored title key holds: 1024 bytes of the folded title, at least 256 characters.
+inline constexpr std::size_t kTitleKeyBytes = 1024;
+
+/// The title key stored for [title]: its caseless_key, at most kTitleKeyBytes long. Titles that
+/// agree that far share a key, and their order falls back to card ID.
+std::string title_key(std::string_view title);
+
+/// Where the page after [last] starts, in any order.
+CardPageCursor page_cursor_after(const holder::model::Card& last);
 
 /// The live cards around one: by when they were last edited, and among its siblings.
 struct CardNeighbourCards {

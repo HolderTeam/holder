@@ -1452,7 +1452,7 @@ std::optional<CardPageCursor> CardStore::visit_collection_page(
     if (metadata.size() > static_cast<std::size_t>(limit)) {
       metadata.resize(static_cast<std::size_t>(limit));
       const auto& last = metadata.back();
-      next_cursor = CardPageCursor{last.card_id, last.updated_at, last.sort_key};
+      next_cursor = page_cursor_after(last);
     }
     for (auto& card : metadata) {
       std::string content;

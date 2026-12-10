@@ -40,4 +40,12 @@ bool equal_ignoring_case(std::string_view a, std::string_view b) {
   return caseless_key(a) == caseless_key(b);
 }
 
+std::string utf8_prefix(std::string_view text, std::size_t max_bytes) {
+  if (text.size() <= max_bytes) return std::string(text);
+  std::size_t end = max_bytes;
+  while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
+    --end;
+  return std::string(text.substr(0, end));
+}
+
 } // namespace holder::text

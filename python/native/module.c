@@ -3539,8 +3539,12 @@ Context_list_cards_page(ContextObject *self, PyObject *args, PyObject *kwargs)
         card_order = HOLDER_LIST_CARDS_ORDER_UPDATED_DESC;
     } else if (strcmp(order, "sort_key") == 0) {
         card_order = HOLDER_LIST_CARDS_ORDER_SORT_KEY_ASC;
+    } else if (strcmp(order, "created") == 0) {
+        card_order = HOLDER_LIST_CARDS_ORDER_CREATED_DESC;
+    } else if (strcmp(order, "title") == 0) {
+        card_order = HOLDER_LIST_CARDS_ORDER_TITLE_ASC;
     } else {
-        PyErr_SetString(PyExc_ValueError, "order must be 'card_id', 'updated' or 'sort_key'");
+        PyErr_SetString(PyExc_ValueError, "order must be 'card_id', 'updated', 'sort_key', 'created' or 'title'");
         return NULL;
     }
     holder_arena *arena = holder_arena_new();

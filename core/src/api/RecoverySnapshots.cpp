@@ -637,7 +637,7 @@ RecoverySnapshotPage read(
   const json scope = {{"project_id", project_id}, {"order", "recovery_snapshot"}};
   holder::card::CardPageQuery query;
   query.order = holder::card::CardPageOrder::UpdatedDesc;
-  if (cursor) query.cursor = decode_cursor(*cursor, scope, false);
+  if (cursor) query.cursor = decode_cursor(*cursor, scope, query.order);
   auto page = card_store(context).list_collection_page(project_id, query, limit, true);
   RecoverySnapshotPage out;
   for (auto& [card, content] : page.cards) {
@@ -645,12 +645,7 @@ RecoverySnapshotPage read(
     out.lines.push_back(encode_line(out.cards.back()));
   }
   if (page.next_cursor) {
-    out.next_cursor = encode_cursor(
-        {{"version", 1}, // LCOV_EXCL_LINE - GCC cleanup-only counter
-         {"query", scope},
-         {"card_id", page.next_cursor->card_id},
-         {"updated_at", *page.next_cursor->updated_at}}
-    );
+    out.next_cursor = encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
   }
   return out;
 }

@@ -127,14 +127,28 @@ std::string deletion_scope_clause(holder::model::CardScope scope) {
 
 } // namespace
 
+std::string title_key(std::string_view title) {
+  return holder::text::utf8_prefix(holder::text::caseless_key(title), kTitleKeyBytes);
+}
+
+CardPageCursor page_cursor_after(const holder::model::Card& last) {
+  return {
+      last.card_id,
+      last.updated_at,
+      last.sort_key,
+      last.created_at,
+      title_key(last.title),
+  };
+}
+
 CardRepo::CardRepo(holder::platform::Db& db)
     : db_(db) {}
 
 void CardRepo::create(const holder::model::Card& card) {
   static constexpr const char* SQL =
       "INSERT INTO cards(card_id, project_id, title, rel_path, parent_card_id, "
-      "sort_key, created_at, updated_at, deleted_at) "
-      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?);";
+      "sort_key, created_at, updated_at, deleted_at, title_key) "
+      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
 
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -150,6 +164,8 @@ void CardRepo::create(const holder::model::Card& card) {
   bind_int64(stmt, 7, card.created_at);
   bind_int64(stmt, 8, card.updated_at);
   bind_int64_optional(stmt, 9, card.deleted_at);
+  const auto key = title_key(card.title);
+  bind_text(stmt, 10, key);
 
   const int rc = sqlite3_step(stmt);
   sqlite3_finalize(stmt); // LCOV_EXCL_LINE
@@ -269,11 +285,9 @@ std::vector<holder::model::Card> CardRepo::find_by_title_ignoring_case(
     int limit
 ) const {
   if (limit <= 0) return {};
-  const auto wanted = holder::text::caseless_key(title);
-
   const std::string sql = "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
                           "created_at, updated_at, deleted_at "
-                          "FROM cards WHERE project_id = ?" +
+                          "FROM cards WHERE project_id = ? AND title_key = ?" +
                           deletion_scope_clause(scope) + " ORDER BY card_id;";
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
@@ -286,17 +300,19 @@ std::vector<holder::model::Card> CardRepo::find_by_title_ignoring_case(
       stmt,
       sqlite3_finalize
   );
+  const auto wanted = holder::text::caseless_key(title);
   bind_text(stmt, 1, project_id);
-
+  bind_text(stmt, 2, holder::text::utf8_prefix(wanted, kTitleKeyBytes));
   std::vector<holder::model::Card> out;
+  // The stored key is a prefix, so a long title's candidates are checked in full.
   while (std::cmp_less(out.size(), limit)) {
     const int rc = sqlite3_step(stmt);
     if (rc == SQLITE_DONE) break;
     if (rc != SQLITE_ROW) {
       throw_sqlite(db_.handle(), "find cards by title ignoring case failed"); // LCOV_EXCL_LINE
     }
-    const auto* text = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2));
-    if (holder::text::caseless_key(text ? text : "") == wanted) out.push_back(read_card(stmt));
+    auto card = read_card(stmt);
+    if (holder::text::caseless_key(card.title) == wanted) out.push_back(std::move(card));
   }
   return out;
 }
@@ -433,6 +449,8 @@ std::vector<holder::model::Card> CardRepo::list_collection_page(
   case CardPageOrder::CardIdAsc:
   case CardPageOrder::UpdatedDesc:
   case CardPageOrder::SortKeyAsc:
+  case CardPageOrder::CreatedDesc:
+  case CardPageOrder::TitleAsc:
     break;
   default:
     throw std::invalid_argument("unsupported card page order");
@@ -448,6 +466,12 @@ std::vector<holder::model::Card> CardRepo::list_collection_page(
   if (query.cursor.has_value() && query.order == CardPageOrder::SortKeyAsc &&
       !query.cursor->sort_key.has_value())
     throw std::invalid_argument("sort-order cursor must include sort_key");
+  if (query.cursor.has_value() && query.order == CardPageOrder::CreatedDesc &&
+      !query.cursor->created_at.has_value())
+    throw std::invalid_argument("created-order cursor must include created_at");
+  if (query.cursor.has_value() && query.order == CardPageOrder::TitleAsc &&
+      !query.cursor->title_key.has_value())
+    throw std::invalid_argument("title-order cursor must include title_key");
   if (query.tag.has_value() && !holder::core::is_valid_tag(*query.tag))
     throw std::invalid_argument("Invalid tag.");
   // A tag filter starts from the tag's index entries, so a page costs the same whether the tag
@@ -467,17 +491,26 @@ std::vector<holder::model::Card> CardRepo::list_collection_page(
   else if (children)
     sql += " AND c.parent_card_id = ?3";
   if (query.cursor.has_value()) {
-    if (query.order == CardPageOrder::CardIdAsc)
-      sql += std::string(" AND ") + id + " > ?4";
+    if (query.order == CardPageOrder::CardIdAsc) sql += std::string(" AND ") + id + " > ?4";
+    // Row values, so the index scan starts at the cursor itself rather than walking the
+    // entries that tie with it on the first column.
     else if (query.order == CardPageOrder::UpdatedDesc)
-      sql += " AND (c.updated_at < ?5 OR (c.updated_at = ?5 AND c.card_id < ?4))";
+      sql += " AND (c.updated_at, c.card_id) < (?5, ?4)";
+    else if (query.order == CardPageOrder::CreatedDesc)
+      sql += " AND (c.created_at, c.card_id) < (?8, ?4)";
+    else if (query.order == CardPageOrder::TitleAsc)
+      sql += " AND (c.title_key, c.card_id) > (?9, ?4)";
     else
-      sql += " AND (c.sort_key > ?7 OR (c.sort_key = ?7 AND c.card_id > ?4))";
+      sql += " AND (c.sort_key, c.card_id) > (?7, ?4)";
   }
   if (query.order == CardPageOrder::CardIdAsc)
     sql += std::string(" ORDER BY ") + id + " ASC LIMIT ?6;";
   else if (query.order == CardPageOrder::UpdatedDesc)
     sql += " ORDER BY c.updated_at DESC, c.card_id DESC LIMIT ?6;";
+  else if (query.order == CardPageOrder::CreatedDesc)
+    sql += " ORDER BY c.created_at DESC, c.card_id DESC LIMIT ?6;";
+  else if (query.order == CardPageOrder::TitleAsc)
+    sql += " ORDER BY c.title_key ASC, c.card_id ASC LIMIT ?6;";
   else
     sql += " ORDER BY c.sort_key ASC, c.card_id ASC LIMIT ?6;";
   sqlite3_stmt* raw = nullptr;
@@ -491,6 +524,8 @@ std::vector<holder::model::Card> CardRepo::list_collection_page(
     bind_text(raw, 4, query.cursor->card_id);
     if (query.order == CardPageOrder::UpdatedDesc) bind_int64(raw, 5, *query.cursor->updated_at);
     if (query.order == CardPageOrder::SortKeyAsc) bind_double(raw, 7, *query.cursor->sort_key);
+    if (query.order == CardPageOrder::CreatedDesc) bind_int64(raw, 8, *query.cursor->created_at);
+    if (query.order == CardPageOrder::TitleAsc) bind_text(raw, 9, *query.cursor->title_key);
   }
   bind_int64(raw, 6, limit);
   std::vector<holder::model::Card> out;
@@ -715,25 +750,23 @@ CardNeighbourCards CardRepo::find_neighbours(const holder::model::Card& card) co
   return {
       .newer = first_neighbour(
           db_.handle(),
-          "(updated_at > :updated OR (updated_at = :updated AND card_id > :id)) "
-          "ORDER BY updated_at ASC, card_id ASC",
+          "(updated_at, card_id) > (:updated, :id) ORDER BY updated_at ASC, card_id ASC",
           card
       ),
       .older = first_neighbour(
           db_.handle(),
-          "(updated_at < :updated OR (updated_at = :updated AND card_id < :id)) "
-          "ORDER BY updated_at DESC, card_id DESC",
+          "(updated_at, card_id) < (:updated, :id) ORDER BY updated_at DESC, card_id DESC",
           card
       ),
       .next_sibling = first_neighbour(
           db_.handle(),
-          "parent_card_id IS :parent AND (sort_key > :sort OR (sort_key = :sort AND card_id > :id)) "
+          "parent_card_id IS :parent AND (sort_key, card_id) > (:sort, :id) "
           "ORDER BY sort_key ASC, card_id ASC",
           card
       ),
       .previous_sibling = first_neighbour(
           db_.handle(),
-          "parent_card_id IS :parent AND (sort_key < :sort OR (sort_key = :sort AND card_id < :id)) "
+          "parent_card_id IS :parent AND (sort_key, card_id) < (:sort, :id) "
           "ORDER BY sort_key DESC, card_id DESC",
           card
       ),
@@ -784,7 +817,7 @@ void CardRepo::update_title(
     long long updated_at
 ) {
   static constexpr const char* SQL =
-      "UPDATE cards SET title = ?, updated_at = ? WHERE card_id = ?;";
+      "UPDATE cards SET title = ?, updated_at = ?, title_key = ? WHERE card_id = ?;";
 
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -793,7 +826,8 @@ void CardRepo::update_title(
 
   bind_text(stmt, 1, title);
   bind_int64(stmt, 2, updated_at);
-  bind_text(stmt, 3, card_id);
+  bind_text(stmt, 3, title_key(title));
+  bind_text(stmt, 4, card_id);
 
   const int rc = sqlite3_step(stmt);
   sqlite3_finalize(stmt);
@@ -862,7 +896,7 @@ void CardRepo::restore(const std::string& card_id, long long updated_at) {
 void CardRepo::restore_snapshot(const holder::model::Card& card) {
   static constexpr const char* SQL =
       "UPDATE cards SET title = ?, parent_card_id = ?, sort_key = ?, updated_at = ?, "
-      "deleted_at = ?, rel_path = ? WHERE card_id = ?;";
+      "deleted_at = ?, rel_path = ?, title_key = ? WHERE card_id = ?;";
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
     throw_sqlite(db_.handle(), "prepare restore card snapshot failed");
@@ -874,7 +908,8 @@ void CardRepo::restore_snapshot(const holder::model::Card& card) {
   bind_int64(stmt, 4, card.updated_at);
   bind_int64_optional(stmt, 5, card.deleted_at);
   bind_text(stmt, 6, card.rel_path);
-  bind_text(stmt, 7, card.card_id);
+  bind_text(stmt, 7, title_key(card.title));
+  bind_text(stmt, 8, card.card_id);
 
   const int rc = sqlite3_step(stmt);
   if (rc != SQLITE_DONE) {

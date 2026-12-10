@@ -214,7 +214,7 @@ int main() {
   send(*context, "GET", "/projects/p1/cards?limit=5001");
   send(*context, "GET", "/projects/p1/cards?limit=ten");
   send(*context, "GET", "/projects/p1/cards?limit=99999999999");
-  send(*context, "GET", "/projects/p1/cards?order=title_asc");
+  send(*context, "GET", "/projects/p1/cards?order=title_desc");
   send(*context, "GET", "/projects/p1/cards?parent=");
   send(*context, "GET", "/projects/p1/cards?include_content=yes");
   send(*context, "GET", "/projects/p1/cards?limit=1&limit=2");

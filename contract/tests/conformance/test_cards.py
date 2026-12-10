@@ -27,6 +27,7 @@ import re
 import shutil
 import tempfile
 import time
+import unicodedata
 from datetime import date, datetime, timedelta
 from datetime import time as clock
 from pathlib import Path
@@ -64,10 +65,33 @@ HEX_COLOUR = re.compile(r"[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8}")
 MAX_CONTENT_PAGE = 1000
 # Tags written into content, so that some cards share them; fff is a colour, not a tag.
 TAG_POOL = ["draft", "Draft", "idea", "a/b", "x-1", "fff"]
+def caseless(text: str) -> str:
+    """Core's caseless_key: full Unicode case folding with canonical normalisation, NFC(casefold(NFD(text))).
+
+    Python's Unicode tables must agree with the utf8proc core links against for the titles drawn here; they differ
+    only for characters one version assigns with a case or decomposition mapping and the other doesn't.
+    """
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", text).casefold())
+
+
+def title_key(title: str) -> bytes:
+    """The stored title key: caseless(title) as UTF-8, cut to 1024 bytes without splitting a character. Compared as
+    bytes, as SQLite compares text."""
+    key = caseless(title).encode()
+    if len(key) <= 1024:
+        return key
+    end = 1024
+    while end > 0 and key[end] & 0xC0 == 0x80:
+        end -= 1
+    return key[:end]
+
+
 ORDER_KEYS = {
     "card_id_asc": (lambda c: c["card_id"], False),
     "updated_desc": (lambda c: (c["updated_at"], c["card_id"]), True),
     "sort_key_asc": (lambda c: (c["sort_key"], c["card_id"]), False),
+    "created_desc": (lambda c: (c["created_at"], c["card_id"]), True),
+    "title_asc": (lambda c: (title_key(c["title"]), c["card_id"]), False),
 }
 METADATA = [f["name"] for f in next(r for r in IR["records"] if r["name"] == "CardMetadata")["fields"]]
 DATETIME = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(Z|([+-])([0-9]{2}):([0-9]{2}))")

@@ -2417,6 +2417,8 @@ typedef enum holder_list_cards_order {
   HOLDER_LIST_CARDS_ORDER_CARD_ID_ASC = 1,
   HOLDER_LIST_CARDS_ORDER_UPDATED_DESC = 2,
   HOLDER_LIST_CARDS_ORDER_SORT_KEY_ASC = 3,
+  HOLDER_LIST_CARDS_ORDER_CREATED_DESC = 4,
+  HOLDER_LIST_CARDS_ORDER_TITLE_ASC = 5,
   HOLDER_LIST_CARDS_ORDER_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_list_cards_order;
@@ -2427,12 +2429,14 @@ typedef enum holder_list_cards_order {
  *
  * Filters combine. Each page reads current data; iterating is not a snapshot.
  * parent: Omit for every level; roots selects root cards; a card ID selects its children. The zero
- * value is null. tag: Only cards with this tag. May be NULL. order: updated_desc breaks ties by
- * descending card ID; sort_key_asc follows sibling order. limit: At most 1000 when include_content
- * is true. NULL for 200. cursor: The previous page's next_cursor. Keep the project, filters and
- * order unchanged. May be NULL. include_content: Include each card's body. include_child_count:
- * Include each card's count of live children. Errors: HOLDER_ERROR_NOT_FOUND,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * value is null. tag: Only cards with this tag. May be NULL. order: updated_desc and created_desc
+ * put the latest first and break ties by descending card ID; sort_key_asc follows sibling order;
+ * title_asc orders titles ignoring case (full Unicode case folding with canonical normalisation)
+ * and breaks ties by card ID. limit: At most 1000 when include_content is true. NULL for 200.
+ * cursor: The previous page's next_cursor. Keep the project, filters and order unchanged. May be
+ * NULL. include_content: Include each card's body. include_child_count: Include each card's count
+ * of live children. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_list_cards(
     holder_context* context,

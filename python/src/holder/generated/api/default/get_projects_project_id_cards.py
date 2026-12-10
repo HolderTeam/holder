@@ -154,8 +154,10 @@ def sync_detailed(
         parent (Literal['roots'] | None | str | Unset): Omit for every level; roots selects root
             cards; a card ID selects its children.
         tag (None | str | Unset): Only cards with this tag.
-        order (GetProjectsProjectIdCardsOrder | Unset): updated_desc breaks ties by descending
-            card ID; sort_key_asc follows sibling order. Default:
+        order (GetProjectsProjectIdCardsOrder | Unset): updated_desc and created_desc put the
+            latest first and break ties by descending card ID; sort_key_asc follows sibling order;
+            title_asc orders titles ignoring case (full Unicode case folding with canonical
+            normalisation) and breaks ties by card ID. Default:
             GetProjectsProjectIdCardsOrder.CARD_ID_ASC.
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
@@ -216,8 +218,10 @@ def sync(
         parent (Literal['roots'] | None | str | Unset): Omit for every level; roots selects root
             cards; a card ID selects its children.
         tag (None | str | Unset): Only cards with this tag.
-        order (GetProjectsProjectIdCardsOrder | Unset): updated_desc breaks ties by descending
-            card ID; sort_key_asc follows sibling order. Default:
+        order (GetProjectsProjectIdCardsOrder | Unset): updated_desc and created_desc put the
+            latest first and break ties by descending card ID; sort_key_asc follows sibling order;
+            title_asc orders titles ignoring case (full Unicode case folding with canonical
+            normalisation) and breaks ties by card ID. Default:
             GetProjectsProjectIdCardsOrder.CARD_ID_ASC.
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
@@ -273,8 +277,10 @@ async def asyncio_detailed(
         parent (Literal['roots'] | None | str | Unset): Omit for every level; roots selects root
             cards; a card ID selects its children.
         tag (None | str | Unset): Only cards with this tag.
-        order (GetProjectsProjectIdCardsOrder | Unset): updated_desc breaks ties by descending
-            card ID; sort_key_asc follows sibling order. Default:
+        order (GetProjectsProjectIdCardsOrder | Unset): updated_desc and created_desc put the
+            latest first and break ties by descending card ID; sort_key_asc follows sibling order;
+            title_asc orders titles ignoring case (full Unicode case folding with canonical
+            normalisation) and breaks ties by card ID. Default:
             GetProjectsProjectIdCardsOrder.CARD_ID_ASC.
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
@@ -333,8 +339,10 @@ async def asyncio(
         parent (Literal['roots'] | None | str | Unset): Omit for every level; roots selects root
             cards; a card ID selects its children.
         tag (None | str | Unset): Only cards with this tag.
-        order (GetProjectsProjectIdCardsOrder | Unset): updated_desc breaks ties by descending
-            card ID; sort_key_asc follows sibling order. Default:
+        order (GetProjectsProjectIdCardsOrder | Unset): updated_desc and created_desc put the
+            latest first and break ties by descending card ID; sort_key_asc follows sibling order;
+            title_asc orders titles ignoring case (full Unicode case folding with canonical
+            normalisation) and breaks ties by card ID. Default:
             GetProjectsProjectIdCardsOrder.CARD_ID_ASC.
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters

@@ -190,7 +190,7 @@ class _DaemonCards:
         *,
         parent: str | None = None,
         tag: str | None = None,
-        order: Literal["card_id_asc", "updated_desc", "sort_key_asc"] = "card_id_asc",
+        order: Literal["card_id_asc", "updated_desc", "sort_key_asc", "created_desc", "title_asc"] = "card_id_asc",
         limit: int = 200,
         cursor: str | None = None,
         include_content: bool = False,
@@ -964,7 +964,7 @@ class _EmbeddedCards:
         *,
         parent: str | None = None,
         tag: str | None = None,
-        order: Literal["card_id_asc", "updated_desc", "sort_key_asc"] = "card_id_asc",
+        order: Literal["card_id_asc", "updated_desc", "sort_key_asc", "created_desc", "title_asc"] = "card_id_asc",
         limit: int = 200,
         cursor: str | None = None,
         include_content: bool = False,
@@ -974,6 +974,8 @@ class _EmbeddedCards:
             "card_id_asc": "card_id",
             "updated_desc": "updated",
             "sort_key_asc": "sort_key",
+            "created_desc": "created",
+            "title_asc": "title",
         }
         result = cast(
             _NativeCardPage,

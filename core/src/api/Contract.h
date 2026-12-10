@@ -1759,7 +1759,7 @@ CardReferenceResolveData resolve_card_reference(
 
 struct ListCardsParentRoots {};
 using ListCardsParent = std::variant<ListCardsParentRoots, std::string>;
-enum class ListCardsOrder { CardIdAsc, UpdatedDesc, SortKeyAsc };
+enum class ListCardsOrder { CardIdAsc, UpdatedDesc, SortKeyAsc, CreatedDesc, TitleAsc };
 
 /// Page through a project's live cards.
 /// Tag result views use updated_desc, which puts the latest card update first and breaks ties by
@@ -1768,7 +1768,9 @@ enum class ListCardsOrder { CardIdAsc, UpdatedDesc, SortKeyAsc };
 /// Filters combine. Each page reads current data; iterating is not a snapshot.
 /// @param parent Omit for every level; roots selects root cards; a card ID selects its children.
 /// @param tag Only cards with this tag.
-/// @param order updated_desc breaks ties by descending card ID; sort_key_asc follows sibling order.
+/// @param order updated_desc and created_desc put the latest first and break ties by descending
+/// card ID; sort_key_asc follows sibling order; title_asc orders titles ignoring case (full Unicode
+/// case folding with canonical normalisation) and breaks ties by card ID.
 /// @param limit At most 1000 when include_content is true.
 /// @param cursor The previous page's next_cursor. Keep the project, filters and order unchanged.
 /// @param include_content Include each card's body.

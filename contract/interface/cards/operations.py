@@ -115,9 +115,11 @@ def register(contract: Contract) -> None:
             Parameter(
                 "order",
                 Annotated[
-                    Literal["card_id_asc", "updated_desc", "sort_key_asc"],
+                    Literal["card_id_asc", "updated_desc", "sort_key_asc", "created_desc", "title_asc"],
                     Query(
-                        description="updated_desc breaks ties by descending card ID; sort_key_asc follows sibling order."
+                        description="updated_desc and created_desc put the latest first and break ties by descending "
+                        "card ID; sort_key_asc follows sibling order; title_asc orders titles ignoring case (full Unicode "
+                        "case folding with canonical normalisation) and breaks ties by card ID."
                     ),
                 ],
                 default="card_id_asc",

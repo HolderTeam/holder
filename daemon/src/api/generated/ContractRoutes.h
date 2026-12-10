@@ -1039,8 +1039,13 @@ inline std::optional<response> dispatch(
           order = holder::contract::ListCardsOrder::UpdatedDesc;
         else if (text == "sort_key_asc")
           order = holder::contract::ListCardsOrder::SortKeyAsc;
+        else if (text == "created_desc")
+          order = holder::contract::ListCardsOrder::CreatedDesc;
+        else if (text == "title_asc")
+          order = holder::contract::ListCardsOrder::TitleAsc;
         else
-          throw std::invalid_argument("order must be one of card_id_asc, updated_desc, sort_key_asc"
+          throw std::invalid_argument(
+              "order must be one of card_id_asc, updated_desc, sort_key_asc, created_desc, title_asc"
           );
       } else {
         order = holder::contract::ListCardsOrder::CardIdAsc;

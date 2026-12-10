@@ -275,7 +275,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
             if (
                 annotation(result) != "Page[CardListItem]"
                 or not isinstance(order.type, LiteralType)
-                or set(order.type.values) != {"card_id_asc", "updated_desc", "sort_key_asc"}
+                or set(order.type.values) != {"card_id_asc", "updated_desc", "sort_key_asc", "created_desc", "title_asc"}
                 or order.default != "card_id_asc"
                 or type(limit) is not int
                 or any(
