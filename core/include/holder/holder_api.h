@@ -2431,12 +2431,13 @@ typedef enum holder_list_cards_order {
  * parent: Omit for every level; roots selects root cards; a card ID selects its children. The zero
  * value is null. tag: Only cards with this tag. May be NULL. order: updated_desc and created_desc
  * put the latest first and break ties by descending card ID; sort_key_asc follows sibling order;
- * title_asc orders titles ignoring case (full Unicode case folding with canonical normalisation)
- * and breaks ties by card ID. limit: At most 1000 when include_content is true. NULL for 200.
- * cursor: The previous page's next_cursor. Keep the project, filters and order unchanged. May be
- * NULL. include_content: Include each card's body. include_child_count: Include each card's count
- * of live children. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * title_asc orders titles ignoring case (full Unicode case folding with canonical normalisation,
+ * compared on the first 1,024 bytes) and breaks ties by card ID. limit: At most 1000 when
+ * include_content is true. NULL for 200. cursor: The previous page's next_cursor. Keep the project,
+ * filters and order unchanged. May be NULL. include_content: Include each card's body.
+ * include_child_count: Include each card's count of live children.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_list_cards(
     holder_context* context,
