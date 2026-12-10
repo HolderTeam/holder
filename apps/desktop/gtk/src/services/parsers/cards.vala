@@ -1,6 +1,47 @@
 namespace HolderLinux {
 
 public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage artifact
+    internal static Gee.ArrayList<CardReferenceCandidate> parse_card_reference(Json.Object root) throws Error {
+        var data_node = root.get_member("data");
+        if (data_node == null || data_node.get_node_type() != Json.NodeType.OBJECT) {
+            throw new ApiError.PROTOCOL("Missing card reference data");
+        }
+        var data = data_node.get_object();
+        var candidates = new Gee.ArrayList<CardReferenceCandidate>();
+        switch (data.get_string_member_with_default("status", "")) {
+            case "not_found":
+                return candidates;
+            case "resolved":
+                candidates.add(parse_reference_candidate(data.get_member("card")));
+                return candidates;
+            case "ambiguous":
+                var node = data.get_member("candidates");
+                if (node == null || node.get_node_type() != Json.NodeType.ARRAY ||
+                    node.get_array().get_length() < 2) {
+                    throw new ApiError.PROTOCOL("Missing ambiguous card reference candidates");
+                }
+                var items = node.get_array();
+                for (uint i = 0; i < items.get_length(); i++) {
+                    candidates.add(parse_reference_candidate(items.get_element(i)));
+                }
+                return candidates;
+            default:
+                throw new ApiError.PROTOCOL("Unknown card reference status");
+        }
+    }
+
+    private static CardReferenceCandidate parse_reference_candidate(Json.Node? node) throws Error {
+        if (node == null || node.get_node_type() != Json.NodeType.OBJECT) {
+            throw new ApiError.PROTOCOL("Missing card reference candidate");
+        }
+        var card = node.get_object();
+        var card_id = card.get_string_member_with_default("card_id", "");
+        if (card_id.length == 0) {
+            throw new ApiError.PROTOCOL("Missing card reference candidate ID");
+        }
+        return new CardReferenceCandidate(card_id, card.get_string_member_with_default("title", ""));
+    }
+
     public static ProjectHistoryPage parse_project_history_page(Json.Object root) throws Error {
         if (!root.has_member("data")) {
             throw new ApiError.PROTOCOL("Missing data for project history response");
@@ -322,20 +363,22 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         var data = page.get_array_member("items"); // LCOV_EXCL_BR_LINE: invalid-type branch aborts in json-glib
         for (uint i = 0; i < data.get_length(); i++) { // LCOV_EXCL_BR_LINE: loop overflow branch artifact
             var item = data.get_object_element(i); // LCOV_EXCL_BR_LINE: invalid-type branch aborts in json-glib
-            out_list.add(new CardSummary( // LCOV_EXCL_BR_LINE: allocator/ctor edge branch artifact
-                item.get_string_member("card_id"),
-                item.get_string_member("project_id"),
-                item.get_string_member("title"),
-                item.has_member("rel_path") ? item.get_string_member("rel_path") : "",
-                item.has_member("sort_key") ? item.get_double_member("sort_key") : 0.0,
-                item.has_member("parent_card_id") && item.get_member("parent_card_id").get_node_type() != Json.NodeType.NULL
-                    ? item.get_string_member("parent_card_id")
-                    : null,
-                item.has_member("created_at") ? item.get_int_member("created_at") : 0,
-                item.has_member("updated_at") ? item.get_int_member("updated_at") : 0
-            ));
+            out_list.add(parse_card_summary(item));
         }
         return out_list; // LCOV_EXCL_BR_LINE: return edge branch artifact
+    }
+
+    internal static CardSummary parse_card_summary(Json.Object item) {
+        return new CardSummary(
+            item.get_string_member("card_id"),
+            item.get_string_member("project_id"),
+            item.get_string_member("title"),
+            item.has_member("rel_path") ? item.get_string_member("rel_path") : "",
+            item.has_member("sort_key") ? item.get_double_member("sort_key") : 0.0,
+            ApiParsersCommon.nullable_string_member_or_null(item, "parent_card_id"),
+            item.has_member("created_at") ? item.get_int_member("created_at") : 0,
+            item.has_member("updated_at") ? item.get_int_member("updated_at") : 0
+        );
     }
 
     public static CardDetail parse_card_detail(Json.Object root) throws Error { // LCOV_EXCL_BR_LINE: declaration branch artifact

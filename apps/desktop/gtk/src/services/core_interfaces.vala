@@ -2,6 +2,13 @@ namespace HolderLinux {
 
 public delegate void AiRunEventHandler(string event_name, Json.Object data);
 
+public interface ICardReferenceApi : Object {
+    public abstract async Gee.ArrayList<CardReferenceCandidate> resolve_card_reference(
+        string project_id, string reference
+    ) throws Error;
+    public abstract async CardSummary get_card_metadata(string project_id, string card_id) throws Error;
+}
+
 public class PdfExtractionText : Object {
     public string extraction_id { get; private set; }
     public string[] pages;

@@ -91,7 +91,34 @@ public class FakeEditorRecoveryDraftService : Object, HolderLinux.IEditorRecover
 public delegate void ListCardLinksHook(string card_id);
 public delegate void AiConfigCallHook();
 
-public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IMilestoneApi {
+public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IMilestoneApi, HolderLinux.ICardReferenceApi {
+    public Gee.ArrayList<HolderLinux.CardReferenceCandidate> reference_candidates =
+        new Gee.ArrayList<HolderLinux.CardReferenceCandidate>();
+    public string? reference_project_id = null;
+    public string? last_reference = null;
+    public string? reference_failure = null;
+    public int card_metadata_calls = 0;
+
+    public async Gee.ArrayList<HolderLinux.CardReferenceCandidate> resolve_card_reference(
+        string project_id, string reference
+    ) throws Error {
+        reference_project_id = project_id;
+        last_reference = reference;
+        var candidates = new Gee.ArrayList<HolderLinux.CardReferenceCandidate>();
+        candidates.add_all(reference_candidates);
+        Idle.add(resolve_card_reference.callback);
+        yield;
+        if (reference_failure != null) {
+            throw new IOError.FAILED((!) reference_failure);
+        }
+        return candidates;
+    }
+
+    public async HolderLinux.CardSummary get_card_metadata(string project_id, string card_id) throws Error {
+        card_metadata_calls++;
+        return new HolderLinux.CardSummary(card_id, project_id, "Linked card", "link.md", 1024, null, 1, 1);
+    }
+
     public int list_projects_calls = 0;
     public int list_cards_calls = 0;
     public int get_card_calls = 0;

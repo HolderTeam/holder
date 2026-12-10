@@ -1,6 +1,31 @@
 namespace HolderLinux {
 
 public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaration branch artifact
+    public static async Gee.ArrayList<CardReferenceCandidate> resolve_card_reference(
+        ApiClient client, string project_id, string reference
+    ) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("project_id").add_string_value(project_id);
+        body.set_member_name("reference").add_string_value(reference);
+        body.set_member_name("scope").add_string_value("live");
+        body.end_object();
+        var root = yield client.request_json(
+            "POST", "/card-references/resolve", client.json_string_from_builder(body), null
+        );
+        return ApiParsersCards.parse_card_reference(root);
+    }
+
+    public static async CardSummary get_card_metadata(ApiClient client, string project_id, string card_id) throws Error {
+        var root = yield client.request_json("GET", card_path(project_id, card_id) + "/metadata", null, null);
+        var data = ApiParsersCommon.object_member_or_null(root, "data");
+        if (data == null || ApiParsersCommon.string_member_or_empty(data, "card_id") != card_id ||
+            ApiParsersCommon.string_member_or_empty(data, "project_id") != project_id) {
+            throw new ApiError.PROTOCOL("Missing card metadata for the requested card");
+        }
+        return ApiParsersCards.parse_card_summary(data);
+    }
+
     public static async ProjectHistoryPage list_project_history(ApiClient client,
                                                                  string project_id,
                                                                  int limit = 50,

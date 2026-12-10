@@ -3,6 +3,7 @@ namespace HolderLinux {
 public delegate void CardActionConfirmed();
 // trash_subtree: the user chose to send the card's descendants to Trash too.
 public delegate void CardTrashConfirmed(bool trash_subtree);
+public delegate void LinkedCardChosen(string card_id);
 
 internal class CardActionDialogAdapter : Object {
     private Gtk.Window parent; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -68,6 +69,25 @@ internal class CardActionDialogAdapter : Object {
         dialog.response.connect((response) => {
             if (response == "create") {
                 on_confirmed();
+            }
+        });
+        dialog.present(parent);
+    }
+
+    public void choose_linked_card(string target, Gee.List<CardReferenceCandidate> candidates,
+                                   owned LinkedCardChosen on_chosen) {
+        var dialog = new Adw.AlertDialog(
+            "Choose Linked Card",
+            "More than one card matches [[%s]].".printf(target)
+        );
+        dialog.add_response("cancel", "Cancel");
+        foreach (var candidate in candidates) {
+            dialog.add_response(candidate.card_id, "%s (%s)".printf(candidate.title, candidate.card_id));
+        }
+        dialog.set_close_response("cancel");
+        dialog.response.connect((response) => {
+            if (response != "cancel") {
+                on_chosen(response);
             }
         });
         dialog.present(parent);

@@ -358,9 +358,57 @@ private void test_language_pack_requests() {
     assert(wait_for_condition(() => done));
 }
 
+private async void check_card_reference_requests() throws Error {
+    var transport = new FakeApiHttpTransport();
+    var client = make_client(transport);
+    transport.enqueue_read(200, """{"ok":true,"data":{"status":"resolved","card":{"card_id":"c2","title":"STRASSE"}}}""");
+    var resolved = yield client.resolve_card_reference("p1", "straße");
+    assert(transport.last_method == "POST");
+    assert(transport.last_uri.has_suffix("/card-references/resolve"));
+    assert(resolved.size == 1 && resolved[0].card_id == "c2" && resolved[0].title == "STRASSE");
+
+    transport.enqueue_read(200, """{"ok":true,"data":{"status":"ambiguous","candidates":[
+        {"card_id":"c1","title":"Same"},{"card_id":"c2","title":"Same"}]}}""");
+    var ambiguous = yield client.resolve_card_reference("p1", "Same");
+    assert(ambiguous.size == 2 && ambiguous[0].card_id == "c1" && ambiguous[1].card_id == "c2");
+
+    transport.enqueue_read(200, """{"ok":true,"data":{"status":"not_found"}}""");
+    assert((yield client.resolve_card_reference("p1", "Missing")).is_empty);
+
+    transport.enqueue_read(200, """{"ok":true,"data":{"status":"resolved"}}""");
+    try {
+        yield client.resolve_card_reference("p1", "Invalid response");
+        assert_not_reached();
+    } catch (HolderLinux.ApiError.PROTOCOL error) {
+        assert(error.message == "Missing card reference candidate");
+    }
+
+    transport.enqueue_read(200, """{"ok":true,"data":{
+        "card_id":"c2","project_id":"p1","title":"STRASSE","parent_card_id":"c1"}}""");
+    var metadata = yield client.get_card_metadata("p1", "c2");
+    assert(transport.last_method == "GET");
+    assert(transport.last_uri.has_suffix("/projects/p1/cards/c2/metadata"));
+    assert(metadata.card_id == "c2" && metadata.parent_card_id == "c1");
+}
+
+private void test_card_reference_requests() {
+    bool done = false;
+    check_card_reference_requests.begin((obj, result) => {
+        try {
+            check_card_reference_requests.end(result);
+        } catch (Error error) {
+            Test.message(error.message);
+            Test.fail();
+        }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/holder/api-client/core/language-packs", test_language_pack_requests);
+    Test.add_func("/holder/api-client/core/card-references", test_card_reference_requests);
 
     Test.add_func("/api_client_core/request_json_unwrapped_for_tests_and_json_builder",
                   test_core_request_json_unwrapped_for_tests_and_json_builder);

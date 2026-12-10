@@ -1,5 +1,14 @@
 namespace HolderLinux {
 
+public class CardReferenceCandidate : Object {
+    public string card_id { get; construct; }
+    public string title { get; construct; }
+
+    public CardReferenceCandidate(string card_id, string title) {
+        Object(card_id: card_id, title: title);
+    }
+}
+
 public class CardSummary : Object {
     public string card_id { get; construct; }
     public string project_id { get; construct; }
