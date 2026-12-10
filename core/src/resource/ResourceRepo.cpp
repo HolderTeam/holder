@@ -383,10 +383,12 @@ std::vector<std::string> ResourceRepo::list_translation_ids(
       "SELECT r.resource_id FROM resources r "
       "JOIN resource_metadata s ON s.resource_id = r.resource_id "
       "JOIN resource_metadata l ON l.resource_id = r.resource_id "
+      "LEFT JOIN resource_metadata o ON o.resource_id = r.resource_id "
+      "AND o.property = 'translation.save_order' AND o.value_index = 0 "
       "WHERE r.project_id = ? AND r.type = 'holder.translation' "
       "AND s.property = 'translation.source.resource_id' AND s.value_index = 0 AND s.value = ? "
       "AND l.property = 'translation.target_language' AND l.value_index = 0 AND l.value = ? "
-      "ORDER BY r.created_at DESC, r.resource_id;",
+      "ORDER BY COALESCE(CAST(o.value AS INTEGER), r.created_at * 1000000) DESC, r.resource_id;",
       "prepare list extraction translations failed"
   );
   bind_text(stmt.get(), 1, project_id);
@@ -398,6 +400,21 @@ std::vector<std::string> ResourceRepo::list_translation_ids(
     result.push_back(text_column(stmt.get(), 0));
   if (rc != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_.handle()));
   return result;
+}
+
+std::int64_t ResourceRepo::latest_translation_save_order(const std::string& project_id) const {
+  Statement stmt(
+      db_.handle(),
+      "SELECT COALESCE(MAX(COALESCE(CAST(o.value AS INTEGER), r.created_at * 1000000)), 0) "
+      "FROM resources r LEFT JOIN resource_metadata o ON o.resource_id = r.resource_id "
+      "AND o.property = 'translation.save_order' AND o.value_index = 0 "
+      "WHERE r.project_id = ? AND r.type = 'holder.translation';",
+      "prepare latest translation save order failed"
+  );
+  bind_text(stmt.get(), 1, project_id);
+  if (sqlite3_step(stmt.get()) != SQLITE_ROW)
+    throw std::runtime_error(sqlite3_errmsg(db_.handle()));
+  return sqlite3_column_int64(stmt.get(), 0);
 }
 
 bool ResourceRepo::has_extraction_source(

@@ -216,6 +216,8 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
     public int translation_reads;
     public int translation_discards;
     public HolderLinux.PdfTranslation? stored_translation;
+    public bool delay_translation_lookup;
+    public SourceFunc? finish_translation_lookup;
 
     public async HolderLinux.PdfTranslationJob start_pdf_translation(string project_id, string extraction_id,
                                                                       string? source_language) throws Error {
@@ -258,6 +260,10 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
 
     public async string? find_pdf_translation(string project_id, string extraction_id) throws Error {
         assert(project_id == "p1" && extraction_id == "current");
+        if (delay_translation_lookup) {
+            finish_translation_lookup = find_pdf_translation.callback;
+            yield;
+        }
         return stored_translation?.resource_id;
     }
 
@@ -1035,6 +1041,10 @@ private void test_translate_saved_pdf_text() {
     prepare_pdf_search(api);
     api.current_pdf_pages = new string[11];
     for (int i = 0; i < 11; i++) api.current_pdf_pages[i] = "Texte français %d".printf(i + 1);
+    var earlier_pages = new string[11];
+    for (int i = 0; i < 11; i++) earlier_pages[i] = "Earlier English page %d".printf(i + 1);
+    api.stored_translation = new HolderLinux.PdfTranslation("stored", earlier_pages, new Json.Object());
+    api.delay_translation_lookup = true;
     f.api = api;
     f.open_loaded();
     f.open_card("c1");
@@ -1049,6 +1059,7 @@ private void test_translate_saved_pdf_text() {
     assert(wait_for_condition(() => f.preview_state() == "pdf"));
     ((Gtk.ToggleButton) preview_button(pane, "Show saved PDF text")).set_active(true);
     assert(wait_for_condition(() => preview_button(pane, "Translate to English").get_visible()));
+    assert(wait_for_condition(() => api.finish_translation_lookup != null));
     preview_button(pane, "Next page").clicked();
     Gtk.TextView? reader = null;
     Gtk.DropDown? language = null;
@@ -1075,9 +1086,14 @@ private void test_translate_saved_pdf_text() {
     preview_button(pane, "Back to PDF Text").clicked();
     api.delay_translation = false;
     api.finish_translation();
+    api.finish_translation_lookup();
     av_settle();
     assert(reader.buffer.text == "Texte français 2" && api.translation_saves == 0);
     assert(api.translation_discards == 3);
+    assert(preview_button(pane, "Open Saved Translation").get_visible());
+    preview_button(pane, "Open Saved Translation").clicked();
+    assert(wait_for_condition(() => api.translation_reads == 1 && reader.buffer.text == "Earlier English page 2"));
+    preview_button(pane, "Back to PDF Text").clicked();
 
     preview_button(pane, "Translate to English").clicked();
     language.set_selected(1);
@@ -1090,7 +1106,7 @@ private void test_translate_saved_pdf_text() {
     preview_button(pane, "Back to PDF Text").clicked();
     assert(reader.buffer.text == "Texte français 2");
     preview_button(pane, "Open Saved Translation").clicked();
-    assert(wait_for_condition(() => api.translation_reads == 1 && reader.buffer.text == "English page 2"));
+    assert(wait_for_condition(() => api.translation_reads == 2 && reader.buffer.text == "English page 2"));
     f.destroy();
 }
 

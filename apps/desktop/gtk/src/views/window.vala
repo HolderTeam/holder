@@ -56,6 +56,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private SearchPdfResult? preview_pdf_match;
     private string? saved_pdf_extraction_id;
     private string? saved_pdf_translation_id;
+    private uint pdf_translation_lookup_generation;
     private PendingOcrReview? pending_ocr_review;
     private int preview_initial_page = 1;
     private PdfDownloadState pdf_download_state;
@@ -1363,6 +1364,7 @@ public class MainWindow : Adw.ApplicationWindow {
         var ticket = preview_load_ticket;
         var api = controller.get_api_client() as IPdfTextApi;
         if (ticket == null || api == null || !attachment_selection.is_load_current(ticket)) return;
+        pdf_translation_lookup_generation++;
         var project_id = ticket.attachment.resource.project_id;
         if (use_current_extraction) preview_pdf_match = null;
         var match = preview_pdf_match;
@@ -1400,6 +1402,7 @@ public class MainWindow : Adw.ApplicationWindow {
 
     private void update_pdf_translation_source(AttachmentLoadTicket ticket, PdfExtractionText? saved) {
         var api = controller.get_api_client() as IPdfTranslationApi;
+        var generation = ++pdf_translation_lookup_generation;
         saved_pdf_translation_id = null;
         var has_text = false;
         if (saved != null) {
@@ -1411,23 +1414,30 @@ public class MainWindow : Adw.ApplicationWindow {
             }
         }
         asset_preview.set_translation_source(api != null && has_text);
-        if (saved != null && api != null) find_pdf_translation.begin(ticket, api, saved.extraction_id);
+        if (saved != null && api != null) find_pdf_translation.begin(ticket, api, saved.extraction_id, generation);
+    }
+
+    private bool is_translation_source_current(AttachmentLoadTicket ticket, IPdfTranslationApi api,
+                                               string extraction_id) {
+        return workspace.is_asset_preview_visible() && attachment_selection.is_load_current(ticket) &&
+            controller.get_current_project()?.project_id == ticket.attachment.resource.project_id &&
+            api == (controller.get_api_client() as IPdfTranslationApi) &&
+            extraction_id == saved_pdf_extraction_id;
     }
 
     private bool is_translation_current(AttachmentLoadTicket ticket, IPdfTranslationApi api,
                                         string extraction_id, uint generation) {
-        return workspace.is_asset_preview_visible() && attachment_selection.is_load_current(ticket) &&
-            controller.get_current_project()?.project_id == ticket.attachment.resource.project_id &&
-            api == (controller.get_api_client() as IPdfTranslationApi) &&
-            extraction_id == saved_pdf_extraction_id && generation == asset_preview.translation_generation;
+        return generation == asset_preview.translation_generation &&
+            is_translation_source_current(ticket, api, extraction_id);
     }
 
-    private async void find_pdf_translation(AttachmentLoadTicket ticket, IPdfTranslationApi api, string extraction_id) {
-        var generation = asset_preview.translation_generation;
+    private async void find_pdf_translation(AttachmentLoadTicket ticket, IPdfTranslationApi api,
+                                            string extraction_id, uint generation) {
         try {
             var resource_id = yield api.find_pdf_translation(ticket.attachment.resource.project_id, extraction_id);
             if (resource_id != null && saved_pdf_translation_id == null &&
-                is_translation_current(ticket, api, extraction_id, generation)) {
+                generation == pdf_translation_lookup_generation &&
+                is_translation_source_current(ticket, api, extraction_id)) {
                 saved_pdf_translation_id = resource_id;
                 asset_preview.offer_saved_pdf_translation();
             }
@@ -1785,6 +1795,7 @@ public class MainWindow : Adw.ApplicationWindow {
     internal void on_api_client_connected(IHolderApi api_client) {
         asset_preview.close_ocr_review();
         asset_preview.set_translation_source(false);
+        pdf_translation_lookup_generation++;
         saved_pdf_translation_id = null;
         disconnect_api_diagnostics();
         diagnostic_client = api_client as ApiClient;
