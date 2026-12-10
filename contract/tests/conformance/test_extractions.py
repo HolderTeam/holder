@@ -912,7 +912,8 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         daemon.close()
 
 
-def test_bundled_french_translation_can_be_saved_offline(monkeypatch):
+@pytest.mark.parametrize("layout", ["installed", "damaged-with-fallback", "damaged-only"])
+def test_bundled_french_translation_can_be_saved_offline(tmp_path, monkeypatch, layout):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary or not os.environ.get("HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION"):
         pytest.skip("set HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION for an installed French model")
@@ -922,12 +923,53 @@ def test_bundled_french_translation_can_be_saved_offline(monkeypatch):
     for variable in ("NO_PROXY", "no_proxy"):
         monkeypatch.setenv(variable, "127.0.0.1,localhost")
 
+    if layout != "installed":
+        executable = Path(binary).resolve()
+        bin_dir = executable.parent
+        prefix = bin_dir.parent
+        relative = Path("translation-models/fr-en")
+        source_model = next(
+            path / relative
+            for path in (bin_dir, prefix, prefix / "share/holder-daemon")
+            if (path / relative / ".archive-sha256").is_file()
+        )
+        relocated = tmp_path / "relocated" / "bin"
+        relocated.mkdir(parents=True)
+        shutil.copy2(executable, relocated / executable.name)
+        if os.name == "nt":
+            for dll in bin_dir.glob("*.dll"):
+                shutil.copy2(dll, relocated / dll.name)
+        elif (prefix / "lib").is_dir():
+            (relocated.parent / "lib").symlink_to(prefix / "lib", target_is_directory=True)
+
+        shutil.copytree(source_model, relocated / relative)
+        config = relocated / relative / "model/config.json"
+        original = config.read_bytes()
+        damaged = b"!" + original[1:]
+        config.write_bytes(damaged)
+        if layout == "damaged-with-fallback":
+            shutil.copytree(source_model, relocated.parent / relative)
+
+        monkeypatch.setenv(
+            "HOLDER_DAEMON_CWD", os.environ.get("HOLDER_DAEMON_CWD", str(prefix)),
+        )
+        binary = str(relocated / executable.name)
+
     daemon = Daemon(binary)
     try:
         api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
         packs = {pack["pack_id"]: pack for pack in api.call("list_translation_packs")["packs"]}
         french = packs["fr-en"]
+        if layout == "damaged-only":
+            assert french["status"] == "failed"
+            assert "Repair or reinstall Holder" in french["error"]
+            assert api.call("install_translation_pack", pack_id="fr-en") == french
+            config.write_bytes(original)
+            french = api.call("install_translation_pack", pack_id="fr-en")
+            refreshed = {pack["pack_id"]: pack for pack in api.call("list_translation_packs")["packs"]}
+            assert refreshed["fr-en"] == french
         assert french["status"] == "installed" and french["received_bytes"] == 0
+        assert french["error"] is None
         assert (french["source_language"], french["target_language"], french["version"]) == ("fr", "en", "1.9")
         assert packs["de-en"]["status"] == "available"
         assert api.call("install_translation_pack", pack_id="fr-en") == french
@@ -972,6 +1014,22 @@ def test_bundled_french_translation_can_be_saved_offline(monkeypatch):
         saved = api.call("create_translation", project_id=project, translation=result)
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
+        if layout == "damaged-only":
+            # The daemon verified the bundle at startup, but has yet to open the model.
+            config.write_bytes(damaged)
+            rejected = preview("fr")
+            assert rejected["status"] == "failed"
+            failed, = (pack for pack in api.call("list_translation_packs")["packs"] if pack["pack_id"] == "fr-en")
+            assert failed["status"] == "failed" and "Repair or reinstall Holder" in failed["error"]
+            assert rejected["error"] == failed["error"]
+            assert api.call("install_translation_pack", pack_id="fr-en") == failed
+            status, body = daemon.request(
+                "POST", f"/projects/{project}/translation-previews",
+                json.dumps({
+                    "extraction_id": extraction["resource_id"], "source_language": "fr", "target_language": "en",
+                }).encode(),
+            )
+            assert status == 503 and body["error"]["message"] == failed["error"]
     finally:
         daemon.close()
 
