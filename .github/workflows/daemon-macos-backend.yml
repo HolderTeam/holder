@@ -163,6 +163,9 @@ jobs:
           mkdir -p "${stage_dir}/translation-models" "${stage_dir}/lib" "${stage_dir}/licenses"
           cp -a "${build_dir}/bundled-translation/fr-en" "${stage_dir}/translation-models/"
           cp -L "$RUNNER_TEMP/holder-ctranslate2/install/lib/libctranslate2.4.dylib" "${stage_dir}/lib/"
+          install_name_tool -rpath "$RUNNER_TEMP/holder-ctranslate2/install/lib" \
+            '@loader_path/../lib' "${stage_dir}/bin/holderd"
+          codesign --force --sign - "${stage_dir}/bin/holderd"
           cp -a "$RUNNER_TEMP/holder-ctranslate2/install/share/ctranslate2/licenses" \
             "${stage_dir}/licenses/ctranslate2"
           cmake "-DDESTINATION=${PWD}/${stage_dir}/tessdata" -P packaging/stage-ocr-data.cmake
@@ -188,6 +191,8 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Prove the staged binary can start without the build-time library.
+          mv "$RUNNER_TEMP/holder-ctranslate2/install" "$RUNNER_TEMP/holder-ctranslate2/install-before-smoke"
           cd out/artifacts/macos-backend
           ./bin/holderd --help
           ./bin/holderd --version
