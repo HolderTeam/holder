@@ -1,6 +1,6 @@
 {
   "source": "api/openapi.yaml",
-  "sha256": "f6c2fde0480eea097811d79746cf55f4252b130cbc0fbbd5ae9c499c7ff8357f",
+  "sha256": "4820619a48b2ec5caa9feeaa46d88f14bca9bb8506ad7890d32cd42bb3a5ced5",
   "generator": {
     "openapi-python-client": "https://github.com/zeth/openapi-python-client@e0abac2ad9c0df67197ef7401504cb21aab7c1af",
     "ruff": "0.16.10"

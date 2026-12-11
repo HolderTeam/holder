@@ -373,18 +373,22 @@ std::vector<holder::model::Resource> ResourceRepo::list_for_extraction_source(
   return out;
 }
 
-std::vector<std::string> ResourceRepo::list_translation_ids(
+std::vector<ResourceRepo::SavedTranslation> ResourceRepo::list_translations(
     const std::string& project_id,
     const std::string& extraction_id,
     const std::string& target_language
 ) const {
   Statement stmt(
       db_.handle(),
-      "SELECT r.resource_id FROM resources r "
+      "SELECT r.resource_id, revision.value, automatic.value = 'true' FROM resources r "
       "JOIN resource_metadata s ON s.resource_id = r.resource_id "
       "JOIN resource_metadata l ON l.resource_id = r.resource_id "
       "LEFT JOIN resource_metadata o ON o.resource_id = r.resource_id "
       "AND o.property = 'translation.save_order' AND o.value_index = 0 "
+      "LEFT JOIN resource_metadata revision ON revision.resource_id = r.resource_id "
+      "AND revision.property = 'translation.source.revision_oid' AND revision.value_index = 0 "
+      "LEFT JOIN resource_metadata automatic ON automatic.resource_id = r.resource_id "
+      "AND automatic.property = 'translation.automatic' AND automatic.value_index = 0 "
       "WHERE r.project_id = ? AND r.type = 'holder.translation' "
       "AND s.property = 'translation.source.resource_id' AND s.value_index = 0 AND s.value = ? "
       "AND l.property = 'translation.target_language' AND l.value_index = 0 AND l.value = ? "
@@ -394,10 +398,14 @@ std::vector<std::string> ResourceRepo::list_translation_ids(
   bind_text(stmt.get(), 1, project_id);
   bind_text(stmt.get(), 2, extraction_id);
   bind_text(stmt.get(), 3, target_language);
-  std::vector<std::string> result;
+  std::vector<SavedTranslation> result;
   int rc;
   while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW)
-    result.push_back(text_column(stmt.get(), 0));
+    result.push_back(
+        {text_column(stmt.get(), 0),
+         text_column(stmt.get(), 1),
+         sqlite3_column_int(stmt.get(), 2) != 0}
+    );
   if (rc != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_.handle()));
   return result;
 }

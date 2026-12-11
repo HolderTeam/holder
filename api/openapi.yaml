@@ -7037,10 +7037,12 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/translations:
     get:
-      summary: List saved translations for an extraction and target language, newest first.
-      description: 'Includes translations of previous revisions. The saved translation identifies its
+      summary: List saved translations for an extraction and target language.
+      description: 'List translations of the current extraction revision first when it is available.
 
-        exact source revision and is readable without the PDF or its source history.'
+        Within each group, reviewed translations precede automatic translations, and
+
+        newer saves come first. Each result remains readable without the PDF or its source history.'
       parameters:
       - name: project_id
         in: path
