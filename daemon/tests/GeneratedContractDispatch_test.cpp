@@ -511,16 +511,6 @@ std::vector<SearchPdfMatch> search_pdf_pages(
   context.invoke("search_pdf_pages");
   return {};
 }
-std::vector<SearchPdfDocumentMatch> search_pdf_document_pages(
-    holder_context& context,
-    std::string,
-    std::string,
-    std::int32_t,
-    std::int32_t
-) {
-  context.invoke("search_pdf_document_pages");
-  return {};
-}
 } // namespace holder::contract
 // NOLINTEND(performance-unnecessary-value-param)
 
@@ -2089,7 +2079,6 @@ TEST_CASE(
       {"search_ai_messages", "GET", "/search/ai?project_id=a&q=a", "", {}},
       {"search_resources", "GET", "/search/resources?project_id=a&q=a", "", {}},
       {"search_pdf_pages", "GET", "/search/pdf-pages?project_id=a&q=a", "", {}},
-      {"search_pdf_document_pages", "GET", "/search/pdf-document-pages?project_id=a&q=a", "", {}},
   };
   for (const auto& route : routes) {
     CAPTURE(route.operation);

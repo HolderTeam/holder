@@ -101,8 +101,7 @@ std::vector<FtsIndexer::SearchRow> search_project(
     const std::string& query,
     int limit,
     int offset,
-    ReadRow read_row,
-    std::optional<bool> include_translations = std::nullopt
+    ReadRow read_row
 ) {
   sqlite3_stmt* raw = nullptr;
   if (sqlite3_prepare_v2(db, sql, -1, &raw, nullptr) != SQLITE_OK) {
@@ -112,9 +111,7 @@ std::vector<FtsIndexer::SearchRow> search_project(
   bind_text(statement.get(), 1, project_id);
   bind_text(statement.get(), 2, query);
   if (sqlite3_bind_int(statement.get(), 3, limit) != SQLITE_OK ||
-      sqlite3_bind_int(statement.get(), 4, offset) != SQLITE_OK ||
-      (include_translations &&
-       sqlite3_bind_int(statement.get(), 5, *include_translations) != SQLITE_OK)) {
+      sqlite3_bind_int(statement.get(), 4, offset) != SQLITE_OK) {
     throw std::runtime_error("sqlite bind_int failed"); // LCOV_EXCL_LINE
   }
 
@@ -408,8 +405,7 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_pdf_pages(
     const std::string& project_id,
     const std::string& query,
     int limit,
-    int offset,
-    bool include_translations
+    int offset
 ) {
   // Evaluate the FTS5 functions in the matching query before ranking alternatives.
   static constexpr const char* SQL = R"sql(
@@ -433,7 +429,6 @@ WITH matches AS MATERIALIZED (
                 AND a.plaintext_sha256 = pdf_pages_fts.source_hash
                 AND a.media_type = 'application/pdf'
   WHERE pdf_pages_fts.project_id = ? AND pdf_pages_fts MATCH ?
-    AND (?5 OR document.type = 'extraction')
     AND (document.type <> 'holder.translation' OR pinned.value IS NOT NULL)
 ), ranked AS (
   SELECT *, row_number() OVER (
@@ -447,7 +442,7 @@ SELECT resource_id, label, score, excerpt, asset_id, original_filename, page_num
 FROM ranked
 WHERE match_position = 1
 ORDER BY score, resource_id, asset_id, page_number
-LIMIT ?3 OFFSET ?4;
+LIMIT ? OFFSET ?;
 )sql";
   return search_project(
       db_.handle(),
@@ -479,8 +474,7 @@ LIMIT ?3 OFFSET ?4;
         if (const auto* id = sqlite3_column_text(stmt, 9))
           row.pdf_page->translation_id = reinterpret_cast<const char*>(id);
         return row;
-      },
-      include_translations
+      }
   );
 }
 

@@ -36,7 +36,7 @@ class SearchMessage(Record):
 
 
 class SearchPdfPage(Record):
-    """The location of a match in a saved PDF extraction."""
+    """The location of a match in an attached PDF."""
 
     asset_id: str
     """The attached PDF's asset ID."""
@@ -60,7 +60,7 @@ class SearchResource(Record):
 
 
 class SearchPdfMatch(Record):
-    """A match on a single page of a saved PDF extraction."""
+    """A page matching either saved extracted text or a saved translation."""
 
     resource_id: str
     """The resource carrying the PDF attachment."""
@@ -73,15 +73,10 @@ class SearchPdfMatch(Record):
     pdf_page: SearchPdfPage
     """The attachment and page of the match."""
     extraction_id: Annotated[str, Field(min_length=1)]
-    """The saved extraction that produced this match."""
+    """The saved extraction that matched or served as the source for the translation."""
     page_text_sha256: Annotated[str, Field(min_length=64, max_length=64)]
     """The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex."""
-
-
-class SearchPdfDocumentMatch(SearchPdfMatch):
-    """A page matching either the saved extraction or a saved translation."""
-
     translation_id: Annotated[str, Field(min_length=1)] | None = None
     """The saved translation that matched, if the query matched translated text."""
     attachment_sha256: Annotated[str, Field(min_length=64, max_length=64)] | None = None
-    """The plaintext hash of the PDF associated with a translated match."""
+    """The plaintext hash of the PDF attachment at the time of the match."""

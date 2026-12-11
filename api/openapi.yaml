@@ -7529,56 +7529,11 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
-  /search/pdf-document-pages:
+  /search/pdf-pages:
     get:
       summary: Search extracted and translated PDF pages in a project, ordered by relevance, best first.
       description: Search extracted and translated PDF pages in a project, ordered by relevance, best
         first.
-      parameters:
-      - name: project_id
-        in: query
-        required: true
-        schema: {$ref: '#/components/schemas/ProjectId', description: The project to search.}
-        description: The project to search.
-      - name: q
-        in: query
-        required: true
-        schema: {type: string, minLength: 1, description: An SQLite FTS5 query applied to each PDF page.,
-          title: Q}
-        description: An SQLite FTS5 query applied to each PDF page.
-      - name: limit
-        in: query
-        required: false
-        schema: {type: integer, maximum: 2147483647, minimum: 1, format: int32, default: 20, title: Limit}
-      - name: offset
-        in: query
-        required: false
-        schema: {type: integer, maximum: 2147483647, minimum: 0, format: int32, default: 0, title: Offset}
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/SearchPdfDocumentMatchListResponse'}
-        '400':
-          description: Invalid argument.
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/ErrorResponse'}
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/ErrorResponse'}
-        '500':
-          description: Unexpected failure.
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/ErrorResponse'}
-  /search/pdf-pages:
-    get:
-      summary: Search saved PDF pages in a project, ordered by relevance, best first.
-      description: Search saved PDF pages in a project, ordered by relevance, best first.
       parameters:
       - name: project_id
         in: query
@@ -12271,7 +12226,7 @@ components:
       type: object
       required: [ok, data]
       title: SearchMessageListResponse
-    SearchPdfDocumentMatch:
+    SearchPdfMatch:
       properties:
         resource_id: {type: string, title: Resource Id, description: The resource carrying the PDF attachment.}
         label: {type: string, title: Label, description: The resource's current label.}
@@ -12281,7 +12236,7 @@ components:
         pdf_page: {$ref: '#/components/schemas/SearchPdfPage', description: The attachment and page of
             the match.}
         extraction_id: {type: string, minLength: 1, title: Extraction Id, description: The saved extraction
-            that produced this match.}
+            that matched or served as the source for the translation.}
         page_text_sha256: {type: string, maxLength: 64, minLength: 64, title: Page Text Sha256, description: 'The
             SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex.'}
         translation_id:
@@ -12295,40 +12250,12 @@ components:
           - {type: string, maxLength: 64, minLength: 64}
           - {type: 'null'}
           title: Attachment Sha256
-          description: The plaintext hash of the PDF associated with a translated match.
-      additionalProperties: false
-      type: object
-      required: [resource_id, label, snippet, rank, pdf_page, extraction_id, page_text_sha256]
-      title: SearchPdfDocumentMatch
-      description: A page matching either the saved extraction or a saved translation.
-    SearchPdfDocumentMatchListResponse:
-      properties:
-        ok: {type: boolean, const: true, title: Ok}
-        data:
-          items: {$ref: '#/components/schemas/SearchPdfDocumentMatch'}
-          type: array
-          title: Data
-      type: object
-      required: [ok, data]
-      title: SearchPdfDocumentMatchListResponse
-    SearchPdfMatch:
-      properties:
-        resource_id: {type: string, title: Resource Id, description: The resource carrying the PDF attachment.}
-        label: {type: string, title: Label, description: The resource's current label.}
-        snippet: {type: string, title: Snippet, description: A highlighted excerpt from the page.}
-        rank: {type: number, format: double, title: Rank, description: The FTS relevance score. Lower
-            scores rank first.}
-        pdf_page: {$ref: '#/components/schemas/SearchPdfPage', description: The attachment and page of
-            the match.}
-        extraction_id: {type: string, minLength: 1, title: Extraction Id, description: The saved extraction
-            that produced this match.}
-        page_text_sha256: {type: string, maxLength: 64, minLength: 64, title: Page Text Sha256, description: 'The
-            SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex.'}
+          description: The plaintext hash of the PDF attachment at the time of the match.
       additionalProperties: false
       type: object
       required: [resource_id, label, snippet, rank, pdf_page, extraction_id, page_text_sha256]
       title: SearchPdfMatch
-      description: A match on a single page of a saved PDF extraction.
+      description: A page matching either saved extracted text or a saved translation.
     SearchPdfMatchListResponse:
       properties:
         ok: {type: boolean, const: true, title: Ok}
@@ -12349,7 +12276,7 @@ components:
       type: object
       required: [asset_id, filename, page_number]
       title: SearchPdfPage
-      description: The location of a match in a saved PDF extraction.
+      description: The location of a match in an attached PDF.
     SearchResource:
       properties:
         resource_id: {type: string, title: Resource Id, description: The matching resource's ID.}

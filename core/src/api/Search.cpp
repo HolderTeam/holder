@@ -22,7 +22,9 @@ SearchPdfMatch pdf_match(holder::index::FtsIndexer::SearchRow& row) {
       row.rank,
       {std::move(page.asset_id), std::move(page.filename), page.page_number},
       std::move(page.extraction_id),
-      holder::resource::digest_bytes(page.text)
+      holder::resource::digest_bytes(page.text),
+      std::move(page.translation_id),
+      page.attachment_sha256
   };
 }
 
@@ -118,27 +120,6 @@ std::vector<SearchPdfMatch> search_pdf_pages(
     std::vector<SearchPdfMatch> items;
     for (auto& row : context.fts.search_pdf_pages(project_id, q, limit, offset))
       items.push_back(pdf_match(row));
-    return items;
-  } catch (const holder::index::FtsQueryError& error) {
-    throw InvalidArgument(error.what());
-  }
-}
-
-std::vector<SearchPdfDocumentMatch> search_pdf_document_pages(
-    holder_context& context,
-    std::string project_id,
-    std::string q,
-    std::int32_t limit,
-    std::int32_t offset
-) {
-  try {
-    std::vector<SearchPdfDocumentMatch> items;
-    for (auto& row : context.fts.search_pdf_pages(project_id, q, limit, offset, true)) {
-      auto& page = *row.pdf_page;
-      const auto hash = page.translation_id ? std::optional{std::move(page.attachment_sha256)}
-                                            : std::nullopt;
-      items.push_back({pdf_match(row), std::move(page.translation_id), hash});
-    }
     return items;
   } catch (const holder::index::FtsQueryError& error) {
     throw InvalidArgument(error.what());

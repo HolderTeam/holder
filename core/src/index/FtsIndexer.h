@@ -88,8 +88,7 @@ class FtsIndexer {
       const std::string& project_id,
       const std::string& query,
       int limit,
-      int offset,
-      bool include_translations = false
+      int offset
   );
 
  private:

@@ -70,8 +70,7 @@ def test_available_daemon(port, env, card, rest):
         "list_card_reference_candidates", "list_card_resources", "list_cards",
         "list_milestones_by_day", "list_milestones_by_instant", "list_project_history", "list_project_tags",
         "list_resource_backlinks", "list_resource_history", "list_resources", "list_trash",
-        "resolve_card_reference", "search_ai_messages", "search_cards", "search_pdf_document_pages",
-        "search_pdf_pages", "search_resources",
+        "resolve_card_reference", "search_ai_messages", "search_cards", "search_pdf_pages", "search_resources",
     }
     metadata = {
         "io.modelcontextprotocol/protocolVersion": VERSION,

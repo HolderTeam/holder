@@ -10,10 +10,9 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                                                    string path,
                                                    string? request_body,
                                                    HashTable<string, string>? query,
-                                                   ApiRequestDiagnostic? diagnostic = null,
-                                                   string? fallback_path = null) throws Error {
+                                                   ApiRequestDiagnostic? diagnostic = null) throws Error {
         return yield request_object(transport, base_url, auth_token, method, path,
-                                    request_body, query, true, diagnostic, false, fallback_path);
+                                    request_body, query, true, diagnostic, false);
     }
 
     internal static async Json.Object request_ocr_preview(IApiHttpTransport transport,
@@ -47,8 +46,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                                                     HashTable<string, string>? query,
                                                     bool wrapped,
                                                     ApiRequestDiagnostic? diagnostic,
-                                                    bool ocr_preview,
-                                                    string? fallback_path = null) throws Error {
+                                                    bool ocr_preview) throws Error {
         var url = build_url(base_url, path, query);
         var message = new Soup.Message(method, url);
         message.request_headers.append("Authorization", "Bearer %s".printf(auth_token));
@@ -80,10 +78,6 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         }
 
         var status = response.status;
-        if (status == 404 && fallback_path != null) {
-            return yield request_object(transport, base_url, auth_token, method, fallback_path,
-                                        request_body, query, wrapped, diagnostic, ocr_preview);
-        }
         if (status < 200 || status >= 300) {
             string server_code = "";
             string server_message = "";

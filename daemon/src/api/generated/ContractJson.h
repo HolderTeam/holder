@@ -1387,10 +1387,6 @@ template <> struct codec<holder::contract::SearchPdfMatch> {
   static json encode(const holder::contract::SearchPdfMatch& value);
   static holder::contract::SearchPdfMatch decode(const json& value);
 };
-template <> struct codec<holder::contract::SearchPdfDocumentMatch> {
-  static json encode(const holder::contract::SearchPdfDocumentMatch& value);
-  static holder::contract::SearchPdfDocumentMatch decode(const json& value);
-};
 template <> struct codec<holder::contract::NewStorageLocation> {
   static json encode(const holder::contract::NewStorageLocation& value);
   static holder::contract::NewStorageLocation decode(const json& value);
@@ -8207,6 +8203,12 @@ inline json codec<holder::contract::SearchPdfMatch>::encode(
   result["pdf_page"] = codec<holder::contract::SearchPdfPage>::encode(value.pdf_page);
   result["extraction_id"] = codec<std::string>::encode(value.extraction_id);
   result["page_text_sha256"] = codec<std::string>::encode(value.page_text_sha256);
+  result["translation_id"] = value.translation_id
+                                 ? codec<std::string>::encode(*value.translation_id)
+                                 : json(nullptr);
+  result["attachment_sha256"] = value.attachment_sha256
+                                    ? codec<std::string>::encode(*value.attachment_sha256)
+                                    : json(nullptr);
   return result;
 }
 inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>::decode(
@@ -8216,104 +8218,10 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "resource_id" && it.key() != "label" && it.key() != "snippet" &&
         it.key() != "rank" && it.key() != "pdf_page" && it.key() != "extraction_id" &&
-        it.key() != "page_text_sha256")
-      throw std::invalid_argument("SearchPdfMatch has no field " + it.key());
-  holder::contract::SearchPdfMatch out;
-  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
-    const auto& item = value.at("resource_id");
-    out.resource_id = check_text(
-        decode_field<std::string>(item, "resource_id"),
-        "resource_id",
-        0,
-        std::numeric_limits<std::size_t>::max()
-    );
-  } else {
-    throw std::invalid_argument("resource_id is required and must not be null");
-  }
-  if (value.contains("label") && !value.at("label").is_null()) {
-    const auto& item = value.at("label");
-    out.label = check_text(
-        decode_field<std::string>(item, "label"),
-        "label",
-        0,
-        std::numeric_limits<std::size_t>::max()
-    );
-  } else {
-    throw std::invalid_argument("label is required and must not be null");
-  }
-  if (value.contains("snippet") && !value.at("snippet").is_null()) {
-    const auto& item = value.at("snippet");
-    out.snippet = check_text(
-        decode_field<std::string>(item, "snippet"),
-        "snippet",
-        0,
-        std::numeric_limits<std::size_t>::max()
-    );
-  } else {
-    throw std::invalid_argument("snippet is required and must not be null");
-  }
-  if (value.contains("rank") && !value.at("rank").is_null()) {
-    const auto& item = value.at("rank");
-    out.rank = decode_field<double>(item, "rank");
-  } else {
-    throw std::invalid_argument("rank is required and must not be null");
-  }
-  if (value.contains("pdf_page") && !value.at("pdf_page").is_null()) {
-    const auto& item = value.at("pdf_page");
-    out.pdf_page = codec<holder::contract::SearchPdfPage>::decode(item);
-  } else {
-    throw std::invalid_argument("pdf_page is required and must not be null");
-  }
-  if (value.contains("extraction_id") && !value.at("extraction_id").is_null()) {
-    const auto& item = value.at("extraction_id");
-    out.extraction_id = check_text(
-        decode_field<std::string>(item, "extraction_id"),
-        "extraction_id",
-        1,
-        std::numeric_limits<std::size_t>::max()
-    );
-  } else {
-    throw std::invalid_argument("extraction_id is required and must not be null");
-  }
-  if (value.contains("page_text_sha256") && !value.at("page_text_sha256").is_null()) {
-    const auto& item = value.at("page_text_sha256");
-    out.page_text_sha256 =
-        check_text(decode_field<std::string>(item, "page_text_sha256"), "page_text_sha256", 64, 64);
-  } else {
-    throw std::invalid_argument("page_text_sha256 is required and must not be null");
-  }
-  return out;
-}
-
-inline json codec<holder::contract::SearchPdfDocumentMatch>::encode(
-    const holder::contract::SearchPdfDocumentMatch& value
-) {
-  json result = json::object();
-  result["resource_id"] = codec<std::string>::encode(value.resource_id);
-  result["label"] = codec<std::string>::encode(value.label);
-  result["snippet"] = codec<std::string>::encode(value.snippet);
-  result["rank"] = codec<double>::encode(value.rank);
-  result["pdf_page"] = codec<holder::contract::SearchPdfPage>::encode(value.pdf_page);
-  result["extraction_id"] = codec<std::string>::encode(value.extraction_id);
-  result["page_text_sha256"] = codec<std::string>::encode(value.page_text_sha256);
-  result["translation_id"] = value.translation_id
-                                 ? codec<std::string>::encode(*value.translation_id)
-                                 : json(nullptr);
-  result["attachment_sha256"] = value.attachment_sha256
-                                    ? codec<std::string>::encode(*value.attachment_sha256)
-                                    : json(nullptr);
-  return result;
-}
-inline holder::contract::SearchPdfDocumentMatch codec<
-    holder::contract::SearchPdfDocumentMatch>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("expected a SearchPdfDocumentMatch object");
-  for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "resource_id" && it.key() != "label" && it.key() != "snippet" &&
-        it.key() != "rank" && it.key() != "pdf_page" && it.key() != "extraction_id" &&
         it.key() != "page_text_sha256" && it.key() != "translation_id" &&
         it.key() != "attachment_sha256")
-      throw std::invalid_argument("SearchPdfDocumentMatch has no field " + it.key());
-  holder::contract::SearchPdfDocumentMatch out;
+      throw std::invalid_argument("SearchPdfMatch has no field " + it.key());
+  holder::contract::SearchPdfMatch out;
   if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
     const auto& item = value.at("resource_id");
     out.resource_id = check_text(

@@ -215,6 +215,8 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
         "asset_id": target["asset_id"], "filename": french.name, "page_number": 11,
     }
     assert "[cross-references]" in hit["snippet"]
+    assert hit["translation_id"] is None
+    assert hit["attachment_sha256"] == hashlib.sha256(french.read_bytes()).hexdigest()
     saved = api.call("list_asset_extractions", project_id=project, asset_id=target["asset_id"])
     extraction, = (item for item in saved if item["extraction_id"] == hit["extraction_id"])
     page, = (page for page in extraction["pages"] if page["page_number"] == 11)
@@ -1032,7 +1034,7 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         assert "library" in saved["pages"][1]["text"].lower()
 
         def english_hits():
-            return api.call("search_pdf_document_pages", project_id=project, q="library")
+            return api.call("search_pdf_pages", project_id=project, q="library")
 
         hit, = english_hits()
         assert hit["translation_id"] == translation_id
@@ -1040,7 +1042,11 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         assert hit["pdf_page"]["filename"] == "existing.pdf"
         assert hit["pdf_page"]["page_number"] == 2
         assert hit["page_text_sha256"] == hashlib.sha256(saved["pages"][1]["text"].encode()).hexdigest()
-        assert api.call("search_pdf_pages", project_id=project, q="library") == []
+        assert hit["attachment_sha256"] == hashlib.sha256((tmp_path / "existing.pdf").read_bytes()).hexdigest()
+        combined = api.call("search_pdf_pages", project_id=project, q="bibliotheque OR library")
+        assert sorted((item["pdf_page"]["filename"], item["pdf_page"]["page_number"]) for item in combined) == [
+            ("existing.pdf", 2), ("reviewed.pdf", 2),
+        ]
 
         daemon.restart()
         assert translations(document) == [translation]

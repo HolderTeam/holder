@@ -1880,52 +1880,6 @@ inline nlohmann::json invoke_tool(
                     search_cards(context, std::move(project_id), std::move(q), limit, offset))}
     };
   }
-  if (name == "search_pdf_document_pages") {
-    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
-      if (it.key() != "project_id" && it.key() != "q" && it.key() != "limit" &&
-          it.key() != "offset")
-        throw std::invalid_argument("unknown tool argument");
-    }
-    auto project_id = check_text(
-        decode_field<std::string>(
-            arguments.value("project_id", json(default_project)),
-            "project_id"
-        ),
-        "project_id",
-        1,
-        std::numeric_limits<std::size_t>::max()
-    );
-    if (!arguments.contains("q")) throw std::invalid_argument("q is required");
-    auto q = check_text(
-        decode_field<std::string>(arguments.at("q"), "q"),
-        "q",
-        1,
-        std::numeric_limits<std::size_t>::max()
-    );
-    auto limit = check_range<std::int32_t>(
-        decode_field<std::int32_t>(arguments.value("limit", json(20)), "limit"),
-        "limit",
-        1,
-        std::numeric_limits<std::int32_t>::max()
-    );
-    auto offset = check_range<std::int32_t>(
-        decode_field<std::int32_t>(arguments.value("offset", json(0)), "offset"),
-        "offset",
-        0,
-        std::numeric_limits<std::int32_t>::max()
-    );
-    authorize_project(project_id);
-    return json{
-        {"data",
-         encode(holder::contract::search_pdf_document_pages(
-             context,
-             std::move(project_id),
-             std::move(q),
-             limit,
-             offset
-         ))}
-    };
-  }
   if (name == "search_pdf_pages") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "q" && it.key() != "limit" &&

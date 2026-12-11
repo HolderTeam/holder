@@ -2161,50 +2161,34 @@ typedef struct holder_search_resource_list {
   size_t count;
 } holder_search_resource_list;
 
-/* The location of a match in a saved PDF extraction. */
+/* The location of a match in an attached PDF. */
 typedef struct holder_search_pdf_page {
   const char* asset_id; /* The attached PDF's asset ID. */
   const char* filename; /* The original filename of the PDF. */
   int32_t page_number; /* The one-based page position in the PDF. */
 } holder_search_pdf_page;
 
-/* A match on a single page of a saved PDF extraction. */
+/* A page matching either saved extracted text or a saved translation. */
 typedef struct holder_search_pdf_match {
   const char* resource_id; /* The resource carrying the PDF attachment. */
   const char* label; /* The resource's current label. */
   const char* snippet; /* A highlighted excerpt from the page. */
   double rank; /* The FTS relevance score. Lower scores rank first. */
   holder_search_pdf_page pdf_page; /* The attachment and page of the match. */
-  const char* extraction_id; /* The saved extraction that produced this match. */
+  const char* extraction_id; /* The saved extraction that matched or served as the source for the
+                                translation. */
   const char* page_text_sha256; /* The SHA-256 of the exact matched page text encoded as UTF-8, in
                                    lower-case hex. */
+  const char* translation_id; /* The saved translation that matched, if the query matched translated
+                                 text. May be NULL. */
+  const char* attachment_sha256; /* The plaintext hash of the PDF attachment at the time of the
+                                    match. May be NULL. */
 } holder_search_pdf_match;
 
 typedef struct holder_search_pdf_match_list {
   const holder_search_pdf_match* items;
   size_t count;
 } holder_search_pdf_match_list;
-
-/* A page matching either the saved extraction or a saved translation. */
-typedef struct holder_search_pdf_document_match {
-  const char* resource_id; /* The resource carrying the PDF attachment. */
-  const char* label; /* The resource's current label. */
-  const char* snippet; /* A highlighted excerpt from the page. */
-  double rank; /* The FTS relevance score. Lower scores rank first. */
-  holder_search_pdf_page pdf_page; /* The attachment and page of the match. */
-  const char* extraction_id; /* The saved extraction that produced this match. */
-  const char* page_text_sha256; /* The SHA-256 of the exact matched page text encoded as UTF-8, in
-                                   lower-case hex. */
-  const char* translation_id; /* The saved translation that matched, if the query matched translated
-                                 text. May be NULL. */
-  const char* attachment_sha256; /* The plaintext hash of the PDF associated with a translated
-                                    match. May be NULL. */
-} holder_search_pdf_document_match;
-
-typedef struct holder_search_pdf_document_match_list {
-  const holder_search_pdf_document_match* items;
-  size_t count;
-} holder_search_pdf_document_match_list;
 
 /* The version of the core library loaded. */
 int holder_version(
@@ -3939,7 +3923,7 @@ int holder_search_resources(
     holder_error** out_error
 );
 
-/* Search saved PDF pages in a project, ordered by relevance, best first.
+/* Search extracted and translated PDF pages in a project, ordered by relevance, best first.
  * project_id: The project to search.
  * q: An SQLite FTS5 query applied to each PDF page.
  * limit: NULL for 20.
@@ -3952,22 +3936,6 @@ int holder_search_pdf_pages(
     int32_t offset,
     holder_arena* arena,
     const holder_search_pdf_match_list** out_search_pdf_match_list,
-    holder_error** out_error
-);
-
-/* Search extracted and translated PDF pages in a project, ordered by relevance, best first.
- * project_id: The project to search.
- * q: An SQLite FTS5 query applied to each PDF page.
- * limit: NULL for 20.
- */
-int holder_search_pdf_document_pages(
-    holder_context* context,
-    const char* project_id,
-    const char* q,
-    const int32_t* limit,
-    int32_t offset,
-    holder_arena* arena,
-    const holder_search_pdf_document_match_list** out_search_pdf_document_match_list,
     holder_error** out_error
 );
 

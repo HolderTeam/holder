@@ -87,9 +87,9 @@ def sync_detailed(
     limit: int | Unset = 20,
     offset: int | Unset = 0,
 ) -> Response[ErrorResponse | SearchPdfMatchListResponse]:
-    """Search saved PDF pages in a project, ordered by relevance, best first.
+    """Search extracted and translated PDF pages in a project, ordered by relevance, best first.
 
-     Search saved PDF pages in a project, ordered by relevance, best first.
+     Search extracted and translated PDF pages in a project, ordered by relevance, best first.
 
     Args:
         project_id (str):
@@ -127,9 +127,9 @@ def sync(
     limit: int | Unset = 20,
     offset: int | Unset = 0,
 ) -> ErrorResponse | SearchPdfMatchListResponse | None:
-    """Search saved PDF pages in a project, ordered by relevance, best first.
+    """Search extracted and translated PDF pages in a project, ordered by relevance, best first.
 
-     Search saved PDF pages in a project, ordered by relevance, best first.
+     Search extracted and translated PDF pages in a project, ordered by relevance, best first.
 
     Args:
         project_id (str):
@@ -162,9 +162,9 @@ async def asyncio_detailed(
     limit: int | Unset = 20,
     offset: int | Unset = 0,
 ) -> Response[ErrorResponse | SearchPdfMatchListResponse]:
-    """Search saved PDF pages in a project, ordered by relevance, best first.
+    """Search extracted and translated PDF pages in a project, ordered by relevance, best first.
 
-     Search saved PDF pages in a project, ordered by relevance, best first.
+     Search extracted and translated PDF pages in a project, ordered by relevance, best first.
 
     Args:
         project_id (str):
@@ -200,9 +200,9 @@ async def asyncio(
     limit: int | Unset = 20,
     offset: int | Unset = 0,
 ) -> ErrorResponse | SearchPdfMatchListResponse | None:
-    """Search saved PDF pages in a project, ordered by relevance, best first.
+    """Search extracted and translated PDF pages in a project, ordered by relevance, best first.
 
-     Search saved PDF pages in a project, ordered by relevance, best first.
+     Search extracted and translated PDF pages in a project, ordered by relevance, best first.
 
     Args:
         project_id (str):

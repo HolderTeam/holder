@@ -41,7 +41,7 @@ data class SearchResource(
     val rank: Double,
 )
 
-/** The location of a match in a saved PDF extraction. */
+/** The location of a match in an attached PDF. */
 data class SearchPdfPage(
     /** The attached PDF's asset ID. */
     val assetId: String,
@@ -51,7 +51,7 @@ data class SearchPdfPage(
     val pageNumber: Int,
 )
 
-/** A match on a single page of a saved PDF extraction. */
+/** A page matching either saved extracted text or a saved translation. */
 data class SearchPdfMatch(
     /** The resource carrying the PDF attachment. */
     val resourceId: String,
@@ -63,31 +63,13 @@ data class SearchPdfMatch(
     val rank: Double,
     /** The attachment and page of the match. */
     val pdfPage: SearchPdfPage,
-    /** The saved extraction that produced this match. */
-    val extractionId: String,
-    /** The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex. */
-    val pageTextSha256: String,
-)
-
-/** A page matching either the saved extraction or a saved translation. */
-data class SearchPdfDocumentMatch(
-    /** The resource carrying the PDF attachment. */
-    val resourceId: String,
-    /** The resource's current label. */
-    val label: String,
-    /** A highlighted excerpt from the page. */
-    val snippet: String,
-    /** The FTS relevance score. Lower scores rank first. */
-    val rank: Double,
-    /** The attachment and page of the match. */
-    val pdfPage: SearchPdfPage,
-    /** The saved extraction that produced this match. */
+    /** The saved extraction that matched or served as the source for the translation. */
     val extractionId: String,
     /** The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex. */
     val pageTextSha256: String,
     /** The saved translation that matched, if the query matched translated text. */
     val translationId: String? = null,
-    /** The plaintext hash of the PDF associated with a translated match. */
+    /** The plaintext hash of the PDF attachment at the time of the match. */
     val attachmentSha256: String? = null,
 )
 
@@ -133,7 +115,7 @@ object Search {
         offset: Int = 0,
     ): List<SearchResource>
 
-    /** Search saved PDF pages in a project, ordered by relevance, best first. */
+    /** Search extracted and translated PDF pages in a project, ordered by relevance, best first. */
     external fun searchPdfPages(
         contextHandle: Long,
         projectId: String,
@@ -141,13 +123,4 @@ object Search {
         limit: Int = 20,
         offset: Int = 0,
     ): List<SearchPdfMatch>
-
-    /** Search extracted and translated PDF pages in a project, ordered by relevance, best first. */
-    external fun searchPdfDocumentPages(
-        contextHandle: Long,
-        projectId: String,
-        q: String,
-        limit: Int = 20,
-        offset: Int = 0,
-    ): List<SearchPdfDocumentMatch>
 }

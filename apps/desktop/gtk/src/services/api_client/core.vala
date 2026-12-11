@@ -652,8 +652,7 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
     internal async Json.Object request_json(string method, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                             string path,
                                             string? request_body,
-                                            HashTable<string, string>? query,
-                                            string? fallback_path = null) throws Error {
+                                            HashTable<string, string>? query) throws Error {
         return yield ApiClientTransport.request_json( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
             transport,
             base_url,
@@ -662,8 +661,7 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
             path,
             request_body,
             query,
-            (line) => { request_failed(line); },
-            fallback_path
+            (line) => { request_failed(line); }
         );
     }
 

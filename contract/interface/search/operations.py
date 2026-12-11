@@ -10,7 +10,7 @@ from authoring.routes import ResourceOperation
 from ..cards.models import Card, CardSummary
 from ..projects.ids import ProjectId
 from ..resources.models import Resource
-from .models import SearchCard, SearchMessage, SearchPdfDocumentMatch, SearchPdfMatch, SearchResource
+from .models import SearchCard, SearchMessage, SearchPdfMatch, SearchResource
 
 
 def register(contract: Contract) -> None:
@@ -59,13 +59,4 @@ def register(contract: Contract) -> None:
         limit: Annotated[Int32, Query(ge=1)] = 20,
         offset: Annotated[Int32, Query(ge=0)] = 0,
     ) -> list[SearchPdfMatch]:
-        """Search saved PDF pages in a project, ordered by relevance, best first."""
-
-    @contract.route("GET", "/search/pdf-document-pages", authority=ProjectAuthority("read"))
-    def search_pdf_document_pages(
-        project_id: Annotated[ProjectId, Query(description="The project to search.")],
-        q: Annotated[str, Query(min_length=1, description="An SQLite FTS5 query applied to each PDF page.")],
-        limit: Annotated[Int32, Query(ge=1)] = 20,
-        offset: Annotated[Int32, Query(ge=0)] = 0,
-    ) -> list[SearchPdfDocumentMatch]:
         """Search extracted and translated PDF pages in a project, ordered by relevance, best first."""

@@ -22,7 +22,7 @@ public class ApiClientSearchEndpoints : Object { // LCOV_EXCL_BR_LINE: declarati
         query.insert("project_id", project_id);
         query.insert("q", query_text);
         query.insert("limit", limit.to_string());
-        var root = yield client.request_json("GET", "/search/pdf-document-pages", null, query, "/search/pdf-pages");
+        var root = yield client.request_json("GET", "/search/pdf-pages", null, query);
         var data = root.get_member("data");
         if (data == null || data.get_node_type() != Json.NodeType.ARRAY) {
             throw new ApiError.PARSE("Holder received unreadable PDF search results.");
