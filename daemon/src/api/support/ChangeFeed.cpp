@@ -203,7 +203,10 @@ ChangeFeed::Snapshot ChangeFeed::snapshot() {
   return result;
 }
 
-void ChangeFeed::poll(const std::function<void(std::optional<std::string>)>& extraction_changed) {
+void ChangeFeed::poll(
+    const std::function<void(std::optional<std::string>)>& extraction_changed,
+    const std::function<void(std::optional<std::string>)>& translation_changed
+) {
   const auto current_version = data_version();
   auto current_revisions = read_revisions();
   if (current_version == version_ && current_revisions == revisions_) return;
@@ -234,6 +237,7 @@ void ChangeFeed::poll(const std::function<void(std::optional<std::string>)>& ext
                              : std::nullopt,
     };
     journal_.append(daemon_json::encode_event(kind + ".changed", data));
+    if (translation_changed && current.extraction_sources.contains(key)) translation_changed(id);
     if (extraction_changed && kind == "resource") {
       const auto queue_source = [&](const std::string& resource) {
         if (current.extractable_resources.contains({project, resource}))

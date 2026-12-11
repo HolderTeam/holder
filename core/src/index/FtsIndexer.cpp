@@ -27,7 +27,7 @@ SELECT r.resource_id, r.project_id, r.label, r.type,
          WHERE resource_id = r.resource_id ORDER BY property, value_index
        )), '')
 FROM resources r
-WHERE r.type <> 'extraction_suppression'
+WHERE r.type NOT IN ('extraction_suppression', 'translation_suppression')
 )sql";
 
 constexpr const char* INSERT_PDF_SEARCH = R"sql(

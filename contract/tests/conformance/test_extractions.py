@@ -106,8 +106,7 @@ def test_ocr_pack_catalog_and_unknown_id(tmp_path, monkeypatch):
         daemon.close()
 
 
-def write_pdf(path: Path, scan: bytes | None = None) -> bytes:
-    texts = [b"First page", b"Phrase on page two"]
+def write_pdf(path: Path, scan: bytes | None = None, texts=(b"First page", b"Phrase on page two")) -> bytes:
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
@@ -116,8 +115,14 @@ def write_pdf(path: Path, scan: bytes | None = None) -> bytes:
     image_id = 4 + 2 * len(texts)
     for index, text in enumerate(texts):
         scanned = scan is not None and index == 1
-        stream = (b"q 230 0 0 52 10 80 cm /Scan Do Q" if scanned else
-                  b"BT /F 14 Tf 10 30 Td (" + text + b") Tj ET")
+        if scanned:
+            stream = b"q 230 0 0 52 10 80 cm /Scan Do Q"
+        elif b"\n" in text:
+            stream = b"BT /F 10 Tf 12 TL 10 175 Td " + b" ".join(
+                b"(" + line + b") Tj T*" for line in text.splitlines()
+            ) + b" ET"
+        else:
+            stream = b"BT /F 14 Tf 10 30 Td (" + text + b") Tj ET"
         xobjects = b"/XObject << /Scan %d 0 R >> " % image_id if scanned else b""
         objects.extend([
             (
@@ -948,6 +953,96 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
                         extraction_id=extraction["resource_id"], target_language="en") == [
             {"resource_id": saved["resource_id"]},
         ]
+    finally:
+        daemon.close()
+
+
+def test_background_french_pdf_translation_survives_restart_and_respects_deletion(tmp_path, monkeypatch):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary or os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION") != "1":
+        pytest.skip("requires packaged language detection and bundled French translation")
+
+    # Index a PDF before language detection is available, then let startup discover it.
+    monkeypatch.setenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR", str(tmp_path / "unavailable"))
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("Background PDF translation")
+        card = api.call("create_card", project_id=project, card={"title": "PDF source"})
+        location = api.expect(*daemon.request(
+            "POST", "/locations",
+            b'{"project_id":"%s","name":"Files","provider":"local_directory","configuration":{}}'
+            % project.encode(),
+        ))["location_id"]
+        api.call("put_location_binding", location_id=location, request={
+            "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
+        })
+
+        def attach(name, second_page):
+            path = tmp_path / name
+            write_pdf(path, texts=(b"Document", second_page))
+            job = api.call("start_asset_import", request={
+                "project_id": project, "card_id": card["card_id"],
+                "location_id": location, "source_path": str(path),
+            })
+            imported = eventually(
+                lambda: api.call("get_asset_import_job", job_id=job["job_id"]),
+                lambda state: state["status"] in ("completed", "failed"),
+            )
+            assert imported["status"] == "completed", imported
+            saved, = eventually(lambda: api.call(
+                "list_asset_extractions", project_id=project, asset_id=imported["asset_id"],
+            ), bool)
+            return saved["extraction_id"]
+
+        def translations(document):
+            return api.call("list_extraction_translations", project_id=project,
+                            extraction_id=document, target_language="en")
+
+        french = (
+            b"La bibliotheque ouvre a neuf heures.\n"
+            b"Les lecteurs consultent les livres dans la salle.\n"
+            b"Chaque semaine, les bibliothecaires presentent\n"
+            b"de nouveaux ouvrages aux enfants et repondent\n"
+            b"aux questions des visiteurs."
+        )
+        document = attach("existing.pdf", french)
+        assert translations(document) == []
+        reviewed_document = attach("reviewed.pdf", french + b"\nLes livres se trouvent dans cette salle.")
+        root = api.call("get_project", project_id=project)["root_path"]
+        reviewed_revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+        reviewed = api.call("create_translation", project_id=project, translation={
+            "source": {"resource_id": reviewed_document, "revision_oid": reviewed_revision},
+            "target_language": "en",
+            "pages": [
+                {"source_page_number": 1, "text": "Reviewed cover"},
+                {"source_page_number": 2, "text": "Reviewed by hand"},
+            ],
+            "provenance": {"processor": "human", "processor_version": "1", "source_language": "fr"},
+        })
+        monkeypatch.delenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR")
+        daemon.restart()
+        translation, = eventually(lambda: translations(document), bool)
+        translation_id = translation["resource_id"]
+        saved = api.call("get_translation", project_id=project, resource_id=translation_id)
+        assert saved["source"]["resource_id"] == document
+        assert len(saved["source"]["revision_oid"]) == 40
+        assert saved["provenance"]["source_language"] == "fr"
+        assert [page["source_page_number"] for page in saved["pages"]] == [1, 2]
+        assert "library" in saved["pages"][1]["text"].lower()
+
+        daemon.restart()
+        assert translations(document) == [translation]
+        assert api.call("get_translation", project_id=project, resource_id=translation_id) == saved
+        api.call("delete_resource", project_id=project, resource_id=translation_id)
+        daemon.restart()
+
+        # A fresh extraction wakes the worker while the deleted translation stays suppressed.
+        new_document = attach("new.pdf", french + b"\nLa salle est ouverte demain.")
+        other, = eventually(lambda: translations(new_document), bool)
+        assert other["resource_id"] != translation_id
+        assert translations(document) == []
+        assert translations(reviewed_document) == [{"resource_id": reviewed["resource_id"]}]
     finally:
         daemon.close()
 

@@ -402,6 +402,20 @@ std::vector<std::string> ResourceRepo::list_translation_ids(
   return result;
 }
 
+std::vector<std::string> ResourceRepo::list_extraction_ids() const {
+  Statement stmt(
+      db_.handle(),
+      "SELECT resource_id FROM resources WHERE type = 'extraction' ORDER BY resource_id",
+      "prepare saved extraction discovery failed"
+  );
+  std::vector<std::string> result;
+  int rc;
+  while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW)
+    result.push_back(text_column(stmt.get(), 0));
+  if (rc != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_.handle()));
+  return result;
+}
+
 std::int64_t ResourceRepo::latest_translation_save_order(const std::string& project_id) const {
   Statement stmt(
       db_.handle(),

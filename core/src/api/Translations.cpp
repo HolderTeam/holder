@@ -8,14 +8,17 @@
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
+#include "resource/AssetLookup.h"
 #include "resource/ExtractionStore.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
 #include "resource/ResourceStore.h"
+#include "resource/TranslationStore.h"
 
 #include <algorithm>
 #include <chrono>
 #include <limits>
+#include <openssl/sha.h>
 #include <utility>
 
 namespace holder::contract {
@@ -30,6 +33,7 @@ constexpr auto processor_version = "translation.processor_version";
 constexpr auto model = "translation.model";
 constexpr auto instructions = "translation.instructions";
 constexpr auto source_language = "translation.source_language";
+constexpr auto automatic_key = "translation.automatic";
 
 std::optional<std::string> field(const holder::model::ResourceMetadata& metadata, const char* key) {
   const auto it = metadata.find(key);
@@ -57,14 +61,31 @@ void validate_source(const holder::model::Project& project, const NewTranslation
   }
 }
 
-} // namespace
-
-Translation create_translation(
-    holder_context& context,
-    std::string project_id,
-    const NewTranslation& translation
+std::string automatic_id(
+    const std::string& project,
+    const std::string& extraction,
+    bool suppressed = false
 ) {
-  return with_contract_errors([&] {
+  const auto key = (suppressed ? "holder.translation.suppressed.en\n" : "holder.translation.en\n") +
+                   project + "\n" + extraction;
+  unsigned char digest[SHA256_DIGEST_LENGTH];
+  SHA256(reinterpret_cast<const unsigned char*>(key.data()), key.size(), digest);
+  constexpr std::string_view hex = "0123456789abcdef";
+  std::string id;
+  for (const auto byte : digest) {
+    id.push_back(hex[byte >> 4]);
+    id.push_back(hex[byte & 0xf]);
+  }
+  return id;
+}
+
+std::optional<Translation> save_translation(
+    holder_context& context,
+    const std::string& project_id,
+    const NewTranslation& translation,
+    bool automatic
+) {
+  return with_contract_errors([&]() -> std::optional<Translation> {
     holder::project::ProjectRepo projects(context.db);
     const auto project = projects.get(project_id);
     if (!project) throw NotFound("Project not found");
@@ -73,9 +94,23 @@ Translation create_translation(
     const auto guard = git.lock_operation(project->root_path);
     const auto current = projects.get(project_id);
     if (!current || current->root_path != project->root_path) throw NotFound("Project not found");
+    if (automatic) {
+      if (translation.target_language != "en" || !holder::resource::needs_automatic_translation(
+                                                     context.db,
+                                                     project_id,
+                                                     translation.source.resource_id
+                                                 ))
+        return std::nullopt;
+      holder::git::GitRepo repo;
+      repo.open_existing(current->root_path);
+      if (holder::resource::current_extraction_revision(repo, translation.source.resource_id)
+              .revision_oid != translation.source.revision_oid)
+        return std::nullopt;
+    }
     validate_source(*current, translation);
 
-    const auto id = holder::identity::uuid_v4();
+    const auto id = automatic ? automatic_id(project_id, translation.source.resource_id)
+                              : holder::identity::uuid_v4();
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     const auto time = std::chrono::duration_cast<std::chrono::seconds>(now).count();
     const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now).count();
@@ -101,6 +136,7 @@ Translation create_translation(
         {}
     };
     auto& metadata = bundle.resource.metadata;
+    if (automatic) metadata[automatic_key] = {"true"};
     if (translation.provenance.model) metadata[model] = {*translation.provenance.model};
     if (translation.provenance.instructions)
       metadata[instructions] = {*translation.provenance.instructions};
@@ -131,6 +167,16 @@ Translation create_translation(
     );
     return Translation{translation, id, project_id, time};
   });
+}
+
+} // namespace
+
+Translation create_translation(
+    holder_context& context,
+    std::string project_id,
+    const NewTranslation& translation
+) {
+  return save_translation(context, project_id, translation, false).value();
 }
 
 Translation get_translation(
@@ -185,3 +231,65 @@ std::vector<TranslationReference> list_extraction_translations(
 }
 
 } // namespace holder::contract
+
+namespace holder::resource {
+
+bool needs_automatic_translation(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& extraction_id
+) {
+  ResourceRepo resources(db);
+  const auto source = resources.get(extraction_id);
+  if (!source || source->project_id != project_id || source->type != "extraction" ||
+      source->metadata.contains("extraction.ocr.deferred_page_numbers"))
+    return false;
+  const auto extraction = decode_extraction(*source);
+  if (!extraction || extraction->provenance.operation != "pdf_embedded_text" ||
+      resources.contains(holder::contract::automatic_id(project_id, extraction_id)) ||
+      resources.contains(holder::contract::automatic_id(project_id, extraction_id, true)) ||
+      !resources.list_translation_ids(project_id, extraction_id, "en").empty())
+    return false;
+  const auto lookup = find_resource_asset(
+      db,
+      extraction->source.resource_id,
+      extraction->source.asset_id,
+      project_id
+  );
+  const auto* source_asset = std::get_if<SelectedAsset>(&lookup);
+  return source_asset && source_asset->asset.media_type == "application/pdf" &&
+         source_asset->asset.plaintext_sha256 == extraction->source.plaintext_sha256;
+}
+
+void save_automatic_translation(
+    holder_context& context,
+    const std::string& project_id,
+    const holder::contract::NewTranslation& translation
+) {
+  holder::contract::save_translation(context, project_id, translation, true);
+}
+
+std::optional<holder::model::ResourceBundle> automatic_translation_deletion_record(
+    const holder::model::Resource& translation,
+    long long now
+) {
+  if (translation.type != translation_resource_type) return std::nullopt;
+  const auto source = translation.metadata.find(holder::contract::source_id);
+  const auto target = translation.metadata.find(holder::contract::language);
+  if (source == translation.metadata.end() || source->second.size() != 1 ||
+      source->second.front().empty() || target == translation.metadata.end() ||
+      target->second.size() != 1 || target->second.front() != "en")
+    return std::nullopt;
+  return holder::model::ResourceBundle{
+      {holder::contract::automatic_id(translation.project_id, source->second.front(), true),
+       translation.project_id,
+       translation_suppression_type,
+       "Translation suppression",
+       {},
+       now,
+       now},
+      {}
+  };
+}
+
+} // namespace holder::resource

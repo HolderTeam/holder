@@ -33,6 +33,9 @@ class TranslationPreviewJobs {
   void request_stop();
   void stop();
   bool ready() const;
+  std::optional<holder::contract::NewTranslation> translate_in_background(
+      holder::translation::PinnedTranslationSource source
+  );
   TranslationPackService* packs() const { return packs_.get(); }
   TranslationPackService* bundled_pack() const { return bundled_pack_.get(); }
   TranslationPreviewJob enqueue(

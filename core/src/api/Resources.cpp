@@ -11,6 +11,7 @@
 #include "resource/ExtractionStore.h"
 #include "resource/ResourceRepo.h"
 #include "resource/ResourceStore.h"
+#include "resource/TranslationStore.h"
 
 #include <algorithm>
 #include <cctype>
@@ -86,7 +87,8 @@ holder::model::ResourceBundle bundle_in(
 ) {
   auto bundle = holder::resource::ResourceRepo(context.db).get_bundle(resource_id);
   if (!bundle || bundle->resource.project_id != project_id ||
-      bundle->resource.type == holder::resource::extraction_suppression_type)
+      bundle->resource.type == holder::resource::extraction_suppression_type ||
+      bundle->resource.type == holder::resource::translation_suppression_type)
     throw NotFound("resource not found: " + resource_id);
   return std::move(*bundle);
 }
@@ -108,7 +110,8 @@ std::vector<Resource> list(holder_context& context, const std::string& project_i
   require_project(context, project_id);
   auto resources = holder::resource::ResourceRepo(context.db).list(project_id);
   std::erase_if(resources, [](const auto& resource) {
-    return resource.type == holder::resource::extraction_suppression_type;
+    return resource.type == holder::resource::extraction_suppression_type ||
+           resource.type == holder::resource::translation_suppression_type;
   });
   return to_resources(context, resources);
 }
@@ -134,6 +137,7 @@ Resource create(
     const NewResource& request
 ) {
   if (request.type == holder::resource::extraction_suppression_type ||
+      request.type == holder::resource::translation_suppression_type ||
       request.type == holder::resource::translation_resource_type)
     throw InvalidArgument("resource type is reserved");
   if (request.resource_id) check_id(*request.resource_id);
@@ -165,6 +169,7 @@ Resource update(
     const ResourceUpdate& request
 ) {
   if (request.type == holder::resource::extraction_suppression_type ||
+      request.type == holder::resource::translation_suppression_type ||
       request.type == holder::resource::translation_resource_type)
     throw InvalidArgument("resource type is reserved");
   check_names(request.metadata);

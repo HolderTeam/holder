@@ -70,6 +70,26 @@ bool TranslationPreviewJobs::ready() const {
                            packs_->status().status == "installed");
 }
 
+std::optional<holder::contract::NewTranslation> TranslationPreviewJobs::translate_in_background(
+    holder::translation::PinnedTranslationSource source
+) {
+  if (stop_.load() || !bundled_pack_ || bundled_pack_->status().status != "installed" ||
+      !text_fits(source.pages) || holder::translation::detect_source_language(source.pages) != "fr")
+    return std::nullopt;
+  source.source_language = "fr";
+  return worker_.call(
+      [this,
+       source = std::move(source)]() mutable -> std::optional<holder::contract::NewTranslation> {
+        if (stop_.load()) return std::nullopt;
+        auto result = holder::translation::prepare_translation(std::move(source), engine_, stop_);
+        if (stop_.load() || !text_fits(result.pages) ||
+            contract_json::encode(result).dump().size() > support::translation_save_body_limit)
+          return std::nullopt;
+        return result;
+      }
+  );
+}
+
 TranslationPackCatalog list_translation_packs(TranslationPreviewJobs* jobs) {
   TranslationPackCatalog result;
   if (jobs) {
