@@ -1691,6 +1691,22 @@ bool starts_with(const char* text, std::string_view prefix) {
 
 } // namespace
 
+std::optional<std::string> GitRepo::blob_oid_at(
+    const std::string& commit_oid_hex,
+    const fs::path& relative_path
+) {
+  ensure_open();
+  git_oid oid{};
+  if (git_oid_fromstr(&oid, commit_oid_hex.c_str()) != 0) return std::nullopt;
+  git_commit* raw = nullptr;
+  const int rc = git_commit_lookup(&raw, reinterpret_cast<git_repository*>(repo_), &oid);
+  if (rc == GIT_ENOTFOUND) return std::nullopt;
+  if (rc != 0) throw git_err("git_commit_lookup failed", rc);
+  const CommitPtr commit(raw);
+  const auto blob = blob_in_commit(commit.get(), relative_path);
+  return blob ? std::optional{oid_to_hex(*blob)} : std::nullopt;
+}
+
 std::optional<std::string> GitRepo::current_blob_revision(const std::filesystem::path& relative_path
 ) {
   ensure_open();
