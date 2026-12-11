@@ -82,6 +82,7 @@ runs:
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/holder-ctranslate2/install" \
           -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
+          -DHOLDER_ENABLE_LANGUAGE_DETECTION=ON \
           -DBUILD_TESTING="$BUILD_TESTING"
 
     - name: Build backend executables
@@ -130,6 +131,12 @@ runs:
           "${stage_dir}/usr/share/doc/holder-daemon/ctranslate2/"
         cmake "-DDESTINATION=${stage_dir}/usr/share/holder-daemon/tessdata" \
           -P packaging/stage-ocr-data.cmake
+        fingerprint_dir="${stage_dir}/usr/share/holder-daemon/language-fingerprints"
+        install -d "$fingerprint_dir"
+        cp -a /usr/share/libexttextcat/. "$fingerprint_dir/"
+        test -s "$fingerprint_dir/fpdb.conf"
+        install -Dm644 /usr/share/doc/libexttextcat-data/copyright \
+          "${stage_dir}/usr/share/doc/holder-daemon/language-fingerprints/copyright"
 
         # Subproject install rules also provide development files. The
         # AppImage component artifact needs the shared caste runtime, but

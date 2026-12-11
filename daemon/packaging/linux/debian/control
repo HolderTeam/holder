@@ -23,6 +23,7 @@ Build-Depends: debhelper-compat (= 13),
  libabsl-dev,
  libarchive-dev,
  libicu-dev,
+ libexttextcat-dev (>= 3.4.7),
  libsentencepiece-dev,
  libleptonica-dev,
  libsodium-dev,
@@ -36,6 +37,7 @@ Rules-Requires-Root: no
 Package: holder-daemon
 Architecture: any
 Depends: init-system-helpers (>= 1.66~),
+ libexttextcat-data,
  libholder0 (>= ${libholder:Upstream}),
  libholder0 (<< ${libholder:Upstream}.~),
  ${shlibs:Depends},

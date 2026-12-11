@@ -39,6 +39,7 @@ def main() -> int:
         "TESSDATA_PREFIX",
         "HOLDER_TRANSLATION_MODEL_DIR",
         "HOLDER_DAEMON_LIBRARY_PATH",
+        "HOLDER_LANGUAGE_FINGERPRINTS_DIR",
         "LD_AUDIT",
         "LD_LIBRARY_PATH",
         "LD_PRELOAD",
