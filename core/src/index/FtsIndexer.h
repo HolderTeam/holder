@@ -40,7 +40,7 @@ class FtsIndexer {
   );
   void delete_message(const std::string& message_id);
 
-  void insert_resource(const std::string& resource_id);
+  void insert_resource(const std::string& resource_id, const std::string& type = {});
   void delete_resource(const std::string& resource_id);
   void delete_project_resources(const std::string& project_id);
   void rebuild_resources();
@@ -51,6 +51,8 @@ class FtsIndexer {
     int page_number;
     std::string extraction_id;
     std::string text;
+    std::optional<std::string> translation_id;
+    std::string attachment_sha256;
   };
 
   struct SearchRow {
@@ -86,7 +88,8 @@ class FtsIndexer {
       const std::string& project_id,
       const std::string& query,
       int limit,
-      int offset
+      int offset,
+      bool include_translations = false
   );
 
  private:

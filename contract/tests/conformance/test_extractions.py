@@ -1031,10 +1031,39 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         assert [page["source_page_number"] for page in saved["pages"]] == [1, 2]
         assert "library" in saved["pages"][1]["text"].lower()
 
+        def english_hits():
+            return api.call("search_pdf_document_pages", project_id=project, q="library")
+
+        hit, = english_hits()
+        assert hit["translation_id"] == translation_id
+        assert hit["extraction_id"] == document
+        assert hit["pdf_page"]["filename"] == "existing.pdf"
+        assert hit["pdf_page"]["page_number"] == 2
+        assert hit["page_text_sha256"] == hashlib.sha256(saved["pages"][1]["text"].encode()).hexdigest()
+        assert api.call("search_pdf_pages", project_id=project, q="library") == []
+
         daemon.restart()
         assert translations(document) == [translation]
         assert api.call("get_translation", project_id=project, resource_id=translation_id) == saved
+        assert english_hits() == [hit]
+
+        # Legacy translations carry only the pinned extraction revision in Git.
+        path, = Path(root).glob(f"resources/**/*{translation_id}.json")
+        manifest = json.loads(path.read_text())
+        metadata = manifest["resource"]["metadata"]
+        for key in list(metadata):
+            if key.startswith("translation.attachment."):
+                del metadata[key]
+        path.write_text(json.dumps(manifest))
+        subprocess.run(
+            ["git", "-C", root, "-c", "user.name=Holder Test", "-c", "user.email=test@example.invalid",
+             "commit", "-m", "Recreate a legacy translation manifest", "--", str(path)],
+            check=True, capture_output=True,
+        )
+        api.call("rebuild_project", request={"project_id": project})
+        assert english_hits() == [hit]
         api.call("delete_resource", project_id=project, resource_id=translation_id)
+        assert english_hits() == []
         daemon.restart()
 
         # A fresh extraction wakes the worker while the deleted translation stays suppressed.

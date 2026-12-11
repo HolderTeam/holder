@@ -256,16 +256,22 @@ public class SearchPdfResult : SearchCardResult {
     public int page_number { get; private set; }
     public string extraction_id { get; private set; }
     public string page_text_sha256 { get; private set; }
+    public string? translation_id { get; private set; }
+    public string? attachment_sha256 { get; private set; }
 
     public SearchPdfResult(string resource_id, string asset_id, string filename,
                            int page_number, string snippet, double rank, string extraction_id,
-                           string page_text_sha256) {
-        base("", "%s · Page %d".printf(filename, page_number), 0, 0, snippet, rank);
+                           string page_text_sha256, string? translation_id = null,
+                           string? attachment_sha256 = null) {
+        base("", (translation_id == null ? "%s · Page %d" : "%s · Page %d · English")
+             .printf(filename, page_number), 0, 0, snippet, rank);
         this.resource_id = resource_id;
         this.asset_id = asset_id;
         this.page_number = page_number;
         this.extraction_id = extraction_id;
         this.page_text_sha256 = page_text_sha256;
+        this.translation_id = translation_id;
+        this.attachment_sha256 = attachment_sha256;
     }
 }
 

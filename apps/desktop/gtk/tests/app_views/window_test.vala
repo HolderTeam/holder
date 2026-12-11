@@ -839,6 +839,46 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     f.destroy();
 }
 
+private void test_pdf_translation_search_opens_the_matched_page(bool original_available) {
+    var f = new WindowFixture();
+    var api = new WindowTranslationApi();
+    prepare_pdf_search(api, original_available ? "matching-asset" : "unavailable-original");
+    api.fail_download = !original_available;
+    var asset = api.picked_resource.assets[1];
+    var pages = new string[11];
+    for (int i = 0; i < pages.length; i++) pages[i] = "";
+    var phrase = "An English passage on the last page.";
+    pages[10] = phrase;
+    api.stored_translation = new HolderLinux.PdfTranslation("stored", pages, new Json.Object());
+    api.pdf_search_results.clear();
+    api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
+        "historical", asset.asset_id, "History.pdf", 11, "[passage]", -1.0, "current",
+        Checksum.compute_for_string(ChecksumType.SHA256, phrase), "stored", asset.plaintext_sha256
+    ));
+    f.api = api;
+    f.open_loaded();
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    var pane = workspace.asset_preview;
+    workspace.search_entry.set_text("passage");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
+    w.on_workspace_search_result_activated(0);
+    assert(wait_for_condition(() => f.preview_state() == "pdf-text" &&
+        f.shows_label("Page 11 of 11") && f.shows_label("Saved English translation")));
+    assert(api.translation_reads == 1 && api.pdf_text_reads == 0);
+
+    var text = (Gtk.ToggleButton) preview_button(pane, "Show saved PDF text");
+    text.set_active(false);
+    var expected = original_available ? "pdf" : "error";
+    assert(wait_for_condition(() => f.preview_state() == expected));
+    if (original_available) assert(f.shows_label("Page 11 of 11"));
+    text.set_active(true);
+    assert(wait_for_condition(() => f.preview_state() == "pdf-text" && f.shows_label("Page 11 of 11")));
+    assert(api.translation_reads == 1);
+    f.destroy();
+}
+
 private void test_attach_file_takes_over_pdf_search_preview() {
     var f = new WindowFixture();
     var api = new WindowStorageApi();
@@ -3029,6 +3069,9 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
     av_add_test("/app_views/window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
+    av_add_test("/app_views/window/pdf_translation_search", () => test_pdf_translation_search_opens_the_matched_page(true));
+    av_add_test("/app_views/window/pdf_translation_search_without_original",
+                () => test_pdf_translation_search_opens_the_matched_page(false));
     av_add_test("/app_views/window/pdf_search_attach_file", test_attach_file_takes_over_pdf_search_preview);
     av_add_test("/app_views/window/saved_pdf_text", () => test_read_saved_pdf_text(true));
     av_add_test("/app_views/window/saved_pdf_text_without_original", () => test_read_saved_pdf_text(false));

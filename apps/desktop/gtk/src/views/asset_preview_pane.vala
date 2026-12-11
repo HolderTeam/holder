@@ -180,6 +180,10 @@ public class AssetPreviewPane : Object {
         text_button.set_visible(true);
     }
 
+    internal void open_saved_pdf_text() {
+        text_button.set_active(true);
+    }
+
     public void show_pdf(CardAttachment attachment, string cached_path, int page_number = 1) {
         set_header(attachment);
         texture = null;
@@ -219,7 +223,7 @@ public class AssetPreviewPane : Object {
 
     private void on_text_toggled() {
         if (!text_button.get_visible()) return;
-        if (text_button.get_active() && saved_pages.length == 0 && !loading_saved_text &&
+        if (text_button.get_active() && saved_pages.length == 0 && translation == null && !loading_saved_text &&
             !ocr_review_controls.get_visible()) {
             request_saved_text(false);
         } else {
@@ -340,6 +344,12 @@ public class AssetPreviewPane : Object {
         update_pdf_view();
     }
 
+    internal void show_matched_translation(PdfTranslation result) {
+        loading_saved_text = false;
+        translation_controls.set_visible(true);
+        show_translation_result(result);
+    }
+
     internal void show_translation_error(string message, bool retry, bool offer_languages) {
         set_translation_progress(message);
         translation_language.set_visible(retry);
@@ -403,7 +413,10 @@ public class AssetPreviewPane : Object {
             set_translation_progress("Saving translation…", true);
             translation_save_requested(translation);
         });
-        close_translation_button.clicked.connect(close_translation);
+        close_translation_button.clicked.connect(() => {
+            close_translation();
+            if (text_button.get_active() && saved_pages.length == 0) request_saved_text(true);
+        });
         translation_languages_button.clicked.connect(() => translation_languages_requested());
     }
 

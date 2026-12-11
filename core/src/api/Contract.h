@@ -1560,6 +1560,14 @@ struct SearchPdfMatch {
                                 ///< lower-case hex.
 };
 
+/// A page matching either the saved extraction or a saved translation.
+struct SearchPdfDocumentMatch : SearchPdfMatch {
+  std::optional<std::string>
+      translation_id; ///< The saved translation that matched, if the query matched translated text.
+  std::optional<std::string>
+      attachment_sha256; ///< The plaintext hash of the PDF associated with a translated match.
+};
+
 /// The device's time-zone rules, used where core has no native zone database.
 class TimeZoneProvider {
  public:
@@ -2756,6 +2764,17 @@ std::vector<SearchResource> search_resources(
 /// @param project_id The project to search.
 /// @param q An SQLite FTS5 query applied to each PDF page.
 std::vector<SearchPdfMatch> search_pdf_pages(
+    holder_context& context,
+    std::string project_id,
+    std::string q,
+    std::int32_t limit,
+    std::int32_t offset
+);
+
+/// Search extracted and translated PDF pages in a project, ordered by relevance, best first.
+/// @param project_id The project to search.
+/// @param q An SQLite FTS5 query applied to each PDF page.
+std::vector<SearchPdfDocumentMatch> search_pdf_document_pages(
     holder_context& context,
     std::string project_id,
     std::string q,

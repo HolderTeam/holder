@@ -201,7 +201,7 @@ list_project_history list_card_history compare_card_history get_card_history_sna
 list_trash empty_trash delete_trash_item delete_project_trash_item
 """,
     "Exercise known search matches and indexing after edits or deletes.": """
-search_cards search_ai_messages search_resources search_pdf_pages
+search_cards search_ai_messages search_resources search_pdf_pages search_pdf_document_pages
 """,
     "Verify process readiness, health state and shutdown through a running daemon.": """
 get_alive get_ping get_health post_bye
@@ -271,6 +271,9 @@ SCENARIOS = (
     ("test_extractions", "test_saved_pdf_text_is_searchable_by_attachment_and_page",
      "Find a saved PDF page with project scoping and pagination, including after a Git recovery",
      ("HTTP",), ("search_pdf_pages",)),
+    ("test_extractions", "test_background_french_pdf_translation_survives_restart_and_respects_deletion",
+     "Find a saved English translation on its original PDF page after restart and rebuild",
+     ("HTTP",), ("search_pdf_document_pages",)),
     ("test_extractions", "test_ocr_pack_catalog_and_unknown_id",
      "Read the OCR catalog and reject an unlisted pack", ("HTTP",),
      ("list_ocr_packs", "install_ocr_pack")),

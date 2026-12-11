@@ -34,6 +34,9 @@ constexpr auto model = "translation.model";
 constexpr auto instructions = "translation.instructions";
 constexpr auto source_language = "translation.source_language";
 constexpr auto automatic_key = "translation.automatic";
+constexpr auto attachment_resource = "translation.attachment.resource_id";
+constexpr auto attachment_asset = "translation.attachment.asset_id";
+constexpr auto attachment_hash = "translation.attachment.plaintext_sha256";
 
 std::optional<std::string> field(const holder::model::ResourceMetadata& metadata, const char* key) {
   const auto it = metadata.find(key);
@@ -48,17 +51,20 @@ std::string required(const holder::model::ResourceMetadata& metadata, const char
   return *value;
 }
 
-void validate_source(const holder::model::Project& project, const NewTranslation& translation) {
+Extraction validate_source(
+    const holder::model::Project& project,
+    const NewTranslation& translation
+) {
   holder::git::GitRepo repo;
   repo.open_existing(project.root_path);
-  const auto extraction =
-      holder::resource::read_extraction_revision(repo, project, translation.source);
+  auto extraction = holder::resource::read_extraction_revision(repo, project, translation.source);
   if (translation.pages.size() != extraction.pages.size())
     throw InvalidArgument("Translated pages must match the source pages in order");
   for (std::size_t index = 0; index < translation.pages.size(); ++index) {
     if (translation.pages[index].source_page_number != extraction.pages[index].page_number)
       throw InvalidArgument("Translated pages must match the source pages in order");
   }
+  return extraction;
 }
 
 std::string automatic_id(
@@ -107,7 +113,7 @@ std::optional<Translation> save_translation(
               .revision_oid != translation.source.revision_oid)
         return std::nullopt;
     }
-    validate_source(*current, translation);
+    const auto extraction = validate_source(*current, translation);
 
     const auto id = automatic ? automatic_id(project_id, translation.source.resource_id)
                               : holder::identity::uuid_v4();
@@ -136,6 +142,11 @@ std::optional<Translation> save_translation(
         {}
     };
     auto& metadata = bundle.resource.metadata;
+    if (extraction.provenance.operation == "pdf_embedded_text") {
+      metadata[attachment_resource] = {extraction.source.resource_id};
+      metadata[attachment_asset] = {extraction.source.asset_id};
+      metadata[attachment_hash] = {extraction.source.plaintext_sha256};
+    }
     if (automatic) metadata[automatic_key] = {"true"};
     if (translation.provenance.model) metadata[model] = {*translation.provenance.model};
     if (translation.provenance.instructions)
@@ -233,6 +244,37 @@ std::vector<TranslationReference> list_extraction_translations(
 } // namespace holder::contract
 
 namespace holder::resource {
+
+std::optional<holder::contract::ExtractionSource> pdf_translation_attachment(
+    holder::platform::Db& db,
+    const holder::model::Resource& translation
+) {
+  if (translation.type != translation_resource_type) return std::nullopt;
+  using namespace holder::contract;
+  try {
+    const auto resource = field(translation.metadata, attachment_resource);
+    const auto asset = field(translation.metadata, attachment_asset);
+    const auto hash = field(translation.metadata, attachment_hash);
+    if (resource && asset && hash) return ExtractionSource{*resource, *asset, *hash};
+
+    // Older translations only keep the pinned extraction. Resolve that revision so a
+    // changed or reused extraction ID cannot point search at a different attachment.
+    const auto project = holder::project::ProjectRepo(db).get(translation.project_id);
+    if (!project) return std::nullopt;
+    const auto reference = DocumentRevision{
+        required(translation.metadata, source_id),
+        required(translation.metadata, source_commit)
+    };
+    const holder::privacy::ProjectKeyScope keys;
+    holder::git::GitRepo repo;
+    repo.open_existing(project->root_path);
+    auto extraction = read_extraction_revision(repo, *project, reference);
+    if (extraction.provenance.operation == "pdf_embedded_text") return std::move(extraction.source);
+  } catch (const std::exception&) {
+    // Rebuildable search can omit a source whose history or key is unavailable.
+  }
+  return std::nullopt;
+}
 
 bool needs_automatic_translation(
     holder::platform::Db& db,

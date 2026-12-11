@@ -62,7 +62,7 @@ void BackgroundPdfTranslation::run(
       holder_context context(db, fts);
       holder::resource::ResourceRepo resources(db);
       if (discover)
-        for (auto& id : resources.list_extraction_ids())
+        for (auto& id : resources.list_ids_of_type("extraction"))
           pending.insert(std::move(id));
       for (const auto& id : pending) {
         if (stop_.load()) return;

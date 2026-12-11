@@ -959,6 +959,10 @@ public class MainWindow : Adw.ApplicationWindow {
         if (!is_pdf_search_open_current(api, project_id, serial)) return;
         foreach (var asset in resource.assets) {
             if (asset.asset_id == result.asset_id && asset.media_type == "application/pdf") {
+                if (result.attachment_sha256 != null && result.attachment_sha256 != asset.plaintext_sha256) {
+                    add_toast("This PDF changed since you searched.");
+                    return;
+                }
                 pdf_preview_project_id = project_id;
                 show_resource_preview(resource, asset, result);
                 load_pdf_search_references.begin(api, project_id, serial, resource);
@@ -1303,6 +1307,7 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.show_loading(attachment);
         if (attachment.asset.media_type == "application/pdf" && controller.get_api_client() is IPdfTextApi) {
             asset_preview.enable_saved_pdf_text(preview_initial_page, controller.get_api_client() is IPdfOcrApi);
+            if (match?.translation_id != null) asset_preview.open_saved_pdf_text();
         }
         yield load_original_attachment(ticket, preview_initial_page);
     }
@@ -1367,6 +1372,10 @@ public class MainWindow : Adw.ApplicationWindow {
         var project_id = ticket.attachment.resource.project_id;
         if (use_current_extraction) preview_pdf_match = null;
         var match = preview_pdf_match;
+        if (match != null && match.translation_id != null) {
+            yield load_matched_pdf_translation(ticket, match);
+            return;
+        }
         PdfExtractionText? saved = null;
         string? error = null;
         try {
@@ -1397,6 +1406,37 @@ public class MainWindow : Adw.ApplicationWindow {
         saved_pdf_extraction_id = saved?.extraction_id;
         asset_preview.show_saved_pdf_text(pages);
         update_pdf_translation_source(ticket, saved);
+    }
+
+    private async void load_matched_pdf_translation(AttachmentLoadTicket ticket, SearchPdfResult match) {
+        var api = controller.get_api_client() as IPdfTranslationApi;
+        if (api == null) {
+            asset_preview.show_saved_pdf_text({}, "The saved translation for this search result is unavailable.");
+            return;
+        }
+        PdfTranslation? saved = null;
+        try {
+            saved = yield api.read_pdf_translation(ticket.attachment.resource.project_id,
+                                                   match.extraction_id, (!) match.translation_id);
+        } catch (Error e) {
+            debug("Could not open the matching PDF translation: %s", e.message);
+        }
+        if (!attachment_selection.is_load_current(ticket) || preview_pdf_match != match ||
+            controller.get_current_project()?.project_id != ticket.attachment.resource.project_id ||
+            api != (controller.get_api_client() as IPdfTranslationApi)) return;
+        if (saved == null) {
+            asset_preview.show_saved_pdf_text({}, "The saved translation for this search result is unavailable.");
+            return;
+        }
+        var matched_index = match.page_number - 1;
+        if (matched_index >= saved.pages.length ||
+            Checksum.compute_for_string(ChecksumType.SHA256, saved.pages[matched_index]) != match.page_text_sha256) {
+            asset_preview.show_saved_pdf_text({}, "The saved translation on this page changed since you searched.");
+            return;
+        }
+        saved_pdf_extraction_id = match.extraction_id;
+        saved_pdf_translation_id = saved.resource_id;
+        asset_preview.show_matched_translation(saved);
     }
 
     private void update_pdf_translation_source(AttachmentLoadTicket ticket, PdfExtractionText? saved) {

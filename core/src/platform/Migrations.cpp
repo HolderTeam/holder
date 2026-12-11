@@ -578,6 +578,15 @@ bool Migrations::migrate_to_latest(Db& db) {
       version = 14;
       migrated = true;
       break;
+    case 14: {
+      Tx tx(db);
+      holder::index::FtsIndexer(db).rebuild_resources();
+      db.exec("UPDATE schema_version SET version = 15 WHERE version = 14;");
+      tx.commit();
+      version = 15;
+      migrated = true;
+      break;
+    }
     default:
       throw std::runtime_error("Unsupported schema version: " + std::to_string(version));
     }

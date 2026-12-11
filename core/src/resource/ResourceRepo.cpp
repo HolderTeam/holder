@@ -310,7 +310,7 @@ void ResourceRepo::put_bundle(const holder::model::ResourceBundle& bundle) {
       expect_done(db_.handle(), placement_stmt.get(), "put placement failed");
     }
   }
-  holder::index::FtsIndexer(db_).insert_resource(bundle.resource.resource_id);
+  holder::index::FtsIndexer(db_).insert_resource(bundle.resource.resource_id, bundle.resource.type);
 }
 
 void ResourceRepo::replace_metadata(const holder::model::Resource& resource) {
@@ -339,7 +339,7 @@ void ResourceRepo::replace_metadata(const holder::model::Resource& resource) {
   insert_metadata(db, resource);
   holder::index::FtsIndexer index(db_);
   index.delete_resource(resource.resource_id);
-  index.insert_resource(resource.resource_id);
+  index.insert_resource(resource.resource_id, resource.type);
 }
 
 void ResourceRepo::update(const holder::model::Resource& resource) {
@@ -402,12 +402,13 @@ std::vector<std::string> ResourceRepo::list_translation_ids(
   return result;
 }
 
-std::vector<std::string> ResourceRepo::list_extraction_ids() const {
+std::vector<std::string> ResourceRepo::list_ids_of_type(const std::string& type) const {
   Statement stmt(
       db_.handle(),
-      "SELECT resource_id FROM resources WHERE type = 'extraction' ORDER BY resource_id",
-      "prepare saved extraction discovery failed"
+      "SELECT resource_id FROM resources WHERE type = ? ORDER BY resource_id",
+      "prepare resource discovery failed"
   );
+  bind_text(stmt.get(), 1, type);
   std::vector<std::string> result;
   int rc;
   while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW)

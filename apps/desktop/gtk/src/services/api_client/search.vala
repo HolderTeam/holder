@@ -22,7 +22,7 @@ public class ApiClientSearchEndpoints : Object { // LCOV_EXCL_BR_LINE: declarati
         query.insert("project_id", project_id);
         query.insert("q", query_text);
         query.insert("limit", limit.to_string());
-        var root = yield client.request_json("GET", "/search/pdf-pages", null, query);
+        var root = yield client.request_json("GET", "/search/pdf-document-pages", null, query, "/search/pdf-pages");
         var data = root.get_member("data");
         if (data == null || data.get_node_type() != Json.NodeType.ARRAY) {
             throw new ApiError.PARSE("Holder received unreadable PDF search results.");
@@ -42,16 +42,19 @@ public class ApiClientSearchEndpoints : Object { // LCOV_EXCL_BR_LINE: declarati
             var asset_id = page.get_string_member_with_default("asset_id", "");
             var extraction_id = item.get_string_member_with_default("extraction_id", "");
             var page_hash = item.get_string_member_with_default("page_text_sha256", "");
+            var translation_id = ApiParsersCommon.nullable_string_member_or_null(item, "translation_id");
+            var attachment_hash = ApiParsersCommon.nullable_string_member_or_null(item, "attachment_sha256");
             var number = page.get_int_member_with_default("page_number", 0);
             if (resource_id == "" || asset_id == "" || extraction_id == "" || page_hash.length != 64 ||
-                number < 1 || number > int.MAX) {
+                number < 1 || number > int.MAX ||
+                (translation_id != null && (translation_id == "" || attachment_hash?.length != 64))) {
                 throw new ApiError.PARSE("Holder received an invalid PDF search result.");
             }
             var filename = page.get_string_member_with_default("filename", "");
             results.add(new SearchPdfResult(
                 resource_id, asset_id, filename != "" ? filename : item.get_string_member("label"),
                 (int) number, item.get_string_member("snippet"), item.get_double_member("rank"),
-                extraction_id, page_hash
+                extraction_id, page_hash, translation_id, attachment_hash
             ));
         }
         return results;

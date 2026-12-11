@@ -63,6 +63,7 @@ private void test_pdf_search_selects_page_matches() {
     transport.enqueue_read(200, """{"ok":true,"data":[
         {"resource_id":"res","label":"History","snippet":"A [phrase]","rank":-0.5,"extraction_id":"alternative",
          "page_text_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "translation_id":"saved-english","attachment_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
          "pdf_page":{"asset_id":"pdf","filename":"History.pdf","page_number":2}}]}""");
     var client = make_client(transport);
     bool done = false;
@@ -75,8 +76,29 @@ private void test_pdf_search_selects_page_matches() {
             assert(results[0].page_number == 2);
             assert(results[0].extraction_id == "alternative");
             assert(results[0].page_text_sha256 == string.nfill(64, 'a'));
+            assert(results[0].translation_id == "saved-english");
+            assert(results[0].attachment_sha256 == string.nfill(64, 'b'));
             assert(results[0].snippet == "A [phrase]");
-            assert(results[0].title == "History.pdf · Page 2");
+            assert(results[0].title == "History.pdf · Page 2 · English");
+        } catch (Error e) {
+            assert_not_reached();
+        }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_uri.contains("/search/pdf-document-pages"));
+    assert(transport.last_uri.contains("project_id=project-1"));
+}
+
+private void test_pdf_search_uses_legacy_route_when_document_search_is_unavailable() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(404, "{}");
+    transport.enqueue_read(200, """{"ok":true,"data":[]}""");
+    var client = make_client(transport);
+    bool done = false;
+    client.search_pdf_pages.begin("project-1", "phrase", (obj, res) => {
+        try {
+            assert(client.search_pdf_pages.end(res).size == 0);
         } catch (Error e) {
             assert_not_reached();
         }
@@ -84,7 +106,6 @@ private void test_pdf_search_selects_page_matches() {
     });
     assert(wait_for_condition(() => done));
     assert(transport.last_uri.contains("/search/pdf-pages"));
-    assert(transport.last_uri.contains("project_id=project-1"));
 }
 
 private void test_read_pdf_text_uses_current_asset_revision(string? extraction_id) {
@@ -263,6 +284,7 @@ public static int main(string[] args) {
     Test.add_func("/api_client_search/search_cards_missing_data_is_protocol_error",
                   test_search_cards_missing_data_is_protocol_error);
     Test.add_func("/api_client_search/pdf_page_matches", test_pdf_search_selects_page_matches);
+    Test.add_func("/api_client_search/pdf_legacy_route", test_pdf_search_uses_legacy_route_when_document_search_is_unavailable);
 
     Test.add_func("/api_client_search/read_pdf_text", () => test_read_pdf_text_uses_current_asset_revision(null));
     Test.add_func("/api_client_search/review_pdf_ocr_replace", () => test_review_pdf_ocr_sends_language_and_saves_explicitly(true));

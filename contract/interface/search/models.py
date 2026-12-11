@@ -76,3 +76,12 @@ class SearchPdfMatch(Record):
     """The saved extraction that produced this match."""
     page_text_sha256: Annotated[str, Field(min_length=64, max_length=64)]
     """The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex."""
+
+
+class SearchPdfDocumentMatch(SearchPdfMatch):
+    """A page matching either the saved extraction or a saved translation."""
+
+    translation_id: Annotated[str, Field(min_length=1)] | None = None
+    """The saved translation that matched, if the query matched translated text."""
+    attachment_sha256: Annotated[str, Field(min_length=64, max_length=64)] | None = None
+    """The plaintext hash of the PDF associated with a translated match."""
