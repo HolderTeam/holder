@@ -74,6 +74,8 @@ class Daemon:
 
     def _start(self) -> None:
         environment = {**os.environ}
+        if library_path := environment.pop("HOLDER_DAEMON_LIBRARY_PATH", None):
+            environment["LD_LIBRARY_PATH"] = library_path
         for variable, name in (("XDG_DATA_HOME", "data"), ("XDG_CONFIG_HOME", "config"),
                                ("XDG_CACHE_HOME", "cache"), ("HOLDER_PROJECTS_ROOT", "projects"),
                                ("HOLDER_TEST_KEYSTORE_DIR", "keystore")):
