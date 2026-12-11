@@ -87,6 +87,8 @@ import team.holder.android.contract.RemoteTestResultStatus
 import team.holder.android.contract.Resource
 import team.holder.android.contract.Resources
 import team.holder.android.contract.AssetImportRequest
+import team.holder.android.resource.PdfSavedContent
+import team.holder.android.resource.readSavedPdfDocuments
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -1868,6 +1870,9 @@ object HolderNative {
 
     fun listResources(projectId: String): List<HolderResource> =
         readLane.call { Resources.listResources(it, projectId) }.map(::fromContractResource)
+
+    internal fun readPdfSavedContent(projectId: String, asset: HolderAsset): PdfSavedContent =
+        readLane.call { readSavedPdfDocuments(it, projectId, asset) }
 
     private fun fromContractResource(resource: Resource) =
             HolderResource(

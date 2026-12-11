@@ -1,8 +1,14 @@
 package team.holder.android
 
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -12,6 +18,20 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import team.holder.android.contract.DocumentRevision
+import team.holder.android.contract.Extractions
+import team.holder.android.contract.History
+import team.holder.android.contract.Maintenance
+import team.holder.android.contract.NewProject
+import team.holder.android.contract.NewProjectPrivacyMode
+import team.holder.android.contract.NewResource
+import team.holder.android.contract.NewTranslation
+import team.holder.android.contract.Projects
+import team.holder.android.contract.RebuildRequest
+import team.holder.android.contract.Resources
+import team.holder.android.contract.Runtime
+import team.holder.android.contract.TranslationPage
+import team.holder.android.contract.TranslationProvenance
 import team.holder.android.ui.markdown.HolderMarkdownViewer
 
 /**
@@ -43,11 +63,15 @@ class ResourceAttachmentViewerTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         dataDir = context.cacheDir.resolve("holder-resource-viewer-test-${UUID.randomUUID()}")
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
-        pinTestStore(dataDir)
+        openStore(dataDir)
+    }
+
+    private fun openStore(directory: File) {
         HolderNative.close()
+        pinTestStore(directory)
         HolderNative.initialize(
             context = context,
-            dataDir = dataDir,
+            dataDir = directory,
             schemaSql = context.assets.open("schema.sql").bufferedReader().use { it.readText() },
         )
     }
@@ -93,4 +117,148 @@ class ResourceAttachmentViewerTest {
         }
         composeRule.onNodeWithText("notes.txt").assertIsDisplayed()
     }
+
+    @Test
+    fun cardPdf_opensUncachedOriginalAndKeepsPageAcrossSavedViews() {
+        val fixture = createPdfWithSavedText()
+        openPdf(fixture)
+        awaitPdfPage(1)
+        composeRule.onNodeWithText("Next").performClick()
+        awaitPdfPage(2)
+        selectPdfView("PDF", "Extracted text")
+        awaitText("Second extracted page")
+        awaitText("Page 2 of 2")
+        composeRule.onNodeWithText("Page 2 of 2").assertIsDisplayed()
+        selectPdfView("Extracted text", "fr")
+        awaitText("Deuxième page")
+        awaitText("Page 2 of 2")
+        composeRule.onNodeWithText("Page 2 of 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun cardPdf_readsSavedTextAndTranslationWhenAssetBytesAreMissing() {
+        val receiver = dataDir.resolve("receiver")
+        val fixture = createPdfWithSavedText(receiver)
+        openStore(receiver)
+        HolderNative.updateProjectGitRemote(fixture.projectId, dataDir.resolve("projects/pdf-test").absolutePath)
+        val pull = HolderNative.pullGit(fixture.projectId)
+        check(pull.status == "succeeded") { "Could not pull saved PDF text: ${pull.errorMessage}" }
+
+        openPdf(fixture)
+        awaitText("PDF file is unavailable")
+        selectPdfView("PDF", "Extracted text")
+        awaitText("First extracted page")
+        selectPdfView("Extracted text", "fr")
+        awaitText("Première page")
+        composeRule.onNodeWithText("Next").performClick()
+        awaitText("Deuxième page")
+    }
+
+    private data class PdfFixture(val projectId: String, val cardId: String)
+
+    private fun createPdfWithSavedText(receiver: File? = null): PdfFixture {
+        val projectRoot = dataDir.resolve("projects/pdf-test")
+        val project = HolderNative.createProjectContract(NewProject(
+            name = "PDF viewer test",
+            rootPath = projectRoot.absolutePath,
+            privacyMode = if (receiver == null) NewProjectPrivacyMode.ENCRYPTED_GIT else NewProjectPrivacyMode.PLAIN,
+        ))
+        val card = HolderNative.createCard(project.projectId, "Notes", "# Notes")
+        val location = UUID.randomUUID().toString()
+        HolderNative.createLocation(location, project.projectId, "Local", "local_directory", emptyMap(), 1L)
+        val file = dataDir.resolve("sample.pdf")
+        val pdf = PdfDocument()
+        try {
+            for (number in 1..2) {
+                val page = pdf.startPage(PdfDocument.PageInfo.Builder(400, 540, number).create())
+                page.canvas.drawText("Page $number ${UUID.randomUUID()}", 40f, 80f, Paint())
+                pdf.finishPage(page)
+            }
+            file.outputStream().use(pdf::writeTo)
+        } finally {
+            pdf.close()
+        }
+        val imported = HolderNative.importAsset(project.projectId, card.cardId, location, file.absolutePath)
+        HolderNative.updateCard(project.projectId, card.cardId, card.title, "[sample.pdf](holder://resource/${imported.resourceId})")
+        if (receiver != null) {
+            val schema = context.assets.open("schema.sql").bufferedReader().use { it.readText() }
+            // Import into the empty receiver before Android's normal startup creates Home.
+            val handle = Runtime.contextOpen(receiver.absolutePath, schema)
+            try {
+                val copiedRoot = receiver.resolve("projects/pdf-test")
+                check(projectRoot.copyRecursively(copiedRoot))
+                Projects.importProject(handle, copiedRoot.absolutePath)
+            } finally {
+                Runtime.contextDestroy(handle)
+            }
+        }
+        val asset = HolderNative.getResource(project.projectId, imported.resourceId).assets.single()
+        HolderNative.onContract { handle ->
+            // The desktop writes these same durable resource records and pins translations
+            // to a committed source. Rebuild below exercises the read-back from Git files.
+            val extraction = Resources.createResource(
+                handle, project.projectId,
+                NewResource(type = "extraction", label = "Saved PDF text", metadata = mapOf(
+                    "extraction.source.resource_id" to listOf(imported.resourceId),
+                    "extraction.source.asset_id" to listOf(imported.assetId),
+                    "extraction.source.plaintext_sha256" to listOf(asset.plaintextSha256),
+                    "extraction.operation" to listOf("pdf_embedded_text"),
+                    "extraction.processor" to listOf("poppler-cpp"),
+                    "extraction.processor_version" to listOf("test"),
+                    "extraction.text_layout" to listOf("reading_order"),
+                    "extraction.pages" to listOf("First extracted page", "Second extracted page"),
+                )),
+            )
+            val oid = History.listResourceHistory(handle, project.projectId, extraction.resourceId).revisions.first().oid
+            Extractions.createTranslation(
+                handle, project.projectId,
+                NewTranslation(
+                    source = DocumentRevision(extraction.resourceId, oid), targetLanguage = "fr",
+                    pages = listOf(TranslationPage(1, "Première page"), TranslationPage(2, "Deuxième page")),
+                    provenance = TranslationProvenance("test translator", "1"),
+                ),
+            )
+            Maintenance.rebuildProject(handle, RebuildRequest(project.projectId))
+        }
+        return PdfFixture(project.projectId, card.cardId)
+    }
+
+    private fun openPdf(fixture: PdfFixture) {
+        val markdown = HolderNative.getCardContent(fixture.projectId, fixture.cardId)
+        composeRule.setContent {
+            HolderMarkdownViewer(
+                markdown = markdown,
+                projectId = fixture.projectId,
+                cardId = fixture.cardId,
+                onNavigateToCard = { _, _ -> },
+                onNavigateToTag = {},
+                onCardCreated = { _, _, _ -> },
+            )
+        }
+        awaitText("sample.pdf")
+        composeRule.onNodeWithText("sample.pdf").performClick()
+    }
+
+    private fun selectPdfView(current: String, view: String) {
+        awaitText(current)
+        composeRule.onNodeWithText(current).performClick()
+        val label = if (view == "fr") java.util.Locale.forLanguageTag(view).displayName else view
+        awaitText(label)
+        composeRule.onNodeWithText(label).performClick()
+    }
+
+    private fun awaitPdfPage(number: Int) {
+        val description = "PDF page $number"
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription(description).assertIsDisplayed()
+    }
+
+    private fun awaitText(text: String) {
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onNodeWithText(text).isDisplayed()
+        }
+    }
+
 }
