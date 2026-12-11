@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,7 +64,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +76,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -94,10 +90,7 @@ import team.holder.android.R
 import team.holder.android.ui.CardListOrder
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
-import team.holder.android.ui.MoveIntoTarget
 import team.holder.android.ui.boardPathAfterReload
-import team.holder.android.ui.filterMoveIntoTargets
-import team.holder.android.ui.moveIntoTargets
 import team.holder.android.ui.coreOrder
 import team.holder.android.ui.sortKeyOrderedSiblings
 
@@ -196,20 +189,20 @@ fun CardListScreen(
                     var cards = emptyList<HolderCard>()
                     var cursor: String? = null
                     do {
-                        val page = HolderNative.boardLevelPage(projectId, path.first, cursor, PAGE_SIZE)
+                        val page = HolderNative.boardLevelPage(projectId, path.first, cursor, CARD_PAGE_SIZE)
                         cards = (cards + page.cards).distinctBy { it.cardId }
                         cursor = page.nextCursor
-                    } while (cursor != null && cards.size < maxOf(PAGE_SIZE, showing))
+                    } while (cursor != null && cards.size < maxOf(CARD_PAGE_SIZE, showing))
                     Loaded(path, cards, cursor)
                 } else {
                     // The plain list a page at a time, in core's order (issue #720).
                     var cards = emptyList<HolderCard>()
                     var cursor: String? = null
                     do {
-                        val page = HolderNative.cardPage(projectId, order!!.coreOrder, cursor, PAGE_SIZE)
+                        val page = HolderNative.cardPage(projectId, order!!.coreOrder, cursor, CARD_PAGE_SIZE)
                         cards = (cards + page.cards).distinctBy { it.cardId }
                         cursor = page.nextCursor
-                    } while (cursor != null && cards.size < maxOf(PAGE_SIZE, showing))
+                    } while (cursor != null && cards.size < maxOf(CARD_PAGE_SIZE, showing))
                     Loaded(null to emptyList(), cards, cursor)
                 }
             }
@@ -250,9 +243,9 @@ fun CardListScreen(
             val page = runCatching {
                 withContext(Dispatchers.IO) {
                     if (shown.board) {
-                        HolderNative.boardLevelPage(projectId, shown.parentId, cursor, PAGE_SIZE)
+                        HolderNative.boardLevelPage(projectId, shown.parentId, cursor, CARD_PAGE_SIZE)
                     } else {
-                        HolderNative.cardPage(projectId, shown.order!!.coreOrder, cursor, PAGE_SIZE)
+                        HolderNative.cardPage(projectId, shown.order!!.coreOrder, cursor, CARD_PAGE_SIZE)
                     }
                 }
             }
@@ -499,26 +492,19 @@ fun CardListScreen(
     }
 
     cardPendingMoveInto?.let { card ->
-        // Every card is a possible target, so the whole project is read, but only while this
-        // dialog is open.
-        var targets by remember(card) { mutableStateOf<List<MoveIntoTarget>?>(null) }
-        // Reloaded with the list, so a sync's changes reach an open picker.
-        LaunchedEffect(card, refreshKey) {
-            runCatching { withContext(Dispatchers.IO) { moveIntoTargets(card, HolderNative.listCards(projectId)) } }
-                .onSuccess { targets = it }
-                .onFailure {
-                    if (it is CancellationException) throw it // closed before the targets loaded
-                    cardPendingMoveInto = null
-                    moveError = it.message ?: it::class.java.simpleName
-                }
-        }
         MoveIntoDialog(
+            projectId = projectId,
+            projectTitle = projectTitle,
+            refreshKey = refreshKey,
             card = card,
-            targets = targets,
             onDismiss = { cardPendingMoveInto = null },
-            onPick = { target ->
+            onMove = { target ->
                 cardPendingMoveInto = null
-                performMove(card, CardPlacementIntent.INTO, target.card.cardId, movedMessage = "Moved into ${target.card.title}")
+                if (target == null) {
+                    performMove(card, CardPlacementIntent.TO_PROJECT_ROOT, movedMessage = "Moved to $projectTitle")
+                } else {
+                    performMove(card, CardPlacementIntent.INTO, target.cardId, movedMessage = "Moved into ${target.title}")
+                }
             },
         )
     }
@@ -566,7 +552,7 @@ private data class Loaded(
 private enum class ListEnd { None, More, Failed }
 
 /** Cards per page, Board level or plain list, and how close to the end the next page loads. */
-private const val PAGE_SIZE = 100
+internal const val CARD_PAGE_SIZE = 100
 private const val LOAD_MORE_WITHIN = 20
 
 private data class DropTarget(val cardId: String, val position: DropPosition)
@@ -887,65 +873,6 @@ private fun SearchResultsList(
         }
     }
 }
-
-/** Board's "Move Into…": picks the card [card] goes under, from [targets] (see
- * [moveIntoTargets]), with a filter for long projects. Each row shows the target's path, so two
- * cards with one title can be told apart. Core puts the card last among the target's children. */
-@Composable
-private fun MoveIntoDialog(
-    card: HolderCard,
-    targets: List<MoveIntoTarget>?,
-    onDismiss: () -> Unit,
-    onPick: (MoveIntoTarget) -> Unit,
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(targets, query) { targets?.let { filterMoveIntoTargets(it, query) }.orEmpty() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // Shrinks to the space above the keyboard while the filter is typed in.
-        properties = DialogProperties(decorFitsSystemWindows = false),
-        modifier = Modifier.imePadding(),
-        title = { Text("Move “${card.title}” into…") },
-        text = {
-            Column {
-                if (targets == null) {
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else if (targets.isEmpty()) {
-                    Text("There's no other card to move it into.")
-                } else {
-                    if (targets.size > MOVE_INTO_FILTER_FROM) {
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = { Text("Filter cards") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        )
-                    }
-                    if (shown.isEmpty()) Text("No matching cards")
-                    LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                        items(shown, key = { it.card.cardId }) { target ->
-                            ListItem(
-                                content = { Text(target.card.title) },
-                                supportingContent = if (target.path.isEmpty()) null else {
-                                    { Text("in ${target.pathLabel}") }
-                                },
-                                modifier = Modifier.clickable { onPick(target) },
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-/** Fewer targets than this fit on screen, so the dialog shows no filter. */
-private const val MOVE_INTO_FILTER_FROM = 8
 
 /** A message where the card list would be, that pull to refresh can still be pulled from: it
  * needs something scrollable under the gesture. */

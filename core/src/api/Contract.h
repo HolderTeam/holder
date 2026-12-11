@@ -2720,6 +2720,16 @@ std::vector<SearchCard> search_cards(
     std::int32_t offset
 );
 
+/// Find live cards with exactly this title, ordered by card ID.
+/// @param title The literal, case-sensitive card title.
+std::vector<CardSummary> search_cards_by_exact_title(
+    holder_context& context,
+    std::string project_id,
+    std::string title,
+    std::int32_t limit,
+    std::int32_t offset
+);
+
 /// Search a project's AI messages, ordered by relevance, best first.
 /// @param project_id The project to search.
 /// @param q An SQLite FTS5 query for AI message content.

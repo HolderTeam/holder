@@ -1456,8 +1456,25 @@ object HolderNative {
             .sortedBy { it.startAt }
     }
 
-    fun searchCards(projectId: String, query: String, limit: Int = 50): List<HolderSearchResult> {
-        return readLane.call { Search.searchCards(it, projectId, query, limit) }
+    fun searchCards(projectId: String, query: String, limit: Int = 50): List<HolderSearchResult> =
+        searchCardsPage(projectId, query, limit, offset = 0)
+
+    /** Searches indexed titles for a phrase, with an exact fallback for titles such as emoji. */
+    fun searchCardTitles(projectId: String, query: String, limit: Int, offset: Int): List<HolderCardRef> {
+        val phrase = query.replace("\"", "\"\"")
+        return readLane.call { context ->
+            val matches = Search.searchCards(context, projectId, "title : \"$phrase\"*", limit, offset)
+            if (matches.isEmpty()) {
+                Search.searchCardsByExactTitle(context, projectId, query, limit, offset)
+                    .map { HolderCardRef(it.cardId, it.title) }
+            } else {
+                matches.map { HolderCardRef(it.cardId, it.title) }
+            }
+        }
+    }
+
+    private fun searchCardsPage(projectId: String, query: String, limit: Int, offset: Int): List<HolderSearchResult> {
+        return readLane.call { Search.searchCards(it, projectId, query, limit, offset) }
             .map { HolderSearchResult(cardId = it.cardId, title = it.title, snippet = it.snippet) }
     }
 

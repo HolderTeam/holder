@@ -747,6 +747,15 @@ std::vector<SearchCard> search_cards(holder_context& context, std::string projec
   return {{"card-one", "Found card", 2, 1, "[found]", -1.0}};
 }
 
+std::vector<CardSummary> search_cards_by_exact_title(holder_context& context, std::string project_id,
+                                                    std::string title, std::int32_t limit,
+                                                    std::int32_t offset) {
+  project_named(context, project_id);
+  (void)limit;
+  (void)offset;
+  return {{"card-one", std::move(title), std::nullopt}};
+}
+
 std::vector<SearchMessage> search_ai_messages(holder_context& context, std::string project_id, std::string q,
                                                std::int32_t limit, std::int32_t offset) {
   project_named(context, project_id);

@@ -3871,6 +3871,21 @@ int holder_search_cards(
     holder_error** out_error
 );
 
+/* Find live cards with exactly this title, ordered by card ID.
+ * title: The literal, case-sensitive card title.
+ * limit: NULL for 20.
+ */
+int holder_search_cards_by_exact_title(
+    holder_context* context,
+    const char* project_id,
+    const char* title,
+    const int32_t* limit,
+    int32_t offset,
+    holder_arena* arena,
+    const holder_card_summary_list** out_card_summary_list,
+    holder_error** out_error
+);
+
 /* Search a project's AI messages, ordered by relevance, best first.
  * project_id: The project to search.
  * q: An SQLite FTS5 query for AI message content.
