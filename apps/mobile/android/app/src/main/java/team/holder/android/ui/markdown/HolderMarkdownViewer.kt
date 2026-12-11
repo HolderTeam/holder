@@ -158,10 +158,8 @@ private fun plainText(node: Node): String = buildString {
 private data class WikilinkSubstitution(
     /** Where the replacement text starts, in the rewritten string's own coordinates. */
     val rewrittenStart: Int,
-    /** replacement.length - original.length -- always positive in practice (the holder-link:
-     * scheme prefix plus URL-encoding only ever adds characters), but the math below holds
-     * regardless of sign. */
-    val lengthDelta: Int,
+    val originalLength: Int,
+    val rewrittenLength: Int,
 )
 
 private data class PreprocessedMarkdown(val text: String, val substitutions: List<WikilinkSubstitution>)
@@ -181,7 +179,8 @@ private fun preprocessWikilinks(markdown: String): PreprocessedMarkdown {
         val replacement = "[$name]($HOLDER_LINK_SCHEME${URLEncoder.encode(name, "UTF-8")})"
         substitutions += WikilinkSubstitution(
             rewrittenStart = result.length,
-            lengthDelta = replacement.length - match.value.length,
+            originalLength = match.value.length,
+            rewrittenLength = replacement.length,
         )
         result.append(replacement)
         last = match.range.last + 1
@@ -190,17 +189,18 @@ private fun preprocessWikilinks(markdown: String): PreprocessedMarkdown {
     return PreprocessedMarkdown(result.toString(), substitutions)
 }
 
-/** The inverse of the substitutions [preprocessWikilinks] performed. Only ever called with a
- * [rewrittenOffset] that fell on a [MdText]/[Code] leaf reached outside a [Link] (see
- * `appendInline`'s `insideLink` handling) -- which a rewritten wikilink's own `[Name](holder-link:...)`
- * span never is, so [rewrittenOffset] can never land *inside* one of these substitutions, only
- * before all of them or strictly after any given one. Cards without a `[[wikilink]]` (the common
- * case) take the fast path: an empty list, offset unchanged. */
+/** Translate offsets from the parsed string back to the card's Markdown. */
 private fun translateToOriginalOffset(rewrittenOffset: Int, substitutions: List<WikilinkSubstitution>): Int {
     var delta = 0
     for (substitution in substitutions) {
-        if (substitution.rewrittenStart > rewrittenOffset) break
-        delta += substitution.lengthDelta
+        val offsetInLink = rewrittenOffset - substitution.rewrittenStart
+        if (offsetInLink <= 0) break
+        if (offsetInLink < substitution.rewrittenLength) {
+            // A code literal can display the rewritten link syntax. Map its label to the
+            // original label and the generated URL to the original closing brackets.
+            return substitution.rewrittenStart - delta + minOf(offsetInLink + 1, substitution.originalLength - 2)
+        }
+        delta += substitution.rewrittenLength - substitution.originalLength
     }
     return rewrittenOffset - delta
 }
@@ -345,7 +345,7 @@ fun HolderMarkdownViewer(
 
     Column(modifier = modifier) {
         for (node in document.children()) {
-            MarkdownBlock(projectId, node, onWikilinkClick, onUrlClick, cardTags, onNavigateToTag, translatedOnRequestEditAt)
+            MarkdownBlock(projectId, preprocessed.text, node, onWikilinkClick, onUrlClick, cardTags, onNavigateToTag, translatedOnRequestEditAt)
         }
     }
 
@@ -383,6 +383,7 @@ fun HolderMarkdownViewer(
 @Composable
 private fun MarkdownBlock(
     projectId: String,
+    source: String,
     node: Node,
     onWikilinkClick: (String) -> Unit,
     onUrlClick: (String) -> Unit,
@@ -400,7 +401,7 @@ private fun MarkdownBlock(
                 4 -> MaterialTheme.typography.titleMedium
                 else -> MaterialTheme.typography.titleSmall
             }
-            MarkdownInlineText(
+            MarkdownText(
                 content = inlineText(node, onWikilinkClick, onUrlClick, cardTags, onTagClick, linkColor),
                 onRequestEditAt = onRequestEditAt,
                 style = style,
@@ -431,7 +432,7 @@ private fun MarkdownBlock(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 )
             } else {
-                MarkdownInlineText(
+                MarkdownText(
                     content = inlineText(node, onWikilinkClick, onUrlClick, cardTags, onTagClick, linkColor),
                     onRequestEditAt = onRequestEditAt,
                     modifier = Modifier.padding(vertical = 4.dp),
@@ -450,7 +451,7 @@ private fun MarkdownBlock(
                         }
                         Column {
                             for (child in item.children()) {
-                                MarkdownBlock(projectId, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                                MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
                             }
                         }
                     }
@@ -466,7 +467,7 @@ private fun MarkdownBlock(
                             Text("${number++}.  ", modifier = Modifier.padding(top = 4.dp))
                             Column {
                                 for (child in item.children()) {
-                                    MarkdownBlock(projectId, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                                    MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
                                 }
                             }
                         }
@@ -481,7 +482,7 @@ private fun MarkdownBlock(
                 .padding(8.dp),
         ) {
             for (child in node.children()) {
-                MarkdownBlock(projectId, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
             }
         }
         is Alert -> {
@@ -497,27 +498,13 @@ private fun MarkdownBlock(
                 Column(modifier = Modifier.padding(8.dp)) {
                     Text(label, color = alertColor, fontWeight = FontWeight.Bold)
                     for (child in node.children()) {
-                        MarkdownBlock(projectId, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                        MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
                     }
                 }
             }
         }
-        is FencedCodeBlock -> Text(
-            text = node.literal.trimEnd('\n'),
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier
-                .padding(vertical = 4.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(8.dp),
-        )
-        is IndentedCodeBlock -> Text(
-            text = node.literal.trimEnd('\n'),
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier
-                .padding(vertical = 4.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(8.dp),
-        )
+        is FencedCodeBlock -> MarkdownCodeBlock(node, node.literal, source, onRequestEditAt)
+        is IndentedCodeBlock -> MarkdownCodeBlock(node, node.literal, source, onRequestEditAt)
         is ThematicBreak -> HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
         is TableBlock -> Column(
             modifier = Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState()),
@@ -534,7 +521,7 @@ private fun MarkdownBlock(
                                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                             .padding(8.dp),
                                     ) {
-                                        MarkdownInlineText(
+                                        MarkdownText(
                                             content = inlineText(
                                                 cell,
                                                 onWikilinkClick,
@@ -561,24 +548,39 @@ private fun MarkdownBlock(
             }
         }
         else -> for (child in node.children()) {
-            MarkdownBlock(projectId, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+            MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
         }
     }
 }
 
-/** Every place [MarkdownBlock] renders a run of inline content (a heading, a paragraph, a table
- * cell) as plain [Text] goes through here instead, so the tap-to-edit-here gesture (see
- * click_to_edit_position.md) is written once rather than three times. [onRequestEditAt] is only
- * ever invoked for a *confirmed* tap -- released without moving past touch slop and without the
- * gesture being consumed elsewhere in the meantime -- specifically because this content sits
- * inside a scrollable container (CardViewScreen's body Column): firing on the raw down instead
- * (the way the editor's own misspelled-word popup does, where there's no ancestor scroll to
- * conflict with) would wrongly jump into the editor the instant a scroll drag started on top of
- * some rendered text. Everything here only *observes* pointer events (Initial pass, never
- * consumed), so this is fully additive -- the existing long-press-anywhere-to-edit gesture and
- * every link/tag click keep working exactly as before, land on the same down event, unaffected. */
 @Composable
-private fun MarkdownInlineText(
+private fun MarkdownCodeBlock(
+    node: Node,
+    literal: String,
+    source: String,
+    onRequestEditAt: ((Int) -> Unit)?,
+) {
+    val editable = onRequestEditAt != null
+    val content = remember(node, literal, source, editable) {
+        val displayed = literal.trimEnd('\n')
+        InlineContent(AnnotatedString(displayed), if (editable) codeSourceRuns(node, source, displayed) else emptyList())
+    }
+    MarkdownText(
+        content = content,
+        onRequestEditAt = onRequestEditAt,
+        style = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+        modifier = Modifier
+            .padding(vertical = 4.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(8.dp),
+    )
+}
+
+/** Share tap-to-edit between rendered inline text and code blocks. Wait for release within
+ * touch slop so a scroll drag can start over either kind of text. Observe pointer events without
+ * consuming them so links and tags can still handle their own taps. */
+@Composable
+private fun MarkdownText(
     content: InlineContent,
     onRequestEditAt: ((Int) -> Unit)?,
     modifier: Modifier = Modifier,
@@ -609,7 +611,7 @@ private fun MarkdownInlineText(
                 val layout = textLayoutResult ?: return@awaitEachGesture
                 val tappedOffset = layout.getOffsetForPosition(down.position)
                 val run = content.sourceRuns.firstOrNull { tappedOffset in it.visibleRange } ?: return@awaitEachGesture
-                onRequestEditAt(run.sourceStart + (tappedOffset - run.visibleRange.first))
+                onRequestEditAt(run.sourceOffsetAt(tappedOffset))
             }
         }
     }
@@ -622,14 +624,6 @@ private fun MarkdownInlineText(
         onTextLayout = { textLayoutResult = it },
     )
 }
-
-/** One leaf run of literal text within an [InlineContent]'s [InlineContent.text] -- [visibleRange]
- * is where it landed in that `AnnotatedString`'s own coordinates, [sourceStart] where its first
- * character came from in the (rewritten, pre-wikilink-translation) source string. Never recorded
- * for anything inside a [Link] or a recognized `#tag` span (see `appendInline`/`appendTaggedText`)
- * -- those already do something meaningful on tap, so a hit there must never also trigger
- * tap-to-edit. See click_to_edit_position.md. */
-private data class SourceRun(val visibleRange: IntRange, val sourceStart: Int)
 
 private data class InlineContent(val text: AnnotatedString, val sourceRuns: List<SourceRun>)
 
