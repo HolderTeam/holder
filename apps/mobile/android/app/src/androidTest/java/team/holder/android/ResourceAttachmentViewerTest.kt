@@ -154,9 +154,22 @@ class ResourceAttachmentViewerTest {
         awaitText("Deuxième page")
     }
 
+    @Test
+    fun cardPdf_showsTranslationPinnedToAnOversizedDeletedExtraction() {
+        openPdf(createPdfWithSavedText(oversizedFrozenSource = true))
+        awaitPdfPage(1)
+        selectPdfView("PDF", "fr")
+        awaitText("Première page")
+        composeRule.onNodeWithText("Next").performClick()
+        awaitText("Deuxième page")
+    }
+
     private data class PdfFixture(val projectId: String, val cardId: String)
 
-    private fun createPdfWithSavedText(receiver: File? = null): PdfFixture {
+    private fun createPdfWithSavedText(
+        receiver: File? = null,
+        oversizedFrozenSource: Boolean = false,
+    ): PdfFixture {
         val projectRoot = dataDir.resolve("projects/pdf-test")
         val project = HolderNative.createProjectContract(NewProject(
             name = "PDF viewer test",
@@ -206,7 +219,10 @@ class ResourceAttachmentViewerTest {
                     "extraction.processor" to listOf("poppler-cpp"),
                     "extraction.processor_version" to listOf("test"),
                     "extraction.text_layout" to listOf("reading_order"),
-                    "extraction.pages" to listOf("First extracted page", "Second extracted page"),
+                    "extraction.pages" to listOf(
+                        if (oversizedFrozenSource) "x".repeat(2 * 1024 * 1024 + 1) else "First extracted page",
+                        "Second extracted page",
+                    ),
                 )),
             )
             val oid = History.listResourceHistory(handle, project.projectId, extraction.resourceId).revisions.first().oid
@@ -218,6 +234,7 @@ class ResourceAttachmentViewerTest {
                     provenance = TranslationProvenance("test translator", "1"),
                 ),
             )
+            if (oversizedFrozenSource) Resources.deleteResource(handle, project.projectId, extraction.resourceId)
             Maintenance.rebuildProject(handle, RebuildRequest(project.projectId))
         }
         return PdfFixture(project.projectId, card.cardId)

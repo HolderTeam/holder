@@ -41,7 +41,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
-import team.holder.android.resource.PdfSavedContent
+import team.holder.android.contract.Extraction
+import team.holder.android.contract.Translation
 import team.holder.android.resource.RenderedPdfPage
 import team.holder.android.resource.loadPdfFile
 import team.holder.android.resource.renderPdfPage
@@ -52,18 +53,18 @@ private data class PdfTextView(val id: String, val label: String, val pages: Map
 internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayName: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var file by remember(asset) { mutableStateOf<Result<File>?>(null) }
-    var saved by remember(projectId, asset) { mutableStateOf<Result<PdfSavedContent>?>(null) }
+    var savedExtraction by remember(projectId, asset) { mutableStateOf<Result<Extraction?>?>(null) }
+    var savedTranslations by remember(projectId, asset) { mutableStateOf<Result<List<Translation>>?>(null) }
     var page by rememberSaveable { mutableIntStateOf(1) }
     var selectedView by rememberSaveable { mutableStateOf<String?>(null) }
     var rendered by remember(asset, page) { mutableStateOf<Result<RenderedPdfPage>?>(null) }
     var pdfPageCount by remember(asset) { mutableIntStateOf(0) }
-    val textViews = remember(saved) {
+    val textViews = remember(savedExtraction, savedTranslations) {
         buildList {
-            val content = saved?.getOrNull()
-            content?.extraction?.let { extraction ->
+            savedExtraction?.getOrNull()?.let { extraction ->
                 add(PdfTextView(extraction.extractionId, "Extracted text", extraction.pages.associate { it.pageNumber to it.text }))
             }
-            val translations = content?.translations.orEmpty().groupBy { it.targetLanguage }
+            val translations = savedTranslations?.getOrNull().orEmpty().groupBy { it.targetLanguage }
             for ((language, versions) in translations) {
                 val name = Locale.forLanguageTag(language).displayName.ifBlank { language }
                 versions.forEachIndexed { index, translation ->
@@ -78,7 +79,8 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
 
     LaunchedEffect(asset) { file = runCatching { withContext(Dispatchers.IO) { loadPdfFile(context, asset) } } }
     LaunchedEffect(projectId, asset) {
-        saved = runCatching { withContext(Dispatchers.IO) { HolderNative.readPdfSavedContent(projectId, asset) } }
+        savedExtraction = runCatching { withContext(Dispatchers.IO) { HolderNative.readPdfExtraction(projectId, asset) } }
+        savedTranslations = runCatching { withContext(Dispatchers.IO) { HolderNative.readPdfTranslations(projectId, asset) } }
     }
 
     val localFile = file?.getOrNull()
@@ -102,8 +104,12 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
                 }
                 if (textViews.isNotEmpty()) {
                     PdfViewSelector(textView?.label ?: "PDF", textViews, { selectedView = it })
-                } else if (saved?.isFailure == true) {
+                }
+                if (savedExtraction?.isFailure == true) {
                     Text("Couldn't read saved PDF text", modifier = Modifier.padding(horizontal = 16.dp))
+                }
+                if (savedTranslations?.isFailure == true) {
+                    Text("Couldn't read saved translations", modifier = Modifier.padding(horizontal = 16.dp))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
