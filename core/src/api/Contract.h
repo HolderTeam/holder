@@ -178,6 +178,19 @@ struct CardReferenceResolveRequest {
   CardReferenceResolveRequestScope scope; ///< Which cards may match.
 };
 
+/// The winning match kind returned by the resolver.
+enum class CardReferenceCandidatesRequestMatchKind { IdPrefix, ExactTitle, TitleIgnoringCase };
+
+/// Request a page of live matches for an ambiguous card reference.
+struct CardReferenceCandidatesRequest {
+  std::string project_id; ///< The project to search.
+  std::string reference; ///< The reference originally passed to the resolver.
+  CardReferenceCandidatesRequestMatchKind
+      match_kind; ///< The winning match kind returned by the resolver.
+  std::int32_t limit = 8; ///< The maximum number of candidates on this page.
+  std::int32_t offset = 0; ///< The number of matching cards to skip.
+};
+
 /// A card to create.
 struct NewCard {
   std::string title; ///< The card's title.
@@ -661,6 +674,13 @@ struct CardReferenceResolveData {
   std::optional<CardReferenceCandidate> card; ///< The matching card for a resolved reference.
   std::optional<std::vector<CardReferenceCandidate>>
       candidates; ///< Two candidate cards for an ambiguous reference.
+};
+
+/// Live candidates ordered by full card ID.
+struct CardReferenceCandidatePage {
+  std::vector<CardReferenceCandidate> candidates; ///< The matching cards on this page.
+  std::optional<std::int32_t>
+      next_offset; ///< Offset for the next page, absent when there are no more matches.
 };
 
 /// A card in a listing.
@@ -1760,6 +1780,13 @@ CardNeighbours get_card_neighbours(
 CardReferenceResolveData resolve_card_reference(
     holder_context& context,
     const CardReferenceResolveRequest& request
+);
+
+/// List live card candidates for a reference, preserving the resolver's winning match kind.
+/// @throws NotFound
+CardReferenceCandidatePage list_card_reference_candidates(
+    holder_context& context,
+    const CardReferenceCandidatesRequest& request
 );
 
 struct ListCardsParentRoots {};

@@ -59,6 +59,11 @@ resolve_card_reference(holder_context& context, const CardReferenceResolveReques
   context.invoke("resolve_card_reference");
   return {};
 }
+CardReferenceCandidatePage
+list_card_reference_candidates(holder_context& context, const CardReferenceCandidatesRequest&) {
+  context.invoke("list_card_reference_candidates");
+  return {};
+}
 Page<CardListItem> list_cards(
     holder_context& context,
     std::string,
@@ -646,6 +651,17 @@ TEST_CASE(
        "POST",
        "/card-references/resolve",
        "{\"project_id\":\"a\",\"reference\":\"a\",\"scope\":\"live\"}",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+       }},
+      {"list_card_reference_candidates",
+       "POST",
+       "/card-references/candidates",
+       "{\"project_id\":\"a\",\"reference\":\"a\",\"match_kind\":\"exact_title\"}",
        {
            {"not_found",
             404,

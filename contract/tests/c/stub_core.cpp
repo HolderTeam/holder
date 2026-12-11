@@ -80,6 +80,12 @@ CardReferenceResolveData resolve_card_reference(holder_context& context,
   return {CardReferenceResolveDataStatus::NotFound, std::nullopt, std::nullopt, std::nullopt};
 }
 
+CardReferenceCandidatePage list_card_reference_candidates(
+    holder_context&, const CardReferenceCandidatesRequest&
+) {
+  return {{{"c3", "Thesis", std::nullopt}}, std::nullopt};
+}
+
 Page<CardListItem> list_cards(holder_context& context, std::string project_id, std::optional<ListCardsParent> parent,
                               std::optional<std::string> tag, ListCardsOrder order, std::int32_t limit,
                               std::optional<std::string> cursor, bool include_content, bool include_child_count) {

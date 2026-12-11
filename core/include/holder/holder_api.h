@@ -289,6 +289,26 @@ typedef struct holder_card_reference_resolve_request {
   holder_card_reference_resolve_request_scope scope; /* Which cards may match. */
 } holder_card_reference_resolve_request;
 
+/* The winning match kind returned by the resolver. */
+typedef enum holder_card_reference_candidates_request_match_kind {
+  HOLDER_CARD_REFERENCE_CANDIDATES_REQUEST_MATCH_KIND_ID_PREFIX = 1,
+  HOLDER_CARD_REFERENCE_CANDIDATES_REQUEST_MATCH_KIND_EXACT_TITLE = 2,
+  HOLDER_CARD_REFERENCE_CANDIDATES_REQUEST_MATCH_KIND_TITLE_IGNORING_CASE = 3,
+  HOLDER_CARD_REFERENCE_CANDIDATES_REQUEST_MATCH_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_card_reference_candidates_request_match_kind;
+
+/* Request a page of live matches for an ambiguous card reference. */
+typedef struct holder_card_reference_candidates_request {
+  const char* project_id; /* The project to search. */
+  const char* reference; /* The reference originally passed to the resolver. */
+  holder_card_reference_candidates_request_match_kind
+      match_kind; /* The winning match kind returned by the resolver. */
+  const int32_t*
+      limit; /* The maximum number of candidates on this page. NULL for the default, 8. */
+  const int32_t* offset; /* The number of matching cards to skip. NULL for the default, 0. */
+} holder_card_reference_candidates_request;
+
 /* A card to create. */
 typedef struct holder_new_card {
   const char* title; /* The card's title. */
@@ -921,6 +941,13 @@ typedef struct holder_card_reference_resolve_data {
   const holder_card_reference_candidate_list*
       candidates; /* Two candidate cards for an ambiguous reference. NULL when absent. */
 } holder_card_reference_resolve_data;
+
+/* Live candidates ordered by full card ID. */
+typedef struct holder_card_reference_candidate_page {
+  holder_card_reference_candidate_list candidates; /* The matching cards on this page. */
+  const int32_t* next_offset; /* Offset for the next page, absent when there are no more matches.
+                                 NULL when absent. */
+} holder_card_reference_candidate_page;
 
 /* A card in a listing. */
 typedef struct holder_card_list_item {
@@ -2406,6 +2433,17 @@ int holder_resolve_card_reference(
     const holder_card_reference_resolve_request* request,
     holder_arena* arena,
     const holder_card_reference_resolve_data** out_card_reference_resolve_data,
+    holder_error** out_error
+);
+
+/* List live card candidates for a reference, preserving the resolver's winning match kind.
+ * Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_list_card_reference_candidates(
+    holder_context* context,
+    const holder_card_reference_candidates_request* request,
+    holder_arena* arena,
+    const holder_card_reference_candidate_page** out_card_reference_candidate_page,
     holder_error** out_error
 );
 

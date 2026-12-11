@@ -1,7 +1,7 @@
 namespace HolderLinux {
 
 public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage artifact
-    internal static Gee.ArrayList<CardReferenceCandidate> parse_card_reference(Json.Object root) throws Error {
+    internal static CardReferenceResolution parse_card_reference(Json.Object root) throws Error {
         var data_node = root.get_member("data");
         if (data_node == null || data_node.get_node_type() != Json.NodeType.OBJECT) {
             throw new ApiError.PROTOCOL("Missing card reference data");
@@ -10,24 +10,46 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         var candidates = new Gee.ArrayList<CardReferenceCandidate>();
         switch (data.get_string_member_with_default("status", "")) {
             case "not_found":
-                return candidates;
+                return new CardReferenceResolution(candidates);
             case "resolved":
                 candidates.add(parse_reference_candidate(data.get_member("card")));
-                return candidates;
+                return new CardReferenceResolution(candidates);
             case "ambiguous":
-                var node = data.get_member("candidates");
-                if (node == null || node.get_node_type() != Json.NodeType.ARRAY ||
-                    node.get_array().get_length() < 2) {
+                var match_kind = data.get_string_member_with_default("match_kind", "");
+                candidates = parse_reference_candidates(data.get_member("candidates"));
+                if (match_kind.length == 0 || candidates.size < 2) {
                     throw new ApiError.PROTOCOL("Missing ambiguous card reference candidates");
                 }
-                var items = node.get_array();
-                for (uint i = 0; i < items.get_length(); i++) {
-                    candidates.add(parse_reference_candidate(items.get_element(i)));
-                }
-                return candidates;
+                return new CardReferenceResolution(candidates, match_kind);
             default:
                 throw new ApiError.PROTOCOL("Unknown card reference status");
         }
+    }
+
+    internal static CardReferenceCandidatePage parse_card_reference_page(Json.Object root) throws Error {
+        var data_node = root.get_member("data");
+        if (data_node == null || data_node.get_node_type() != Json.NodeType.OBJECT) {
+            throw new ApiError.PROTOCOL("Missing card reference page");
+        }
+        var data = data_node.get_object();
+        var candidates = parse_reference_candidates(data.get_member("candidates"));
+        var next_offset = data.get_int_member_with_default("next_offset", 0);
+        if (next_offset < 0 || next_offset > int.MAX) {
+            throw new ApiError.PROTOCOL("Invalid card reference page offset");
+        }
+        return new CardReferenceCandidatePage(candidates, (int) next_offset);
+    }
+
+    private static Gee.ArrayList<CardReferenceCandidate> parse_reference_candidates(Json.Node? node) throws Error {
+        if (node == null || node.get_node_type() != Json.NodeType.ARRAY) {
+            throw new ApiError.PROTOCOL("Missing card reference candidates");
+        }
+        var candidates = new Gee.ArrayList<CardReferenceCandidate>();
+        var items = node.get_array();
+        for (uint i = 0; i < items.get_length(); i++) {
+            candidates.add(parse_reference_candidate(items.get_element(i)));
+        }
+        return candidates;
     }
 
     private static CardReferenceCandidate parse_reference_candidate(Json.Node? node) throws Error {

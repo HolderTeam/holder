@@ -22,7 +22,12 @@ from .models import (
     Tag,
     TagCount,
 )
-from .references import CardReferenceResolveData, CardReferenceResolveRequest
+from .references import (
+    CardReferenceCandidatePage,
+    CardReferenceCandidatesRequest,
+    CardReferenceResolveData,
+    CardReferenceResolveRequest,
+)
 
 
 def register(contract: Contract) -> None:
@@ -81,6 +86,13 @@ def register(contract: Contract) -> None:
         request: Annotated[CardReferenceResolveRequest, Body()],
     ) -> CardReferenceResolveData:
         """Resolve a card reference within a project and deletion scope."""
+
+    @contract.route("POST", "/card-references/candidates",
+                    authority=ProjectAuthority("read", project_argument="request.project_id"), errors=[NotFound])
+    def list_card_reference_candidates(
+        request: Annotated[CardReferenceCandidatesRequest, Body()],
+    ) -> CardReferenceCandidatePage:
+        """List live card candidates for a reference, preserving the resolver's winning match kind."""
 
     contract.resource(
         Card,

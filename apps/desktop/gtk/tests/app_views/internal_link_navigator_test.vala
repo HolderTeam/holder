@@ -165,10 +165,11 @@ private void test_a_link_can_open_a_card_missing_from_the_recent_list() {
     f.destroy();
 }
 
-private void test_an_ambiguous_link_opens_the_chosen_candidate() {
+private void test_an_ambiguous_link_opens_a_candidate_from_the_next_page() {
     var f = new NavigatorFixture();
     f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("c1", "Same title"));
     f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("c2", "Same title"));
+    f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("c3", "Same title"));
     f.type_with_cursor_in("See [[Same title]] here", "[[Same");
 
     assert(f.ctrl_enter());
@@ -176,9 +177,18 @@ private void test_an_ambiguous_link_opens_the_chosen_candidate() {
     var dialog = (Adw.AlertDialog) (!) f.window.get_visible_dialog();
     assert(dialog.get_heading() == "Choose Linked Card");
     assert(dialog.get_response_label("c1") == "Same title (c1)");
-    assert(!f.requested_cards.contains("c2"));
-    dialog.response("c2");
-    assert(wait_for_condition(() => f.requested_cards.contains("c2")));
+    assert(!dialog.has_response("c3"));
+    dialog.response("next-page");
+    assert(wait_for_condition(() => {
+        var visible = f.window.get_visible_dialog() as Adw.AlertDialog;
+        return visible != null && visible.has_response("c3");
+    }));
+    var next_page = (Adw.AlertDialog) (!) f.window.get_visible_dialog();
+    assert(f.api.reference_page_offsets.size == 2 && f.api.reference_page_offsets[1] == 2);
+    assert(f.api.reference_page_match_kind == "exact_title");
+    assert(!f.requested_cards.contains("c3"));
+    next_page.response("c3");
+    assert(wait_for_condition(() => f.requested_cards.contains("c3")));
     f.destroy();
 }
 
@@ -302,7 +312,7 @@ internal void register_internal_link_navigator_tests() {
     av_add_test("/app_views/internal_link_navigator/only_ctrl_enter", test_only_ctrl_enter_navigates);
     av_add_test("/app_views/internal_link_navigator/opens_linked_card", test_ctrl_enter_on_a_link_opens_its_card);
     av_add_test("/app_views/internal_link_navigator/opens_uncached_card", test_a_link_can_open_a_card_missing_from_the_recent_list);
-    av_add_test("/app_views/internal_link_navigator/chooses_ambiguous_card", test_an_ambiguous_link_opens_the_chosen_candidate);
+    av_add_test("/app_views/internal_link_navigator/chooses_ambiguous_card", test_an_ambiguous_link_opens_a_candidate_from_the_next_page);
     av_add_test("/app_views/internal_link_navigator/ignores_superseded_lookup", test_a_superseded_lookup_does_not_open_a_create_dialog);
     av_add_test("/app_views/internal_link_navigator/lookup_error", test_a_lookup_error_is_not_a_missing_card);
     av_add_test("/app_views/internal_link_navigator/offers_to_create", test_a_link_to_a_missing_card_offers_to_create_it);

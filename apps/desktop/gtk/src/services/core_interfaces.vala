@@ -3,8 +3,11 @@ namespace HolderLinux {
 public delegate void AiRunEventHandler(string event_name, Json.Object data);
 
 public interface ICardReferenceApi : Object {
-    public abstract async Gee.ArrayList<CardReferenceCandidate> resolve_card_reference(
+    public abstract async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
+    ) throws Error;
+    public abstract async CardReferenceCandidatePage list_card_reference_candidates(
+        string project_id, string reference, string match_kind, int offset
     ) throws Error;
     public abstract async CardSummary get_card_metadata(string project_id, string card_id) throws Error;
 }

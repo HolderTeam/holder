@@ -365,15 +365,23 @@ private async void check_card_reference_requests() throws Error {
     var resolved = yield client.resolve_card_reference("p1", "straße");
     assert(transport.last_method == "POST");
     assert(transport.last_uri.has_suffix("/card-references/resolve"));
-    assert(resolved.size == 1 && resolved[0].card_id == "c2" && resolved[0].title == "STRASSE");
+    assert(resolved.candidates.size == 1 && resolved.candidates[0].card_id == "c2" &&
+        resolved.candidates[0].title == "STRASSE");
 
-    transport.enqueue_read(200, """{"ok":true,"data":{"status":"ambiguous","candidates":[
+    transport.enqueue_read(200, """{"ok":true,"data":{"status":"ambiguous","match_kind":"exact_title","candidates":[
         {"card_id":"c1","title":"Same"},{"card_id":"c2","title":"Same"}]}}""");
     var ambiguous = yield client.resolve_card_reference("p1", "Same");
-    assert(ambiguous.size == 2 && ambiguous[0].card_id == "c1" && ambiguous[1].card_id == "c2");
+    assert(ambiguous.match_kind == "exact_title");
+    assert(ambiguous.candidates.size == 2 && ambiguous.candidates[0].card_id == "c1" && ambiguous.candidates[1].card_id == "c2");
+
+    transport.enqueue_read(200, """{"ok":true,"data":{"candidates":[{"card_id":"c3","title":"Same"}],"next_offset":3}}""");
+    var page = yield client.list_card_reference_candidates("p1", "Same", "exact_title", 2);
+    assert(transport.last_method == "POST");
+    assert(transport.last_uri.has_suffix("/card-references/candidates"));
+    assert(page.next_offset == 3 && page.candidates.size == 1 && page.candidates[0].card_id == "c3");
 
     transport.enqueue_read(200, """{"ok":true,"data":{"status":"not_found"}}""");
-    assert((yield client.resolve_card_reference("p1", "Missing")).is_empty);
+    assert((yield client.resolve_card_reference("p1", "Missing")).candidates.is_empty);
 
     transport.enqueue_read(200, """{"ok":true,"data":{"status":"resolved"}}""");
     try {

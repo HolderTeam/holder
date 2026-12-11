@@ -120,10 +120,11 @@ internal class WindowInternalLinkNavigator : Object {
         }
 
         try {
-            var candidates = yield api.resolve_card_reference(project_id, target);
+            var resolution = yield api.resolve_card_reference(project_id, target);
             if (!is_current(serial, project_id, source_card_id)) {
                 return;
             }
+            var candidates = resolution.candidates;
             if (candidates.is_empty) {
                 toast_overlay.add_toast(new Adw.Toast("No card matches [[%s]].".printf(target)));
                 card_action_dialog_adapter.confirm_create_linked_card(target, () => {
@@ -134,13 +135,47 @@ internal class WindowInternalLinkNavigator : Object {
             } else if (candidates.size == 1) {
                 yield open_linked_card(api, project_id, candidates[0].card_id, serial, source_card_id);
             } else {
-                card_action_dialog_adapter.choose_linked_card(target, candidates, (card_id) => {
-                    open_linked_card.begin(api, (!) project_id, card_id, serial, source_card_id);
-                });
+                yield choose_linked_card(api, project_id, target, (!) resolution.match_kind, serial, source_card_id);
             }
         } catch (Error error) {
             if (is_current(serial, project_id, source_card_id)) {
                 toast_overlay.add_toast(new Adw.Toast(EditorNavigationResolver.launch_failure_message(error.message)));
+            }
+        }
+    }
+
+    private async void choose_linked_card(ICardReferenceApi api, string project_id, string target,
+                                           string match_kind, uint serial, string? source_card_id) throws Error {
+        var pages = new Gee.ArrayList<CardReferenceCandidatePage>();
+        int index = 0;
+        while (is_current(serial, project_id, source_card_id)) {
+            if (index == pages.size) {
+                int offset = index == 0 ? 0 : pages[index - 1].next_offset;
+                var page = yield api.list_card_reference_candidates(project_id, target, match_kind, offset);
+                if (!is_current(serial, project_id, source_card_id)) {
+                    return;
+                }
+                if (page.next_offset != 0 && page.next_offset <= offset) {
+                    throw new ApiError.PROTOCOL("Card reference candidate offset did not advance.");
+                }
+                pages.add(page);
+            }
+            var page = pages[index];
+            var response = yield card_action_dialog_adapter.choose_linked_card(
+                target, page.candidates, index > 0, page.next_offset != 0
+            );
+            switch (response) {
+                case "cancel":
+                    return;
+                case "previous-page":
+                    index--;
+                    break;
+                case "next-page":
+                    index++;
+                    break;
+                default:
+                    yield open_linked_card(api, project_id, response, serial, source_card_id);
+                    return;
             }
         }
     }

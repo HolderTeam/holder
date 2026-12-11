@@ -89,4 +89,49 @@ TEST_CASE(
       ),
       holder::contract::NotFound
   );
+
+  const std::string third = "12345678-3333-4333-8333-333333333333";
+  make_card(third, "First");
+  make_card("12345678-4444-4444-8444-444444444444", "First");
+  make_card("12345678-5555-4555-8555-555555555555", "FIRST");
+  make_card("12345678-6666-4666-8666-666666666666", "First", 42);
+  using Kind = holder::contract::CardReferenceCandidatesRequestMatchKind;
+  using holder::contract::list_card_reference_candidates;
+
+  auto candidates = holder::contract::CardReferenceCandidatesRequest{
+      project.project_id,
+      "First",
+      Kind::ExactTitle,
+      2,
+      0
+  };
+  const auto first_page = list_card_reference_candidates(context, candidates);
+  REQUIRE(first_page.candidates.size() == 2);
+  CHECK(first_page.candidates[0].card_id == first);
+  CHECK(first_page.candidates[1].card_id == third);
+  REQUIRE(first_page.next_offset == 2);
+
+  candidates.offset = *first_page.next_offset;
+  const auto second_page = list_card_reference_candidates(context, candidates);
+  REQUIRE(second_page.candidates.size() == 1);
+  CHECK(second_page.candidates[0].card_id == "12345678-4444-4444-8444-444444444444");
+  CHECK_FALSE(second_page.next_offset);
+
+  candidates.match_kind = Kind::TitleIgnoringCase;
+  REQUIRE_THROWS_AS(
+      list_card_reference_candidates(context, candidates),
+      holder::contract::InvalidArgument
+  );
+  candidates.reference = "first";
+  const auto folded_page = list_card_reference_candidates(context, candidates);
+  REQUIRE(folded_page.candidates.size() == 2);
+  CHECK(folded_page.candidates[1].title == "FIRST");
+  CHECK_FALSE(folded_page.next_offset);
+
+  candidates.reference = "12345678";
+  candidates.match_kind = Kind::IdPrefix;
+  const auto prefix_page = list_card_reference_candidates(context, candidates);
+  REQUIRE(prefix_page.candidates.size() == 2);
+  CHECK(prefix_page.candidates[0].card_id == third);
+  CHECK(prefix_page.next_offset == 4);
 }

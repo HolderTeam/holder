@@ -1,7 +1,7 @@
 namespace HolderLinux {
 
 public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaration branch artifact
-    public static async Gee.ArrayList<CardReferenceCandidate> resolve_card_reference(
+    public static async CardReferenceResolution resolve_card_reference(
         ApiClient client, string project_id, string reference
     ) throws Error {
         var body = new Json.Builder();
@@ -14,6 +14,22 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
             "POST", "/card-references/resolve", client.json_string_from_builder(body), null
         );
         return ApiParsersCards.parse_card_reference(root);
+    }
+
+    public static async CardReferenceCandidatePage list_card_reference_candidates(
+        ApiClient client, string project_id, string reference, string match_kind, int offset
+    ) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("project_id").add_string_value(project_id);
+        body.set_member_name("reference").add_string_value(reference);
+        body.set_member_name("match_kind").add_string_value(match_kind);
+        body.set_member_name("offset").add_int_value(offset);
+        body.end_object();
+        var root = yield client.request_json(
+            "POST", "/card-references/candidates", client.json_string_from_builder(body), null
+        );
+        return ApiParsersCards.parse_card_reference_page(root);
     }
 
     public static async CardSummary get_card_metadata(ApiClient client, string project_id, string card_id) throws Error {

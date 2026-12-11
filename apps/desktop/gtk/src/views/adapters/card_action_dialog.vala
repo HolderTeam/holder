@@ -3,7 +3,6 @@ namespace HolderLinux {
 public delegate void CardActionConfirmed();
 // trash_subtree: the user chose to send the card's descendants to Trash too.
 public delegate void CardTrashConfirmed(bool trash_subtree);
-public delegate void LinkedCardChosen(string card_id);
 
 internal class CardActionDialogAdapter : Object {
     private Gtk.Window parent; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -74,23 +73,24 @@ internal class CardActionDialogAdapter : Object {
         dialog.present(parent);
     }
 
-    public void choose_linked_card(string target, Gee.List<CardReferenceCandidate> candidates,
-                                   owned LinkedCardChosen on_chosen) {
+    public async string choose_linked_card(string target, Gee.List<CardReferenceCandidate> candidates,
+                                            bool has_previous, bool has_more) {
         var dialog = new Adw.AlertDialog(
             "Choose Linked Card",
-            "More than one card matches [[%s]].".printf(target)
+            candidates.is_empty ? "No further matches are available." : "More than one card matches [[%s]].".printf(target)
         );
         dialog.add_response("cancel", "Cancel");
+        if (has_previous) {
+            dialog.add_response("previous-page", "Previous Matches");
+        }
         foreach (var candidate in candidates) {
             dialog.add_response(candidate.card_id, "%s (%s)".printf(candidate.title, candidate.card_id));
         }
+        if (has_more) {
+            dialog.add_response("next-page", "More Matches");
+        }
         dialog.set_close_response("cancel");
-        dialog.response.connect((response) => {
-            if (response != "cancel") {
-                on_chosen(response);
-            }
-        });
-        dialog.present(parent);
+        return yield dialog.choose(parent, null);
     }
 }
 

@@ -696,6 +696,10 @@ holder_card_reference_resolve_data to_c(
     holder_arena* arena,
     const contract::CardReferenceResolveData& value
 );
+holder_card_reference_candidate_page to_c(
+    holder_arena* arena,
+    const contract::CardReferenceCandidatePage& value
+);
 holder_card_list_item to_c(holder_arena* arena, const contract::CardListItem& value);
 holder_card_list_item_list to_c_list(
     holder_arena* arena,
@@ -1235,6 +1239,16 @@ holder_card_reference_resolve_data to_c(
         return to_c_list(arena, items);
       }
   );
+  return out;
+}
+
+holder_card_reference_candidate_page to_c(
+    holder_arena* arena,
+    const contract::CardReferenceCandidatePage& value
+) {
+  holder_card_reference_candidate_page out{};
+  out.candidates = to_c_list(arena, value.candidates);
+  out.next_offset = copy_value<int32_t>(arena, value.next_offset);
   return out;
 }
 
@@ -2690,6 +2704,43 @@ contract::CardReferenceResolveRequest from_c(const holder_card_reference_resolve
   return out;
 }
 
+contract::CardReferenceCandidatesRequest from_c(
+    const holder_card_reference_candidates_request& value
+) {
+  contract::CardReferenceCandidatesRequest out;
+  out.project_id =
+      text(value.project_id, "card_reference_candidates_request.project_id", 1, SIZE_MAX);
+  out.reference = text(value.reference, "card_reference_candidates_request.reference", 1, SIZE_MAX);
+  switch (value.match_kind) {
+  case HOLDER_CARD_REFERENCE_CANDIDATES_REQUEST_MATCH_KIND_ID_PREFIX:
+    out.match_kind = contract::CardReferenceCandidatesRequestMatchKind::IdPrefix;
+    break;
+  case HOLDER_CARD_REFERENCE_CANDIDATES_REQUEST_MATCH_KIND_EXACT_TITLE:
+    out.match_kind = contract::CardReferenceCandidatesRequestMatchKind::ExactTitle;
+    break;
+  case HOLDER_CARD_REFERENCE_CANDIDATES_REQUEST_MATCH_KIND_TITLE_IGNORING_CASE:
+    out.match_kind = contract::CardReferenceCandidatesRequestMatchKind::TitleIgnoringCase;
+    break;
+  default:
+    throw ArgumentError(
+        "card_reference_candidates_request.match_kind is not a holder_card_reference_candidates_request_match_kind value"
+    );
+  }
+  out.limit =
+      (value.limit
+           ? in_range<std::int32_t>(*value.limit, "card_reference_candidates_request.limit", 1, 50)
+           : std::int32_t{8});
+  out.offset =
+      (value.offset ? in_range<std::int32_t>(
+                          *value.offset,
+                          "card_reference_candidates_request.offset",
+                          0,
+                          std::numeric_limits<std::int32_t>::max()
+                      )
+                    : std::int32_t{0});
+  return out;
+}
+
 contract::NewCard from_c(const holder_new_card& value) {
   contract::NewCard out;
   out.title = text(value.title, "new_card.title", 1, SIZE_MAX);
@@ -3560,6 +3611,28 @@ int holder_resolve_card_reference(
     auto* out = make<holder_card_reference_resolve_data>(arena);
     *out = to_c(arena, contract::resolve_card_reference(*context, request_value));
     *out_card_reference_resolve_data = out;
+  });
+}
+
+int holder_list_card_reference_candidates(
+    holder_context* context,
+    const holder_card_reference_candidates_request* request,
+    holder_arena* arena,
+    const holder_card_reference_candidate_page** out_card_reference_candidate_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(
+        out_card_reference_candidate_page != nullptr,
+        "out_card_reference_candidate_page must not be null"
+    );
+    *out_card_reference_candidate_page = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_card_reference_candidate_page>(arena);
+    *out = to_c(arena, contract::list_card_reference_candidates(*context, request_value));
+    *out_card_reference_candidate_page = out;
   });
 }
 
