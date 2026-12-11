@@ -1,5 +1,6 @@
 package team.holder.android
 
+import android.accessibilityservice.AccessibilityService
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import androidx.compose.ui.geometry.Offset
@@ -8,8 +9,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -23,6 +26,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -132,6 +137,14 @@ class ResourceAttachmentViewerTest {
         val fixture = createPdfWithSavedText()
         openPdf(fixture)
         awaitPdfPage(1)
+        awaitText("PDF")
+        val title = composeRule.onNode(hasText("sample.pdf") and hasAnyAncestor(isDialog()))
+        val titleCenter = title.fetchSemanticsNode().boundsInRoot.center.y
+        val menuCenter = composeRule.onNodeWithText("PDF").fetchSemanticsNode().boundsInRoot.center.y
+        val closeCenter = composeRule.onNodeWithText("Close").fetchSemanticsNode().boundsInRoot.center.y
+        assertEquals(titleCenter, menuCenter, 1f)
+        assertEquals(titleCenter, closeCenter, 1f)
+
         composeRule.onNodeWithText("Next").performClick()
         awaitPdfPage(2)
         selectPdfView("PDF", "Extracted text")
@@ -142,6 +155,40 @@ class ResourceAttachmentViewerTest {
         awaitText("Deuxième page")
         awaitText("Page 2 of 2")
         composeRule.onNodeWithText("Page 2 of 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun cardPdf_bottomControlsAndFullScreenKeepTheCurrentPage() {
+        openPdf(createPdfWithSavedText())
+        awaitPdfPage(1)
+        val first = composeRule.onNodeWithContentDescription("PDF page 1")
+        val normalBounds = first.fetchSemanticsNode().boundsInRoot
+        val pageCounter = composeRule.onNodeWithText("Page 1 of 2")
+        assertTrue(pageCounter.fetchSemanticsNode().boundsInRoot.center.y > normalBounds.bottom)
+
+        composeRule.onNodeWithContentDescription("Full screen").performClick()
+        val exit = composeRule.onNodeWithContentDescription("Exit full screen")
+        exit.assertIsDisplayed()
+        assertTrue(first.fetchSemanticsNode().boundsInRoot.height > normalBounds.height)
+        pageCounter.assertDoesNotExist()
+        composeRule.onNodeWithText("Close").assertDoesNotExist()
+        first.performTouchInput { swipeLeft() }
+        awaitPdfPage(2)
+
+        exit.performClick()
+        awaitText("Page 2 of 2")
+        composeRule.onNodeWithContentDescription("Full screen").performClick()
+        exit.assertIsDisplayed()
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
+        awaitText("Page 2 of 2")
+        composeRule.onNodeWithText("Close").assertIsDisplayed()
+        exit.assertDoesNotExist()
+
+        assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+        }
     }
 
     @Test
@@ -172,6 +219,31 @@ class ResourceAttachmentViewerTest {
         composeRule.onNodeWithText("Next").performClick()
         awaitPdfPage(2)
         second.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fit to screen"))
+    }
+
+    @Test
+    fun cardPdf_showsTheNeighborWhileDraggingAndSettlesBackAfterAShortSwipe() {
+        openPdf(createPdfWithSavedText())
+        awaitPdfPage(1)
+        val first = composeRule.onNodeWithContentDescription("PDF page 1")
+        val second = composeRule.onNodeWithContentDescription("PDF page 2")
+
+        first.performTouchInput {
+            down(center)
+            moveTo(Offset(width * 0.24f, center.y), delayMillis = 300)
+        }
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { second.isDisplayed() }
+        first.assertIsDisplayed()
+        first.performTouchInput {
+            advanceEventTime(300)
+            up()
+        }
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { !second.isDisplayed() }
+        composeRule.onNodeWithText("Page 1 of 2").assertIsDisplayed()
+
+        first.performTouchInput { swipeLeft() }
+        awaitPdfPage(2)
+        awaitText("Page 2 of 2")
     }
 
     @Test
@@ -318,10 +390,8 @@ class ResourceAttachmentViewerTest {
 
     private fun awaitPdfPage(number: Int) {
         val description = "PDF page $number"
-        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
-            composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithContentDescription(description).assertIsDisplayed()
+        val image = composeRule.onNodeWithContentDescription(description)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { image.isDisplayed() }
     }
 
     private fun awaitText(text: String) {
