@@ -489,12 +489,10 @@ jobs:
           )
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: hashFiles('work/backend-root/usr/share/holder-daemon/translation-models/fr-en/metadata.json') != ''
         with:
           python-version: '3.14'
 
       - name: Install packaged PDF smoke test dependencies
-        if: hashFiles('work/backend-root/usr/share/holder-daemon/translation-models/fr-en/metadata.json') != ''
         run: python -m pip install -r sources/holder-framework/contract/requirements.txt
 
       - name: Smoke-test final AppImage
@@ -524,14 +522,14 @@ jobs:
             diff -r work/backend-root/usr/share/holder-daemon/translation-models \
               "$extract_dir/squashfs-root/usr/share/holder-daemon/translation-models"
           fi
-          if [[ -d work/backend-root/usr/share/holder-daemon/translation-models/fr-en ]]; then
-            packaged_root="$extract_dir/squashfs-root"
-            python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py \
-              --daemon "$packaged_root/usr/bin/holderd" \
-              --data-directory "$packaged_root/usr/share/holder-daemon" \
-              --library-directory "$packaged_root/usr/lib" \
-              --library-directory "$packaged_root/usr/lib/$(gcc -print-multiarch)"
-          fi
+          packaged_root="$extract_dir/squashfs-root"
+          bash sources/holder-framework/release/staging/scripts/linux-appimage/bundle-runtime.sh \
+            --check "$packaged_root" "$packaged_root/usr/bin/holderd"
+          python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py \
+            --daemon "$packaged_root/usr/bin/holderd" \
+            --data-directory "$packaged_root/usr/share/holder-daemon" \
+            --library-directory "$packaged_root/usr/lib" \
+            --library-directory "$packaged_root/usr/lib/$(gcc -print-multiarch)"
           if [[ -n "$RELEASE_MANIFEST" ]]; then
             cmp "sources/holder-framework/release/staging/$RELEASE_MANIFEST" \
               "$extract_dir/squashfs-root/usr/share/holder/release/holder-framework-release.json"

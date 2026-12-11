@@ -816,12 +816,10 @@ jobs:
           "${resources_dir}/bin/holderctl" --help
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: hashFiles('downloads/backend/translation-models/fr-en/metadata.json') != ''
         with:
           python-version: '3.14'
 
       - name: Install packaged PDF smoke test dependencies
-        if: hashFiles('downloads/backend/translation-models/fr-en/metadata.json') != ''
         run: python -m pip install -r sources/holder-framework/contract/requirements.txt
 
       - name: Create preview DMG
@@ -937,12 +935,10 @@ jobs:
             echo "Preview DMG is missing Finder layout metadata"
             exit 1
           fi
-          if [[ -d downloads/backend/translation-models/fr-en ]]; then
-            mounted_resources="${mount_dir}/Holder.app/Contents/Resources"
-            python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py \
-              --daemon "${mounted_resources}/bin/holderd" \
-              --data-directory "${mounted_resources}"
-          fi
+          mounted_resources="${mount_dir}/Holder.app/Contents/Resources"
+          python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py \
+            --daemon "${mounted_resources}/bin/holderd" \
+            --data-directory "${mounted_resources}"
 
           (
             cd "${layout_dir}"

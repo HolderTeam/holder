@@ -394,12 +394,10 @@ jobs:
           "UNSIGNED_SETUP_EXE=$setupExe" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: hashFiles('downloads/backend/translation-models/fr-en/metadata.json') != ''
         with:
           python-version: '3.14'
 
       - name: Install packaged PDF smoke test dependencies
-        if: hashFiles('downloads/backend/translation-models/fr-en/metadata.json') != ''
         shell: pwsh
         run: python -m pip install -r sources/holder-framework/contract/requirements.txt
 
@@ -506,11 +504,9 @@ jobs:
             throw "The installer changed the user PATH to a value type that does not expand variables"
           }
 
-          if (Test-Path "downloads\backend\translation-models\fr-en") {
-            python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py `
-              --daemon (Join-Path $installDir "bin\holderd.exe") --data-directory $installDir
-            if ($LASTEXITCODE -ne 0) { throw "Installed PDF workflow failed" }
-          }
+          python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py `
+            --daemon (Join-Path $installDir "bin\holderd.exe") --data-directory $installDir
+          if ($LASTEXITCODE -ne 0) { throw "Installed PDF workflow failed" }
 
           $uninstaller = Join-Path $installDir "unins000.exe"
           if (Test-Path $uninstaller) {
@@ -740,11 +736,9 @@ jobs:
           & (Join-Path $installDir "bin\holderd.exe") --version
           & (Join-Path $installDir "bin\holderctl.exe") --help
 
-          if (Test-Path "downloads\backend\translation-models\fr-en") {
-            python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py `
-              --daemon (Join-Path $installDir "bin\holderd.exe") --data-directory $installDir
-            if ($LASTEXITCODE -ne 0) { throw "Installed PDF workflow failed" }
-          }
+          python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py `
+            --daemon (Join-Path $installDir "bin\holderd.exe") --data-directory $installDir
+          if ($LASTEXITCODE -ne 0) { throw "Installed PDF workflow failed" }
 
           $uninstaller = Join-Path $installDir "unins000.exe"
           if (Test-Path $uninstaller) {

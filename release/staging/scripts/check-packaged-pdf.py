@@ -39,7 +39,9 @@ def main() -> int:
         "TESSDATA_PREFIX",
         "HOLDER_TRANSLATION_MODEL_DIR",
         "HOLDER_DAEMON_LIBRARY_PATH",
+        "LD_AUDIT",
         "LD_LIBRARY_PATH",
+        "LD_PRELOAD",
         "DYLD_LIBRARY_PATH",
         "DYLD_FALLBACK_LIBRARY_PATH",
     ):
