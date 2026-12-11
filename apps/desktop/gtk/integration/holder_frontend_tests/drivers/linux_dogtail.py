@@ -158,6 +158,108 @@ class LinuxDogtailDriver(FrontendDriver):
         except RuntimeError:
             return False
 
+    def open_search_result(self, title: str) -> None:
+        label = self._wait_for(lambda: self._find_search_result_title(title))
+        x, y = label.position
+        width, height = label.size
+        rawinput.doubleClick(int(x + width / 2), int(y + height / 2))
+
+    def assert_only_search_result(self, query: str, expected: str, excluded: str) -> None:
+        # GTK publishes card results before PDF results. Wait for the PDF row
+        # before checking the final count and the other project's title.
+        self._wait_for(lambda: self._find_search_result_title(expected))
+        assert self._find_search_result_title(excluded) is None, f"Unexpected search result: {excluded}"
+        summary = f'1 result(s) for "{query}"'
+        assert self._has_visible_named(summary), f"Missing search summary: {summary}"
+
+    def attach_pdf(self, path: str) -> None:
+        from dogtail import tree
+
+        window = self._current_window()
+        if self._find_visible_named(window, "Attach File…") is None:
+            self.click_pdf_control("Toggle Asset Preview")
+        self.click_pdf_control("Attach File…")
+
+        def file_chooser():
+            # The system file portal can present the chooser in a separate app.
+            return next((child for app in tree.root.children for child in app.children
+                         if child.name == "Attach File"), None)
+
+        try:
+            chooser = self._wait_for(file_chooser)
+        except RuntimeError as exc:
+            windows = [(child.name, child.roleName) for app in tree.root.children for child in app.children]
+            raise AssertionError(f"Attach File chooser did not open. Visible windows: {windows!r}") from exc
+        rawinput.keyCombo("<Control>l")
+        location = self._wait_for(lambda: next((
+            entry for entry in self._text_entries(chooser)
+            if entry.showing and entry.focused
+        ), None))
+        self._set_text(location, path)
+
+        def ready_to_open():
+            button = self._find_visible_named(chooser, "Open")
+            return button if button is not None and button.sensitive else None
+
+        self._click_node(self._wait_for(ready_to_open))
+        self._wait_for(lambda: True if file_chooser() is None else None)
+
+    def wait_for_pdf_label(self, text: str) -> None:
+        window = self._current_window()
+        try:
+            self._wait_for(lambda: self._find_visible_named(window, text))
+        except RuntimeError as exc:
+            raise AssertionError(
+                f"Expected PDF label {text!r}. Visible labels: {self._visible_labels(window)!r}"
+            ) from exc
+
+    def click_pdf_control(self, name: str) -> None:
+        window = self._current_window()
+
+        def ready_control():
+            control = self._find_visible_named(window, name)
+            return control if control is not None and control.sensitive else None
+
+        self._click_node(self._wait_for(ready_control))
+
+    def wait_for_pdf_text(self, text: str) -> None:
+        window = self._current_window()
+
+        def visible_text():
+            return [node.queryText().getText(0, -1) for node in self._text_entries(window)
+                    if node.showing and node.visible]
+
+        expected = " ".join(text.casefold().split())
+        try:
+            self._wait_for(lambda: next((
+                content for content in visible_text() if expected in " ".join(content.casefold().split())
+            ), None))
+        except RuntimeError as exc:
+            raise AssertionError(
+                f"Expected PDF text {text!r}. Visible text: {visible_text()!r}. "
+                f"Visible labels: {self._visible_labels(window)!r}"
+            ) from exc
+
+    @staticmethod
+    def _visible_labels(window):
+        return [node.name for node in window.findChildren(
+            lambda node: node.roleName == "label" and node.showing and node.visible
+        ) if node.name]
+
+    def preview_french_pdf_translation(self) -> None:
+        self.click_pdf_control("Translate to English")
+        window = self._current_window()
+        dropdown = self._wait_for(lambda: self._find_named_with_role_containing(
+            window, "Select Language", "combo"
+        ))
+        self._click_node(dropdown)
+        self._wait_for(lambda: self._find_visible_named(dropdown, "French"))
+        rawinput.pressKey("Home")
+        rawinput.pressKey("Down")
+        rawinput.pressKey("Return")
+        self._wait_for(lambda: self._find_named_with_role_containing(window, "French", "combo"))
+        self.click_pdf_control("Preview Translation")
+
     def open_sidebar_card(self, text: str) -> None:
         search_entry = self._find_search_entry()
         sidebar_right = search_entry.position[0] if search_entry is not None else 290

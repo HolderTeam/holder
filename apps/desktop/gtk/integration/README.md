@@ -68,6 +68,28 @@ Optional fallback for maintainers who want editable package installs:
 - `HOLDER_FRONTEND_APP_PATH` (default: `../build/holder-desktop`)
 - `HOLDER_TEST_HEADLESS` (default: `1`; set `0` for headed/visible run)
 
+## Packaged PDF smoke test
+
+Linux desktop CI runs this scenario with the staged GTK app and the installed
+daemon package. The runner needs French Tesseract data and the bundled French
+→ English translation model.
+
+```sh
+HOLDER_TEST_PACKAGED_PDF=1 HOLDER_OCR_LANGUAGE=fra \
+  HOLDER_BACKEND_BIN=/path/to/bin/holderd \
+  HOLDER_DIR=/path/to/share/holder-daemon \
+  HOLDER_FRONTEND_APP_PATH=/path/to/holder-desktop \
+  ./make.sh --name 'Reopen a translated French scan'
+```
+
+The scenario attaches an embedded-text PDF and a French scan using GTK's
+file picker and checks automatic preview and saved text. It then loads a Git
+revision grouping both PDFs in one Resource, opens the matching scan, and
+saves and reopens the translation after rebuilding the project. The daemon
+API seeds the separate project's copy of the scan. The two-page
+`fiche-par-idee.pdf` fixture uses the existing OCR test JPEG on page 2 and
+embedded text on page 1.
+
 ## Runner design
 
 - `./make.sh` is intentionally minimal and delegates to `./run.py`.

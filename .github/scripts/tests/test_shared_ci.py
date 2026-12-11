@@ -1,4 +1,5 @@
 """Exercise the real selection/result shell scripts and the compiled CI dependency graph."""
+from fnmatch import fnmatchcase
 import importlib.util
 import json
 import os
@@ -62,6 +63,60 @@ class SharedCITests(unittest.TestCase):
 
     def test_generated_workflow_is_current(self):
         self.assertEqual((ROOT / '.github/workflows/shared-ci.yml').read_text(), CI.generate())
+
+    def test_desktop_pdf_integration_selection_and_result(self):
+        workflow = CI.read('desktop-ci')
+        jobs = workflow['jobs']
+        select = next(step['run'] for step in jobs['changes']['steps'] if step.get('id') == 'select')
+        integration_jobs = {'linux-resolute', 'linux-daemon-resolute', 'linux-behave'}
+        desktop_jobs = {'linux', 'macos', 'windows'}
+        for job in integration_jobs:
+            self.assertEqual(jobs[job]['if'], "needs.changes.outputs.linux_integration == 'true'")
+        for job in desktop_jobs:
+            self.assertEqual(jobs[job]['if'], "needs.changes.outputs.desktop == 'true'")
+        cases = {
+            'README.md': (False, False),
+            'apps/desktop/gtk/meson.build': (True, True),
+            'daemon/docs/pdf-demonstrations/locke-commonplace-books-1706.pdf': (False, True),
+            'daemon/tests/fixtures/ocr/fiche-par-idee.pdf': (False, True),
+            'daemon/src/extraction/PdfText.cpp': (False, True),
+            'daemon/src/translation/NativeTranslation.cpp': (False, True),
+            'daemon/packaging/stage-french-translation.cmake': (False, True),
+            'core/src/index/FtsIndexer.cpp': (False, True),
+        }
+        push_paths = workflow[True]['push']['paths']
+        for path, (_, integration) in cases.items():
+            with self.subTest(push_path=path):
+                self.assertEqual(any(fnmatchcase(path, pattern) for pattern in push_paths), integration)
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            git = directory / 'git'
+            git.write_text('#!/bin/bash\nif [[ "$1" == diff ]]; then printf "%s\\n" "$CHANGED_PATH"; fi\n')
+            git.chmod(0o755)
+            output = directory / 'output'
+            for event in ('pull_request', 'push'):
+                for path, (desktop, integration) in cases.items():
+                    with self.subTest(event=event, path=path):
+                        output.write_text('')
+                        env = {**os.environ, 'PATH': f'{directory}:{os.environ["PATH"]}',
+                               'EVENT': event, 'BUILD_TYPE': '', 'BEFORE': 'base',
+                               'CHANGED_PATH': path, 'GITHUB_OUTPUT': str(output)}
+                        subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', select],
+                                       env=env, check=True, capture_output=True)
+                        self.assertEqual(output.read_text().splitlines(),
+                                         [f'desktop={str(desktop).lower()}',
+                                          f'linux_integration={str(integration).lower()}'])
+
+        results = {'changes': {'result': 'success'}}
+        results.update({job: {'result': 'success'} for job in integration_jobs})
+        results.update({job: {'result': 'skipped'} for job in desktop_jobs})
+        check = ['bash', '-e', '-o', 'pipefail', '-c', jobs['result']['steps'][0]['run']]
+        env = {**os.environ, 'DESKTOP': 'false', 'LINUX_INTEGRATION': 'true'}
+        for status, passes in [('success', True), ('skipped', False), ('failure', False)]:
+            with self.subTest(behave_result=status):
+                results['linux-behave']['result'] = status
+                run = subprocess.run(check, env={**env, 'RESULTS': json.dumps(results)}, capture_output=True)
+                self.assertEqual(run.returncode == 0, passes, run.stderr)
 
     def test_path_selection_on_pull_requests_and_main_pushes(self):
         cases = [(['README.md'], set()), (['core/src/models/Card.cpp'], {'core', 'daemon', 'python'}),
