@@ -209,21 +209,16 @@ class LinuxDogtailDriver(FrontendDriver):
     def preview_french_pdf_translation(self) -> None:
         self.click_pdf_control("Translate to English")
         window = self._current_window()
-        state = self._wait_for(lambda: (
-            self._find_visible_named(window, "Unsaved English translation")
-            or self._find_visible_named(window, "Retry Translation")
+        dropdown = self._wait_for(lambda: self._find_named_with_role_containing(
+            window, "Select Language", "combo"
         ))
-        if state.name == "Retry Translation":
-            dropdown = self._wait_for(lambda: self._find_named_with_role_containing(
-                window, "Detect Language", "combo"
-            ))
-            self._click_node(dropdown)
-            self._wait_for(lambda: self._find_visible_named(dropdown, "French"))
-            rawinput.pressKey("Home")
-            rawinput.pressKey("Down")
-            rawinput.pressKey("Return")
-            self._wait_for(lambda: self._find_named_with_role_containing(window, "French", "combo"))
-            self.click_pdf_control("Retry Translation")
+        self._click_node(dropdown)
+        self._wait_for(lambda: self._find_visible_named(dropdown, "French"))
+        rawinput.pressKey("Home")
+        rawinput.pressKey("Down")
+        rawinput.pressKey("Return")
+        self._wait_for(lambda: self._find_named_with_role_containing(window, "French", "combo"))
+        self.click_pdf_control("Preview Translation")
 
     def open_sidebar_card(self, text: str) -> None:
         search_entry = self._find_search_entry()
