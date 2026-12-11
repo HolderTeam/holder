@@ -157,18 +157,23 @@ class SharedCITests(unittest.TestCase):
         self.assertFalse(any(step.get('name') == "Run the contract's conformance tests over HTTP"
                              or 'cache/save' in step.get('uses', '') for step in backend))
 
-    def test_consumers_wait_only_for_their_platform(self):
+    def test_platform_consumers_use_their_sdk_and_wait_for_linux_gates(self):
         for platform in ('linux', 'macos', 'windows'):
             needs = JOBS[f'daemon-{platform}']['needs']
             self.assertIn(f'sdk-{platform}', needs)
             for other in {'linux', 'macos', 'windows'} - {platform}:
                 self.assertNotIn(f'sdk-{other}', needs)
+        for platform in ('macos', 'windows'):
+            self.assertIn('daemon-linux', JOBS[f'daemon-{platform}']['needs'])
         self.assertIn('sdk-linux', JOBS['python-live']['needs'])
         self.assertEqual(set(JOBS['python-sanitizers']['needs']), {'python-changes', 'sdk-linux'})
         self.assertIn('python-sanitizers', JOBS['python-result']['needs'])
         for platform in ('macos', 'windows'):
-            self.assertEqual(set(JOBS[f'python-{platform}']['needs']), {'python-changes', f'sdk-{platform}'})
+            self.assertEqual(set(JOBS[f'python-{platform}']['needs']),
+                             {'python-changes', 'python-live', f'sdk-{platform}'})
             self.assertIn(f'python-{platform}', JOBS['python-result']['needs'])
+            self.assertIn('core-linux', JOBS[f'core-{platform}']['needs'])
+            self.assertIn('linux', CI.read('desktop-ci')['jobs'][platform]['needs'])
         self.assertNotIn('sdk-index', JOBS['python-sdk-ready']['needs'])
         for key in ('core-coverage', 'core-sanitizers', 'core-linux', 'core-macos', 'core-windows'):
             self.assertIn('sdk-linux', JOBS[key]['needs'])
@@ -185,6 +190,10 @@ class SharedCITests(unittest.TestCase):
         producer = yaml.safe_load((CI.WORKFLOWS / 'core-sdk.yml').read_text())
         self.assertTrue(producer[True]['workflow_call']['inputs']['aggregate']['default'])
         self.assertEqual(producer['jobs']['sdk']['strategy']['fail-fast'], False)
+        self.assertEqual(producer['jobs']['sdk']['needs'], 'sdk-linux')
+        self.assertEqual(producer['jobs']['sdk']['strategy']['matrix']['exclude'], [{'platform': 'linux'}])
+        self.assertEqual(producer['jobs']['sdk-linux']['strategy']['matrix']['platform'], ['linux'])
+        self.assertEqual(set(producer['jobs']['index']['needs']), {'sdk-linux', 'sdk'})
         guard = next(step['run'] for step in action['runs']['steps'] if step.get('name') == "Verify the run selection's core tree")
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -198,6 +207,17 @@ class SharedCITests(unittest.TestCase):
                 result = subprocess.run(['bash', '-e', '-c', guard], cwd=directory, env=env, capture_output=True)
                 self.assertEqual(result.returncode == 0, valid, result.stderr)
 
+    def test_python_release_checks_linux_wheels_first(self):
+        jobs = CI.read('release-holder-python-pypi')['jobs']
+        linux = jobs['native-linux']
+        other = jobs['native']
+        self.assertEqual(linux['strategy']['matrix']['platform'], ['linux'])
+        self.assertEqual(other['strategy']['matrix']['platform'], ['macos', 'windows'])
+        self.assertEqual(linux['strategy']['matrix']['python'], other['strategy']['matrix']['python'])
+        self.assertIn('native-linux', other['needs'])
+        self.assertIn("needs.native-linux.result == 'success'", other['if'])
+        self.assertEqual(set(jobs['distributions']['needs']), {'portable', 'native-linux', 'native'})
+
     def test_result_names_manual_release_and_android_paths(self):
         self.assertEqual({job.get('name') for key, job in JOBS.items() if key.endswith('-result')},
                          {'Core CI result', 'Daemon CI result', 'Python check result'})
@@ -209,6 +229,8 @@ class SharedCITests(unittest.TestCase):
         daemon = yaml.safe_load((CI.WORKFLOWS / 'daemon-ci.yml').read_text())
         self.assertEqual(daemon['jobs']['core-sdk']['with']['build_type'], "${{ inputs.core_build_type || 'RelWithDebInfo' }}")
         self.assertEqual(daemon['jobs']['linux']['with']['daemon_commit'], '${{ needs.resolve.outputs.daemon_commit }}')
+        for platform in ('macos', 'windows'):
+            self.assertIn('linux', daemon['jobs'][platform]['needs'])
         self.assertNotIn('android', ' '.join(JOBS))
         self.assertIn("github.event.pull_request.number || github.run_id", GRAPH['concurrency']['group'])
         self.assertEqual(GRAPH['concurrency']['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}")

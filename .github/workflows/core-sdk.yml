@@ -30,7 +30,7 @@ on:
     outputs:
       commit:
         description: The calling commit, which the core selection records (each SDK records the commit that built it)
-        value: ${{ jobs.index.outputs.commit || jobs.sdk.outputs.commit }}
+        value: ${{ jobs.index.outputs.commit || jobs.sdk-linux.outputs.commit || jobs.sdk.outputs.commit }}
 
 permissions:
   contents: read
@@ -41,18 +41,27 @@ defaults:
 
 jobs:
   sdk:
-    outputs:
+    needs: sdk-linux
+    if: >-
+      ${{ !cancelled() &&
+          (needs.sdk-linux.result == 'success' ||
+           (needs.sdk-linux.result == 'skipped' && !contains(fromJSON(inputs.platforms), 'linux'))) &&
+          (contains(fromJSON(inputs.platforms), 'macos') || contains(fromJSON(inputs.platforms), 'windows')) }}
+    name: sdk (${{ matrix.platform }})
+    outputs: &sdk_outputs
       commit: ${{ steps.tree.outputs.commit }}
     # actions: write deletes this branch's older vcpkg binary caches; callers must grant it.
-    permissions:
+    permissions: &sdk_permissions
       actions: write
       contents: read
     strategy:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.platforms) }}
-    runs-on: ${{ matrix.platform == 'linux' && 'ubuntu-24.04' || matrix.platform == 'macos' && 'macos-15' || 'windows-latest' }}
-    steps:
+        exclude:
+          - platform: linux
+    runs-on: ${{ matrix.platform == 'macos' && 'macos-15' || 'windows-latest' }}
+    steps: &sdk_steps
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -272,9 +281,24 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  sdk-linux:
+    if: contains(fromJSON(inputs.platforms), 'linux')
+    name: sdk (linux)
+    runs-on: ubuntu-24.04
+    outputs: *sdk_outputs
+    permissions: *sdk_permissions
+    strategy:
+      matrix:
+        platform: [linux]
+    steps: *sdk_steps
+
   index:
-    if: inputs.aggregate
-    needs: sdk
+    if: >-
+      ${{ !cancelled() && inputs.aggregate &&
+          !contains(needs.*.result, 'failure') &&
+          !contains(needs.*.result, 'cancelled') &&
+          contains(needs.*.result, 'success') }}
+    needs: [sdk-linux, sdk]
     runs-on: ubuntu-24.04
     outputs:
       commit: ${{ steps.index.outputs.commit }}

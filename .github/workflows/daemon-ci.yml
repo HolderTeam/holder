@@ -202,7 +202,8 @@ jobs:
           path: daemon/out/artifacts/linux-backend
           key: ${{ steps.daemon-cache.outputs.key }}
   macos:
-    needs: [resolve, core-sdk]
+    # Run the shared daemon tests on Linux before spending macOS or Windows runner time.
+    needs: [resolve, core-sdk, linux]
     permissions:
       actions: write
       contents: read
@@ -212,7 +213,7 @@ jobs:
       daemon_commit: ${{ needs.resolve.outputs.daemon_commit }}
       build_type: ${{ inputs.core_build_type || 'RelWithDebInfo' }}
   windows:
-    needs: [resolve, core-sdk]
+    needs: [resolve, core-sdk, linux]
     permissions:
       actions: write
       contents: read

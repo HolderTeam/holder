@@ -262,6 +262,7 @@ jobs:
       contents: read
     needs:
     - core-changes
+    - core-linux
     - sdk-linux
     if: needs.core-changes.outputs.core == 'true'
     runs-on: macos-15
@@ -334,6 +335,7 @@ jobs:
   core-windows:
     needs:
     - core-changes
+    - core-linux
     - sdk-linux
     if: needs.core-changes.outputs.core == 'true'
     permissions:
@@ -719,6 +721,7 @@ jobs:
   daemon-macos:
     needs:
     - daemon-resolve
+    - daemon-linux
     - sdk-macos
     permissions:
       actions: write
@@ -731,6 +734,7 @@ jobs:
   daemon-windows:
     needs:
     - daemon-resolve
+    - daemon-linux
     - sdk-windows
     permissions:
       actions: write
@@ -1099,6 +1103,7 @@ jobs:
   python-macos:
     needs:
     - python-changes
+    - python-live
     - sdk-macos
     if: needs.python-changes.outputs.python == 'true'
     name: Holder wheel / macOS 15 / Python 3.12
@@ -1163,6 +1168,7 @@ jobs:
   python-windows:
     needs:
     - python-changes
+    - python-live
     - sdk-windows
     if: needs.python-changes.outputs.python == 'true'
     name: Holder wheel / Windows Server 2025 / Python 3.12

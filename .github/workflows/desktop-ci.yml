@@ -424,7 +424,7 @@ jobs:
           /usr/bin/python3 apps/desktop/gtk/integration/run.py
 
   macos:
-    needs: changes
+    needs: [changes, linux]
     if: needs.changes.outputs.desktop == 'true'
     env:
       MESON_BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
@@ -521,7 +521,7 @@ jobs:
           retention-days: 7
 
   windows:
-    needs: changes
+    needs: [changes, linux]
     if: needs.changes.outputs.desktop == 'true'
     env:
       MESON_BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
