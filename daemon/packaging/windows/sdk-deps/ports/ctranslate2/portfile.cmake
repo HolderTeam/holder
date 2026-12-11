@@ -6,6 +6,7 @@ vcpkg_from_github(
     REPO OpenNMT/CTranslate2
     REF 88e735ac42a2a97c7c10daec4e7ce9db49edf562
     SHA512 892da76791dcfd568dd8525d79c83c672d834da9a8f13617d23bbbb9f7a73e2d75e0806791cde1224a4e3a33532973251e3fa9e56f229bd3ba8d6f4949897dbb
+    PATCHES use-vcpkg-json.patch
 )
 
 # GitHub archives omit submodules. Use the gitlinks from the pinned upstream
@@ -34,6 +35,10 @@ install_submodule(third_party/ruy google/ruy
 install_submodule(third_party/ruy/third_party/cpuinfo pytorch/cpuinfo
     082deffc80ce517f81dc2f3aebe6ba671fcd09c9
     ebea69236562d08f3277b84ac8035bf3c3139c11ae3a8ef0f3c62fd2f65f06a65f33b8795d3cb5900290b123709d7eb6374e4f3f55084eee09fba807c5d9f102)
+
+# model.h exposes nlohmann::json. Use the vcpkg headers for both the library
+# and its consumers, and keep vendored JSON out of the shared include prefix.
+file(REMOVE_RECURSE "${SOURCE_PATH}/include/nlohmann")
 
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}"
