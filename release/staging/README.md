@@ -11,6 +11,18 @@ and each platform's component runs and source commits. Release manifests require
 Release backend/core artifacts and release Meson desktop artifacts.
 Normal development staging follows the latest successful Daemon CI run on main.
 
+## Packaged PDF smoke tests
+
+Staging requires bundled French translation and runs the PDF checks against
+the actual package. It starts the daemon from the
+extracted AppImage, the mounted preview DMG, or the Windows installer tree.
+The checks recognize English and French scans, find the scanned PDF page in
+search, and translate, save, and read back the French result after restarting
+the daemon. They use isolated project data and the package's own models.
+The AppImage check also verifies that linked daemon libraries resolve inside
+the extracted image, except for the host glibc components excluded by the
+bundler.
+
 ## Windows
 
 The `Staging / Windows` workflow assembles the two Windows build outputs into a release-candidate layout:

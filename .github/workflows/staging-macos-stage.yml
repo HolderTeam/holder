@@ -815,6 +815,13 @@ jobs:
           echo "Running staged holderctl --help"
           "${resources_dir}/bin/holderctl" --help
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Install packaged PDF smoke test dependencies
+        run: python -m pip install -r sources/holder-framework/contract/requirements.txt
+
       - name: Create preview DMG
         run: |
           set -euo pipefail
@@ -928,6 +935,10 @@ jobs:
             echo "Preview DMG is missing Finder layout metadata"
             exit 1
           fi
+          mounted_resources="${mount_dir}/Holder.app/Contents/Resources"
+          python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py \
+            --daemon "${mounted_resources}/bin/holderd" \
+            --data-directory "${mounted_resources}"
 
           (
             cd "${layout_dir}"
@@ -942,5 +953,6 @@ jobs:
         with:
           name: Holder-macos-staged
           path: out/artifacts
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
