@@ -1,9 +1,12 @@
 package team.holder.android.ui.screens
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,10 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.onClick
@@ -91,7 +97,6 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
     }
     val textView = textViews.firstOrNull { it.id == selectedView }
     val pageCount = maxOf(pdfPageCount, textViews.maxOfOrNull { it.pages.keys.maxOrNull() ?: 0 } ?: 0)
-    var zoomed by remember(asset, page, textView?.id) { mutableStateOf(false) }
     val turnPage by rememberUpdatedState<(Int) -> Unit> { delta ->
         if (page + delta in 1..pageCount) page += delta
     }
@@ -136,8 +141,8 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
                 }
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(16.dp)
-                        .pointerInput(zoomed, pageCount > 1) {
-                            if (zoomed || pageCount <= 1) return@pointerInput
+                        .pointerInput(textView != null && pageCount > 1) {
+                            if (textView == null || pageCount <= 1) return@pointerInput
                             val threshold = maxOf(48.dp.toPx(), size.width * 0.12f)
                             var distance = 0f
                             detectHorizontalDragGestures(
@@ -170,8 +175,7 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
                                 PdfPageImage(
                                     bitmap = bitmap.asImageBitmap(),
                                     page = page,
-                                    zoomed = zoomed,
-                                    onToggleZoom = { zoomed = !zoomed },
+                                    onTurnPage = turnPage,
                                 )
                             }
                         }
@@ -182,40 +186,84 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
     }
 }
 
-private const val PDF_ZOOM = 2f
+private const val PDF_TAP_ZOOM = 2f
+private const val PDF_MAX_ZOOM = 4f
 
 @Composable
-private fun PdfPageImage(bitmap: ImageBitmap, page: Int, zoomed: Boolean, onToggleZoom: () -> Unit) {
+private fun PdfPageImage(bitmap: ImageBitmap, page: Int, onTurnPage: (Int) -> Unit) {
     val imageSize = remember(bitmap) { Size(bitmap.width.toFloat(), bitmap.height.toFloat()) }
+    var scale by remember(page) { mutableFloatStateOf(1f) }
     var pan by remember(page) { mutableStateOf(Offset.Zero) }
-    val toggleZoom by rememberUpdatedState(onToggleZoom)
-    val zoomLabel = if (zoomed) "Zoom out" else "Zoom in"
+    val turnPage by rememberUpdatedState(onTurnPage)
+
+    fun transform(targetScale: Float, focalPoint: Offset, movement: Offset, viewport: Size) {
+        val newScale = targetScale.coerceIn(1f, PDF_MAX_ZOOM)
+        val ratio = newScale / scale
+        val center = Offset(viewport.width / 2f, viewport.height / 2f)
+        pan = if (newScale == 1f) {
+            Offset.Zero
+        } else {
+            boundedPdfPan(pan * ratio + (center - focalPoint) * (ratio - 1f) + movement, imageSize, viewport, newScale)
+        }
+        scale = newScale
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
             .semantics(mergeDescendants = true) {
-                stateDescription = if (zoomed) "Zoomed in" else "Fit to screen"
-                onClick(label = zoomLabel) {
+                stateDescription = if (scale > 1f) "Zoomed in" else "Fit to screen"
+                onClick(label = if (scale > 1f) "Zoom out" else "Zoom in") {
+                    scale = if (scale > 1f) 1f else PDF_TAP_ZOOM
                     pan = Offset.Zero
-                    toggleZoom()
                     true
                 }
             }
-            .pointerInput(zoomed, imageSize) {
-                detectTapGestures { tap ->
+            .pointerInput(page, imageSize) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
                     val viewport = size.toSize()
-                    val center = Offset(viewport.width / 2f, viewport.height / 2f)
-                    pan = if (zoomed) Offset.Zero else boundedPdfPan((center - tap) * (PDF_ZOOM - 1f), imageSize, viewport)
-                    toggleZoom()
-                }
-            }
-            .pointerInput(zoomed, imageSize) {
-                if (!zoomed) return@pointerInput
-                detectDragGestures { change, delta ->
-                    change.consume()
-                    pan = boundedPdfPan(pan + delta, imageSize, size.toSize())
+                    var hadMultiplePointers = false
+                    var dragging = false
+                    var travel = Offset.Zero
+
+                    // Arbitrate all PDF gestures together. A pinch owns the gesture until
+                    // every finger lifts, including a remaining finger after scaling to fit.
+                    do {
+                        val event = awaitPointerEvent()
+                        if (event.changes.any { it.isConsumed }) return@awaitEachGesture
+                        hadMultiplePointers = hadMultiplePointers || event.changes.count { it.pressed || it.previousPressed } > 1
+                        val movement = event.calculatePan()
+                        if (hadMultiplePointers) {
+                            val focalPoint = event.calculateCentroid(useCurrent = false)
+                            if (focalPoint.isSpecified) {
+                                transform(scale * event.calculateZoom(), focalPoint, movement, viewport)
+                            }
+                        } else {
+                            travel += movement
+                            val wasDragging = dragging
+                            dragging = dragging || travel.getDistance() >= viewConfiguration.touchSlop
+                            if (dragging && scale > 1f) {
+                                val panDelta = if (wasDragging) movement else travel
+                                pan = boundedPdfPan(pan + panDelta, imageSize, viewport, scale)
+                            }
+                        }
+                        if (dragging || hadMultiplePointers) {
+                            event.changes.forEach { change -> if (change.positionChanged()) change.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+
+                    if (hadMultiplePointers) return@awaitEachGesture
+                    if (!dragging) {
+                        val target = if (scale > 1f) 1f else PDF_TAP_ZOOM
+                        transform(target, down.position, Offset.Zero, viewport)
+                    } else if (scale == 1f) {
+                        val threshold = maxOf(48.dp.toPx(), size.width * 0.12f)
+                        if (abs(travel.x) >= threshold && abs(travel.x) > abs(travel.y)) {
+                            turnPage(if (travel.x < 0f) 1 else -1)
+                        }
+                    }
                 }
             },
     ) {
@@ -223,22 +271,20 @@ private fun PdfPageImage(bitmap: ImageBitmap, page: Int, zoomed: Boolean, onTogg
             bitmap = bitmap,
             contentDescription = "PDF page $page",
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                if (zoomed) {
-                    val boundedPan = boundedPdfPan(pan, imageSize, size)
-                    scaleX = PDF_ZOOM
-                    scaleY = PDF_ZOOM
-                    translationX = boundedPan.x
-                    translationY = boundedPan.y
-                }
+                val boundedPan = boundedPdfPan(pan, imageSize, size, scale)
+                scaleX = scale
+                scaleY = scale
+                translationX = boundedPan.x
+                translationY = boundedPan.y
             },
         )
     }
 }
 
-private fun boundedPdfPan(pan: Offset, image: Size, viewport: Size): Offset {
+private fun boundedPdfPan(pan: Offset, image: Size, viewport: Size, scale: Float): Offset {
     val fit = ContentScale.Fit.computeScaleFactor(image, viewport)
-    val maxX = ((image.width * fit.scaleX * PDF_ZOOM - viewport.width) / 2f).coerceAtLeast(0f)
-    val maxY = ((image.height * fit.scaleY * PDF_ZOOM - viewport.height) / 2f).coerceAtLeast(0f)
+    val maxX = ((image.width * fit.scaleX * scale - viewport.width) / 2f).coerceAtLeast(0f)
+    val maxY = ((image.height * fit.scaleY * scale - viewport.height) / 2f).coerceAtLeast(0f)
     return Offset(pan.x.coerceIn(-maxX, maxX), pan.y.coerceIn(-maxY, maxY))
 }
 

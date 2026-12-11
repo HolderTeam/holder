@@ -2,6 +2,7 @@ package team.holder.android
 
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -170,6 +172,36 @@ class ResourceAttachmentViewerTest {
         composeRule.onNodeWithText("Next").performClick()
         awaitPdfPage(2)
         second.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fit to screen"))
+    }
+
+    @Test
+    fun cardPdf_pinchesBackToFitBeforeSwipingToTheNextPage() {
+        openPdf(createPdfWithSavedText())
+        awaitPdfPage(1)
+        val first = composeRule.onNodeWithContentDescription("PDF page 1")
+        first.performTouchInput {
+            val near = Offset(width * 0.12f, 0f)
+            val far = Offset(width * 0.28f, 0f)
+            pinch(center - near, center - far, center + near, center + far)
+        }
+        first.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Zoomed in"))
+
+        first.performTouchInput {
+            val far = Offset(width * 0.3f, 0f)
+            val near = Offset(width * 0.1f, 0f)
+            down(0, center - far)
+            down(1, center + far)
+            updatePointerTo(0, center - near)
+            updatePointerTo(1, center + near)
+            move()
+            up(1)
+            // After pinching to fit, the last finger still belongs to the pinch.
+            moveTo(0, Offset(width * 0.06f, center.y))
+            up(0)
+        }
+        first.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fit to screen"))
+        first.performTouchInput { swipeLeft() }
+        awaitPdfPage(2)
     }
 
     @Test
