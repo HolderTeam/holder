@@ -157,30 +157,25 @@ jobs:
       build_type: Release
       platforms: '["linux", "macos", "windows"]'
 
-  native:
+  native-linux:
+    name: native (${{ matrix.python }}, linux)
     if: ${{ !cancelled() && needs.portable.result == 'success' && (needs.core-sdk.result == 'success' || (needs.core-sdk.result == 'skipped' && inputs.release_manifest != '')) }}
     needs: [portable, core-sdk]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.12', '3.13', '3.14', '3.15']
-        platform: [linux, macos, windows]
+        python: &native_python_versions ['3.12', '3.13', '3.14', '3.15']
+        platform: [linux]
         include:
           - platform: linux
             runner: ubuntu-24.04
             tag: manylinux_2_39_x86_64
-          - platform: macos
-            runner: macos-15
-            tag: macosx_15_0_arm64
-          - platform: windows
-            runner: windows-2025
-            tag: win_amd64
-    defaults:
+    defaults: &native_defaults
       run:
         working-directory: ${{ github.workspace }}
         shell: bash
-    steps:
+    steps: &native_steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -309,8 +304,31 @@ jobs:
           path: out/core-selection.json
           if-no-files-found: error
 
+  native:
+    name: native (${{ matrix.python }}, ${{ matrix.platform }})
+    if: >-
+      ${{ !cancelled() && needs.native-linux.result == 'success' &&
+          (needs.core-sdk.result == 'success' ||
+           (needs.core-sdk.result == 'skipped' && inputs.release_manifest != '')) }}
+    needs: [portable, core-sdk, native-linux]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: *native_python_versions
+        platform: [macos, windows]
+        include:
+          - platform: macos
+            runner: macos-15
+            tag: macosx_15_0_arm64
+          - platform: windows
+            runner: windows-2025
+            tag: win_amd64
+    defaults: *native_defaults
+    steps: *native_steps
+
   distributions:
-    needs: [portable, native]
+    needs: [portable, native-linux, native]
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ needs.portable.outputs.version }}

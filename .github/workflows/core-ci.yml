@@ -281,7 +281,7 @@ jobs:
     permissions:
       actions: write
       contents: read
-    needs: changes
+    needs: [changes, linux]
     if: needs.changes.outputs.core == 'true'
     runs-on: macos-15
 
@@ -363,7 +363,7 @@ jobs:
           measure: ${{ inputs.measure_cache && 'true' || 'false' }}
 
   windows:
-    needs: changes
+    needs: [changes, linux]
     if: needs.changes.outputs.core == 'true'
     # actions: write deletes this branch's older vcpkg binary caches.
     permissions:
