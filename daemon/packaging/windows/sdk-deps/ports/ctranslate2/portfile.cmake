@@ -16,13 +16,15 @@ function(install_submodule destination repo ref sha512)
         REPO "${repo}"
         REF "${ref}"
         SHA512 "${sha512}"
+        ${ARGN}
     )
     file(COPY "${SUBMODULE_PATH}/" DESTINATION "${SOURCE_PATH}/${destination}")
 endfunction()
 
 install_submodule(third_party/spdlog gabime/spdlog
     76fb40d95455f249bd70824ecfcae7a8f0930fa3
-    a9e236144af0b4eaabac1fad358d2188124711b036435deb1e69acb258cac096a8f72eec4508784d8c63f4f526ea29991206277415072df501be5ac52c97fba2)
+    a9e236144af0b4eaabac1fad358d2188124711b036435deb1e69acb258cac096a8f72eec4508784d8c63f4f526ea29991206277415072df501be5ac52c97fba2
+    PATCHES fmt-portable-iterator.patch)
 install_submodule(third_party/cpu_features google/cpu_features
     8a494eb1e158ec2050e5f699a504fbc9b896a43b
     036a63bb0255491bdadcb9949abfb5b357465a9161c31dc0d82f27dc2168f9836baa62beee639da25efdf8a5d88de5110621b4656b005d32a7390478120cc48f)

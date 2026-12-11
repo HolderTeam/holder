@@ -1,6 +1,7 @@
 {
   "name": "ctranslate2",
   "version": "4.9.1",
+  "port-version": 1,
   "description": "CPU-only CTranslate2 inference library for Holder",
   "homepage": "https://github.com/OpenNMT/CTranslate2",
   "license": "MIT",
