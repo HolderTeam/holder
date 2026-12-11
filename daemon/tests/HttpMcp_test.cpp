@@ -85,7 +85,7 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   CHECK(result(exchange(bound.port, request)).at("supportedVersions").at(0) == version);
   const auto listed = result(exchange(bound.port, mcp_request("tools/list")));
   const auto& tools = listed.at("tools");
-  CHECK(tools.size() == 34);
+  CHECK(tools.size() == 35);
   const auto tool_named = [&](std::string_view name) {
     return std::ranges::find_if(tools, [name](const json& tool) {
       return std::string_view{tool.at("name").get_ref<const std::string&>()} == name;
@@ -94,6 +94,9 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   const auto get_translation = tool_named("get_translation");
   REQUIRE(get_translation != tools.end());
   CHECK(get_translation->at("annotations").at("readOnlyHint") == true);
+  const auto reference_candidates = tool_named("list_card_reference_candidates");
+  REQUIRE(reference_candidates != tools.end());
+  CHECK(reference_candidates->at("annotations").at("readOnlyHint") == true);
   CHECK(tool_named("create_translation") == tools.end());
   CHECK(listed.at("ttlMs") == 0);
   CHECK(listed.at("cacheScope") == "private");
