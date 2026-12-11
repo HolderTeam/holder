@@ -341,7 +341,6 @@ public class MainWindow : Adw.ApplicationWindow {
             new TagNavigationController(),
             editor_buffer,
             editor_view,
-            card_store,
             controller,
             selection_intent_orchestrator,
             card_action_dialog_adapter,

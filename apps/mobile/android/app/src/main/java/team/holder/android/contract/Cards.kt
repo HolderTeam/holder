@@ -34,6 +34,13 @@ enum class CardReferenceResolveRequestScope(val value: String) {
     EITHER("either"),
 }
 
+/** The winning match kind returned by the resolver. */
+enum class CardReferenceCandidatesRequestMatchKind(val value: String) {
+    ID_PREFIX("id_prefix"),
+    EXACT_TITLE("exact_title"),
+    TITLE_IGNORING_CASE("title_ignoring_case"),
+}
+
 /** into makes the card target_card_id's last child; before and after place it beside target_card_id, as its sibling; left and right swap it with its previous or next sibling; to_start and to_end make it the first or last of its siblings; up_level makes it its grandparent's last child. */
 enum class CardMoveIntent(val value: String) {
     INTO("into"),
@@ -170,6 +177,14 @@ data class CardReferenceResolveData(
     val candidates: List<CardReferenceCandidate>? = null,
 )
 
+/** Live candidates ordered by full card ID. */
+data class CardReferenceCandidatePage(
+    /** The matching cards on this page. */
+    val candidates: List<CardReferenceCandidate>,
+    /** Offset for the next page, absent when there are no more matches. */
+    val nextOffset: Int? = null,
+)
+
 /** A card in a listing. */
 data class CardListItem(
     /** The card's ID. */
@@ -212,6 +227,20 @@ data class CardReferenceResolveRequest(
     val reference: String,
     /** Which cards may match. */
     val scope: CardReferenceResolveRequestScope,
+)
+
+/** Request a page of live matches for an ambiguous card reference. */
+data class CardReferenceCandidatesRequest(
+    /** The project to search. */
+    val projectId: String,
+    /** The reference originally passed to the resolver. */
+    val reference: String,
+    /** The winning match kind returned by the resolver. */
+    val matchKind: CardReferenceCandidatesRequestMatchKind,
+    /** The maximum number of candidates on this page. */
+    val limit: Int = 8,
+    /** The number of matching cards to skip. */
+    val offset: Int = 0,
 )
 
 /** A card to create. */
@@ -324,6 +353,12 @@ object Cards {
         contextHandle: Long,
         request: CardReferenceResolveRequest,
     ): CardReferenceResolveData
+
+    /** List live card candidates for a reference, preserving the resolver's winning match kind. */
+    external fun listCardReferenceCandidates(
+        contextHandle: Long,
+        request: CardReferenceCandidatesRequest,
+    ): CardReferenceCandidatePage
 
     /**
      * Page through a project's live cards.

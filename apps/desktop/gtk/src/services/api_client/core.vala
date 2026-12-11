@@ -1,6 +1,22 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+    public async CardReferenceResolution resolve_card_reference(
+        string project_id, string reference
+    ) throws Error {
+        return yield ApiClientCardsEndpoints.resolve_card_reference(this, project_id, reference);
+    }
+
+    public async CardReferenceCandidatePage list_card_reference_candidates(
+        string project_id, string reference, string match_kind, int offset
+    ) throws Error {
+        return yield ApiClientCardsEndpoints.list_card_reference_candidates(this, project_id, reference, match_kind, offset);
+    }
+
+    public async CardSummary get_card_metadata(string project_id, string card_id) throws Error {
+        return yield ApiClientCardsEndpoints.get_card_metadata(this, project_id, card_id);
+    }
+
     private IApiHttpTransport transport; // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     private string base_url;
     private string auth_token;

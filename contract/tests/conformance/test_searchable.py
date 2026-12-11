@@ -17,6 +17,34 @@ SEARCHES = [
 ]
 
 
+def test_reference_candidates_page_live_exact_matches():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run reference candidate conformance")
+    http = Http(IR, load_contract(CONTRACT, "interface"), shared_daemon(binary))
+    project = http.create_project("Reference candidates")
+    other_project = http.create_project("Other reference candidates")
+
+    def create(project_id, title):
+        return http.call("create_card", project_id=project_id, card={"title": title, "content": ""})["card_id"]
+
+    matches = sorted(create(project, "Notes") for _ in range(3))
+    create(project, "NOTES")
+    create(other_project, "Notes")
+    trashed = create(project, "Notes")
+    http.call("trash_card", project_id=project, card_id=trashed)
+    request = {"project_id": project, "reference": "Notes"}
+    resolved = http.call("resolve_card_reference", request={**request, "scope": "live"})
+    assert resolved["status"] == "ambiguous"
+    request |= {"match_kind": resolved["match_kind"], "limit": 2}
+    first = http.call("list_card_reference_candidates", request=request)
+    assert [candidate["card_id"] for candidate in first["candidates"]] == matches[:2]
+    assert first["next_offset"] == 2
+    last = http.call("list_card_reference_candidates", request={**request, "offset": first["next_offset"]})
+    assert [candidate["card_id"] for candidate in last["candidates"]] == matches[2:]
+    assert "next_offset" not in last
+
+
 @pytest.mark.parametrize("operation", SEARCHES, ids=lambda op: op["name"])
 def test_searchable_project_scope_pagination_and_lifecycle(operation):
     binary = os.environ.get("HOLDER_DAEMON")

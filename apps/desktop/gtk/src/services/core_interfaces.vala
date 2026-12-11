@@ -2,6 +2,45 @@ namespace HolderLinux {
 
 public delegate void AiRunEventHandler(string event_name, Json.Object data);
 
+public class CardReferenceCandidate : Object {
+    public string card_id { get; construct; }
+    public string title { get; construct; }
+
+    public CardReferenceCandidate(string card_id, string title) {
+        Object(card_id: card_id, title: title);
+    }
+}
+
+public class CardReferenceResolution : Object {
+    public Gee.ArrayList<CardReferenceCandidate> candidates { get; private set; }
+    public string? match_kind { get; private set; }
+
+    public CardReferenceResolution(Gee.ArrayList<CardReferenceCandidate> candidates, string? match_kind = null) {
+        this.candidates = candidates;
+        this.match_kind = match_kind;
+    }
+}
+
+public class CardReferenceCandidatePage : Object {
+    public Gee.ArrayList<CardReferenceCandidate> candidates { get; private set; }
+    public int next_offset { get; private set; }
+
+    public CardReferenceCandidatePage(Gee.ArrayList<CardReferenceCandidate> candidates, int next_offset = 0) {
+        this.candidates = candidates;
+        this.next_offset = next_offset;
+    }
+}
+
+public interface ICardReferenceApi : Object {
+    public abstract async CardReferenceResolution resolve_card_reference(
+        string project_id, string reference
+    ) throws Error;
+    public abstract async CardReferenceCandidatePage list_card_reference_candidates(
+        string project_id, string reference, string match_kind, int offset
+    ) throws Error;
+    public abstract async CardSummary get_card_metadata(string project_id, string card_id) throws Error;
+}
+
 public class PdfExtractionText : Object {
     public string extraction_id { get; private set; }
     public string[] pages;

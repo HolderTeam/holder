@@ -3685,6 +3685,74 @@
         }
       }
     },
+    "/card-references/candidates": {
+      "post": {
+        "summary": "List live card candidates for a reference, preserving the resolver's winning match kind.",
+        "description": "List live card candidates for a reference, preserving the resolver's winning match kind.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardReferenceCandidatesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardReferenceCandidatePageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/card-references/resolve": {
       "post": {
         "summary": "Resolve a card reference within a project and deletion scope.",
@@ -19095,6 +19163,102 @@
         ],
         "title": "CardReferenceCandidate",
         "description": "A card that matches a reference."
+      },
+      "CardReferenceCandidatePage": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CardReferenceCandidate"
+            },
+            "type": "array",
+            "title": "Candidates",
+            "description": "The matching cards on this page."
+          },
+          "next_offset": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Next Offset",
+            "description": "Offset for the next page, absent when there are no more matches."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "candidates"
+        ],
+        "title": "CardReferenceCandidatePage",
+        "description": "Live candidates ordered by full card ID."
+      },
+      "CardReferenceCandidatePageResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CardReferenceCandidatePage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "CardReferenceCandidatePageResponse"
+      },
+      "CardReferenceCandidatesRequest": {
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project to search."
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reference",
+            "description": "The reference originally passed to the resolver."
+          },
+          "match_kind": {
+            "type": "string",
+            "enum": [
+              "id_prefix",
+              "exact_title",
+              "title_ignoring_case"
+            ],
+            "title": "Match Kind",
+            "description": "The winning match kind returned by the resolver."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 50,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Limit",
+            "description": "The maximum number of candidates on this page.",
+            "default": 8
+          },
+          "offset": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "title": "Offset",
+            "description": "The number of matching cards to skip.",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "reference",
+          "match_kind"
+        ],
+        "title": "CardReferenceCandidatesRequest",
+        "description": "Request a page of live matches for an ambiguous card reference."
       },
       "CardReferenceResolveData": {
         "properties": {

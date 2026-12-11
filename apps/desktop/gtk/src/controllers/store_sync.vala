@@ -72,6 +72,20 @@ internal class StoreSyncController : Object {
         return false;
     }
 
+    public void add_card_summary(CardSummary card) {
+        if (has_card_summary(card.card_id)) {
+            return;
+        }
+        owner.card_store.insert_sorted(card, (a, b) => compare_cards_for_sidebar((CardSummary) a, (CardSummary) b));
+        if (owner.explorer_state_sink != null) {
+            var cards = new Gee.ArrayList<CardSummary>();
+            for (uint i = 0; i < owner.card_store.get_n_items(); i++) {
+                cards.add((CardSummary) owner.card_store.get_item(i));
+            }
+            ((!) owner.explorer_state_sink).replace_cards_snapshot(cards);
+        }
+    }
+
     public bool has_project_summary(string project_id) {
         for (uint i = 0; i < owner.project_store.get_n_items(); i++) {
             var project = owner.project_store.get_item(i) as Project;

@@ -158,4 +158,28 @@ CardReferenceResult CardReferenceResolver::resolve(
   );
 }
 
+std::vector<holder::model::Card> CardReferenceResolver::list_matches(
+    const std::string& project_id,
+    const std::string& reference,
+    holder::model::CardScope scope,
+    CardReferenceMatchKind kind,
+    int limit,
+    int offset
+) const {
+  switch (kind) {
+  case CardReferenceMatchKind::IdPrefix:
+    if (const auto prefix = normalize_uuid_prefix(reference)) {
+      return cards_.find_by_id_prefix(project_id, *prefix, scope, limit, offset);
+    }
+    break;
+  case CardReferenceMatchKind::ExactTitle:
+    return cards_.find_by_exact_title(project_id, reference, scope, limit, offset);
+  case CardReferenceMatchKind::TitleIgnoringCase:
+    return cards_.find_by_title_ignoring_case(project_id, reference, scope, limit, offset);
+  case CardReferenceMatchKind::FullId:
+    break;
+  }
+  return {};
+}
+
 } // namespace holder::card

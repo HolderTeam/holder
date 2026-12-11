@@ -60,6 +60,10 @@ NATIVE = {
         "C", "core/tests/ContractCardNeighbours_test.cpp",
         "Edit-order and sibling neighbours, ties, live cards only, and not-found cards",
     ),
+    "list_card_reference_candidates": (
+        "C", "core/tests/ContractCardReference_test.cpp",
+        "Live candidate pagination with exact-title precedence, case folding, and ID prefixes",
+    ),
     "search_cards_by_exact_title": (
         "C", "apps/mobile/android/app/src/androidTest/java/team/holder/android/CardListBoardMoveTest.kt",
         "Exact emoji and punctuation titles through JNI, with pagination across duplicate titles",
@@ -261,6 +265,9 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    ("test_searchable", "test_reference_candidates_page_live_exact_matches",
+     "Paged exact-title candidates exclude Trash, other projects, and weaker matches",
+     ("HTTP",), ("list_card_reference_candidates",)),
     ("test_extractions", "test_saved_pdf_text_is_searchable_by_attachment_and_page",
      "Find a saved PDF page with project scoping and pagination, including after a Git recovery",
      ("HTTP",), ("search_pdf_pages",)),

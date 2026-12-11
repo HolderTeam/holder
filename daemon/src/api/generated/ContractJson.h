@@ -803,6 +803,31 @@ template <> struct codec<holder::contract::CardReferenceResolveRequestScope> {
   }
 };
 
+template <> struct codec<holder::contract::CardReferenceCandidatesRequestMatchKind> {
+  static json encode(holder::contract::CardReferenceCandidatesRequestMatchKind value) {
+    switch (value) {
+    case holder::contract::CardReferenceCandidatesRequestMatchKind::IdPrefix:
+      return "id_prefix";
+    case holder::contract::CardReferenceCandidatesRequestMatchKind::ExactTitle:
+      return "exact_title";
+    case holder::contract::CardReferenceCandidatesRequestMatchKind::TitleIgnoringCase:
+      return "title_ignoring_case";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::CardReferenceCandidatesRequestMatchKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "id_prefix")
+      return holder::contract::CardReferenceCandidatesRequestMatchKind::IdPrefix;
+    if (text == "exact_title")
+      return holder::contract::CardReferenceCandidatesRequestMatchKind::ExactTitle;
+    if (text == "title_ignoring_case")
+      return holder::contract::CardReferenceCandidatesRequestMatchKind::TitleIgnoringCase;
+    throw std::invalid_argument("must be one of id_prefix, exact_title, title_ignoring_case");
+  }
+};
+
 template <> struct codec<holder::contract::CardMoveIntent> {
   static json encode(holder::contract::CardMoveIntent value) {
     switch (value) {
@@ -1001,6 +1026,10 @@ template <> struct codec<holder::contract::CardReferenceCandidate> {
 template <> struct codec<holder::contract::CardReferenceResolveData> {
   static json encode(const holder::contract::CardReferenceResolveData& value);
   static holder::contract::CardReferenceResolveData decode(const json& value);
+};
+template <> struct codec<holder::contract::CardReferenceCandidatePage> {
+  static json encode(const holder::contract::CardReferenceCandidatePage& value);
+  static holder::contract::CardReferenceCandidatePage decode(const json& value);
 };
 template <> struct codec<holder::contract::CardListItem> {
   static json encode(const holder::contract::CardListItem& value);
@@ -1369,6 +1398,10 @@ template <> struct codec<holder::contract::StorageLocationUpdate> {
 template <> struct codec<holder::contract::CardReferenceResolveRequest> {
   static json encode(const holder::contract::CardReferenceResolveRequest& value);
   static holder::contract::CardReferenceResolveRequest decode(const json& value);
+};
+template <> struct codec<holder::contract::CardReferenceCandidatesRequest> {
+  static json encode(const holder::contract::CardReferenceCandidatesRequest& value);
+  static holder::contract::CardReferenceCandidatesRequest decode(const json& value);
 };
 template <> struct codec<holder::contract::NewCard> {
   static json encode(const holder::contract::NewCard& value);
@@ -2389,6 +2422,45 @@ inline holder::contract::CardReferenceResolveData codec<
         decode_field<std::vector<holder::contract::CardReferenceCandidate>>(item, "candidates");
   } else if (value.contains("candidates")) {
     throw std::invalid_argument("candidates must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::CardReferenceCandidatePage>::encode(
+    const holder::contract::CardReferenceCandidatePage& value
+) {
+  json result = json::object();
+  result["candidates"] = codec<std::vector<holder::contract::CardReferenceCandidate>>::encode(
+      value.candidates
+  );
+  if (value.next_offset) result["next_offset"] = codec<std::int32_t>::encode(*value.next_offset);
+  return result;
+}
+inline holder::contract::CardReferenceCandidatePage codec<
+    holder::contract::CardReferenceCandidatePage>::decode(const json& value) {
+  if (!value.is_object())
+    throw std::invalid_argument("expected a CardReferenceCandidatePage object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "candidates" && it.key() != "next_offset")
+      throw std::invalid_argument("CardReferenceCandidatePage has no field " + it.key());
+  holder::contract::CardReferenceCandidatePage out;
+  if (value.contains("candidates") && !value.at("candidates").is_null()) {
+    const auto& item = value.at("candidates");
+    out.candidates =
+        decode_field<std::vector<holder::contract::CardReferenceCandidate>>(item, "candidates");
+  } else {
+    throw std::invalid_argument("candidates is required and must not be null");
+  }
+  if (value.contains("next_offset") && !value.at("next_offset").is_null()) {
+    const auto& item = value.at("next_offset");
+    out.next_offset = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "next_offset"),
+        "next_offset",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else if (value.contains("next_offset")) {
+    throw std::invalid_argument("next_offset must not be null");
   }
   return out;
 }
@@ -8388,6 +8460,78 @@ inline holder::contract::CardReferenceResolveRequest codec<
     out.scope = decode_field<holder::contract::CardReferenceResolveRequestScope>(item, "scope");
   } else {
     throw std::invalid_argument("scope is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::CardReferenceCandidatesRequest>::encode(
+    const holder::contract::CardReferenceCandidatesRequest& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["reference"] = codec<std::string>::encode(value.reference);
+  result["match_kind"] = codec<holder::contract::CardReferenceCandidatesRequestMatchKind>::encode(
+      value.match_kind
+  );
+  result["limit"] = codec<std::int32_t>::encode(value.limit);
+  result["offset"] = codec<std::int32_t>::encode(value.offset);
+  return result;
+}
+inline holder::contract::CardReferenceCandidatesRequest codec<
+    holder::contract::CardReferenceCandidatesRequest>::decode(const json& value) {
+  if (!value.is_object())
+    throw std::invalid_argument("expected a CardReferenceCandidatesRequest object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "reference" && it.key() != "match_kind" &&
+        it.key() != "limit" && it.key() != "offset")
+      throw std::invalid_argument("CardReferenceCandidatesRequest has no field " + it.key());
+  holder::contract::CardReferenceCandidatesRequest out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("reference") && !value.at("reference").is_null()) {
+    const auto& item = value.at("reference");
+    out.reference = check_text(
+        decode_field<std::string>(item, "reference"),
+        "reference",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("reference is required and must not be null");
+  }
+  if (value.contains("match_kind") && !value.at("match_kind").is_null()) {
+    const auto& item = value.at("match_kind");
+    out.match_kind =
+        decode_field<holder::contract::CardReferenceCandidatesRequestMatchKind>(item, "match_kind");
+  } else {
+    throw std::invalid_argument("match_kind is required and must not be null");
+  }
+  if (value.contains("limit") && !value.at("limit").is_null()) {
+    const auto& item = value.at("limit");
+    out.limit =
+        check_range<std::int32_t>(decode_field<std::int32_t>(item, "limit"), "limit", 1, 50);
+  } else if (value.contains("limit")) {
+    throw std::invalid_argument("limit must not be null");
+  }
+  if (value.contains("offset") && !value.at("offset").is_null()) {
+    const auto& item = value.at("offset");
+    out.offset = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "offset"),
+        "offset",
+        0,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else if (value.contains("offset")) {
+    throw std::invalid_argument("offset must not be null");
   }
   return out;
 }

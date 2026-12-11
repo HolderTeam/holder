@@ -1076,6 +1076,20 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (name == "list_card_reference_candidates") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "request") throw std::invalid_argument("unknown tool argument");
+    }
+    if (!arguments.contains("request")) throw std::invalid_argument("request is required");
+    auto scoped_body = arguments.at("request");
+    if (scoped_body.is_object() && !scoped_body.contains("project_id"))
+      scoped_body["project_id"] = default_project;
+    auto request = codec<holder::contract::CardReferenceCandidatesRequest>::decode(scoped_body);
+    const auto& project_id = request.project_id;
+    authorize_project(project_id);
+    return json{{"data", encode(holder::contract::list_card_reference_candidates(context, request))}
+    };
+  }
   if (name == "list_card_resources") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "card_id")

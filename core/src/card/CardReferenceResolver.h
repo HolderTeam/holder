@@ -44,6 +44,15 @@ class CardReferenceResolver {
       holder::model::CardScope scope
   ) const;
 
+  std::vector<holder::model::Card> list_matches(
+      const std::string& project_id,
+      const std::string& reference,
+      holder::model::CardScope scope,
+      CardReferenceMatchKind kind,
+      int limit,
+      int offset
+  ) const;
+
  private:
   CardRepo& cards_;
 };

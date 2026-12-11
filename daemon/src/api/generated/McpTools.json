@@ -5542,6 +5542,163 @@
       }
     },
     {
+      "name": "list_card_reference_candidates",
+      "description": "List live card candidates for a reference, preserving the resolver's winning match kind.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "properties": {
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "Omit to use the project granted to this MCP token."
+              },
+              "reference": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Reference",
+                "description": "The reference originally passed to the resolver."
+              },
+              "match_kind": {
+                "type": "string",
+                "enum": [
+                  "id_prefix",
+                  "exact_title",
+                  "title_ignoring_case"
+                ],
+                "title": "Match Kind",
+                "description": "The winning match kind returned by the resolver."
+              },
+              "limit": {
+                "type": "integer",
+                "maximum": 50,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Limit",
+                "description": "The maximum number of candidates on this page.",
+                "default": 8
+              },
+              "offset": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "Offset",
+                "description": "The number of matching cards to skip.",
+                "default": 0
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "reference",
+              "match_kind"
+            ],
+            "title": "CardReferenceCandidatesRequest",
+            "description": "Request a page of live matches for an ambiguous card reference."
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CardReferenceCandidatePage"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "CardReferenceCandidatePage": {
+            "properties": {
+              "candidates": {
+                "items": {
+                  "$ref": "#/$defs/CardReferenceCandidate"
+                },
+                "type": "array",
+                "title": "Candidates",
+                "description": "The matching cards on this page."
+              },
+              "next_offset": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Next Offset",
+                "description": "Offset for the next page, absent when there are no more matches."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "candidates"
+            ],
+            "title": "CardReferenceCandidatePage",
+            "description": "Live candidates ordered by full card ID."
+          },
+          "CardReferenceCandidate": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card's canonical full UUID."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card's title."
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Deleted At",
+                "description": "When the card entered Trash, or null while live."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "title",
+              "deleted_at"
+            ],
+            "title": "CardReferenceCandidate",
+            "description": "A card that matches a reference."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "list_card_resources",
       "description": "List the resources attached to a card.\n\nBy when they last changed, latest first, then by ID. A card in the trash or in another project is not found.",
       "annotations": {

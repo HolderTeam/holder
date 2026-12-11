@@ -14,12 +14,10 @@ private class RecordingUriLauncher : Object, HolderLinux.IUriLauncher {
     }
 }
 
-// The navigator wired as the window wires it, around a controller backed by the fake API. Its card
-// list holds two cards of the selected project and one of another project.
+// The navigator wired as the window wires it, around a controller backed by the fake API.
 private class NavigatorFixture : WorkspaceFixture {
     public MainControllerFakeApi api = new MainControllerFakeApi();
     public MainControllerTestHarness harness;
-    public GLib.ListStore card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
     public RecordingUriLauncher launcher = new RecordingUriLauncher();
     public HolderLinux.WindowInternalLinkNavigator navigator;
     public Gee.ArrayList<string> previews = new Gee.ArrayList<string>();
@@ -29,16 +27,14 @@ private class NavigatorFixture : WorkspaceFixture {
 
     public NavigatorFixture() {
         base();
+        api.include_card2 = true;
         api.get_card_before_complete_hook = (card_id) => {
             requested_cards.add(card_id);
         };
         harness = new MainControllerTestHarness(api, new TestScheduler(), new FakeClock());
         var controller = harness.controller;
-        card_store.append(new HolderLinux.CardSummary("c1", "p1", "Card 1", "c1.md", 1024.0, null, 20, 20));
-        card_store.append(new HolderLinux.CardSummary("c2", "p1", "Card 2", "c2.md", 2048.0, null, 21, 21));
-        card_store.append(new HolderLinux.CardSummary("x9", "p-other", "Elsewhere", "x9.md", 1.0, null, 1, 1));
-
-        var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
+        var card_store = harness.card_store;
+        var project_store = harness.project_store;
         var project_selection = new Gtk.SingleSelection(project_store);
         var card_selection = new Gtk.SingleSelection(card_store);
         var thread_selection = new Gtk.SingleSelection(new GLib.ListStore(typeof(HolderLinux.AiThreadSummary)));
@@ -63,7 +59,6 @@ private class NavigatorFixture : WorkspaceFixture {
             new HolderLinux.TagNavigationController(),
             workspace.editor_buffer,
             workspace.editor_view,
-            card_store,
             controller,
             orchestrator,
             new HolderLinux.CardActionDialogAdapter(window),
@@ -79,7 +74,8 @@ private class NavigatorFixture : WorkspaceFixture {
         });
 
         controller.reload_everything.begin();
-        assert(wait_for_condition(() => controller.selected_project_id() == "p1"));
+        assert(wait_for_condition(() => controller.selected_project_id() == "p1" &&
+            card_store.get_n_items() == 2));
     }
 
     // Puts text in the editor with the cursor just after the first occurrence of `at`.
@@ -146,11 +142,77 @@ private void test_only_ctrl_enter_navigates() {
 
 private void test_ctrl_enter_on_a_link_opens_its_card() {
     var f = new NavigatorFixture();
+    f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("c2", "STRASSE"));
+    f.type_with_cursor_in("See [[straße]] here", "[[stra");
+
+    assert(f.ctrl_enter());
+    assert(f.api.reference_project_id == "p1" && f.api.last_reference == "straße");
+    assert(!f.requested_cards.contains("c2"));
+    assert(wait_for_condition(() => f.requested_cards.contains("c2")));
+    f.destroy();
+}
+
+private void test_a_link_can_open_a_card_missing_from_the_recent_list() {
+    var f = new NavigatorFixture();
+    var list_calls = f.api.list_cards_calls;
+    f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("older-card", "Older card"));
+    f.type_with_cursor_in("See [[Older card]] here", "[[Older");
+
+    assert(f.ctrl_enter());
+    assert(wait_for_condition(() => f.requested_cards.contains("older-card")));
+    assert(f.api.card_metadata_calls == 1);
+    assert(f.api.list_cards_calls == list_calls);
+    f.destroy();
+}
+
+private void test_an_ambiguous_link_opens_a_candidate_from_the_next_page() {
+    var f = new NavigatorFixture();
+    f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("c1", "Same title"));
+    f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("c2", "Same title"));
+    f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("c3", "Same title"));
+    f.type_with_cursor_in("See [[Same title]] here", "[[Same");
+
+    assert(f.ctrl_enter());
+    assert(wait_for_condition(() => f.window.get_visible_dialog() != null));
+    var dialog = (Adw.AlertDialog) (!) f.window.get_visible_dialog();
+    assert(dialog.get_heading() == "Choose Linked Card");
+    assert(dialog.get_response_label("c1") == "Same title (c1)");
+    assert(!dialog.has_response("c3"));
+    dialog.response("next-page");
+    assert(wait_for_condition(() => {
+        var visible = f.window.get_visible_dialog() as Adw.AlertDialog;
+        return visible != null && visible.has_response("c3");
+    }));
+    var next_page = (Adw.AlertDialog) (!) f.window.get_visible_dialog();
+    assert(f.api.reference_page_offsets.size == 2 && f.api.reference_page_offsets[1] == 2);
+    assert(f.api.reference_page_match_kind == "exact_title");
+    assert(!f.requested_cards.contains("c3"));
+    next_page.response("c3");
+    assert(wait_for_condition(() => f.requested_cards.contains("c3")));
+    f.destroy();
+}
+
+private void test_a_superseded_lookup_does_not_open_a_create_dialog() {
+    var f = new NavigatorFixture();
+    f.type_with_cursor_in("See [[Missing]] here", "[[Missing");
+    assert(f.ctrl_enter());
+
+    f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("c2", "Card 2"));
+    f.type_with_cursor_in("See [[Card 2]] here", "[[Card");
+    assert(f.ctrl_enter());
+    assert(wait_for_condition(() => f.requested_cards.contains("c2")));
+    assert(f.window.get_visible_dialog() == null);
+    f.destroy();
+}
+
+private void test_a_lookup_error_is_not_a_missing_card() {
+    var f = new NavigatorFixture();
+    f.api.reference_failure = "network unavailable";
     f.type_with_cursor_in("See [[Card 2]] here", "[[Card");
 
     assert(f.ctrl_enter());
-
-    assert(wait_for_condition(() => f.requested_cards.contains("c2")));
+    assert(wait_for_condition(() => f.has_toast("Could not open link: network unavailable")));
+    assert(f.window.get_visible_dialog() == null);
     f.destroy();
 }
 
@@ -161,8 +223,8 @@ private void test_a_link_to_a_missing_card_offers_to_create_it() {
     // Elsewhere belongs to another project, so it does not count.
     assert(f.ctrl_enter());
 
-    assert(f.has_toast("No card matches [[Elsewhere]]."));
     assert(wait_for_condition(() => f.window.get_visible_dialog() != null));
+    assert(f.has_toast("No card matches [[Elsewhere]]."));
     var dialog = (Adw.AlertDialog) (!) f.window.get_visible_dialog();
     assert(dialog.get_heading() == "Create Linked Card?");
     dialog.response("create");
@@ -185,8 +247,7 @@ private void test_a_saved_tag_shows_the_tags_tool() {
     var f = new NavigatorFixture();
     var text = "Fix the #boiler soon";
     f.api.current_tag_occurrences = { new HolderLinux.CardTagOccurrence("boiler", 8, 15) };
-    assert(wait_for_condition(() => f.harness.card_store.get_n_items() > 0));
-    f.harness.card_selection.set_selected_index(0);
+    f.harness.controller.card_selection_requested("c1");
     f.harness.controller.load_card_by_id.begin("c1");
     assert(wait_for_condition(() => f.harness.controller.get_current_card() != null));
     f.type_with_cursor_in(text, "#boi");
@@ -220,6 +281,7 @@ private void test_plain_text_leads_nowhere() {
 
 private void test_a_ctrl_click_navigates_where_it_lands() {
     var f = new NavigatorFixture();
+    f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("c2", "Card 2"));
     f.present();
     f.type_with_cursor_in("See [[Card 2]] here", "[[Card");
     av_settle();
@@ -249,6 +311,10 @@ internal void register_internal_link_navigator_tests() {
     av_add_test("/app_views/internal_link_navigator/refresh_connections", test_refreshing_connections_reads_the_links_in_the_editor);
     av_add_test("/app_views/internal_link_navigator/only_ctrl_enter", test_only_ctrl_enter_navigates);
     av_add_test("/app_views/internal_link_navigator/opens_linked_card", test_ctrl_enter_on_a_link_opens_its_card);
+    av_add_test("/app_views/internal_link_navigator/opens_uncached_card", test_a_link_can_open_a_card_missing_from_the_recent_list);
+    av_add_test("/app_views/internal_link_navigator/chooses_ambiguous_card", test_an_ambiguous_link_opens_a_candidate_from_the_next_page);
+    av_add_test("/app_views/internal_link_navigator/ignores_superseded_lookup", test_a_superseded_lookup_does_not_open_a_create_dialog);
+    av_add_test("/app_views/internal_link_navigator/lookup_error", test_a_lookup_error_is_not_a_missing_card);
     av_add_test("/app_views/internal_link_navigator/offers_to_create", test_a_link_to_a_missing_card_offers_to_create_it);
     av_add_test("/app_views/internal_link_navigator/resource_preview", test_a_resource_image_asks_for_its_preview);
     av_add_test("/app_views/internal_link_navigator/shows_tag", test_a_saved_tag_shows_the_tags_tool);

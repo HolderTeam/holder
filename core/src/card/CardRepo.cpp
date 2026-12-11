@@ -237,7 +237,8 @@ std::vector<holder::model::Card> CardRepo::find_by_id_prefix(
     const std::string& project_id,
     const std::string& prefix,
     holder::model::CardScope scope,
-    int limit
+    int limit,
+    int offset
 ) const {
   if (limit <= 0) return {};
 
@@ -249,7 +250,7 @@ std::vector<holder::model::Card> CardRepo::find_by_id_prefix(
       "created_at, updated_at, deleted_at "
       "FROM cards WHERE project_id = ? AND card_id >= ? AND card_id < (? || '~') "
       "AND substr(card_id, 1, length(?)) = ?" +
-      deletion_scope_clause(scope) + " ORDER BY card_id ASC LIMIT ?;";
+      deletion_scope_clause(scope) + " ORDER BY card_id ASC LIMIT ? OFFSET ?;";
 
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
@@ -262,6 +263,7 @@ std::vector<holder::model::Card> CardRepo::find_by_id_prefix(
   bind_text(stmt, 4, prefix);
   bind_text(stmt, 5, prefix);
   sqlite3_bind_int(stmt, 6, limit);
+  sqlite3_bind_int(stmt, 7, offset);
 
   std::vector<holder::model::Card> out;
   while (true) {
@@ -282,7 +284,8 @@ std::vector<holder::model::Card> CardRepo::find_by_title_ignoring_case(
     const std::string& project_id,
     const std::string& title,
     holder::model::CardScope scope,
-    int limit
+    int limit,
+    int offset
 ) const {
   if (limit <= 0) return {};
   const std::string sql = "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
@@ -312,7 +315,13 @@ std::vector<holder::model::Card> CardRepo::find_by_title_ignoring_case(
       throw_sqlite(db_.handle(), "find cards by title ignoring case failed"); // LCOV_EXCL_LINE
     }
     auto card = read_card(stmt);
-    if (holder::text::caseless_key(card.title) == wanted) out.push_back(std::move(card));
+    if (holder::text::caseless_key(card.title) == wanted) {
+      if (offset > 0) {
+        --offset;
+      } else {
+        out.push_back(std::move(card));
+      }
+    }
   }
   return out;
 }

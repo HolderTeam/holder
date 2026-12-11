@@ -2,8 +2,7 @@ namespace HolderLinux {
 
 internal enum EditorNavigationKind {
     NONE,
-    OPEN_CARD,
-    CREATE_PROMPT,
+    CARD_REFERENCE,
     RESOURCE_PREVIEW,
     SHOW_TAG,
     OPEN_URI
@@ -11,14 +10,11 @@ internal enum EditorNavigationKind {
 
 internal class EditorNavigationResult : Object {
     public EditorNavigationKind kind { get; construct; }
-    // Card id, create-card target, resource id, tag or URI depending on kind.
+    // Card reference, resource id, tag or URI depending on kind.
     public string? payload { get; construct; }
-    public string? toast_message { get; construct; }
 
-    public EditorNavigationResult(EditorNavigationKind kind,
-                                  string? payload = null,
-                                  string? toast_message = null) {
-        Object(kind: kind, payload: payload, toast_message: toast_message);
+    public EditorNavigationResult(EditorNavigationKind kind, string? payload = null) {
+        Object(kind: kind, payload: payload);
     }
 }
 
@@ -51,20 +47,6 @@ internal class EditorNavigationResolver : Object {
         return ctrl_held && (keyval == KEYVAL_RETURN || keyval == KEYVAL_KP_ENTER);
     }
 
-    public static Gee.ArrayList<CardSummary> cards_for_project(string? project_id,
-                                                               Gee.List<CardSummary> cards) {
-        var project_cards = new Gee.ArrayList<CardSummary>();
-        if (project_id == null) {
-            return project_cards;
-        }
-        foreach (var card in cards) {
-            if (card.project_id == project_id) {
-                project_cards.add(card);
-            }
-        }
-        return project_cards;
-    }
-
     public static string launch_failure_message(string details) {
         return "Could not open link: %s".printf(details);
     }
@@ -76,23 +58,14 @@ internal class EditorNavigationResolver : Object {
                                           int document_byte_offset,
                                           string? line_text,
                                           int line_byte_offset,
-                                          Gee.List<CardSummary> project_cards,
                                           bool has_unsaved_changes,
                                           CardTagOccurrence[]? tag_occurrences) {
         string? target = null;
         if (line_text != null && line_text.length > 0) {
             target = internal_link_controller.extract_target_from_line(line_text, line_byte_offset);
         }
-        var decision = internal_link_controller.decide_navigation(target, project_cards);
-        if (decision.handled) {
-            if (decision.open_card_id == null) {
-                return new EditorNavigationResult(
-                    EditorNavigationKind.CREATE_PROMPT,
-                    decision.create_target,
-                    decision.toast_message
-                );
-            }
-            return new EditorNavigationResult(EditorNavigationKind.OPEN_CARD, decision.open_card_id);
+        if (target != null) {
+            return new EditorNavigationResult(EditorNavigationKind.CARD_REFERENCE, target);
         }
 
         var resource_id = resource_image_controller.resource_id_at_byte_offset(

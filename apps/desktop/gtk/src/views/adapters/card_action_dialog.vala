@@ -72,6 +72,26 @@ internal class CardActionDialogAdapter : Object {
         });
         dialog.present(parent);
     }
+
+    public async string choose_linked_card(string target, Gee.List<CardReferenceCandidate> candidates,
+                                            bool has_previous, bool has_more) {
+        var dialog = new Adw.AlertDialog(
+            "Choose Linked Card",
+            candidates.is_empty ? "No further matches are available." : "More than one card matches [[%s]].".printf(target)
+        );
+        dialog.add_response("cancel", "Cancel");
+        if (has_previous) {
+            dialog.add_response("previous-page", "Previous Matches");
+        }
+        foreach (var candidate in candidates) {
+            dialog.add_response(candidate.card_id, "%s (%s)".printf(candidate.title, candidate.card_id));
+        }
+        if (has_more) {
+            dialog.add_response("next-page", "More Matches");
+        }
+        dialog.set_close_response("cancel");
+        return yield dialog.choose(parent, null);
+    }
 }
 
 }

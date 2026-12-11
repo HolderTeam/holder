@@ -67,7 +67,7 @@ def test_available_daemon(port, env, card, rest):
         "get_card_history_snapshot", "get_card_metadata", "get_card_neighbours", "get_resource", "get_resource_history_snapshot",
         "get_extraction_ocr", "get_translation", "list_extraction_translations",
         "list_asset_extractions", "list_card_backlinks", "list_card_history", "list_card_links", "list_card_milestones",
-        "list_card_resources", "list_cards",
+        "list_card_reference_candidates", "list_card_resources", "list_cards",
         "list_milestones_by_day", "list_milestones_by_instant", "list_project_history", "list_project_tags",
         "list_resource_backlinks", "list_resource_history", "list_resources", "list_trash",
         "resolve_card_reference", "search_ai_messages", "search_cards", "search_pdf_pages", "search_resources",
@@ -110,6 +110,17 @@ def test_available_daemon(port, env, card, rest):
         assert resolved["status"] == "resolved"
         assert resolved["match_kind"] == "exact_title"
         assert resolved["card"]["card_id"] == card["card_id"]
+        candidates_request = {"reference": card["title"], "match_kind": resolved["match_kind"], "limit": 1}
+        send(process, "tools/call", "list-card-reference-candidates", _meta=metadata,
+             name="list_card_reference_candidates", arguments={"request": candidates_request})
+        assert result(process, "list-card-reference-candidates")["structuredContent"]["data"] == {
+            "candidates": [resolved["card"]],
+        }
+        send(process, "tools/call", "list-foreign-reference-candidates", _meta=metadata,
+             name="list_card_reference_candidates", arguments={"request": {**candidates_request, "project_id": "other"}})
+        denied = result(process, "list-foreign-reference-candidates")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
         send(process, "tools/call", "resolve-foreign-reference", _meta=metadata, name="resolve_card_reference",
              arguments={"request": {**reference, "project_id": "other"}})
         denied = result(process, "resolve-foreign-reference")

@@ -121,6 +121,12 @@ from .card_move_intent import CardMoveIntent
 from .card_neighbours import CardNeighbours
 from .card_neighbours_response import CardNeighboursResponse
 from .card_reference_candidate import CardReferenceCandidate
+from .card_reference_candidate_page import CardReferenceCandidatePage
+from .card_reference_candidate_page_response import CardReferenceCandidatePageResponse
+from .card_reference_candidates_request import CardReferenceCandidatesRequest
+from .card_reference_candidates_request_match_kind import (
+    CardReferenceCandidatesRequestMatchKind,
+)
 from .card_reference_resolve_data import CardReferenceResolveData
 from .card_reference_resolve_data_response import CardReferenceResolveDataResponse
 from .card_reference_resolve_data_status import CardReferenceResolveDataStatus
@@ -492,6 +498,10 @@ __all__ = (
     "CardNeighbours",
     "CardNeighboursResponse",
     "CardReferenceCandidate",
+    "CardReferenceCandidatePage",
+    "CardReferenceCandidatePageResponse",
+    "CardReferenceCandidatesRequest",
+    "CardReferenceCandidatesRequestMatchKind",
     "CardReferenceResolveData",
     "CardReferenceResolveDataResponse",
     "CardReferenceResolveDataStatus",

@@ -67,7 +67,8 @@ class CardRepo {
       const std::string& project_id,
       const std::string& prefix,
       holder::model::CardScope scope,
-      int limit
+      int limit,
+      int offset = 0
   ) const;
   std::vector<holder::model::Card> find_by_exact_title(
       const std::string& project_id,
@@ -77,12 +78,13 @@ class CardRepo {
       int offset = 0
   ) const;
   /// Cards whose title equals [title] ignoring case (holder::text::caseless_key), in card ID
-  /// order. Reads the project's titles, so call it only after cheaper lookups miss.
+  /// order. Checks full titles for candidates that share the indexed title key.
   std::vector<holder::model::Card> find_by_title_ignoring_case(
       const std::string& project_id,
       const std::string& title,
       holder::model::CardScope scope,
-      int limit
+      int limit,
+      int offset = 0
   ) const;
 
   std::vector<holder::model::Card> list_roots(const std::string& project_id) const;

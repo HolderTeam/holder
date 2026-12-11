@@ -91,7 +91,53 @@ public class FakeEditorRecoveryDraftService : Object, HolderLinux.IEditorRecover
 public delegate void ListCardLinksHook(string card_id);
 public delegate void AiConfigCallHook();
 
-public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IMilestoneApi {
+public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IMilestoneApi, HolderLinux.ICardReferenceApi {
+    public Gee.ArrayList<HolderLinux.CardReferenceCandidate> reference_candidates =
+        new Gee.ArrayList<HolderLinux.CardReferenceCandidate>();
+    public string? reference_project_id = null;
+    public string? last_reference = null;
+    public string? reference_failure = null;
+    public Gee.ArrayList<int> reference_page_offsets = new Gee.ArrayList<int>();
+    public string? reference_page_match_kind = null;
+    public int card_metadata_calls = 0;
+
+    public async HolderLinux.CardReferenceResolution resolve_card_reference(
+        string project_id, string reference
+    ) throws Error {
+        reference_project_id = project_id;
+        last_reference = reference;
+        var candidates = new Gee.ArrayList<HolderLinux.CardReferenceCandidate>();
+        for (int i = 0; i < int.min(2, reference_candidates.size); i++) {
+            candidates.add(reference_candidates[i]);
+        }
+        Idle.add(resolve_card_reference.callback);
+        yield;
+        if (reference_failure != null) {
+            throw new IOError.FAILED((!) reference_failure);
+        }
+        return new HolderLinux.CardReferenceResolution(candidates, candidates.size == 2 ? "exact_title" : null);
+    }
+
+    public async HolderLinux.CardReferenceCandidatePage list_card_reference_candidates(
+        string project_id, string reference, string match_kind, int offset
+    ) throws Error {
+        reference_page_match_kind = match_kind;
+        reference_page_offsets.add(offset);
+        var candidates = new Gee.ArrayList<HolderLinux.CardReferenceCandidate>();
+        int end = int.min(offset + 2, reference_candidates.size);
+        for (int i = offset; i < end; i++) {
+            candidates.add(reference_candidates[i]);
+        }
+        return new HolderLinux.CardReferenceCandidatePage(
+            candidates, end < reference_candidates.size ? end : 0
+        );
+    }
+
+    public async HolderLinux.CardSummary get_card_metadata(string project_id, string card_id) throws Error {
+        card_metadata_calls++;
+        return new HolderLinux.CardSummary(card_id, project_id, "Linked card", "link.md", 1024, null, 1, 1);
+    }
+
     public int list_projects_calls = 0;
     public int list_cards_calls = 0;
     public int get_card_calls = 0;
