@@ -11,11 +11,7 @@ import team.holder.android.HolderNative
 /**
  * Downloads (or reads back from an on-disk cache, keyed by resourceId) a non-image
  * Resource's bytes and hands them to whatever app the user has installed for its media
- * type, via `ACTION_VIEW` and a `FileProvider`-granted `content://` URI -- Holder itself
- * never renders anything beyond images; the phone already has good apps for PDFs, office
- * documents, and everything else, matching holder-desktop's own committed philosophy
- * (see `ASSET_PREVIEW_PLAN.md`: metadata-preview-then-open-externally, not embedded
- * rendering, even for PDF).
+ * type, via `ACTION_VIEW` and a `FileProvider`-granted `content://` URI.
  *
  * Requires the `androidx.core.content.FileProvider` `<provider>` declared in
  * AndroidManifest.xml (authority `${applicationId}.fileprovider`) and its
