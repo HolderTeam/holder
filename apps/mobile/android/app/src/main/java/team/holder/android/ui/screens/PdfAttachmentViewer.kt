@@ -1,6 +1,9 @@
 package team.holder.android.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,18 +28,31 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.io.File
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderAsset
@@ -75,6 +91,10 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
     }
     val textView = textViews.firstOrNull { it.id == selectedView }
     val pageCount = maxOf(pdfPageCount, textViews.maxOfOrNull { it.pages.keys.maxOrNull() ?: 0 } ?: 0)
+    var zoomed by remember(asset, page, textView?.id) { mutableStateOf(false) }
+    val turnPage by rememberUpdatedState<(Int) -> Unit> { delta ->
+        if (page + delta in 1..pageCount) page += delta
+    }
 
     LaunchedEffect(asset) { file = runCatching { withContext(Dispatchers.IO) { loadPdfFile(context, asset) } } }
     LaunchedEffect(projectId, asset) {
@@ -110,12 +130,27 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = { page-- }, enabled = page > 1) { Text("Previous") }
+                    TextButton(onClick = { turnPage(-1) }, enabled = page > 1) { Text("Previous") }
                     Text(if (pageCount > 0) "Page $page of $pageCount" else "Page $page", style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { page++ }, enabled = page < pageCount) { Text("Next") }
+                    TextButton(onClick = { turnPage(1) }, enabled = page < pageCount) { Text("Next") }
                 }
                 Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(16.dp)
+                        .pointerInput(zoomed, pageCount > 1) {
+                            if (zoomed || pageCount <= 1) return@pointerInput
+                            val threshold = maxOf(48.dp.toPx(), size.width * 0.12f)
+                            var distance = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { distance = 0f },
+                                onDragEnd = {
+                                    if (abs(distance) >= threshold) turnPage(if (distance < 0) 1 else -1)
+                                },
+                                onHorizontalDrag = { change, delta ->
+                                    change.consume()
+                                    distance += delta
+                                },
+                            )
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
@@ -132,7 +167,12 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
                             if (bitmap == null) {
                                 Text("PDF page is unavailable")
                             } else {
-                                Image(bitmap.asImageBitmap(), contentDescription = "PDF page $page", modifier = Modifier.fillMaxSize())
+                                PdfPageImage(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    page = page,
+                                    zoomed = zoomed,
+                                    onToggleZoom = { zoomed = !zoomed },
+                                )
                             }
                         }
                     }
@@ -140,6 +180,66 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
             }
         }
     }
+}
+
+private const val PDF_ZOOM = 2f
+
+@Composable
+private fun PdfPageImage(bitmap: ImageBitmap, page: Int, zoomed: Boolean, onToggleZoom: () -> Unit) {
+    val imageSize = remember(bitmap) { Size(bitmap.width.toFloat(), bitmap.height.toFloat()) }
+    var pan by remember(page) { mutableStateOf(Offset.Zero) }
+    val toggleZoom by rememberUpdatedState(onToggleZoom)
+    val zoomLabel = if (zoomed) "Zoom out" else "Zoom in"
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .semantics(mergeDescendants = true) {
+                stateDescription = if (zoomed) "Zoomed in" else "Fit to screen"
+                onClick(label = zoomLabel) {
+                    pan = Offset.Zero
+                    toggleZoom()
+                    true
+                }
+            }
+            .pointerInput(zoomed, imageSize) {
+                detectTapGestures { tap ->
+                    val viewport = size.toSize()
+                    val center = Offset(viewport.width / 2f, viewport.height / 2f)
+                    pan = if (zoomed) Offset.Zero else boundedPdfPan((center - tap) * (PDF_ZOOM - 1f), imageSize, viewport)
+                    toggleZoom()
+                }
+            }
+            .pointerInput(zoomed, imageSize) {
+                if (!zoomed) return@pointerInput
+                detectDragGestures { change, delta ->
+                    change.consume()
+                    pan = boundedPdfPan(pan + delta, imageSize, size.toSize())
+                }
+            },
+    ) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = "PDF page $page",
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                if (zoomed) {
+                    val boundedPan = boundedPdfPan(pan, imageSize, size)
+                    scaleX = PDF_ZOOM
+                    scaleY = PDF_ZOOM
+                    translationX = boundedPan.x
+                    translationY = boundedPan.y
+                }
+            },
+        )
+    }
+}
+
+private fun boundedPdfPan(pan: Offset, image: Size, viewport: Size): Offset {
+    val fit = ContentScale.Fit.computeScaleFactor(image, viewport)
+    val maxX = ((image.width * fit.scaleX * PDF_ZOOM - viewport.width) / 2f).coerceAtLeast(0f)
+    val maxY = ((image.height * fit.scaleY * PDF_ZOOM - viewport.height) / 2f).coerceAtLeast(0f)
+    return Offset(pan.x.coerceIn(-maxX, maxX), pan.y.coerceIn(-maxY, maxY))
 }
 
 @Composable

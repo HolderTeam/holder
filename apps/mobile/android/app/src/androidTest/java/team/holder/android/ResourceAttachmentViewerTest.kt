@@ -2,13 +2,20 @@ package team.holder.android
 
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -133,6 +140,36 @@ class ResourceAttachmentViewerTest {
         awaitText("Deuxième page")
         awaitText("Page 2 of 2")
         composeRule.onNodeWithText("Page 2 of 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun cardPdf_swipesBetweenPagesAndPansOnlyWhileZoomedIn() {
+        openPdf(createPdfWithSavedText())
+        awaitPdfPage(1)
+        val first = composeRule.onNodeWithContentDescription("PDF page 1")
+        first.performTouchInput { swipeRight() }
+        first.assertIsDisplayed()
+        first.performTouchInput { swipeLeft() }
+
+        awaitPdfPage(2)
+        val second = composeRule.onNodeWithContentDescription("PDF page 2")
+        second.performTouchInput { swipeLeft() }
+        second.assertIsDisplayed()
+        second.performTouchInput { click() }
+        second.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Zoomed in"))
+        second.performTouchInput { swipeRight() }
+        second.assertIsDisplayed()
+        second.performClick()
+        second.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fit to screen"))
+
+        second.performTouchInput { swipeRight() }
+        awaitPdfPage(1)
+        first.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fit to screen"))
+
+        first.performTouchInput { click() }
+        composeRule.onNodeWithText("Next").performClick()
+        awaitPdfPage(2)
+        second.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fit to screen"))
     }
 
     @Test
