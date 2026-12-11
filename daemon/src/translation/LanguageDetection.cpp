@@ -58,7 +58,8 @@ std::string classify(void* classifier, std::string_view sample_text) {
 }
 
 std::filesystem::path fingerprint_directory() {
-  if (const auto* configured = std::getenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR"); configured && *configured)
+  if (const auto* configured = std::getenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR");
+      configured && *configured)
     return configured;
 
   const auto executable = holder::platform::current_executable_path();
