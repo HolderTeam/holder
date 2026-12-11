@@ -534,7 +534,7 @@ jobs:
             if [[ -e "$system_catalogue" || -L "$system_catalogue" ]]; then
               backup_dir="$(sudo mktemp -d "${system_catalogue}.holder-smoke.XXXXXX")"
               restore_system_catalogue() {
-                if [[ -e "$backup_dir/catalogue" || -L "$backup_dir/catalogue" ]]; then
+                if sudo test -e "$backup_dir/catalogue" || sudo test -L "$backup_dir/catalogue"; then
                   sudo mv -T -- "$backup_dir/catalogue" "$system_catalogue"
                 fi
                 sudo rmdir -- "$backup_dir"
