@@ -164,6 +164,14 @@ class LinuxDogtailDriver(FrontendDriver):
         width, height = label.size
         rawinput.doubleClick(int(x + width / 2), int(y + height / 2))
 
+    def assert_only_search_result(self, query: str, expected: str, excluded: str) -> None:
+        # GTK publishes card results before PDF results. Wait for the PDF row
+        # before checking the final count and the other project's title.
+        self._wait_for(lambda: self._find_search_result_title(expected))
+        assert self._find_search_result_title(excluded) is None, f"Unexpected search result: {excluded}"
+        summary = f'1 result(s) for "{query}"'
+        assert self._has_visible_named(summary), f"Missing search summary: {summary}"
+
     def attach_pdf(self, path: str) -> None:
         from dogtail import tree
 

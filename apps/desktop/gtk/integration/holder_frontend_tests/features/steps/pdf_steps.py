@@ -1,7 +1,9 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+from shutil import copyfile
 import subprocess
+from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from urllib.parse import urlencode
 from uuid import uuid4
@@ -12,6 +14,7 @@ from holder_frontend_tests.fixture_http import fixture_request
 
 DAEMON = Path(__file__).resolve().parents[7] / "daemon"
 SCAN = DAEMON / "tests/fixtures/ocr/fiche-par-idee.pdf"
+OTHER_SCAN_FILENAME = "separate-project-fiche-par-idee.pdf"
 LOCKE = DAEMON / "docs/pdf-demonstrations/locke-commonplace-books-1706.pdf"
 PHRASE = '"une fiche par"'
 
@@ -45,7 +48,7 @@ def seed_project(name):
     return project, card, location_id
 
 
-def find_scan(project, scan):
+def find_scan(project, scan, filename=SCAN.name):
     query = urlencode({"project_id": project["project_id"], "q": PHRASE})
     deadline = monotonic() + 30
     while monotonic() < deadline:
@@ -54,7 +57,7 @@ def find_scan(project, scan):
             hit, = hits
             assert hit["resource_id"] == scan["resource_id"], hit
             assert hit["pdf_page"] == {
-                "asset_id": scan["asset_id"], "filename": SCAN.name, "page_number": 2,
+                "asset_id": scan["asset_id"], "filename": filename, "page_number": 2,
             }, hit
             return hit
         sleep(0.1)
@@ -68,8 +71,11 @@ def seed_pdf_projects(context):
         "project_id": context.pdf_project["project_id"], "location_id": location_id,
     })
     other, other_card, other_location = seed_project("Separate French PDF")
-    other_scan = import_pdf(other["project_id"], other_card["card_id"], other_location, SCAN)
-    find_scan(other, other_scan)
+    with TemporaryDirectory() as temporary:
+        other_path = Path(temporary) / OTHER_SCAN_FILENAME
+        copyfile(SCAN, other_path)
+        other_scan = import_pdf(other["project_id"], other_card["card_id"], other_location, other_path)
+    find_scan(other, other_scan, OTHER_SCAN_FILENAME)
 
 
 @when("I open the PDF source card")
@@ -159,7 +165,9 @@ def load_multi_asset_revision(context):
 def open_scan(context):
     context.driver.select_project(context.pdf_project["name"])
     context.driver.search_cards(PHRASE)
-    context.driver.open_search_result(f"{SCAN.name} · Page 2")
+    title = f"{SCAN.name} · Page 2"
+    context.driver.assert_only_search_result(PHRASE, title, f"{OTHER_SCAN_FILENAME} · Page 2")
+    context.driver.open_search_result(title)
 
 
 @then('the PDF preview should show "{text}"')

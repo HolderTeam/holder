@@ -8,7 +8,7 @@ run-name: ${{ inputs.release_request || github.event.pull_request.title || githu
 
 on:
   # Pull requests always start this workflow so that its required result check is reported;
-  # the changes job decides whether the desktop jobs run. Keep its pattern in step with these paths.
+  # the changes job selects the desktop and Linux integration jobs. Keep its patterns in step with these paths.
   pull_request:
   push:
     branches:
@@ -16,9 +16,27 @@ on:
     paths:
       - VERSION
       - apps/desktop/**
+      - .gitmodules
+      - api/**
+      - cli/**
+      - common/**
+      - core/**
+      - daemon/CMakeLists.txt
+      - daemon/assets/**
+      - daemon/cmake/**
+      - daemon/config/**
+      - daemon/packaging/**
+      - daemon/schema/**
+      - daemon/src/**
+      - daemon/submodules/**
+      - daemon/docs/pdf-demonstrations/locke-commonplace-books-1706.pdf
+      - daemon/tests/fixtures/ocr/fiche-par-idee.pdf
+      - .github/actions/core-ubuntu-packages/**
       - .github/workflows/desktop-ci.yml
       - .github/workflows/daemon-ubuntu-packages.yml
-      - .github/scripts/*daemon-debs.sh
+      - .github/scripts/fetch-core-debs.sh
+      - .github/scripts/fetch-daemon-debs.sh
+      - .github/scripts/publish-daemon-debs.sh
       - .github/scripts/ubuntu-daemon-package-key.sh
       - .github/scripts/tests/test_ubuntu_daemon_packages.py
   workflow_dispatch:
@@ -51,8 +69,9 @@ jobs:
         working-directory: .
     outputs:
       desktop: ${{ steps.select.outputs.desktop }}
+      linux_integration: ${{ steps.select.outputs.linux_integration }}
     steps:
-      - if: github.event_name == 'pull_request'
+      - if: github.event_name != 'workflow_dispatch'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -62,23 +81,38 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BUILD_TYPE: ${{ inputs.build_type }}
+          BEFORE: ${{ github.event.before }}
         run: |
           case "$BUILD_TYPE" in
             ""|debug|debugoptimized|release) ;;
             *) echo "build_type must be blank, debug, debugoptimized or release; got '$BUILD_TYPE'" >&2; exit 1 ;;
           esac
-          if [[ "$EVENT" != pull_request ]]; then
-            echo "desktop=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          desktop=true
+          linux_integration=true
+          if [[ "$EVENT" == pull_request ]]; then
+            # The pull request merge commit's parents are the base and the pull request head.
+            changed=$(git diff --no-renames --name-only HEAD^1...HEAD^2)
+          elif [[ "$EVENT" == push ]] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            changed=$(git diff --no-renames --name-only "$BEFORE" HEAD)
           fi
-          # The pull request merge commit's parents are the base and the pull request head.
-          changed=$(git diff --name-only HEAD^1...HEAD^2)
-          printf '%s\n' "$changed"
-          if grep -qE '^(VERSION$|apps/desktop/|\.github/workflows/(desktop-ci|daemon-ubuntu-packages)\.yml$|\.github/scripts/(fetch-daemon-debs|publish-daemon-debs|ubuntu-daemon-package-key)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$)' <<< "$changed"; then
-            echo "desktop=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "desktop=false" >> "$GITHUB_OUTPUT"
+          # Always build on manual runs and pushes with no available base.
+          if [[ -v changed ]]; then
+            printf '%s\n' "$changed"
+            if ! grep -qE '^(VERSION$|apps/desktop/|\.github/workflows/desktop-ci\.yml$)' <<< "$changed"; then
+              desktop=false
+              linux_integration=false
+              if grep -qE \
+                -e '^(\.gitmodules$|(api|cli|common|core)/)' \
+                -e '^daemon/((assets|cmake|config|packaging|schema|src|submodules)/|CMakeLists\.txt$)' \
+                -e '^daemon/(docs/pdf-demonstrations/locke-commonplace-books-1706|tests/fixtures/ocr/fiche-par-idee)\.pdf$' \
+                -e '^\.github/(actions/core-ubuntu-packages/|workflows/daemon-ubuntu-packages\.yml$)' \
+                -e '^\.github/scripts/(fetch-core-debs|fetch-daemon-debs|publish-daemon-debs|ubuntu-daemon-package-key)\.sh$' \
+                -e '^\.github/scripts/tests/test_ubuntu_daemon_packages\.py$' <<< "$changed"; then
+                linux_integration=true
+              fi
+            fi
           fi
+          printf 'desktop=%s\nlinux_integration=%s\n' "$desktop" "$linux_integration" >> "$GITHUB_OUTPUT"
 
   linux:
     needs: changes
@@ -254,7 +288,7 @@ jobs:
 
   linux-resolute:
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.linux_integration == 'true'
     runs-on: ubuntu-26.04
 
     steps:
@@ -341,14 +375,14 @@ jobs:
 
   linux-daemon-resolute:
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.linux_integration == 'true'
     uses: ./.github/workflows/daemon-ubuntu-packages.yml
     with:
       series: resolute
 
   linux-behave:
     needs: [changes, linux-resolute, linux-daemon-resolute]
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.linux_integration == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     defaults:
@@ -755,14 +789,14 @@ jobs:
     steps:
       - name: Check job results
         env:
-          SELECTED: ${{ needs.changes.outputs.desktop }}
+          DESKTOP: ${{ needs.changes.outputs.desktop }}
+          LINUX_INTEGRATION: ${{ needs.changes.outputs.linux_integration }}
           RESULTS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
-          jq -e --arg selected "$SELECTED" '
+          jq -e --arg desktop "$DESKTOP" --arg integration "$LINUX_INTEGRATION" '
+            def expected($selected): if $selected == "true" then "success" else "skipped" end;
             .changes.result == "success" and
-            (if $selected == "true" then
-               ([.linux, .["linux-resolute"], .["linux-daemon-resolute"], .["linux-behave"], .macos, .windows] | all(.result == "success"))
-             else
-               ([.linux, .["linux-resolute"], .["linux-daemon-resolute"], .["linux-behave"], .macos, .windows] | all(.result == "skipped"))
-             end)' <<< "$RESULTS" > /dev/null
+            ([.linux, .macos, .windows] | all(.result == expected($desktop))) and
+            ([.["linux-resolute"], .["linux-daemon-resolute"], .["linux-behave"]] |
+              all(.result == expected($integration)))' <<< "$RESULTS" > /dev/null
