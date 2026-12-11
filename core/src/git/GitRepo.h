@@ -201,6 +201,13 @@ class GitRepo {
       const std::filesystem::path& relative_path
   );
 
+  // Object ID of the file at a commit, without reading its contents. Missing commits and
+  // paths return nullopt.
+  std::optional<std::string> blob_oid_at(
+      const std::string& commit_oid_hex,
+      const std::filesystem::path& relative_path
+  );
+
   // Return commits reachable from HEAD, newest first, whose tree changes at least one of the
   // supplied paths. cursor_oid is the last examined commit from a previous page; when supplied,
   // results begin after it. One extra matching commit is read to determine has_more. The walk

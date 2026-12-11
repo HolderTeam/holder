@@ -1032,10 +1032,19 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         document = attach("existing.pdf", french)
         assert translations(document) == []
         reviewed_document = attach("reviewed.pdf", french + b"\nLes livres se trouvent dans cette salle.")
-        reviewed_revision = git("rev-parse", "HEAD")
+        extraction_commit = git("rev-parse", "HEAD")
         token = api.call("export_project_recovery_token", project_id=project, request={"pin": "1234"})
         shutil.copytree(root, remote)
+        api.call("create_card", project_id=project, card={"title": "Unrelated write before translating"})
+        reviewed_revision = git("rev-parse", "HEAD")
+        assert reviewed_revision != extraction_commit
+        extraction_path, = root.glob(f"resources/**/{reviewed_document}.json")
+        relative = extraction_path.relative_to(root).as_posix()
+        assert git("rev-parse", f"{reviewed_revision}:{relative}") == git(
+            "rev-parse", f"{extraction_commit}:{relative}",
+        )
         reviewed = review(reviewed_document, reviewed_revision)
+        assert reviewed["source"]["revision_oid"] == reviewed_revision
         monkeypatch.delenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR")
         daemon.restart()
         translation, = eventually(lambda: translations(document), bool)
@@ -1062,6 +1071,7 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         )
         assert refreshed["created_at"] == saved["created_at"]
         assert refreshed["pages"] != saved["pages"]
+        assert translations(reviewed_document) == [{"resource_id": reviewed["resource_id"]}]
         assert translations(document) == [translation, {"resource_id": reviewed_original["resource_id"]}]
         assert api.call("get_translation", project_id=project,
                         resource_id=reviewed_original["resource_id"]) == reviewed_original
@@ -1084,6 +1094,9 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
             assert eventually(lambda: incoming(document), bool) == [translation]
             incoming_reviewed, = eventually(lambda: incoming(reviewed_document), bool)
             assert incoming_reviewed["resource_id"] != reviewed["resource_id"]
+            automatic = received.call("get_translation", project_id=project,
+                                      resource_id=incoming_reviewed["resource_id"])
+            assert automatic["source"]["revision_oid"] == extraction_commit
             receiver_root = received.call("get_project", project_id=project)["root_path"]
             git("fetch", receiver_root, "HEAD")
             git("merge", "--no-edit", "FETCH_HEAD")

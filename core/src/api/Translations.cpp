@@ -79,18 +79,35 @@ std::string automatic_id(
   return id;
 }
 
-std::optional<std::string> current_translation_source_revision(
+std::optional<std::string> extraction_blob(
+    holder::git::GitRepo& repo,
+    const DocumentRevision& revision
+) {
+  if (!holder::resource::valid_extraction_reference(revision)) return std::nullopt;
+  try {
+    return repo.blob_oid_at(
+        revision.revision_oid,
+        holder::resource::resource_rel_path(revision.resource_id)
+    );
+  } catch (const std::runtime_error&) {
+    // Saved translations remain listable when historical Git objects are unavailable.
+    return std::nullopt;
+  }
+}
+
+std::optional<std::string> current_extraction_blob(
+    holder::git::GitRepo& repo,
     const holder::model::Project& project,
     const std::string& extraction_id
 ) {
-  // Saved translations remain listable when a checkout or its source history is unavailable.
   try {
-    holder::git::GitRepo repo;
     repo.open_existing(project.root_path);
-    return holder::resource::current_extraction_revision(repo, extraction_id).revision_oid;
+    const auto head = repo.head_oid();
+    if (head) return extraction_blob(repo, {extraction_id, *head});
   } catch (const std::runtime_error&) {
-    return std::nullopt;
+    // The checkout may be unavailable while the indexed translations are still readable.
   }
+  return std::nullopt;
 }
 
 std::optional<Translation> save_translation(
@@ -240,16 +257,28 @@ std::vector<TranslationReference> list_extraction_translations(
   if (!project) throw NotFound("Project not found");
   const holder::resource::ResourceRepo resources(context.db);
   auto saved = resources.list_translations(project_id, extraction_id, target_language);
-  const auto current = saved.empty() ? std::nullopt
-                                     : current_translation_source_revision(*project, extraction_id);
-  const auto preference = [&](const auto& translation) {
-    return std::pair{!current || translation.source_revision != *current, translation.automatic};
-  };
-  std::ranges::stable_sort(saved, {}, preference);
+  if (saved.empty()) return {};
+  holder::git::GitRepo repo;
+  const auto current = current_extraction_blob(repo, *project, extraction_id);
+  using Preference = std::pair<bool, bool>;
+  std::vector<std::pair<Preference, TranslationReference>> ranked;
+  ranked.reserve(saved.size());
+  for (auto& translation : saved) {
+    const bool same_blob = current &&
+                           extraction_blob(repo, {extraction_id, translation.source_revision}) ==
+                               current;
+    ranked.emplace_back(
+        Preference{!same_blob, translation.automatic},
+        TranslationReference{std::move(translation.resource_id)}
+    );
+  }
+  std::ranges::stable_sort(ranked, {}, [](const auto& entry) {
+    return entry.first;
+  });
   std::vector<TranslationReference> result;
-  result.reserve(saved.size());
-  for (auto& translation : saved)
-    result.push_back({std::move(translation.resource_id)});
+  result.reserve(ranked.size());
+  for (auto& entry : ranked)
+    result.push_back(std::move(entry.second));
   return result;
 }
 
@@ -283,15 +312,19 @@ std::optional<holder::contract::DocumentRevision> automatic_translation_source(
 
   const auto project = holder::project::ProjectRepo(db).get(project_id);
   if (!project) return std::nullopt;
-  auto revision = holder::contract::current_translation_source_revision(*project, extraction_id);
-  if (!revision || std::ranges::any_of(
-                       resources.list_translations(project_id, extraction_id, "en"),
-                       [&](const auto& translation) {
-                         return translation.source_revision == *revision;
-                       }
-                   ))
+  holder::git::GitRepo repo;
+  const auto current = holder::contract::current_extraction_blob(repo, *project, extraction_id);
+  if (!current || std::ranges::any_of(
+                      resources.list_translations(project_id, extraction_id, "en"),
+                      [&](const auto& translation) {
+                        return holder::contract::extraction_blob(
+                                   repo,
+                                   {extraction_id, translation.source_revision}
+                               ) == current;
+                      }
+                  ))
     return std::nullopt;
-  return holder::contract::DocumentRevision{extraction_id, std::move(*revision)};
+  return current_extraction_revision(repo, extraction_id);
 }
 
 void save_automatic_translation(
