@@ -591,6 +591,12 @@ if(HOLDER_ENABLE_NATIVE_TRANSLATION)
   target_link_libraries(holderd PRIVATE CTranslate2::ctranslate2 ICU::i18n ICU::uc absl::status
     LibArchive::LibArchive
     "${HOLDER_SENTENCEPIECE_LIBRARY}")
+  if(WIN32 AND VCPKG_TARGET_TRIPLET)
+    # The vcpkg SentencePiece archive does not carry its link dependencies.
+    find_package(Protobuf CONFIG REQUIRED)
+    target_link_libraries(holderd PRIVATE protobuf::libprotobuf-lite
+      absl::strings absl::flags absl::flags_parse absl::log absl::check)
+  endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_property(TARGET holderd APPEND PROPERTY LINK_DEPENDS
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCTranslate2Elf.cmake")

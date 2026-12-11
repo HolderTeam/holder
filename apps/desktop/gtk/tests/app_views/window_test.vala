@@ -212,6 +212,7 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
     public string? translation_source;
     public bool delay_translation;
     public SourceFunc? finish_translation;
+    public int translation_starts;
     public int translation_saves;
     public int translation_reads;
     public int translation_discards;
@@ -222,10 +223,9 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
     public async HolderLinux.PdfTranslationJob start_pdf_translation(string project_id, string extraction_id,
                                                                       string? source_language) throws Error {
         assert(project_id == "p1" && extraction_id == "current");
+        assert(source_language != null);
+        translation_starts++;
         translation_source = source_language;
-        if (source_language == null) {
-            return new HolderLinux.PdfTranslationJob("job", "failed", null, "Choose a source language.");
-        }
         if (source_language == "de") {
             return new HolderLinux.PdfTranslationJob("job", "failed", null, "Install the German translation model.");
         }
@@ -1073,15 +1073,20 @@ private void test_translate_saved_pdf_text() {
 
     preview_button(pane, "Translate to English").clicked();
     assert(f.shows_label("Choose a source language."));
+    var preview = preview_button(pane, "Preview Translation");
+    assert(language.get_visible() && preview.get_visible() && !preview.get_sensitive());
+    assert(api.translation_starts == 0);
     language.set_selected(2);
-    preview_button(pane, "Retry Translation").clicked();
+    assert(preview.get_sensitive());
+    preview.clicked();
+    assert(api.translation_starts == 1 && api.translation_source == "de");
     assert(f.shows_label("Install the German translation model."));
     preview_button(pane, "Add languages").clicked();
     assert(workspace.is_ai_panel_visible());
 
     api.delay_translation = true;
     language.set_selected(1);
-    preview_button(pane, "Retry Translation").clicked();
+    preview.clicked();
     assert(wait_for_condition(() => api.finish_translation != null, 3000));
     preview_button(pane, "Back to PDF Text").clicked();
     api.delay_translation = false;
@@ -1089,15 +1094,16 @@ private void test_translate_saved_pdf_text() {
     api.finish_translation_lookup();
     av_settle();
     assert(reader.buffer.text == "Texte français 2" && api.translation_saves == 0);
-    assert(api.translation_discards == 3);
+    assert(api.translation_discards == 2);
     assert(preview_button(pane, "Open Saved Translation").get_visible());
     preview_button(pane, "Open Saved Translation").clicked();
     assert(wait_for_condition(() => api.translation_reads == 1 && reader.buffer.text == "Earlier English page 2"));
     preview_button(pane, "Back to PDF Text").clicked();
 
     preview_button(pane, "Translate to English").clicked();
+    assert(language.get_selected() == 0 && !preview.get_sensitive());
     language.set_selected(1);
-    preview_button(pane, "Retry Translation").clicked();
+    preview.clicked();
     assert(wait_for_condition(() => f.shows_label("Unsaved English translation"), 3000));
     assert(api.translation_source == "fr" && api.translation_saves == 0);
     assert(reader.buffer.text == "English page 2" && f.shows_label("Page 2 of 11"));

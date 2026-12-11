@@ -12,5 +12,11 @@
     { "name": "curl", "default-features": false, "features": ["ssl"] },
     { "name": "poppler", "version>=": "26.4.0#1" },
     "tesseract"
-  ]
+  ],
+  "features": {
+    "native-translation": {
+      "description": "CPU translation with CTranslate2 and SentencePiece",
+      "dependencies": ["abseil", "ctranslate2", "icu", "libarchive", "protobuf", "sentencepiece"]
+    }
+  }
 }

@@ -156,6 +156,10 @@ jobs:
           # holderd uses core's C++ headers, so it must require libholder0 of the same upstream version.
           upstream=$(dpkg-query -W -f='${source:Upstream-Version}' libholder0)
           depends=$(dpkg-deb -f "$package" Depends)
+          installed_tree="$(mktemp -d)"
+          dpkg-deb -x "$package" "$installed_tree"
+          test -s "$installed_tree/usr/share/holder-daemon/translation-models/fr-en/model/model.bin"
+          test -s "$installed_tree/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/libctranslate2.so.4"
           echo "$depends"
           grep -F "libholder0 (>= ${upstream})" <<< "$depends"
           grep -F "libholder0 (<< ${upstream}.~)" <<< "$depends"

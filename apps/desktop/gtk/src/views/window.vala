@@ -1445,7 +1445,7 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
-    private async void translate_pdf(string? language) {
+    private async void translate_pdf(string language) {
         var ticket = preview_load_ticket;
         var api = controller.get_api_client() as IPdfTranslationApi;
         var extraction_id = saved_pdf_extraction_id;

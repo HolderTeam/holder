@@ -6,6 +6,18 @@ Files: *
 Copyright: 2026 Holder Team
 License: GPL-3
 
+Files: vendor/ctranslate2/* vendor/translate-fr_en-1_9.argosmodel
+Copyright: OpenNMT and the CTranslate2 contributors;
+ the contributors to its vendored libraries;
+ Jörg Tiedemann and Santhosh Thottingal (OPUS-MT model);
+ Argos Open Tech (Argos conversion).
+License: CTranslate2-and-model-licenses
+ See the shipped CTranslate2 library notices in
+ /usr/share/doc/holder-daemon/ctranslate2 and the Argos model's README
+ and attribution in /usr/share/holder-daemon/translation-models/fr-en.
+ The original OPUS-MT model is available under CC BY 4.0
+ (https://creativecommons.org/licenses/by/4.0/).
+
 License: GPL-3
  This package is licensed under the GNU General Public License, version 3.
  .

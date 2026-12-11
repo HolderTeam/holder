@@ -198,7 +198,7 @@ jobs:
           Copy-Item "$backendDir\holderd.exe", "$backendDir\holderctl.exe", "$backendDir\holder-mcp.exe" -Destination $binDir -Force
           Get-ChildItem $backendDir -Filter "*.dll" | Copy-Item -Destination $binDir -Force
 
-          foreach ($runtimeDir in @("schema", "config", "assets", "tessdata")) {
+          foreach ($runtimeDir in @("schema", "config", "assets", "tessdata", "translation-models")) {
             $source = Join-Path $backendDir $runtimeDir
             if (Test-Path $source) {
               Copy-Item $source -Destination $stageDir -Recurse -Force
@@ -440,6 +440,16 @@ jobs:
               $installed = Join-Path $installDir "tessdata\$file"
               if (!(Test-Path $installed) -or (Get-FileHash $expected).Hash -ne (Get-FileHash $installed).Hash) {
                 throw "Installed OCR data differs from backend: $file"
+              }
+            }
+          }
+          if (Test-Path "downloads\backend\translation-models\fr-en") {
+            $modelRoot = (Resolve-Path "downloads\backend\translation-models\fr-en").Path
+            Get-ChildItem $modelRoot -Recurse -File -Force | ForEach-Object {
+              $relative = $_.FullName.Substring($modelRoot.Length + 1)
+              $installed = Join-Path $installDir "translation-models\fr-en\$relative"
+              if (!(Test-Path $installed) -or (Get-FileHash $_.FullName).Hash -ne (Get-FileHash $installed).Hash) {
+                throw "Installed French translation model differs from backend: $relative"
               }
             }
           }

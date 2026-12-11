@@ -55,9 +55,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/vcpkg.json', 'daemon/CMakePresets.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/vcpkg.json', 'daemon/CMakePresets.json') }}-
+            vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-
             vcpkg-${{ runner.os }}-
 
       - name: Bootstrap vcpkg
@@ -101,20 +101,24 @@ jobs:
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
           -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+          -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON
+          -DVCPKG_MANIFEST_FEATURES=native-translation
+          "-DVCPKG_OVERLAY_PORTS=${{ github.workspace }}/daemon/packaging/windows/sdk-deps/ports"
+          "-DVCPKG_OVERLAY_TRIPLETS=${{ github.workspace }}/daemon/packaging/windows/sdk-deps/triplets"
 
       - name: Save vcpkg binary package cache
         if: success() && github.event_name != 'pull_request'
         uses: actions/cache/save@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/vcpkg.json', 'daemon/CMakePresets.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Remove older vcpkg binary package caches
         if: success() && github.event_name != 'pull_request'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/prune-run-caches.sh "vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/vcpkg.json', 'daemon/CMakePresets.json') }}-"
+        run: .github/scripts/prune-run-caches.sh "vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-"
 
       - name: Build backend executables and tests
         working-directory: daemon
@@ -156,6 +160,8 @@ jobs:
           Copy-Item "$buildDir\holderd.exe", "$buildDir\holderctl.exe", "$buildDir\holder-mcp.exe" -Destination $stageDir
           Copy-Item "$buildDir\schema", "$buildDir\config", "$buildDir\assets" -Destination $stageDir -Recurse
           Copy-Item "$buildDir\openapi.yaml", "$buildDir\core-build.json" -Destination $stageDir
+          New-Item -ItemType Directory -Force "$stageDir\translation-models" | Out-Null
+          Copy-Item "$buildDir\bundled-translation\fr-en" -Destination "$stageDir\translation-models" -Recurse
           $ocrDir = Join-Path (Get-Location).Path "$stageDir\tessdata"
           cmake "-DDESTINATION=$ocrDir" -P packaging/stage-ocr-data.cmake
           if ($LASTEXITCODE -ne 0) { throw "Could not stage OCR language data" }
@@ -196,11 +202,13 @@ jobs:
         with:
           executable: ${{ github.workspace }}/daemon/out/artifacts/windows-backend/holderd.exe
           data-directory: ${{ github.workspace }}/daemon/out/artifacts/windows-backend
+          test-translation: 'true'
 
       - name: Upload backend artifact
         uses: actions/upload-artifact@v7
         with:
           name: holder-daemon-windows-backend${{ inputs.build_type == 'Release' && '-release' || '' }}
           path: daemon/out/artifacts/windows-backend/*
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 7

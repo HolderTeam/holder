@@ -175,6 +175,7 @@ jobs:
           HOLDER_CONFORMANCE_EXAMPLES: "100"
           HOLDER_TEST_FRENCH_OCR: "1"
           HOLDER_TEST_SYSTEM_GERMAN_OCR: "1"
+          HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION: "1"
         run: |
           set -euo pipefail
           multiarch="$(gcc -print-multiarch)"

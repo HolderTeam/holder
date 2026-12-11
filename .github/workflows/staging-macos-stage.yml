@@ -166,6 +166,10 @@ jobs:
             libadwaita \
             poppler \
             tesseract \
+            abseil \
+            icu4c \
+            libarchive \
+            sentencepiece \
             curl \
             gtksourceview5 \
             libspelling \
@@ -268,6 +272,11 @@ jobs:
           if [[ -d downloads/backend/tessdata ]]; then
             cp -a downloads/backend/tessdata "${resources_dir}/tessdata"
           fi
+          if [[ -d downloads/backend/translation-models ]]; then
+            cp -a downloads/backend/translation-models "${resources_dir}/translation-models"
+            mkdir -p "${resources_dir}/licenses"
+            cp -a downloads/backend/licenses/ctranslate2 "${resources_dir}/licenses/"
+          fi
           cp downloads/backend/openapi.yaml "${resources_dir}/openapi.yaml"
           cp downloads/backend/core-build.json "${resources_dir}/core-build.json"
           cp out/core-provenance.json "${metadata_dir}/holder-core-provenance.json"
@@ -320,6 +329,9 @@ jobs:
             local prefix="$2"
             local overwrite_mode="$3"
             local search_args=(-s "${homebrew_prefix}/lib")
+            if [ -d downloads/backend/lib ]; then
+              search_args+=(-s "$PWD/downloads/backend/lib")
+            fi
 
             if [ -d "${homebrew_openssl_prefix}/lib" ] &&
               [ "${homebrew_openssl_prefix}/lib" != "${homebrew_prefix}/lib" ]; then
@@ -682,6 +694,10 @@ jobs:
           check_file "${resources_dir}/openapi.yaml"
           if [[ -d downloads/backend/tessdata ]]; then
             diff -r downloads/backend/tessdata "${resources_dir}/tessdata"
+          fi
+          if [[ -d downloads/backend/translation-models ]]; then
+            diff -r downloads/backend/translation-models "${resources_dir}/translation-models"
+            test -s "${resources_dir}/lib/libctranslate2.4.dylib"
           fi
           cmp downloads/backend/core-build.json "${resources_dir}/core-build.json"
           cmp out/core-provenance.json "${resources_dir}/release/holder-core-provenance.json"

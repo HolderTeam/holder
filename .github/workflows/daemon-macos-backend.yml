@@ -63,6 +63,10 @@ jobs:
             utf8proc \
             poppler \
             tesseract \
+            abseil \
+            icu4c \
+            libarchive \
+            sentencepiece \
             curl \
             openssl@3 \
             ccache
@@ -83,6 +87,16 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-${{ inputs.build_type }}-
 
+      - name: Build the pinned CTranslate2 runtime
+        working-directory: daemon
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          root="$RUNNER_TEMP/holder-ctranslate2"
+          bash packaging/prepare-ctranslate2-source.sh "$root/source"
+          bash packaging/build-ctranslate2.sh "$root/source" "$root/build" "$root/install"
+
       - name: Configure CMake
         working-directory: daemon
         run: |
@@ -95,8 +109,9 @@ jobs:
             -B build-macos \
             -G Ninja \
             -DCMAKE_BUILD_TYPE="$HOLDER_CORE_BUILD_TYPE" \
-            -DCMAKE_PREFIX_PATH="${brew_prefix};${openssl_prefix};${curl_prefix}" \
+            -DCMAKE_PREFIX_PATH="${brew_prefix};${openssl_prefix};${curl_prefix};$(brew --prefix icu4c);$(brew --prefix libarchive);$RUNNER_TEMP/holder-ctranslate2/install" \
             -DOPENSSL_ROOT_DIR="${openssl_prefix}" \
+            -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DBUILD_TESTING=ON
@@ -145,6 +160,14 @@ jobs:
           cp -a "${build_dir}/schema" "${stage_dir}/"
           cp -a config "${stage_dir}/"
           cp -a assets "${stage_dir}/"
+          mkdir -p "${stage_dir}/translation-models" "${stage_dir}/lib" "${stage_dir}/licenses"
+          cp -a "${build_dir}/bundled-translation/fr-en" "${stage_dir}/translation-models/"
+          cp -L "$RUNNER_TEMP/holder-ctranslate2/install/lib/libctranslate2.4.dylib" "${stage_dir}/lib/"
+          install_name_tool -rpath "$RUNNER_TEMP/holder-ctranslate2/install/lib" \
+            '@loader_path/../lib' "${stage_dir}/bin/holderd"
+          codesign --force --sign - "${stage_dir}/bin/holderd"
+          cp -a "$RUNNER_TEMP/holder-ctranslate2/install/share/ctranslate2/licenses" \
+            "${stage_dir}/licenses/ctranslate2"
           cmake "-DDESTINATION=${PWD}/${stage_dir}/tessdata" -P packaging/stage-ocr-data.cmake
           cp ../api/openapi.yaml "${stage_dir}/"
           cp "${build_dir}/core-build.json" "${stage_dir}/"
@@ -168,6 +191,8 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Prove the staged binary can start without the build-time library.
+          mv "$RUNNER_TEMP/holder-ctranslate2/install" "$RUNNER_TEMP/holder-ctranslate2/install-before-smoke"
           cd out/artifacts/macos-backend
           ./bin/holderd --help
           ./bin/holderd --version
@@ -178,11 +203,13 @@ jobs:
         with:
           executable: ${{ github.workspace }}/daemon/out/artifacts/macos-backend/bin/holderd
           data-directory: ${{ github.workspace }}/daemon/out/artifacts/macos-backend
+          test-translation: 'true'
 
       - name: Upload backend artifact
         uses: actions/upload-artifact@v7
         with:
           name: holder-daemon-macos-backend${{ inputs.build_type == 'Release' && '-release' || '' }}
           path: daemon/out/artifacts/macos-backend/**
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
