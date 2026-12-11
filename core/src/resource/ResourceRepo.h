@@ -32,7 +32,12 @@ class ResourceRepo {
       const std::string& asset_id
   ) const;
   std::vector<std::string> list_ids_of_type(const std::string& type) const;
-  std::vector<std::string> list_translation_ids(
+  struct SavedTranslation {
+    std::string resource_id;
+    std::string source_revision;
+    bool automatic;
+  };
+  std::vector<SavedTranslation> list_translations(
       const std::string& project_id,
       const std::string& extraction_id,
       const std::string& target_language

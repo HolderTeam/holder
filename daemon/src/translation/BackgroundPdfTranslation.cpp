@@ -68,11 +68,13 @@ void BackgroundPdfTranslation::run(
         if (stop_.load()) return;
         try {
           const auto extraction = resources.get(id);
-          if (!extraction ||
-              !holder::resource::needs_automatic_translation(db, extraction->project_id, id))
-            continue;
+          if (!extraction) continue;
+          const auto candidate =
+              holder::resource::automatic_translation_source(db, extraction->project_id, id);
+          if (!candidate) continue;
           const holder::privacy::ProjectKeyScope keys;
           auto source = pin_translation_source(db, extraction->project_id, id, std::nullopt, "en");
+          if (source.revision.revision_oid != candidate->revision_oid) continue;
           if (auto result = jobs.translate_in_background(std::move(source));
               result && !stop_.load())
             holder::resource::save_automatic_translation(context, extraction->project_id, *result);

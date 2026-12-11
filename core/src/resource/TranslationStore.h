@@ -13,7 +13,7 @@ std::optional<holder::contract::ExtractionSource> pdf_translation_attachment(
     const holder::model::Resource& translation
 );
 
-bool needs_automatic_translation(
+std::optional<holder::contract::DocumentRevision> automatic_translation_source(
     holder::platform::Db& db,
     const std::string& project_id,
     const std::string& extraction_id
@@ -23,6 +23,10 @@ void save_automatic_translation(
     holder_context& context,
     const std::string& project_id,
     const holder::contract::NewTranslation& translation
+);
+
+std::optional<std::string> automatic_translation_suppression_id(
+    const holder::model::Resource& translation
 );
 
 std::optional<holder::model::ResourceBundle> automatic_translation_deletion_record(

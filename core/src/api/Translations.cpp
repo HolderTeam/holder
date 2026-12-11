@@ -85,6 +85,20 @@ std::string automatic_id(
   return id;
 }
 
+std::optional<std::string> current_translation_source_revision(
+    const holder::model::Project& project,
+    const std::string& extraction_id
+) {
+  // Saved translations remain listable when a checkout or its source history is unavailable.
+  try {
+    holder::git::GitRepo repo;
+    repo.open_existing(project.root_path);
+    return holder::resource::current_extraction_revision(repo, extraction_id).revision_oid;
+  } catch (const std::runtime_error&) {
+    return std::nullopt;
+  }
+}
+
 std::optional<Translation> save_translation(
     holder_context& context,
     const std::string& project_id,
@@ -101,17 +115,13 @@ std::optional<Translation> save_translation(
     const auto current = projects.get(project_id);
     if (!current || current->root_path != project->root_path) throw NotFound("Project not found");
     if (automatic) {
-      if (translation.target_language != "en" || !holder::resource::needs_automatic_translation(
-                                                     context.db,
-                                                     project_id,
-                                                     translation.source.resource_id
-                                                 ))
-        return std::nullopt;
-      holder::git::GitRepo repo;
-      repo.open_existing(current->root_path);
-      if (holder::resource::current_extraction_revision(repo, translation.source.resource_id)
-              .revision_oid != translation.source.revision_oid)
-        return std::nullopt;
+      if (translation.target_language != "en") return std::nullopt;
+      const auto source = holder::resource::automatic_translation_source(
+          context.db,
+          project_id,
+          translation.source.resource_id
+      );
+      if (!source || source->revision_oid != translation.source.revision_oid) return std::nullopt;
     }
     const auto extraction = validate_source(*current, translation);
 
@@ -121,6 +131,11 @@ std::optional<Translation> save_translation(
     const auto time = std::chrono::duration_cast<std::chrono::seconds>(now).count();
     const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now).count();
     holder::resource::ResourceRepo resources(context.db);
+    const auto previous = automatic ? resources.get(id) : std::nullopt;
+    if (previous && (previous->project_id != project_id ||
+                     !holder::resource::automatic_translation_suppression_id(*previous)))
+      throw DataCorrupted("Automatic translation ID is already in use");
+    const auto created_at = previous ? previous->created_at : time;
     const auto previous_order = resources.latest_translation_save_order(project_id);
     if (previous_order == std::numeric_limits<std::int64_t>::max())
       throw DataCorrupted("Invalid saved translation order");
@@ -130,14 +145,14 @@ std::optional<Translation> save_translation(
         {id,
          project_id,
          holder::resource::translation_resource_type,
-         "PDF translation",
+         previous ? previous->label : "PDF translation",
          {{source_id, {translation.source.resource_id}},
           {source_commit, {translation.source.revision_oid}},
           {language, {translation.target_language}},
           {"translation.save_order", {std::to_string(save_order)}},
           {processor, {translation.provenance.processor}},
           {processor_version, {translation.provenance.processor_version}}},
-         time,
+         created_at,
          time},
         {}
     };
@@ -176,7 +191,7 @@ std::optional<Translation> save_translation(
         {{path, std::move(encoded)}},
         "Save PDF translation"
     );
-    return Translation{translation, id, project_id, time};
+    return Translation{translation, id, project_id, created_at};
   });
 }
 
@@ -232,12 +247,20 @@ std::vector<TranslationReference> list_extraction_translations(
     std::string extraction_id,
     std::string target_language
 ) {
-  if (!holder::project::ProjectRepo(context.db).get(project_id))
-    throw NotFound("Project not found");
+  const auto project = holder::project::ProjectRepo(context.db).get(project_id);
+  if (!project) throw NotFound("Project not found");
+  const holder::resource::ResourceRepo resources(context.db);
+  auto saved = resources.list_translations(project_id, extraction_id, target_language);
+  const auto current = saved.empty() ? std::nullopt
+                                     : current_translation_source_revision(*project, extraction_id);
+  const auto preference = [&](const auto& translation) {
+    return std::pair{!current || translation.source_revision != *current, translation.automatic};
+  };
+  std::ranges::stable_sort(saved, {}, preference);
   std::vector<TranslationReference> result;
-  for (auto& id : holder::resource::ResourceRepo(context.db)
-                      .list_translation_ids(project_id, extraction_id, target_language))
-    result.push_back({std::move(id)});
+  result.reserve(saved.size());
+  for (auto& translation : saved)
+    result.push_back({std::move(translation.resource_id)});
   return result;
 }
 
@@ -276,7 +299,7 @@ std::optional<holder::contract::ExtractionSource> pdf_translation_attachment(
   return std::nullopt;
 }
 
-bool needs_automatic_translation(
+std::optional<holder::contract::DocumentRevision> automatic_translation_source(
     holder::platform::Db& db,
     const std::string& project_id,
     const std::string& extraction_id
@@ -284,14 +307,11 @@ bool needs_automatic_translation(
   ResourceRepo resources(db);
   const auto source = resources.get(extraction_id);
   if (!source || source->project_id != project_id || source->type != "extraction" ||
-      source->metadata.contains("extraction.ocr.deferred_page_numbers"))
-    return false;
+      source->metadata.contains("extraction.ocr.deferred_page_numbers") ||
+      resources.contains(holder::contract::automatic_id(project_id, extraction_id, true)))
+    return std::nullopt;
   const auto extraction = decode_extraction(*source);
-  if (!extraction || extraction->provenance.operation != "pdf_embedded_text" ||
-      resources.contains(holder::contract::automatic_id(project_id, extraction_id)) ||
-      resources.contains(holder::contract::automatic_id(project_id, extraction_id, true)) ||
-      !resources.list_translation_ids(project_id, extraction_id, "en").empty())
-    return false;
+  if (!extraction || extraction->provenance.operation != "pdf_embedded_text") return std::nullopt;
   const auto lookup = find_resource_asset(
       db,
       extraction->source.resource_id,
@@ -299,8 +319,21 @@ bool needs_automatic_translation(
       project_id
   );
   const auto* source_asset = std::get_if<SelectedAsset>(&lookup);
-  return source_asset && source_asset->asset.media_type == "application/pdf" &&
-         source_asset->asset.plaintext_sha256 == extraction->source.plaintext_sha256;
+  if (!source_asset || source_asset->asset.media_type != "application/pdf" ||
+      source_asset->asset.plaintext_sha256 != extraction->source.plaintext_sha256)
+    return std::nullopt;
+
+  const auto project = holder::project::ProjectRepo(db).get(project_id);
+  if (!project) return std::nullopt;
+  auto revision = holder::contract::current_translation_source_revision(*project, extraction_id);
+  if (!revision || std::ranges::any_of(
+                       resources.list_translations(project_id, extraction_id, "en"),
+                       [&](const auto& translation) {
+                         return translation.source_revision == *revision;
+                       }
+                   ))
+    return std::nullopt;
+  return holder::contract::DocumentRevision{extraction_id, std::move(*revision)};
 }
 
 void save_automatic_translation(
@@ -311,19 +344,31 @@ void save_automatic_translation(
   holder::contract::save_translation(context, project_id, translation, true);
 }
 
-std::optional<holder::model::ResourceBundle> automatic_translation_deletion_record(
-    const holder::model::Resource& translation,
-    long long now
+std::optional<std::string> automatic_translation_suppression_id(
+    const holder::model::Resource& translation
 ) {
   if (translation.type != translation_resource_type) return std::nullopt;
+  const auto automatic = translation.metadata.find(holder::contract::automatic_key);
+  if (automatic == translation.metadata.end() || automatic->second.size() != 1 ||
+      automatic->second.front() != "true")
+    return std::nullopt;
   const auto source = translation.metadata.find(holder::contract::source_id);
   const auto target = translation.metadata.find(holder::contract::language);
   if (source == translation.metadata.end() || source->second.size() != 1 ||
       source->second.front().empty() || target == translation.metadata.end() ||
       target->second.size() != 1 || target->second.front() != "en")
     return std::nullopt;
+  return holder::contract::automatic_id(translation.project_id, source->second.front(), true);
+}
+
+std::optional<holder::model::ResourceBundle> automatic_translation_deletion_record(
+    const holder::model::Resource& translation,
+    long long now
+) {
+  auto id = automatic_translation_suppression_id(translation);
+  if (!id) return std::nullopt;
   return holder::model::ResourceBundle{
-      {holder::contract::automatic_id(translation.project_id, source->second.front(), true),
+      {std::move(*id),
        translation.project_id,
        translation_suppression_type,
        "Translation suppression",

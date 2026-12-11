@@ -742,6 +742,36 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
             with pytest.raises(OperationError) as cannot_edit:
                 api.call("update_resource", project_id=project, resource_id=translated["resource_id"], update=update)
             assert cannot_edit.value.kind == "InvalidArgument"
+        english = api.call("create_translation", project_id=project, translation={
+            **request, "target_language": "en",
+            "pages": [
+                {"source_page_number": 1, "text": "Cover"},
+                {"source_page_number": 2, "text": "Cobalt passage"},
+            ],
+        })
+        english_id = english["resource_id"]
+
+        def english_hits():
+            return api.call("search_pdf_pages", project_id=project, q="cobalt")
+
+        english_hit, = english_hits()
+        assert english_hit["translation_id"] == english_id
+        # Translations saved before indexing only carry the pinned extraction revision.
+        path, = Path(root).glob(f"resources/**/{english_id}.json")
+        manifest = json.loads(path.read_text())
+        metadata = manifest["resource"]["metadata"]
+        for key in ("resource_id", "asset_id", "plaintext_sha256"):
+            del metadata[f"translation.attachment.{key}"]
+        path.write_text(json.dumps(manifest))
+        subprocess.run(
+            ["git", "-C", root, "-c", "user.name=Holder Test", "-c", "user.email=test@example.invalid",
+             "commit", "-m", "Recreate translation without attachment metadata", "--", str(path)],
+            check=True, capture_output=True,
+        )
+        api.call("rebuild_project", request={"project_id": project})
+        assert english_hits() == [english_hit]
+        api.call("delete_resource", project_id=project, resource_id=english_id)
+        assert english_hits() == []
         correction = ["First page", "Corrected page two"]
         api.call("update_resource", project_id=project, resource_id=document,
                  update={"metadata": {"extraction.pages": correction}})
@@ -969,7 +999,19 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
     daemon = Daemon(binary)
     try:
         api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
-        project = api.create_project("Background PDF translation")
+        remote = tmp_path / "translation-remote"
+        source_project = api.call("create_project", project={
+            "name": "Background PDF translation", "privacy_mode": "encrypted_git", "git_remote_url": str(remote),
+        })
+        project = source_project["project_id"]
+        root = Path(source_project["root_path"])
+
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "-C", root, "-c", "user.name=Holder Test",
+                 "-c", "user.email=test@example.invalid", *args],
+                text=True,
+            ).strip()
         card = api.call("create_card", project_id=project, card={"title": "PDF source"})
         location = api.expect(*daemon.request(
             "POST", "/locations",
@@ -1001,6 +1043,17 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
             return api.call("list_extraction_translations", project_id=project,
                             extraction_id=document, target_language="en")
 
+        def review(extraction_id, revision):
+            return api.call("create_translation", project_id=project, translation={
+                "source": {"resource_id": extraction_id, "revision_oid": revision},
+                "target_language": "en",
+                "pages": [
+                    {"source_page_number": 1, "text": "Reviewed cover"},
+                    {"source_page_number": 2, "text": "Reviewed by hand"},
+                ],
+                "provenance": {"processor": "human", "processor_version": "1", "source_language": "fr"},
+            })
+
         french = (
             b"La bibliotheque ouvre a neuf heures.\n"
             b"Les lecteurs consultent les livres dans la salle.\n"
@@ -1011,17 +1064,10 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         document = attach("existing.pdf", french)
         assert translations(document) == []
         reviewed_document = attach("reviewed.pdf", french + b"\nLes livres se trouvent dans cette salle.")
-        root = api.call("get_project", project_id=project)["root_path"]
-        reviewed_revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
-        reviewed = api.call("create_translation", project_id=project, translation={
-            "source": {"resource_id": reviewed_document, "revision_oid": reviewed_revision},
-            "target_language": "en",
-            "pages": [
-                {"source_page_number": 1, "text": "Reviewed cover"},
-                {"source_page_number": 2, "text": "Reviewed by hand"},
-            ],
-            "provenance": {"processor": "human", "processor_version": "1", "source_language": "fr"},
-        })
+        reviewed_revision = git("rev-parse", "HEAD")
+        token = api.call("export_project_recovery_token", project_id=project, request={"pin": "1234"})
+        shutil.copytree(root, remote)
+        reviewed = review(reviewed_document, reviewed_revision)
         monkeypatch.delenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR")
         daemon.restart()
         translation, = eventually(lambda: translations(document), bool)
@@ -1052,32 +1098,69 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         assert translations(document) == [translation]
         assert api.call("get_translation", project_id=project, resource_id=translation_id) == saved
         assert english_hits() == [hit]
+        reviewed_original = review(document, saved["source"]["revision_oid"])
+        assert translations(document) == [{"resource_id": reviewed_original["resource_id"]}, translation]
 
-        # Legacy translations carry only the pinned extraction revision in Git.
-        path, = Path(root).glob(f"resources/**/*{translation_id}.json")
-        manifest = json.loads(path.read_text())
-        metadata = manifest["resource"]["metadata"]
-        for key in list(metadata):
-            if key.startswith("translation.attachment."):
-                del metadata[key]
-        path.write_text(json.dumps(manifest))
-        subprocess.run(
-            ["git", "-C", root, "-c", "user.name=Holder Test", "-c", "user.email=test@example.invalid",
-             "commit", "-m", "Recreate a legacy translation manifest", "--", str(path)],
-            check=True, capture_output=True,
+        correction = french.decode().replace("neuf heures", "midi")
+        api.call("update_resource", project_id=project, resource_id=document,
+                 update={"metadata": {"extraction.pages": ["Document", correction]}})
+        refreshed = eventually(
+            lambda: api.call("get_translation", project_id=project, resource_id=translation_id),
+            lambda result: result["source"] != saved["source"],
         )
-        api.call("rebuild_project", request={"project_id": project})
-        assert english_hits() == [hit]
+        assert refreshed["created_at"] == saved["created_at"]
+        assert refreshed["pages"] != saved["pages"]
+        current_hit, = english_hits()
+        assert current_hit["translation_id"] == translation_id
+        assert current_hit["page_text_sha256"] == hashlib.sha256(refreshed["pages"][1]["text"].encode()).hexdigest()
+        assert translations(document) == [translation, {"resource_id": reviewed_original["resource_id"]}]
+        assert api.call("get_translation", project_id=project,
+                        resource_id=reviewed_original["resource_id"]) == reviewed_original
         api.call("delete_resource", project_id=project, resource_id=translation_id)
-        assert english_hits() == []
+
+        # The second device independently translates the two originals. Its newest save
+        # competes with a review for one PDF and a suppression record for the other.
+        receiver = Daemon(binary)
+        try:
+            received = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), receiver)
+            recovered = received.call("import_recovery_token_global", request={
+                "pin": "1234", "recovery_token": token["recovery_token"],
+            })
+            assert recovered["pull_status"] == "succeeded", recovered
+
+            def incoming(extraction_id):
+                return received.call("list_extraction_translations", project_id=project,
+                                     extraction_id=extraction_id, target_language="en")
+
+            assert eventually(lambda: incoming(document), bool) == [translation]
+            incoming_reviewed, = eventually(lambda: incoming(reviewed_document), bool)
+            assert incoming_reviewed["resource_id"] != reviewed["resource_id"]
+            receiver_root = received.call("get_project", project_id=project)["root_path"]
+            git("fetch", receiver_root, "HEAD")
+            git("merge", "--no-edit", "FETCH_HEAD")
+            assert list(root.glob(f"resources/**/{translation_id}.json"))
+            api.call("rebuild_project", request={"project_id": project})
+        finally:
+            receiver.close()
+
+        def assert_synced_translations():
+            assert translations(document) == [{"resource_id": reviewed_original["resource_id"]}]
+            assert translations(reviewed_document) == [{"resource_id": reviewed["resource_id"]}, incoming_reviewed]
+            with pytest.raises(OperationError) as suppressed:
+                api.call("get_translation", project_id=project, resource_id=translation_id)
+            assert suppressed.value.kind == "NotFound"
+            ids = {item["translation_id"] for item in english_hits()}
+            assert incoming_reviewed["resource_id"] in ids
+            assert translation_id not in ids
+
+        assert_synced_translations()
         daemon.restart()
 
         # A fresh extraction wakes the worker while the deleted translation stays suppressed.
         new_document = attach("new.pdf", french + b"\nLa salle est ouverte demain.")
         other, = eventually(lambda: translations(new_document), bool)
         assert other["resource_id"] != translation_id
-        assert translations(document) == []
-        assert translations(reviewed_document) == [{"resource_id": reviewed["resource_id"]}]
+        assert_synced_translations()
     finally:
         daemon.close()
 

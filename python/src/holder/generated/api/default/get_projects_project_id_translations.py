@@ -91,10 +91,11 @@ def sync_detailed(
     extraction_id: str,
     target_language: str,
 ) -> Response[ErrorResponse | TranslationReferenceListResponse]:
-    """List saved translations for an extraction and target language, newest first.
+    """List saved translations for an extraction and target language.
 
-     Includes translations of previous revisions. The saved translation identifies its
-    exact source revision and is readable without the PDF or its source history.
+     List translations of the current extraction revision first when it is available.
+    Within each group, reviewed translations precede automatic translations, and
+    newer saves come first. Each result remains readable without the PDF or its source history.
 
     Args:
         project_id (str):
@@ -129,10 +130,11 @@ def sync(
     extraction_id: str,
     target_language: str,
 ) -> ErrorResponse | TranslationReferenceListResponse | None:
-    """List saved translations for an extraction and target language, newest first.
+    """List saved translations for an extraction and target language.
 
-     Includes translations of previous revisions. The saved translation identifies its
-    exact source revision and is readable without the PDF or its source history.
+     List translations of the current extraction revision first when it is available.
+    Within each group, reviewed translations precede automatic translations, and
+    newer saves come first. Each result remains readable without the PDF or its source history.
 
     Args:
         project_id (str):
@@ -162,10 +164,11 @@ async def asyncio_detailed(
     extraction_id: str,
     target_language: str,
 ) -> Response[ErrorResponse | TranslationReferenceListResponse]:
-    """List saved translations for an extraction and target language, newest first.
+    """List saved translations for an extraction and target language.
 
-     Includes translations of previous revisions. The saved translation identifies its
-    exact source revision and is readable without the PDF or its source history.
+     List translations of the current extraction revision first when it is available.
+    Within each group, reviewed translations precede automatic translations, and
+    newer saves come first. Each result remains readable without the PDF or its source history.
 
     Args:
         project_id (str):
@@ -198,10 +201,11 @@ async def asyncio(
     extraction_id: str,
     target_language: str,
 ) -> ErrorResponse | TranslationReferenceListResponse | None:
-    """List saved translations for an extraction and target language, newest first.
+    """List saved translations for an extraction and target language.
 
-     Includes translations of previous revisions. The saved translation identifies its
-    exact source revision and is readable without the PDF or its source history.
+     List translations of the current extraction revision first when it is available.
+    Within each group, reviewed translations precede automatic translations, and
+    newer saves come first. Each result remains readable without the PDF or its source history.
 
     Args:
         project_id (str):

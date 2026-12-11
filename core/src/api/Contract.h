@@ -2203,9 +2203,10 @@ Translation get_translation(
     std::string resource_id
 );
 
-/// List saved translations for an extraction and target language, newest first.
-/// Includes translations of previous revisions. The saved translation identifies its
-/// exact source revision and is readable without the PDF or its source history.
+/// List saved translations for an extraction and target language.
+/// List translations of the current extraction revision first when it is available.
+/// Within each group, reviewed translations precede automatic translations, and
+/// newer saves come first. Each result remains readable without the PDF or its source history.
 /// @throws NotFound
 std::vector<TranslationReference> list_extraction_translations(
     holder_context& context,
