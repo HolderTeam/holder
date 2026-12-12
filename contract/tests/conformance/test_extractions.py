@@ -79,21 +79,28 @@ BOOK_SAMPLES = {
     "bg": "Това е добра книга.",
     "bn": "এটি একটি ভালো বই।",
     "ca": "Aquest és un bon llibre.",
+    "cs": "To je dobrá kniha.",
+    "da": "Dette er en god bog.",
     "de": "Das ist ein gutes Buch.",
     "el": "Αυτό είναι ένα καλό βιβλίο.",
     "eo": "Ĉi tio estas bona libro.",
+    "es": "Este es un buen libro.",
     "et": "See on hea raamat.",
     "eu": "Hau liburu ona da.",
     "fa": "این کتاب خوبی است.",
+    "fi": "Tämä on hyvä kirja.",
     "fr": "C’est un bon livre.",
     "ga": "Is leabhar maith é seo.",
     "gl": "Este é un bo libro.",
     "he": "זה ספר טוב.",
     "hi": "यह एक अच्छी किताब है।",
+    "hu": "Ez egy jó könyv.",
+    "id": "Ini adalah buku yang bagus.",
     "it": "Questo è un buon libro.",
     "ja": "これは良い本です。",
     "ko": "이것은 좋은 책입니다.",
     "ky": "Бул жакшы китеп.",
+    "lt": "Tai gera knyga.",
     "lv": "Šī ir laba grāmata.",
     "ms": "Ini buku yang bagus.",
     "nb": "Dette er en god bok.",
@@ -102,6 +109,7 @@ BOOK_SAMPLES = {
     "pt": "Este é um bom livro.",
     "pt-BR": "Este livro é muito bom.",
     "pt-PT": "O livro está na mesa.",
+    "ro": "Aceasta este o carte bună.",
     "ru": "Это хорошая книга.",
     "sk": "Toto je dobrá kniha.",
     "sl": "To je dobra knjiga.",
@@ -111,6 +119,7 @@ BOOK_SAMPLES = {
     "th": "นี่คือหนังสือที่ดี",
     "tl": "Maganda ang aklat na ito.",
     "tr": "Bu iyi bir kitap.",
+    "uk": "Це хороша книга.",
     "ur": "یہ ایک اچھی کتاب ہے۔",
     "vi": "Đây là một cuốn sách hay.",
     "zh": "这是一本好书。",
@@ -146,6 +155,12 @@ def test_translation_catalog_inference(catalog_api, language):
     api.call("install_translation_pack", pack_id=model["pack_id"])
     ready = eventually(pack, lambda item: item["status"] in ("installed", "failed"), timeout=240)
     assert ready["status"] == "installed", ready
+    pages = [BOOK_SAMPLES[language]]
+    if language == "es":
+        pages.extend(["", "La Dra. Pérez pagó 12,50 euros el 7 de septiembre de 2026.\n\n¿Cuánto cuesta el libro?"])
+    elif language == "fi":
+        verse = CONTRACT.parent / "daemon/tests/fixtures/translation/forging_of_the_sampo.fi.txt"
+        pages.extend(["", verse.read_text(encoding="utf-8")])
     extraction = api.call("create_resource", project_id=project, resource={
         "type": "extraction", "label": model["source_name"],
         "metadata": {
@@ -156,7 +171,7 @@ def test_translation_catalog_inference(catalog_api, language):
             "extraction.processor": ["poppler-cpp"],
             "extraction.processor_version": ["1"],
             "extraction.text_layout": ["reading_order"],
-            "extraction.pages": [BOOK_SAMPLES[language]],
+            "extraction.pages": pages,
         },
     })
     job = api.call("start_translation_preview", project_id=project, request={
@@ -170,6 +185,14 @@ def test_translation_catalog_inference(catalog_api, language):
         assert preview["status"] == "completed", preview
         result = preview["result"]
         assert "book" in result["pages"][0]["text"].lower()
+        for number, (original, translated) in enumerate(zip(pages, result["pages"], strict=True), 1):
+            assert translated["source_page_number"] == number
+            assert [bool(line.strip()) for line in translated["text"].split("\n")] == [
+                bool(line.strip()) for line in original.split("\n")
+            ]
+        if language == "es":
+            text = result["pages"][2]["text"]
+            assert "Pérez" in text and "2026" in text and ("12.50" in text or "12,50" in text), text
         assert result["provenance"]["source_language"] == language
         expected = f"argos:{model['pack_id']}@{model['version']}#sha256={model['sha256']}"
         assert result["provenance"]["model"] == expected
