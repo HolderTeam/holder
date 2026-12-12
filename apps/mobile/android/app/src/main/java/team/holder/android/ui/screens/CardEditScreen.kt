@@ -119,6 +119,8 @@ fun CardEditScreen(
     writer: CardWriter = HolderCardWriter,
     // Null: the app's own store under filesDir.
     recoveryStore: EditorRecoveryStore? = null,
+    attachmentText: String? = null,
+    onAttachmentTextInserted: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Every launch on this scope says Dispatchers.Main.immediate explicitly: under the Compose
@@ -185,6 +187,13 @@ fun CardEditScreen(
         separateBodyState.undoState
     }
     val activeBodyState = if (separateTitle) separateBodyState else firstLineBodyState
+    LaunchedEffect(settingsLoaded, attachmentText) {
+        if (settingsLoaded && attachmentText != null) {
+            activeBodyState.edit { placeCursorBeforeCharAt(length) }
+            insertOwnLine(activeBodyState, attachmentText)
+            onAttachmentTextInserted()
+        }
+    }
 
     // Starts as the passed-in cardId (null on a fresh "new card" screen) and gains a real value
     // the moment the autosaver creates the card. Saveable, with the recovery key, so an

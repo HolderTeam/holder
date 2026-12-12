@@ -633,11 +633,9 @@ private fun HolderNavHost(
     // editor with another's content.
     var selectedCardContentId by remember { mutableStateOf<String?>(null) }
     // Set alongside selectedCardTitle/selectedCardContent by the same onEdit callback below,
-    // right before navigating into the edit route -- always freshly overwritten there (there's
-    // exactly one navigation path into "cards/{cardId}/edit", so unlike pendingNewCardShortcut
-    // this never needs an explicit reset: every onEdit call already supplies null or a real
-    // offset). See click_to_edit_position.md.
+    // right before navigating from the reader into the edit route. Other entry points clear it.
     var pendingEditCursorOffset by remember { mutableStateOf<Int?>(null) }
+    var pendingAttachmentText by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var cardListRefreshKey by remember { mutableIntStateOf(0) }
     var cardViewRefreshKey by remember { mutableIntStateOf(0) }
     var connectionsRefreshKey by remember { mutableIntStateOf(0) }
@@ -1141,6 +1139,7 @@ private fun HolderNavHost(
                     selectedCardContent = content
                     selectedCardContentId = activeCardId
                     pendingEditCursorOffset = cursorOffset
+                    pendingAttachmentText = null
                     navController.navigate("projects/$projectId/cards/$activeCardId/edit")
                 },
                 onNavigateToCard = { targetCardId, title ->
@@ -1272,6 +1271,12 @@ private fun HolderNavHost(
                     connectionsRefreshKey++
                     navController.popBackStack()
                 },
+                onInsertText = { text ->
+                    selectedCardContentId = null
+                    pendingEditCursorOffset = null
+                    pendingAttachmentText = Triple(projectId, cardId, text)
+                    navController.navigate("projects/$projectId/cards/$cardId/edit")
+                },
             )
         }
         composable("projects/{projectId}/cards/{cardId}/calendar") { backStackEntry ->
@@ -1394,6 +1399,8 @@ private fun HolderNavHost(
                 initialTitle = initialTitle,
                 initialContent = initialContent,
                 initialCursorOffset = pendingEditCursorOffset,
+                attachmentText = pendingAttachmentText?.takeIf { it.first == projectId && it.second == cardId }?.third,
+                onAttachmentTextInserted = { pendingAttachmentText = null },
                 projectId = projectId,
                 cardId = cardId,
                 onDone = {

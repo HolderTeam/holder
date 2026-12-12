@@ -2,8 +2,14 @@ package team.holder.android
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeLeft
@@ -53,7 +60,9 @@ import team.holder.android.contract.TranslationProvenance
 import team.holder.android.resource.PdfDocumentSession
 import team.holder.android.resource.PdfRendererDisconnectedException
 import team.holder.android.ui.markdown.HolderMarkdownViewer
+import team.holder.android.ui.screens.CardEditScreen
 import team.holder.android.ui.screens.PdfAttachmentViewer
+import team.holder.android.ui.screens.ResourcesScreen
 
 /**
  * Non-image resources need a real imported Asset to render against -- HolderMarkdownViewer's
@@ -102,6 +111,69 @@ class ResourceAttachmentViewerTest {
         HolderNative.close()
         dataDir.deleteRecursively()
         unpinTestStore()
+    }
+
+    @Test
+    fun resources_extractsAndReviewsTextFromAnEncryptedImage() {
+        val project = HolderNative.createProject("Image OCR", "encrypted_git")
+        val original = "# Notes\n\nExisting text"
+        val card = HolderNative.createCard(project.projectId, "Notes", original)
+        val locationId = UUID.randomUUID().toString()
+        HolderNative.createLocation(
+            locationId, project.projectId, "Local", "local_directory", emptyMap(),
+            System.currentTimeMillis() / 1000,
+        )
+        val sourceFile = File(dataDir, "notice.png")
+        val bitmap = Bitmap.createBitmap(960, 280, Bitmap.Config.ARGB_8888)
+        try {
+            Canvas(bitmap).apply {
+                drawColor(Color.WHITE)
+                drawText("Meeting notes", 64f, 140f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLACK
+                    textSize = 64f
+                })
+            }
+            sourceFile.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            bitmap.recycle()
+        }
+        HolderNative.importAsset(project.projectId, card.cardId, locationId, sourceFile.absolutePath)
+
+        composeRule.setContent {
+            var editing by remember { mutableStateOf(false) }
+            var insertion by remember { mutableStateOf<String?>(null) }
+            if (editing) {
+                CardEditScreen(
+                    screenTitle = "Edit card",
+                    initialTitle = card.title,
+                    initialContent = original,
+                    projectId = project.projectId,
+                    cardId = card.cardId,
+                    attachmentText = insertion,
+                    onAttachmentTextInserted = { insertion = null },
+                    onDone = {},
+                )
+            } else {
+                ResourcesScreen(project.projectId, card.cardId, card.title, Unit, onBack = {}, onInsertText = {
+                    insertion = it
+                    editing = true
+                })
+            }
+        }
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText("Extract text").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Extract text").performClick()
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithText("Meeting notes").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Meeting notes").performTextReplacement("Reviewed meeting notes")
+        assertEquals(original, HolderNative.getCardContent(project.projectId, card.cardId))
+        composeRule.onNodeWithText("Add to card").performClick()
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            HolderNative.getCardContent(project.projectId, card.cardId).trimEnd() ==
+                "$original\n\nReviewed meeting notes"
+        }
     }
 
     @Test

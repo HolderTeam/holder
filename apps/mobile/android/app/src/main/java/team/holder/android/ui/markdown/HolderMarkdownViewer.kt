@@ -942,7 +942,7 @@ internal fun ResourceImageViewerDialog(projectId: String, resourceId: String, al
  * reference -- see [rememberResourceAttachmentKind]. */
 internal sealed interface ResourceAttachmentKind {
     object Loading : ResourceAttachmentKind
-    object Image : ResourceAttachmentKind
+    data class Image(val mediaType: String) : ResourceAttachmentKind
     data class Pdf(val asset: HolderAsset, val displayName: String) : ResourceAttachmentKind
     data class File(val displayName: String) : ResourceAttachmentKind
     data class Failed(val message: String) : ResourceAttachmentKind
@@ -962,7 +962,7 @@ internal fun rememberResourceAttachmentKind(projectId: String, resourceId: Strin
             onSuccess = { asset ->
                 val name = asset.originalFilename.ifBlank { label }
                 when {
-                    asset.mediaType.startsWith("image/") -> ResourceAttachmentKind.Image
+                    asset.mediaType.startsWith("image/") -> ResourceAttachmentKind.Image(asset.mediaType)
                     asset.mediaType.equals("application/pdf", ignoreCase = true) -> ResourceAttachmentKind.Pdf(asset, name)
                     else -> ResourceAttachmentKind.File(name)
                 }

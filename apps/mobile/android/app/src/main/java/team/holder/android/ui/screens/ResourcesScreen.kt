@@ -59,6 +59,7 @@ import team.holder.android.resource.AttachFlowConnectDialog
 import team.holder.android.resource.createCameraCaptureUri
 import team.holder.android.resource.openResourceExternally
 import team.holder.android.resource.rememberAttachFlow
+import team.holder.android.resource.supportsAttachmentTextRecognition
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
 import team.holder.android.ui.markdown.ResourceAttachmentKind
@@ -85,6 +86,7 @@ fun ResourcesScreen(
     cardTitle: String,
     refreshKey: Any,
     onBack: () -> Unit,
+    onInsertText: (String) -> Unit,
 ) {
     val context = LocalContext.current
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
@@ -186,6 +188,7 @@ fun ResourcesScreen(
                                     link = link,
                                     onOpenImage = { viewerAttachment = link },
                                     onDetach = { detachCandidate = link },
+                                    onInsertText = onInsertText,
                                 )
                             }
                         }
@@ -318,13 +321,20 @@ fun ResourcesScreen(
 /** Opens images and PDFs in Holder and hands other attachments to an installed app. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AttachmentRow(projectId: String, link: HolderOutgoingLink, onOpenImage: () -> Unit, onDetach: () -> Unit) {
+private fun AttachmentRow(
+    projectId: String,
+    link: HolderOutgoingLink,
+    onOpenImage: () -> Unit,
+    onDetach: () -> Unit,
+    onInsertText: (String) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var openError by remember(link.toCardId) { mutableStateOf<String?>(null) }
     val displayName = link.label ?: "Attachment"
     val kind = rememberResourceAttachmentKind(projectId, link.toCardId, displayName)
     var pdfOpen by rememberSaveable(projectId, link.toCardId) { mutableStateOf(false) }
+    var extractText by remember(projectId, link.toCardId) { mutableStateOf(false) }
 
     Column {
         ListItem(
@@ -345,6 +355,9 @@ private fun AttachmentRow(projectId: String, link: HolderOutgoingLink, onOpenIma
                 }
             },
             content = { Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = if (kind is ResourceAttachmentKind.Image && supportsAttachmentTextRecognition(kind.mediaType)) {
+                { TextButton(onClick = { extractText = true }) { Text("Extract text") } }
+            } else null,
             trailingContent = { TextButton(onClick = onDetach) { Text("Detach") } },
             modifier = Modifier.combinedClickable(
                 enabled = kind !is ResourceAttachmentKind.Loading && kind !is ResourceAttachmentKind.Failed,
@@ -366,6 +379,17 @@ private fun AttachmentRow(projectId: String, link: HolderOutgoingLink, onOpenIma
         )
         if (pdfOpen && kind is ResourceAttachmentKind.Pdf) {
             PdfAttachmentViewer(projectId, kind.asset, kind.displayName, onDismiss = { pdfOpen = false })
+        }
+        if (extractText) {
+            AttachmentTextDialog(
+                projectId = projectId,
+                resourceId = link.toCardId,
+                onInsert = { text ->
+                    extractText = false
+                    onInsertText(text)
+                },
+                onDismiss = { extractText = false },
+            )
         }
         openError?.let { message ->
             Text(
