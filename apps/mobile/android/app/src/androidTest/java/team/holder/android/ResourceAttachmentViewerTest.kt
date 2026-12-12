@@ -247,7 +247,7 @@ class ResourceAttachmentViewerTest {
     }
 
     @Test
-    fun cardPdf_pinchesBackToFitBeforeSwipingToTheNextPage() {
+    fun cardPdf_snapsANearlyFittedPinchBeforeSwipingToTheNextPage() {
         openPdf(createPdfWithSavedText())
         awaitPdfPage(1)
         val first = composeRule.onNodeWithContentDescription("PDF page 1")
@@ -260,14 +260,15 @@ class ResourceAttachmentViewerTest {
 
         first.performTouchInput {
             val far = Offset(width * 0.3f, 0f)
-            val near = Offset(width * 0.1f, 0f)
+            // The first pinch reached 0.28 / 0.12. This ends at about 1.02×.
+            val near = Offset(width * 0.131f, 0f)
             down(0, center - far)
             down(1, center + far)
             updatePointerTo(0, center - near)
             updatePointerTo(1, center + near)
             move()
             up(1)
-            // After pinching to fit, the last finger still belongs to the pinch.
+            // The remaining finger still belongs to the pinch until it lifts.
             moveTo(0, Offset(width * 0.06f, center.y))
             up(0)
         }
