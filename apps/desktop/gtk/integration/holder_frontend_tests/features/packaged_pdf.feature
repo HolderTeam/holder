@@ -2,6 +2,25 @@
 Feature: Search and translate a scanned PDF with the installed daemon
 
   @isolated @packaged_pdf
+  Scenario: Find a French scan in English after automatic OCR and translation
+    Given a PDF source card for automatic translation
+    And the Holder frontend is running
+    When I open the PDF source card
+    And I attach the PDF fixture "French library scan"
+    Then Holder should automatically save an English translation of the scan
+    When I open the English PDF result for "library" from project search
+    Then the PDF preview should show "bibliotheque.pdf"
+    And the PDF preview should show "Page 2 of 2"
+    And the PDF preview should show "Saved English translation"
+    And the saved translation should highlight "library"
+    When I reopen Holder after rebuilding the PDF project
+    And I open the English PDF result for "library" from project search
+    Then the PDF preview should show "bibliotheque.pdf"
+    And the PDF preview should show "Page 2 of 2"
+    And the PDF preview should show "Saved English translation"
+    And the saved translation should highlight "library"
+
+  @isolated @packaged_pdf
   Scenario: Reopen a translated French scan after rebuilding the project
     Given a PDF source card and a separate project with a French scan
     And the Holder frontend is running
@@ -29,7 +48,7 @@ Feature: Search and translate a scanned PDF with the installed daemon
     Then the PDF preview should show "Saved English translation"
     And the PDF preview should show "Page 2 of 2"
     And the PDF text should contain "idea"
-    When I open the translated page from project search
+    When I open the English PDF result for "idea" from project search
     Then the PDF preview should show "Saved English translation"
     And the PDF preview should show "Page 2 of 2"
     And the PDF text should contain "idea"

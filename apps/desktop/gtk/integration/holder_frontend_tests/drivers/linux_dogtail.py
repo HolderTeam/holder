@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 import os
 import signal
 import subprocess
@@ -172,6 +173,23 @@ class LinuxDogtailDriver(FrontendDriver):
         summary = f'1 result(s) for "{query}"'
         assert self._has_visible_named(summary), f"Missing search summary: {summary}"
 
+    def _focus_file_chooser(self, chooser) -> None:
+        # Xvfb has no window manager to focus the portal dialog after GTK restarts.
+        if os.environ.get("GDK_BACKEND") != "x11" or chooser.findChildren(lambda node: node.focused):
+            return
+        from Xlib import X, display
+
+        with closing(display.Display()) as connection:
+            def visible_dialog():
+                for window in connection.screen().root.query_tree().children:
+                    if window.get_wm_name() == chooser.name and window.get_attributes().map_state == X.IsViewable:
+                        return window
+                return None
+
+            dialog = self._wait_for(visible_dialog)
+            dialog.set_input_focus(X.RevertToParent, X.CurrentTime)
+            connection.sync()
+
     def attach_pdf(self, path: str) -> None:
         from dogtail import tree
 
@@ -190,6 +208,8 @@ class LinuxDogtailDriver(FrontendDriver):
         except RuntimeError as exc:
             windows = [(child.name, child.roleName) for app in tree.root.children for child in app.children]
             raise AssertionError(f"Attach File chooser did not open. Visible windows: {windows!r}") from exc
+
+        self._focus_file_chooser(chooser)
         rawinput.keyCombo("<Control>l")
         location = self._wait_for(lambda: next((
             entry for entry in self._text_entries(chooser)
@@ -239,6 +259,24 @@ class LinuxDogtailDriver(FrontendDriver):
                 f"Expected PDF text {text!r}. Visible text: {visible_text()!r}. "
                 f"Visible labels: {self._visible_labels(window)!r}"
             ) from exc
+
+    def wait_for_pdf_highlight(self, page: str, word: str) -> None:
+        window = self._current_window()
+        offset = page.lower().index(word.lower())
+
+        def highlighted():
+            for node in self._text_entries(window):
+                if not node.showing or not node.visible:
+                    continue
+                text = node.queryText()
+                if text.getText(0, -1) != page:
+                    continue
+                attributes, start, end = text.getAttributeRun(offset, False)
+                assert (start, end) == (offset, offset + len(word)), (attributes, start, end)
+                assert any(attr.startswith("bg-color:") for attr in attributes), attributes
+                return True
+
+        self._wait_for(highlighted)
 
     @staticmethod
     def _visible_labels(window):
