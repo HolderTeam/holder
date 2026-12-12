@@ -151,21 +151,26 @@ before confirming. German includes scan recognition when the system doesn't
 already provide it. Other translation downloads work with saved text independently
 of OCR language availability.
 
-Holder supports the 40 English-bound SentencePiece archives in the
+Holder supports all 49 English-bound archives in the
 [pinned Argos index](https://github.com/argosopentech/argospm-index/blob/ff90de60728f7c1338ff6b75974e4c89b2442d22/index.json)
-through **39 models**. French ships with release builds. The two Portuguese
+through **48 models**. French ships with release builds. The two Portuguese
 archives have identical inference files, so `pt-en` serves both `pt-PT` and
 `pt-BR`. An explicit regional source tag stays in the saved provenance.
 Simplified and Traditional Chinese use distinct models (`zh-en` and `zt-en`)
-with source tags `zh` and `zh-Hant`. The nine English-bound Moses/BPE packs
-require a different tokenizer and are excluded.
+with source tags `zh` and `zh-Hant`.
+
+Czech, Danish, Spanish, Finnish, Hungarian, Indonesian, Lithuanian, Romanian
+and Ukrainian use Moses tokenization and BPE version 0.2. The other 39 models
+use SentencePiece. Both paths run natively with CTranslate2. Holder keeps
+page and line boundaries and restores them around the translated segments.
 
 With the native-enabled daemon running, list and install language packs on demand.
 
 ```sh
 holderctl translation packs list
 holderctl translation packs install de-en
-holderctl translation packs install it-en
+holderctl translation packs install es-en
+holderctl translation packs install fi-en
 ```
 
 The daemon downloads and verifies the pack, makes it available to previews
@@ -180,9 +185,10 @@ discovery of eligible saved PDF extractions. Automatic translation uses installe
 packs only. It never downloads a model in response to a document.
 
 For a manual model override, point `HOLDER_TRANSLATION_MODEL_DIR` at an unpacked, trusted Argos package
-on the machine running the daemon. The package must use SentencePiece and
-contain `metadata.json`, `sentencepiece.model`, and the CTranslate2 `model/`
-directory. This configuration serves the language pair declared by that
+on the machine running the daemon. The package must contain `metadata.json`,
+the CTranslate2 `model/` directory and exactly one tokenizer file. Use
+`sentencepiece.model` or, for an English target, `bpe.model` (version 0.2).
+This configuration serves the language pair declared by that
 package. The first preview loads the model from disk. To change packages,
 set the new path and restart the daemon.
 
@@ -201,11 +207,13 @@ and the same preview flow against a fresh daemon data directory.
 
 ### Checking the translation catalogue
 
-The daemon compiles its catalogue from `src/translation/SentencePiecePacks.inc`.
+The daemon compiles its catalogue from `SentencePiecePacks.inc` and
+`BpePacks.inc` in `src/translation/`.
 The generator reads the pinned upstream index and hashes each approved archive
 and its required files, including older text vocabularies. Run it from the
 repository root with a dedicated cache directory. The first run downloads
-about 3.6 GB. Omit `--check` to regenerate the file after reviewing a change.
+about 4.5 GB. Use `--family Bpe` or `--family SentencePiece` to check just
+one family. Omit `--check` to regenerate the files after reviewing a change.
 Use an empty cache for an independent recheck or an index update.
 
 ```sh
@@ -217,8 +225,10 @@ Set `HOLDER_DAEMON` and `HOLDER_DAEMON_CWD` as below and unset
 `HOLDER_TRANSLATION_MODEL_DIR` for the second command. It independently
 installs the packs in a disposable daemon, runs native inference for each
 source tag, saves the translation and reads back its text and provenance.
-The short sample checks compatibility. Broader quality evaluation still
-needs representative documents in each language.
+The Spanish and Finnish cases also check blank pages, a date and amount
+in Spanish, and the line and stanza breaks in the Finnish Sampo fixture.
+These samples check compatibility. Broader quality evaluation still needs
+representative documents in each language.
 
 ### Bundling French → English
 

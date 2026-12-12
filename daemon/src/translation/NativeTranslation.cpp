@@ -1,5 +1,7 @@
 #include "translation/NativeTranslation.h"
 
+#include "translation/MosesBpe.h"
+
 #include <absl/types/span.h>
 #include <ctranslate2/translator.h>
 #include <nlohmann/json.hpp>
@@ -9,6 +11,7 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -51,8 +54,17 @@ class NativeModel {
     if (source_ == "zt") source_ = "zh-Hant";
     if (source_ == "pb") source_ = "pt-BR";
     if (!archive_sha256.empty()) *provenance_.model += "#sha256=" + archive_sha256;
-    if (!tokenizer_.Load((package / "sentencepiece.model").string()).ok())
-      throw std::runtime_error("Could not load the translation tokenizer");
+    const bool sentencepiece = std::filesystem::exists(package / "sentencepiece.model");
+    if (sentencepiece == std::filesystem::exists(package / "bpe.model"))
+      throw std::runtime_error("Expected exactly one translation tokenizer");
+    if (sentencepiece) {
+      if (!tokenizer_.Load((package / "sentencepiece.model").string()).ok())
+        throw std::runtime_error("Could not load the translation tokenizer");
+    } else {
+      if (target_ != "en") throw std::runtime_error("BPE requires an English target");
+      std::ifstream merges(package / "bpe.model");
+      bpe_.emplace(merges, source_);
+    }
     ctranslate2::models::ModelLoader loader((package / "model").string());
     loader.device = ctranslate2::Device::CPU;
     loader.compute_type = ctranslate2::ComputeType::FLOAT32;
@@ -96,8 +108,7 @@ class NativeModel {
     std::vector<Tokens> sentences;
     std::vector<std::string> whitespace(1);
     auto start = boundaries->first();
-    for (auto end = boundaries->next(); end != icu::BreakIterator::DONE;
-         start = end, end = boundaries->next()) {
+    for (auto end = boundaries->next(); end != icu::BreakIterator::DONE; end = boundaries->next()) {
       check_stop(stop);
       auto first = start;
       auto last = end;
@@ -105,13 +116,34 @@ class NativeModel {
         ++first;
       while (last > first && unicode.charAt(last - 1) <= u' ')
         --last;
+      // ICU can split titles such as "Dra. Pérez" across two sentences.
+      // Keep the next fragment with the abbreviation, but never join lines.
+      if (bpe_ && end < unicode.length() && last > first && unicode.charAt(last - 1) == '.' &&
+          unicode.indexOf(u'\n', last, end - last) < 0 &&
+          unicode.indexOf(u'\r', last, end - last) < 0) {
+        auto word = last;
+        while (word > first && unicode.charAt(word - 1) > u' ')
+          --word;
+        std::string prefix;
+        unicode.tempSubStringBetween(word, last).toUTF8String(prefix);
+        if (bpe_->abbreviation(prefix)) continue;
+      }
       unicode.tempSubStringBetween(start, first).toUTF8String(whitespace.back());
+      start = end;
       if (first == last) continue;
       std::string sentence;
       unicode.tempSubStringBetween(first, last).toUTF8String(sentence);
       auto& tokens = sentences.emplace_back();
-      if (!tokenizer_.Encode(sentence, &tokens).ok() || tokens.empty())
+      if (bpe_) {
+        try {
+          tokens = bpe_->encode(sentence, sentence_token_limit);
+        } catch (const std::length_error&) {
+          throw SentenceTooLong(segment.source_page_number, sentence_token_limit);
+        }
+      } else if (!tokenizer_.Encode(sentence, &tokens).ok()) {
         throw std::runtime_error("Could not encode a sentence");
+      }
+      if (tokens.empty()) throw std::runtime_error("Empty token sequence");
       if (tokens.size() > sentence_token_limit)
         throw SentenceTooLong(segment.source_page_number, sentence_token_limit);
       unicode.tempSubStringBetween(last, end).toUTF8String(whitespace.emplace_back());
@@ -141,11 +173,15 @@ class NativeModel {
       for (std::size_t index = 0; index < results.size(); ++index) {
         const auto& tokens = results[index].hypotheses.at(0);
         std::string sentence;
-        if (tokens.empty() || tokens.size() >= options.max_decoding_length ||
-            !decode_tokens(tokenizer_, tokens, sentence))
+        if (tokens.empty() || tokens.size() >= options.max_decoding_length)
           throw std::runtime_error("Could not decode a complete translation");
+        if (bpe_) {
+          sentence = MosesBpe::decode(tokens);
+        } else if (!decode_tokens(tokenizer_, tokens, sentence)) {
+          throw std::runtime_error("Could not decode a sentence");
+        }
         auto decoded = icu::UnicodeString::fromUTF8(sentence);
-        decoded.findAndReplace(icu::UnicodeString(u"\u2581"), icu::UnicodeString(u" "));
+        if (!bpe_) decoded.findAndReplace(icu::UnicodeString(u"\u2581"), icu::UnicodeString(u" "));
         decoded.trim();
         if (decoded.isEmpty()) throw std::runtime_error("Empty translated sentence");
         decoded.toUTF8String(output);
@@ -159,6 +195,7 @@ class NativeModel {
   std::string target_;
   holder::contract::TranslationProvenance provenance_;
   sentencepiece::SentencePieceProcessor tokenizer_;
+  std::optional<MosesBpe> bpe_;
   std::unique_ptr<ctranslate2::Translator> translator_;
 };
 

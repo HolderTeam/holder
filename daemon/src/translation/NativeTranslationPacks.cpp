@@ -39,7 +39,8 @@ struct PackSpec {
   std::vector<PackFile> files;
 };
 
-const PackSpec sentencepiece_packs[] = {
+const PackSpec translation_packs[] = {
+#include "translation/BpePacks.inc"
 #include "translation/SentencePiecePacks.inc"
 };
 
@@ -90,7 +91,13 @@ bool valid_installed_pack(
     const PackSpec& spec,
     const std::atomic<bool>& stop
 ) {
-  return matches_receipt(model, spec.pack.sha256) && valid_files(model, spec.files, stop);
+  if (!matches_receipt(model, spec.pack.sha256)) return false;
+  // An additional, unverified tokenizer must never override the pinned one.
+  std::error_code error;
+  const auto extra = std::ranges::find(spec.files, "bpe.model", &PackFile::path) == spec.files.end()
+                         ? "bpe.model"
+                         : "sentencepiece.model";
+  return !fs::exists(model / extra, error) && !error && valid_files(model, spec.files, stop);
 }
 
 std::vector<fs::path> bundled_french_candidates() {
@@ -422,7 +429,7 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
  public:
   explicit NativeTranslationPacks(const fs::path& root) {
     const auto candidates = bundled_french_candidates();
-    for (const auto& spec : sentencepiece_packs) {
+    for (const auto& spec : translation_packs) {
       if (spec.pack.pack_id == "fr-en" && std::ranges::any_of(candidates, [](const auto& path) {
             std::error_code error;
             return fs::exists(fs::symlink_status(path, error));
@@ -479,7 +486,7 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
   ) {
     if (bundled_ && source == "fr" && target == "en")
       return bundled_->translate(segments, source, target, stop);
-    for (const auto& spec : sentencepiece_packs) {
+    for (const auto& spec : translation_packs) {
       if (spec.pack.source_language != model_language(source) ||
           spec.pack.target_language != target)
         continue;
