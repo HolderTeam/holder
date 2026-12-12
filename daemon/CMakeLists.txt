@@ -587,8 +587,6 @@ if(HOLDER_ENABLE_NATIVE_TRANSLATION)
     COMPILE_DEFINITIONS HOLDER_ENABLE_NATIVE_TRANSLATION=1)
   set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS HOLDER_CTRANSLATE2_VERSION="${ctranslate2_VERSION}")
-  set_property(SOURCE src/translation/NativeTranslationPacks.cpp APPEND PROPERTY
-    COMPILE_DEFINITIONS HOLDER_FRENCH_MODEL_SHA256="${HOLDER_FRENCH_MODEL_SHA256}")
   target_link_libraries(holderd PRIVATE CTranslate2::ctranslate2 ICU::i18n ICU::uc absl::status
     LibArchive::LibArchive
     "${HOLDER_SENTENCEPIECE_LIBRARY}")

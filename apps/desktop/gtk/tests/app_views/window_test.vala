@@ -208,7 +208,28 @@ private class WindowStorageApi : MainControllerFakeApi, HolderLinux.IResourceSto
     }
 }
 
-private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslationApi {
+private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslationApi, HolderLinux.ILanguagePackApi {
+    public bool installed_german;
+
+    public async Gee.ArrayList<HolderLinux.LanguagePackState> list_language_packs(
+            HolderLinux.LanguagePackKind kind) throws Error {
+        var packs = new Gee.ArrayList<HolderLinux.LanguagePackState>();
+        if (kind == HolderLinux.LanguagePackKind.TRANSLATION) {
+            packs.add(new HolderLinux.LanguagePackState("it-en", "available", 200, 0, null, "it", "Italian", "en"));
+            packs.add(new HolderLinux.LanguagePackState("de-en", installed_german ? "installed" : "available",
+                                                        200, 0, null, "de", "German", "en"));
+            packs.add(new HolderLinux.LanguagePackState("fr-en", "installed", 200, 0, null, "fr", "French", "en"));
+        }
+        return packs;
+    }
+
+    public async HolderLinux.LanguagePackState install_language_pack(HolderLinux.LanguagePackKind kind,
+                                                                       string id) throws Error {
+        assert(kind == HolderLinux.LanguagePackKind.TRANSLATION && id == "de-en");
+        installed_german = true;
+        return new HolderLinux.LanguagePackState(id, "installing", 200, 0, null, "de", "German", "en");
+    }
+
     public string? translation_source;
     public bool delay_translation;
     public SourceFunc? finish_translation;
@@ -228,7 +249,7 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
         assert(source_language != null);
         translation_starts++;
         translation_source = source_language;
-        if (source_language == "de") {
+        if (source_language == "de" && !installed_german) {
             return new HolderLinux.PdfTranslationJob("job", "failed", null, "Install the German translation model.");
         }
         return new HolderLinux.PdfTranslationJob("job", "queued");
@@ -1299,6 +1320,10 @@ private void test_translate_saved_pdf_text() {
     var preview = preview_button(pane, "Preview Translation");
     assert(language.get_visible() && preview.get_visible() && !preview.get_sensitive());
     assert(api.translation_starts == 0);
+    assert(language.get_enable_search() && language.get_expression() != null);
+    language.set_selected(3);
+    assert(f.shows_label("Add Italian to translate this document."));
+    assert(preview_button(pane, "Add languages").get_visible());
     language.set_selected(2);
     assert(preview.get_sensitive());
     preview.clicked();
@@ -1306,10 +1331,19 @@ private void test_translate_saved_pdf_text() {
     assert(f.shows_label("Install the German translation model."));
     preview_button(pane, "Add languages").clicked();
     assert(workspace.is_ai_panel_visible());
+    var chooser = (Gtk.MenuButton) workspace.ai_panel.languages.widget.get_first_child();
+    var add = (Gtk.Button) chooser.get_popover().get_child().get_last_child();
+    assert(wait_for_condition(() => add.label == "Add German" && add.sensitive));
+    add.clicked();
+    assert(wait_for_condition(() => f.shows_label("Downloading German…")));
+    workspace.set_ai_panel_visible(false);
+    assert(wait_for_condition(() => f.shows_label("German is ready to translate."), 4000));
+    assert(!preview_button(pane, "Add languages").get_visible());
+    assert(language.get_selected() == 2 && reader.buffer.text == "Texte français 2");
 
     api.delay_translation = true;
-    language.set_selected(1);
     preview.clicked();
+    assert(api.translation_starts == 2 && api.translation_source == "de");
     assert(wait_for_condition(() => api.finish_translation != null, 3000));
     preview_button(pane, "Back to PDF Text").clicked();
     api.delay_translation = false;
@@ -1326,7 +1360,7 @@ private void test_translate_saved_pdf_text() {
     preview_button(pane, "Back to PDF Text").clicked();
 
     preview_button(pane, "Translate to English").clicked();
-    assert(language.get_selected() == 0 && !preview.get_sensitive());
+    assert(wait_for_condition(() => language.get_visible() && language.get_selected() == 0 && !preview.get_sensitive()));
     language.set_selected(1);
     preview.clicked();
     assert(wait_for_condition(() => f.shows_label("Unsaved English translation"), 3000));

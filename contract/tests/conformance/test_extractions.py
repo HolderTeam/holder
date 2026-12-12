@@ -72,6 +72,115 @@ def test_translation_preview_requires_a_ready_model_and_existing_extraction():
     }
 
 
+# All sentences refer to a book. Check meaning without pinning punctuation or word order.
+BOOK_SAMPLES = {
+    "ar": "هذا كتاب جيد.",
+    "az": "Bu yaxşı bir kitabdır.",
+    "bg": "Това е добра книга.",
+    "bn": "এটি একটি ভালো বই।",
+    "ca": "Aquest és un bon llibre.",
+    "de": "Das ist ein gutes Buch.",
+    "el": "Αυτό είναι ένα καλό βιβλίο.",
+    "eo": "Ĉi tio estas bona libro.",
+    "et": "See on hea raamat.",
+    "eu": "Hau liburu ona da.",
+    "fa": "این کتاب خوبی است.",
+    "fr": "C’est un bon livre.",
+    "ga": "Is leabhar maith é seo.",
+    "gl": "Este é un bo libro.",
+    "he": "זה ספר טוב.",
+    "hi": "यह एक अच्छी किताब है।",
+    "it": "Questo è un buon libro.",
+    "ja": "これは良い本です。",
+    "ko": "이것은 좋은 책입니다.",
+    "ky": "Бул жакшы китеп.",
+    "lv": "Šī ir laba grāmata.",
+    "ms": "Ini buku yang bagus.",
+    "nb": "Dette er en god bok.",
+    "nl": "Dit is een goed boek.",
+    "pl": "To jest dobra książka.",
+    "pt": "Este é um bom livro.",
+    "pt-BR": "Este livro é muito bom.",
+    "pt-PT": "O livro está na mesa.",
+    "ru": "Это хорошая книга.",
+    "sk": "Toto je dobrá kniha.",
+    "sl": "To je dobra knjiga.",
+    "sq": "Ky është një libër i mirë.",
+    "sv": "Det här är en bra bok.",
+    "sw": "Hiki ni kitabu kizuri.",
+    "th": "นี่คือหนังสือที่ดี",
+    "tl": "Maganda ang aklat na ito.",
+    "tr": "Bu iyi bir kitap.",
+    "ur": "یہ ایک اچھی کتاب ہے۔",
+    "vi": "Đây là một cuốn sách hay.",
+    "zh": "这是一本好书。",
+    "zh-Hant": "這是一本好書。",
+}
+
+
+@pytest.fixture(scope="module")
+def catalog_api():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary or not os.environ.get("HOLDER_TEST_TRANSLATION_CATALOG"):
+        pytest.skip("set HOLDER_TEST_TRANSLATION_CATALOG to download and exercise all supported models")
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        yield api, api.create_project("Translation catalog")
+    finally:
+        daemon.close()
+
+
+@pytest.mark.parametrize("language", BOOK_SAMPLES if os.environ.get("HOLDER_TEST_TRANSLATION_CATALOG") else [None])
+def test_translation_catalog_inference(catalog_api, language):
+    api, project = catalog_api
+
+    source = "pt" if language in ("pt-BR", "pt-PT") else language
+
+    def pack():
+        model, = (item for item in api.call("list_translation_packs")["packs"]
+                  if item["source_language"] == source and item["target_language"] == "en")
+        return model
+
+    model = pack()
+    api.call("install_translation_pack", pack_id=model["pack_id"])
+    ready = eventually(pack, lambda item: item["status"] in ("installed", "failed"), timeout=240)
+    assert ready["status"] == "installed", ready
+    extraction = api.call("create_resource", project_id=project, resource={
+        "type": "extraction", "label": model["source_name"],
+        "metadata": {
+            "extraction.source.resource_id": ["pdf-" + language],
+            "extraction.source.asset_id": ["asset-" + language],
+            "extraction.source.plaintext_sha256": ["a" * 64],
+            "extraction.operation": ["pdf_embedded_text"],
+            "extraction.processor": ["poppler-cpp"],
+            "extraction.processor_version": ["1"],
+            "extraction.text_layout": ["reading_order"],
+            "extraction.pages": [BOOK_SAMPLES[language]],
+        },
+    })
+    job = api.call("start_translation_preview", project_id=project, request={
+        "extraction_id": extraction["resource_id"], "source_language": language, "target_language": "en",
+    })
+    try:
+        preview = eventually(
+            lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
+            lambda state: state["status"] in ("completed", "failed"),
+        )
+        assert preview["status"] == "completed", preview
+        result = preview["result"]
+        assert "book" in result["pages"][0]["text"].lower()
+        assert result["provenance"]["source_language"] == language
+        expected = f"argos:{model['pack_id']}@{model['version']}#sha256={model['sha256']}"
+        assert result["provenance"]["model"] == expected
+        saved = api.call("create_translation", project_id=project, translation=result)
+        reopened = api.call("get_translation", project_id=project, resource_id=saved["resource_id"])
+        assert reopened["provenance"] == result["provenance"]
+        assert reopened["pages"] == result["pages"]
+    finally:
+        api.call("discard_translation_preview", project_id=project, job_id=job["job_id"])
+
+
 def test_translation_pack_catalog_and_unknown_id():
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary:
@@ -80,6 +189,12 @@ def test_translation_pack_catalog_and_unknown_id():
     api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
     packs = api.call("list_translation_packs")["packs"]
     if packs:
+        ids = [pack["pack_id"] for pack in packs]
+        assert ids == sorted(ids)
+        languages = BOOK_SAMPLES.keys() - {"pt-BR", "pt-PT"}
+        assert len(packs) == len(languages) == len({item["pack_id"] for item in packs})
+        assert {item["source_language"] for item in packs} == languages
+        assert all(item["target_language"] == "en" and item["source_name"] for item in packs)
         pack, = (pack for pack in packs if pack["pack_id"] == "de-en")
         assert (pack["source_language"], pack["target_language"]) == ("de", "en")
         assert pack["download_bytes"] > 0
@@ -1006,6 +1121,37 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         daemon.close()
 
 
+def pdf_attachment_importer(api, daemon, project, tmp_path):
+    card = api.call("create_card", project_id=project, card={"title": "PDF source"})
+    location = api.expect(*daemon.request(
+        "POST", "/locations",
+        b'{"project_id":"%s","name":"Files","provider":"local_directory","configuration":{}}'
+        % project.encode(),
+    ))["location_id"]
+    api.call("put_location_binding", location_id=location, request={
+        "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
+    })
+
+    def attach(name, second_page):
+        path = tmp_path / name
+        write_pdf(path, texts=(b"Document", second_page))
+        job = api.call("start_asset_import", request={
+            "project_id": project, "card_id": card["card_id"],
+            "location_id": location, "source_path": str(path),
+        })
+        imported = eventually(
+            lambda: api.call("get_asset_import_job", job_id=job["job_id"]),
+            lambda state: state["status"] in ("completed", "failed"),
+        )
+        assert imported["status"] == "completed", imported
+        saved, = eventually(lambda: api.call(
+            "list_asset_extractions", project_id=project, asset_id=imported["asset_id"],
+        ), bool)
+        return saved["extraction_id"]
+
+    return attach
+
+
 def test_background_french_pdf_translation_survives_restart_and_respects_deletion(tmp_path, monkeypatch):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary or os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION") != "1":
@@ -1029,32 +1175,8 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
                  "-c", "user.email=test@example.invalid", *args],
                 text=True,
             ).strip()
-        card = api.call("create_card", project_id=project, card={"title": "PDF source"})
-        location = api.expect(*daemon.request(
-            "POST", "/locations",
-            b'{"project_id":"%s","name":"Files","provider":"local_directory","configuration":{}}'
-            % project.encode(),
-        ))["location_id"]
-        api.call("put_location_binding", location_id=location, request={
-            "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
-        })
 
-        def attach(name, second_page):
-            path = tmp_path / name
-            write_pdf(path, texts=(b"Document", second_page))
-            job = api.call("start_asset_import", request={
-                "project_id": project, "card_id": card["card_id"],
-                "location_id": location, "source_path": str(path),
-            })
-            imported = eventually(
-                lambda: api.call("get_asset_import_job", job_id=job["job_id"]),
-                lambda state: state["status"] in ("completed", "failed"),
-            )
-            assert imported["status"] == "completed", imported
-            saved, = eventually(lambda: api.call(
-                "list_asset_extractions", project_id=project, asset_id=imported["asset_id"],
-            ), bool)
-            return saved["extraction_id"]
+        attach = pdf_attachment_importer(api, daemon, project, tmp_path)
 
         def translations(document):
             return api.call("list_extraction_translations", project_id=project,
@@ -1242,6 +1364,7 @@ def test_bundled_french_translation_can_be_saved_offline(tmp_path, monkeypatch, 
         config.write_bytes(damaged)
         if layout == "damaged-with-fallback":
             shutil.copytree(source_model, relocated.parent / relative)
+            (relocated.parent / relative / "README.md").unlink(missing_ok=True)
 
         monkeypatch.setenv(
             "HOLDER_DAEMON_CWD", os.environ.get("HOLDER_DAEMON_CWD", str(prefix)),
@@ -1314,9 +1437,23 @@ def test_bundled_french_translation_can_be_saved_offline(tmp_path, monkeypatch, 
         assert result["provenance"]["model"] == f"argos:fr-en@1.9#sha256={french['sha256']}"
         assert not (daemon.directory / "data/holder/translation-packs").exists()
         saved = api.call("create_translation", project_id=project, translation=result)
+        if layout == "damaged-only":
+            # An incomplete managed pack must report its own repair advice, even
+            # when French is usable and both regional tags share the same model.
+            version = packs["pt-en"]["version"]
+            (daemon.directory / "data/holder/translation-packs" / f"pt-en-{version}").mkdir(parents=True)
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
         if layout == "damaged-only":
+            portuguese = eventually(
+                lambda: next(p for p in api.call("list_translation_packs")["packs"] if p["pack_id"] == "pt-en"),
+                lambda pack: pack["status"] == "failed",
+            )
+            assert "repair" in portuguese["error"]
+            for language in ("pt-BR", "pt-PT"):
+                job = preview(language)
+                assert job["status"] == "failed" and job["error"] == portuguese["error"]
+
             # The daemon verified the bundle at startup, but has yet to open the model.
             config.write_bytes(damaged)
             rejected = preview("fr")
@@ -1325,18 +1462,23 @@ def test_bundled_french_translation_can_be_saved_offline(tmp_path, monkeypatch, 
             assert failed["status"] == "failed" and "Repair or reinstall Holder" in failed["error"]
             assert rejected["error"] == failed["error"]
             assert api.call("install_translation_pack", pack_id="fr-en") == failed
-            status, body = daemon.request(
-                "POST", f"/projects/{project}/translation-previews",
-                json.dumps({
-                    "extraction_id": extraction["resource_id"], "source_language": "fr", "target_language": "en",
-                }).encode(),
-            )
-            assert status == 503 and body["error"]["message"] == failed["error"]
+            # With no ready models, the same errors are returned before queuing.
+            for language, message in (
+                ("fr", failed["error"]), ("pt-BR", portuguese["error"]), ("pt-PT", portuguese["error"]),
+                (None, "No translation model is ready"),
+            ):
+                request = {"extraction_id": extraction["resource_id"], "target_language": "en"}
+                if language:
+                    request["source_language"] = language
+                status, body = daemon.request(
+                    "POST", f"/projects/{project}/translation-previews", json.dumps(request).encode(),
+                )
+                assert status == 503 and body["error"]["message"] == message
     finally:
         daemon.close()
 
 
-def test_managed_translation_pack_download_and_preview(monkeypatch):
+def test_managed_translation_pack_download_and_preview(monkeypatch, tmp_path):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary or not os.environ.get("HOLDER_TEST_INSTALL_TRANSLATION_PACK"):
         pytest.skip("set HOLDER_TEST_INSTALL_TRANSLATION_PACK to exercise the upstream download")
@@ -1378,6 +1520,24 @@ def test_managed_translation_pack_download_and_preview(monkeypatch):
                 [str(cli), "translation", "packs", "list", "--json"], env=cli_env, timeout=10,
             )
             assert json.loads(listed) == api.call("list_translation_packs")["packs"]
+        existing = None
+        if os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION") == "1":
+            library = api.create_project("German PDF before language installation")
+            attach = pdf_attachment_importer(api, daemon, library, tmp_path)
+            existing = attach("library.pdf", (
+                b"Die Bibliothek ist heute geschlossen.\n"
+                b"Alle Leser erhalten eine Nachricht, wenn\n"
+                b"die neuen Buecher zur Abholung bereit sind.\n"
+                b"Bitte bringen Sie Ihren Ausweis und die\n"
+                b"Buecher aus der letzten Woche mit."
+            ))
+
+            def background_translations():
+                return api.call("list_extraction_translations", project_id=library,
+                                extraction_id=existing, target_language="en")
+
+            assert background_translations() == []
+
         queued = api.call("install_translation_pack", pack_id="de-en")
         assert queued["status"] == "installing"
         assert api.call("install_translation_pack", pack_id="de-en")["status"] in ("installing", "installed")
@@ -1387,6 +1547,12 @@ def test_managed_translation_pack_download_and_preview(monkeypatch):
         assert ready["status"] == "installed", ready
         assert ready["received_bytes"] == ready["download_bytes"]
         assert len(ready["sha256"]) == 64
+
+        if existing:
+            automatic, = eventually(background_translations, bool)
+            document = api.call("get_translation", project_id=library, resource_id=automatic["resource_id"])
+            assert document["provenance"]["source_language"] == "de"
+            assert "library" in document["pages"][1]["text"].lower()
 
         project = api.create_project("Managed translation pack")
         extraction = api.call("create_resource", project_id=project, resource={
@@ -1402,9 +1568,9 @@ def test_managed_translation_pack_download_and_preview(monkeypatch):
                 "extraction.pages": ["Die Bibliothek öffnet am Montag um neun Uhr."],
             },
         })
-        def translate():
+        def translate(language="de"):
             job = api.call("start_translation_preview", project_id=project, request={
-                "extraction_id": extraction["resource_id"], "source_language": "de", "target_language": "en",
+                "extraction_id": extraction["resource_id"], "source_language": language, "target_language": "en",
             })
             return eventually(
                 lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
@@ -1421,6 +1587,20 @@ def test_managed_translation_pack_download_and_preview(monkeypatch):
         saved = api.call("create_translation", project_id=project, translation=result)
 
         installed_dir = daemon.directory / "data/holder/translation-packs/de-en-1.3"
+        if os.environ.get("HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION"):
+            # Switching to bundled French must evict the managed German engine.
+            # With its metadata hidden, German can only succeed from a stale cache.
+            french = translate("fr")
+            assert french["status"] == "completed", french
+            assert french["result"]["provenance"]["source_language"] == "fr"
+            metadata = installed_dir / "metadata.json"
+            hidden = metadata.rename(installed_dir / "metadata.hidden")
+            try:
+                assert translate()["status"] == "failed"
+            finally:
+                hidden.rename(metadata)
+            assert translate()["result"] == result
+
         weights = installed_dir / "model/model.bin"
         expected_size = weights.stat().st_size
         daemon.restart()

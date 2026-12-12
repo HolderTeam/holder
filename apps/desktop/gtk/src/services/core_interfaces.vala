@@ -145,13 +145,22 @@ public enum LanguagePackKind {
 }
 
 public class LanguagePackState : Object {
+    public string id { get; private set; }
+    public string source_language { get; private set; }
+    public string source_name { get; private set; }
+    public string target_language { get; private set; }
     public string status { get; private set; }
     public int64 download_bytes { get; private set; }
     public int64 received_bytes { get; private set; }
     public string? failure { get; private set; }
 
-    public LanguagePackState(string status, int64 download_bytes,
-                             int64 received_bytes = 0, string? failure = null) {
+    public LanguagePackState(string id, string status, int64 download_bytes,
+                             int64 received_bytes = 0, string? failure = null,
+                             string source_language = "", string source_name = "", string target_language = "") {
+        this.id = id;
+        this.source_language = source_language;
+        this.source_name = source_name;
+        this.target_language = target_language;
         this.status = status;
         this.download_bytes = download_bytes;
         this.received_bytes = received_bytes;
@@ -160,7 +169,7 @@ public class LanguagePackState : Object {
 }
 
 public interface ILanguagePackApi : Object {
-    public abstract async LanguagePackState? get_language_pack(LanguagePackKind kind, string id) throws Error;
+    public abstract async Gee.ArrayList<LanguagePackState> list_language_packs(LanguagePackKind kind) throws Error;
     public abstract async LanguagePackState install_language_pack(LanguagePackKind kind, string id) throws Error;
 }
 

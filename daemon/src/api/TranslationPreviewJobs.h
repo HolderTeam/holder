@@ -5,6 +5,7 @@
 #include "translation/TranslationPreview.h"
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -14,8 +15,9 @@ namespace holder::api {
 class TranslationPackService {
  public:
   virtual ~TranslationPackService() = default;
-  virtual TranslationPack status() const = 0;
-  virtual TranslationPack install() = 0;
+  virtual TranslationPackCatalog catalog() const = 0;
+  virtual TranslationPack install(const std::string& id) = 0;
+  virtual void on_installed(std::function<void()> notify) = 0;
   virtual void request_stop() = 0;
   virtual void stop() = 0;
 };
@@ -26,18 +28,17 @@ class TranslationPreviewJobs {
   explicit TranslationPreviewJobs(
       holder::translation::TranslateSegments engine,
       std::unique_ptr<TranslationPackService> packs = {},
-      bool manual_model = false,
-      std::unique_ptr<TranslationPackService> bundled_pack = {}
+      bool manual_model = false
   );
   ~TranslationPreviewJobs();
   void request_stop();
   void stop();
-  bool ready() const;
+  void require_ready(const TranslationPreviewRequest& request) const;
   std::optional<holder::contract::NewTranslation> translate_in_background(
       holder::translation::PinnedTranslationSource source
   );
   TranslationPackService* packs() const { return packs_.get(); }
-  TranslationPackService* bundled_pack() const { return bundled_pack_.get(); }
+  bool automatic_translation_enabled() const { return packs_ && !manual_model_; }
   TranslationPreviewJob enqueue(
       std::string project_id,
       holder::translation::PinnedTranslationSource source
@@ -62,7 +63,6 @@ class TranslationPreviewJobs {
   holder::translation::TranslateSegments engine_;
   std::unique_ptr<TranslationPackService> packs_;
   bool manual_model_;
-  std::unique_ptr<TranslationPackService> bundled_pack_;
   std::atomic<bool> stop_{false};
   std::mutex mutex_;
   std::unordered_map<std::string, Job> jobs_;

@@ -5368,6 +5368,7 @@ inline json codec<holder::api::TranslationPack>::encode(const holder::api::Trans
   json result = json::object();
   result["pack_id"] = codec<std::string>::encode(value.pack_id);
   result["source_language"] = codec<std::string>::encode(value.source_language);
+  result["source_name"] = codec<std::string>::encode(value.source_name);
   result["target_language"] = codec<std::string>::encode(value.target_language);
   result["version"] = codec<std::string>::encode(value.version);
   result["sha256"] = codec<std::string>::encode(value.sha256);
@@ -5380,9 +5381,10 @@ inline json codec<holder::api::TranslationPack>::encode(const holder::api::Trans
 inline holder::api::TranslationPack codec<holder::api::TranslationPack>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "pack_id" && it.key() != "source_language" && it.key() != "target_language" &&
-        it.key() != "version" && it.key() != "sha256" && it.key() != "download_bytes" &&
-        it.key() != "status" && it.key() != "received_bytes" && it.key() != "error")
+    if (it.key() != "pack_id" && it.key() != "source_language" && it.key() != "source_name" &&
+        it.key() != "target_language" && it.key() != "version" && it.key() != "sha256" &&
+        it.key() != "download_bytes" && it.key() != "status" && it.key() != "received_bytes" &&
+        it.key() != "error")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::TranslationPack result{};
   if (!value.contains("pack_id")) throw std::invalid_argument("pack_id must be a string");
@@ -5400,6 +5402,15 @@ inline holder::api::TranslationPack codec<holder::api::TranslationPack>::decode(
     result.source_language = check_text(
         decode_field<std::string>(value.at("source_language"), "source_language"),
         "source_language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("source_name")) throw std::invalid_argument("source_name must be a string");
+  if (value.contains("source_name")) {
+    result.source_name = check_text(
+        decode_field<std::string>(value.at("source_name"), "source_name"),
+        "source_name",
         0,
         std::numeric_limits<std::size_t>::max()
     );

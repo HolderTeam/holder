@@ -511,6 +511,7 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.widget.unrealize.connect(asset_preview.close_translation);
         asset_preview.ocr_preview_requested.connect((language) => preview_pdf_ocr.begin(language));
         asset_preview.ocr_save_requested.connect((preview) => save_pdf_ocr.begin(preview));
+        asset_preview.translation_catalog_requested.connect(() => load_translation_catalog.begin());
         asset_preview.translate_requested.connect((language) => translate_pdf.begin(language));
         asset_preview.saved_translation_requested.connect(choice => reopen_pdf_translation.begin(choice));
         asset_preview.translation_save_requested.connect((preview) => save_pdf_translation.begin(preview));
@@ -1488,6 +1489,23 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
+    private async void load_translation_catalog() {
+        var ticket = preview_load_ticket;
+        var api = controller.get_api_client() as IPdfTranslationApi;
+        var packs = api as ILanguagePackApi;
+        var extraction_id = saved_pdf_extraction_id;
+        var generation = asset_preview.translation_generation;
+        if (ticket == null || api == null || packs == null || extraction_id == null) return;
+        try {
+            var catalog = yield packs.list_language_packs(LanguagePackKind.TRANSLATION);
+            if (is_translation_current(ticket, api, extraction_id, generation))
+                asset_preview.show_translation_languages(catalog);
+        } catch (Error e) {
+            if (is_translation_current(ticket, api, extraction_id, generation))
+                asset_preview.show_translation_error(e.message, false, false);
+        }
+    }
+
     private async void translate_pdf(string language) {
         var ticket = preview_load_ticket;
         var api = controller.get_api_client() as IPdfTranslationApi;
@@ -1534,7 +1552,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void show_pdf_translation_failure(string message) {
-        var needs_model = message.down().contains("model");
+        var needs_model = message.down().contains("model") || message.down().contains("translation pack");
         asset_preview.show_translation_error(message, true, needs_model);
     }
 
@@ -1595,9 +1613,10 @@ public class MainWindow : Adw.ApplicationWindow {
         var generation = asset_preview.ocr_review_generation;
         if (ticket == null || api == null || !is_ocr_review_current(ticket, api, generation)) return;
         try {
-            var german = yield api.get_language_pack(LanguagePackKind.OCR, "deu");
-            if (german?.status == "installed" && is_ocr_review_current(ticket, api, generation)) {
-                asset_preview.offer_german_ocr();
+            var packs = yield api.list_language_packs(LanguagePackKind.OCR);
+            if (!is_ocr_review_current(ticket, api, generation)) return;
+            foreach (var pack in packs) {
+                if (pack.id == "deu" && pack.status == "installed") asset_preview.offer_german_ocr();
             }
         } catch (Error e) {
             debug("Could not check German OCR availability: %s", e.message);
