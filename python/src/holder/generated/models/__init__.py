@@ -342,6 +342,7 @@ from .search_pdf_match_list_response import SearchPdfMatchListResponse
 from .search_pdf_page import SearchPdfPage
 from .search_resource import SearchResource
 from .search_resource_list_response import SearchResourceListResponse
+from .search_text_range import SearchTextRange
 from .separate_conflict_copy_request import SeparateConflictCopyRequest
 from .storage_location_list_response import StorageLocationListResponse
 from .storage_location_update import StorageLocationUpdate
@@ -697,6 +698,7 @@ __all__ = (
     "SearchPdfPage",
     "SearchResource",
     "SearchResourceListResponse",
+    "SearchTextRange",
     "SeparateConflictCopyRequest",
     "StorageLocationListResponse",
     "StorageLocationUpdate",

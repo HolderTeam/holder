@@ -609,7 +609,7 @@ class EmbeddedWorkspace:
     def search_pdf_pages(
         self, project_id: str, q: str, *, limit: int = 20, offset: int = 0
     ) -> list[SearchPdfMatch]:
-        """Search saved PDF pages in relevance order."""
+        """Search saved extracted and translated PDF text by page, in relevance order."""
         return cast(
             "list[SearchPdfMatch]",
             self._call("search_pdf_pages", project_id, q, limit=limit, offset=offset),

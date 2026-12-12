@@ -476,6 +476,10 @@ TEST_CASE(
   );
   REQUIRE(matches.size() == 2);
   CHECK(matches[0].resource_id == indexed.resource_id);
+  CHECK(matches[0].label == "PDF translation");
+  CHECK(matches[0].created_at == indexed.created_at);
+  CHECK_FALSE(matches[0].automatic);
+  CHECK_FALSE(matches[0].source_is_current.has_value());
   CHECK(matches[1].resource_id == legacy.resource_id);
   CHECK(contract::list_asset_translations(
             host.context,

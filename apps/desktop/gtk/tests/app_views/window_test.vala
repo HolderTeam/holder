@@ -217,6 +217,8 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
     public int translation_reads;
     public int translation_discards;
     public HolderLinux.PdfTranslation? stored_translation;
+    public bool stored_translation_is_current = true;
+    public HolderLinux.PdfTranslation? alternative_translation;
     public bool delay_translation_lookup;
     public SourceFunc? finish_translation_lookup;
 
@@ -250,6 +252,7 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
         assert(project_id == "p1" && extraction_id == "current" && preview.resource_id == null);
         translation_saves++;
         stored_translation = new HolderLinux.PdfTranslation("stored", preview.pages, new Json.Object());
+        stored_translation_is_current = true;
         return stored_translation;
     }
 
@@ -258,21 +261,29 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
         translation_discards++;
     }
 
-    public async string? find_pdf_translation(string project_id, string extraction_id) throws Error {
+    public async Gee.ArrayList<HolderLinux.SavedPdfTranslation> list_pdf_translations(
+        string project_id, string extraction_id
+    ) throws Error {
         assert(project_id == "p1" && extraction_id == "current");
         if (delay_translation_lookup) {
-            finish_translation_lookup = find_pdf_translation.callback;
+            finish_translation_lookup = list_pdf_translations.callback;
             yield;
         }
-        return stored_translation?.resource_id;
+        var results = new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
+        if (stored_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
+            stored_translation.resource_id, "Reviewed copy", 1710000000, false, stored_translation_is_current));
+        if (alternative_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
+            alternative_translation.resource_id, null, null, null, false));
+        return results;
     }
 
     public async HolderLinux.PdfTranslation read_pdf_translation(string project_id, string extraction_id,
                                                                   string resource_id) throws Error {
-        assert(project_id == "p1" && extraction_id == "current" && resource_id == "stored");
-        assert(stored_translation != null);
+        assert(project_id == "p1" && extraction_id == "current");
+        var result = resource_id == stored_translation?.resource_id ? stored_translation : alternative_translation;
+        assert(result != null && resource_id == result.resource_id);
         translation_reads++;
-        return stored_translation;
+        return result;
     }
 }
 
@@ -757,7 +768,7 @@ private void test_searching_runs_shows_and_clears_results() {
     f.destroy();
 }
 
-private const string PDF_MATCHED_TEXT = "Les cross-references et les index.";
+private const string PDF_MATCHED_TEXT = "Résumé. Les cross-references et les index.";
 
 private void prepare_pdf_search(WindowStorageApi api, string asset_id = "matching-asset") {
     var fixture = Environment.get_variable("HOLDER_PDF_SEARCH_DEMO");
@@ -778,10 +789,41 @@ private void prepare_pdf_search(WindowStorageApi api, string asset_id = "matchin
         null, 1, 1, null, assets);
     api.picked_path = fixture;
     api.resources.add(api.picked_resource);
-    api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
-        "historical", asset_id, filename, 11, "[cross-references]", -1.0, "matched-extraction",
+    var hit = new HolderLinux.SearchPdfResult(
+        "historical", asset_id, filename, 11, "É [notes] cross-references", -1.0, "matched-extraction",
         Checksum.compute_for_string(ChecksumType.SHA256, PDF_MATCHED_TEXT)
-    ));
+    );
+    hit.snippet_ranges = {{11, 27}};
+    var start = PDF_MATCHED_TEXT.index_of("cross-references");
+    hit.page_match_ranges = {{start, start + "cross-references".length}};
+    api.pdf_search_results.add(hit);
+}
+
+private bool pdf_overlay_at(HolderLinux.PdfPageView view, int width, int height,
+                            double page_x = 65, double page_y = 195) {
+    var actual = new Cairo.ImageSurface(Cairo.Format.ARGB32, width, height);
+    var baseline = new Cairo.ImageSurface(Cairo.Format.ARGB32, width, height);
+    var plain = new HolderLinux.PdfPageView() { page = view.page };
+    view.render_page(new Cairo.Context(actual), width, height);
+    plain.render_page(new Cairo.Context(baseline), width, height);
+    actual.flush();
+    baseline.flush();
+
+    // Page 11 of the Langlois–Seignobos demo is 275 × 480 points.
+    var scale = double.min(width / 275.0, height / 480.0);
+    var x = (int) ((width - 275 * scale) / 2 + page_x * scale);
+    var y = (int) ((height - 480 * scale) / 2 + page_y * scale);
+    unowned var actual_pixels = actual.get_data();
+    unowned var baseline_pixels = baseline.get_data();
+    for (int row = y - 2; row <= y + 2; row++) {
+        for (int column = x - 3; column <= x + 3; column++) {
+            var offset = row * actual.get_stride() + column * 4;
+            for (int channel = 0; channel < 4; channel++) {
+                if (actual_pixels[offset + channel] != baseline_pixels[offset + channel]) return true;
+            }
+        }
+    }
+    return false;
 }
 
 private void test_pdf_search_opens_the_matching_attachment_and_page() {
@@ -803,9 +845,27 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 2 &&
         f.shows_label("History.pdf · Page 11")));
     assert(api.pdf_search_query == "\"cross-references\"");
+    Gtk.Label? search_snippet = null;
+    foreach (var widget in av_descendants(workspace.widget)) {
+        var label = widget as Gtk.Label;
+        if (label?.get_text() == "É [notes] cross-references") {
+            search_snippet = label;
+            break;
+        }
+    }
+    assert(search_snippet != null);
+    var emphasis = search_snippet.get_attributes().get_attributes();
+    assert(emphasis.length() == 1 && emphasis.data.start_index == 11 && emphasis.data.end_index == 27);
     var resource_lists = api.list_resources_calls;
     w.on_workspace_search_result_activated(1);
     assert(wait_for_condition(() => f.preview_state() == "pdf" && f.shows_label("Page 11 of 11")));
+    HolderLinux.PdfPageView? view = null;
+    foreach (var widget in av_descendants(workspace.asset_preview.widget)) {
+        if (widget is HolderLinux.PdfPageView) view = (HolderLinux.PdfPageView) widget;
+    }
+    assert(view != null);
+    assert(pdf_overlay_at(view, 550, 480));
+    assert(pdf_overlay_at(view, 550, 960));
     assert(api.pdf_resource_reads == 1 && api.pdf_reference_reads == 1);
     assert(api.list_resources_calls == resource_lists);
     var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
@@ -815,6 +875,10 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     preview_button(workspace.asset_preview, "Previous page").clicked();
     w.apply_card_attachments(attachments);
     assert(f.shows_label("Page 10 of 11"));
+    assert(!pdf_overlay_at(view, 550, 480));
+    preview_button(workspace.asset_preview, "Next page").clicked();
+    assert(pdf_overlay_at(view, 550, 480));
+    preview_button(workspace.asset_preview, "Previous page").clicked();
     api.finish_pdf_references();
     assert(f.shows_label("Page 10 of 11"));
     assert(api.downloaded_asset == "matching-asset");
@@ -836,6 +900,163 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     assert(!workspace.is_asset_preview_visible());
     w.apply_card_attachments(attachments);
     assert(!workspace.is_asset_preview_visible());
+    f.destroy();
+}
+
+private void test_pdf_search_highlights_an_accented_word() {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    prepare_pdf_search(api);
+    var asset = api.picked_resource.assets[1];
+    var decomposed = "OPE\u0301RATIONS\u0301";
+    var text = "Résumé. Préopérations. OPÉRATIONS puis " + decomposed + ".";
+    api.saved_pdf_pages = new string[11];
+    for (int i = 0; i < 10; i++) api.saved_pdf_pages[i] = "";
+    api.saved_pdf_pages[10] = text;
+    api.pdf_search_results.clear();
+    var hit = new HolderLinux.SearchPdfResult(
+        "historical", asset.asset_id, "History.pdf", 11, "[OPÉRATIONS] ANALYTIQUES.", -1.0,
+        "matched-extraction", Checksum.compute_for_string(ChecksumType.SHA256, text)
+    );
+    var start = text.index_of("OPÉRATIONS");
+    hit.page_match_ranges = {{start, start + "OPÉRATIONS".length}};
+    api.pdf_search_results.add(hit);
+    f.api = api;
+    f.open_loaded();
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    workspace.search_entry.set_text("operations");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
+    w.on_workspace_search_result_activated(0);
+    assert(wait_for_condition(() => f.preview_state() == "pdf" && f.shows_label("Page 11 of 11")));
+
+    HolderLinux.PdfPageView? view = null;
+    foreach (var widget in av_descendants(workspace.asset_preview.widget)) {
+        if (widget is HolderLinux.PdfPageView) view = (HolderLinux.PdfPageView) widget;
+    }
+    assert(view != null);
+    // The printed heading "OPÉRATIONS ANALYTIQUES" begins near (85, 21).
+    assert(pdf_overlay_at(view, 550, 960, 108, 24));
+
+    var pane = workspace.asset_preview;
+    ((Gtk.ToggleButton) preview_button(pane, "Show saved PDF text")).set_active(true);
+    assert(wait_for_condition(() => f.preview_state() == "pdf-text"));
+    assert(first_pdf_text_highlight(pane) == "OPÉRATIONS");
+    Gtk.TextView? reader = null;
+    foreach (var widget in av_descendants(pane.widget)) {
+        if (widget is Gtk.TextView) reader = (Gtk.TextView) widget;
+    }
+    assert(reader != null);
+    var buffer = reader.buffer;
+    var tag = buffer.get_tag_table().lookup("pdf-search-match");
+    Gtk.TextIter match_start;
+    buffer.get_iter_at_mark(out match_start, buffer.get_mark("pdf-search-match"));
+    assert(match_start.get_offset() == "Résumé. Préopérations. ".char_count() && match_start.starts_tag(tag));
+    assert(match_start.forward_to_tag_toggle(tag));
+    assert(!match_start.forward_to_tag_toggle(tag));
+    f.destroy();
+}
+
+private void test_pdf_text_highlights_only_the_indexed_occurrence() {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    prepare_pdf_search(api, "unavailable-original");
+    api.fail_download = true;
+    const string saved_text = "Việt Nam. Viet Nam.";
+    api.saved_pdf_pages = new string[11];
+    for (int i = 0; i < 10; i++) api.saved_pdf_pages[i] = "";
+    api.saved_pdf_pages[10] = saved_text;
+    var asset = api.picked_resource.assets[1];
+    var hit = new HolderLinux.SearchPdfResult(
+        "historical", asset.asset_id, "History.pdf", 11, "Việt Nam. Viet Nam.", -1.0,
+        "matched-extraction", Checksum.compute_for_string(ChecksumType.SHA256, saved_text)
+    );
+    var start = saved_text.index_of("Viet");
+    hit.page_match_ranges = {{start, start + "Viet".length}};
+    api.pdf_search_results.clear();
+    api.pdf_search_results.add(hit);
+    f.api = api;
+    f.open_loaded();
+    var w = f.window;
+    var pane = w.workspace_for_tests.asset_preview;
+    w.workspace_for_tests.search_entry.set_text("viet");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
+    w.on_workspace_search_result_activated(0);
+    assert(wait_for_condition(() => f.preview_state() == "error"));
+    ((Gtk.ToggleButton) preview_button(pane, "Show saved PDF text")).set_active(true);
+    assert(wait_for_condition(() => first_pdf_text_highlight(pane) == "Viet"));
+    foreach (var widget in av_descendants(pane.widget)) {
+        var reader = widget as Gtk.TextView;
+        if (reader == null) continue;
+        Gtk.TextIter mark;
+        reader.buffer.get_iter_at_mark(out mark, reader.buffer.get_mark("pdf-search-match"));
+        assert(mark.get_offset() == "Việt Nam. ".char_count());
+    }
+    f.destroy();
+}
+
+private string? first_pdf_text_highlight(HolderLinux.AssetPreviewPane pane) {
+    foreach (var widget in av_descendants(pane.widget)) {
+        var reader = widget as Gtk.TextView;
+        if (reader == null) continue;
+        var tag = reader.buffer.get_tag_table().lookup("pdf-search-match");
+        Gtk.TextIter start;
+        reader.buffer.get_start_iter(out start);
+        if (!start.has_tag(tag) && !start.forward_to_tag_toggle(tag)) return null;
+        var end = start;
+        end.forward_to_tag_toggle(tag);
+        return reader.buffer.get_text(start, end, false);
+    }
+    assert_not_reached();
+}
+
+private void test_pdf_translation_search_opens_the_matched_page(bool original_available) {
+    var f = new WindowFixture();
+    var api = new WindowTranslationApi();
+    prepare_pdf_search(api, original_available ? "matching-asset" : "unavailable-original");
+    api.fail_download = !original_available;
+    var asset = api.picked_resource.assets[1];
+    var pages = new string[11];
+    for (int i = 0; i < pages.length; i++) pages[i] = "";
+    var phrase = "Édition. Several English passages, one English\nPassage on the last page.";
+    pages[10] = phrase;
+    api.stored_translation = new HolderLinux.PdfTranslation("stored", pages, new Json.Object());
+    api.pdf_search_results.clear();
+    var hit = new HolderLinux.SearchPdfResult(
+        "historical", asset.asset_id, "History.pdf", 11, "[passage]", -1.0, "current",
+        Checksum.compute_for_string(ChecksumType.SHA256, phrase), "stored", asset.plaintext_sha256
+    );
+    var start = phrase.index_of("English\nPassage");
+    hit.page_match_ranges = {{start, start + "English\nPassage".length}};
+    api.pdf_search_results.add(hit);
+    f.api = api;
+    f.open_loaded();
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    var pane = workspace.asset_preview;
+    workspace.search_entry.set_text("\"english passage\"");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
+    w.on_workspace_search_result_activated(0);
+    assert(wait_for_condition(() => f.preview_state() == "pdf-text" &&
+        f.shows_label("Page 11 of 11") && f.shows_label("Saved English translation")));
+    assert(api.translation_reads == 1 && api.pdf_text_reads == 0);
+    assert(first_pdf_text_highlight(pane) == "English\nPassage");
+    preview_button(pane, "Previous page").clicked();
+    assert(first_pdf_text_highlight(pane) == null);
+    preview_button(pane, "Next page").clicked();
+    assert(first_pdf_text_highlight(pane) == "English\nPassage");
+
+    var text = (Gtk.ToggleButton) preview_button(pane, "Show saved PDF text");
+    text.set_active(false);
+    var expected = original_available ? "pdf" : "error";
+    assert(wait_for_condition(() => f.preview_state() == expected));
+    if (original_available) assert(f.shows_label("Page 11 of 11"));
+    text.set_active(true);
+    assert(wait_for_condition(() => f.preview_state() == "pdf-text" && f.shows_label("Page 11 of 11")));
+    assert(api.translation_reads == 1);
     f.destroy();
 }
 
@@ -892,7 +1113,7 @@ private void test_read_saved_pdf_text(bool original_available, bool matched_avai
     var api = new WindowStorageApi();
     prepare_pdf_search(api, original_available ? "matching-asset" : "unavailable-original");
     api.fail_download = !original_available;
-    var fallback = "Current saved text.";
+    var fallback = "Current saved text also mentions cross-references.";
     api.current_pdf_pages = new string[11];
     for (int i = 0; i < 11; i++) api.current_pdf_pages[i] = "";
     api.current_pdf_pages[10] = fallback;
@@ -929,6 +1150,7 @@ private void test_read_saved_pdf_text(bool original_available, bool matched_avai
     }
     var copy = preview_button(pane, "Copy Page Text");
     assert(wait_for_condition(() => copy.get_sensitive()));
+    assert(first_pdf_text_highlight(pane) == (matched_available && !matched_changed ? "cross-references" : null));
     copy.clicked();
     string? copied_text = null;
     copy.get_clipboard().read_text_async.begin(null, (obj, result) => {
@@ -1044,6 +1266,7 @@ private void test_translate_saved_pdf_text() {
     var earlier_pages = new string[11];
     for (int i = 0; i < 11; i++) earlier_pages[i] = "Earlier English page %d".printf(i + 1);
     api.stored_translation = new HolderLinux.PdfTranslation("stored", earlier_pages, new Json.Object());
+    api.stored_translation_is_current = false;
     api.delay_translation_lookup = true;
     f.api = api;
     f.open_loaded();
@@ -1091,6 +1314,7 @@ private void test_translate_saved_pdf_text() {
     preview_button(pane, "Back to PDF Text").clicked();
     api.delay_translation = false;
     api.finish_translation();
+    api.delay_translation_lookup = false;
     api.finish_translation_lookup();
     av_settle();
     assert(reader.buffer.text == "Texte français 2" && api.translation_saves == 0);
@@ -1098,6 +1322,7 @@ private void test_translate_saved_pdf_text() {
     assert(preview_button(pane, "Open Saved Translation").get_visible());
     preview_button(pane, "Open Saved Translation").clicked();
     assert(wait_for_condition(() => api.translation_reads == 1 && reader.buffer.text == "Earlier English page 2"));
+    assert(f.shows_label("Reviewed copy · Reviewed · Earlier source revision"));
     preview_button(pane, "Back to PDF Text").clicked();
 
     preview_button(pane, "Translate to English").clicked();
@@ -1107,12 +1332,36 @@ private void test_translate_saved_pdf_text() {
     assert(wait_for_condition(() => f.shows_label("Unsaved English translation"), 3000));
     assert(api.translation_source == "fr" && api.translation_saves == 0);
     assert(reader.buffer.text == "English page 2" && f.shows_label("Page 2 of 11"));
+    api.alternative_translation = new HolderLinux.PdfTranslation("alternative",
+        {"Alternative page 1", "Alternative page 2"}, new Json.Object());
     preview_button(pane, "Save Translation").clicked();
     assert(f.shows_label("Saved English translation") && api.translation_saves == 1);
     preview_button(pane, "Back to PDF Text").clicked();
     assert(reader.buffer.text == "Texte français 2");
     preview_button(pane, "Open Saved Translation").clicked();
     assert(wait_for_condition(() => api.translation_reads == 2 && reader.buffer.text == "English page 2"));
+    preview_button(pane, "Back to PDF Text").clicked();
+    Gtk.MenuButton? menu = null;
+    foreach (var widget in av_descendants(pane.widget)) {
+        if (widget is Gtk.MenuButton && ((Gtk.MenuButton) widget).get_label() == "Saved Translations") {
+            menu = (Gtk.MenuButton) widget;
+            break;
+        }
+    }
+    assert(menu != null && menu.get_visible());
+    menu.popup();
+    Gtk.Button? alternative = null;
+    foreach (var widget in av_descendants(menu.get_popover())) {
+        if (widget is Gtk.Button && ((Gtk.Button) widget).get_label() == "Saved translation · Earlier source revision") {
+            alternative = (Gtk.Button) widget;
+            break;
+        }
+    }
+    assert(alternative != null);
+    alternative.clicked();
+    assert(wait_for_condition(() => api.translation_reads == 3 && reader.buffer.text == "Alternative page 2"));
+    assert(f.shows_label("Page 2 of 2"));
+    assert(f.shows_label("Saved translation · Earlier source revision"));
     f.destroy();
 }
 
@@ -3029,6 +3278,11 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
     av_add_test("/app_views/window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
+    av_add_test("/app_views/window/pdf_search_accent", test_pdf_search_highlights_an_accented_word);
+    av_add_test("/app_views/window/pdf_search_vietnamese_ranges", test_pdf_text_highlights_only_the_indexed_occurrence);
+    av_add_test("/app_views/window/pdf_translation_search", () => test_pdf_translation_search_opens_the_matched_page(true));
+    av_add_test("/app_views/window/pdf_translation_search_without_original",
+                () => test_pdf_translation_search_opens_the_matched_page(false));
     av_add_test("/app_views/window/pdf_search_attach_file", test_attach_file_takes_over_pdf_search_preview);
     av_add_test("/app_views/window/saved_pdf_text", () => test_read_saved_pdf_text(true));
     av_add_test("/app_views/window/saved_pdf_text_without_original", () => test_read_saved_pdf_text(false));

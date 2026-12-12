@@ -8,6 +8,11 @@ namespace holder::resource {
 
 inline constexpr auto translation_suppression_type = "translation_suppression";
 
+std::optional<holder::contract::ExtractionSource> pdf_translation_attachment(
+    holder::platform::Db& db,
+    const holder::model::Resource& translation
+);
+
 std::optional<holder::contract::DocumentRevision> automatic_translation_source(
     holder::platform::Db& db,
     const std::string& project_id,

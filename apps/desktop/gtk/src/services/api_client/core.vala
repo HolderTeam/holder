@@ -592,8 +592,8 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientResourcesEndpoints.save_pdf_translation(this, project_id, extraction_id, preview);
     }
 
-    public async string? find_pdf_translation(string project_id, string extraction_id) throws Error {
-        return yield ApiClientResourcesEndpoints.find_pdf_translation(this, project_id, extraction_id);
+    public async Gee.ArrayList<SavedPdfTranslation> list_pdf_translations(string project_id, string extraction_id) throws Error {
+        return yield ApiClientResourcesEndpoints.list_pdf_translations(this, project_id, extraction_id);
     }
 
     public async PdfTranslation read_pdf_translation(string project_id, string extraction_id,

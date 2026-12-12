@@ -310,7 +310,7 @@ void ResourceRepo::put_bundle(const holder::model::ResourceBundle& bundle) {
       expect_done(db_.handle(), placement_stmt.get(), "put placement failed");
     }
   }
-  holder::index::FtsIndexer(db_).insert_resource(bundle.resource.resource_id);
+  holder::index::FtsIndexer(db_).insert_resource(bundle.resource.resource_id, bundle.resource.type);
 }
 
 void ResourceRepo::replace_metadata(const holder::model::Resource& resource) {
@@ -339,7 +339,7 @@ void ResourceRepo::replace_metadata(const holder::model::Resource& resource) {
   insert_metadata(db, resource);
   holder::index::FtsIndexer index(db_);
   index.delete_resource(resource.resource_id);
-  index.insert_resource(resource.resource_id);
+  index.insert_resource(resource.resource_id, resource.type);
 }
 
 void ResourceRepo::update(const holder::model::Resource& resource) {
@@ -380,7 +380,8 @@ std::vector<ResourceRepo::SavedTranslation> ResourceRepo::list_translations(
 ) const {
   Statement stmt(
       db_.handle(),
-      "SELECT r.resource_id, revision.value, automatic.value = 'true' FROM resources r "
+      "SELECT r.resource_id, revision.value, automatic.value = 'true', r.label, r.created_at "
+      "FROM resources r "
       "JOIN resource_metadata s ON s.resource_id = r.resource_id "
       "JOIN resource_metadata l ON l.resource_id = r.resource_id "
       "LEFT JOIN resource_metadata o ON o.resource_id = r.resource_id "
@@ -404,18 +405,21 @@ std::vector<ResourceRepo::SavedTranslation> ResourceRepo::list_translations(
     result.push_back(
         {text_column(stmt.get(), 0),
          text_column(stmt.get(), 1),
-         sqlite3_column_int(stmt.get(), 2) != 0}
+         sqlite3_column_int(stmt.get(), 2) != 0,
+         text_column(stmt.get(), 3),
+         sqlite3_column_int64(stmt.get(), 4)}
     );
   if (rc != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_.handle()));
   return result;
 }
 
-std::vector<std::string> ResourceRepo::list_extraction_ids() const {
+std::vector<std::string> ResourceRepo::list_ids_of_type(const std::string& type) const {
   Statement stmt(
       db_.handle(),
-      "SELECT resource_id FROM resources WHERE type = 'extraction' ORDER BY resource_id",
-      "prepare saved extraction discovery failed"
+      "SELECT resource_id FROM resources WHERE type = ? ORDER BY resource_id",
+      "prepare resource discovery failed"
   );
+  bind_text(stmt.get(), 1, type);
   std::vector<std::string> result;
   int rc;
   while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW)
@@ -439,7 +443,8 @@ std::vector<ResourceRepo::TranslationSource> ResourceRepo::translation_sources_f
       "   SELECT 1 FROM resource_metadata a WHERE a.resource_id = r.resource_id "
       "   AND a.property = 'translation.source.asset_id' AND a.value_index = 0"
       " )) "
-      "SELECT r.resource_id, s.value, rev.value FROM candidates c "
+      "SELECT r.resource_id, s.value, rev.value, r.label, r.created_at, automatic.value = 'true' "
+      "FROM candidates c "
       "JOIN resources r ON r.resource_id = c.resource_id "
       "JOIN resource_metadata s ON s.resource_id = r.resource_id "
       "AND s.property = 'translation.source.resource_id' AND s.value_index = 0 "
@@ -447,6 +452,8 @@ std::vector<ResourceRepo::TranslationSource> ResourceRepo::translation_sources_f
       "AND rev.property = 'translation.source.revision_oid' AND rev.value_index = 0 "
       "LEFT JOIN resource_metadata o ON o.resource_id = r.resource_id "
       "AND o.property = 'translation.save_order' AND o.value_index = 0 "
+      "LEFT JOIN resource_metadata automatic ON automatic.resource_id = r.resource_id "
+      "AND automatic.property = 'translation.automatic' AND automatic.value_index = 0 "
       "WHERE r.project_id = ? AND r.type = 'holder.translation' "
       "ORDER BY COALESCE(CAST(o.value AS INTEGER), r.created_at * 1000000) DESC, r.resource_id;",
       "prepare list asset translation sources failed"
@@ -458,7 +465,12 @@ std::vector<ResourceRepo::TranslationSource> ResourceRepo::translation_sources_f
   int rc;
   while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW)
     result.push_back(
-        {text_column(stmt.get(), 0), text_column(stmt.get(), 1), text_column(stmt.get(), 2)}
+        {text_column(stmt.get(), 0),
+         text_column(stmt.get(), 1),
+         text_column(stmt.get(), 2),
+         text_column(stmt.get(), 3),
+         sqlite3_column_int64(stmt.get(), 4),
+         sqlite3_column_int(stmt.get(), 5) != 0}
     );
   if (rc != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_.handle()));
   return result;

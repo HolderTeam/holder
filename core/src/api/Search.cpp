@@ -11,6 +11,36 @@
 #include <vector>
 
 namespace holder::contract {
+namespace {
+
+std::vector<SearchTextRange> search_ranges(
+    const std::vector<holder::index::FtsIndexer::TextRange>& ranges
+) {
+  std::vector<SearchTextRange> result;
+  result.reserve(ranges.size());
+  for (const auto& range : ranges)
+    result.push_back({range.start_byte, range.end_byte});
+  return result;
+}
+
+SearchPdfMatch pdf_match(holder::index::FtsIndexer::SearchRow& row) {
+  auto& page = *row.pdf_page;
+  return {
+      std::move(row.id),
+      std::move(row.title),
+      std::move(row.snippet),
+      row.rank,
+      {std::move(page.asset_id), std::move(page.filename), page.page_number},
+      std::move(page.extraction_id),
+      holder::resource::digest_bytes(page.text),
+      std::move(page.translation_id),
+      page.attachment_sha256,
+      search_ranges(page.snippet_ranges),
+      search_ranges(page.page_match_ranges)
+  };
+}
+
+} // namespace
 
 std::vector<SearchCard> search_cards(
     holder_context& context,
@@ -100,18 +130,8 @@ std::vector<SearchPdfMatch> search_pdf_pages(
 ) {
   try {
     std::vector<SearchPdfMatch> items;
-    for (auto& row : context.fts.search_pdf_pages(project_id, q, limit, offset)) {
-      auto& page = *row.pdf_page;
-      items.push_back(
-          {std::move(row.id),
-           std::move(row.title),
-           std::move(row.snippet),
-           row.rank,
-           {std::move(page.asset_id), std::move(page.filename), page.page_number},
-           std::move(page.extraction_id),
-           holder::resource::digest_bytes(page.text)}
-      );
-    }
+    for (auto& row : context.fts.search_pdf_pages(project_id, q, limit, offset))
+      items.push_back(pdf_match(row));
     return items;
   } catch (const holder::index::FtsQueryError& error) {
     throw InvalidArgument(error.what());

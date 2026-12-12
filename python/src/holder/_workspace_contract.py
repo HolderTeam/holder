@@ -198,15 +198,22 @@ class SearchCard(TypedDict):
 
 
 class SearchPdfPage(TypedDict):
-    """The location of a match in a saved PDF extraction."""
+    """The location of a match in an attached PDF."""
 
     asset_id: str
     filename: str
     page_number: int
 
 
+class SearchTextRange(TypedDict):
+    """A matched range in plain UTF-8 text."""
+
+    start_byte: int
+    end_byte: int
+
+
 class SearchPdfMatch(TypedDict):
-    """A match on a single page of a saved PDF extraction."""
+    """A page matching either saved extracted text or a saved translation."""
 
     resource_id: str
     label: str
@@ -215,6 +222,10 @@ class SearchPdfMatch(TypedDict):
     pdf_page: SearchPdfPage
     extraction_id: str
     page_text_sha256: str
+    translation_id: NotRequired[str | None]
+    attachment_sha256: NotRequired[str | None]
+    snippet_ranges: list[SearchTextRange]
+    page_match_ranges: list[SearchTextRange]
 
 
 class SearchResource(TypedDict):

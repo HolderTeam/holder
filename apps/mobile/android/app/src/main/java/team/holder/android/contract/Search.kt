@@ -41,7 +41,7 @@ data class SearchResource(
     val rank: Double,
 )
 
-/** The location of a match in a saved PDF extraction. */
+/** The location of a match in an attached PDF. */
 data class SearchPdfPage(
     /** The attached PDF's asset ID. */
     val assetId: String,
@@ -51,22 +51,38 @@ data class SearchPdfPage(
     val pageNumber: Int,
 )
 
-/** A match on a single page of a saved PDF extraction. */
+/** A matched range in plain UTF-8 text. */
+data class SearchTextRange(
+    /** The inclusive byte offset of the match. */
+    val startByte: Int,
+    /** The exclusive byte offset of the match. */
+    val endByte: Int,
+)
+
+/** A page matching either saved extracted text or a saved translation. */
 data class SearchPdfMatch(
     /** The resource carrying the PDF attachment. */
     val resourceId: String,
     /** The resource's current label. */
     val label: String,
-    /** A highlighted excerpt from the page. */
+    /** A plain-text excerpt from the page. */
     val snippet: String,
     /** The FTS relevance score. Lower scores rank first. */
     val rank: Double,
     /** The attachment and page of the match. */
     val pdfPage: SearchPdfPage,
-    /** The saved extraction that produced this match. */
+    /** The saved extraction that matched or served as the source for the translation. */
     val extractionId: String,
     /** The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex. */
     val pageTextSha256: String,
+    /** The saved translation that matched, if the query matched translated text. */
+    val translationId: String? = null,
+    /** The plaintext hash of the PDF attachment at the time of the match. */
+    val attachmentSha256: String? = null,
+    /** The matched ranges in the excerpt, in order without overlaps. */
+    val snippetRanges: List<SearchTextRange>,
+    /** The matched ranges in the full page identified by page_text_sha256, in order without overlaps. */
+    val pageMatchRanges: List<SearchTextRange>,
 )
 
 /** The search operations of core's C API. Each fails with a [ContractException]. */
@@ -111,7 +127,7 @@ object Search {
         offset: Int = 0,
     ): List<SearchResource>
 
-    /** Search saved PDF pages in a project, ordered by relevance, best first. */
+    /** Search extracted and translated PDF pages in a project, ordered by relevance, best first. */
     external fun searchPdfPages(
         contextHandle: Long,
         projectId: String,

@@ -88,6 +88,23 @@ public class PdfTranslation : Object {
     }
 }
 
+public class SavedPdfTranslation : Object {
+    public string resource_id { get; private set; }
+    public string? label { get; private set; }
+    public int64? created_at;
+    public bool? automatic;
+    public bool? source_is_current;
+
+    public SavedPdfTranslation(string resource_id, string? label, int64? created_at, bool? automatic,
+                               bool? source_is_current) {
+        this.resource_id = resource_id;
+        this.label = label;
+        this.created_at = created_at;
+        this.automatic = automatic;
+        this.source_is_current = source_is_current;
+    }
+}
+
 public class PdfTranslationJob : Object {
     public string job_id;
     public string status;
@@ -110,7 +127,7 @@ public interface IPdfTranslationApi : Object {
     public abstract async void discard_pdf_translation(string project_id, string job_id) throws Error;
     public abstract async PdfTranslation save_pdf_translation(string project_id, string extraction_id,
                                                              PdfTranslation preview) throws Error;
-    public abstract async string? find_pdf_translation(string project_id, string extraction_id) throws Error;
+    public abstract async Gee.ArrayList<SavedPdfTranslation> list_pdf_translations(string project_id, string extraction_id) throws Error;
     public abstract async PdfTranslation read_pdf_translation(string project_id, string extraction_id,
                                                               string resource_id) throws Error;
 }

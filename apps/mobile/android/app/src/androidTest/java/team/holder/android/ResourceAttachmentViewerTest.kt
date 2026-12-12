@@ -1,5 +1,7 @@
 package team.holder.android
 
+import android.accessibilityservice.AccessibilityService
+import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import androidx.compose.ui.geometry.Offset
@@ -8,8 +10,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -22,7 +26,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -41,7 +50,10 @@ import team.holder.android.contract.Resources
 import team.holder.android.contract.Runtime
 import team.holder.android.contract.TranslationPage
 import team.holder.android.contract.TranslationProvenance
+import team.holder.android.resource.PdfDocumentSession
+import team.holder.android.resource.PdfRendererDisconnectedException
 import team.holder.android.ui.markdown.HolderMarkdownViewer
+import team.holder.android.ui.screens.PdfAttachmentViewer
 
 /**
  * Non-image resources need a real imported Asset to render against -- HolderMarkdownViewer's
@@ -132,6 +144,14 @@ class ResourceAttachmentViewerTest {
         val fixture = createPdfWithSavedText()
         openPdf(fixture)
         awaitPdfPage(1)
+        awaitText("PDF")
+        val title = composeRule.onNode(hasText("sample.pdf") and hasAnyAncestor(isDialog()))
+        val titleCenter = title.fetchSemanticsNode().boundsInRoot.center.y
+        val menuCenter = composeRule.onNodeWithText("PDF").fetchSemanticsNode().boundsInRoot.center.y
+        val closeCenter = composeRule.onNodeWithText("Close").fetchSemanticsNode().boundsInRoot.center.y
+        assertEquals(titleCenter, menuCenter, 1f)
+        assertEquals(titleCenter, closeCenter, 1f)
+
         composeRule.onNodeWithText("Next").performClick()
         awaitPdfPage(2)
         selectPdfView("PDF", "Extracted text")
@@ -142,6 +162,40 @@ class ResourceAttachmentViewerTest {
         awaitText("Deuxième page")
         awaitText("Page 2 of 2")
         composeRule.onNodeWithText("Page 2 of 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun cardPdf_bottomControlsAndFullScreenKeepTheCurrentPage() {
+        openPdf(createPdfWithSavedText())
+        awaitPdfPage(1)
+        val first = composeRule.onNodeWithContentDescription("PDF page 1")
+        val normalBounds = first.fetchSemanticsNode().boundsInRoot
+        val pageCounter = composeRule.onNodeWithText("Page 1 of 2")
+        assertTrue(pageCounter.fetchSemanticsNode().boundsInRoot.center.y > normalBounds.bottom)
+
+        composeRule.onNodeWithContentDescription("Full screen").performClick()
+        val exit = composeRule.onNodeWithContentDescription("Exit full screen")
+        exit.assertIsDisplayed()
+        assertTrue(first.fetchSemanticsNode().boundsInRoot.height > normalBounds.height)
+        pageCounter.assertDoesNotExist()
+        composeRule.onNodeWithText("Close").assertDoesNotExist()
+        first.performTouchInput { swipeLeft() }
+        awaitPdfPage(2)
+
+        exit.performClick()
+        awaitText("Page 2 of 2")
+        composeRule.onNodeWithContentDescription("Full screen").performClick()
+        exit.assertIsDisplayed()
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
+        awaitText("Page 2 of 2")
+        composeRule.onNodeWithText("Close").assertIsDisplayed()
+        exit.assertDoesNotExist()
+
+        assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+        }
     }
 
     @Test
@@ -172,6 +226,31 @@ class ResourceAttachmentViewerTest {
         composeRule.onNodeWithText("Next").performClick()
         awaitPdfPage(2)
         second.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fit to screen"))
+    }
+
+    @Test
+    fun cardPdf_showsTheNeighborWhileDraggingAndSettlesBackAfterAShortSwipe() {
+        openPdf(createPdfWithSavedText())
+        awaitPdfPage(1)
+        val first = composeRule.onNodeWithContentDescription("PDF page 1")
+        val second = composeRule.onNodeWithContentDescription("PDF page 2")
+
+        first.performTouchInput {
+            down(center)
+            moveTo(Offset(width * 0.24f, center.y), delayMillis = 300)
+        }
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { second.isDisplayed() }
+        first.assertIsDisplayed()
+        first.performTouchInput {
+            advanceEventTime(300)
+            up()
+        }
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { !second.isDisplayed() }
+        composeRule.onNodeWithText("Page 1 of 2").assertIsDisplayed()
+
+        first.performTouchInput { swipeLeft() }
+        awaitPdfPage(2)
+        awaitText("Page 2 of 2")
     }
 
     @Test
@@ -225,6 +304,91 @@ class ResourceAttachmentViewerTest {
     }
 
     @Test
+    fun cardPdf_retriesAFailedPrefetchWhenItsPageBecomesActive() {
+        val pageTwoAttempts = AtomicInteger()
+        openPdfWithRenderer { session, number ->
+            if (number == 2 && pageTwoAttempts.incrementAndGet() == 1) error("Transient prefetch failure")
+            session.render(number)
+        }
+        awaitPdfPage(1)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { pageTwoAttempts.get() == 1 }
+        composeRule.onNodeWithContentDescription("PDF page 1").performTouchInput { swipeLeft() }
+
+        awaitText("Page 2 of 2")
+        awaitPdfPage(2)
+        assertEquals(2, pageTwoAttempts.get())
+    }
+
+    @Test
+    fun cardPdf_retriesAnInFlightPrefetchAndOffersRetryIfTheActiveRenderFails() {
+        val pageTwoAttempts = AtomicInteger()
+        val finishPrefetch = CompletableDeferred<Unit>()
+        openPdfWithRenderer { session, number ->
+            if (number == 2) {
+                when (pageTwoAttempts.incrementAndGet()) {
+                    1 -> {
+                        finishPrefetch.await()
+                        error("Prefetch failed as the page became active")
+                    }
+                    2 -> error("Active render failed")
+                }
+            }
+            session.render(number)
+        }
+        awaitPdfPage(1)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { pageTwoAttempts.get() == 1 }
+        composeRule.onNodeWithContentDescription("PDF page 1").performTouchInput { swipeLeft() }
+        awaitText("Page 2 of 2")
+        finishPrefetch.complete(Unit)
+
+        awaitText("Couldn't render PDF page")
+        assertEquals(2, pageTwoAttempts.get())
+        composeRule.onNodeWithText("Retry").performClick()
+        awaitPdfPage(2)
+        assertEquals(3, pageTwoAttempts.get())
+    }
+
+    @Test
+    fun cardPdf_reopensDisconnectedRendererAtTheCurrentPage() {
+        val renders = ConcurrentLinkedQueue<Pair<PdfDocumentSession, Int>>()
+        openPdfWithRenderer { session, number ->
+            renders.add(session to number)
+            session.render(number)
+        }
+        awaitPdfPage(1)
+        composeRule.onNodeWithText("Next").performClick()
+        awaitText("Page 2 of 2")
+        awaitPdfPage(2)
+
+        val oldSession = renders.first().first
+        composeRule.runOnIdle {
+            oldSession.markDisconnected(PdfRendererDisconnectedException())
+        }
+        awaitText("PDF renderer disconnected")
+        composeRule.onNodeWithContentDescription("PDF page 2").assertDoesNotExist()
+        selectPdfView("PDF", "Extracted text")
+        awaitText("Second extracted page")
+        selectPdfView("Extracted text", "PDF")
+        awaitText("PDF renderer disconnected")
+
+        composeRule.onNodeWithText("Retry").performClick()
+        awaitPdfPage(2)
+        awaitText("Page 2 of 2")
+        assertEquals(2, renders.first { (session, _) -> session !== oldSession }.second)
+    }
+
+    private fun openPdfWithRenderer(render: suspend (PdfDocumentSession, Int) -> Bitmap) {
+        val fixture = createPdfWithSavedText()
+        composeRule.setContent {
+            PdfAttachmentViewer(
+                fixture.projectId, fixture.asset, "sample.pdf",
+                renderPage = render,
+                onDismiss = {},
+            )
+        }
+    }
+
+    @Test
     fun cardPdf_showsTranslationPinnedToAnOversizedDeletedExtraction() {
         openPdf(createPdfWithSavedText(oversizedFrozenSource = true))
         awaitPdfPage(1)
@@ -234,7 +398,7 @@ class ResourceAttachmentViewerTest {
         awaitText("Deuxième page")
     }
 
-    private data class PdfFixture(val projectId: String, val cardId: String)
+    private data class PdfFixture(val projectId: String, val cardId: String, val asset: HolderAsset)
 
     private fun createPdfWithSavedText(
         receiver: File? = null,
@@ -307,7 +471,7 @@ class ResourceAttachmentViewerTest {
             if (oversizedFrozenSource) Resources.deleteResource(handle, project.projectId, extraction.resourceId)
             Maintenance.rebuildProject(handle, RebuildRequest(project.projectId))
         }
-        return PdfFixture(project.projectId, card.cardId)
+        return PdfFixture(project.projectId, card.cardId, asset)
     }
 
     private fun openPdf(fixture: PdfFixture) {
@@ -336,10 +500,8 @@ class ResourceAttachmentViewerTest {
 
     private fun awaitPdfPage(number: Int) {
         val description = "PDF page $number"
-        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
-            composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithContentDescription(description).assertIsDisplayed()
+        val image = composeRule.onNodeWithContentDescription(description)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { image.isDisplayed() }
     }
 
     private fun awaitText(text: String) {

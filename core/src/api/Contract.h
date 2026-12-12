@@ -828,6 +828,11 @@ struct Translation : NewTranslation {
 /// A saved translation linked to an extraction.
 struct TranslationReference {
   std::string resource_id; ///< The resource ID to pass to get_translation.
+  std::string label; ///< The current label of the saved translation.
+  long long created_at{}; ///< When the translation was first saved.
+  bool automatic{}; ///< Whether Holder saved this translation automatically.
+  std::optional<bool> source_is_current; ///< Whether the pinned extraction matches the current
+                                         ///< snapshot, if both are available.
 };
 
 /// The operation, tool and settings that produced this revision.
@@ -1541,23 +1546,39 @@ struct SearchResource {
   double rank{}; ///< The FTS relevance score. Lower scores rank first.
 };
 
-/// The location of a match in a saved PDF extraction.
+/// The location of a match in an attached PDF.
 struct SearchPdfPage {
   std::string asset_id; ///< The attached PDF's asset ID.
   std::string filename; ///< The original filename of the PDF.
   std::int32_t page_number{}; ///< The one-based page position in the PDF.
 };
 
-/// A match on a single page of a saved PDF extraction.
+/// A matched range in plain UTF-8 text.
+struct SearchTextRange {
+  std::int32_t start_byte{}; ///< The inclusive byte offset of the match.
+  std::int32_t end_byte{}; ///< The exclusive byte offset of the match.
+};
+
+/// A page matching either saved extracted text or a saved translation.
 struct SearchPdfMatch {
   std::string resource_id; ///< The resource carrying the PDF attachment.
   std::string label; ///< The resource's current label.
-  std::string snippet; ///< A highlighted excerpt from the page.
+  std::string snippet; ///< A plain-text excerpt from the page.
   double rank{}; ///< The FTS relevance score. Lower scores rank first.
   SearchPdfPage pdf_page; ///< The attachment and page of the match.
-  std::string extraction_id; ///< The saved extraction that produced this match.
+  std::string extraction_id; ///< The saved extraction that matched or served as the source for the
+                             ///< translation.
   std::string page_text_sha256; ///< The SHA-256 of the exact matched page text encoded as UTF-8, in
                                 ///< lower-case hex.
+  std::optional<std::string>
+      translation_id; ///< The saved translation that matched, if the query matched translated text.
+  std::optional<std::string>
+      attachment_sha256; ///< The plaintext hash of the PDF attachment at the time of the match.
+  std::vector<SearchTextRange>
+      snippet_ranges; ///< The matched ranges in the excerpt, in order without overlaps.
+  std::vector<SearchTextRange>
+      page_match_ranges; ///< The matched ranges in the full page identified by page_text_sha256, in
+                         ///< order without overlaps.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.
@@ -2763,7 +2784,7 @@ std::vector<SearchResource> search_resources(
     std::int32_t offset
 );
 
-/// Search saved PDF pages in a project, ordered by relevance, best first.
+/// Search extracted and translated PDF pages in a project, ordered by relevance, best first.
 /// @param project_id The project to search.
 /// @param q An SQLite FTS5 query applied to each PDF page.
 std::vector<SearchPdfMatch> search_pdf_pages(

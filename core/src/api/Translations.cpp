@@ -39,6 +39,8 @@ constexpr auto model = "translation.model";
 constexpr auto instructions = "translation.instructions";
 constexpr auto source_language = "translation.source_language";
 constexpr auto automatic_key = "translation.automatic";
+constexpr auto attachment_resource = "translation.attachment.resource_id";
+constexpr auto attachment_hash = "translation.attachment.plaintext_sha256";
 
 std::optional<std::string> field(const holder::model::ResourceMetadata& metadata, const char* key) {
   const auto it = metadata.find(key);
@@ -53,7 +55,7 @@ std::string required(const holder::model::ResourceMetadata& metadata, const char
   return *value;
 }
 
-ExtractionSource validate_source(
+Extraction validate_source(
     const holder::model::Project& project,
     const NewTranslation& translation
 ) {
@@ -66,7 +68,7 @@ ExtractionSource validate_source(
     if (translation.pages[index].source_page_number != extraction.pages[index].page_number)
       throw InvalidArgument("Translated pages must match the source pages in order");
   }
-  return std::move(extraction.source);
+  return extraction;
 }
 
 std::string automatic_id(
@@ -142,7 +144,7 @@ std::optional<Translation> save_translation(
       );
       if (!source || source->revision_oid != translation.source.revision_oid) return std::nullopt;
     }
-    const auto asset = validate_source(*current, translation);
+    const auto extraction = validate_source(*current, translation);
 
     const auto id = automatic ? automatic_id(project_id, translation.source.resource_id)
                               : holder::identity::uuid_v4();
@@ -167,7 +169,7 @@ std::optional<Translation> save_translation(
          previous ? previous->label : "PDF translation",
          {{source_id, {translation.source.resource_id}},
           {source_commit, {translation.source.revision_oid}},
-          {source_asset, {asset.asset_id}},
+          {source_asset, {extraction.source.asset_id}},
           {language, {translation.target_language}},
           {"translation.save_order", {std::to_string(save_order)}},
           {processor, {translation.provenance.processor}},
@@ -177,6 +179,10 @@ std::optional<Translation> save_translation(
         {}
     };
     auto& metadata = bundle.resource.metadata;
+    if (extraction.provenance.operation == "pdf_embedded_text") {
+      metadata[attachment_resource] = {extraction.source.resource_id};
+      metadata[attachment_hash] = {extraction.source.plaintext_sha256};
+    }
     if (automatic) metadata[automatic_key] = {"true"};
     if (translation.provenance.model) metadata[model] = {*translation.provenance.model};
     if (translation.provenance.instructions)
@@ -273,12 +279,19 @@ std::vector<TranslationReference> list_extraction_translations(
   std::vector<std::pair<Preference, TranslationReference>> ranked;
   ranked.reserve(saved.size());
   for (auto& translation : saved) {
-    const bool same_blob = current &&
-                           extraction_blob(repo, {extraction_id, translation.source_revision}) ==
-                               current;
+    const auto pinned = current
+                            ? extraction_blob(repo, {extraction_id, translation.source_revision})
+                            : std::nullopt;
+    const auto source_is_current = pinned ? std::optional{pinned == current} : std::nullopt;
     ranked.emplace_back(
-        Preference{!same_blob, translation.automatic},
-        TranslationReference{std::move(translation.resource_id)}
+        Preference{!source_is_current.value_or(false), translation.automatic},
+        TranslationReference{
+            std::move(translation.resource_id),
+            std::move(translation.label),
+            translation.created_at,
+            translation.automatic,
+            source_is_current
+        }
     );
   }
   std::ranges::stable_sort(ranked, {}, [](const auto& entry) {
@@ -317,10 +330,15 @@ std::vector<TranslationReference> list_asset_translations(
 
     holder::git::GitRepo repo;
     repo.open_existing(project->root_path);
-    std::map<std::pair<std::string, std::string>, bool> matches;
+    const auto head = repo.head_oid();
+    struct Match {
+      bool same_attachment = false;
+      std::optional<bool> source_is_current;
+    };
+    std::map<std::pair<std::string, std::string>, Match> matches;
     for (const auto& candidate : candidates) {
-      const auto [match, added] =
-          matches.try_emplace(std::pair{candidate.extraction_id, candidate.revision_oid}, false);
+      const auto key = std::pair{candidate.extraction_id, candidate.revision_oid};
+      const auto [match, added] = matches.try_emplace(key);
       if (added) {
         try {
           const auto pinned = holder::resource::read_extraction_source_revision(
@@ -328,16 +346,31 @@ std::vector<TranslationReference> list_asset_translations(
               *project,
               {candidate.extraction_id, candidate.revision_oid}
           );
-          match->second = pinned.resource_id == source.resource_id &&
-                          pinned.asset_id == source.asset_id &&
-                          pinned.plaintext_sha256 == source.plaintext_sha256;
+          auto& resolved = match->second;
+          resolved.same_attachment = pinned.resource_id == source.resource_id &&
+                                     pinned.asset_id == source.asset_id &&
+                                     pinned.plaintext_sha256 == source.plaintext_sha256;
+          if (resolved.same_attachment && head) {
+            const auto current = extraction_blob(repo, {candidate.extraction_id, *head});
+            const auto blob =
+                extraction_blob(repo, {candidate.extraction_id, candidate.revision_oid});
+            if (current && blob) resolved.source_is_current = current == blob;
+          }
         } catch (const std::runtime_error&) {
           // A missing or unreadable pinned revision cannot establish the PDF identity.
         } catch (const nlohmann::json::exception&) {
           // A synced manifest can be malformed without affecting other translations.
         }
       }
-      if (match->second) result.push_back({candidate.translation_id});
+      if (match->second.same_attachment) {
+        result.push_back(
+            {candidate.translation_id,
+             candidate.label,
+             candidate.created_at,
+             candidate.automatic,
+             match->second.source_is_current}
+        );
+      }
     }
     return result;
   });
@@ -346,6 +379,37 @@ std::vector<TranslationReference> list_asset_translations(
 } // namespace holder::contract
 
 namespace holder::resource {
+
+std::optional<holder::contract::ExtractionSource> pdf_translation_attachment(
+    holder::platform::Db& db,
+    const holder::model::Resource& translation
+) {
+  if (translation.type != translation_resource_type) return std::nullopt;
+  using namespace holder::contract;
+  try {
+    const auto resource = field(translation.metadata, attachment_resource);
+    const auto asset = field(translation.metadata, source_asset);
+    const auto hash = field(translation.metadata, attachment_hash);
+    if (resource && asset && hash) return ExtractionSource{*resource, *asset, *hash};
+
+    // Older translations only keep the pinned extraction. Resolve that revision so a
+    // changed or reused extraction ID cannot point search at a different attachment.
+    const auto project = holder::project::ProjectRepo(db).get(translation.project_id);
+    if (!project) return std::nullopt;
+    const auto reference = DocumentRevision{
+        required(translation.metadata, source_id),
+        required(translation.metadata, source_commit)
+    };
+    const holder::privacy::ProjectKeyScope keys;
+    holder::git::GitRepo repo;
+    repo.open_existing(project->root_path);
+    auto extraction = read_extraction_revision(repo, *project, reference);
+    if (extraction.provenance.operation == "pdf_embedded_text") return std::move(extraction.source);
+  } catch (const std::exception&) {
+    // Rebuildable search can omit a source whose history or key is unavailable.
+  }
+  return std::nullopt;
+}
 
 std::optional<holder::contract::DocumentRevision> automatic_translation_source(
     holder::platform::Db& db,

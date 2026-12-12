@@ -7533,8 +7533,9 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /search/pdf-pages:
     get:
-      summary: Search saved PDF pages in a project, ordered by relevance, best first.
-      description: Search saved PDF pages in a project, ordered by relevance, best first.
+      summary: Search extracted and translated PDF pages in a project, ordered by relevance, best first.
+      description: Search extracted and translated PDF pages in a project, ordered by relevance, best
+        first.
       parameters:
       - name: project_id
         in: query
@@ -12231,20 +12232,44 @@ components:
       properties:
         resource_id: {type: string, title: Resource Id, description: The resource carrying the PDF attachment.}
         label: {type: string, title: Label, description: The resource's current label.}
-        snippet: {type: string, title: Snippet, description: A highlighted excerpt from the page.}
+        snippet: {type: string, title: Snippet, description: A plain-text excerpt from the page.}
         rank: {type: number, format: double, title: Rank, description: The FTS relevance score. Lower
             scores rank first.}
         pdf_page: {$ref: '#/components/schemas/SearchPdfPage', description: The attachment and page of
             the match.}
         extraction_id: {type: string, minLength: 1, title: Extraction Id, description: The saved extraction
-            that produced this match.}
+            that matched or served as the source for the translation.}
         page_text_sha256: {type: string, maxLength: 64, minLength: 64, title: Page Text Sha256, description: 'The
             SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex.'}
+        translation_id:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Translation Id
+          description: The saved translation that matched, if the query matched translated text.
+        attachment_sha256:
+          anyOf:
+          - {type: string, maxLength: 64, minLength: 64}
+          - {type: 'null'}
+          title: Attachment Sha256
+          description: The plaintext hash of the PDF attachment at the time of the match.
+        snippet_ranges:
+          items: {$ref: '#/components/schemas/SearchTextRange'}
+          type: array
+          title: Snippet Ranges
+          description: The matched ranges in the excerpt, in order without overlaps.
+        page_match_ranges:
+          items: {$ref: '#/components/schemas/SearchTextRange'}
+          type: array
+          title: Page Match Ranges
+          description: The matched ranges in the full page identified by page_text_sha256, in order without
+            overlaps.
       additionalProperties: false
       type: object
-      required: [resource_id, label, snippet, rank, pdf_page, extraction_id, page_text_sha256]
+      required: [resource_id, label, snippet, rank, pdf_page, extraction_id, page_text_sha256, snippet_ranges,
+        page_match_ranges]
       title: SearchPdfMatch
-      description: A match on a single page of a saved PDF extraction.
+      description: A page matching either saved extracted text or a saved translation.
     SearchPdfMatchListResponse:
       properties:
         ok: {type: boolean, const: true, title: Ok}
@@ -12265,7 +12290,7 @@ components:
       type: object
       required: [asset_id, filename, page_number]
       title: SearchPdfPage
-      description: The location of a match in a saved PDF extraction.
+      description: The location of a match in an attached PDF.
     SearchResource:
       properties:
         resource_id: {type: string, title: Resource Id, description: The matching resource's ID.}
@@ -12288,6 +12313,17 @@ components:
       type: object
       required: [ok, data]
       title: SearchResourceListResponse
+    SearchTextRange:
+      properties:
+        start_byte: {type: integer, maximum: 2147483647, minimum: 0, format: int32, title: Start Byte,
+          description: The inclusive byte offset of the match.}
+        end_byte: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: End Byte, description: The
+            exclusive byte offset of the match.}
+      additionalProperties: false
+      type: object
+      required: [start_byte, end_byte]
+      title: SearchTextRange
+      description: A matched range in plain UTF-8 text.
     SeparateConflictCopyRequest:
       properties:
         review_token: {type: string, maxLength: 256, minLength: 1, title: Review Token, description: The
@@ -12680,9 +12716,20 @@ components:
       properties:
         resource_id: {$ref: '#/components/schemas/ResourceId', description: The resource ID to pass to
             get_translation.}
+        label: {type: string, title: Label, description: The current label of the saved translation.}
+        created_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Created At, description: When the translation was first saved.}
+        automatic: {type: boolean, title: Automatic, description: Whether Holder saved this translation
+            automatically.}
+        source_is_current:
+          anyOf:
+          - {type: boolean}
+          - {type: 'null'}
+          title: Source Is Current
+          description: Whether the pinned extraction matches the current snapshot, if both are available.
       additionalProperties: false
       type: object
-      required: [resource_id]
+      required: [resource_id, label, created_at, automatic]
       title: TranslationReference
       description: A saved translation linked to an extraction.
     TranslationReferenceListResponse:

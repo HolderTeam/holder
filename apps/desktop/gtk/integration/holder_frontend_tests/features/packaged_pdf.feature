@@ -29,3 +29,9 @@ Feature: Search and translate a scanned PDF with the installed daemon
     Then the PDF preview should show "Saved English translation"
     And the PDF preview should show "Page 2 of 2"
     And the PDF text should contain "idea"
+    When I open the translated page from project search
+    Then the PDF preview should show "Saved English translation"
+    And the PDF preview should show "Page 2 of 2"
+    And the PDF text should contain "idea"
+    When I click the PDF control "Text"
+    Then the PDF preview should show "Page 2 of 2"

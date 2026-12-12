@@ -1102,6 +1102,25 @@ Context_search_resources(ContextObject *self, PyObject *args, PyObject *kwargs)
 }
 
 static PyObject *
+search_text_ranges(const holder_search_text_range_list *ranges)
+{
+    PyObject *records = PyList_New(0);
+    if (records == NULL) return NULL;
+    for (size_t index = 0; index < ranges->count; ++index) {
+        const holder_search_text_range *range = &ranges->items[index];
+        PyObject *entry = Py_BuildValue("{s:i,s:i}", "start_byte", (int)range->start_byte,
+            "end_byte", (int)range->end_byte);
+        if (entry == NULL || PyList_Append(records, entry) < 0) {
+            Py_XDECREF(entry);
+            Py_DECREF(records);
+            return NULL;
+        }
+        Py_DECREF(entry);
+    }
+    return records;
+}
+
+static PyObject *
 Context_search_pdf_pages(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *project_id, *query;
@@ -1130,12 +1149,19 @@ Context_search_pdf_pages(ContextObject *self, PyObject *args, PyObject *kwargs)
     if (records != NULL) for (size_t i = 0; i < items->count; ++i) {
         const holder_search_pdf_match *item = &items->items[i];
         const holder_search_pdf_page *page = &item->pdf_page;
-        PyObject *record = Py_BuildValue("{s:s,s:s,s:s,s:d,s:{s:s,s:s,s:i},s:s,s:s}",
+        PyObject *snippet_ranges = search_text_ranges(&item->snippet_ranges);
+        PyObject *page_ranges = snippet_ranges == NULL ? NULL : search_text_ranges(&item->page_match_ranges);
+        PyObject *record = page_ranges == NULL ? NULL :
+            Py_BuildValue("{s:s,s:s,s:s,s:d,s:{s:s,s:s,s:i},s:s,s:s,s:z,s:z,s:O,s:O}",
             "resource_id", item->resource_id, "label", item->label,
             "snippet", item->snippet, "rank", item->rank,
             "pdf_page", "asset_id", page->asset_id, "filename", page->filename,
             "page_number", (int)page->page_number, "extraction_id", item->extraction_id,
-            "page_text_sha256", item->page_text_sha256);
+            "page_text_sha256", item->page_text_sha256,
+            "translation_id", item->translation_id, "attachment_sha256", item->attachment_sha256,
+            "snippet_ranges", snippet_ranges, "page_match_ranges", page_ranges);
+        Py_XDECREF(snippet_ranges);
+        Py_XDECREF(page_ranges);
         if (record == NULL || PyList_Append(records, record) < 0) {
             Py_XDECREF(record);
             Py_CLEAR(records);

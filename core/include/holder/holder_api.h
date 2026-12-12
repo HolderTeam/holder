@@ -1189,6 +1189,11 @@ typedef struct holder_translation {
 /* A saved translation linked to an extraction. */
 typedef struct holder_translation_reference {
   const char* resource_id; /* The resource ID to pass to get_translation. */
+  const char* label; /* The current label of the saved translation. */
+  int64_t created_at; /* When the translation was first saved. */
+  bool automatic; /* Whether Holder saved this translation automatically. */
+  const bool* source_is_current; /* Whether the pinned extraction matches the current snapshot, if
+                                    both are available. May be NULL. */
 } holder_translation_reference;
 
 typedef struct holder_translation_reference_list {
@@ -2161,23 +2166,44 @@ typedef struct holder_search_resource_list {
   size_t count;
 } holder_search_resource_list;
 
-/* The location of a match in a saved PDF extraction. */
+/* The location of a match in an attached PDF. */
 typedef struct holder_search_pdf_page {
   const char* asset_id; /* The attached PDF's asset ID. */
   const char* filename; /* The original filename of the PDF. */
   int32_t page_number; /* The one-based page position in the PDF. */
 } holder_search_pdf_page;
 
-/* A match on a single page of a saved PDF extraction. */
+/* A matched range in plain UTF-8 text. */
+typedef struct holder_search_text_range {
+  int32_t start_byte; /* The inclusive byte offset of the match. */
+  int32_t end_byte; /* The exclusive byte offset of the match. */
+} holder_search_text_range;
+
+typedef struct holder_search_text_range_list {
+  const holder_search_text_range* items;
+  size_t count;
+} holder_search_text_range_list;
+
+/* A page matching either saved extracted text or a saved translation. */
 typedef struct holder_search_pdf_match {
   const char* resource_id; /* The resource carrying the PDF attachment. */
   const char* label; /* The resource's current label. */
-  const char* snippet; /* A highlighted excerpt from the page. */
+  const char* snippet; /* A plain-text excerpt from the page. */
   double rank; /* The FTS relevance score. Lower scores rank first. */
   holder_search_pdf_page pdf_page; /* The attachment and page of the match. */
-  const char* extraction_id; /* The saved extraction that produced this match. */
+  const char* extraction_id; /* The saved extraction that matched or served as the source for the
+                                translation. */
   const char* page_text_sha256; /* The SHA-256 of the exact matched page text encoded as UTF-8, in
                                    lower-case hex. */
+  const char* translation_id; /* The saved translation that matched, if the query matched translated
+                                 text. May be NULL. */
+  const char* attachment_sha256; /* The plaintext hash of the PDF attachment at the time of the
+                                    match. May be NULL. */
+  holder_search_text_range_list
+      snippet_ranges; /* The matched ranges in the excerpt, in order without overlaps. */
+  holder_search_text_range_list
+      page_match_ranges; /* The matched ranges in the full page identified by page_text_sha256, in
+                            order without overlaps. */
 } holder_search_pdf_match;
 
 typedef struct holder_search_pdf_match_list {
@@ -3933,7 +3959,7 @@ int holder_search_resources(
     holder_error** out_error
 );
 
-/* Search saved PDF pages in a project, ordered by relevance, best first.
+/* Search extracted and translated PDF pages in a project, ordered by relevance, best first.
  * project_id: The project to search.
  * q: An SQLite FTS5 query applied to each PDF page.
  * limit: NULL for 20.

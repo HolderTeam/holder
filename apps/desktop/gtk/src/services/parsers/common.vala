@@ -34,6 +34,12 @@ public class ApiParsersCommon { // LCOV_EXCL_LINE: declaration-only coverage art
         return obj.get_int_member(key); // LCOV_EXCL_BR_LINE: json type error edge artifact
     }
 
+    public static bool? nullable_boolean_member_or_null(Json.Object obj, string key) {
+        var node = obj.get_member(key);
+        if (node == null || node.is_null()) return null;
+        return node.get_boolean();
+    }
+
     public static Json.Object? object_member_or_null(Json.Object obj, string key) { // LCOV_EXCL_BR_LINE: declaration branch artifact
         if (!obj.has_member(key)) {
             return null;

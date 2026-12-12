@@ -16,6 +16,9 @@
 #include "model/AiMessage.h"
 #include "model/AiThread.h"
 
+#include <array>
+#include <string_view>
+
 TEST_CASE("Contract Search finds card and AI message matches", "[contract][search]") {
   const auto dir = holder::test::make_temp_dir();
   auto db = holder::test::open_db_with_schema(dir / "holder.db");
@@ -96,11 +99,14 @@ VALUES ('books', 'topic', 0, 'Longitudes'),
        ('extraction-1', 'extraction.pages', 0, ''),
        ('extraction-1', 'extraction.pages', 1, 'A searchable sapphire phrase'),
        ('extraction-1', 'extraction.pages', 2, 'Page three'),
+       ('extraction-1', 'extraction.pages', 3, 'Header' || char(1, 10) || 'bibliothèque.'),
+       ('extraction-1', 'extraction.pages', 4, 'bibliothèque.' || char(10, 2) || 'Footer'),
+       ('extraction-1', 'extraction.pages', 5, 'Header' || char(1) || '0' || char(3) || 's bibliothèque.'),
        ('extraction-2', 'extraction.operation', 0, 'pdf_embedded_text'),
        ('extraction-2', 'extraction.source.resource_id', 0, 'other-books'),
        ('extraction-2', 'extraction.source.asset_id', 0, 'second'),
        ('extraction-2', 'extraction.source.plaintext_sha256', 0, 'hash'),
-       ('extraction-2', 'extraction.pages', 0, 'A searchable sapphire phrase');
+       ('extraction-2', 'extraction.pages', 0, 'A searchable sapphire phrase. Việt Nam. Viet Nam.');
 UPDATE schema_version SET version = 10;
 )sql");
   REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
@@ -113,7 +119,10 @@ UPDATE schema_version SET version = 10;
   REQUIRE(hits.size() == 1);
   CHECK(hits.front().resource_id == "books");
   CHECK(hits.front().label == "Field notes");
-  CHECK(hits.front().snippet.find("[searchable sapphire phrase]") != std::string::npos);
+  CHECK(hits.front().snippet == "A searchable sapphire phrase");
+  REQUIRE(hits.front().snippet_ranges.size() == 1);
+  CHECK(hits.front().snippet_ranges.front().start_byte == 2);
+  CHECK(hits.front().snippet_ranges.front().end_byte == 28);
   CHECK(hits.front().pdf_page.asset_id == "first");
   CHECK(hits.front().pdf_page.filename == "Notes.pdf");
   CHECK(hits.front().pdf_page.page_number == 2);
@@ -121,7 +130,35 @@ UPDATE schema_version SET version = 10;
   REQUIRE(other.size() == 1);
   CHECK(other.front().pdf_page.asset_id == "second");
   CHECK(other.front().pdf_page.page_number == 1);
+  const auto vietnam = search("other", "viet");
+  REQUIRE(vietnam.size() == 1);
+  REQUIRE(vietnam.front().page_match_ranges.size() == 1);
+  const std::string vietnam_page = "A searchable sapphire phrase. Việt Nam. Viet Nam.";
+  const auto& viet = vietnam.front().page_match_ranges.front();
+  CHECK(viet.start_byte == vietnam_page.find("Viet"));
+  CHECK(viet.end_byte == viet.start_byte + 4);
   CHECK(search("library", "\"phrase page\"").empty());
+
+  const std::array<std::string_view, 3> pages_with_controls{
+      "Header\001\nbibliothèque.",
+      "bibliothèque.\n\002Footer",
+      "Header\0010\003s bibliothèque."
+  };
+  const auto accented = search("library", "bibliotheque");
+  REQUIRE(accented.size() == pages_with_controls.size());
+  const std::string_view word = "bibliothèque";
+  for (const auto& hit : accented) {
+    REQUIRE(hit.pdf_page.page_number >= 4);
+    const auto& page = pages_with_controls.at(hit.pdf_page.page_number - 4);
+    CHECK(hit.snippet == page);
+    const auto expected_offset = page.find(word);
+    REQUIRE(hit.snippet_ranges.size() == 1);
+    CHECK(hit.snippet_ranges.front().start_byte == expected_offset);
+    CHECK(hit.snippet_ranges.front().end_byte == expected_offset + word.size());
+    REQUIRE(hit.page_match_ranges.size() == 1);
+    CHECK(hit.page_match_ranges.front().start_byte == expected_offset);
+    CHECK(hit.page_match_ranges.front().end_byte == expected_offset + word.size());
+  }
 
   for (const auto* query : {"type:extraction AND sapphire", "sapphire AND three"}) {
     const auto extraction = holder::contract::search_resources(context, "library", query, 20, 0);
