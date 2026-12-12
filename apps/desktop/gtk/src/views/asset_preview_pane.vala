@@ -21,7 +21,9 @@ internal class PdfPageView : Gtk.DrawingArea {
             match.page_number < 1 || match.page_number > document.get_n_pages()) return;
         highlighted_page = match.page_number - 1;
         var source = document.get_page(highlighted_page);
-        highlights = source.find_text_with_options(match.highlight_phrase, Poppler.FindFlags.WHOLE_WORDS_ONLY);
+        highlights = source.find_text_with_options(
+            match.highlight_phrase, Poppler.FindFlags.WHOLE_WORDS_ONLY | Poppler.FindFlags.IGNORE_DIACRITICS
+        );
     }
 
     internal void render_page(Cairo.Context cr, int width, int height) {
