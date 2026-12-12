@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -20,7 +22,7 @@ import androidx.compose.ui.Modifier
 /**
  * The Settings index -- one row per subpage, each its own screen/back-stack entry
  * (AppearanceSettingsScreen, EditorSettingsScreen, BackupSettingsScreen, SyncSettingsScreen,
- * StorageSettingsScreen, DiagnosticsSettingsScreen, AboutSettingsScreen). Split out of what used to be one long scrolling
+ * StorageSettingsScreen, PrivacySettingsScreen, DiagnosticsSettingsScreen, AboutSettingsScreen). Split out of what used to be one long scrolling
  * screen once it grew too long to navigate comfortably -- Theme, Font, Editor prefs, Backup,
  * GitHub, Google Drive and S3 all stacked in a single Column. Each subpage now owns its own
  * scroll position and remembered dialog/menu state instead of all of it living together
@@ -35,6 +37,7 @@ fun SettingsScreen(
     onBackupClick: () -> Unit,
     onSyncClick: () -> Unit,
     onStorageClick: () -> Unit,
+    onPrivacyClick: () -> Unit,
     onDiagnosticsClick: () -> Unit,
     onAboutClick: () -> Unit,
     onRecoverProjectClick: () -> Unit,
@@ -51,13 +54,14 @@ fun SettingsScreen(
             )
         },
     ) { innerPadding ->
-        Column(modifier = Modifier.fillMaxWidth().padding(innerPadding)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(innerPadding).verticalScroll(rememberScrollState())) {
             SettingsIndexRow("Appearance", "Theme, font size, font", onAppearanceClick)
             SettingsIndexRow("Editor", "Title field, trailing whitespace handling", onEditorClick)
             SettingsIndexRow("Backup", "Auto Backup snapshot, restore from backup", onBackupClick)
             SettingsIndexRow("Sync", "Background git sync, GitHub", onSyncClick)
             SettingsIndexRow("Storage", "Google Drive, S3-compatible storage", onStorageClick)
             SettingsIndexRow("Import Project", "Import an existing project", onRecoverProjectClick)
+            SettingsIndexRow("Privacy", "Strict Privacy Mode", onPrivacyClick)
             SettingsIndexRow("Diagnostics", "Activity log", onDiagnosticsClick)
             SettingsIndexRow("About", "Version", onAboutClick)
         }

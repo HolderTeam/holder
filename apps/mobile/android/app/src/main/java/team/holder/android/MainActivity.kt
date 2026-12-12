@@ -88,6 +88,7 @@ import team.holder.android.ui.screens.CardListScreen
 import team.holder.android.ui.screens.CardViewPagerScreen
 import team.holder.android.ui.screens.CardViewScreen
 import team.holder.android.ui.screens.DiagnosticsSettingsScreen
+import team.holder.android.ui.screens.PrivacySettingsScreen
 import team.holder.android.ui.screens.EditorSettingsScreen
 import team.holder.android.ui.screens.GitSyncScreen
 import team.holder.android.ui.screens.ProjectListScreen
@@ -947,6 +948,7 @@ private fun HolderNavHost(
                 onBackupClick = { navController.navigate("settings/backup") },
                 onSyncClick = { navController.navigate("settings/sync") },
                 onStorageClick = { navController.navigate("settings/storage") },
+                onPrivacyClick = { navController.navigate("settings/privacy") },
                 onDiagnosticsClick = { navController.navigate("settings/diagnostics") },
                 onAboutClick = { navController.navigate("settings/about") },
                 onRecoverProjectClick = {
@@ -972,6 +974,9 @@ private fun HolderNavHost(
         }
         composable("settings/storage") {
             StorageSettingsScreen(onBack = { navController.popBackStack() })
+        }
+        composable("settings/privacy") {
+            PrivacySettingsScreen(onBack = { navController.popBackStack() })
         }
         composable("settings/diagnostics") {
             DiagnosticsSettingsScreen(onBack = { navController.popBackStack() })

@@ -17,11 +17,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -41,6 +45,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,9 +70,11 @@ import team.holder.android.contract.TranslationPage
 import team.holder.android.contract.TranslationProvenance
 import team.holder.android.resource.PdfDocumentSession
 import team.holder.android.resource.PdfRendererDisconnectedException
+import team.holder.android.resource.recognizeImageAttachment
 import team.holder.android.ui.markdown.HolderMarkdownViewer
 import team.holder.android.ui.screens.CardEditScreen
 import team.holder.android.ui.screens.PdfAttachmentViewer
+import team.holder.android.ui.screens.PrivacySettingsScreen
 import team.holder.android.ui.screens.ResourcesScreen
 import team.holder.android.ui.screens.editWithAttachmentText
 
@@ -119,10 +127,8 @@ class ResourceAttachmentViewerTest {
         unpinTestStore()
     }
 
-    @Test
-    fun resources_preservesEncryptedImageCorrectionsAcrossRecreationAndInsertsOnce() {
+    private fun createImageCard(original: String): Pair<HolderCard, String> {
         val project = HolderNative.createProject("Image OCR", "encrypted_git")
-        val original = "# Notes\n\nExisting text"
         val card = HolderNative.createCard(project.projectId, "Notes", original)
         val locationId = UUID.randomUUID().toString()
         HolderNative.createLocation(
@@ -143,7 +149,57 @@ class ResourceAttachmentViewerTest {
         } finally {
             bitmap.recycle()
         }
-        HolderNative.importAsset(project.projectId, card.cardId, locationId, sourceFile.absolutePath)
+        val image = HolderNative.importAsset(project.projectId, card.cardId, locationId, sourceFile.absolutePath)
+        return card to image.resourceId
+    }
+
+    @Test
+    fun strictPrivacySwitch_hidesAndBlocksImageRecognitionUntilDisabled() {
+        val (card, resourceId) = createImageCard("# Notes")
+        val previous = runBlocking { HolderSettings.strictPrivacyMode(context).first() }
+        try {
+            runBlocking { HolderSettings.setStrictPrivacyMode(context, false) }
+            var settings by mutableStateOf(true)
+            composeRule.setContent {
+                if (settings) {
+                    PrivacySettingsScreen(onBack = { settings = false })
+                } else {
+                    ResourcesScreen(card.projectId, card.cardId, card.title, Unit, onBack = {}, onInsertText = {})
+                }
+            }
+            val toggle = hasText("Strict Privacy Mode")
+            awaitText("Strict Privacy Mode")
+            composeRule.onNode(toggle).assertIsOff().performClick()
+            composeRule.waitUntil(backgroundWorkTimeoutMs) { composeRule.onNode(toggle and isOn()).isDisplayed() }
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            awaitText("Detach")
+            composeRule.onNodeWithText("Extract text").assertDoesNotExist()
+            val failure = runCatching { runBlocking { recognizeImageAttachment(context, card.projectId, resourceId) } }
+                .exceptionOrNull()
+            assertEquals("Strict Privacy Mode disables image text recognition.", failure?.message)
+            composeRule.runOnIdle { settings = true }
+            awaitText("Strict Privacy Mode")
+            composeRule.onNode(toggle).assertIsOn().performClick()
+            composeRule.waitUntil(backgroundWorkTimeoutMs) { composeRule.onNode(toggle and isOff()).isDisplayed() }
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            // Manual ML Kit initialization must also work for subsequent requests.
+            repeat(2) {
+                awaitText("Extract text")
+                composeRule.onNodeWithText("Extract text").performClick()
+                awaitText("Meeting notes")
+                composeRule.onNodeWithText("Meeting notes").performTextReplacement("Discard this edit")
+                composeRule.onNodeWithText("Cancel").performClick()
+            }
+            assertEquals("# Notes", HolderNative.getCardContent(card.projectId, card.cardId))
+        } finally {
+            runBlocking { HolderSettings.setStrictPrivacyMode(context, previous) }
+        }
+    }
+
+    @Test
+    fun resources_preservesEncryptedImageCorrectionsAcrossRecreationAndInsertsOnce() {
+        val original = "# Notes\n\nExisting text"
+        val (card, _) = createImageCard(original)
 
         val scenario = composeRule.activityRule.scenario
         var cardLoaded by mutableStateOf(false)
@@ -153,8 +209,8 @@ class ResourceAttachmentViewerTest {
                     val nav = rememberNavController()
                     NavHost(nav, startDestination = "resources") {
                         composable("resources") {
-                            ResourcesScreen(project.projectId, card.cardId, card.title, Unit, onBack = {}) { text ->
-                                nav.editWithAttachmentText(project.projectId, card.cardId, text)
+                            ResourcesScreen(card.projectId, card.cardId, card.title, Unit, onBack = {}) { text ->
+                                nav.editWithAttachmentText(card.projectId, card.cardId, text)
                             }
                         }
                         composable("projects/{projectId}/cards/{cardId}/edit") {
@@ -165,7 +221,7 @@ class ResourceAttachmentViewerTest {
                                     screenTitle = "Edit card",
                                     initialTitle = card.title,
                                     initialContent = original,
-                                    projectId = project.projectId,
+                                    projectId = card.projectId,
                                     cardId = card.cardId,
                                     onDone = {},
                                 )
@@ -187,8 +243,8 @@ class ResourceAttachmentViewerTest {
         composeRule.waitForIdle()
         scenario.recreate()
         showScreens()
-        composeRule.onNodeWithText("Reviewed meeting notes").assertIsDisplayed()
-        assertEquals(original, HolderNative.getCardContent(project.projectId, card.cardId))
+        awaitText("Reviewed meeting notes")
+        assertEquals(original, HolderNative.getCardContent(card.projectId, card.cardId))
         composeRule.onNodeWithText("Add to card").performClick()
         composeRule.onNodeWithText("Loading card").assertIsDisplayed()
         scenario.recreate()
@@ -204,7 +260,7 @@ class ResourceAttachmentViewerTest {
             .fetchSemanticsNode().config[SemanticsProperties.EditableText].text
         assertEquals("Existing text\n\nReviewed meeting notes", body.removePrefix("# Notes\n\n").trimEnd())
         composeRule.waitUntil(backgroundWorkTimeoutMs) {
-            HolderNative.getCardContent(project.projectId, card.cardId).trimEnd() ==
+            HolderNative.getCardContent(card.projectId, card.cardId).trimEnd() ==
                 "$original\n\nReviewed meeting notes"
         }
     }
