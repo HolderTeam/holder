@@ -81,12 +81,14 @@ import team.holder.android.ui.screens.AppearanceSettingsScreen
 import team.holder.android.ui.screens.BackupSettingsScreen
 import team.holder.android.ui.screens.CalendarScreen
 import team.holder.android.ui.screens.CardEditScreen
+import team.holder.android.ui.screens.editWithAttachmentText
 import team.holder.android.ui.screens.CardHistoryScreen
 import team.holder.android.ui.screens.ConnectionsScreen
 import team.holder.android.ui.screens.CardListScreen
 import team.holder.android.ui.screens.CardViewPagerScreen
 import team.holder.android.ui.screens.CardViewScreen
 import team.holder.android.ui.screens.DiagnosticsSettingsScreen
+import team.holder.android.ui.screens.PrivacySettingsScreen
 import team.holder.android.ui.screens.EditorSettingsScreen
 import team.holder.android.ui.screens.GitSyncScreen
 import team.holder.android.ui.screens.ProjectListScreen
@@ -633,10 +635,7 @@ private fun HolderNavHost(
     // editor with another's content.
     var selectedCardContentId by remember { mutableStateOf<String?>(null) }
     // Set alongside selectedCardTitle/selectedCardContent by the same onEdit callback below,
-    // right before navigating into the edit route -- always freshly overwritten there (there's
-    // exactly one navigation path into "cards/{cardId}/edit", so unlike pendingNewCardShortcut
-    // this never needs an explicit reset: every onEdit call already supplies null or a real
-    // offset). See click_to_edit_position.md.
+    // right before navigating from the reader into the edit route. Other entry points clear it.
     var pendingEditCursorOffset by remember { mutableStateOf<Int?>(null) }
     var cardListRefreshKey by remember { mutableIntStateOf(0) }
     var cardViewRefreshKey by remember { mutableIntStateOf(0) }
@@ -949,6 +948,7 @@ private fun HolderNavHost(
                 onBackupClick = { navController.navigate("settings/backup") },
                 onSyncClick = { navController.navigate("settings/sync") },
                 onStorageClick = { navController.navigate("settings/storage") },
+                onPrivacyClick = { navController.navigate("settings/privacy") },
                 onDiagnosticsClick = { navController.navigate("settings/diagnostics") },
                 onAboutClick = { navController.navigate("settings/about") },
                 onRecoverProjectClick = {
@@ -974,6 +974,9 @@ private fun HolderNavHost(
         }
         composable("settings/storage") {
             StorageSettingsScreen(onBack = { navController.popBackStack() })
+        }
+        composable("settings/privacy") {
+            PrivacySettingsScreen(onBack = { navController.popBackStack() })
         }
         composable("settings/diagnostics") {
             DiagnosticsSettingsScreen(onBack = { navController.popBackStack() })
@@ -1271,6 +1274,11 @@ private fun HolderNavHost(
                     // back stack.
                     connectionsRefreshKey++
                     navController.popBackStack()
+                },
+                onInsertText = { text ->
+                    selectedCardContentId = null
+                    pendingEditCursorOffset = null
+                    navController.editWithAttachmentText(projectId, cardId, text)
                 },
             )
         }

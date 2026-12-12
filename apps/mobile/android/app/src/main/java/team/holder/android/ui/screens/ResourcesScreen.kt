@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,11 +56,14 @@ import team.holder.android.HolderCardLinks
 import team.holder.android.HolderNative
 import team.holder.android.HolderOutgoingLink
 import team.holder.android.HolderResource
+import team.holder.android.HolderSettings
 import team.holder.android.R
 import team.holder.android.resource.AttachFlowConnectDialog
 import team.holder.android.resource.createCameraCaptureUri
 import team.holder.android.resource.openResourceExternally
+import team.holder.android.resource.recognizeImageAttachment
 import team.holder.android.resource.rememberAttachFlow
+import team.holder.android.resource.supportsAttachmentTextRecognition
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
 import team.holder.android.ui.markdown.ResourceAttachmentKind
@@ -85,8 +90,15 @@ fun ResourcesScreen(
     cardTitle: String,
     refreshKey: Any,
     onBack: () -> Unit,
+    onInsertText: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val review = viewModel<AttachmentTextReview>()
+    val strictPrivacy by HolderSettings.strictPrivacyMode(context).collectAsState(initial = null)
+    val allowOcr = strictPrivacy == false
+    LaunchedEffect(strictPrivacy) {
+        if (strictPrivacy == true) review.dismiss()
+    }
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
     var viewerAttachment by remember { mutableStateOf<HolderOutgoingLink?>(null) }
     var showAttachSheet by remember { mutableStateOf(false) }
@@ -186,6 +198,11 @@ fun ResourcesScreen(
                                     link = link,
                                     onOpenImage = { viewerAttachment = link },
                                     onDetach = { detachCandidate = link },
+                                    allowOcr = allowOcr,
+                                    onExtractText = {
+                                        val app = context.applicationContext
+                                        review.start { recognizeImageAttachment(app, projectId, link.toCardId) }
+                                    },
                                 )
                             }
                         }
@@ -194,6 +211,8 @@ fun ResourcesScreen(
             }
         }
     }
+
+    if (allowOcr && review.open) AttachmentTextDialog(review, onInsertText)
 
     viewerAttachment?.let { link ->
         ResourceImageViewerDialog(
@@ -318,7 +337,14 @@ fun ResourcesScreen(
 /** Opens images and PDFs in Holder and hands other attachments to an installed app. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AttachmentRow(projectId: String, link: HolderOutgoingLink, onOpenImage: () -> Unit, onDetach: () -> Unit) {
+private fun AttachmentRow(
+    projectId: String,
+    link: HolderOutgoingLink,
+    onOpenImage: () -> Unit,
+    onDetach: () -> Unit,
+    allowOcr: Boolean,
+    onExtractText: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var openError by remember(link.toCardId) { mutableStateOf<String?>(null) }
@@ -345,6 +371,11 @@ private fun AttachmentRow(projectId: String, link: HolderOutgoingLink, onOpenIma
                 }
             },
             content = { Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = if (allowOcr && kind is ResourceAttachmentKind.Image &&
+                supportsAttachmentTextRecognition(kind.mediaType)
+            ) {
+                { TextButton(onClick = onExtractText) { Text("Extract text") } }
+            } else null,
             trailingContent = { TextButton(onClick = onDetach) { Text("Detach") } },
             modifier = Modifier.combinedClickable(
                 enabled = kind !is ResourceAttachmentKind.Loading && kind !is ResourceAttachmentKind.Failed,

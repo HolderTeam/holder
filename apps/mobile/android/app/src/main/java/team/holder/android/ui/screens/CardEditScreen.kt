@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -185,6 +186,15 @@ fun CardEditScreen(
         separateBodyState.undoState
     }
     val activeBodyState = if (separateTitle) separateBodyState else firstLineBodyState
+    val insertion = viewModel<PendingAttachmentText>()
+    LaunchedEffect(settingsLoaded, insertion.text) {
+        val attachmentText = insertion.text
+        if (settingsLoaded && attachmentText != null) {
+            activeBodyState.edit { placeCursorBeforeCharAt(length) }
+            insertOwnLine(activeBodyState, attachmentText)
+            insertion.text = null
+        }
+    }
 
     // Starts as the passed-in cardId (null on a fresh "new card" screen) and gains a real value
     // the moment the autosaver creates the card. Saveable, with the recovery key, so an
