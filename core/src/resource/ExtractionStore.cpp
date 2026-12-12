@@ -520,7 +520,7 @@ holder::contract::DocumentRevision current_extraction_revision(
   return {extraction_id, std::move(*revision)};
 }
 
-holder::contract::Extraction read_extraction_revision(
+static holder::model::Resource read_extraction_manifest_at(
     holder::git::GitRepo& git,
     const holder::model::Project& project,
     const holder::contract::DocumentRevision& source
@@ -540,8 +540,35 @@ holder::contract::Extraction read_extraction_revision(
   const auto saved = parse_resource_manifest_metadata(*raw);
   if (saved.resource_id != source.resource_id || saved.project_id != project.project_id)
     throw NotFound("Source extraction not found at the selected revision");
-  auto extraction = decode_extraction(saved);
-  if (!extraction) throw NotFound("No readable extraction at the selected revision");
+  return saved;
+}
+
+holder::contract::ExtractionSource read_extraction_source_revision(
+    holder::git::GitRepo& git,
+    const holder::model::Project& project,
+    const holder::contract::DocumentRevision& source
+) {
+  const auto saved = read_extraction_manifest_at(git, project, source);
+  const auto& metadata = saved.metadata;
+  holder::contract::ExtractionSource asset{
+      field(metadata, source_resource),
+      field(metadata, source_asset),
+      field(metadata, source_hash)
+  };
+  if (saved.type != "extraction" || asset.resource_id.size() < 4 || asset.asset_id.empty() ||
+      asset.plaintext_sha256.size() != 64)
+    throw holder::contract::NotFound("No readable extraction source at the selected revision");
+  return asset;
+}
+
+holder::contract::Extraction read_extraction_revision(
+    holder::git::GitRepo& git,
+    const holder::model::Project& project,
+    const holder::contract::DocumentRevision& source
+) {
+  auto extraction = decode_extraction(read_extraction_manifest_at(git, project, source));
+  if (!extraction)
+    throw holder::contract::NotFound("No readable extraction at the selected revision");
   return std::move(*extraction);
 }
 

@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -314,11 +315,7 @@ fun ResourcesScreen(
     AttachFlowConnectDialog(attachFlow)
 }
 
-/** A single resource row: an image thumbnail (tap opens the full-screen viewer, via
- * [onOpenImage]) or a generic file icon (tap opens externally, via
- * [team.holder.android.resource.openResourceExternally]) -- decided the same way
- * [team.holder.android.ui.markdown.ResourceAttachment] decides it for an inline body reference,
- * by the Resource's own recorded media type, not by guesswork. */
+/** Opens images and PDFs in Holder and hands other attachments to an installed app. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AttachmentRow(projectId: String, link: HolderOutgoingLink, onOpenImage: () -> Unit, onDetach: () -> Unit) {
@@ -327,6 +324,7 @@ private fun AttachmentRow(projectId: String, link: HolderOutgoingLink, onOpenIma
     var openError by remember(link.toCardId) { mutableStateOf<String?>(null) }
     val displayName = link.label ?: "Attachment"
     val kind = rememberResourceAttachmentKind(projectId, link.toCardId, displayName)
+    var pdfOpen by rememberSaveable(projectId, link.toCardId) { mutableStateOf(false) }
 
     Column {
         ListItem(
@@ -349,9 +347,12 @@ private fun AttachmentRow(projectId: String, link: HolderOutgoingLink, onOpenIma
             content = { Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingContent = { TextButton(onClick = onDetach) { Text("Detach") } },
             modifier = Modifier.combinedClickable(
+                enabled = kind !is ResourceAttachmentKind.Loading && kind !is ResourceAttachmentKind.Failed,
                 onClick = {
                     if (kind is ResourceAttachmentKind.Image) {
                         onOpenImage()
+                    } else if (kind is ResourceAttachmentKind.Pdf) {
+                        pdfOpen = true
                     } else {
                         openError = null
                         scope.launch {
@@ -363,6 +364,9 @@ private fun AttachmentRow(projectId: String, link: HolderOutgoingLink, onOpenIma
                 onLongClick = onDetach,
             ),
         )
+        if (pdfOpen && kind is ResourceAttachmentKind.Pdf) {
+            PdfAttachmentViewer(projectId, kind.asset, kind.displayName, onDismiss = { pdfOpen = false })
+        }
         openError?.let { message ->
             Text(
                 text = "Couldn't open \"$displayName\": $message",

@@ -42,6 +42,16 @@ class ResourceRepo {
       const std::string& extraction_id,
       const std::string& target_language
   ) const;
+  struct TranslationSource {
+    std::string translation_id;
+    std::string extraction_id;
+    std::string revision_oid;
+  };
+  // An indexed asset match or a legacy translation with no recorded source asset.
+  std::vector<TranslationSource> translation_sources_for_asset(
+      const std::string& project_id,
+      const std::string& asset_id
+  ) const;
   std::int64_t latest_translation_save_order(const std::string& project_id) const;
   bool has_extraction_source(
       const std::string& project_id,

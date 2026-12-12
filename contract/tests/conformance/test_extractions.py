@@ -1052,6 +1052,9 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         saved = api.call("get_translation", project_id=project, resource_id=translation_id)
         assert saved["source"]["resource_id"] == document
         assert len(saved["source"]["revision_oid"]) == 40
+        source = api.call("get_resource", project_id=project, resource_id=document)
+        automatic_resource = api.call("get_resource", project_id=project, resource_id=translation_id)
+        assert automatic_resource["metadata"]["translation.source.asset_id"] == source["metadata"]["extraction.source.asset_id"]
         assert saved["provenance"]["source_language"] == "fr"
         assert [page["source_page_number"] for page in saved["pages"]] == [1, 2]
         assert "library" in saved["pages"][1]["text"].lower()

@@ -15,10 +15,14 @@
 #include "resource/ResourceStore.h"
 #include "resource/TranslationStore.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <chrono>
 #include <limits>
+#include <map>
 #include <openssl/sha.h>
+#include <stdexcept>
 #include <utility>
 
 namespace holder::contract {
@@ -26,6 +30,7 @@ namespace {
 
 constexpr auto source_id = "translation.source.resource_id";
 constexpr auto source_commit = "translation.source.revision_oid";
+constexpr auto source_asset = "translation.source.asset_id";
 constexpr auto language = "translation.target_language";
 constexpr auto pages = "translation.pages";
 constexpr auto processor = "translation.processor";
@@ -48,17 +53,20 @@ std::string required(const holder::model::ResourceMetadata& metadata, const char
   return *value;
 }
 
-void validate_source(const holder::model::Project& project, const NewTranslation& translation) {
+ExtractionSource validate_source(
+    const holder::model::Project& project,
+    const NewTranslation& translation
+) {
   holder::git::GitRepo repo;
   repo.open_existing(project.root_path);
-  const auto extraction =
-      holder::resource::read_extraction_revision(repo, project, translation.source);
+  auto extraction = holder::resource::read_extraction_revision(repo, project, translation.source);
   if (translation.pages.size() != extraction.pages.size())
     throw InvalidArgument("Translated pages must match the source pages in order");
   for (std::size_t index = 0; index < translation.pages.size(); ++index) {
     if (translation.pages[index].source_page_number != extraction.pages[index].page_number)
       throw InvalidArgument("Translated pages must match the source pages in order");
   }
+  return std::move(extraction.source);
 }
 
 std::string automatic_id(
@@ -134,7 +142,7 @@ std::optional<Translation> save_translation(
       );
       if (!source || source->revision_oid != translation.source.revision_oid) return std::nullopt;
     }
-    validate_source(*current, translation);
+    const auto asset = validate_source(*current, translation);
 
     const auto id = automatic ? automatic_id(project_id, translation.source.resource_id)
                               : holder::identity::uuid_v4();
@@ -159,6 +167,7 @@ std::optional<Translation> save_translation(
          previous ? previous->label : "PDF translation",
          {{source_id, {translation.source.resource_id}},
           {source_commit, {translation.source.revision_oid}},
+          {source_asset, {asset.asset_id}},
           {language, {translation.target_language}},
           {"translation.save_order", {std::to_string(save_order)}},
           {processor, {translation.provenance.processor}},
@@ -280,6 +289,58 @@ std::vector<TranslationReference> list_extraction_translations(
   for (auto& entry : ranked)
     result.push_back(std::move(entry.second));
   return result;
+}
+
+std::vector<TranslationReference> list_asset_translations(
+    holder_context& context,
+    std::string project_id,
+    const ExtractionSource& source
+) {
+  return with_contract_errors([&] {
+    const auto project = holder::project::ProjectRepo(context.db).get(project_id);
+    if (!project) throw NotFound("Project not found");
+    const auto asset_lookup = holder::resource::find_resource_asset(
+        context.db,
+        source.resource_id,
+        source.asset_id,
+        project_id
+    );
+    const auto* selected = std::get_if<holder::resource::SelectedAsset>(&asset_lookup);
+    if (!selected) throw NotFound("Asset not found in this project");
+    if (selected->asset.plaintext_sha256 != source.plaintext_sha256)
+      return std::vector<TranslationReference>{};
+
+    const auto candidates = holder::resource::ResourceRepo(context.db)
+                                .translation_sources_for_asset(project_id, source.asset_id);
+    std::vector<TranslationReference> result;
+    if (candidates.empty()) return result;
+
+    holder::git::GitRepo repo;
+    repo.open_existing(project->root_path);
+    std::map<std::pair<std::string, std::string>, bool> matches;
+    for (const auto& candidate : candidates) {
+      const auto [match, added] =
+          matches.try_emplace(std::pair{candidate.extraction_id, candidate.revision_oid}, false);
+      if (added) {
+        try {
+          const auto pinned = holder::resource::read_extraction_source_revision(
+              repo,
+              *project,
+              {candidate.extraction_id, candidate.revision_oid}
+          );
+          match->second = pinned.resource_id == source.resource_id &&
+                          pinned.asset_id == source.asset_id &&
+                          pinned.plaintext_sha256 == source.plaintext_sha256;
+        } catch (const std::runtime_error&) {
+          // A missing or unreadable pinned revision cannot establish the PDF identity.
+        } catch (const nlohmann::json::exception&) {
+          // A synced manifest can be malformed without affecting other translations.
+        }
+      }
+      if (match->second) result.push_back({candidate.translation_id});
+    }
+    return result;
+  });
 }
 
 } // namespace holder::contract
