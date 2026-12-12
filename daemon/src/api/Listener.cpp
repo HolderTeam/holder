@@ -282,7 +282,7 @@ void Listener::run(const holder::core::SignalHandler& signals) {
     }
   }
   std::shared_ptr<holder::translation::BackgroundPdfTranslation> pdf_translations;
-  if (translation_jobs_ && translation_jobs_->bundled_pack() &&
+  if (translation_jobs_ && translation_jobs_->automatic_translation_enabled() &&
       holder::translation::source_language_detection_enabled()) {
     try {
       pdf_translations = std::make_shared<holder::translation::BackgroundPdfTranslation>(
@@ -315,7 +315,13 @@ void Listener::run(const holder::core::SignalHandler& signals) {
   }
   // Observe changes before discovery starts so writes during the sweep are also queued.
   if (pdf_extractions) pdf_extractions->discover();
-  if (pdf_translations) pdf_translations->extraction_changed(std::nullopt);
+  if (pdf_translations) {
+    // Startup verification and new installs can make earlier extractions eligible.
+    translation_jobs_->packs()->on_installed([worker = std::weak_ptr(pdf_translations)] {
+      if (const auto active = worker.lock()) active->extraction_changed(std::nullopt);
+    });
+    pdf_translations->extraction_changed(std::nullopt);
+  }
 
   ingress_workers_.clear();
   save_workers_.clear();

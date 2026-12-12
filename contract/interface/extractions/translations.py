@@ -141,6 +141,8 @@ class TranslationPack(Record):
     """The catalog ID, such as de-en."""
     source_language: str
     """The source language tag."""
+    source_name: str
+    """The source language display name for this model."""
     target_language: str
     """The target language tag."""
     version: str
