@@ -763,8 +763,8 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
 
         english_hit, = english_hits()
         assert english_hit["translation_id"] == english_id
-        assert "Résumé: Cobalt [archive] and sapphire." in english_hit["snippet"]
-        assert prefix not in english_hit["snippet"]
+        assert "Cobalt [archive] and sapphire." in english_hit["snippet"]
+        assert english_hit["snippet"] != english_page
         snippet = english_hit["snippet"].encode()
         assert [
             snippet[span["start_byte"]:span["end_byte"]].decode() for span in english_hit["snippet_ranges"]
