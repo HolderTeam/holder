@@ -1,6 +1,7 @@
 package team.holder.android
 
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +26,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,7 +49,9 @@ import team.holder.android.contract.Resources
 import team.holder.android.contract.Runtime
 import team.holder.android.contract.TranslationPage
 import team.holder.android.contract.TranslationProvenance
+import team.holder.android.resource.PdfDocumentSession
 import team.holder.android.ui.markdown.HolderMarkdownViewer
+import team.holder.android.ui.screens.PdfAttachmentViewer
 
 /**
  * Non-image resources need a real imported Asset to render against -- HolderMarkdownViewer's
@@ -296,7 +301,63 @@ class ResourceAttachmentViewerTest {
         awaitText("Deuxième page")
     }
 
-    private data class PdfFixture(val projectId: String, val cardId: String)
+    @Test
+    fun cardPdf_retriesAFailedPrefetchWhenItsPageBecomesActive() {
+        val pageTwoAttempts = AtomicInteger()
+        openPdfWithRenderer { session, number ->
+            if (number == 2 && pageTwoAttempts.incrementAndGet() == 1) error("Transient prefetch failure")
+            session.render(number)
+        }
+        awaitPdfPage(1)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { pageTwoAttempts.get() == 1 }
+        composeRule.onNodeWithContentDescription("PDF page 1").performTouchInput { swipeLeft() }
+
+        awaitText("Page 2 of 2")
+        awaitPdfPage(2)
+        assertEquals(2, pageTwoAttempts.get())
+    }
+
+    @Test
+    fun cardPdf_retriesAnInFlightPrefetchAndOffersRetryIfTheActiveRenderFails() {
+        val pageTwoAttempts = AtomicInteger()
+        val finishPrefetch = CompletableDeferred<Unit>()
+        openPdfWithRenderer { session, number ->
+            if (number == 2) {
+                when (pageTwoAttempts.incrementAndGet()) {
+                    1 -> {
+                        finishPrefetch.await()
+                        error("Prefetch failed as the page became active")
+                    }
+                    2 -> error("Active render failed")
+                }
+            }
+            session.render(number)
+        }
+        awaitPdfPage(1)
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { pageTwoAttempts.get() == 1 }
+        composeRule.onNodeWithContentDescription("PDF page 1").performTouchInput { swipeLeft() }
+        awaitText("Page 2 of 2")
+        finishPrefetch.complete(Unit)
+
+        awaitText("Couldn't render PDF page")
+        assertEquals(2, pageTwoAttempts.get())
+        composeRule.onNodeWithText("Retry").performClick()
+        awaitPdfPage(2)
+        assertEquals(3, pageTwoAttempts.get())
+    }
+
+    private fun openPdfWithRenderer(render: suspend (PdfDocumentSession, Int) -> Bitmap) {
+        val fixture = createPdfWithSavedText()
+        composeRule.setContent {
+            PdfAttachmentViewer(
+                fixture.projectId, fixture.asset, "sample.pdf",
+                renderPage = render,
+                onDismiss = {},
+            )
+        }
+    }
+
+    private data class PdfFixture(val projectId: String, val cardId: String, val asset: HolderAsset)
 
     private fun createPdfWithSavedText(receiver: File? = null): PdfFixture {
         val projectRoot = dataDir.resolve("projects/pdf-test")
@@ -362,7 +423,7 @@ class ResourceAttachmentViewerTest {
             )
             Maintenance.rebuildProject(handle, RebuildRequest(project.projectId))
         }
-        return PdfFixture(project.projectId, card.cardId)
+        return PdfFixture(project.projectId, card.cardId, asset)
     }
 
     private fun openPdf(fixture: PdfFixture) {

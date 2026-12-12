@@ -88,8 +88,20 @@ import team.holder.android.resource.withPdfDocument
 
 private data class PdfTextView(val id: String, val label: String, val pages: Map<Int, String>)
 
+private sealed interface CachedPdfPage {
+    data class Rendered(val bitmap: Bitmap) : CachedPdfPage
+    data object FailedPrefetch : CachedPdfPage
+    data object FailedRender : CachedPdfPage
+}
+
 @Composable
-internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayName: String, onDismiss: () -> Unit) {
+internal fun PdfAttachmentViewer(
+    projectId: String,
+    asset: HolderAsset,
+    displayName: String,
+    renderPage: suspend (PdfDocumentSession, Int) -> Bitmap = PdfDocumentSession::render,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     var file by remember(asset) { mutableStateOf<Result<File>?>(null) }
     var saved by remember(projectId, asset) { mutableStateOf<Result<PdfSavedContent>?>(null) }
@@ -99,7 +111,8 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
     var document by remember(asset) { mutableStateOf<Result<PdfDocumentSession>?>(null) }
     val session = document?.getOrNull()
     val pdfPageCount = session?.pageCount ?: 0
-    val cachedPages = remember(session) { mutableStateMapOf<Int, Result<Bitmap>>() }
+    val cachedPages = remember(session) { mutableStateMapOf<Int, CachedPdfPage>() }
+    val render by rememberUpdatedState(renderPage)
     val pager = rememberPagerState(initialPage = page - 1) { pdfPageCount }
     val scope = rememberCoroutineScope()
     var swipeBlockedPage by remember { mutableStateOf<Int?>(null) }
@@ -172,14 +185,19 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
         if (session == null || !showingPdf) return@LaunchedEffect
         while (true) {
             val requested = snapshotFlow {
-                pdfPageWindow(page, pdfPageCount).firstOrNull { it !in cachedPages }
+                pdfPageWindow(page, pdfPageCount).firstOrNull {
+                    val cached = cachedPages[it]
+                    cached == null || (it == page && cached == CachedPdfPage.FailedPrefetch)
+                }
             }.filterNotNull().first()
+            // Keep the original request type if the user reaches the page while it renders.
+            val prefetch = requested != page
             val result = try {
-                Result.success(session.render(requested))
+                CachedPdfPage.Rendered(render(session, requested))
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) {
-                Result.failure(error)
+            } catch (_: Exception) {
+                if (prefetch) CachedPdfPage.FailedPrefetch else CachedPdfPage.FailedRender
             }
             if (requested in pdfPageWindow(page, pdfPageCount)) cachedPages[requested] = result
         }
@@ -250,13 +268,17 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
                             userScrollEnabled = swipeBlockedPage != pager.settledPage,
                         ) { index ->
                             val number = index + 1
-                            val result = cachedPages[number]
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                when {
-                                    result == null -> CircularProgressIndicator()
-                                    result.isFailure -> Text("Couldn't render PDF page")
-                                    else -> PdfPageImage(
-                                        bitmap = result.getOrThrow().asImageBitmap(),
+                                when (val result = cachedPages[number]) {
+                                    null, CachedPdfPage.FailedPrefetch -> CircularProgressIndicator()
+                                    CachedPdfPage.FailedRender -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("Couldn't render PDF page")
+                                        if (number == page) {
+                                            TextButton(onClick = { cachedPages.remove(number) }) { Text("Retry") }
+                                        }
+                                    }
+                                    is CachedPdfPage.Rendered -> PdfPageImage(
+                                        bitmap = result.bitmap.asImageBitmap(),
                                         page = number,
                                         active = index == pager.settledPage,
                                         onSwipeBlocked = { blocked ->
