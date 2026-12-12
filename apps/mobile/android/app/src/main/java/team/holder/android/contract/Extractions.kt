@@ -63,6 +63,12 @@ data class TranslationReference(
     val sourceIsCurrent: Boolean? = null,
 )
 
+/** Whether an automatic extraction was added to the project. */
+data class ExtractionSaveResult(
+    /** True only when a new extraction was saved. */
+    val saved: Boolean,
+)
+
 /** The exact asset bytes from which text was extracted. */
 data class ExtractionSource(
     /** The resource that owns the source asset. */
@@ -137,6 +143,18 @@ data class NewTranslation(
     val provenance: TranslationProvenance,
 )
 
+/** Text extracted locally from one attachment, before saving to the project. */
+data class AutomaticExtraction(
+    /** The exact asset bytes that were processed. */
+    val source: ExtractionSource,
+    /** The operation, processor and layout used. */
+    val provenance: ExtractionProvenance,
+    /** All pages in order, including empty ones. */
+    val pages: List<ExtractionPage>,
+    /** Recognition details when pages were read by OCR. */
+    val ocr: OcrProvenance? = null,
+)
+
 /** The extractions operations of core's C API. Each fails with a [ContractException]. */
 object Extractions {
     init {
@@ -178,6 +196,18 @@ object Extractions {
         extractionId: String,
         targetLanguage: String,
     ): List<TranslationReference>
+
+    /**
+     * Save the first automatic extraction for these exact asset bytes.
+     * Pages must be contiguous from one. Images use image_ocr and a single page.
+     * PDFs use pdf_embedded_text, with OCR provenance for recognized pages.
+     * Stale, deleted, suppressed or already extracted sources are skipped.
+     */
+    external fun saveAutomaticExtraction(
+        contextHandle: Long,
+        projectId: String,
+        request: AutomaticExtraction,
+    ): ExtractionSaveResult
 
     /**
      * List saved translations of the selected asset bytes in all languages, newest first.

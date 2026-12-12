@@ -11,10 +11,12 @@ from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
 from .models import (
+    AutomaticExtraction,
     Extraction,
     ExtractionDecision,
     ExtractionPreview,
     ExtractionPreviewDiscard,
+    ExtractionSaveResult,
     ExtractionSource,
     OcrLanguageCode,
     OcrPack,
@@ -134,6 +136,15 @@ def register(contract: Contract) -> None:
         List translations of the current extraction revision first when it is available.
         Within each group, reviewed translations precede automatic translations, and
         newer saves come first. Each result remains readable without the PDF or its source history.
+        """
+
+    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+    def save_automatic_extraction(project_id: ProjectId, request: AutomaticExtraction) -> ExtractionSaveResult:
+        """Save the first automatic extraction for these exact asset bytes.
+
+        Pages must be contiguous from one. Images use image_ocr and a single page.
+        PDFs use pdf_embedded_text, with OCR provenance for recognized pages.
+        Stale, deleted, suppressed or already extracted sources are skipped.
         """
 
     @contract.core_operation(errors=[NotFound])

@@ -41,6 +41,12 @@ suspend fun attachPickedFile(
             opened.use { input -> stagedFile.outputStream().use { output -> input.copyTo(output) } }
 
             val result = HolderNative.importAsset(projectId, cardId, location.locationId, stagedFile.absolutePath)
+            // An indexing failure must never turn a successful import into a failed attach.
+            runCatching {
+                val resource = HolderNative.getResource(projectId, result.resourceId)
+                val asset = resource.assets.single { it.assetId == result.assetId }
+                queueAttachmentIndex(context, projectId, asset, stagedFile)
+            }
             val label = displayName.substringBeforeLast('.').ifBlank { "Attachment" }
             "![$label](holder://resource/${result.resourceId})"
         } finally {

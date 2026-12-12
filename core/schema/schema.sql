@@ -520,7 +520,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 15 if empty
+-- Initialize schema version to 16 if empty
 INSERT INTO schema_version(version)
-SELECT 15
+SELECT 16
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

@@ -764,6 +764,10 @@ holder_translation_reference_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::TranslationReference>& values
 );
+holder_extraction_save_result to_c(
+    holder_arena* arena,
+    const contract::ExtractionSaveResult& value
+);
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value);
 holder_extraction_provenance to_c(holder_arena* arena, const contract::ExtractionProvenance& value);
 holder_extraction_page to_c(holder_arena* arena, const contract::ExtractionPage& value);
@@ -1573,6 +1577,12 @@ holder_translation_reference_list to_c_list(
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
+}
+
+holder_extraction_save_result to_c(holder_arena*, const contract::ExtractionSaveResult& value) {
+  holder_extraction_save_result out{};
+  out.saved = value.saved;
+  return out;
 }
 
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value) {
@@ -3000,6 +3010,79 @@ contract::ExtractionSource from_c(const holder_extraction_source& value) {
   out.resource_id = text(value.resource_id, "extraction_source.resource_id", 4, SIZE_MAX);
   out.asset_id = text(value.asset_id, "extraction_source.asset_id", 1, SIZE_MAX);
   out.plaintext_sha256 = text(value.plaintext_sha256, "extraction_source.plaintext_sha256", 64, 64);
+  return out;
+}
+
+contract::ExtractionProvenance from_c(const holder_extraction_provenance& value) {
+  contract::ExtractionProvenance out;
+  out.operation = text(value.operation, "extraction_provenance.operation", 0, SIZE_MAX);
+  out.processor = text(value.processor, "extraction_provenance.processor", 0, SIZE_MAX);
+  out.processor_version =
+      text(value.processor_version, "extraction_provenance.processor_version", 0, SIZE_MAX);
+  out.text_layout = text(value.text_layout, "extraction_provenance.text_layout", 0, SIZE_MAX);
+  return out;
+}
+
+contract::ExtractionPage from_c(const holder_extraction_page& value) {
+  contract::ExtractionPage out;
+  out.page_number = in_range<std::int32_t>(
+      value.page_number,
+      "extraction_page.page_number",
+      1,
+      std::numeric_limits<std::int32_t>::max()
+  );
+  out.text = text(value.text, "extraction_page.text", 0, SIZE_MAX);
+  return out;
+}
+
+std::vector<contract::ExtractionPage> from_c_list(
+    const holder_extraction_page_list& values,
+    const char* name
+) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::ExtractionPage> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
+contract::OcrPage from_c(const holder_ocr_page& value) {
+  contract::OcrPage out;
+  out.page_number = value.page_number;
+  return out;
+}
+
+std::vector<contract::OcrPage> from_c_list(const holder_ocr_page_list& values, const char* name) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::OcrPage> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
+contract::OcrProvenance from_c(const holder_ocr_provenance& value) {
+  contract::OcrProvenance out;
+  out.processor_version =
+      text(value.processor_version, "ocr_provenance.processor_version", 1, SIZE_MAX);
+  out.language = text(value.language, "ocr_provenance.language", 1, SIZE_MAX);
+  out.pages = from_c_list(value.pages, "ocr_provenance.pages");
+  return out;
+}
+
+contract::AutomaticExtraction from_c(const holder_automatic_extraction& value) {
+  contract::AutomaticExtraction out;
+  out.source = from_c(value.source);
+  out.provenance = from_c(value.provenance);
+  out.pages = from_c_list(value.pages, "automatic_extraction.pages");
+  out.ocr = (value.ocr ? std::optional<contract::OcrProvenance>(from_c(*value.ocr)) : std::nullopt);
   return out;
 }
 
@@ -4661,6 +4744,28 @@ int holder_list_extraction_translations(
   });
 }
 
+int holder_save_automatic_extraction(
+    holder_context* context,
+    const char* project_id,
+    const holder_automatic_extraction* request,
+    holder_arena* arena,
+    const holder_extraction_save_result** out_extraction_save_result,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_extraction_save_result != nullptr, "out_extraction_save_result must not be null");
+    *out_extraction_save_result = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_extraction_save_result>(arena);
+    *out =
+        to_c(arena, contract::save_automatic_extraction(*context, project_id_value, request_value));
+    *out_extraction_save_result = out;
+  });
+}
+
 int holder_list_asset_translations(
     holder_context* context,
     const char* project_id,
@@ -5966,6 +6071,43 @@ int holder_search_cards(
     *out = to_c_list(
         arena,
         contract::search_cards(*context, project_id_value, q_value, limit_value, offset_value)
+    );
+    *out_search_card_list = out;
+  });
+}
+
+int holder_search_attachment_cards(
+    holder_context* context,
+    const char* project_id,
+    const char* q,
+    const int32_t* limit,
+    int32_t offset,
+    holder_arena* arena,
+    const holder_search_card_list** out_search_card_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_search_card_list != nullptr, "out_search_card_list must not be null");
+    *out_search_card_list = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto q_value = text(q, "q", 1, SIZE_MAX);
+    const auto limit_value =
+        (limit
+             ? in_range<std::int32_t>(*limit, "limit", 1, std::numeric_limits<std::int32_t>::max())
+             : std::int32_t{20});
+    const auto offset_value =
+        in_range<std::int32_t>(offset, "offset", 0, std::numeric_limits<std::int32_t>::max());
+    auto* out = make<holder_search_card_list>(arena);
+    *out = to_c_list(
+        arena,
+        contract::search_attachment_cards(
+            *context,
+            project_id_value,
+            q_value,
+            limit_value,
+            offset_value
+        )
     );
     *out_search_card_list = out;
   });

@@ -9,6 +9,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.PdfRendererPreV
+import android.os.Build
+import android.os.ext.SdkExtensions
 import android.os.Bundle
 import android.os.DeadObjectException
 import android.os.Handler
@@ -34,6 +37,14 @@ private const val PAGE_IMAGE = "image"
 private const val OPEN_DOCUMENT = 1
 private const val RENDER_PAGE = 2
 private const val CLOSE_DOCUMENT = 3
+private const val READ_PAGE_TEXT = 4
+private const val PAGE_TEXT = "text"
+
+private fun hasPdfExtension() = Build.VERSION.SDK_INT >= 31 && Build.VERSION.SDK_INT < 35 &&
+    SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 13
+
+internal fun supportsEmbeddedPdfText() = Build.VERSION.SDK_INT >= 35 || hasPdfExtension()
+
 private const val MAX_PAGE_DIMENSION = 1600
 
 private val documentIds = AtomicLong()
@@ -49,8 +60,9 @@ internal class PdfDocumentSession internal constructor(
     var pageCount: Int = 0
         private set
 
-    internal suspend fun open(file: File) {
+    internal suspend fun open(file: File, extractText: Boolean) {
         val response = request(OPEN_DOCUMENT) { message ->
+            message.data.putBoolean(PAGE_TEXT, extractText)
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                 message.data.putParcelable(PDF_FILE, descriptor)
                 renderer.send(message)
@@ -58,6 +70,15 @@ internal class PdfDocumentSession internal constructor(
         }
         pageCount = response.getInt(PAGE_COUNT)
         check(pageCount > 0) { "Couldn't open PDF" }
+    }
+
+    suspend fun embeddedText(pageNumber: Int): String {
+        if (!supportsEmbeddedPdfText()) return ""
+        val response = request(READ_PAGE_TEXT) { message ->
+            message.data.putInt(PAGE_NUMBER, pageNumber)
+            renderer.send(message)
+        }
+        return checkNotNull(response.getString(PAGE_TEXT)) { "Couldn't read PDF page text" }
     }
 
     suspend fun render(pageNumber: Int): Bitmap {
@@ -111,6 +132,7 @@ internal class PdfDocumentSession internal constructor(
 internal suspend fun <T> withPdfDocument(
     context: Context,
     file: File,
+    extractText: Boolean = false,
     read: suspend (PdfDocumentSession) -> T,
 ): T {
     val ready = CompletableDeferred<Messenger>()
@@ -135,7 +157,7 @@ internal suspend fun <T> withPdfDocument(
         val renderer = checkNotNull(withTimeoutOrNull(30_000) { ready.await() }) { "PDF renderer didn't start" }
         val session = PdfDocumentSession(renderer, disconnected)
         try {
-            session.open(file)
+            session.open(file, extractText)
             return read(session)
         } finally {
             session.close()
@@ -149,6 +171,9 @@ internal suspend fun <T> withPdfDocument(
 class PdfPageRendererService : Service() {
     private val worker = HandlerThread("PdfPageRenderer")
     private val documents = mutableMapOf<Long, PdfRenderer>()
+    // Android 12–14 expose text via a separate renderer on updated devices.
+    // Keep it out of the normal viewer path and out of the app process.
+    private val extensionReaders = mutableMapOf<Long, ExtensionReader>()
     private lateinit var requests: Handler
 
     override fun onCreate() {
@@ -168,6 +193,9 @@ class PdfPageRendererService : Service() {
                 OPEN_DOCUMENT -> {
                     val descriptor = checkNotNull(BundleCompat.getParcelable(data, PDF_FILE, ParcelFileDescriptor::class.java))
                     val renderer = try {
+                        if (data.getBoolean(PAGE_TEXT) && hasPdfExtension()) {
+                            extensionReaders[id] = ExtensionReader(descriptor.dup())
+                        }
                         PdfRenderer(descriptor)
                     } catch (error: Exception) {
                         descriptor.close()
@@ -180,7 +208,23 @@ class PdfPageRendererService : Service() {
                     val renderer = checkNotNull(documents[id])
                     result.putParcelable(PAGE_IMAGE, renderPage(renderer, data.getInt(PAGE_NUMBER)))
                 }
-                CLOSE_DOCUMENT -> documents.remove(id)?.close()
+                READ_PAGE_TEXT -> {
+                    val index = data.getInt(PAGE_NUMBER) - 1
+                    val text = if (Build.VERSION.SDK_INT >= 35) {
+                        checkNotNull(documents[id]).openPage(index).use { page ->
+                            page.textContents.joinToString("\n") { it.text }
+                        }
+                    } else {
+                        checkNotNull(extensionReaders[id]).read(index)
+                    }
+                    // Leave headroom in Binder's shared transaction buffer.
+                    require(text.length <= 128 * 1024)
+                    result.putString(PAGE_TEXT, text)
+                }
+                CLOSE_DOCUMENT -> {
+                    extensionReaders.remove(id)?.close()
+                    documents.remove(id)?.close()
+                }
             }
         }
         request.replyTo?.let { reply ->
@@ -193,9 +237,27 @@ class PdfPageRendererService : Service() {
         requests.post {
             documents.values.forEach { runCatching { it.close() } }
             documents.clear()
+            extensionReaders.values.forEach { runCatching { it.close() } }
+            extensionReaders.clear()
         }
         worker.quitSafely()
         super.onDestroy()
+    }
+
+    @androidx.annotation.RequiresExtension(extension = Build.VERSION_CODES.S, version = 13)
+    private class ExtensionReader(descriptor: ParcelFileDescriptor) : AutoCloseable {
+        private val renderer = try {
+            PdfRendererPreV(descriptor)
+        } catch (error: Exception) {
+            descriptor.close()
+            throw error
+        }
+
+        fun read(index: Int) = renderer.openPage(index).use { page ->
+            page.textContents.joinToString("\n") { it.text }
+        }
+
+        override fun close() = renderer.close()
     }
 
     private fun renderPage(renderer: PdfRenderer, pageNumber: Int): Bitmap =

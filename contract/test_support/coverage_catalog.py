@@ -64,6 +64,14 @@ NATIVE = {
         "C", "core/tests/ContractCardReference_test.cpp",
         "Live candidate pagination with exact-title precedence, case folding, and ID prefixes",
     ),
+    "save_automatic_extraction": (
+        "C", "core/tests/ContractSearch_test.cpp",
+        "Reject stale attachment bytes and preserve the first automatic extraction",
+    ),
+    "search_attachment_cards": (
+        "C", "core/tests/ContractSearch_test.cpp",
+        "Find live cards by linked image or PDF text with one result per card",
+    ),
     "search_cards_by_exact_title": (
         "C", "apps/mobile/android/app/src/androidTest/java/team/holder/android/CardListBoardMoveTest.kt",
         "Exact emoji and punctuation titles through JNI, with pagination across duplicate titles",

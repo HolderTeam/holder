@@ -5,6 +5,7 @@
 #include "api/CardAccess.h"
 #include "api/CoreErrors.h"
 
+#include "git/GitOps.h"
 #include "git/RepoLocks.h"
 #include "identity/Uuid.h"
 #include "project/ProjectRepo.h"
@@ -15,6 +16,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -236,6 +238,40 @@ std::vector<Resource> card_resources(
 std::vector<Resource> list_resources(holder_context& context, std::string project_id) {
   return with_contract_errors([&] {
     return list(context, project_id);
+  });
+}
+
+ExtractionSaveResult save_automatic_extraction(
+    holder_context& context,
+    std::string project_id,
+    const AutomaticExtraction& request
+) {
+  return with_contract_errors([&] {
+    require_project(context, project_id);
+    const auto& info = request.provenance;
+    const bool image = info.operation == holder::resource::image_ocr_operation;
+    if ((!image && info.operation != "pdf_embedded_text") || info.processor.empty() ||
+        info.processor_version.empty() || info.text_layout.empty() ||
+        (image && (request.pages.size() != 1 || !request.ocr)))
+      throw InvalidArgument("invalid automatic extraction provenance");
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    Extraction result{
+        {},
+        project_id,
+        request.source,
+        request.provenance,
+        request.pages,
+        std::chrono::duration_cast<std::chrono::seconds>(now).count()
+    };
+    holder::git::RealGitOps local_git;
+    auto& git = context.git ? *context.git : local_git;
+    try {
+      return ExtractionSaveResult{
+          holder::resource::save_extraction(context.db, git, result, request.ocr)
+      };
+    } catch (const std::invalid_argument& error) {
+      throw InvalidArgument(error.what());
+    }
   });
 }
 

@@ -42,7 +42,8 @@ SearchPdfMatch pdf_match(holder::index::FtsIndexer::SearchRow& row) {
 
 } // namespace
 
-std::vector<SearchCard> search_cards(
+static std::vector<SearchCard> card_matches(
+    bool attachments,
     holder_context& context,
     std::string project_id,
     std::string q,
@@ -51,7 +52,9 @@ std::vector<SearchCard> search_cards(
 ) {
   try {
     std::vector<SearchCard> items;
-    for (auto& row : context.fts.search_cards(project_id, q, limit, offset)) {
+    auto rows = attachments ? context.fts.search_attachment_cards(project_id, q, limit, offset)
+                            : context.fts.search_cards(project_id, q, limit, offset);
+    for (auto& row : rows) {
       items.push_back(
           {std::move(row.id),
            std::move(row.title),
@@ -65,6 +68,26 @@ std::vector<SearchCard> search_cards(
   } catch (const holder::index::FtsQueryError& error) {
     throw InvalidArgument(error.what());
   }
+}
+
+std::vector<SearchCard> search_cards(
+    holder_context& context,
+    std::string project_id,
+    std::string q,
+    std::int32_t limit,
+    std::int32_t offset
+) {
+  return card_matches(false, context, std::move(project_id), std::move(q), limit, offset);
+}
+
+std::vector<SearchCard> search_attachment_cards(
+    holder_context& context,
+    std::string project_id,
+    std::string q,
+    std::int32_t limit,
+    std::int32_t offset
+) {
+  return card_matches(true, context, std::move(project_id), std::move(q), limit, offset);
 }
 
 std::vector<CardSummary> search_cards_by_exact_title(

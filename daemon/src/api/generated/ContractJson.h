@@ -1107,6 +1107,10 @@ template <> struct codec<holder::contract::TranslationReference> {
   static json encode(const holder::contract::TranslationReference& value);
   static holder::contract::TranslationReference decode(const json& value);
 };
+template <> struct codec<holder::contract::ExtractionSaveResult> {
+  static json encode(const holder::contract::ExtractionSaveResult& value);
+  static holder::contract::ExtractionSaveResult decode(const json& value);
+};
 template <> struct codec<holder::contract::ExtractionSource> {
   static json encode(const holder::contract::ExtractionSource& value);
   static holder::contract::ExtractionSource decode(const json& value);
@@ -1446,6 +1450,10 @@ template <> struct codec<holder::contract::ResourceUpdate> {
 template <> struct codec<holder::contract::NewTranslation> {
   static json encode(const holder::contract::NewTranslation& value);
   static holder::contract::NewTranslation decode(const json& value);
+};
+template <> struct codec<holder::contract::AutomaticExtraction> {
+  static json encode(const holder::contract::AutomaticExtraction& value);
+  static holder::contract::AutomaticExtraction decode(const json& value);
 };
 template <> struct codec<holder::contract::NewProject> {
   static json encode(const holder::contract::NewProject& value);
@@ -3772,6 +3780,30 @@ inline holder::contract::TranslationReference codec<holder::contract::Translatio
   if (value.contains("source_is_current") && !value.at("source_is_current").is_null()) {
     const auto& item = value.at("source_is_current");
     out.source_is_current = decode_field<bool>(item, "source_is_current");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ExtractionSaveResult>::encode(
+    const holder::contract::ExtractionSaveResult& value
+) {
+  json result = json::object();
+  result["saved"] = codec<bool>::encode(value.saved);
+  return result;
+}
+inline holder::contract::ExtractionSaveResult codec<holder::contract::ExtractionSaveResult>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ExtractionSaveResult object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "saved")
+      throw std::invalid_argument("ExtractionSaveResult has no field " + it.key());
+  holder::contract::ExtractionSaveResult out;
+  if (value.contains("saved") && !value.at("saved").is_null()) {
+    const auto& item = value.at("saved");
+    out.saved = decode_field<bool>(item, "saved");
+  } else {
+    throw std::invalid_argument("saved is required and must not be null");
   }
   return out;
 }
@@ -9273,6 +9305,51 @@ inline holder::contract::NewTranslation codec<holder::contract::NewTranslation>:
     out.provenance = codec<holder::contract::TranslationProvenance>::decode(item);
   } else {
     throw std::invalid_argument("provenance is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::AutomaticExtraction>::encode(
+    const holder::contract::AutomaticExtraction& value
+) {
+  json result = json::object();
+  result["source"] = codec<holder::contract::ExtractionSource>::encode(value.source);
+  result["provenance"] = codec<holder::contract::ExtractionProvenance>::encode(value.provenance);
+  result["pages"] = codec<std::vector<holder::contract::ExtractionPage>>::encode(value.pages);
+  result["ocr"] = value.ocr ? codec<holder::contract::OcrProvenance>::encode(*value.ocr)
+                            : json(nullptr);
+  return result;
+}
+inline holder::contract::AutomaticExtraction codec<holder::contract::AutomaticExtraction>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a AutomaticExtraction object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "source" && it.key() != "provenance" && it.key() != "pages" &&
+        it.key() != "ocr")
+      throw std::invalid_argument("AutomaticExtraction has no field " + it.key());
+  holder::contract::AutomaticExtraction out;
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::ExtractionSource>::decode(item);
+  } else {
+    throw std::invalid_argument("source is required and must not be null");
+  }
+  if (value.contains("provenance") && !value.at("provenance").is_null()) {
+    const auto& item = value.at("provenance");
+    out.provenance = codec<holder::contract::ExtractionProvenance>::decode(item);
+  } else {
+    throw std::invalid_argument("provenance is required and must not be null");
+  }
+  if (value.contains("pages") && !value.at("pages").is_null()) {
+    const auto& item = value.at("pages");
+    out.pages = decode_field<std::vector<holder::contract::ExtractionPage>>(item, "pages");
+  } else {
+    throw std::invalid_argument("pages is required and must not be null");
+  }
+  if (value.contains("ocr") && !value.at("ocr").is_null()) {
+    const auto& item = value.at("ocr");
+    out.ocr = codec<holder::contract::OcrProvenance>::decode(item);
   }
   return out;
 }

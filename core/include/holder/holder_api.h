@@ -495,6 +495,51 @@ typedef struct holder_extraction_source {
   const char* plaintext_sha256; /* The SHA-256 of the source bytes in lower-case hex. */
 } holder_extraction_source;
 
+/* The operation, tool and settings that produced this revision. */
+typedef struct holder_extraction_provenance {
+  const char* operation; /* The operation performed, such as pdf_embedded_text or image_ocr. */
+  const char* processor; /* The name of the tool that produced the text. */
+  const char* processor_version; /* The tool's version when it processed the file. */
+  const char* text_layout; /* The text ordering used by the processor. */
+} holder_extraction_provenance;
+
+/* Text on a PDF page or the single page of an image asset. */
+typedef struct holder_extraction_page {
+  int32_t page_number; /* The one-based position of the page in the source. */
+  const char* text; /* The UTF-8 text extracted from the page. */
+} holder_extraction_page;
+
+typedef struct holder_extraction_page_list {
+  const holder_extraction_page* items;
+  size_t count;
+} holder_extraction_page_list;
+
+/* A source page whose text came from OCR. */
+typedef struct holder_ocr_page {
+  int32_t page_number; /* The one-based position of the recognized page. */
+} holder_ocr_page;
+
+typedef struct holder_ocr_page_list {
+  const holder_ocr_page* items;
+  size_t count;
+} holder_ocr_page_list;
+
+/* Tesseract settings and source pages with recognized text. */
+typedef struct holder_ocr_provenance {
+  const char* processor_version; /* The Tesseract version used to recognize the text. */
+  const char* language; /* The Tesseract language configuration used for recognition. */
+  holder_ocr_page_list pages; /* Source pages whose saved text came from OCR, in source order. */
+} holder_ocr_provenance;
+
+/* Text extracted locally from one attachment, before saving to the project. */
+typedef struct holder_automatic_extraction {
+  holder_extraction_source source; /* The exact asset bytes that were processed. */
+  holder_extraction_provenance provenance; /* The operation, processor and layout used. */
+  holder_extraction_page_list pages; /* All pages in order, including empty ones. */
+  const holder_ocr_provenance*
+      ocr; /* Recognition details when pages were read by OCR. May be NULL. */
+} holder_automatic_extraction;
+
 /* How the project's files are stored. */
 typedef enum holder_new_project_privacy_mode {
   HOLDER_NEW_PROJECT_PRIVACY_MODE_DEFAULT = 0, /* encrypted_git */
@@ -1201,24 +1246,10 @@ typedef struct holder_translation_reference_list {
   size_t count;
 } holder_translation_reference_list;
 
-/* The operation, tool and settings that produced this revision. */
-typedef struct holder_extraction_provenance {
-  const char* operation; /* The operation performed, such as pdf_embedded_text or image_ocr. */
-  const char* processor; /* The name of the tool that produced the text. */
-  const char* processor_version; /* The tool's version when it processed the file. */
-  const char* text_layout; /* The text ordering used by the processor. */
-} holder_extraction_provenance;
-
-/* Text on a PDF page or the single page of an image asset. */
-typedef struct holder_extraction_page {
-  int32_t page_number; /* The one-based position of the page in the source. */
-  const char* text; /* The UTF-8 text extracted from the page. */
-} holder_extraction_page;
-
-typedef struct holder_extraction_page_list {
-  const holder_extraction_page* items;
-  size_t count;
-} holder_extraction_page_list;
+/* Whether an automatic extraction was added to the project. */
+typedef struct holder_extraction_save_result {
+  bool saved; /* True only when a new extraction was saved. */
+} holder_extraction_save_result;
 
 /* A durable project resource containing extracted text and its source. */
 typedef struct holder_extraction {
@@ -1235,23 +1266,6 @@ typedef struct holder_extraction_list {
   const holder_extraction* items;
   size_t count;
 } holder_extraction_list;
-
-/* A source page whose text came from OCR. */
-typedef struct holder_ocr_page {
-  int32_t page_number; /* The one-based position of the recognized page. */
-} holder_ocr_page;
-
-typedef struct holder_ocr_page_list {
-  const holder_ocr_page* items;
-  size_t count;
-} holder_ocr_page_list;
-
-/* Tesseract settings and source pages with recognized text. */
-typedef struct holder_ocr_provenance {
-  const char* processor_version; /* The Tesseract version used to recognize the text. */
-  const char* language; /* The Tesseract language configuration used for recognition. */
-  holder_ocr_page_list pages; /* Source pages whose saved text came from OCR, in source order. */
-} holder_ocr_provenance;
 
 /* How the project's files are stored. */
 typedef enum holder_project_privacy_mode {
@@ -3102,6 +3116,22 @@ int holder_list_extraction_translations(
     holder_error** out_error
 );
 
+/* Save the first automatic extraction for these exact asset bytes.
+ * Pages must be contiguous from one. Images use image_ocr and a single page.
+ * PDFs use pdf_embedded_text, with OCR provenance for recognized pages.
+ * Stale, deleted, suppressed or already extracted sources are skipped.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_save_automatic_extraction(
+    holder_context* context,
+    const char* project_id,
+    const holder_automatic_extraction* request,
+    holder_arena* arena,
+    const holder_extraction_save_result** out_extraction_save_result,
+    holder_error** out_error
+);
+
 /* List saved translations of the selected asset bytes in all languages, newest first.
  * The pinned extraction must identify the selected resource, asset and content hash.
  * Its current resource need not exist, and the original asset bytes need not be available.
@@ -3902,6 +3932,21 @@ int holder_delete_project_trash_item(
  * limit: NULL for 20.
  */
 int holder_search_cards(
+    holder_context* context,
+    const char* project_id,
+    const char* q,
+    const int32_t* limit,
+    int32_t offset,
+    holder_arena* arena,
+    const holder_search_card_list** out_search_card_list,
+    holder_error** out_error
+);
+
+/* Find live cards by their attached image and PDF text, once per card, best match first.
+ * q: An SQLite FTS5 query for attachment text.
+ * limit: NULL for 20.
+ */
+int holder_search_attachment_cards(
     holder_context* context,
     const char* project_id,
     const char* q,

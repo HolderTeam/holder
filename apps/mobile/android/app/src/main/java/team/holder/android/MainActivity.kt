@@ -63,6 +63,7 @@ import team.holder.android.git.backup.SnapshotProtection
 import team.holder.android.git.backup.SnapshotScheduler
 import team.holder.android.git.backup.snapshotFile
 import team.holder.android.resource.attachPickedFile
+import team.holder.android.ui.screens.AttachmentPrivacyPrompt
 import team.holder.android.resource.attachProblem
 import team.holder.android.sync.GitSyncScheduler
 import team.holder.android.git.DeviceKeyRequest
@@ -319,6 +320,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             HolderTheme {
+                if (storeState == StoreState.Ready) AttachmentPrivacyPrompt()
                 when (val state = storeState) {
                     StoreState.Opening -> OpeningStore()
                     is StoreState.Failed -> Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->

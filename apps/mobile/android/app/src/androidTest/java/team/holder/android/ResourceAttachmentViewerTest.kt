@@ -17,15 +17,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
-import androidx.compose.ui.test.isOff
-import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.isNotSelected
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -70,7 +70,9 @@ import team.holder.android.contract.TranslationPage
 import team.holder.android.contract.TranslationProvenance
 import team.holder.android.resource.PdfDocumentSession
 import team.holder.android.resource.PdfRendererDisconnectedException
+import team.holder.android.resource.indexAttachment
 import team.holder.android.resource.recognizeImageAttachment
+import team.holder.android.ui.screens.AttachmentPrivacyPrompt
 import team.holder.android.ui.markdown.HolderMarkdownViewer
 import team.holder.android.ui.screens.CardEditScreen
 import team.holder.android.ui.screens.PdfAttachmentViewer
@@ -101,6 +103,7 @@ class ResourceAttachmentViewerTest {
 
     private lateinit var context: android.content.Context
     private lateinit var dataDir: File
+    private var originalPrivacy: Boolean? = null
 
     @Before
     fun setUp() {
@@ -108,6 +111,10 @@ class ResourceAttachmentViewerTest {
         dataDir = context.cacheDir.resolve("holder-resource-viewer-test-${UUID.randomUUID()}")
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
         openStore(dataDir)
+        runBlocking {
+            originalPrivacy = HolderSettings.strictPrivacyMode(context).first()
+            HolderSettings.setStrictPrivacyMode(context, false)
+        }
     }
 
     private fun openStore(directory: File) {
@@ -122,6 +129,7 @@ class ResourceAttachmentViewerTest {
 
     @After
     fun tearDown() {
+        runBlocking { HolderSettings.setStrictPrivacyMode(context, originalPrivacy) }
         HolderNative.close()
         dataDir.deleteRecursively()
         unpinTestStore()
@@ -154,46 +162,79 @@ class ResourceAttachmentViewerTest {
     }
 
     @Test
-    fun strictPrivacySwitch_hidesAndBlocksImageRecognitionUntilDisabled() {
-        val (card, resourceId) = createImageCard("# Notes")
-        val previous = runBlocking { HolderSettings.strictPrivacyMode(context).first() }
-        try {
-            runBlocking { HolderSettings.setStrictPrivacyMode(context, false) }
-            var settings by mutableStateOf(true)
-            composeRule.setContent {
-                if (settings) {
-                    PrivacySettingsScreen(onBack = { settings = false })
-                } else {
-                    ResourcesScreen(card.projectId, card.cardId, card.title, Unit, onBack = {}, onInsertText = {})
-                }
-            }
-            val toggle = hasText("Strict Privacy Mode")
-            awaitText("Strict Privacy Mode")
-            composeRule.onNode(toggle).assertIsOff().performClick()
-            composeRule.waitUntil(backgroundWorkTimeoutMs) { composeRule.onNode(toggle and isOn()).isDisplayed() }
-            composeRule.onNodeWithContentDescription("Back").performClick()
-            awaitText("Detach")
-            composeRule.onNodeWithText("Extract text").assertDoesNotExist()
-            val failure = runCatching { runBlocking { recognizeImageAttachment(context, card.projectId, resourceId) } }
-                .exceptionOrNull()
-            assertEquals("Strict Privacy Mode disables image text recognition.", failure?.message)
-            composeRule.runOnIdle { settings = true }
-            awaitText("Strict Privacy Mode")
-            composeRule.onNode(toggle).assertIsOn().performClick()
-            composeRule.waitUntil(backgroundWorkTimeoutMs) { composeRule.onNode(toggle and isOff()).isDisplayed() }
-            composeRule.onNodeWithContentDescription("Back").performClick()
-            // Manual ML Kit initialization must also work for subsequent requests.
-            repeat(2) {
-                awaitText("Extract text")
-                composeRule.onNodeWithText("Extract text").performClick()
-                awaitText("Meeting notes")
-                composeRule.onNodeWithText("Meeting notes").performTextReplacement("Discard this edit")
-                composeRule.onNodeWithText("Cancel").performClick()
-            }
-            assertEquals("# Notes", HolderNative.getCardContent(card.projectId, card.cardId))
-        } finally {
-            runBlocking { HolderSettings.setStrictPrivacyMode(context, previous) }
+    fun firstAttachment_waitsForChoiceAndIndexesWithoutEditingTheCard() {
+        val (card, resource) = createImageCard("Original")
+        val asset = HolderNative.getResource(card.projectId, resource).assets.single()
+        val image = File(dataDir, "notice.png")
+        runBlocking { HolderSettings.setStrictPrivacyMode(context, null) }
+        composeRule.setContent { AttachmentPrivacyPrompt() }
+        composeRule.onNodeWithText("Recommended").assertDoesNotExist()
+        runBlocking {
+            HolderSettings.requestAttachmentChoice(context)
+            indexAttachment(context, card.projectId, asset, image)
+            assertEquals(null, HolderNative.readAttachmentExtraction(card.projectId, asset))
+            assertTrue(runCatching { recognizeImageAttachment(context, card.projectId, resource) }.isFailure)
         }
+        awaitText("Recommended")
+        composeRule.onNodeWithText("Recommended").assertIsSelected()
+        composeRule.onNodeWithText("Continue").performClick()
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            runBlocking { HolderSettings.strictPrivacyMode(context).first() == false }
+        }
+        runBlocking { indexAttachment(context, card.projectId, asset, image) }
+        val result = HolderNative.searchCards(card.projectId, "meeting", includeAttachments = true)
+        assertEquals(card.cardId, result.single().cardId)
+        assertTrue(result.single().snippet.contains("Meeting", ignoreCase = true))
+        assertEquals("Original", HolderNative.getCardContent(card.projectId, card.cardId))
+        assertTrue(HolderNative.searchCards(card.projectId, "meeting").isEmpty())
+        val saved = HolderNative.readAttachmentExtraction(card.projectId, asset)
+        assertEquals("image_ocr", saved?.provenance?.operation)
+        runBlocking {
+            HolderSettings.setStrictPrivacyMode(context, true)
+            HolderSettings.requestAttachmentChoice(context)
+            assertTrue(!HolderSettings.attachmentChoicePending(context).first())
+            indexAttachment(context, card.projectId, asset, image)
+        }
+        assertEquals(saved, HolderNative.readAttachmentExtraction(card.projectId, asset))
+        assertEquals(card.cardId, HolderNative.searchCards(card.projectId, "meeting", includeAttachments = true).single().cardId)
+    }
+
+    @Test
+    fun strictPrivacyChoice_hidesAndBlocksImageRecognitionUntilDisabled() {
+        val (card, resourceId) = createImageCard("# Notes")
+        var settings by mutableStateOf(true)
+        composeRule.setContent {
+            if (settings) {
+                PrivacySettingsScreen(onBack = { settings = false })
+            } else {
+                ResourcesScreen(card.projectId, card.cardId, card.title, Unit, onBack = {}, onInsertText = {})
+            }
+        }
+        val toggle = hasText("Strict Privacy")
+        awaitText("Strict Privacy")
+        composeRule.onNode(toggle).assertIsNotSelected().performClick()
+        composeRule.waitUntil(backgroundWorkTimeoutMs) { composeRule.onNode(toggle and isSelected()).isDisplayed() }
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        awaitText("Detach")
+        composeRule.onNodeWithText("Extract text").assertDoesNotExist()
+        val failure = runCatching { runBlocking { recognizeImageAttachment(context, card.projectId, resourceId) } }
+            .exceptionOrNull()
+        assertEquals("Strict Privacy Mode disables image text recognition.", failure?.message)
+        composeRule.runOnIdle { settings = true }
+        awaitText("Strict Privacy")
+        composeRule.onNode(toggle).assertIsSelected()
+        composeRule.onNodeWithText("Recommended").performClick()
+        composeRule.waitUntil(backgroundWorkTimeoutMs) { composeRule.onNode(toggle and isNotSelected()).isDisplayed() }
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        // Manual ML Kit initialization must also work for subsequent requests.
+        repeat(2) {
+            awaitText("Extract text")
+            composeRule.onNodeWithText("Extract text").performClick()
+            awaitText("Meeting notes")
+            composeRule.onNodeWithText("Meeting notes").performTextReplacement("Discard this edit")
+            composeRule.onNodeWithText("Cancel").performClick()
+        }
+        assertEquals("# Notes", HolderNative.getCardContent(card.projectId, card.cardId))
     }
 
     @Test
@@ -298,6 +339,26 @@ class ResourceAttachmentViewerTest {
             composeRule.onAllNodesWithText("notes.txt").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("notes.txt").assertIsDisplayed()
+    }
+
+    @Test
+    fun pdfIndex_usesIsolatedRendererAndKeepsPagesInOrder() {
+        val fixture = createPdfWithSavedText(saveText = false)
+        val file = dataDir.resolve("sample.pdf")
+        runBlocking {
+            HolderSettings.setStrictPrivacyMode(context, true)
+            indexAttachment(context, fixture.projectId, fixture.asset, file)
+            if (!team.holder.android.resource.supportsEmbeddedPdfText()) {
+                assertEquals(null, HolderNative.readAttachmentExtraction(fixture.projectId, fixture.asset))
+                HolderSettings.setStrictPrivacyMode(context, false)
+                indexAttachment(context, fixture.projectId, fixture.asset, file)
+            }
+        }
+        val saved = checkNotNull(HolderNative.readAttachmentExtraction(fixture.projectId, fixture.asset))
+        assertEquals(listOf(1, 2), saved.pages.map { it.pageNumber })
+        assertTrue(saved.pages.first().text.contains("Page 1"))
+        assertTrue(saved.pages.last().text.contains("Page 2"))
+        assertEquals(fixture.cardId, HolderNative.searchCards(fixture.projectId, "Page", includeAttachments = true).single().cardId)
     }
 
     @Test
@@ -564,6 +625,7 @@ class ResourceAttachmentViewerTest {
     private fun createPdfWithSavedText(
         receiver: File? = null,
         oversizedFrozenSource: Boolean = false,
+        saveText: Boolean = true,
     ): PdfFixture {
         val projectRoot = dataDir.resolve("projects/pdf-test")
         val project = HolderNative.createProjectContract(NewProject(
@@ -579,7 +641,12 @@ class ResourceAttachmentViewerTest {
         try {
             for (number in 1..2) {
                 val page = pdf.startPage(PdfDocument.PageInfo.Builder(400, 540, number).create())
-                page.canvas.drawText("Page $number ${UUID.randomUUID()}", 40f, 80f, Paint())
+                if (saveText) {
+                    // Keep each fixture out of the viewer's content-addressed PDF cache.
+                    page.canvas.drawText("Page $number ${UUID.randomUUID()}", 40f, 80f, Paint())
+                } else {
+                    page.canvas.drawText("Page $number", 40f, 80f, Paint().apply { textSize = 28f })
+                }
                 pdf.finishPage(page)
             }
             file.outputStream().use(pdf::writeTo)
@@ -601,6 +668,7 @@ class ResourceAttachmentViewerTest {
             }
         }
         val asset = HolderNative.getResource(project.projectId, imported.resourceId).assets.single()
+        if (!saveText) return PdfFixture(project.projectId, card.cardId, asset)
         HolderNative.onContract { handle ->
             // The desktop writes these same durable resource records and pins translations
             // to a committed source. Rebuild below exercises the read-back from Git files.

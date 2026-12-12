@@ -86,6 +86,26 @@ class ExtractionProvenance(Record):
     """The text ordering used by the processor."""
 
 
+class AutomaticExtraction(Record):
+    """Text extracted locally from one attachment, before saving to the project."""
+
+    source: ExtractionSource
+    """The exact asset bytes that were processed."""
+    provenance: ExtractionProvenance
+    """The operation, processor and layout used."""
+    pages: list[ExtractionPage]
+    """All pages in order, including empty ones."""
+    ocr: OcrProvenance | None
+    """Recognition details when pages were read by OCR."""
+
+
+class ExtractionSaveResult(Record):
+    """Whether an automatic extraction was added to the project."""
+
+    saved: bool
+    """True only when a new extraction was saved."""
+
+
 class Extraction(Record):
     """A durable project resource containing extracted text and its source."""
 

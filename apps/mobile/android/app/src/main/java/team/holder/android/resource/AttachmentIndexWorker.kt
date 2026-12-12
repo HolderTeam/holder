@@ -1,0 +1,181 @@
+package team.holder.android.resource
+
+import android.content.Context
+import android.os.Build
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import team.holder.android.HolderAsset
+import team.holder.android.HolderNative
+import team.holder.android.HolderSettings
+import team.holder.android.contract.AutomaticExtraction
+import team.holder.android.contract.ExtractionPage
+import team.holder.android.contract.ExtractionProvenance
+import team.holder.android.contract.ExtractionSource
+import team.holder.android.contract.OcrPage
+import team.holder.android.contract.OcrProvenance
+
+private const val PDF = "application/pdf"
+private const val RECOGNIZER = "ML Kit Latin 16.0.1"
+private val indexing = Mutex()
+
+private fun indexKey(project: String, resource: String, id: String, hash: String) =
+    "index:$project:$resource:$id:$hash"
+
+private fun stagingFile(context: Context, key: String) =
+    File(context.cacheDir, "attachment-index-${UUID.nameUUIDFromBytes(key.toByteArray())}")
+
+/** Called only after the import succeeded. Keep the local bytes for the worker so indexing
+ * normally needs neither a second transfer nor a connection to the storage provider. */
+internal suspend fun queueAttachmentIndex(
+    context: Context,
+    projectId: String,
+    asset: HolderAsset,
+    staged: File? = null,
+) {
+    if (asset.mediaType != PDF && !supportsAttachmentTextRecognition(asset.mediaType)) return
+    if (HolderSettings.strictPrivacyMode(context).first() == true &&
+        (asset.mediaType != PDF || !supportsEmbeddedPdfText())
+    ) return
+    if (HolderNative.readAttachmentExtraction(projectId, asset) != null) return
+    HolderSettings.requestAttachmentChoice(context)
+    val key = indexKey(projectId, asset.resourceId, asset.assetId, asset.plaintextSha256)
+    val work = OneTimeWorkRequestBuilder<AttachmentIndexWorker>()
+        .setInputData(workDataOf(
+            "project" to projectId,
+            "resource" to asset.resourceId,
+            "asset" to asset.assetId,
+            "hash" to asset.plaintextSha256,
+        ))
+        .build()
+    val file = stagingFile(context, key)
+    if (staged != null && !file.exists()) staged.renameTo(file)
+    try {
+        WorkManager.getInstance(context).enqueueUniqueWork(key, ExistingWorkPolicy.KEEP, work).result.get()
+    } catch (failure: Exception) {
+        file.delete()
+        throw failure
+    }
+}
+
+class AttachmentIndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = HolderNative.asWorker {
+        withContext(Dispatchers.IO) {
+            val project = requireNotNull(inputData.getString("project"))
+            val resource = requireNotNull(inputData.getString("resource"))
+            val id = requireNotNull(inputData.getString("asset"))
+            val hash = requireNotNull(inputData.getString("hash"))
+            val context = applicationContext
+            val file = stagingFile(context, indexKey(project, resource, id, hash))
+            try {
+                // A share may contain multiple files. All wait for the same device-wide choice.
+                val choice = withTimeoutOrNull(90_000) {
+                    HolderSettings.strictPrivacyMode(context).filterNotNull().first()
+                }
+                if (choice == null) return@withContext Result.retry()
+                // Bound memory use to a single decoded image or rendered page at a time.
+                indexing.withLock {
+                    HolderNative.initialize(
+                        context, File(context.filesDir, "holder"),
+                        context.assets.open("schema.sql").bufferedReader().use { it.readText() },
+                    )
+                    val asset = HolderNative.getResource(project, resource).assets.firstOrNull {
+                        it.assetId == id && it.plaintextSha256 == hash
+                    } ?: return@withContext Result.success()
+                    indexAttachment(context, project, asset, file)
+                }
+                Result.success()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (runAttemptCount < 2) Result.retry() else Result.failure()
+            } finally {
+                file.delete()
+            }
+        }
+    }
+}
+
+internal suspend fun retrieveForRecognition(asset: HolderAsset, file: File) {
+    var failure: Exception? = null
+    for (placement in asset.placements) {
+        currentCoroutineContext().ensureActive()
+        try {
+            HolderNative.retrieveAsset(asset.resourceId, asset.assetId, placement.placementId, file.absolutePath)
+            return
+        } catch (error: Exception) {
+            failure = error
+        }
+    }
+    throw failure ?: IllegalStateException("No stored copy of this attachment is available.")
+}
+
+internal suspend fun indexAttachment(context: Context, project: String, asset: HolderAsset, file: File) {
+    if (HolderNative.readAttachmentExtraction(project, asset) != null) return
+    val pdf = asset.mediaType == PDF
+    val recognize = HolderSettings.strictPrivacyMode(context).first() == false
+    if (!recognize && !(pdf && supportsEmbeddedPdfText())) return
+    if (!file.isFile || file.length() != asset.byteSize) retrieveForRecognition(asset, file)
+    val source = ExtractionSource(asset.resourceId, asset.assetId, asset.plaintextSha256)
+    val result = if (pdf) {
+        withPdfDocument(context, file, extractText = true) { document ->
+            extractPages(source, document.pageCount, recognize, document::embeddedText) { page ->
+                recognizeAttachmentText(context, document.render(page))
+            }
+        }
+    } else {
+        require(supportsAttachmentTextRecognition(asset.mediaType))
+        extractPages(source, 1, recognize, embeddedText = null) {
+            recognizeAttachmentText(context, decodeAttachmentImage(file))
+        }
+    }
+    if (result != null) HolderNative.saveAutomaticExtraction(project, result)
+}
+
+internal suspend fun extractPages(
+    source: ExtractionSource,
+    pageCount: Int,
+    allowRecognition: Boolean,
+    embeddedText: (suspend (Int) -> String)?,
+    recognize: suspend (Int) -> String,
+): AutomaticExtraction? {
+    val pages = mutableListOf<ExtractionPage>()
+    val recognized = mutableListOf<OcrPage>()
+    var characters = 0
+    for (page in 1..pageCount) {
+        currentCoroutineContext().ensureActive()
+        var text = embeddedText?.invoke(page).orEmpty()
+        if (text.isBlank() && allowRecognition) {
+            text = recognize(page)
+            if (text.isNotBlank()) recognized.add(OcrPage(page))
+        }
+        characters += text.length
+        require(characters <= 4 * 1024 * 1024) { "Attachment text is too large" }
+        pages.add(ExtractionPage(page, text))
+    }
+    if (pages.none { it.text.isNotBlank() }) return null
+    val provenance = if (embeddedText == null) {
+        ExtractionProvenance("image_ocr", "ML Kit", RECOGNIZER, "reading_order")
+    } else {
+        ExtractionProvenance("pdf_embedded_text", "PdfRenderer", "Android API ${Build.VERSION.SDK_INT}", "reading_order")
+    }
+    return AutomaticExtraction(
+        source, provenance, pages,
+        if (recognized.isEmpty()) null else OcrProvenance(RECOGNIZER, "Latin", recognized),
+    )
+}
