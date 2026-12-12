@@ -15,6 +15,7 @@ from .models import (
     ExtractionDecision,
     ExtractionPreview,
     ExtractionPreviewDiscard,
+    ExtractionSource,
     OcrLanguageCode,
     OcrPack,
     OcrPackCatalog,
@@ -132,6 +133,17 @@ def register(contract: Contract) -> None:
 
         Includes translations of previous revisions. The saved translation identifies its
         exact source revision and is readable without the PDF or its source history.
+        """
+
+    @contract.core_operation(errors=[NotFound])
+    def list_asset_translations(
+        project_id: ProjectId,
+        source: ExtractionSource,
+    ) -> list[TranslationReference]:
+        """List saved translations of the selected asset bytes in all languages, newest first.
+
+        The pinned extraction must identify the selected resource, asset and content hash.
+        Its current resource need not exist, and the original asset bytes need not be available.
         """
 
     @contract.route("GET", "/projects/{project_id}/extractions",

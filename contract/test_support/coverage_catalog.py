@@ -83,6 +83,10 @@ NATIVE = {
     "list_asset_extractions": (
         "C", "daemon/tests/PdfExtraction_test.cpp", "Read saved pages through Core from a second Git checkout",
     ),
+    "list_asset_translations": (
+        "C", "core/tests/ContractAssets_test.cpp",
+        "Match pinned asset identity across languages and legacy records, including large and deleted extractions",
+    ),
     "get_extraction_ocr": (
         "C", "daemon/tests/PdfExtraction_test.cpp", "Read OCR language, engine version and source pages through Core",
     ),

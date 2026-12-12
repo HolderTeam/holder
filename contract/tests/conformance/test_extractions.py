@@ -1015,6 +1015,14 @@ def test_bundled_french_translation_can_be_saved_offline(tmp_path, monkeypatch, 
         assert api.call("install_translation_pack", pack_id="fr-en") == french
 
         project = api.create_project("Bundled French translation")
+        detect_language = layout == "installed" and os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION") == "1"
+        french_text = "La bibliothèque ouvre à neuf heures."
+        if detect_language:
+            french_text += (
+                " Les lecteurs peuvent consulter les livres dans la grande salle du premier étage."
+                " Chaque semaine, les bibliothécaires présentent de nouveaux ouvrages aux enfants"
+                " et répondent aux questions des visiteurs."
+            )
         extraction = api.call("create_resource", project_id=project, resource={
             "type": "extraction", "label": "French PDF",
             "metadata": {
@@ -1025,14 +1033,15 @@ def test_bundled_french_translation_can_be_saved_offline(tmp_path, monkeypatch, 
                 "extraction.processor": ["poppler-cpp"],
                 "extraction.processor_version": ["1"],
                 "extraction.text_layout": ["reading_order"],
-                "extraction.pages": ["La bibliothèque ouvre à neuf heures.", "", "Le dernier bus part à 22 heures."],
+                "extraction.pages": [french_text, "", "Le dernier bus part à 22 heures."],
             },
         })
 
         def preview(source):
-            job = api.call("start_translation_preview", project_id=project, request={
-                "extraction_id": extraction["resource_id"], "source_language": source, "target_language": "en",
-            })
+            request = {"extraction_id": extraction["resource_id"], "target_language": "en"}
+            if source is not None:
+                request["source_language"] = source
+            job = api.call("start_translation_preview", project_id=project, request=request)
             return eventually(
                 lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
                 lambda status: status["status"] in ("completed", "failed"),
@@ -1041,7 +1050,7 @@ def test_bundled_french_translation_can_be_saved_offline(tmp_path, monkeypatch, 
         unsupported = preview("de")
         assert unsupported["status"] == "failed"
         assert "Install the German to English" in unsupported["error"]
-        completed = preview("fr")
+        completed = preview(None if detect_language else "fr")
         assert completed["status"] == "completed", completed
         result = completed["result"]
         assert [page["source_page_number"] for page in result["pages"]] == [1, 2, 3]

@@ -73,7 +73,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -81,8 +80,10 @@ import kotlinx.coroutines.withContext
 import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
 import team.holder.android.R
-import team.holder.android.resource.PdfSavedContent
+import team.holder.android.contract.Extraction
+import team.holder.android.contract.Translation
 import team.holder.android.resource.PdfDocumentSession
+import team.holder.android.resource.PdfRendererDisconnectedException
 import team.holder.android.resource.loadPdfFile
 import team.holder.android.resource.withPdfDocument
 
@@ -104,25 +105,27 @@ internal fun PdfAttachmentViewer(
 ) {
     val context = LocalContext.current
     var file by remember(asset) { mutableStateOf<Result<File>?>(null) }
-    var saved by remember(projectId, asset) { mutableStateOf<Result<PdfSavedContent>?>(null) }
+    var savedExtraction by remember(projectId, asset) { mutableStateOf<Result<Extraction?>?>(null) }
+    var savedTranslations by remember(projectId, asset) { mutableStateOf<Result<List<Translation>>?>(null) }
     var page by rememberSaveable { mutableIntStateOf(1) }
     var selectedView by rememberSaveable { mutableStateOf<String?>(null) }
     var fullScreen by rememberSaveable { mutableStateOf(false) }
     var document by remember(asset) { mutableStateOf<Result<PdfDocumentSession>?>(null) }
+    var documentAttempt by remember(asset) { mutableIntStateOf(0) }
+    var pdfPageCount by remember(asset) { mutableIntStateOf(0) }
     val session = document?.getOrNull()
-    val pdfPageCount = session?.pageCount ?: 0
+    val documentError = document?.exceptionOrNull()
     val cachedPages = remember(session) { mutableStateMapOf<Int, CachedPdfPage>() }
     val render by rememberUpdatedState(renderPage)
     val pager = rememberPagerState(initialPage = page - 1) { pdfPageCount }
     val scope = rememberCoroutineScope()
     var swipeBlockedPage by remember { mutableStateOf<Int?>(null) }
-    val textViews = remember(saved) {
+    val textViews = remember(savedExtraction, savedTranslations) {
         buildList {
-            val content = saved?.getOrNull()
-            content?.extraction?.let { extraction ->
+            savedExtraction?.getOrNull()?.let { extraction ->
                 add(PdfTextView(extraction.extractionId, "Extracted text", extraction.pages.associate { it.pageNumber to it.text }))
             }
-            val translations = content?.translations.orEmpty().groupBy { it.targetLanguage }
+            val translations = savedTranslations?.getOrNull().orEmpty().groupBy { it.targetLanguage }
             for ((language, versions) in translations) {
                 val name = Locale.forLanguageTag(language).displayName.ifBlank { language }
                 versions.forEachIndexed { index, translation ->
@@ -140,7 +143,7 @@ internal fun PdfAttachmentViewer(
         maxOf(pdfPageCount, textViews.maxOfOrNull { it.pages.keys.maxOrNull() ?: 0 } ?: 0)
     }
     val turnPage by rememberUpdatedState<(Int) -> Unit> { delta ->
-        if (showingPdf && pdfPageCount > 0) {
+        if (showingPdf && session != null) {
             val destination = pager.targetPage + delta
             if (destination in 0 until pdfPageCount) scope.launch { pager.animateScrollToPage(destination) }
         } else if (page + delta in 1..pageCount) {
@@ -150,21 +153,25 @@ internal fun PdfAttachmentViewer(
 
     LaunchedEffect(asset) { file = runCatching { withContext(Dispatchers.IO) { loadPdfFile(context, asset) } } }
     LaunchedEffect(projectId, asset) {
-        saved = runCatching { withContext(Dispatchers.IO) { HolderNative.readPdfSavedContent(projectId, asset) } }
+        savedExtraction = runCatching { withContext(Dispatchers.IO) { HolderNative.readPdfExtraction(projectId, asset) } }
+        savedTranslations = runCatching { withContext(Dispatchers.IO) { HolderNative.readPdfTranslations(projectId, asset) } }
     }
 
     val localFile = file?.getOrNull()
-    LaunchedEffect(localFile) {
+    LaunchedEffect(localFile, documentAttempt) {
         val source = localFile ?: return@LaunchedEffect
         try {
             withPdfDocument(context, source) {
+                pdfPageCount = it.pageCount
                 document = Result.success(it)
-                awaitCancellation()
+                it.awaitDisconnect()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            // Dropping the session also discards its cached pages and cancels its prefetch.
             document = Result.failure(error)
+            swipeBlockedPage = null
         }
     }
     LaunchedEffect(session, showingPdf) {
@@ -225,8 +232,11 @@ internal fun PdfAttachmentViewer(
                         }
                         TextButton(onClick = onDismiss) { Text("Close") }
                     }
-                    if (saved?.isFailure == true) {
+                    if (savedExtraction?.isFailure == true) {
                         Text("Couldn't read saved PDF text", modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                    if (savedTranslations?.isFailure == true) {
+                        Text("Couldn't read saved translations", modifier = Modifier.padding(horizontal = 16.dp))
                     }
                 }
                 Box(
@@ -259,7 +269,18 @@ internal fun PdfAttachmentViewer(
                             }
                         }
                         file?.isFailure == true -> Text("PDF file is unavailable")
-                        document?.isFailure == true -> Text("Couldn't open PDF")
+                        documentError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val message = if (documentError is PdfRendererDisconnectedException) {
+                                "PDF renderer disconnected"
+                            } else {
+                                "Couldn't open PDF"
+                            }
+                            Text(message)
+                            TextButton(onClick = {
+                                document = null
+                                documentAttempt++
+                            }) { Text("Retry") }
+                        }
                         session == null -> CircularProgressIndicator()
                         else -> HorizontalPager(
                             state = pager,

@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.os.Bundle
+import android.os.DeadObjectException
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -37,9 +38,12 @@ private const val MAX_PAGE_DIMENSION = 1600
 
 private val documentIds = AtomicLong()
 
+internal class PdfRendererDisconnectedException(cause: Throwable? = null) :
+    IllegalStateException("PDF renderer disconnected", cause)
+
 internal class PdfDocumentSession internal constructor(
     private val renderer: Messenger,
-    private val disconnected: CompletableDeferred<Exception>,
+    private val disconnected: CompletableDeferred<PdfRendererDisconnectedException>,
 ) {
     private val documentId = documentIds.incrementAndGet()
     var pageCount: Int = 0
@@ -66,6 +70,12 @@ internal class PdfDocumentSession internal constructor(
         }
     }
 
+    suspend fun awaitDisconnect(): Nothing = throw disconnected.await()
+
+    internal fun markDisconnected(error: PdfRendererDisconnectedException) {
+        disconnected.complete(error)
+    }
+
     internal fun close() {
         runCatching { renderer.send(message(CLOSE_DOCUMENT)) }
     }
@@ -75,6 +85,7 @@ internal class PdfDocumentSession internal constructor(
     }
 
     private suspend fun request(operation: Int, send: (Message) -> Unit): Bundle {
+        if (disconnected.isCompleted) awaitDisconnect()
         val result = CompletableDeferred<Bundle>()
         val reply = Messenger(Handler(Looper.getMainLooper()) { response ->
             if (result.isActive) result.complete(response.data)
@@ -88,6 +99,9 @@ internal class PdfDocumentSession internal constructor(
                     disconnected.onAwait { throw it }
                 }
             }) { "PDF renderer timed out" }
+        } catch (dead: DeadObjectException) {
+            markDisconnected(PdfRendererDisconnectedException(dead))
+            awaitDisconnect()
         } finally {
             result.cancel()
         }
@@ -100,14 +114,14 @@ internal suspend fun <T> withPdfDocument(
     read: suspend (PdfDocumentSession) -> T,
 ): T {
     val ready = CompletableDeferred<Messenger>()
-    val disconnected = CompletableDeferred<Exception>()
+    val disconnected = CompletableDeferred<PdfRendererDisconnectedException>()
     val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
             ready.complete(Messenger(service))
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-            val error = IllegalStateException("PDF renderer disconnected")
+            val error = PdfRendererDisconnectedException()
             ready.completeExceptionally(error)
             disconnected.complete(error)
         }

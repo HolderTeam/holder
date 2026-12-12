@@ -26,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
@@ -50,6 +51,7 @@ import team.holder.android.contract.Runtime
 import team.holder.android.contract.TranslationPage
 import team.holder.android.contract.TranslationProvenance
 import team.holder.android.resource.PdfDocumentSession
+import team.holder.android.resource.PdfRendererDisconnectedException
 import team.holder.android.ui.markdown.HolderMarkdownViewer
 import team.holder.android.ui.screens.PdfAttachmentViewer
 
@@ -346,6 +348,35 @@ class ResourceAttachmentViewerTest {
         assertEquals(3, pageTwoAttempts.get())
     }
 
+    @Test
+    fun cardPdf_reopensDisconnectedRendererAtTheCurrentPage() {
+        val renders = ConcurrentLinkedQueue<Pair<PdfDocumentSession, Int>>()
+        openPdfWithRenderer { session, number ->
+            renders.add(session to number)
+            session.render(number)
+        }
+        awaitPdfPage(1)
+        composeRule.onNodeWithText("Next").performClick()
+        awaitText("Page 2 of 2")
+        awaitPdfPage(2)
+
+        val oldSession = renders.first().first
+        composeRule.runOnIdle {
+            oldSession.markDisconnected(PdfRendererDisconnectedException())
+        }
+        awaitText("PDF renderer disconnected")
+        composeRule.onNodeWithContentDescription("PDF page 2").assertDoesNotExist()
+        selectPdfView("PDF", "Extracted text")
+        awaitText("Second extracted page")
+        selectPdfView("Extracted text", "PDF")
+        awaitText("PDF renderer disconnected")
+
+        composeRule.onNodeWithText("Retry").performClick()
+        awaitPdfPage(2)
+        awaitText("Page 2 of 2")
+        assertEquals(2, renders.first { (session, _) -> session !== oldSession }.second)
+    }
+
     private fun openPdfWithRenderer(render: suspend (PdfDocumentSession, Int) -> Bitmap) {
         val fixture = createPdfWithSavedText()
         composeRule.setContent {
@@ -357,9 +388,22 @@ class ResourceAttachmentViewerTest {
         }
     }
 
+    @Test
+    fun cardPdf_showsTranslationPinnedToAnOversizedDeletedExtraction() {
+        openPdf(createPdfWithSavedText(oversizedFrozenSource = true))
+        awaitPdfPage(1)
+        selectPdfView("PDF", "fr")
+        awaitText("Première page")
+        composeRule.onNodeWithText("Next").performClick()
+        awaitText("Deuxième page")
+    }
+
     private data class PdfFixture(val projectId: String, val cardId: String, val asset: HolderAsset)
 
-    private fun createPdfWithSavedText(receiver: File? = null): PdfFixture {
+    private fun createPdfWithSavedText(
+        receiver: File? = null,
+        oversizedFrozenSource: Boolean = false,
+    ): PdfFixture {
         val projectRoot = dataDir.resolve("projects/pdf-test")
         val project = HolderNative.createProjectContract(NewProject(
             name = "PDF viewer test",
@@ -409,7 +453,10 @@ class ResourceAttachmentViewerTest {
                     "extraction.processor" to listOf("poppler-cpp"),
                     "extraction.processor_version" to listOf("test"),
                     "extraction.text_layout" to listOf("reading_order"),
-                    "extraction.pages" to listOf("First extracted page", "Second extracted page"),
+                    "extraction.pages" to listOf(
+                        if (oversizedFrozenSource) "x".repeat(2 * 1024 * 1024 + 1) else "First extracted page",
+                        "Second extracted page",
+                    ),
                 )),
             )
             val oid = History.listResourceHistory(handle, project.projectId, extraction.resourceId).revisions.first().oid
@@ -421,6 +468,7 @@ class ResourceAttachmentViewerTest {
                     provenance = TranslationProvenance("test translator", "1"),
                 ),
             )
+            if (oversizedFrozenSource) Resources.deleteResource(handle, project.projectId, extraction.resourceId)
             Maintenance.rebuildProject(handle, RebuildRequest(project.projectId))
         }
         return PdfFixture(project.projectId, card.cardId, asset)

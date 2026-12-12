@@ -1,6 +1,8 @@
 #include "translation/LanguageDetection.h"
 
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
+#include "platform/DetachedProcess.h"
+
 #include <libexttextcat/textcat.h>
 
 #include <algorithm>
@@ -55,6 +57,21 @@ std::string classify(void* classifier, std::string_view sample_text) {
   return std::string(code);
 }
 
+std::filesystem::path fingerprint_directory() {
+  if (const auto* configured = std::getenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR");
+      configured && *configured)
+    return configured;
+
+  const auto executable = holder::platform::current_executable_path();
+  if (!executable.empty()) {
+    const auto prefix = executable.parent_path().parent_path();
+    const auto bundled = prefix / "share/holder-daemon/language-fingerprints";
+    std::error_code error;
+    if (std::filesystem::is_regular_file(bundled / "fpdb.conf", error)) return bundled;
+  }
+  return HOLDER_LANGUAGE_FINGERPRINTS_DIR;
+}
+
 } // namespace
 #endif
 
@@ -77,10 +94,7 @@ std::string detect_source_language(std::span<const holder::contract::ExtractionP
   }
   if (samples.empty()) throw SourceLanguageError(undetermined);
 
-  const auto* configured = std::getenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR");
-  const std::filesystem::path directory(
-      configured && *configured ? configured : HOLDER_LANGUAGE_FINGERPRINTS_DIR
-  );
+  const auto directory = fingerprint_directory();
   const auto config = (directory / "fpdb.conf").string();
   const auto prefix = (directory / "").generic_string();
   const std::unique_ptr<void, decltype(&textcat_Done)> classifier(

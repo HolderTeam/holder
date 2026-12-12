@@ -5,12 +5,9 @@ import java.io.File
 import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
 import team.holder.android.contract.ContractException
-import team.holder.android.contract.DocumentRevision
 import team.holder.android.contract.Extraction
 import team.holder.android.contract.ExtractionSource
 import team.holder.android.contract.Extractions
-import team.holder.android.contract.History
-import team.holder.android.contract.Resources
 import team.holder.android.contract.Translation
 
 internal fun loadPdfFile(context: Context, asset: HolderAsset): File {
@@ -30,36 +27,20 @@ internal fun loadPdfFile(context: Context, asset: HolderAsset): File {
     throw failure ?: IllegalStateException("No stored copy of this PDF is available")
 }
 
-internal data class PdfSavedContent(val extraction: Extraction?, val translations: List<Translation>)
-
-internal fun readSavedPdfDocuments(contextHandle: Long, projectId: String, asset: HolderAsset): PdfSavedContent {
+internal fun readSavedPdfExtraction(contextHandle: Long, projectId: String, asset: HolderAsset): Extraction? {
     val source = ExtractionSource(asset.resourceId, asset.assetId, asset.plaintextSha256)
-    val extractions = Extractions.listAssetExtractions(contextHandle, projectId, asset.assetId)
-        .filter { it.source == source }
-    val matchingRevisions = mutableMapOf<DocumentRevision, Boolean>()
-    val translations = Resources.listResources(contextHandle, projectId)
-        .filter { it.type == "holder.translation" }
-        .mapNotNull { resource ->
-            try {
-                val translation = Extractions.getTranslation(contextHandle, projectId, resource.resourceId)
-                val revision = translation.source
-                // The pinned revision identifies the source even if the extraction was
-                // updated or deleted after the translation was saved.
-                val matches = matchingRevisions.getOrPut(revision) {
-                    val snapshot = History.getResourceHistorySnapshot(
-                        contextHandle, projectId, revision.resourceId, revision.revisionOid,
-                    ).snapshot
-                    val metadata = snapshot?.metadata.orEmpty()
-                    snapshot?.type == "extraction" &&
-                        metadata["extraction.source.resource_id"]?.singleOrNull() == source.resourceId &&
-                        metadata["extraction.source.asset_id"]?.singleOrNull() == source.assetId &&
-                        metadata["extraction.source.plaintext_sha256"]?.singleOrNull() == source.plaintextSha256
-                }
-                translation.takeIf { matches }
-            } catch (_: ContractException) {
-                // A missing revision or unreadable translation must not hide other saved text.
-                null
-            }
+    return Extractions.listAssetExtractions(contextHandle, projectId, asset.assetId)
+        .firstOrNull { it.source == source }
+}
+
+internal fun readSavedPdfTranslations(contextHandle: Long, projectId: String, asset: HolderAsset): List<Translation> {
+    val source = ExtractionSource(asset.resourceId, asset.assetId, asset.plaintextSha256)
+    return Extractions.listAssetTranslations(contextHandle, projectId, source).mapNotNull { reference ->
+        try {
+            Extractions.getTranslation(contextHandle, projectId, reference.resourceId)
+        } catch (_: ContractException) {
+            // A concurrently deleted or unreadable translation must not hide the rest.
+            null
         }
-    return PdfSavedContent(extractions.firstOrNull(), translations)
+    }
 }

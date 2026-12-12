@@ -373,7 +373,7 @@ configure_file(
 # Target
 # ----------------------------
 add_library(holder_language_detection STATIC src/translation/LanguageDetection.cpp)
-target_include_directories(holder_language_detection PRIVATE src)
+target_include_directories(holder_language_detection PRIVATE src "${HOLDER_COMMON_DIR}/src")
 target_link_libraries(holder_language_detection PRIVATE ${HOLDER_CORE_TARGET})
 if(HOLDER_ENABLE_LANGUAGE_DETECTION)
   find_package(PkgConfig REQUIRED)

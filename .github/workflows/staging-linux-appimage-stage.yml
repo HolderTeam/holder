@@ -170,6 +170,7 @@ jobs:
             libabsl-dev \
             libarchive-dev \
             libicu-dev \
+            libexttextcat-dev \
             libsentencepiece-dev \
             libleptonica-dev \
             libpoppler-glib-dev \
@@ -523,13 +524,31 @@ jobs:
               "$extract_dir/squashfs-root/usr/share/holder-daemon/translation-models"
           fi
           packaged_root="$extract_dir/squashfs-root"
+          diff -r work/backend-root/usr/share/holder-daemon/language-fingerprints \
+            "$packaged_root/usr/share/holder-daemon/language-fingerprints"
           bash sources/holder-framework/release/staging/scripts/linux-appimage/bundle-runtime.sh \
             --check "$packaged_root" "$packaged_root/usr/bin/holderd"
-          python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py \
-            --daemon "$packaged_root/usr/bin/holderd" \
-            --data-directory "$packaged_root/usr/share/holder-daemon" \
-            --library-directory "$packaged_root/usr/lib" \
-            --library-directory "$packaged_root/usr/lib/$(gcc -print-multiarch)"
+          (
+            # libexttextcat's system catalogue would mask a broken AppImage lookup.
+            system_catalogue=/usr/share/libexttextcat
+            if [[ -e "$system_catalogue" || -L "$system_catalogue" ]]; then
+              backup_dir="$(sudo mktemp -d "${system_catalogue}.holder-smoke.XXXXXX")"
+              restore_system_catalogue() {
+                if sudo test -e "$backup_dir/catalogue" || sudo test -L "$backup_dir/catalogue"; then
+                  sudo mv -T -- "$backup_dir/catalogue" "$system_catalogue"
+                fi
+                sudo rmdir -- "$backup_dir"
+              }
+              trap restore_system_catalogue EXIT
+              sudo mv -T -- "$system_catalogue" "$backup_dir/catalogue"
+            fi
+            HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION=1 \
+              python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py \
+                --daemon "$packaged_root/usr/bin/holderd" \
+                --data-directory "$packaged_root/usr/share/holder-daemon" \
+                --library-directory "$packaged_root/usr/lib" \
+                --library-directory "$packaged_root/usr/lib/$(gcc -print-multiarch)"
+          )
           if [[ -n "$RELEASE_MANIFEST" ]]; then
             cmp "sources/holder-framework/release/staging/$RELEASE_MANIFEST" \
               "$extract_dir/squashfs-root/usr/share/holder/release/holder-framework-release.json"

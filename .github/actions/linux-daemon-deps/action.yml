@@ -34,6 +34,8 @@ runs:
           libabsl-dev \
           libarchive-dev \
           libicu-dev \
+          libexttextcat-dev \
+          libexttextcat-data \
           libsentencepiece-dev \
           libleptonica-dev \
           libsecret-1-dev

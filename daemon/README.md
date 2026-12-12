@@ -108,11 +108,11 @@ existing preview API. It runs on the daemon's translation worker. Holder
 keeps page numbers and blank pages, pins the source revision, and saves the
 translation and engine provenance once accepted.
 
-To try local source-language detection on Linux, install libexttextcat's
-development package and fingerprint data (on Ubuntu, `libexttextcat-dev` and
-`libexttextcat-data`) and configure with `-DHOLDER_ENABLE_LANGUAGE_DETECTION=ON`.
-The daemon reads `fpdb.conf` and its fingerprints from `/usr/share/libexttextcat`
-by default. Set `HOLDER_LANGUAGE_FINGERPRINTS_DIR` to use another catalogue.
+Linux release builds enable local source-language detection. The AppImage
+ships the fingerprint catalogue, and the Debian package uses the
+`libexttextcat-data` dependency. For a local build, install `libexttextcat-dev`
+and `libexttextcat-data` and configure with `-DHOLDER_ENABLE_LANGUAGE_DETECTION=ON`.
+Set `HOLDER_LANGUAGE_FINGERPRINTS_DIR` to use another catalogue.
 On a native translation preview request, omit `source_language` to try
 detection on the saved text. Short or ambiguous samples and samples that
 disagree require an explicit source language. If the source appears to be

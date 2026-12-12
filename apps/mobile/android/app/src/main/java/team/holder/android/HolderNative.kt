@@ -87,8 +87,10 @@ import team.holder.android.contract.RemoteTestResultStatus
 import team.holder.android.contract.Resource
 import team.holder.android.contract.Resources
 import team.holder.android.contract.AssetImportRequest
-import team.holder.android.resource.PdfSavedContent
-import team.holder.android.resource.readSavedPdfDocuments
+import team.holder.android.contract.Extraction
+import team.holder.android.contract.Translation
+import team.holder.android.resource.readSavedPdfExtraction
+import team.holder.android.resource.readSavedPdfTranslations
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -510,12 +512,13 @@ object HolderNative {
         }
     }
 
-    /** Every native call runs on one of three lanes, each a thread with its own holder-core
+    /** Every native call runs on one of four lanes, each a thread with its own holder-core
      * context (see [NativeLane]), split the way holder-daemon splits its request lanes:
      * - [saveLane]: every write, in the order the user made them, so a slow write (each one is
      *   a Git commit) never holds up what's on screen;
      * - [readLane]: what the screen needs now; it sees only committed data, never a write
      *   that's still in progress on the save lane;
+     * - [documentLane]: PDF saved text and pinned translation lookups.
      * - [backgroundLane]: Git network work, history, backup snapshots, encryption and assets
      *   (whose storage provider may be on the network), so none of it blocks the other two.
      * Writes on different lanes are ordered by SQLite, and Git work on one project by core's
@@ -530,7 +533,9 @@ object HolderNative {
     @Volatile
     var onLocalChange: (() -> Unit)? = null
     private val readLane = NativeLane("holder-read")
+    private val documentLane = NativeLane("holder-document")
     private val backgroundLane = NativeLane("holder-background")
+    private val lanes = listOf(saveLane, readLane, documentLane, backgroundLane)
 
     /** Runs [block] with the open context's handle on the save lane, for calls to the generated
      * contract client (team.holder.android.contract), which take the handle first. The app goes
@@ -669,7 +674,7 @@ object HolderNative {
             // One context per lane, opened one after another: the first open may rebuild the
             // database, and the others then find it healthy.
             try {
-                for (lane in listOf(saveLane, readLane, backgroundLane)) {
+                for (lane in lanes) {
                     lane.attach(Runtime.contextOpen(dataDir.absolutePath, schemaSql))
                 }
             } catch (failure: Throwable) {
@@ -739,7 +744,7 @@ object HolderNative {
     }
 
     private fun closeLanes() {
-        for (lane in listOf(saveLane, readLane, backgroundLane)) {
+        for (lane in lanes) {
             lane.detach { Runtime.contextDestroy(it) }
         }
     }
@@ -1871,8 +1876,11 @@ object HolderNative {
     fun listResources(projectId: String): List<HolderResource> =
         readLane.call { Resources.listResources(it, projectId) }.map(::fromContractResource)
 
-    internal fun readPdfSavedContent(projectId: String, asset: HolderAsset): PdfSavedContent =
-        readLane.call { readSavedPdfDocuments(it, projectId, asset) }
+    internal fun readPdfExtraction(projectId: String, asset: HolderAsset): Extraction? =
+        documentLane.call { readSavedPdfExtraction(it, projectId, asset) }
+
+    internal fun readPdfTranslations(projectId: String, asset: HolderAsset): List<Translation> =
+        documentLane.call { readSavedPdfTranslations(it, projectId, asset) }
 
     private fun fromContractResource(resource: Resource) =
             HolderResource(
