@@ -685,13 +685,19 @@ jobject to_java_holder_translation_provenance(JNIEnv* env, const holder_translat
 bool from_java_holder_translation_provenance(JNIEnv* env, jobject object, holder_translation_provenance& out, Keep& keep);
 jobject to_java_holder_translation(JNIEnv* env, const holder_translation& value);
 jobject to_java_holder_translation_reference(JNIEnv* env, const holder_translation_reference& value);
+jobject to_java_holder_extraction_save_result(JNIEnv* env, const holder_extraction_save_result& value);
+jobject to_java_holder_ocr_page(JNIEnv* env, const holder_ocr_page& value);
+bool from_java_holder_ocr_page(JNIEnv* env, jobject object, holder_ocr_page& out, Keep& keep);
+jobject to_java_holder_deferred_pdf_ocr(JNIEnv* env, const holder_deferred_pdf_ocr& value);
 jobject to_java_holder_extraction_source(JNIEnv* env, const holder_extraction_source& value);
 bool from_java_holder_extraction_source(JNIEnv* env, jobject object, holder_extraction_source& out, Keep& keep);
 jobject to_java_holder_extraction_provenance(JNIEnv* env, const holder_extraction_provenance& value);
+bool from_java_holder_extraction_provenance(JNIEnv* env, jobject object, holder_extraction_provenance& out, Keep& keep);
 jobject to_java_holder_extraction_page(JNIEnv* env, const holder_extraction_page& value);
+bool from_java_holder_extraction_page(JNIEnv* env, jobject object, holder_extraction_page& out, Keep& keep);
 jobject to_java_holder_extraction(JNIEnv* env, const holder_extraction& value);
-jobject to_java_holder_ocr_page(JNIEnv* env, const holder_ocr_page& value);
 jobject to_java_holder_ocr_provenance(JNIEnv* env, const holder_ocr_provenance& value);
+bool from_java_holder_ocr_provenance(JNIEnv* env, jobject object, holder_ocr_provenance& out, Keep& keep);
 jobject to_java_holder_project(JNIEnv* env, const holder_project& value);
 jobject to_java_holder_home_project(JNIEnv* env, const holder_home_project& value);
 jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_item& value);
@@ -773,6 +779,7 @@ bool from_java_holder_asset_import_request(JNIEnv* env, jobject object, holder_a
 bool from_java_holder_new_resource(JNIEnv* env, jobject object, holder_new_resource& out, Keep& keep);
 bool from_java_holder_resource_update(JNIEnv* env, jobject object, holder_resource_update& out, Keep& keep);
 bool from_java_holder_new_translation(JNIEnv* env, jobject object, holder_new_translation& out, Keep& keep);
+bool from_java_holder_automatic_extraction(JNIEnv* env, jobject object, holder_automatic_extraction& out, Keep& keep);
 bool from_java_holder_new_project(JNIEnv* env, jobject object, holder_new_project& out, Keep& keep);
 bool from_java_holder_project_update(JNIEnv* env, jobject object, holder_project_update& out, Keep& keep);
 bool from_java_holder_hierarchy_repair_request(JNIEnv* env, jobject object, holder_hierarchy_repair_request& out, Keep& keep);
@@ -1420,6 +1427,42 @@ jobject to_java_holder_translation_reference(JNIEnv* env, const holder_translati
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_extraction_save_result(JNIEnv* env, const holder_extraction_save_result& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ExtractionSaveResult");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Z)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].z = static_cast<jboolean>(value.saved ? JNI_TRUE : JNI_FALSE);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_ocr_page(JNIEnv* env, const holder_ocr_page& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/OcrPage");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(I)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].i = static_cast<jint>(value.page_number);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_deferred_pdf_ocr(JNIEnv* env, const holder_deferred_pdf_ocr& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/DeferredPdfOcr");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(string(env, value.revision));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(to_java_list(env, (value.pages).items, (value.pages).count, [&](const auto& item) -> jobject { return to_java_holder_ocr_page(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
 jobject to_java_holder_extraction_source(JNIEnv* env, const holder_extraction_source& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/ExtractionSource");
   if (!type) return nullptr;
@@ -1485,17 +1528,6 @@ jobject to_java_holder_extraction(JNIEnv* env, const holder_extraction& value) {
   args[4].l = locals.add(to_java_list(env, (value.pages).items, (value.pages).count, [&](const auto& item) -> jobject { return to_java_holder_extraction_page(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[5].j = static_cast<jlong>(value.created_at);
-  return env->NewObjectA(type, constructor, args);
-}
-
-jobject to_java_holder_ocr_page(JNIEnv* env, const holder_ocr_page& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/OcrPage");
-  if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(I)V");
-  if (!constructor) return nullptr;
-  Locals locals(env);
-  jvalue args[1] = {};
-  args[0].i = static_cast<jint>(value.page_number);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -2853,6 +2885,15 @@ bool from_java_holder_translation_provenance(JNIEnv* env, jobject object, holder
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_ocr_page(JNIEnv* env, jobject object, holder_ocr_page& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/OcrPage");
+  if (!type) return false;
+  static const jfieldID field_page_number = env->GetFieldID(type, "pageNumber", "I");
+  out = holder_ocr_page{};
+  out.page_number = static_cast<decltype(out.page_number)>(env->GetIntField(object, field_page_number));
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_extraction_source(JNIEnv* env, jobject object, holder_extraction_source& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/ExtractionSource");
   if (!type) return false;
@@ -2877,6 +2918,88 @@ bool from_java_holder_extraction_source(JNIEnv* env, jobject object, holder_extr
     jobject item = locals.add(env->GetObjectField(object, field_plaintext_sha256));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.plaintext_sha256)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_extraction_provenance(JNIEnv* env, jobject object, holder_extraction_provenance& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ExtractionProvenance");
+  if (!type) return false;
+  static const jfieldID field_operation = env->GetFieldID(type, "operation", "Ljava/lang/String;");
+  static const jfieldID field_processor = env->GetFieldID(type, "processor", "Ljava/lang/String;");
+  static const jfieldID field_processor_version = env->GetFieldID(type, "processorVersion", "Ljava/lang/String;");
+  static const jfieldID field_text_layout = env->GetFieldID(type, "textLayout", "Ljava/lang/String;");
+  out = holder_extraction_provenance{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_operation));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.operation)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_processor));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.processor)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_processor_version));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.processor_version)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_text_layout));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.text_layout)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_extraction_page(JNIEnv* env, jobject object, holder_extraction_page& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ExtractionPage");
+  if (!type) return false;
+  static const jfieldID field_page_number = env->GetFieldID(type, "pageNumber", "I");
+  static const jfieldID field_text = env->GetFieldID(type, "text", "Ljava/lang/String;");
+  out = holder_extraction_page{};
+  out.page_number = static_cast<decltype(out.page_number)>(env->GetIntField(object, field_page_number));
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_text));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.text)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_ocr_provenance(JNIEnv* env, jobject object, holder_ocr_provenance& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/OcrProvenance");
+  if (!type) return false;
+  static const jfieldID field_processor_version = env->GetFieldID(type, "processorVersion", "Ljava/lang/String;");
+  static const jfieldID field_language = env->GetFieldID(type, "language", "Ljava/lang/String;");
+  static const jfieldID field_pages = env->GetFieldID(type, "pages", "Ljava/util/List;");
+  out = holder_ocr_provenance{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_processor_version));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.processor_version)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_language));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.language)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_pages));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a collection is required"); return false; }
+    if (!from_java_list(env, item, keep, out.pages.items, out.pages.count,
+                        [&](jobject item, auto& element) { return from_java_holder_ocr_page(env, item, element, keep); }))
+      return false;
   }
   return !env->ExceptionCheck();
 }
@@ -3619,6 +3742,72 @@ bool from_java_holder_new_translation(JNIEnv* env, jobject object, holder_new_tr
     if (env->ExceptionCheck()) return false;
     if (!item) { fail(env, "a record is required"); return false; }
     if (!from_java_holder_translation_provenance(env, item, out.provenance, keep)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_automatic_extraction(JNIEnv* env, jobject object, holder_automatic_extraction& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/AutomaticExtraction");
+  if (!type) return false;
+  static const jfieldID field_source = env->GetFieldID(type, "source", "Lteam/holder/android/contract/ExtractionSource;");
+  static const jfieldID field_provenance = env->GetFieldID(type, "provenance", "Lteam/holder/android/contract/ExtractionProvenance;");
+  static const jfieldID field_pages = env->GetFieldID(type, "pages", "Ljava/util/List;");
+  static const jfieldID field_ocr = env->GetFieldID(type, "ocr", "Lteam/holder/android/contract/OcrProvenance;");
+  static const jfieldID field_defer_blank_pdf_pages = env->GetFieldID(type, "deferBlankPdfPages", "Ljava/lang/Boolean;");
+  static const jfieldID field_base_revision = env->GetFieldID(type, "baseRevision", "Ljava/lang/String;");
+  out = holder_automatic_extraction{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_source));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a record is required"); return false; }
+    if (!from_java_holder_extraction_source(env, item, out.source, keep)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_provenance));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a record is required"); return false; }
+    if (!from_java_holder_extraction_provenance(env, item, out.provenance, keep)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_pages));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a collection is required"); return false; }
+    if (!from_java_list(env, item, keep, out.pages.items, out.pages.count,
+                        [&](jobject item, auto& element) { return from_java_holder_extraction_page(env, item, element, keep); }))
+      return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_ocr));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<holder_ocr_provenance>();
+      if (!from_java_holder_ocr_provenance(env, item, *held, keep)) return false;
+      out.ocr = held;
+    } else {
+      out.ocr = nullptr;
+    }
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_defer_blank_pdf_pages));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<std::remove_cv_t<decltype(out.defer_blank_pdf_pages)>>>>();
+      *held = unbox_bool(env, item);
+      out.defer_blank_pdf_pages = held;
+    } else {
+      out.defer_blank_pdf_pages = nullptr;
+    }
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_base_revision));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.base_revision)) return false;
   }
   return !env->ExceptionCheck();
 }
@@ -5254,6 +5443,48 @@ Java_team_holder_android_contract_Extractions_listExtractionTranslations(JNIEnv*
 }
 
 extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Extractions_saveAutomaticExtraction(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_request) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  if (!a_request) { fail(env, "request is required"); return nullptr; }
+  auto* p_request = keep.make<holder_automatic_extraction>();
+  if (!from_java_holder_automatic_extraction(env, a_request, *p_request, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_extraction_save_result* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_save_automatic_extraction(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_request,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_extraction_save_result(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Extractions_getDeferredPdfOcr(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_source) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  if (!a_source) { fail(env, "source is required"); return nullptr; }
+  auto* p_source = keep.make<holder_extraction_source>();
+  if (!from_java_holder_extraction_source(env, a_source, *p_source, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_deferred_pdf_ocr* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_get_deferred_pdf_ocr(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_source,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_deferred_pdf_ocr(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
 Java_team_holder_android_contract_Extractions_listAssetTranslations(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_source) {
   if (!context_handle) { fail(env, "context is required"); return nullptr; }
   Keep keep;
@@ -6277,6 +6508,31 @@ Java_team_holder_android_contract_Search_searchCards(JNIEnv* env, jobject, jlong
   const holder_search_card_list* out = nullptr;
   holder_error* error = nullptr;
   const int status = holder_search_cards(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_q,
+      p_limit,
+      p_offset,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_search_card(env, item); });
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Search_searchAttachmentCards(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_q, jint a_limit, jint a_offset) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_q = nullptr;
+  if (!c_text(env, a_q, keep, p_q)) return nullptr;
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const int32_t p_offset = static_cast<int32_t>(a_offset);
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_search_card_list* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_search_attachment_cards(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
       p_project_id,
       p_q,
       p_limit,

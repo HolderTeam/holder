@@ -61,7 +61,7 @@ fun SettingsScreen(
             SettingsIndexRow("Sync", "Background git sync, GitHub", onSyncClick)
             SettingsIndexRow("Storage", "Google Drive, S3-compatible storage", onStorageClick)
             SettingsIndexRow("Import Project", "Import an existing project", onRecoverProjectClick)
-            SettingsIndexRow("Privacy", "Strict Privacy Mode", onPrivacyClick)
+            SettingsIndexRow("Privacy", "Search inside attachments", onPrivacyClick)
             SettingsIndexRow("Diagnostics", "Activity log", onDiagnosticsClick)
             SettingsIndexRow("About", "Version", onAboutClick)
         }

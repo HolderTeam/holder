@@ -22,6 +22,8 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
 
 /** Purely local UI preferences -- never touches libholder or card content. */
 object HolderSettings {
+    private val ATTACHMENT_CHOICE_PENDING = booleanPreferencesKey("attachment_choice_pending")
+    private val AUTOMATIC_RECOGNITION = booleanPreferencesKey("automatic_recognition")
     private val STRICT_PRIVACY_MODE = booleanPreferencesKey("strict_privacy_mode")
     private val SEPARATE_TITLE_ENABLED = booleanPreferencesKey("separate_title_enabled")
     private val GIT_BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("git_background_sync_enabled")
@@ -49,11 +51,34 @@ object HolderSettings {
 
     const val DEFAULT_BACKGROUND_SYNC_INTERVAL_MINUTES = 15
 
-    fun strictPrivacyMode(context: Context): Flow<Boolean> =
-        context.settingsDataStore.data.map { it[STRICT_PRIVACY_MODE] ?: false }
+    // An old opt-out still applies. Having manual recognition available in older
+    // releases did not grant permission to run it automatically.
+    fun strictPrivacyMode(context: Context): Flow<Boolean?> =
+        context.settingsDataStore.data.map { prefs ->
+            when {
+                prefs[STRICT_PRIVACY_MODE] == true -> true
+                prefs[AUTOMATIC_RECOGNITION] == true -> false
+                else -> null
+            }
+        }
 
-    suspend fun setStrictPrivacyMode(context: Context, enabled: Boolean) {
-        context.settingsDataStore.edit { it[STRICT_PRIVACY_MODE] = enabled }
+    fun attachmentChoicePending(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[ATTACHMENT_CHOICE_PENDING] == true }
+
+    suspend fun requestAttachmentChoice(context: Context) {
+        context.settingsDataStore.edit {
+            if (it[STRICT_PRIVACY_MODE] != true && it[AUTOMATIC_RECOGNITION] != true) {
+                it[ATTACHMENT_CHOICE_PENDING] = true
+            }
+        }
+    }
+
+    suspend fun setStrictPrivacyMode(context: Context, enabled: Boolean?) {
+        context.settingsDataStore.edit {
+            it[STRICT_PRIVACY_MODE] = enabled == true
+            it[AUTOMATIC_RECOGNITION] = enabled == false
+            it.remove(ATTACHMENT_CHOICE_PENDING)
+        }
     }
 
     /** When true, cards are edited with a distinct Title field (today's behavior). When
