@@ -101,8 +101,6 @@ import team.holder.android.ui.screens.rememberProjectLoad
 import team.holder.android.ui.screens.ResourcesScreen
 import team.holder.android.ui.screens.ContributorsScreen
 import team.holder.android.ui.screens.ShareProjectScreen
-import team.holder.android.resource.drive.GoogleDriveConnection
-import team.holder.android.resource.s3.S3Connection
 import team.holder.android.ui.screens.RecoverProjectScreen
 import team.holder.android.ui.screens.RestoreBackupScreen
 import team.holder.android.ui.screens.SettingsScreen
@@ -295,15 +293,6 @@ class MainActivity : ComponentActivity() {
             // why this doesn't need the enabled/interval dance GitSyncScheduler's call does.
             SnapshotScheduler.reconcile(applicationContext)
         }
-
-        // Safe and cheap whether or not the store opens, and whether Drive/S3 is actually connected --
-        // holder-core only ever calls into either for a project that has a matching Location,
-        // including one synced in from desktop rather than created on this device (e.g. a
-        // GTK-created s3_compatible Location becomes retrievable here the moment S3 is
-        // connected in Settings, no attach required). See GoogleDriveConnection/S3Connection's
-        // doc comments for why this is process-wide registration, not scoped to a project.
-        GoogleDriveConnection.registerProvider(this)
-        S3Connection.registerProvider(this)
 
         // Restores the background-sync schedule on every process start: a fresh process has
         // no memory of a periodic work request enqueued in a past one, only what WorkManager

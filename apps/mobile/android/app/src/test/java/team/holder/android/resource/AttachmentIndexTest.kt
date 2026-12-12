@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import team.holder.android.contract.DeferredPdfOcr
 import team.holder.android.contract.ExtractionPage
 import team.holder.android.contract.ExtractionSource
 import team.holder.android.contract.OcrPage
@@ -29,6 +30,21 @@ class AttachmentIndexTest {
             error("Recognition is disabled")
         })
         assertEquals(listOf(ExtractionPage(1, ""), ExtractionPage(2, "Printed")), result.pages)
+        assertNull(result.ocr)
+        assertEquals(true, result.deferBlankPdfPages)
+    }
+
+    @Test
+    fun completionRecognizesOnlyDeferredPagesAndRecordsAnEmptyResult() = runBlocking {
+        val rendered = mutableListOf<Int>()
+        val pending = DeferredPdfOcr("revision", listOf(OcrPage(2)))
+        val result = checkNotNull(extractPages(source, 3, true, { error("Embedded text is already saved") }, pending) {
+            rendered.add(it)
+            ""
+        })
+        assertEquals(listOf(2), rendered)
+        assertEquals("revision", result.baseRevision)
+        assertEquals(false, result.deferBlankPdfPages)
         assertNull(result.ocr)
     }
 

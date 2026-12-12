@@ -768,6 +768,9 @@ holder_extraction_save_result to_c(
     holder_arena* arena,
     const contract::ExtractionSaveResult& value
 );
+holder_ocr_page to_c(holder_arena* arena, const contract::OcrPage& value);
+holder_ocr_page_list to_c_list(holder_arena* arena, const std::vector<contract::OcrPage>& values);
+holder_deferred_pdf_ocr to_c(holder_arena* arena, const contract::DeferredPdfOcr& value);
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value);
 holder_extraction_provenance to_c(holder_arena* arena, const contract::ExtractionProvenance& value);
 holder_extraction_page to_c(holder_arena* arena, const contract::ExtractionPage& value);
@@ -780,8 +783,6 @@ holder_extraction_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::Extraction>& values
 );
-holder_ocr_page to_c(holder_arena* arena, const contract::OcrPage& value);
-holder_ocr_page_list to_c_list(holder_arena* arena, const std::vector<contract::OcrPage>& values);
 holder_ocr_provenance to_c(holder_arena* arena, const contract::OcrProvenance& value);
 holder_project to_c(holder_arena* arena, const contract::Project& value);
 holder_home_project to_c(holder_arena* arena, const contract::HomeProject& value);
@@ -1585,6 +1586,26 @@ holder_extraction_save_result to_c(holder_arena*, const contract::ExtractionSave
   return out;
 }
 
+holder_ocr_page to_c(holder_arena*, const contract::OcrPage& value) {
+  holder_ocr_page out{};
+  out.page_number = value.page_number;
+  return out;
+}
+
+holder_ocr_page_list to_c_list(holder_arena* arena, const std::vector<contract::OcrPage>& values) {
+  auto* items = make<holder_ocr_page>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_deferred_pdf_ocr to_c(holder_arena* arena, const contract::DeferredPdfOcr& value) {
+  holder_deferred_pdf_ocr out{};
+  out.revision = copy_text(arena, value.revision);
+  out.pages = to_c_list(arena, value.pages);
+  return out;
+}
+
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value) {
   holder_extraction_source out{};
   out.resource_id = copy(arena, value.resource_id);
@@ -1638,19 +1659,6 @@ holder_extraction_list to_c_list(
     const std::vector<contract::Extraction>& values
 ) {
   auto* items = make<holder_extraction>(arena, values.size());
-  for (std::size_t i = 0; i < values.size(); ++i)
-    items[i] = to_c(arena, values[i]);
-  return {items, values.size()};
-}
-
-holder_ocr_page to_c(holder_arena*, const contract::OcrPage& value) {
-  holder_ocr_page out{};
-  out.page_number = value.page_number;
-  return out;
-}
-
-holder_ocr_page_list to_c_list(holder_arena* arena, const std::vector<contract::OcrPage>& values) {
-  auto* items = make<holder_ocr_page>(arena, values.size());
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
@@ -3083,6 +3091,11 @@ contract::AutomaticExtraction from_c(const holder_automatic_extraction& value) {
   out.provenance = from_c(value.provenance);
   out.pages = from_c_list(value.pages, "automatic_extraction.pages");
   out.ocr = (value.ocr ? std::optional<contract::OcrProvenance>(from_c(*value.ocr)) : std::nullopt);
+  out.defer_blank_pdf_pages =
+      (value.defer_blank_pdf_pages ? std::optional<bool>(*value.defer_blank_pdf_pages)
+                                   : std::nullopt);
+  out.base_revision =
+      optional_text(value.base_revision, "automatic_extraction.base_revision", 0, SIZE_MAX);
   return out;
 }
 
@@ -4763,6 +4776,27 @@ int holder_save_automatic_extraction(
     *out =
         to_c(arena, contract::save_automatic_extraction(*context, project_id_value, request_value));
     *out_extraction_save_result = out;
+  });
+}
+
+int holder_get_deferred_pdf_ocr(
+    holder_context* context,
+    const char* project_id,
+    const holder_extraction_source* source,
+    holder_arena* arena,
+    const holder_deferred_pdf_ocr** out_deferred_pdf_ocr,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_deferred_pdf_ocr != nullptr, "out_deferred_pdf_ocr must not be null");
+    *out_deferred_pdf_ocr = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(source != nullptr, "source must not be null");
+    const auto source_value = from_c(*source);
+    auto* out = make<holder_deferred_pdf_ocr>(arena);
+    *out = to_c(arena, contract::get_deferred_pdf_ocr(*context, project_id_value, source_value));
+    *out_deferred_pdf_ocr = out;
   });
 }
 

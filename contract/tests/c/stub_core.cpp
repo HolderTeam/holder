@@ -758,6 +758,10 @@ ExtractionSaveResult save_automatic_extraction(holder_context& context, std::str
   return {true};
 }
 
+DeferredPdfOcr get_deferred_pdf_ocr(holder_context&, std::string, const ExtractionSource&) {
+  return {};
+}
+
 std::vector<SearchCard> search_attachment_cards(holder_context& context, std::string project_id,
                                                 std::string q, std::int32_t limit, std::int32_t offset) {
   return search_cards(context, project_id, q, limit, offset);

@@ -68,6 +68,10 @@ NATIVE = {
         "C", "core/tests/ContractSearch_test.cpp",
         "Reject stale attachment bytes and preserve the first automatic extraction",
     ),
+    "get_deferred_pdf_ocr": (
+        "C", "core/tests/ContractSearch_test.cpp",
+        "Read and complete the deferred OCR pages of an automatic PDF extraction",
+    ),
     "search_attachment_cards": (
         "C", "core/tests/ContractSearch_test.cpp",
         "Find live cards by linked image or PDF text with one result per card",

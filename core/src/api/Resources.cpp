@@ -254,6 +254,16 @@ ExtractionSaveResult save_automatic_extraction(
         info.processor_version.empty() || info.text_layout.empty() ||
         (image && (request.pages.size() != 1 || !request.ocr)))
       throw InvalidArgument("invalid automatic extraction provenance");
+    const bool defer = request.defer_blank_pdf_pages.value_or(false);
+    if ((request.base_revision && (image || defer)) || (defer && (image || request.ocr)))
+      throw InvalidArgument("invalid deferred OCR request");
+    std::vector<int> deferred;
+    if (defer) {
+      for (const auto& page : request.pages) {
+        if (page.text.find_first_not_of(" \t\r\n\f\v") == std::string::npos)
+          deferred.push_back(page.page_number);
+      }
+    }
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     Extraction result{
         {},
@@ -266,13 +276,32 @@ ExtractionSaveResult save_automatic_extraction(
     holder::git::RealGitOps local_git;
     auto& git = context.git ? *context.git : local_git;
     try {
+      if (request.base_revision)
+        return ExtractionSaveResult{holder::resource::complete_deferred_ocr(
+            context.db,
+            git,
+            result,
+            *request.base_revision,
+            request.ocr
+        )};
       return ExtractionSaveResult{
-          holder::resource::save_extraction(context.db, git, result, request.ocr)
+          holder::resource::save_extraction(context.db, git, result, request.ocr, deferred)
       };
     } catch (const std::invalid_argument& error) {
       throw InvalidArgument(error.what());
     }
   });
+}
+
+DeferredPdfOcr get_deferred_pdf_ocr(
+    holder_context& context,
+    std::string project_id,
+    const ExtractionSource& source
+) {
+  return holder::resource::read_deferred_pdf_ocr(
+      context.db,
+      {std::move(project_id), source.resource_id, source.asset_id, source.plaintext_sha256}
+  );
 }
 
 std::vector<Extraction> list_asset_extractions(

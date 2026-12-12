@@ -538,6 +538,10 @@ typedef struct holder_automatic_extraction {
   holder_extraction_page_list pages; /* All pages in order, including empty ones. */
   const holder_ocr_provenance*
       ocr; /* Recognition details when pages were read by OCR. May be NULL. */
+  const bool* defer_blank_pdf_pages; /* Mark blank PDF pages as pending because recognition was
+                                        disabled. May be NULL. */
+  const char*
+      base_revision; /* The revision to complete when filling deferred OCR pages. May be NULL. */
 } holder_automatic_extraction;
 
 /* How the project's files are stored. */
@@ -1246,10 +1250,17 @@ typedef struct holder_translation_reference_list {
   size_t count;
 } holder_translation_reference_list;
 
-/* Whether an automatic extraction was added to the project. */
+/* Whether an automatic extraction was added or completed. */
 typedef struct holder_extraction_save_result {
-  bool saved; /* True only when a new extraction was saved. */
+  bool saved; /* True when a new extraction was saved or deferred pages were completed. */
 } holder_extraction_save_result;
+
+/* Pages still awaiting recognition in a saved PDF extraction. */
+typedef struct holder_deferred_pdf_ocr {
+  const char* revision; /* The pinned extraction revision, absent if there is no pending work. May
+                           be NULL. */
+  holder_ocr_page_list pages; /* The pages to recognize, in source order. */
+} holder_deferred_pdf_ocr;
 
 /* A durable project resource containing extracted text and its source. */
 typedef struct holder_extraction {
@@ -3119,7 +3130,8 @@ int holder_list_extraction_translations(
 /* Save the first automatic extraction for these exact asset bytes.
  * Pages must be contiguous from one. Images use image_ocr and a single page.
  * PDFs use pdf_embedded_text, with OCR provenance for recognized pages.
- * Stale, deleted, suppressed or already extracted sources are skipped.
+ * A base revision enables completion of deferred PDF pages only. The saved
+ * embedded text is preserved. Stale, deleted or suppressed sources are skipped.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_KEYRING_UNAVAILABLE,
  * HOLDER_ERROR_DATA_CORRUPTED.
  */
@@ -3129,6 +3141,16 @@ int holder_save_automatic_extraction(
     const holder_automatic_extraction* request,
     holder_arena* arena,
     const holder_extraction_save_result** out_extraction_save_result,
+    holder_error** out_error
+);
+
+/* Read the PDF pages skipped by automatic extraction and their pinned revision. */
+int holder_get_deferred_pdf_ocr(
+    holder_context* context,
+    const char* project_id,
+    const holder_extraction_source* source,
+    holder_arena* arena,
+    const holder_deferred_pdf_ocr** out_deferred_pdf_ocr,
     holder_error** out_error
 );
 

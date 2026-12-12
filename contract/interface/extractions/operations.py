@@ -12,6 +12,7 @@ from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
 from .models import (
     AutomaticExtraction,
+    DeferredPdfOcr,
     Extraction,
     ExtractionDecision,
     ExtractionPreview,
@@ -144,8 +145,13 @@ def register(contract: Contract) -> None:
 
         Pages must be contiguous from one. Images use image_ocr and a single page.
         PDFs use pdf_embedded_text, with OCR provenance for recognized pages.
-        Stale, deleted, suppressed or already extracted sources are skipped.
+        A base revision enables completion of deferred PDF pages only. The saved
+        embedded text is preserved. Stale, deleted or suppressed sources are skipped.
         """
+
+    @contract.core_operation()
+    def get_deferred_pdf_ocr(project_id: ProjectId, source: ExtractionSource) -> DeferredPdfOcr:
+        """Read the PDF pages skipped by automatic extraction and their pinned revision."""
 
     @contract.core_operation(errors=[NotFound])
     def list_asset_translations(

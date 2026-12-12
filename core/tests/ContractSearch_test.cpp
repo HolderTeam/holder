@@ -248,7 +248,9 @@ TEST_CASE("Automatic attachment text finds live cards once", "[contract][search]
       {"receipts", "scan", std::string(64, 'b')},
       {"image_ocr", "ML Kit", "16", "reading_order"},
       {{1, "Sapphire hardware"}},
-      OcrProvenance{"ML Kit 16", "Latin", {{1}}}
+      OcrProvenance{"ML Kit 16", "Latin", {{1}}},
+      std::nullopt,
+      std::nullopt
   };
   REQUIRE_FALSE(save_automatic_extraction(context, project, image).saved);
   image.source.plaintext_sha256 = hash;
@@ -269,10 +271,32 @@ TEST_CASE("Automatic attachment text finds live cards once", "[contract][search]
   AutomaticExtraction pdf{
       {"receipts", "pdf", hash},
       {"pdf_embedded_text", "Android", "35", "reading_order"},
-      {{1, "sapphire"}, {2, "sapphire"}},
+      {{1, "sapphire"}, {2, ""}, {3, ""}},
+      std::nullopt,
+      true,
       std::nullopt
   };
+  const auto before_pdf =
+      list_project_history(context, project, 1, std::nullopt, std::nullopt).head_oid;
+  REQUIRE(before_pdf);
   REQUIRE(save_automatic_extraction(context, project, pdf).saved);
+  const auto pending = get_deferred_pdf_ocr(context, project, pdf.source);
+  REQUIRE(pending.revision);
+  REQUIRE(pending.pages.size() == 2);
+  CHECK(pending.pages[0].page_number == 2);
+  CHECK(pending.pages[1].page_number == 3);
+  CHECK(search_pdf_pages(context, project, "sapphire", 20, 0).size() == 1);
+
+  pdf.base_revision = before_pdf;
+  pdf.defer_blank_pdf_pages = false;
+  pdf.pages = {{1, "do not overwrite"}, {2, "sapphire scanned"}, {3, ""}};
+  pdf.ocr = OcrProvenance{"ML Kit 16", "Latin", {{2}}};
+  CHECK_FALSE(save_automatic_extraction(context, project, pdf).saved);
+  pdf.base_revision = pending.revision;
+  REQUIRE(save_automatic_extraction(context, project, pdf).saved);
+  CHECK_FALSE(save_automatic_extraction(context, project, pdf).saved);
+  CHECK_FALSE(get_deferred_pdf_ocr(context, project, pdf.source).revision);
+  CHECK(search_pdf_pages(context, project, "overwrite", 20, 0).empty());
   CHECK(search().size() == 1);
   CHECK(search_pdf_pages(context, project, "sapphire", 20, 0).size() == 2);
   CHECK(search_attachment_cards(context, project, "sapphire", 1, 1).empty());

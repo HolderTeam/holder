@@ -24,6 +24,7 @@ import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
 import team.holder.android.HolderSettings
 import team.holder.android.contract.AutomaticExtraction
+import team.holder.android.contract.DeferredPdfOcr
 import team.holder.android.contract.ExtractionPage
 import team.holder.android.contract.ExtractionProvenance
 import team.holder.android.contract.ExtractionSource
@@ -49,10 +50,11 @@ internal suspend fun queueAttachmentIndex(
     staged: File? = null,
 ) {
     if (asset.mediaType != PDF && !supportsAttachmentTextRecognition(asset.mediaType)) return
-    if (HolderSettings.strictPrivacyMode(context).first() == true &&
-        (asset.mediaType != PDF || !supportsEmbeddedPdfText())
+    val strict = HolderSettings.strictPrivacyMode(context).first()
+    if (strict == true && (asset.mediaType != PDF || !supportsEmbeddedPdfText())) return
+    if (HolderNative.readAttachmentExtraction(projectId, asset) != null &&
+        !(asset.mediaType == PDF && strict != true && HolderNative.deferredPdfOcr(projectId, asset.source()).revision != null)
     ) return
-    if (HolderNative.readAttachmentExtraction(projectId, asset) != null) return
     HolderSettings.requestAttachmentChoice(context)
     val key = indexKey(projectId, asset.resourceId, asset.assetId, asset.plaintextSha256)
     val work = OneTimeWorkRequestBuilder<AttachmentIndexWorker>()
@@ -65,11 +67,20 @@ internal suspend fun queueAttachmentIndex(
         .build()
     val file = stagingFile(context, key)
     if (staged != null && !file.exists()) staged.renameTo(file)
-    try {
-        WorkManager.getInstance(context).enqueueUniqueWork(key, ExistingWorkPolicy.KEEP, work).result.get()
-    } catch (failure: Exception) {
-        file.delete()
-        throw failure
+    WorkManager.getInstance(context)
+        .beginUniqueWork(key, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<AttachmentPrivacyWorker>().build())
+        .then(work)
+        .enqueue()
+        .result.get()
+}
+
+/** Consent may take arbitrarily long. Give it a separate WorkManager retry budget. */
+class AttachmentPrivacyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val choice = withTimeoutOrNull(90_000) {
+            HolderSettings.strictPrivacyMode(applicationContext).filterNotNull().first()
+        }
+        return if (choice == null) Result.retry() else Result.success()
     }
 }
 
@@ -82,12 +93,7 @@ class AttachmentIndexWorker(context: Context, params: WorkerParameters) : Corout
             val hash = requireNotNull(inputData.getString("hash"))
             val context = applicationContext
             val file = stagingFile(context, indexKey(project, resource, id, hash))
-            try {
-                // A share may contain multiple files. All wait for the same device-wide choice.
-                val choice = withTimeoutOrNull(90_000) {
-                    HolderSettings.strictPrivacyMode(context).filterNotNull().first()
-                }
-                if (choice == null) return@withContext Result.retry()
+            val result = try {
                 // Bound memory use to a single decoded image or rendered page at a time.
                 indexing.withLock {
                     HolderNative.initialize(
@@ -96,17 +102,19 @@ class AttachmentIndexWorker(context: Context, params: WorkerParameters) : Corout
                     )
                     val asset = HolderNative.getResource(project, resource).assets.firstOrNull {
                         it.assetId == id && it.plaintextSha256 == hash
-                    } ?: return@withContext Result.success()
-                    indexAttachment(context, project, asset, file)
+                    }
+                    if (asset != null) indexAttachment(context, project, asset, file)
                 }
                 Result.success()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (runAttemptCount < 2) Result.retry() else Result.failure()
-            } finally {
-                file.delete()
+                // The next attempt can still index offline using the staged bytes.
+                if (runAttemptCount < 2) return@withContext Result.retry()
+                Result.failure()
             }
+            file.delete()
+            result
         }
     }
 }
@@ -126,15 +134,17 @@ internal suspend fun retrieveForRecognition(asset: HolderAsset, file: File) {
 }
 
 internal suspend fun indexAttachment(context: Context, project: String, asset: HolderAsset, file: File) {
-    if (HolderNative.readAttachmentExtraction(project, asset) != null) return
     val pdf = asset.mediaType == PDF
     val recognize = HolderSettings.strictPrivacyMode(context).first() == false
+    val source = asset.source()
+    val saved = HolderNative.readAttachmentExtraction(project, asset)
+    val pending = if (pdf && recognize && saved != null) HolderNative.deferredPdfOcr(project, source) else null
+    if (saved != null && pending?.revision == null) return
     if (!recognize && !(pdf && supportsEmbeddedPdfText())) return
     if (!file.isFile || file.length() != asset.byteSize) retrieveForRecognition(asset, file)
-    val source = ExtractionSource(asset.resourceId, asset.assetId, asset.plaintextSha256)
     val result = if (pdf) {
-        withPdfDocument(context, file, extractText = true) { document ->
-            extractPages(source, document.pageCount, recognize, document::embeddedText) { page ->
+        withPdfDocument(context, file, extractText = pending == null) { document ->
+            extractPages(source, document.pageCount, recognize, document::embeddedText, pending) { page ->
                 recognizeAttachmentText(context, document.render(page))
             }
         }
@@ -147,20 +157,24 @@ internal suspend fun indexAttachment(context: Context, project: String, asset: H
     if (result != null) HolderNative.saveAutomaticExtraction(project, result)
 }
 
+private fun HolderAsset.source() = ExtractionSource(resourceId, assetId, plaintextSha256)
+
 internal suspend fun extractPages(
     source: ExtractionSource,
     pageCount: Int,
     allowRecognition: Boolean,
     embeddedText: (suspend (Int) -> String)?,
+    pending: DeferredPdfOcr? = null,
     recognize: suspend (Int) -> String,
 ): AutomaticExtraction? {
     val pages = mutableListOf<ExtractionPage>()
     val recognized = mutableListOf<OcrPage>()
+    val pendingPages = pending?.pages?.map { it.pageNumber }?.toSet()
     var characters = 0
     for (page in 1..pageCount) {
         currentCoroutineContext().ensureActive()
-        var text = embeddedText?.invoke(page).orEmpty()
-        if (text.isBlank() && allowRecognition) {
+        var text = if (pendingPages == null) embeddedText?.invoke(page).orEmpty() else ""
+        if (allowRecognition && (pendingPages?.contains(page) ?: text.isBlank())) {
             text = recognize(page)
             if (text.isNotBlank()) recognized.add(OcrPage(page))
         }
@@ -168,7 +182,7 @@ internal suspend fun extractPages(
         require(characters <= 4 * 1024 * 1024) { "Attachment text is too large" }
         pages.add(ExtractionPage(page, text))
     }
-    if (pages.none { it.text.isNotBlank() }) return null
+    if (pending == null && pages.none { it.text.isNotBlank() }) return null
     val provenance = if (embeddedText == null) {
         ExtractionProvenance("image_ocr", "ML Kit", RECOGNIZER, "reading_order")
     } else {
@@ -177,5 +191,7 @@ internal suspend fun extractPages(
     return AutomaticExtraction(
         source, provenance, pages,
         if (recognized.isEmpty()) null else OcrProvenance(RECOGNIZER, "Latin", recognized),
+        deferBlankPdfPages = embeddedText != null && !allowRecognition,
+        baseRevision = pending?.revision,
     )
 }

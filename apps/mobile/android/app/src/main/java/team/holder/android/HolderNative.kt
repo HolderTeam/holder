@@ -87,6 +87,10 @@ import team.holder.android.contract.RemoteTestResultStatus
 import team.holder.android.contract.Resource
 import team.holder.android.contract.Resources
 import team.holder.android.contract.AssetImportRequest
+import team.holder.android.contract.DeferredPdfOcr
+import team.holder.android.contract.ExtractionSource
+import team.holder.android.resource.drive.GoogleDriveConnection
+import team.holder.android.resource.s3.S3Connection
 import team.holder.android.contract.AutomaticExtraction
 import team.holder.android.contract.Extraction
 import team.holder.android.contract.Extractions
@@ -674,6 +678,9 @@ object HolderNative {
             runCatching { team.holder.android.keyring.AndroidKeyringStore.registerWithNative(context) }
             // Android's C++ library has no time-zone database, so core's calendar asks java.time.
             team.holder.android.time.AndroidTimeZones.register()
+            // WorkManager can open the store in a fresh process before any Activity starts.
+            GoogleDriveConnection.registerProvider(context)
+            S3Connection.registerProvider(context)
             // One context per lane, opened one after another: the first open may rebuild the
             // database, and the others then find it healthy.
             try {
@@ -1885,6 +1892,9 @@ object HolderNative {
 
     fun listResources(projectId: String): List<HolderResource> =
         readLane.call { Resources.listResources(it, projectId) }.map(::fromContractResource)
+
+    internal fun deferredPdfOcr(projectId: String, source: ExtractionSource): DeferredPdfOcr =
+        documentLane.call { Extractions.getDeferredPdfOcr(it, projectId, source) }
 
     internal fun saveAutomaticExtraction(projectId: String, request: AutomaticExtraction) {
         val saved = backgroundLane.call { Extractions.saveAutomaticExtraction(it, projectId, request).saved }

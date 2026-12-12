@@ -54,6 +54,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import team.holder.android.contract.AutomaticExtraction
+import team.holder.android.contract.ExtractionPage
+import team.holder.android.contract.ExtractionProvenance
+import team.holder.android.contract.ExtractionSource
 import team.holder.android.contract.DocumentRevision
 import team.holder.android.contract.Extractions
 import team.holder.android.contract.History
@@ -359,6 +363,33 @@ class ResourceAttachmentViewerTest {
         assertTrue(saved.pages.first().text.contains("Page 1"))
         assertTrue(saved.pages.last().text.contains("Page 2"))
         assertEquals(fixture.cardId, HolderNative.searchCards(fixture.projectId, "Page", includeAttachments = true).single().cardId)
+    }
+
+    @Test
+    fun pdfIndex_completesDeferredPagesWithoutChangingSavedText() {
+        val fixture = createPdfWithSavedText(saveText = false)
+        val source = ExtractionSource(
+            fixture.asset.resourceId, fixture.asset.assetId, fixture.asset.plaintextSha256,
+        )
+        HolderNative.saveAutomaticExtraction(
+            fixture.projectId,
+            AutomaticExtraction(
+                source,
+                ExtractionProvenance("pdf_embedded_text", "fixture", "1", "reading_order"),
+                listOf(ExtractionPage(1, "Already saved"), ExtractionPage(2, "")),
+                deferBlankPdfPages = true,
+            ),
+        )
+        // The fixture has printable text on both pages. Force the completion path to
+        // use OCR on page two and verify that it leaves the saved first page alone.
+        runBlocking {
+            HolderSettings.setStrictPrivacyMode(context, false)
+            indexAttachment(context, fixture.projectId, fixture.asset, dataDir.resolve("sample.pdf"))
+        }
+        val saved = checkNotNull(HolderNative.readAttachmentExtraction(fixture.projectId, fixture.asset))
+        assertEquals("Already saved", saved.pages[0].text)
+        assertTrue(saved.pages[1].text.contains("Page 2"))
+        assertEquals(null, HolderNative.deferredPdfOcr(fixture.projectId, source).revision)
     }
 
     @Test

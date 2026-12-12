@@ -378,6 +378,10 @@ struct AutomaticExtraction {
   ExtractionProvenance provenance; ///< The operation, processor and layout used.
   std::vector<ExtractionPage> pages; ///< All pages in order, including empty ones.
   std::optional<OcrProvenance> ocr; ///< Recognition details when pages were read by OCR.
+  std::optional<bool>
+      defer_blank_pdf_pages; ///< Mark blank PDF pages as pending because recognition was disabled.
+  std::optional<std::string>
+      base_revision; ///< The revision to complete when filling deferred OCR pages.
 };
 
 /// How the project's files are stored.
@@ -869,9 +873,16 @@ struct TranslationReference {
                                          ///< snapshot, if both are available.
 };
 
-/// Whether an automatic extraction was added to the project.
+/// Whether an automatic extraction was added or completed.
 struct ExtractionSaveResult {
-  bool saved{}; ///< True only when a new extraction was saved.
+  bool saved{}; ///< True when a new extraction was saved or deferred pages were completed.
+};
+
+/// Pages still awaiting recognition in a saved PDF extraction.
+struct DeferredPdfOcr {
+  std::optional<std::string>
+      revision; ///< The pinned extraction revision, absent if there is no pending work.
+  std::vector<OcrPage> pages; ///< The pages to recognize, in source order.
 };
 
 /// A durable project resource containing extracted text and its source.
@@ -2247,12 +2258,20 @@ std::vector<TranslationReference> list_extraction_translations(
 /// Save the first automatic extraction for these exact asset bytes.
 /// Pages must be contiguous from one. Images use image_ocr and a single page.
 /// PDFs use pdf_embedded_text, with OCR provenance for recognized pages.
-/// Stale, deleted, suppressed or already extracted sources are skipped.
+/// A base revision enables completion of deferred PDF pages only. The saved
+/// embedded text is preserved. Stale, deleted or suppressed sources are skipped.
 /// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted
 ExtractionSaveResult save_automatic_extraction(
     holder_context& context,
     std::string project_id,
     const AutomaticExtraction& request
+);
+
+/// Read the PDF pages skipped by automatic extraction and their pinned revision.
+DeferredPdfOcr get_deferred_pdf_ocr(
+    holder_context& context,
+    std::string project_id,
+    const ExtractionSource& source
 );
 
 /// List saved translations of the selected asset bytes in all languages, newest first.

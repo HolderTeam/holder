@@ -85,6 +85,11 @@ std::optional<std::string> deferred_ocr_revision(
     std::string_view operation
 );
 
+holder::contract::DeferredPdfOcr read_deferred_pdf_ocr(
+    holder::platform::Db& db,
+    const ResourceRepo::AssetSource& source
+);
+
 bool complete_deferred_ocr(
     holder::platform::Db& db,
     holder::git::GitOps& git,

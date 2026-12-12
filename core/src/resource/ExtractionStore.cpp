@@ -179,6 +179,34 @@ std::optional<std::string> deferred_ocr_revision(
   return extraction_revision(db, asset, op, id);
 }
 
+holder::contract::DeferredPdfOcr read_deferred_pdf_ocr(
+    holder::platform::Db& db,
+    const ResourceRepo::AssetSource& asset
+) {
+  constexpr auto op = "pdf_embedded_text";
+  const auto project = holder::project::ProjectRepo(db).get(asset.project_id);
+  if (!project) return {};
+  const auto mutex = holder::git::repo_mutex_for(project->root_path);
+  const std::lock_guard guard(*mutex);
+  auto revision = deferred_ocr_revision(db, asset, op);
+  if (!revision) return {};
+  const auto resource = ResourceRepo(db).get(extraction_id(asset, op));
+  if (!resource) return {};
+  const auto pending = resource->metadata.find(deferred_ocr);
+  if (pending == resource->metadata.end() || pending->second.empty()) return {};
+  std::vector<holder::contract::OcrPage> numbers;
+  for (const auto& value : pending->second) {
+    std::int32_t number = 0;
+    const auto end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, number);
+    if (parsed.ec != std::errc{} || parsed.ptr != end ||
+        number <= (numbers.empty() ? 0 : numbers.back().page_number))
+      return {};
+    numbers.push_back({number});
+  }
+  return {std::move(revision), std::move(numbers)};
+}
+
 namespace {
 
 std::optional<holder::contract::Extraction> save(
@@ -201,7 +229,8 @@ std::optional<holder::contract::Extraction> save(
       source.plaintext_sha256
   };
   const auto automatic_id = extraction_id(asset, provenance.operation);
-  const auto id = mode == ExtractionSaveMode::Replace       ? extraction.extraction_id
+  const auto id = complete_ocr                              ? automatic_id
+                  : mode == ExtractionSaveMode::Replace     ? extraction.extraction_id
                   : mode == ExtractionSaveMode::Alternative ? alternative_id
                                                             : automatic_id;
   if (id.empty() || extraction.pages.empty())
@@ -275,9 +304,10 @@ std::optional<holder::contract::Extraction> save(
     history.open_existing(current_project->root_path);
     const auto head = history.head_oid();
     const auto path = resource_rel_path(id);
+    if (!head || (complete_ocr && !history.head_contains_commit(*base_revision)))
+      return std::nullopt;
     const auto before = history.read_blob_at(*base_revision, path);
-    if (!head || !before || before != history.read_blob_at(*head, path) ||
-        !history.path_is_clean(path))
+    if (!before || before != history.read_blob_at(*head, path) || !history.path_is_clean(path))
       return std::nullopt;
     auto updated = *existing;
     if (complete_ocr) {

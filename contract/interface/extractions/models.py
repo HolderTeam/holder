@@ -97,13 +97,26 @@ class AutomaticExtraction(Record):
     """All pages in order, including empty ones."""
     ocr: OcrProvenance | None
     """Recognition details when pages were read by OCR."""
+    defer_blank_pdf_pages: bool | None = None
+    """Mark blank PDF pages as pending because recognition was disabled."""
+    base_revision: str | None = None
+    """The revision to complete when filling deferred OCR pages."""
+
+
+class DeferredPdfOcr(Record):
+    """Pages still awaiting recognition in a saved PDF extraction."""
+
+    revision: str | None
+    """The pinned extraction revision, absent if there is no pending work."""
+    pages: list[OcrPage]
+    """The pages to recognize, in source order."""
 
 
 class ExtractionSaveResult(Record):
-    """Whether an automatic extraction was added to the project."""
+    """Whether an automatic extraction was added or completed."""
 
     saved: bool
-    """True only when a new extraction was saved."""
+    """True when a new extraction was saved or deferred pages were completed."""
 
 
 class Extraction(Record):
