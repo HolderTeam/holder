@@ -231,7 +231,8 @@ private async void exercise_pdf_translation(FakeApiHttpTransport transport) thro
     transport.enqueue_read(200, """{"ok":true,"data":[
         {"resource_id":"saved","label":"Reviewed copy","created_at":1710000000,"automatic":false,"source_is_current":true},
         {"resource_id":"older","label":"Older copy","created_at":1700000000,"automatic":true,"source_is_current":false},
-        {"resource_id":"offline","label":"Offline copy","created_at":1690000000,"automatic":false,"source_is_current":null}
+        {"resource_id":"offline","label":"Offline copy","created_at":0,"automatic":false,"source_is_current":null},
+        {"resource_id":"id-only"}
     ]}""");
     transport.enqueue_read(200, """{"ok":true,"data":%s}""".printf(saved));
     var client = make_client(transport);
@@ -247,10 +248,13 @@ private async void exercise_pdf_translation(FakeApiHttpTransport transport) thro
     assert(translation.resource_id == "saved" && transport.last_method == "POST");
     assert(transport.last_uri.has_suffix("/translations") && transport.last_content_type == "application/json");
     var references = yield client.list_pdf_translations("project", "extraction");
-    assert(references.size == 3 && references[0].resource_id == "saved" && references[0].label == "Reviewed copy");
-    assert(!references[0].automatic && references[0].source_is_current == true);
-    assert(references[1].automatic && references[1].source_is_current == false);
-    assert(references[2].source_is_current == null);
+    assert(references.size == 4 && references[0].resource_id == "saved" && references[0].label == "Reviewed copy");
+    assert(references[0].created_at == 1710000000 && references[0].automatic == false &&
+        references[0].source_is_current == true);
+    assert(references[1].automatic == true && references[1].source_is_current == false);
+    assert(references[2].created_at == 0 && references[2].source_is_current == null);
+    assert(references[3].resource_id == "id-only" && references[3].label == null &&
+        references[3].created_at == null && references[3].automatic == null && references[3].source_is_current == null);
     assert(transport.last_uri.contains("extraction_id=extraction"));
     assert(transport.last_uri.contains("target_language=en"));
     var reopened = yield client.read_pdf_translation("project", "extraction", references[0].resource_id);

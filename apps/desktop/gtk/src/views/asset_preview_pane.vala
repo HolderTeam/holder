@@ -339,37 +339,58 @@ public class AssetPreviewPane : Object {
         }
     }
 
+    private static string fold_search_accents(string text, int[]? source_offsets = null) {
+        var folded = new StringBuilder.sized(text.length);
+        var decomposition = new unichar[4];
+        bool after_latin = false;
+        int source_offset = 0;
+        int byte_offset = 0;
+        unichar character;
+        while (text.get_next_char(ref byte_offset, out character)) {
+            source_offset++;
+            if (!(after_latin && character.type() == UnicodeType.NON_SPACING_MARK)) {
+                after_latin = character.get_script() == UnicodeScript.LATIN;
+                if (after_latin && character > 127) {
+                    character.fully_decompose(false, decomposition);
+                    character = decomposition[0];
+                }
+                folded.append_unichar(character);
+            }
+            // Include skipped combining marks in the preceding character's highlight.
+            if (source_offsets != null) source_offsets[folded.len] = source_offset;
+        }
+        return folded.str;
+    }
+
     private void highlight_saved_text(string text, string? phrase) {
         var buffer = saved_text_view.buffer;
         Gtk.TextIter start, end;
         buffer.get_bounds(out start, out end);
         buffer.remove_tag(saved_text_highlight, start, end);
-        if (phrase == null || text == "") return;
+        if (phrase == null || phrase == "" || text == "") return;
 
         try {
-            var literal = Regex.escape_string(phrase).replace(" ", "\\s+");
+            var source_offsets = new int[text.length + 1];
+            var folded_text = fold_search_accents(text, source_offsets);
+            var literal = Regex.escape_string(fold_search_accents(phrase)).replace(" ", "\\s+");
             var regex = new Regex("(?<![\\p{L}\\p{M}\\p{N}_])" + literal + "(?![\\p{L}\\p{M}\\p{N}_])",
                                   RegexCompileFlags.CASELESS);
             MatchInfo matches;
-            if (!regex.match(text, 0, out matches)) return;
-            int previous_byte = 0;
-            int previous_char = 0;
+            if (!regex.match(folded_text, 0, out matches)) return;
+            bool first_match = true;
             do {
                 int first_byte, last_byte;
                 if (!matches.fetch_pos(0, out first_byte, out last_byte)) break;
-                // Regex offsets are bytes. GtkTextBuffer offsets count Unicode characters.
-                var first_char = previous_char + text.substring(previous_byte, first_byte - previous_byte).char_count();
-                var last_char = first_char + text.substring(first_byte, last_byte - first_byte).char_count();
-                buffer.get_iter_at_offset(out start, first_char);
-                buffer.get_iter_at_offset(out end, last_char);
+                // Map the folded UTF-8 boundaries back to the original GtkTextBuffer offsets.
+                buffer.get_iter_at_offset(out start, source_offsets[first_byte]);
+                buffer.get_iter_at_offset(out end, source_offsets[last_byte]);
                 buffer.apply_tag(saved_text_highlight, start, end);
-                if (previous_byte == 0) {
+                if (first_match) {
                     var mark = buffer.get_mark("pdf-search-match");
                     buffer.move_mark(mark, start);
                     saved_text_view.scroll_to_mark(mark, 0.03, true, 0.0, 0.3);
+                    first_match = false;
                 }
-                previous_byte = last_byte;
-                previous_char = last_char;
             } while (matches.next());
         } catch (RegexError e) {
             debug("Could not highlight saved PDF text: %s", e.message);
@@ -407,7 +428,9 @@ public class AssetPreviewPane : Object {
     }
 
     private string describe_saved_translation(SavedPdfTranslation result) {
-        var description = "%s · %s".printf(result.label, result.automatic ? "Automatic" : "Reviewed");
+        var description = result.label?.strip();
+        if (description == null || description == "") description = "Saved translation";
+        if (result.automatic != null) description += result.automatic == true ? " · Automatic" : " · Reviewed";
         if (result.source_is_current == null) return description + " · Source revision unavailable";
         if (result.source_is_current == false) return description + " · Earlier source revision";
         return description;
@@ -420,9 +443,11 @@ public class AssetPreviewPane : Object {
             saved_translation_choices.remove(saved_translation_choices.get_first_child());
         }
         foreach (var result in results) {
-            var date = new DateTime.from_unix_local(result.created_at);
             var label = describe_saved_translation(result);
-            if (date != null) label += " · " + date.format("%x %X");
+            if (result.created_at != null) {
+                var date = new DateTime.from_unix_local(result.created_at);
+                if (date != null) label += " · " + date.format("%x %X");
+            }
             var choice = new Gtk.Button.with_label(label);
             choice.set_tooltip_text(label);
             var choice_label = (Gtk.Label) choice.get_child();

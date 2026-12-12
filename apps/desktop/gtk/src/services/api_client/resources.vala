@@ -148,11 +148,11 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
             var fields = item.get_object();
             var resource_id = fields.get_string_member_with_default("resource_id", "");
             if (resource_id == "") throw new ApiError.PARSE("Holder received a translation without an ID.");
-            var source = fields.get_member("source_is_current");
-            bool? source_is_current = null;
-            if (source != null && !source.is_null()) source_is_current = source.get_boolean();
-            results.add(new SavedPdfTranslation(resource_id, fields.get_string_member("label"),
-                fields.get_int_member("created_at"), fields.get_boolean_member("automatic"), source_is_current));
+            results.add(new SavedPdfTranslation(resource_id,
+                ApiParsersCommon.nullable_string_member_or_null(fields, "label"),
+                ApiParsersCommon.nullable_int_member_or_null(fields, "created_at"),
+                ApiParsersCommon.nullable_boolean_member_or_null(fields, "automatic"),
+                ApiParsersCommon.nullable_boolean_member_or_null(fields, "source_is_current")));
         }
         return results;
     }

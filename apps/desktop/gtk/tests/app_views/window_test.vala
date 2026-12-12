@@ -273,7 +273,7 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
         if (stored_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
             stored_translation.resource_id, "Reviewed copy", 1710000000, false, stored_translation_is_current));
         if (alternative_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
-            alternative_translation.resource_id, "Other copy", 1700000000, true, false));
+            alternative_translation.resource_id, null, null, null, false));
         return results;
     }
 
@@ -906,10 +906,15 @@ private void test_pdf_search_highlights_an_accented_word() {
     var api = new WindowStorageApi();
     prepare_pdf_search(api);
     var asset = api.picked_resource.assets[1];
+    var decomposed = "OPE\u0301RATIONS\u0301";
+    var text = "Résumé. Préopérations. OPÉRATIONS puis " + decomposed + ".";
+    api.saved_pdf_pages = new string[11];
+    for (int i = 0; i < 10; i++) api.saved_pdf_pages[i] = "";
+    api.saved_pdf_pages[10] = text;
     api.pdf_search_results.clear();
     api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
         "historical", asset.asset_id, "History.pdf", 11, "[OPÉRATIONS] ANALYTIQUES.", -1.0,
-        "matched-extraction", Checksum.compute_for_string(ChecksumType.SHA256, "OPÉRATIONS ANALYTIQUES.")
+        "matched-extraction", Checksum.compute_for_string(ChecksumType.SHA256, text)
     ));
     f.api = api;
     f.open_loaded();
@@ -928,6 +933,26 @@ private void test_pdf_search_highlights_an_accented_word() {
     assert(view != null);
     // The printed heading "OPÉRATIONS ANALYTIQUES" begins near (85, 21).
     assert(pdf_overlay_at(view, 550, 960, 108, 24));
+
+    var pane = workspace.asset_preview;
+    ((Gtk.ToggleButton) preview_button(pane, "Show saved PDF text")).set_active(true);
+    assert(wait_for_condition(() => f.preview_state() == "pdf-text"));
+    assert(first_pdf_text_highlight(pane) == "OPÉRATIONS");
+    Gtk.TextView? reader = null;
+    foreach (var widget in av_descendants(pane.widget)) {
+        if (widget is Gtk.TextView) reader = (Gtk.TextView) widget;
+    }
+    assert(reader != null);
+    var buffer = reader.buffer;
+    var tag = buffer.get_tag_table().lookup("pdf-search-match");
+    Gtk.TextIter match_start;
+    buffer.get_iter_at_mark(out match_start, buffer.get_mark("pdf-search-match"));
+    assert(match_start.get_offset() == "Résumé. Préopérations. ".char_count() && match_start.starts_tag(tag));
+    assert(match_start.forward_to_tag_toggle(tag) && match_start.forward_to_tag_toggle(tag));
+    var match_end = match_start;
+    assert(match_end.forward_to_tag_toggle(tag));
+    assert(buffer.get_text(match_start, match_end, false) == decomposed);
+    assert(!match_end.forward_to_tag_toggle(tag));
     f.destroy();
 }
 
@@ -1264,7 +1289,7 @@ private void test_translate_saved_pdf_text() {
     assert(api.translation_source == "fr" && api.translation_saves == 0);
     assert(reader.buffer.text == "English page 2" && f.shows_label("Page 2 of 11"));
     api.alternative_translation = new HolderLinux.PdfTranslation("alternative",
-        {"Automatic page 1", "Automatic page 2"}, new Json.Object());
+        {"Alternative page 1", "Alternative page 2"}, new Json.Object());
     preview_button(pane, "Save Translation").clicked();
     assert(f.shows_label("Saved English translation") && api.translation_saves == 1);
     preview_button(pane, "Back to PDF Text").clicked();
@@ -1283,16 +1308,16 @@ private void test_translate_saved_pdf_text() {
     menu.popup();
     Gtk.Button? alternative = null;
     foreach (var widget in av_descendants(menu.get_popover())) {
-        if (widget is Gtk.Button && ((Gtk.Button) widget).get_label()?.has_prefix("Other copy · Automatic") == true) {
+        if (widget is Gtk.Button && ((Gtk.Button) widget).get_label() == "Saved translation · Earlier source revision") {
             alternative = (Gtk.Button) widget;
             break;
         }
     }
-    assert(alternative != null && alternative.get_label().contains("Earlier source revision"));
+    assert(alternative != null);
     alternative.clicked();
-    assert(wait_for_condition(() => api.translation_reads == 3 && reader.buffer.text == "Automatic page 2"));
+    assert(wait_for_condition(() => api.translation_reads == 3 && reader.buffer.text == "Alternative page 2"));
     assert(f.shows_label("Page 2 of 2"));
-    assert(f.shows_label("Other copy · Automatic · Earlier source revision"));
+    assert(f.shows_label("Saved translation · Earlier source revision"));
     f.destroy();
 }
 
