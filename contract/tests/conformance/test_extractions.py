@@ -1085,11 +1085,12 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         def poll(job):
             return api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"])
 
-        def translate(target):
+        def translate(target, timeout=20):
             job = queue(target)
             return eventually(
                 lambda: poll(job),
                 lambda status: status["status"] in ("completed", "failed"),
+                timeout=timeout,
             )
 
         preview = translate("en")
@@ -1111,6 +1112,29 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         assert translate("fr")["status"] == "failed"
 
         saved = api.call("create_translation", project_id=project, translation=result)
+
+        # This notice was originally extracted from the hard-wrapped Pango PDF
+        # in the native translation spike. Compare with its unwrapped prose.
+        fixture = CONTRACT.parent / "daemon/tests/fixtures/translation/library-wrapped.de.txt"
+        wrapped = fixture.read_text(encoding="utf-8").rstrip()
+        heading, *lines = wrapped.splitlines()
+        reference = heading + "\n" + " ".join(lines)
+        # Reflowing all of these fragments creates one sentence over the model
+        # limit. Keep its source lines without undoing the first page's joins.
+        fragments = "\n".join(["die Bibliothek und die vielen neuen Bücher im Lesesaal"] * 18)
+        pages = [wrapped, reference, fragments]
+        api.call("update_resource", project_id=project, resource_id=extraction["resource_id"], update={
+            "metadata": {"extraction.pages": pages},
+        })
+        prepared = translate("en", timeout=120)
+        assert prepared["status"] == "completed", prepared
+        notice, expected, long_page = prepared["result"]["pages"]
+        assert notice["text"] == expected["text"]
+        assert len(notice["text"].splitlines()) == 2
+        assert len(long_page["text"].splitlines()) == 18
+        raw = api.call("get_resource", project_id=project, resource_id=extraction["resource_id"])
+        assert raw["metadata"]["extraction.pages"] == pages
+
         api.call("update_resource", project_id=project, resource_id=extraction["resource_id"], update={
             "metadata": {"extraction.pages": ["Guten Morgen.", "", " ".join(["Bibliothek"] * 200) + "."]},
         })
@@ -1250,6 +1274,10 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         assert saved["provenance"]["source_language"] == "fr"
         assert [page["source_page_number"] for page in saved["pages"]] == [1, 2]
         assert "library" in saved["pages"][1]["text"].lower()
+        # The first two sentences end at their own line boundaries. The
+        # final sentence wraps across three physical lines in the PDF.
+        assert len(source["metadata"]["extraction.pages"][1].splitlines()) == 5
+        assert len(saved["pages"][1]["text"].splitlines()) == 3, saved["pages"][1]
 
         def english_hits():
             return api.call("search_pdf_pages", project_id=project, q="library")
