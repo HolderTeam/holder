@@ -56,6 +56,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private SearchPdfResult? preview_pdf_match;
     private string? saved_pdf_extraction_id;
     private string? saved_pdf_translation_id;
+    private SavedPdfTranslation? preferred_pdf_translation;
     private uint pdf_translation_lookup_generation;
     private PendingOcrReview? pending_ocr_review;
     private int preview_initial_page = 1;
@@ -1302,6 +1303,7 @@ public class MainWindow : Adw.ApplicationWindow {
         preview_pdf_match = match;
         saved_pdf_extraction_id = null;
         saved_pdf_translation_id = null;
+        preferred_pdf_translation = null;
         preview_initial_page = match?.page_number ?? 1;
         var attachment = ((!) ticket).attachment;
         asset_preview.show_loading(attachment);
@@ -1443,6 +1445,7 @@ public class MainWindow : Adw.ApplicationWindow {
         var api = controller.get_api_client() as IPdfTranslationApi;
         var generation = ++pdf_translation_lookup_generation;
         saved_pdf_translation_id = null;
+        preferred_pdf_translation = null;
         var has_text = false;
         if (saved != null) {
             foreach (var page in saved.pages) {
@@ -1476,7 +1479,8 @@ public class MainWindow : Adw.ApplicationWindow {
             var results = yield api.list_pdf_translations(ticket.attachment.resource.project_id, extraction_id);
             if (generation == pdf_translation_lookup_generation &&
                 is_translation_source_current(ticket, api, extraction_id)) {
-                saved_pdf_translation_id = results.size > 0 ? results[0].resource_id : null;
+                preferred_pdf_translation = results.size > 0 ? results[0] : null;
+                saved_pdf_translation_id = preferred_pdf_translation?.resource_id;
                 asset_preview.offer_saved_pdf_translations(results);
             }
         } catch (Error e) {
@@ -1539,13 +1543,18 @@ public class MainWindow : Adw.ApplicationWindow {
         var api = controller.get_api_client() as IPdfTranslationApi;
         var extraction_id = saved_pdf_extraction_id;
         var resource_id = choice?.resource_id ?? saved_pdf_translation_id;
+        var details = choice;
+        if (details == null && preferred_pdf_translation?.resource_id == resource_id &&
+            preferred_pdf_translation?.source_is_current != true) {
+            details = preferred_pdf_translation;
+        }
         var generation = asset_preview.translation_generation;
         if (ticket == null || api == null || extraction_id == null || resource_id == null ||
             !is_translation_current(ticket, api, extraction_id, generation)) return;
         try {
             var result = yield api.read_pdf_translation(ticket.attachment.resource.project_id, extraction_id, resource_id);
             if (is_translation_current(ticket, api, extraction_id, generation))
-                asset_preview.show_translation_result(result, choice);
+                asset_preview.show_translation_result(result, details);
         } catch (Error e) {
             if (is_translation_current(ticket, api, extraction_id, generation))
                 asset_preview.show_translation_error(e.message, false, false);
@@ -1563,6 +1572,7 @@ public class MainWindow : Adw.ApplicationWindow {
             var result = yield api.save_pdf_translation(ticket.attachment.resource.project_id, extraction_id, preview);
             if (is_translation_current(ticket, api, extraction_id, generation)) {
                 saved_pdf_translation_id = result.resource_id;
+                preferred_pdf_translation = null;
                 asset_preview.show_translation_result(result);
                 find_pdf_translation.begin(ticket, api, extraction_id, ++pdf_translation_lookup_generation);
             }
@@ -1837,6 +1847,7 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.set_translation_source(false);
         pdf_translation_lookup_generation++;
         saved_pdf_translation_id = null;
+        preferred_pdf_translation = null;
         disconnect_api_diagnostics();
         diagnostic_client = api_client as ApiClient;
         if (diagnostic_client != null) {
