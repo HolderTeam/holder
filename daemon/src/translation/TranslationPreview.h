@@ -25,6 +25,8 @@ struct EngineResult {
 struct TranslationSegment {
   int source_page_number;
   std::string_view text;
+  // Available when joining physical lines may push a sentence over the engine limit.
+  std::string_view original_text{};
 };
 
 struct SentenceTooLong : std::runtime_error {

@@ -6,6 +6,7 @@
 #include "project/ProjectRepo.h"
 #include "resource/ExtractionStore.h"
 #include "translation/LanguageDetection.h"
+#include "translation/TranslationText.h"
 
 #include <algorithm>
 #include <mutex>
@@ -83,6 +84,17 @@ holder::contract::NewTranslation prepare_translation(
     const auto target = std::string_view(source.target_language);
     if (*source.source_language == target.substr(0, target.find('-')))
       throw SourceLanguageError("The source text already appears to be in the target language.");
+  }
+  // Keep views into both the pinned pages and the prepared copies stable
+  // until the engine returns. Detection above always uses the raw extraction.
+  std::vector<std::string> prepared;
+  prepared.reserve(segments.size());
+  for (auto& segment : segments) {
+    if (stop.load()) throw std::runtime_error("Translation cancelled");
+    if (auto text = reflow_prose(segment.text, *source.source_language)) {
+      segment.original_text = segment.text;
+      segment.text = prepared.emplace_back(std::move(*text));
+    }
   }
   auto result = translate(segments, *source.source_language, source.target_language, stop);
   if (result.text.size() != segments.size() || std::ranges::any_of(result.text, blank))

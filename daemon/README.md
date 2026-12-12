@@ -108,6 +108,22 @@ existing preview API. It runs on the daemon's translation worker. Holder
 keeps page numbers and blank pages, pins the source revision, and saves the
 translation and engine provenance once accepted.
 
+For both background translation and reviewed previews, Holder prepares a
+working copy of each page before splitting it into sentences. For example,
+if a German PDF wraps “falls Sie Hilfe benötigen” after “Hilfe”, translating
+the final word separately can leave a stray “needed.” in English. Holder
+joins likely prose continuations on the same page. A soft hyphen at a join
+disappears. Ordinary hyphens stay intact.
+
+Saved extractions contain plain text, so a line break alone cannot tell us
+what the author intended. The heuristic looks for a line at least 45 characters
+wide with several words followed by a lowercase continuation. It also handles
+some capitalized German nouns in running prose. It leaves short lines, blank
+lines, indented text and common list and table layouts alone. If a join pushes
+a sentence past the native model's 150-token limit, Holder retries that page
+with the original breaks. The saved extraction, its search index and existing
+translations stay unchanged.
+
 Linux release builds enable local source-language detection. The AppImage
 ships the fingerprint catalogue, and the Debian package uses the
 `libexttextcat-data` dependency. For a local build, install `libexttextcat-dev`
@@ -161,8 +177,8 @@ with source tags `zh` and `zh-Hant`.
 
 Czech, Danish, Spanish, Finnish, Hungarian, Indonesian, Lithuanian, Romanian
 and Ukrainian use Moses tokenization and BPE version 0.2. The other 39 models
-use SentencePiece. Both paths run natively with CTranslate2. Holder keeps
-page and line boundaries and restores them around the translated segments.
+use SentencePiece. Both paths run natively with CTranslate2 and share the
+same page preparation and source revision tracking.
 
 With the native-enabled daemon running, list and install language packs on demand.
 
