@@ -117,12 +117,16 @@ endif()
 
 if(HOLDER_USE_PKG_CONFIG_DEPS)
   find_package(PkgConfig REQUIRED)
+  pkg_check_modules(UTF8PROC REQUIRED IMPORTED_TARGET libutf8proc)
+  set(HOLDER_UTF8PROC_TARGET PkgConfig::UTF8PROC)
   pkg_check_modules(POPPLER_CPP REQUIRED IMPORTED_TARGET poppler-cpp>=0.88)
   set(HOLDER_POPPLER_CPP_TARGET PkgConfig::POPPLER_CPP)
   pkg_check_modules(TESSERACT REQUIRED IMPORTED_TARGET tesseract>=5)
   pkg_check_modules(LEPTONICA REQUIRED IMPORTED_TARGET lept)
   set(HOLDER_OCR_TARGETS PkgConfig::TESSERACT PkgConfig::LEPTONICA)
 else()
+  find_package(utf8proc CONFIG REQUIRED)
+  set(HOLDER_UTF8PROC_TARGET utf8proc::utf8proc)
   find_package(unofficial-poppler CONFIG REQUIRED)
   set(HOLDER_POPPLER_CPP_TARGET unofficial::poppler::poppler-cpp)
   find_package(Tesseract 5 CONFIG REQUIRED)
@@ -372,17 +376,20 @@ configure_file(
 # ----------------------------
 # Target
 # ----------------------------
-add_library(holder_language_detection STATIC src/translation/LanguageDetection.cpp)
-target_include_directories(holder_language_detection PRIVATE src "${HOLDER_COMMON_DIR}/src")
-target_link_libraries(holder_language_detection PRIVATE ${HOLDER_CORE_TARGET})
+add_library(holder_translation_text STATIC
+  src/translation/LanguageDetection.cpp
+  src/translation/TranslationText.cpp
+)
+target_include_directories(holder_translation_text PRIVATE src "${HOLDER_COMMON_DIR}/src")
+target_link_libraries(holder_translation_text PRIVATE ${HOLDER_CORE_TARGET} ${HOLDER_UTF8PROC_TARGET})
 if(HOLDER_ENABLE_LANGUAGE_DETECTION)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(EXTTEXTCAT REQUIRED IMPORTED_TARGET libexttextcat>=3.4.7)
   set(HOLDER_LANGUAGE_FINGERPRINTS_DIR "/usr/share/libexttextcat" CACHE PATH
     "Directory containing the libexttextcat fingerprint catalogue")
-  target_compile_definitions(holder_language_detection PRIVATE
+  target_compile_definitions(holder_translation_text PRIVATE
     HOLDER_LANGUAGE_FINGERPRINTS_DIR="${HOLDER_LANGUAGE_FINGERPRINTS_DIR}")
-  target_link_libraries(holder_language_detection PRIVATE PkgConfig::EXTTEXTCAT)
+  target_link_libraries(holder_translation_text PRIVATE PkgConfig::EXTTEXTCAT)
 endif()
 
 add_executable(holderd
@@ -612,7 +619,7 @@ if(HOLDER_ENABLE_NATIVE_TRANSLATION)
 endif()
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 target_link_libraries(holderd PRIVATE
-  holder_language_detection
+  holder_translation_text
   ${HOLDER_POPPLER_CPP_TARGET}
   ${HOLDER_OCR_TARGETS}
   CURL::libcurl

@@ -83,8 +83,18 @@ class NativeModel {
       throw std::runtime_error("The installed model is for a different language pair");
     EngineResult result{{}, provenance_};
     result.text.reserve(segments.size());
-    for (const auto segment : segments)
-      result.text.push_back(translate_segment(segment, stop));
+    for (const auto segment : segments) {
+      try {
+        result.text.push_back(translate_segment(segment, stop));
+      } catch (const SentenceTooLong&) {
+        // Tokenization checks the entire page before inference. If a join
+        // exceeded the budget, keep the original breaks on just this page.
+        if (segment.original_text.empty()) throw;
+        result.text.push_back(
+            translate_segment({segment.source_page_number, segment.original_text}, stop)
+        );
+      }
+    }
     return result;
   }
 
