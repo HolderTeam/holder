@@ -187,6 +187,11 @@
                 android:resource="@xml/new_card_widget_info" />
         </receiver>
 
+        <service
+            android:name=".resource.PdfPageRendererService"
+            android:exported="false"
+            android:isolatedProcess="true" />
+
         <!-- Grants other apps read-only, revocable access to a downloaded Resource
              attachment so it can be opened externally (ACTION_VIEW). See
              team.holder.android.resource.openResourceExternally. Only the

@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,9 +108,11 @@ import org.commonmark.parser.Parser
 import org.commonmark.parser.delimiter.DelimiterProcessor
 import org.commonmark.parser.delimiter.DelimiterRun
 import team.holder.android.CardReferenceResolution
+import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
 import team.holder.android.R
 import team.holder.android.resource.openResourceExternally
+import team.holder.android.ui.screens.PdfAttachmentViewer
 
 private val WIKILINK_REGEX = Regex("\\[\\[([^\\]\n]+)\\]\\]")
 private const val HOLDER_LINK_SCHEME = "holder-link:"
@@ -940,32 +943,28 @@ internal fun ResourceImageViewerDialog(projectId: String, resourceId: String, al
 internal sealed interface ResourceAttachmentKind {
     object Loading : ResourceAttachmentKind
     object Image : ResourceAttachmentKind
+    data class Pdf(val asset: HolderAsset, val displayName: String) : ResourceAttachmentKind
     data class File(val displayName: String) : ResourceAttachmentKind
     data class Failed(val message: String) : ResourceAttachmentKind
 }
 
-/**
- * Resolves whether resourceId is image-shaped or not, by its recorded media type -- not
- * by whether the markdown that referenced it used `![...]` or `[...]` syntax, since a
- * resource attached on another platform (or one whose markdown was hand-edited) can't be
- * trusted to have used the syntax that matches its actual content. [label] is only used
- * as the [ResourceAttachmentKind.File] fallback display name if the Resource has no
- * recorded filename of its own.
- */
+/** Uses the recorded media type to choose a viewer for an attachment. A missing filename
+ * falls back to the label on the Markdown reference or attachment link. */
 @Composable
 internal fun rememberResourceAttachmentKind(projectId: String, resourceId: String, label: String): ResourceAttachmentKind {
-    var kind by remember(resourceId) { mutableStateOf<ResourceAttachmentKind>(ResourceAttachmentKind.Loading) }
-    LaunchedEffect(resourceId) {
+    var kind by remember(projectId, resourceId, label) { mutableStateOf<ResourceAttachmentKind>(ResourceAttachmentKind.Loading) }
+    LaunchedEffect(projectId, resourceId, label) {
         kind = runCatching {
             withContext(Dispatchers.IO) {
                 HolderNative.getResource(projectId, resourceId).assets.firstOrNull() ?: error("resource has no asset")
             }
         }.fold(
             onSuccess = { asset ->
-                if (asset.mediaType.startsWith("image/")) {
-                    ResourceAttachmentKind.Image
-                } else {
-                    ResourceAttachmentKind.File(asset.originalFilename.ifBlank { label })
+                val name = asset.originalFilename.ifBlank { label }
+                when {
+                    asset.mediaType.startsWith("image/") -> ResourceAttachmentKind.Image
+                    asset.mediaType.equals("application/pdf", ignoreCase = true) -> ResourceAttachmentKind.Pdf(asset, name)
+                    else -> ResourceAttachmentKind.File(name)
                 }
             },
             onFailure = { failure -> ResourceAttachmentKind.Failed(failure.message ?: failure::class.java.simpleName) },
@@ -975,8 +974,8 @@ internal fun rememberResourceAttachmentKind(projectId: String, resourceId: Strin
 }
 
 /**
- * Renders a `holder://resource/<id>` reference as either an inline image (tap for
- * full-screen) or a generic "open externally" file row -- see
+ * Renders a `holder://resource/<id>` reference as an inline image or a file row.
+ * PDFs open in Holder and other files open externally. See
  * [rememberResourceAttachmentKind] for how that's decided. This is the one entry point
  * [MarkdownBlock]'s Paragraph branch uses for a sole-child resource reference, image or
  * not.
@@ -1000,16 +999,29 @@ internal fun ResourceAttachment(projectId: String, resourceId: String, label: St
                 ResourceImageViewerDialog(projectId = projectId, resourceId = resourceId, altText = label, onDismiss = { viewerOpen = false })
             }
         }
+        is ResourceAttachmentKind.Pdf -> {
+            var viewerOpen by rememberSaveable(projectId, resourceId) { mutableStateOf(false) }
+            ResourceFileRow(
+                projectId, resourceId, current.displayName, modifier,
+                onOpen = { viewerOpen = true },
+            )
+            if (viewerOpen) {
+                PdfAttachmentViewer(projectId, current.asset, current.displayName, onDismiss = { viewerOpen = false })
+            }
+        }
         is ResourceAttachmentKind.File -> ResourceFileRow(projectId, resourceId = resourceId, displayName = current.displayName, modifier = modifier)
     }
 }
 
-/** A tap-to-open row for a non-image Resource -- downloads (or reuses the on-disk cache)
- * and hands the bytes to whatever app the user has installed for it, via
- * [openResourceExternally]. Failure (including "no app can open this") surfaces inline
- * rather than crashing or failing silently. */
+/** Open a file in Holder when a viewer is supplied, or use the system chooser. */
 @Composable
-private fun ResourceFileRow(projectId: String, resourceId: String, displayName: String, modifier: Modifier = Modifier) {
+private fun ResourceFileRow(
+    projectId: String,
+    resourceId: String,
+    displayName: String,
+    modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var opening by remember(resourceId) { mutableStateOf(false) }
@@ -1021,6 +1033,10 @@ private fun ResourceFileRow(projectId: String, resourceId: String, displayName: 
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(enabled = !opening) {
+                    if (onOpen != null) {
+                        onOpen()
+                        return@clickable
+                    }
                     openError = null
                     opening = true
                     scope.launch {
