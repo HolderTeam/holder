@@ -188,6 +188,7 @@ internal fun PdfAttachmentViewer(projectId: String, asset: HolderAsset, displayN
 
 private const val PDF_TAP_ZOOM = 2f
 private const val PDF_MAX_ZOOM = 4f
+private const val PDF_FIT_SNAP_SCALE = 1.03f
 
 @Composable
 private fun PdfPageImage(bitmap: ImageBitmap, page: Int, onTurnPage: (Int) -> Unit) {
@@ -254,7 +255,13 @@ private fun PdfPageImage(bitmap: ImageBitmap, page: Int, onTurnPage: (Int) -> Un
                         }
                     } while (event.changes.any { it.pressed })
 
-                    if (hadMultiplePointers) return@awaitEachGesture
+                    if (hadMultiplePointers) {
+                        if (scale <= PDF_FIT_SNAP_SCALE) {
+                            scale = 1f
+                            pan = Offset.Zero
+                        }
+                        return@awaitEachGesture
+                    }
                     if (!dragging) {
                         val target = if (scale > 1f) 1f else PDF_TAP_ZOOM
                         transform(target, down.position, Offset.Zero, viewport)
