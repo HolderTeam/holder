@@ -100,6 +100,15 @@ object Search {
         offset: Int = 0,
     ): List<SearchCard>
 
+    /** Find live cards by their attached image and PDF text, once per card, best match first. */
+    external fun searchAttachmentCards(
+        contextHandle: Long,
+        projectId: String,
+        q: String,
+        limit: Int = 20,
+        offset: Int = 0,
+    ): List<SearchCard>
+
     /** Find live cards with exactly this title, ordered by card ID. */
     external fun searchCardsByExactTitle(
         contextHandle: Long,

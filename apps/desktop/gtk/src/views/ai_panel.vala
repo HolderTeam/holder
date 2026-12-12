@@ -18,7 +18,7 @@ public class AiPanel : Object {
     private Gtk.Box ai_nudges_box;
     private Gtk.Button send_btn;
     private AiConfigPanelView ai_config_panel;
-    private IntelligenceLanguagesView languages = new IntelligenceLanguagesView();
+    internal IntelligenceLanguagesView languages { get; private set; default = new IntelligenceLanguagesView(); }
     private Gtk.Stack page_stack;
     private AiPanelRenderState render_state;
     private string? nudges_project_id;
@@ -69,8 +69,9 @@ public class AiPanel : Object {
         ai_config_panel.refresh.begin(project_id);
     }
 
-    internal void show_languages() {
+    internal void show_languages(string? language) {
         page_stack.set_visible_child_name("languages");
+        languages.select_language(language);
         languages.refresh();
     }
 

@@ -23,6 +23,15 @@ def register(contract: Contract) -> None:
     )
 
     @contract.core_operation()
+    def search_attachment_cards(
+        project_id: ProjectId,
+        q: Annotated[str, Field(min_length=1, description="An SQLite FTS5 query for attachment text.")],
+        limit: Annotated[Int32, Field(ge=1)] = 20,
+        offset: Annotated[Int32, Field(ge=0)] = 0,
+    ) -> list[SearchCard]:
+        """Find live cards by their attached image and PDF text, once per card, best match first."""
+
+    @contract.core_operation()
     def search_cards_by_exact_title(
         project_id: ProjectId,
         title: Annotated[str, Field(min_length=1, description="The literal, case-sensitive card title.")],

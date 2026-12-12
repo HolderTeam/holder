@@ -5,10 +5,12 @@
 #include "api/generated/ContractJson.h"
 #include "api/support/HttpBodyLimits.h"
 #include "capi/Context.h"
+#include "extraction/PdfText.h"
 #include "git/GitOps.h"
 #include "platform/Fs.h"
 #include "resource/ResourceStore.h"
 #include "translation/TranslationPreview.h"
+#include "translation/TranslationText.h"
 
 #include <atomic>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -31,6 +33,83 @@ std::vector<std::string> poem_pages(const char* filename, std::string_view secon
 }
 
 } // namespace
+
+TEST_CASE("Translation prepares the wrapped library notice one page at a time", "[translation]") {
+  const auto fixtures = std::filesystem::path(__FILE__).parent_path() / "fixtures" / "translation";
+  auto raw = holder::core::RealFs{}.read_file(fixtures / "library-wrapped.de.txt");
+  std::erase(raw, '\r');
+  const std::string continuation = "weiter geht der Text auf einer anderen Seite.";
+  const std::string last = "Dieser Satz steht unmittelbar vor dem Ende der ersten Seite";
+  const holder::translation::PinnedTranslationSource source{
+      {"library", "revision"},
+      {{1, raw + last}, {2, "  \n"}, {3, continuation}},
+      "de",
+      "en"
+  };
+  const auto preview =
+      holder::translation::prepare_translation(source, [&](auto segments, auto, auto, const auto&) {
+        REQUIRE(segments.size() == 2);
+        CHECK(segments[0].source_page_number == 1);
+        CHECK(segments[0].original_text == raw + last);
+        CHECK(segments[0].text.find("Stadtbibliothek\nDie Stadtbibliothek") != std::string::npos);
+        CHECK(segments[0].text.find("an der Marktstra") != std::string::npos);
+        CHECK(segments[0].text.find("Zeit den barrierefreien") != std::string::npos);
+        CHECK(segments[0].text.find("Hilfe ben") != std::string::npos);
+        CHECK(segments[0].text.ends_with(last));
+        CHECK(segments[1].source_page_number == 3);
+        CHECK(segments[1].text == continuation);
+        return holder::translation::EngineResult{
+            {"Notice", "Continuation"},
+            {"test", "1", {}, {}, {}}
+        };
+      });
+  REQUIRE(preview.pages.size() == 3);
+  CHECK(preview.pages[1].text == "  \n");
+  CHECK(preview.pages[2].source_page_number == 3);
+  CHECK(preview.source.revision_oid == "revision");
+}
+
+TEST_CASE("Translation joins physical wraps in the historical French PDF", "[translation]") {
+  const auto book = std::filesystem::path(__FILE__).parent_path().parent_path() / "docs" /
+                    "pdf-demonstrations" / "langlois-seignobos-historical-method-1899.pdf";
+  const auto source = holder::extraction::extract_pdf_text(book, std::atomic<bool>{false});
+  REQUIRE(source.pages.size() == 11);
+  const auto& opening = source.pages.at(1).text;
+  const auto prose = holder::translation::reflow_prose(opening, "fr");
+  REQUIRE(prose);
+  CHECK(prose->find("de classer pr") != std::string::npos);
+  CHECK(prose->find("CHAPITRE IV") != std::string::npos);
+}
+
+TEST_CASE("Translation respects structural breaks and Unicode in prose", "[translation]") {
+  using holder::translation::reflow_prose;
+  const std::string line = "Cette collection contient plusieurs centaines de documents";
+  CHECK(
+      reflow_prose(line + "\r\nanciens.\r\n\r\nNouvelle section", "fr") ==
+      line + " anciens.\r\n\r\nNouvelle section"
+  );
+  CHECK(reflow_prose(line + "\n\xc3\xa9gar\xc3\xa9s.", "fr") == line + " \xc3\xa9gar\xc3\xa9s.");
+  CHECK(reflow_prose(line + " histo\xc2\xad\nriques.", "fr") == line + " historiques.");
+  for (const auto* boundary :
+       {"\n\n",
+        "\n  ",
+        "\n\t",
+        "\n- ",
+        "\n1. ",
+        "\n* ",
+        "\na) ",
+        "\n\xe2\x80\xa2 ",
+        ".\n",
+        ":\n",
+        "-\n",
+        "\r\n\r\n"}) {
+    CAPTURE(boundary);
+    CHECK_FALSE(reflow_prose(line + boundary + "anciens.", "fr"));
+  }
+  CHECK_FALSE(reflow_prose("Et dans les bois\nla nuit tombe", "fr"));
+  CHECK_FALSE(reflow_prose("- " + line + "\nanciens.", "fr"));
+  CHECK_FALSE(reflow_prose(line + "\nNouvelle section", "fr"));
+}
 
 TEST_CASE(
     "Stopping translation previews cancels active work and discards queued jobs",

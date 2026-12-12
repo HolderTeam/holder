@@ -320,17 +320,25 @@ private async void check_language_pack_requests() throws Error {
     var client = make_client(transport);
     transport.enqueue_read(200, """{"ok":true,"data":{"packs":[
         {"pack_id":"deu","download_bytes":300,"status":"available"}]}}""");
-    var ocr = yield client.get_language_pack(HolderLinux.LanguagePackKind.OCR, "deu");
+    var scans = yield client.list_language_packs(HolderLinux.LanguagePackKind.OCR);
+    var ocr = scans[0];
+    assert(ocr.id == "deu");
     assert(ocr != null && ocr.download_bytes == 300 && ocr.status == "available");
     assert(transport.last_uri.has_suffix("/ocr-packs"));
     assert(transport.last_auth == "Bearer token-123");
 
-    transport.enqueue_read(200, """{"ok":true,"data":{"packs":[]}}""");
-    var missing = yield client.get_language_pack(HolderLinux.LanguagePackKind.TRANSLATION, "de-en");
-    assert(missing == null);
+    transport.enqueue_read(200, """{"ok":true,"data":{"packs":[
+        {"pack_id":"zt-en","source_language":"zh-Hant","source_name":"Chinese (Traditional)",
+         "target_language":"en","download_bytes":300,"status":"available"},
+        {"pack_id":"it-en","source_language":"it","source_name":"Italian",
+         "target_language":"en","download_bytes":350,"status":"installed"}]}}""");
+    var packs = yield client.list_language_packs(HolderLinux.LanguagePackKind.TRANSLATION);
+    assert(packs.size == 2 && packs[0].id == "zt-en" && packs[0].source_language == "zh-Hant");
+    assert(packs[1].source_name == "Italian" && packs[1].target_language == "en");
     assert(transport.last_uri.has_suffix("/translation-packs"));
 
     transport.enqueue_read(202, """{"ok":true,"data":{"pack_id":"de-en","download_bytes":800,
+        "source_language":"de","source_name":"German","target_language":"en",
         "status":"installing","received_bytes":200,"error":null}}""");
     var translation = yield client.install_language_pack(HolderLinux.LanguagePackKind.TRANSLATION, "de-en");
     assert(translation.status == "installing" && translation.received_bytes == 200);

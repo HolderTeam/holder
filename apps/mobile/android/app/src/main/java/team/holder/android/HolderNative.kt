@@ -87,9 +87,16 @@ import team.holder.android.contract.RemoteTestResultStatus
 import team.holder.android.contract.Resource
 import team.holder.android.contract.Resources
 import team.holder.android.contract.AssetImportRequest
+import team.holder.android.contract.DeferredPdfOcr
+import team.holder.android.contract.ExtractionSource
+import team.holder.android.resource.drive.GoogleDriveConnection
+import team.holder.android.resource.s3.S3Connection
+import team.holder.android.contract.AutomaticExtraction
 import team.holder.android.contract.Extraction
+import team.holder.android.contract.Extractions
+import team.holder.android.contract.InvalidArgumentException
 import team.holder.android.contract.Translation
-import team.holder.android.resource.readSavedPdfExtraction
+import team.holder.android.resource.readSavedAttachmentExtraction
 import team.holder.android.resource.readSavedPdfTranslations
 import java.io.File
 import java.time.Instant
@@ -671,6 +678,9 @@ object HolderNative {
             runCatching { team.holder.android.keyring.AndroidKeyringStore.registerWithNative(context) }
             // Android's C++ library has no time-zone database, so core's calendar asks java.time.
             team.holder.android.time.AndroidTimeZones.register()
+            // WorkManager can open the store in a fresh process before any Activity starts.
+            GoogleDriveConnection.registerProvider(context)
+            S3Connection.registerProvider(context)
             // One context per lane, opened one after another: the first open may rebuild the
             // database, and the others then find it healthy.
             try {
@@ -1463,8 +1473,20 @@ object HolderNative {
             .sortedBy { it.startAt }
     }
 
-    fun searchCards(projectId: String, query: String, limit: Int = 50): List<HolderSearchResult> =
-        searchCardsPage(projectId, query, limit, offset = 0)
+    fun searchCards(projectId: String, query: String, limit: Int = 50, includeAttachments: Boolean = false): List<HolderSearchResult> =
+        readLane.call { handle ->
+            val cards = Search.searchCards(handle, projectId, query, limit)
+                .map { HolderSearchResult(it.cardId, it.title, it.snippet) }
+            if (!includeAttachments || cards.size == limit) return@call cards
+            val attachments = try {
+                Search.searchAttachmentCards(handle, projectId, query, limit)
+            } catch (_: InvalidArgumentException) {
+                // Card-specific FTS column filters such as title: have no page equivalent.
+                emptyList()
+            }
+            (cards + attachments.map { HolderSearchResult(it.cardId, it.title, "Attachment · ${it.snippet}") })
+                .distinctBy { it.cardId }.take(limit)
+        }
 
     /** Searches indexed titles for a phrase, with an exact fallback for titles such as emoji. */
     fun searchCardTitles(projectId: String, query: String, limit: Int, offset: Int): List<HolderCardRef> {
@@ -1478,11 +1500,6 @@ object HolderNative {
                 matches.map { HolderCardRef(it.cardId, it.title) }
             }
         }
-    }
-
-    private fun searchCardsPage(projectId: String, query: String, limit: Int, offset: Int): List<HolderSearchResult> {
-        return readLane.call { Search.searchCards(it, projectId, query, limit, offset) }
-            .map { HolderSearchResult(cardId = it.cardId, title = it.title, snippet = it.snippet) }
     }
 
     /** remoteUrl null or empty, as from an emptied remote field, clears the configured remote. */
@@ -1876,8 +1893,19 @@ object HolderNative {
     fun listResources(projectId: String): List<HolderResource> =
         readLane.call { Resources.listResources(it, projectId) }.map(::fromContractResource)
 
-    internal fun readPdfExtraction(projectId: String, asset: HolderAsset): Extraction? =
-        documentLane.call { readSavedPdfExtraction(it, projectId, asset) }
+    internal fun deferredPdfOcr(projectId: String, source: ExtractionSource): DeferredPdfOcr =
+        documentLane.call { Extractions.getDeferredPdfOcr(it, projectId, source) }
+
+    internal fun saveAutomaticExtraction(projectId: String, request: AutomaticExtraction) {
+        val saved = backgroundLane.call { Extractions.saveAutomaticExtraction(it, projectId, request).saved }
+        if (saved) {
+            notifyProjectDataChanged(projectId)
+            onLocalChange?.invoke()
+        }
+    }
+
+    internal fun readAttachmentExtraction(projectId: String, asset: HolderAsset): Extraction? =
+        documentLane.call { readSavedAttachmentExtraction(it, projectId, asset) }
 
     internal fun readPdfTranslations(projectId: String, asset: HolderAsset): List<Translation> =
         documentLane.call { readSavedPdfTranslations(it, projectId, asset) }

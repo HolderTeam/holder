@@ -605,7 +605,7 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientSearchEndpoints.search_pdf_pages(this, project_id, query_text);
     }
 
-    public async LanguagePackState? get_language_pack(LanguagePackKind kind, string id) throws Error {
+    public async Gee.ArrayList<LanguagePackState> list_language_packs(LanguagePackKind kind) throws Error {
         var path = kind == LanguagePackKind.OCR ? "/ocr-packs" : "/translation-packs";
         var root = yield request_json("GET", path, null, null);
         var data = ApiParsersCommon.object_member_or_null(root, "data");
@@ -613,18 +613,16 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         if (list == null || list.get_node_type() != Json.NodeType.ARRAY) {
             throw new ApiError.PARSE("Holder received an unreadable language catalog.");
         }
+        var result = new Gee.ArrayList<LanguagePackState>();
         var packs = list.get_array();
         for (uint i = 0; i < packs.get_length(); i++) {
             var item = packs.get_element(i);
             if (item.get_node_type() != Json.NodeType.OBJECT) {
                 throw new ApiError.PARSE("Holder received an unreadable language entry.");
             }
-            var pack = item.get_object();
-            if (pack.get_string_member_with_default("pack_id", "") == id) {
-                return parse_language_pack(pack);
-            }
+            result.add(parse_language_pack(kind, item.get_object()));
         }
-        return null;
+        return result;
     }
 
     public async LanguagePackState install_language_pack(LanguagePackKind kind, string id) throws Error {
@@ -634,18 +632,26 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         if (data == null || data.get_string_member_with_default("pack_id", "") != id) {
             throw new ApiError.PARSE("Holder received an unexpected language entry.");
         }
-        return parse_language_pack(data);
+        return parse_language_pack(kind, data);
     }
 
-    private static LanguagePackState parse_language_pack(Json.Object data) throws Error {
+    private static LanguagePackState parse_language_pack(LanguagePackKind kind, Json.Object data) throws Error {
+        var id = data.get_string_member_with_default("pack_id", "");
+        var source = data.get_string_member_with_default("source_language", "");
+        var name = data.get_string_member_with_default("source_name", "");
+        var target = data.get_string_member_with_default("target_language", "");
+        if (id == "" || (kind == LanguagePackKind.TRANSLATION && (source == "" || name == "" || target == ""))) {
+            throw new ApiError.PARSE("Holder received an incomplete language entry.");
+        }
         var status = data.get_string_member_with_default("status", "");
         var bytes = data.get_int_member_with_default("download_bytes", 0);
         if (bytes <= 0 || !(status == "available" || status == "installing"
                            || status == "installed" || status == "failed")) {
             throw new ApiError.PARSE("Holder received an unreadable language entry.");
         }
-        return new LanguagePackState(status, bytes, data.get_int_member_with_default("received_bytes", 0),
-                                    ApiParsersCommon.nullable_string_member_or_null(data, "error"));
+        return new LanguagePackState(id, status, bytes, data.get_int_member_with_default("received_bytes", 0),
+                                     ApiParsersCommon.nullable_string_member_or_null(data, "error"),
+                                     source, name, target);
     }
 
     // Transport internals

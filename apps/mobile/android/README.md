@@ -10,6 +10,25 @@ For Android, the first goal is not desktop feature parity. The phone should make
 A persistent search bar can sit at the top of many primary views. Most other interactions can use full-screen phone views rather than trying to reproduce the desktop layout.
 
 
+## Search inside attachments
+
+The first time you add a JPEG, PNG or PDF that needs indexing, Holder asks how
+to make attachments searchable. You can change the choice in Settings → Privacy.
+
+- **Recommended** uses Android’s PDF text reader where available and the bundled
+  Latin text recogniser for photos and pages without embedded text. Recognition
+  runs on the device. Google’s ML Kit may send device information, diagnostics
+  and usage data to Google. It does not send images or recognised text to Google.
+- **Strict Privacy** keeps ML Kit off. Saved text remains searchable. Holder can
+  read embedded PDF text on Android 15 and later, and on Android 12–14 devices
+  with SDK extension S version 13 or later.
+
+Holder indexes new attachments in the background. Search finds the linked cards
+and shows an excerpt. Extracted text is a separate project resource and follows
+the project’s encryption and sync settings. It leaves the attachment and card
+body unchanged. You can still use **Extract text** on an image to review the
+text and insert it into a card.
+
 ## Version
 
 Gradle reads the repository-root `VERSION` for `versionName`; debug builds append

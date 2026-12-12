@@ -152,8 +152,12 @@ internal fun PdfAttachmentViewer(
     }
 
     LaunchedEffect(asset) { file = runCatching { withContext(Dispatchers.IO) { loadPdfFile(context, asset) } } }
+    var textRevision by remember(projectId, asset) { mutableIntStateOf(0) }
     LaunchedEffect(projectId, asset) {
-        savedExtraction = runCatching { withContext(Dispatchers.IO) { HolderNative.readPdfExtraction(projectId, asset) } }
+        HolderNative.projectDataChanged.collect { if (it == projectId) textRevision++ }
+    }
+    LaunchedEffect(projectId, asset, textRevision) {
+        savedExtraction = runCatching { withContext(Dispatchers.IO) { HolderNative.readAttachmentExtraction(projectId, asset) } }
         savedTranslations = runCatching { withContext(Dispatchers.IO) { HolderNative.readPdfTranslations(projectId, asset) } }
     }
 

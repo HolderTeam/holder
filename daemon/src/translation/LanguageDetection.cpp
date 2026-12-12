@@ -50,6 +50,7 @@ std::string classify(void* classifier, std::string_view sample_text) {
     throw SourceLanguageError(undetermined);
 
   const auto label = guess.substr(1, guess.size() - 2);
+  if (label.starts_with("zh-TW-")) return "zh-Hant";
   const auto code = label.substr(0, label.find('-'));
   if (code.size() < 2 || code.size() > 3 ||
       code.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string_view::npos)

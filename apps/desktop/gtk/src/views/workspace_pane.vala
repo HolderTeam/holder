@@ -229,9 +229,9 @@ public class WorkspacePane : Object {
         }
     }
 
-    internal void show_ai_languages() {
+    internal void show_ai_languages(string? language) {
         ai_toggle_btn.set_active(true);
-        ai_panel.show_languages();
+        ai_panel.show_languages(language);
     }
 
     public bool is_ai_panel_visible() {
@@ -704,6 +704,8 @@ public class WorkspacePane : Object {
         });
 
         ai_panel = new AiPanel();
+        ai_panel.languages.translations_updated.connect(asset_preview.update_translation_languages);
+        asset_preview.translation_picker_visible.connect(ai_panel.languages.set_preview_visible);
         ai_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
         ai_split.set_start_child(asset_split);
         ai_split.set_end_child(ai_panel.widget);

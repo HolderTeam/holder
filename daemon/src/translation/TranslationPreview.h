@@ -17,6 +17,12 @@ class Db;
 
 namespace holder::translation {
 
+// The two Portuguese packages have identical inference files. Keep regional
+// tags on the document while selecting one shared download.
+inline std::string_view model_language(std::string_view source) {
+  return source == "pt-BR" || source == "pt-PT" ? "pt" : source;
+}
+
 struct EngineResult {
   std::vector<std::string> text;
   holder::contract::TranslationProvenance provenance;
@@ -25,6 +31,8 @@ struct EngineResult {
 struct TranslationSegment {
   int source_page_number;
   std::string_view text;
+  // Available when joining physical lines may push a sentence over the engine limit.
+  std::string_view original_text{};
 };
 
 struct SentenceTooLong : std::runtime_error {

@@ -244,6 +244,13 @@ add_executable(holder_daemon_tests
   ${HOLDER_CLI_DIR}/src/commands/Ensure.cpp
   ${HOLDER_COMMON_DIR}/src/platform/DetachedProcess.cpp
 )
+if(HOLDER_ENABLE_NATIVE_TRANSLATION)
+  target_sources(holder_daemon_tests PRIVATE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp)
+  target_link_libraries(holder_daemon_tests PRIVATE ICU::uc)
+  if(MSVC)
+    set_property(SOURCE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp APPEND PROPERTY COMPILE_OPTIONS /utf-8)
+  endif()
+endif()
 target_include_directories(holder_daemon_tests PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../src
   ${HOLDER_CLI_DIR}/src
@@ -296,7 +303,7 @@ else()
 endif()
 
 target_link_libraries(holder_daemon_tests PRIVATE
-  holder_language_detection
+  holder_translation_text
   ${HOLDER_CORE_TARGET}
   ${HOLDER_POPPLER_CPP_TARGET}
   ${HOLDER_OCR_TARGETS}
@@ -357,6 +364,8 @@ if(HOLDER_CATCH_DISCOVER_TESTS AND COMMAND catch_discover_tests)
     PROPERTIES
       SKIP_RETURN_CODE 4
   )
+  set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/daemon-test-timeouts.cmake")
 elseif(HOLDER_TSAN_USE_SETARCH)
   find_program(SETARCH_EXECUTABLE setarch)
   if(SETARCH_EXECUTABLE)

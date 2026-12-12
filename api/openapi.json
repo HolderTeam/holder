@@ -25284,6 +25284,11 @@
             "title": "Source Language",
             "description": "The source language tag."
           },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name",
+            "description": "The source language display name for this model."
+          },
           "target_language": {
             "type": "string",
             "title": "Target Language",
@@ -25344,6 +25349,7 @@
         "required": [
           "pack_id",
           "source_language",
+          "source_name",
           "target_language",
           "version",
           "sha256",

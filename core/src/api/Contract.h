@@ -346,6 +346,44 @@ struct ExtractionSource {
   std::string plaintext_sha256; ///< The SHA-256 of the source bytes in lower-case hex.
 };
 
+/// The operation, tool and settings that produced this revision.
+struct ExtractionProvenance {
+  std::string operation; ///< The operation performed, such as pdf_embedded_text or image_ocr.
+  std::string processor; ///< The name of the tool that produced the text.
+  std::string processor_version; ///< The tool's version when it processed the file.
+  std::string text_layout; ///< The text ordering used by the processor.
+};
+
+/// Text on a PDF page or the single page of an image asset.
+struct ExtractionPage {
+  std::int32_t page_number{}; ///< The one-based position of the page in the source.
+  std::string text; ///< The UTF-8 text extracted from the page.
+};
+
+/// A source page whose text came from OCR.
+struct OcrPage {
+  std::int32_t page_number{}; ///< The one-based position of the recognized page.
+};
+
+/// Tesseract settings and source pages with recognized text.
+struct OcrProvenance {
+  std::string processor_version; ///< The Tesseract version used to recognize the text.
+  std::string language; ///< The Tesseract language configuration used for recognition.
+  std::vector<OcrPage> pages; ///< Source pages whose saved text came from OCR, in source order.
+};
+
+/// Text extracted locally from one attachment, before saving to the project.
+struct AutomaticExtraction {
+  ExtractionSource source; ///< The exact asset bytes that were processed.
+  ExtractionProvenance provenance; ///< The operation, processor and layout used.
+  std::vector<ExtractionPage> pages; ///< All pages in order, including empty ones.
+  std::optional<OcrProvenance> ocr; ///< Recognition details when pages were read by OCR.
+  std::optional<bool>
+      defer_blank_pdf_pages; ///< Mark blank PDF pages as pending because recognition was disabled.
+  std::optional<std::string>
+      base_revision; ///< The revision to complete when filling deferred OCR pages.
+};
+
 /// How the project's files are stored.
 enum class NewProjectPrivacyMode { EncryptedGit, Plain };
 
@@ -835,18 +873,16 @@ struct TranslationReference {
                                          ///< snapshot, if both are available.
 };
 
-/// The operation, tool and settings that produced this revision.
-struct ExtractionProvenance {
-  std::string operation; ///< The operation performed, such as pdf_embedded_text or image_ocr.
-  std::string processor; ///< The name of the tool that produced the text.
-  std::string processor_version; ///< The tool's version when it processed the file.
-  std::string text_layout; ///< The text ordering used by the processor.
+/// Whether an automatic extraction was added or completed.
+struct ExtractionSaveResult {
+  bool saved{}; ///< True when a new extraction was saved or deferred pages were completed.
 };
 
-/// Text on a PDF page or the single page of an image asset.
-struct ExtractionPage {
-  std::int32_t page_number{}; ///< The one-based position of the page in the source.
-  std::string text; ///< The UTF-8 text extracted from the page.
+/// Pages still awaiting recognition in a saved PDF extraction.
+struct DeferredPdfOcr {
+  std::optional<std::string>
+      revision; ///< The pinned extraction revision, absent if there is no pending work.
+  std::vector<OcrPage> pages; ///< The pages to recognize, in source order.
 };
 
 /// A durable project resource containing extracted text and its source.
@@ -858,18 +894,6 @@ struct Extraction {
   std::vector<ExtractionPage>
       pages; ///< All pages in source order, including pages with empty text.
   long long created_at{}; ///< When the extraction was saved.
-};
-
-/// A source page whose text came from OCR.
-struct OcrPage {
-  std::int32_t page_number{}; ///< The one-based position of the recognized page.
-};
-
-/// Tesseract settings and source pages with recognized text.
-struct OcrProvenance {
-  std::string processor_version; ///< The Tesseract version used to recognize the text.
-  std::string language; ///< The Tesseract language configuration used for recognition.
-  std::vector<OcrPage> pages; ///< Source pages whose saved text came from OCR, in source order.
 };
 
 /// How the project's files are stored.
@@ -2231,6 +2255,25 @@ std::vector<TranslationReference> list_extraction_translations(
     std::string target_language
 );
 
+/// Save the first automatic extraction for these exact asset bytes.
+/// Pages must be contiguous from one. Images use image_ocr and a single page.
+/// PDFs use pdf_embedded_text, with OCR provenance for recognized pages.
+/// A base revision enables completion of deferred PDF pages only. The saved
+/// embedded text is preserved. Stale, deleted or suppressed sources are skipped.
+/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted
+ExtractionSaveResult save_automatic_extraction(
+    holder_context& context,
+    std::string project_id,
+    const AutomaticExtraction& request
+);
+
+/// Read the PDF pages skipped by automatic extraction and their pinned revision.
+DeferredPdfOcr get_deferred_pdf_ocr(
+    holder_context& context,
+    std::string project_id,
+    const ExtractionSource& source
+);
+
 /// List saved translations of the selected asset bytes in all languages, newest first.
 /// The pinned extraction must identify the selected resource, asset and content hash.
 /// Its current resource need not exist, and the original asset bytes need not be available.
@@ -2745,6 +2788,16 @@ TrashDeleteResult delete_project_trash_item(
 /// @param project_id The project to search.
 /// @param q An SQLite FTS5 query for card titles and bodies.
 std::vector<SearchCard> search_cards(
+    holder_context& context,
+    std::string project_id,
+    std::string q,
+    std::int32_t limit,
+    std::int32_t offset
+);
+
+/// Find live cards by their attached image and PDF text, once per card, best match first.
+/// @param q An SQLite FTS5 query for attachment text.
+std::vector<SearchCard> search_attachment_cards(
     holder_context& context,
     std::string project_id,
     std::string q,

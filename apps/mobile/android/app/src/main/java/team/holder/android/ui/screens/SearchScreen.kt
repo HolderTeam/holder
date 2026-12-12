@@ -69,7 +69,9 @@ fun SearchScreen(
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
-    LaunchedEffect(query) {
+    var refresh by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { HolderNative.projectDataChanged.collect { refresh++ } }
+    LaunchedEffect(query, refresh) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
             state = null
@@ -82,7 +84,7 @@ fun SearchScreen(
                 val projects = HolderNative.listProjects()
                 multipleProjects = projects.size > 1
                 projects.flatMap { project ->
-                    HolderNative.searchCards(project.projectId, trimmed, PER_PROJECT_LIMIT).map {
+                    HolderNative.searchCards(project.projectId, trimmed, PER_PROJECT_LIMIT, includeAttachments = true).map {
                         GlobalSearchHit(project.projectId, project.name, it.cardId, it.title, it.snippet)
                     }
                 }

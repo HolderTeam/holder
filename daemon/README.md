@@ -108,6 +108,22 @@ existing preview API. It runs on the daemon's translation worker. Holder
 keeps page numbers and blank pages, pins the source revision, and saves the
 translation and engine provenance once accepted.
 
+For both background translation and reviewed previews, Holder prepares a
+working copy of each page before splitting it into sentences. For example,
+if a German PDF wraps “falls Sie Hilfe benötigen” after “Hilfe”, translating
+the final word separately can leave a stray “needed.” in English. Holder
+joins likely prose continuations on the same page. A soft hyphen at a join
+disappears. Ordinary hyphens stay intact.
+
+Saved extractions contain plain text, so a line break alone cannot tell us
+what the author intended. The heuristic looks for a line at least 45 characters
+wide with several words followed by a lowercase continuation. It also handles
+some capitalized German nouns in running prose. It leaves short lines, blank
+lines, indented text and common list and table layouts alone. If a join pushes
+a sentence past the native model's 150-token limit, Holder retries that page
+with the original breaks. The saved extraction, its search index and existing
+translations stay unchanged.
+
 Linux release builds enable local source-language detection. The AppImage
 ships the fingerprint catalogue, and the Debian package uses the
 `libexttextcat-data` dependency. For a local build, install `libexttextcat-dev`
@@ -143,11 +159,34 @@ cmake -S daemon -B daemon/build -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
   -DCMAKE_PREFIX_PATH="$ct2_prefix"
 ```
 
+### Adding languages
+
+The desktop and `holderctl` use the same daemon catalogue. In **Intelligence →
+Languages → Add languages**, search for a language and check the download size
+before confirming. German includes scan recognition when the system doesn't
+already provide it. Other translation downloads work with saved text independently
+of OCR language availability.
+
+Holder supports all 49 English-bound archives in the
+[pinned Argos index](https://github.com/argosopentech/argospm-index/blob/ff90de60728f7c1338ff6b75974e4c89b2442d22/index.json)
+through **48 models**. French ships with release builds. The two Portuguese
+archives have identical inference files, so `pt-en` serves both `pt-PT` and
+`pt-BR`. An explicit regional source tag stays in the saved provenance.
+Simplified and Traditional Chinese use distinct models (`zh-en` and `zt-en`)
+with source tags `zh` and `zh-Hant`.
+
+Czech, Danish, Spanish, Finnish, Hungarian, Indonesian, Lithuanian, Romanian
+and Ukrainian use Moses tokenization and BPE version 0.2. The other 39 models
+use SentencePiece. Both paths run natively with CTranslate2 and share the
+same page preparation and source revision tracking.
+
 With the native-enabled daemon running, list and install language packs on demand.
 
 ```sh
 holderctl translation packs list
 holderctl translation packs install de-en
+holderctl translation packs install es-en
+holderctl translation packs install fi-en
 ```
 
 The daemon downloads and verifies the pack, makes it available to previews
@@ -157,11 +196,15 @@ reports install status and bytes received, and the CLI accepts `--json`.
 The daemon checks the installed model files at startup and again when asked
 to install a pack. Running the install command again repairs a damaged pack
 once a verified replacement is ready. The next preview loads the replacement.
+Where language detection is enabled, completing an install also triggers
+discovery of eligible saved PDF extractions. Automatic translation uses installed
+packs only. It never downloads a model in response to a document.
 
 For a manual model override, point `HOLDER_TRANSLATION_MODEL_DIR` at an unpacked, trusted Argos package
-on the machine running the daemon. The package must use SentencePiece and
-contain `metadata.json`, `sentencepiece.model`, and the CTranslate2 `model/`
-directory. This configuration serves the language pair declared by that
+on the machine running the daemon. The package must contain `metadata.json`,
+the CTranslate2 `model/` directory and exactly one tokenizer file. Use
+`sentencepiece.model` or, for an English target, `bpe.model` (version 0.2).
+This configuration serves the language pair declared by that
 package. The first preview loads the model from disk. To change packages,
 set the new path and restart the daemon.
 
@@ -177,6 +220,31 @@ read operations.
 Set `HOLDER_TEST_INSTALL_TRANSLATION_PACK=1` and run the
 `managed_translation_pack` conformance case to exercise the real download
 and the same preview flow against a fresh daemon data directory.
+
+### Checking the translation catalogue
+
+The daemon compiles its catalogue from `SentencePiecePacks.inc` and
+`BpePacks.inc` in `src/translation/`.
+The generator reads the pinned upstream index and hashes each approved archive
+and its required files, including older text vocabularies. Run it from the
+repository root with a dedicated cache directory. The first run downloads
+about 4.5 GB. Use `--family Bpe` or `--family SentencePiece` to check just
+one family. Omit `--check` to regenerate the files after reviewing a change.
+Use an empty cache for an independent recheck or an index update.
+
+```sh
+python3 daemon/scripts/translation_catalog.py ~/.cache/holder-argos --check
+HOLDER_TEST_TRANSLATION_CATALOG=1 python -m pytest contract/tests/conformance/test_extractions.py -k translation_catalog_inference
+```
+
+Set `HOLDER_DAEMON` and `HOLDER_DAEMON_CWD` as below and unset
+`HOLDER_TRANSLATION_MODEL_DIR` for the second command. It independently
+installs the packs in a disposable daemon, runs native inference for each
+source tag, saves the translation and reads back its text and provenance.
+The Spanish and Finnish cases also check blank pages, a date and amount
+in Spanish, and the line and stanza breaks in the Finnish Sampo fixture.
+These samples check compatibility. Broader quality evaluation still needs
+representative documents in each language.
 
 ### Bundling French → English
 

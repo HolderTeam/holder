@@ -27,7 +27,7 @@ internal fun loadPdfFile(context: Context, asset: HolderAsset): File {
     throw failure ?: IllegalStateException("No stored copy of this PDF is available")
 }
 
-internal fun readSavedPdfExtraction(contextHandle: Long, projectId: String, asset: HolderAsset): Extraction? {
+internal fun readSavedAttachmentExtraction(contextHandle: Long, projectId: String, asset: HolderAsset): Extraction? {
     val source = ExtractionSource(asset.resourceId, asset.assetId, asset.plaintextSha256)
     return Extractions.listAssetExtractions(contextHandle, projectId, asset.assetId)
         .firstOrNull { it.source == source }
