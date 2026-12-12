@@ -3,18 +3,35 @@ namespace HolderLinux {
 // Draw directly into the visible viewport so fit and zoom work for both text and scanned pages.
 internal class PdfPageView : Gtk.DrawingArea {
     public Poppler.Page? page { get; set; }
+    private int highlighted_page = -1;
+    private GLib.List<Poppler.Rectangle?>? highlights;
 
     public PdfPageView() {
         set_draw_func(draw_page);
     }
 
     private static void draw_page(Gtk.DrawingArea area, Cairo.Context cr, int width, int height) {
-        var page = ((PdfPageView) area).page;
+        ((PdfPageView) area).render_page(cr, width, height);
+    }
+
+    internal void set_search_match(Poppler.Document? document, SearchPdfResult? match) {
+        highlights = null;
+        highlighted_page = -1;
+        if (document == null || match == null || match.highlight_phrase == null ||
+            match.page_number < 1 || match.page_number > document.get_n_pages()) return;
+        highlighted_page = match.page_number - 1;
+        var source = document.get_page(highlighted_page);
+        highlights = source.find_text_with_options(match.highlight_phrase, Poppler.FindFlags.WHOLE_WORDS_ONLY);
+    }
+
+    internal void render_page(Cairo.Context cr, int width, int height) {
+        var page = this.page;
         if (page == null) return;
         double w, h;
         page.get_size(out w, out h);
         if (w <= 0 || h <= 0) return;
         var scale = double.min(width / w, height / h);
+        cr.save();
         cr.translate((width - w * scale) / 2, (height - h * scale) / 2);
         cr.scale(scale, scale);
         cr.rectangle(0, 0, w, h);
@@ -22,6 +39,17 @@ internal class PdfPageView : Gtk.DrawingArea {
         cr.set_source_rgb(1, 1, 1);
         cr.paint();
         page.render(cr);
+        if (page.get_index() == highlighted_page && highlights != null) {
+            // Poppler search rectangles use a bottom-left origin. The rendered page
+            // uses a top-left origin and already incorporates the page rotation.
+            cr.set_operator(Cairo.Operator.MULTIPLY);
+            cr.set_source_rgba(1.0, 0.80, 0.12, 0.42);
+            foreach (var rect in highlights) {
+                cr.rectangle(rect.x1, h - rect.y2, rect.x2 - rect.x1, rect.y2 - rect.y1);
+            }
+            cr.fill();
+        }
+        cr.restore();
     }
 }
 
@@ -187,7 +215,8 @@ public class AssetPreviewPane : Object {
         text_button.set_active(true);
     }
 
-    public void show_pdf(CardAttachment attachment, string cached_path, int page_number = 1) {
+    public void show_pdf(CardAttachment attachment, string cached_path, int page_number = 1,
+                         SearchPdfResult? match = null) {
         set_header(attachment);
         texture = null;
         picture.set_paintable(null);
@@ -198,6 +227,7 @@ public class AssetPreviewPane : Object {
                 throw new IOError.INVALID_DATA("The requested page is no longer in this PDF.");
             }
             if (!text_button.get_visible()) page_index = page_number - 1;
+            pdf_view.set_search_match(pdf, match);
             set_fit();
             pdf_visual_state = "pdf";
             update_pdf_view();
@@ -562,6 +592,7 @@ public class AssetPreviewPane : Object {
 
     private void clear_pdf() {
         pdf_view.page = null;
+        pdf_view.set_search_match(null, null);
         pdf = null;
     }
 

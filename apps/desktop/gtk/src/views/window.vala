@@ -1353,7 +1353,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 if (AttachmentSelection.is_image(attachment)) {
                     asset_preview.show_image(attachment, cached_path);
                 } else if (is_pdf) {
-                    asset_preview.show_pdf(attachment, cached_path, page_number);
+                    asset_preview.show_pdf(attachment, cached_path, page_number, preview_pdf_match);
                 } else {
                     asset_preview.show_document(attachment);
                 }

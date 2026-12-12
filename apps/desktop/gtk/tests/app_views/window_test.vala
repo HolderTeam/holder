@@ -793,6 +793,33 @@ private void prepare_pdf_search(WindowStorageApi api, string asset_id = "matchin
     ));
 }
 
+private bool pdf_overlay_at(HolderLinux.PdfPageView view, int width, int height) {
+    var actual = new Cairo.ImageSurface(Cairo.Format.ARGB32, width, height);
+    var baseline = new Cairo.ImageSurface(Cairo.Format.ARGB32, width, height);
+    var plain = new HolderLinux.PdfPageView() { page = view.page };
+    view.render_page(new Cairo.Context(actual), width, height);
+    plain.render_page(new Cairo.Context(baseline), width, height);
+    actual.flush();
+    baseline.flush();
+
+    // Page 11 of the Langlois–Seignobos demo is 275 × 480 points. The phrase is
+    // near (65, 195) in rendered page coordinates.
+    var scale = double.min(width / 275.0, height / 480.0);
+    var x = (int) ((width - 275 * scale) / 2 + 65 * scale);
+    var y = (int) ((height - 480 * scale) / 2 + 195 * scale);
+    unowned var actual_pixels = actual.get_data();
+    unowned var baseline_pixels = baseline.get_data();
+    for (int row = y - 2; row <= y + 2; row++) {
+        for (int column = x - 3; column <= x + 3; column++) {
+            var offset = row * actual.get_stride() + column * 4;
+            for (int channel = 0; channel < 4; channel++) {
+                if (actual_pixels[offset + channel] != baseline_pixels[offset + channel]) return true;
+            }
+        }
+    }
+    return false;
+}
+
 private void test_pdf_search_opens_the_matching_attachment_and_page() {
     var f = new WindowFixture();
     var api = new WindowStorageApi();
@@ -815,6 +842,13 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     var resource_lists = api.list_resources_calls;
     w.on_workspace_search_result_activated(1);
     assert(wait_for_condition(() => f.preview_state() == "pdf" && f.shows_label("Page 11 of 11")));
+    HolderLinux.PdfPageView? view = null;
+    foreach (var widget in av_descendants(workspace.asset_preview.widget)) {
+        if (widget is HolderLinux.PdfPageView) view = (HolderLinux.PdfPageView) widget;
+    }
+    assert(view != null);
+    assert(pdf_overlay_at(view, 550, 480));
+    assert(pdf_overlay_at(view, 550, 960));
     assert(api.pdf_resource_reads == 1 && api.pdf_reference_reads == 1);
     assert(api.list_resources_calls == resource_lists);
     var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
@@ -824,6 +858,10 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     preview_button(workspace.asset_preview, "Previous page").clicked();
     w.apply_card_attachments(attachments);
     assert(f.shows_label("Page 10 of 11"));
+    assert(!pdf_overlay_at(view, 550, 480));
+    preview_button(workspace.asset_preview, "Next page").clicked();
+    assert(pdf_overlay_at(view, 550, 480));
+    preview_button(workspace.asset_preview, "Previous page").clicked();
     api.finish_pdf_references();
     assert(f.shows_label("Page 10 of 11"));
     assert(api.downloaded_asset == "matching-asset");
