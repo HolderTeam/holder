@@ -75,6 +75,14 @@ std::filesystem::path fingerprint_directory() {
 } // namespace
 #endif
 
+bool source_language_detection_enabled() {
+#ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
+  return true;
+#else
+  return false;
+#endif
+}
+
 std::string detect_source_language(std::span<const holder::contract::ExtractionPage> pages) {
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
   std::vector<std::array<std::string_view, 3>> samples;

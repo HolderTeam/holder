@@ -444,6 +444,7 @@ add_executable(holderd
   src/extraction/PdfText.cpp
   src/extraction/PdfExtractionWorker.cpp
   src/translation/TranslationPreview.cpp
+  src/translation/BackgroundPdfTranslation.cpp
   src/api/EventCursor.cpp
   src/api/Streams.cpp
   src/api/GoogleDriveOAuth.cpp

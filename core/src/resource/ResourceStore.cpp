@@ -11,6 +11,7 @@
 #include "resource/ExtractionStore.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
+#include "resource/TranslationStore.h"
 
 #include <algorithm>
 #include <chrono>
@@ -184,13 +185,15 @@ void ResourceStore::remove(const std::string& resource_id) {
       cards.touch_updated(card_id, now);
     resource_repo_.remove(resource_id);
   };
-  if (const auto records = extraction_deletion_records(bundle->resource, now); !records.empty()) {
+  auto records = extraction_deletion_records(bundle->resource, now);
+  if (auto suppression = automatic_translation_deletion_record(bundle->resource, now))
+    records.push_back(std::move(*suppression));
+  if (!records.empty()) {
     auto paths = std::vector<std::string>{path};
     for (const auto& record : records) {
       if (const auto prior = resource_repo_.get(record.resource.resource_id);
-          prior &&
-          (prior->project_id != project.project_id || prior->type != extraction_suppression_type))
-        throw std::runtime_error("extraction suppression ID is already in use");
+          prior && (prior->project_id != project.project_id || prior->type != record.resource.type))
+        throw std::runtime_error("suppression ID is already in use");
       writes.emplace_back(
           resource_rel_path(record.resource.resource_id),
           encode_manifest(project, render_resource_manifest(record))
@@ -210,7 +213,8 @@ void ResourceStore::remove(const std::string& resource_id) {
         paths,
         {},
         writes,
-        "Delete saved extraction",
+        bundle->resource.type == translation_resource_type ? "Delete saved translation"
+                                                           : "Delete saved extraction",
         {path}
     );
     return;

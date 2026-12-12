@@ -17,7 +17,11 @@ class EventService {
  public:
   // A missing resource ID requests discovery after the observer recovers.
   using ExtractionChanged = std::function<void(std::optional<std::string>)>;
-  explicit EventService(const std::filesystem::path& database, ExtractionChanged changed = {});
+  explicit EventService(
+      const std::filesystem::path& database,
+      ExtractionChanged changed = {},
+      ExtractionChanged translation_changed = {}
+  );
   ~EventService();
   void stop();
   std::shared_ptr<SseRegistry> streams() const { return streams_; }

@@ -203,6 +203,7 @@ add_executable(holder_daemon_tests
   ../src/api/OcrPacks.cpp
   ../src/api/support/VerifiedDownload.cpp
   ../src/translation/TranslationPreview.cpp
+  ../src/translation/BackgroundPdfTranslation.cpp
   ../src/api/EventCursor.cpp
   ../src/api/Streams.cpp
   ../src/api/GoogleDriveOAuth.cpp

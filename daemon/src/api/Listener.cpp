@@ -5,6 +5,8 @@
 #include "api/support/HttpResponses.h"
 #include "core/ActivityTracker.h"
 #include "extraction/PdfExtractionWorker.h"
+#include "translation/BackgroundPdfTranslation.h"
+#include "translation/LanguageDetection.h"
 
 #include <boost/beast/http.hpp>
 #include <memory>
@@ -279,6 +281,18 @@ void Listener::run(const holder::core::SignalHandler& signals) {
       spdlog::warn("Could not start the PDF extraction worker: {}", error.what());
     }
   }
+  std::shared_ptr<holder::translation::BackgroundPdfTranslation> pdf_translations;
+  if (translation_jobs_ && translation_jobs_->bundled_pack() &&
+      holder::translation::source_language_detection_enabled()) {
+    try {
+      pdf_translations = std::make_shared<holder::translation::BackgroundPdfTranslation>(
+          db_.path(),
+          *translation_jobs_
+      );
+    } catch (const std::system_error& error) {
+      spdlog::warn("Could not start the background PDF translation worker: {}", error.what());
+    }
+  }
   {
     std::lock_guard lock(event_service_mutex_);
     events_ = std::make_shared<holder::api::support::EventService>(
@@ -291,12 +305,17 @@ void Listener::run(const holder::core::SignalHandler& signals) {
               active->discover();
             }
           }
+        },
+        [worker = std::weak_ptr(pdf_translations)](std::optional<std::string> extraction_id) {
+          if (const auto active = worker.lock())
+            active->extraction_changed(std::move(extraction_id));
         }
     );
     if (stop_requested_.load()) events_->stop();
   }
   // Observe changes before discovery starts so writes during the sweep are also queued.
   if (pdf_extractions) pdf_extractions->discover();
+  if (pdf_translations) pdf_translations->extraction_changed(std::nullopt);
 
   ingress_workers_.clear();
   save_workers_.clear();
@@ -358,6 +377,7 @@ void Listener::run(const holder::core::SignalHandler& signals) {
   }
 
   stop();
+  pdf_translations.reset();
   pdf_extractions.reset();
 
   for (auto& worker : ingress_workers_) {

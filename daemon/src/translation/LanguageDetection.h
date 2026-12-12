@@ -12,6 +12,8 @@ struct SourceLanguageError : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+bool source_language_detection_enabled();
+
 // Suggest a language for saved text, using local fingerprints independently of installed
 // translation models. Throws SourceLanguageError if evidence or fingerprints are unavailable.
 std::string detect_source_language(std::span<const holder::contract::ExtractionPage> pages);

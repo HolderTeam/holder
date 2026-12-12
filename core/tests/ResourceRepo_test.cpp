@@ -441,10 +441,11 @@ TEST_CASE("Saved translation order breaks timestamp ties and supports legacy sav
   bundle.resource.metadata.erase("translation.save_order");
   resources.put_bundle(bundle);
   CHECK(resources.latest_translation_save_order("project-1234") == 10000002);
-  CHECK(
-      resources.list_translation_ids("project-1234", "extraction-1234", "en") ==
-      std::vector<std::string>{"zzzz-newer", "aaaa-older", "bbbb-legacy"}
-  );
+  const auto saved = resources.list_translations("project-1234", "extraction-1234", "en");
+  REQUIRE(saved.size() == 3);
+  CHECK(saved[0].resource_id == "zzzz-newer");
+  CHECK(saved[1].resource_id == "aaaa-older");
+  CHECK(saved[2].resource_id == "bbbb-legacy");
 }
 
 TEST_CASE("Resource repository validates ownership links", "[resource]") {

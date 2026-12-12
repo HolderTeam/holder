@@ -129,10 +129,11 @@ def register(contract: Contract) -> None:
         extraction_id: Annotated[ResourceId, Query()],
         target_language: Annotated[str, Query(min_length=1)],
     ) -> list[TranslationReference]:
-        """List saved translations for an extraction and target language, newest first.
+        """List saved translations for an extraction and target language.
 
-        Includes translations of previous revisions. The saved translation identifies its
-        exact source revision and is readable without the PDF or its source history.
+        List translations of the current extraction revision first when it is available.
+        Within each group, reviewed translations precede automatic translations, and
+        newer saves come first. Each result remains readable without the PDF or its source history.
         """
 
     @contract.core_operation(errors=[NotFound])

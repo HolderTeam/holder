@@ -22,6 +22,7 @@
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
 #include "resource/ResourceRepo.h"
+#include "resource/TranslationStore.h"
 
 #include <spdlog/spdlog.h>
 #include <sqlite3.h>
@@ -336,13 +337,19 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
   // A divergent merge can retain the other device's edited document and our deletion
   // record. Keep the Git history, but do not make the deleted document live again.
   std::unordered_set<std::string> suppressed_extractions;
+  std::unordered_set<std::string> translation_suppressions;
   for (const auto& bundle : resource_bundles) {
+    if (bundle.resource.type == holder::resource::translation_suppression_type)
+      translation_suppressions.insert(bundle.resource.resource_id);
     if (auto id = holder::resource::suppressed_extraction_id(bundle.resource))
       suppressed_extractions.insert(std::move(*id));
   }
   for (const auto& bundle : resource_bundles) {
     if (bundle.resource.type == "extraction" &&
         suppressed_extractions.contains(bundle.resource.resource_id))
+      continue;
+    if (const auto id = holder::resource::automatic_translation_suppression_id(bundle.resource);
+        id && translation_suppressions.contains(*id))
       continue;
     resource_repo.put_bundle(bundle);
     ++stats.resources;

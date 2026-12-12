@@ -19,7 +19,10 @@ namespace holder::api::support {
 class ChangeFeed {
  public:
   ChangeFeed(holder::platform::Db& db, EventJournal& journal);
-  void poll(const std::function<void(std::optional<std::string>)>& extraction_changed = {});
+  void poll(
+      const std::function<void(std::optional<std::string>)>& extraction_changed = {},
+      const std::function<void(std::optional<std::string>)>& translation_changed = {}
+  );
   const nlohmann::json& revisions() const { return revisions_; }
 
  private:
