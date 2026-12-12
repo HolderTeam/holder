@@ -17,6 +17,10 @@
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 
+#include <boost/process/v2/process.hpp>
+#include <boost/system/error_code.hpp>
+#include <spdlog/spdlog.h>
+
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -200,8 +204,46 @@ TEST_CASE("CLI startup can retry a failed database rebuild", "[cli][database][re
   holder::test::EnvGuard keys_env("HOLDER_TEST_KEYSTORE_DIR", (dir / "keys").string());
   CwdGuard cwd(std::filesystem::path(__FILE__).parent_path().parent_path());
   const auto paths = holder::core::Paths::resolve("holder");
-  const std::string start = "\"" + std::string(HOLDER_BIN_PATH) + "\" --reindex";
-  REQUIRE(run_command(start) == 0);
+  const auto start = [](const char* phase, int attempt) {
+    using Clock = std::chrono::steady_clock;
+    const auto began = Clock::now();
+    spdlog::info("Starting {} attempt {}", phase, attempt);
+    boost::asio::io_context context;
+    boost::process::v2::process child(context.get_executor(), HOLDER_BIN_PATH, {"--reindex"});
+    while (child.running()) {
+      if (Clock::now() - began >= std::chrono::seconds(90)) {
+        boost::system::error_code error;
+        child.terminate(error);
+        FAIL(
+            phase << " attempt " << attempt << " timed out after 90 seconds"
+                  << (error ? ". Could not terminate holderd: " + error.message() : "")
+        );
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        Clock::now() - began
+    );
+#ifndef _WIN32
+    // Boost also reports signal numbers as exit codes. SIGHUP can look like exit(1).
+    const int status = child.native_exit_code();
+    INFO(
+        phase << " attempt " << attempt << " " << describe_child_exit(status) << " after "
+              << elapsed.count() << " ms"
+    );
+    REQUIRE(WIFEXITED(status));
+#endif
+    spdlog::info(
+        "{} attempt {} exited {} after {} ms",
+        phase,
+        attempt,
+        child.exit_code(),
+        elapsed.count()
+    );
+    return child.exit_code();
+  };
+  const int initial_exit = start("initial startup", 1);
+  REQUIRE(initial_exit == 0);
 
   std::string project_id;
   std::string card_id;
@@ -226,14 +268,16 @@ TEST_CASE("CLI startup can retry a failed database rebuild", "[cli][database][re
     REQUIRE(blocked);
   }
   for (int attempt = 0; attempt < 2; ++attempt) {
-    REQUIRE(run_command(start) != 0);
+    const int blocked_exit = start("blocked recovery", attempt + 1);
+    REQUIRE(blocked_exit == 1);
     std::ifstream input(paths.db_path(), std::ios::binary);
     const std::string preserved{std::istreambuf_iterator<char>(input), {}};
     CHECK(preserved == corrupt);
     CHECK_FALSE(std::filesystem::exists(paths.db_path().string() + ".rebuild.tmp"));
   }
   REQUIRE(std::filesystem::remove(backups));
-  REQUIRE(run_command(start) == 0);
+  const int final_exit = start("final recovery", 1);
+  REQUIRE(final_exit == 0);
 
   holder::platform::Db rebuilt;
   rebuilt.open(paths.db_path());
