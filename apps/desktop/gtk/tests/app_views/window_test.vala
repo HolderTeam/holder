@@ -217,6 +217,7 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
     public int translation_reads;
     public int translation_discards;
     public HolderLinux.PdfTranslation? stored_translation;
+    public bool stored_translation_is_current = true;
     public HolderLinux.PdfTranslation? alternative_translation;
     public bool delay_translation_lookup;
     public SourceFunc? finish_translation_lookup;
@@ -251,6 +252,7 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
         assert(project_id == "p1" && extraction_id == "current" && preview.resource_id == null);
         translation_saves++;
         stored_translation = new HolderLinux.PdfTranslation("stored", preview.pages, new Json.Object());
+        stored_translation_is_current = true;
         return stored_translation;
     }
 
@@ -269,7 +271,7 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
         }
         var results = new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
         if (stored_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
-            stored_translation.resource_id, "Reviewed copy", 1710000000, false, true));
+            stored_translation.resource_id, "Reviewed copy", 1710000000, false, stored_translation_is_current));
         if (alternative_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
             alternative_translation.resource_id, "Other copy", 1700000000, true, false));
         return results;
@@ -1152,8 +1154,7 @@ private void test_translate_saved_pdf_text() {
     var earlier_pages = new string[11];
     for (int i = 0; i < 11; i++) earlier_pages[i] = "Earlier English page %d".printf(i + 1);
     api.stored_translation = new HolderLinux.PdfTranslation("stored", earlier_pages, new Json.Object());
-    api.alternative_translation = new HolderLinux.PdfTranslation("alternative",
-        {"Automatic page 1", "Automatic page 2"}, new Json.Object());
+    api.stored_translation_is_current = false;
     api.delay_translation_lookup = true;
     f.api = api;
     f.open_loaded();
@@ -1209,6 +1210,7 @@ private void test_translate_saved_pdf_text() {
     assert(preview_button(pane, "Open Saved Translation").get_visible());
     preview_button(pane, "Open Saved Translation").clicked();
     assert(wait_for_condition(() => api.translation_reads == 1 && reader.buffer.text == "Earlier English page 2"));
+    assert(f.shows_label("Reviewed copy · Reviewed · Earlier source revision"));
     preview_button(pane, "Back to PDF Text").clicked();
 
     preview_button(pane, "Translate to English").clicked();
@@ -1218,6 +1220,8 @@ private void test_translate_saved_pdf_text() {
     assert(wait_for_condition(() => f.shows_label("Unsaved English translation"), 3000));
     assert(api.translation_source == "fr" && api.translation_saves == 0);
     assert(reader.buffer.text == "English page 2" && f.shows_label("Page 2 of 11"));
+    api.alternative_translation = new HolderLinux.PdfTranslation("alternative",
+        {"Automatic page 1", "Automatic page 2"}, new Json.Object());
     preview_button(pane, "Save Translation").clicked();
     assert(f.shows_label("Saved English translation") && api.translation_saves == 1);
     preview_button(pane, "Back to PDF Text").clicked();

@@ -63,6 +63,13 @@ holder::contract::Extraction read_extraction_revision(
     const holder::contract::DocumentRevision& source
 );
 
+// Resolve the source identity without constructing an array of extracted pages.
+holder::contract::ExtractionSource read_extraction_source_revision(
+    holder::git::GitRepo& git,
+    const holder::model::Project& project,
+    const holder::contract::DocumentRevision& source
+);
+
 // Save the first automatic result, if the source is still the same asset in this project.
 bool save_extraction(
     holder::platform::Db& db,
