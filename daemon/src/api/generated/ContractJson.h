@@ -3714,6 +3714,12 @@ inline json codec<holder::contract::TranslationReference>::encode(
 ) {
   json result = json::object();
   result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["label"] = codec<std::string>::encode(value.label);
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  result["automatic"] = codec<bool>::encode(value.automatic);
+  result["source_is_current"] = value.source_is_current
+                                    ? codec<bool>::encode(*value.source_is_current)
+                                    : json(nullptr);
   return result;
 }
 inline holder::contract::TranslationReference codec<holder::contract::TranslationReference>::decode(
@@ -3721,7 +3727,8 @@ inline holder::contract::TranslationReference codec<holder::contract::Translatio
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a TranslationReference object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "resource_id")
+    if (it.key() != "resource_id" && it.key() != "label" && it.key() != "created_at" &&
+        it.key() != "automatic" && it.key() != "source_is_current")
       throw std::invalid_argument("TranslationReference has no field " + it.key());
   holder::contract::TranslationReference out;
   if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
@@ -3734,6 +3741,33 @@ inline holder::contract::TranslationReference codec<holder::contract::Translatio
     );
   } else {
     throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("label") && !value.at("label").is_null()) {
+    const auto& item = value.at("label");
+    out.label = check_text(
+        decode_field<std::string>(item, "label"),
+        "label",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("label is required and must not be null");
+  }
+  if (value.contains("created_at") && !value.at("created_at").is_null()) {
+    const auto& item = value.at("created_at");
+    out.created_at = decode_field<long long>(item, "created_at");
+  } else {
+    throw std::invalid_argument("created_at is required and must not be null");
+  }
+  if (value.contains("automatic") && !value.at("automatic").is_null()) {
+    const auto& item = value.at("automatic");
+    out.automatic = decode_field<bool>(item, "automatic");
+  } else {
+    throw std::invalid_argument("automatic is required and must not be null");
+  }
+  if (value.contains("source_is_current") && !value.at("source_is_current").is_null()) {
+    const auto& item = value.at("source_is_current");
+    out.source_is_current = decode_field<bool>(item, "source_is_current");
   }
   return out;
 }

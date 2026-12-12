@@ -821,6 +821,11 @@ struct Translation : NewTranslation {
 /// A saved translation linked to an extraction.
 struct TranslationReference {
   std::string resource_id; ///< The resource ID to pass to get_translation.
+  std::string label; ///< The current label of the saved translation.
+  long long created_at{}; ///< When the translation was first saved.
+  bool automatic{}; ///< Whether Holder saved this translation automatically.
+  std::optional<bool> source_is_current; ///< Whether the pinned extraction matches the current
+                                         ///< snapshot, if both are available.
 };
 
 /// The exact asset bytes from which text was extracted.

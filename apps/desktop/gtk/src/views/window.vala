@@ -511,7 +511,7 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.ocr_preview_requested.connect((language) => preview_pdf_ocr.begin(language));
         asset_preview.ocr_save_requested.connect((preview) => save_pdf_ocr.begin(preview));
         asset_preview.translate_requested.connect((language) => translate_pdf.begin(language));
-        asset_preview.saved_translation_requested.connect(() => reopen_pdf_translation.begin());
+        asset_preview.saved_translation_requested.connect(choice => reopen_pdf_translation.begin(choice));
         asset_preview.translation_save_requested.connect((preview) => save_pdf_translation.begin(preview));
         asset_preview.translation_languages_requested.connect(workspace.show_ai_languages);
         asset_preview.attach_requested.connect(() => pick_attachment.begin());
@@ -1473,12 +1473,11 @@ public class MainWindow : Adw.ApplicationWindow {
     private async void find_pdf_translation(AttachmentLoadTicket ticket, IPdfTranslationApi api,
                                             string extraction_id, uint generation) {
         try {
-            var resource_id = yield api.find_pdf_translation(ticket.attachment.resource.project_id, extraction_id);
-            if (resource_id != null && saved_pdf_translation_id == null &&
-                generation == pdf_translation_lookup_generation &&
+            var results = yield api.list_pdf_translations(ticket.attachment.resource.project_id, extraction_id);
+            if (generation == pdf_translation_lookup_generation &&
                 is_translation_source_current(ticket, api, extraction_id)) {
-                saved_pdf_translation_id = resource_id;
-                asset_preview.offer_saved_pdf_translation();
+                saved_pdf_translation_id = results.size > 0 ? results[0].resource_id : null;
+                asset_preview.offer_saved_pdf_translations(results);
             }
         } catch (Error e) {
             debug("Could not list saved PDF translations: %s", e.message);
@@ -1535,17 +1534,18 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.show_translation_error(message, true, needs_model);
     }
 
-    private async void reopen_pdf_translation() {
+    private async void reopen_pdf_translation(SavedPdfTranslation? choice) {
         var ticket = preview_load_ticket;
         var api = controller.get_api_client() as IPdfTranslationApi;
         var extraction_id = saved_pdf_extraction_id;
-        var resource_id = saved_pdf_translation_id;
+        var resource_id = choice?.resource_id ?? saved_pdf_translation_id;
         var generation = asset_preview.translation_generation;
         if (ticket == null || api == null || extraction_id == null || resource_id == null ||
             !is_translation_current(ticket, api, extraction_id, generation)) return;
         try {
             var result = yield api.read_pdf_translation(ticket.attachment.resource.project_id, extraction_id, resource_id);
-            if (is_translation_current(ticket, api, extraction_id, generation)) asset_preview.show_translation_result(result);
+            if (is_translation_current(ticket, api, extraction_id, generation))
+                asset_preview.show_translation_result(result, choice);
         } catch (Error e) {
             if (is_translation_current(ticket, api, extraction_id, generation))
                 asset_preview.show_translation_error(e.message, false, false);
@@ -1564,6 +1564,7 @@ public class MainWindow : Adw.ApplicationWindow {
             if (is_translation_current(ticket, api, extraction_id, generation)) {
                 saved_pdf_translation_id = result.resource_id;
                 asset_preview.show_translation_result(result);
+                find_pdf_translation.begin(ticket, api, extraction_id, ++pdf_translation_lookup_generation);
             }
         } catch (Error e) {
             if (is_translation_current(ticket, api, extraction_id, generation))

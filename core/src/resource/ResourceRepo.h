@@ -36,6 +36,8 @@ class ResourceRepo {
     std::string resource_id;
     std::string source_revision;
     bool automatic;
+    std::string label;
+    std::int64_t created_at;
   };
   std::vector<SavedTranslation> list_translations(
       const std::string& project_id,

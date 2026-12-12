@@ -380,7 +380,8 @@ std::vector<ResourceRepo::SavedTranslation> ResourceRepo::list_translations(
 ) const {
   Statement stmt(
       db_.handle(),
-      "SELECT r.resource_id, revision.value, automatic.value = 'true' FROM resources r "
+      "SELECT r.resource_id, revision.value, automatic.value = 'true', r.label, r.created_at "
+      "FROM resources r "
       "JOIN resource_metadata s ON s.resource_id = r.resource_id "
       "JOIN resource_metadata l ON l.resource_id = r.resource_id "
       "LEFT JOIN resource_metadata o ON o.resource_id = r.resource_id "
@@ -404,7 +405,9 @@ std::vector<ResourceRepo::SavedTranslation> ResourceRepo::list_translations(
     result.push_back(
         {text_column(stmt.get(), 0),
          text_column(stmt.get(), 1),
-         sqlite3_column_int(stmt.get(), 2) != 0}
+         sqlite3_column_int(stmt.get(), 2) != 0,
+         text_column(stmt.get(), 3),
+         sqlite3_column_int64(stmt.get(), 4)}
     );
   if (rc != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db_.handle()));
   return result;

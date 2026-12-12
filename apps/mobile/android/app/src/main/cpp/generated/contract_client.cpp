@@ -1403,11 +1403,17 @@ jobject to_java_holder_translation(JNIEnv* env, const holder_translation& value)
 jobject to_java_holder_translation_reference(JNIEnv* env, const holder_translation_reference& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/TranslationReference");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;JZLjava/lang/Boolean;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[1] = {};
+  jvalue args[5] = {};
   args[0].l = locals.add(string(env, value.resource_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.label));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].j = static_cast<jlong>(value.created_at);
+  args[3].z = static_cast<jboolean>(value.automatic ? JNI_TRUE : JNI_FALSE);
+  args[4].l = locals.add((value.source_is_current ? box_bool(env, *value.source_is_current) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }

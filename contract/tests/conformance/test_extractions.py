@@ -151,6 +151,10 @@ def write_pdf(path: Path, scan: bytes | None = None, texts=(b"First page", b"Phr
     return bytes(data)
 
 
+def translation_ids(results):
+    return [item["resource_id"] for item in results]
+
+
 def eventually(read, accepts, timeout=20):
     deadline = time.monotonic() + timeout
     while True:
@@ -354,9 +358,9 @@ def test_ocr_preserves_pdf_page_numbers_and_saves_standalone_image_text(
                     assert api.call("discard_translation_preview", project_id=project, job_id=job["job_id"]) == {
                         "discarded": True,
                     }
-                    assert api.call("list_extraction_translations", project_id=project,
-                                    extraction_id=extraction_id, target_language="en") == [
-                        {"resource_id": translation["resource_id"]},
+                    assert translation_ids(api.call("list_extraction_translations", project_id=project,
+                                                    extraction_id=extraction_id, target_language="en")) == [
+                        translation["resource_id"],
                     ]
                     daemon.restart()
                     assert api.call("get_translation", project_id=project,
@@ -806,8 +810,8 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=translated["resource_id"]) == translated
         params = {"extraction_id": document, "target_language": "fr"}
-        assert api.call("list_extraction_translations", project_id=project, **params) == [
-            {"resource_id": translated["resource_id"]},
+        assert translation_ids(api.call("list_extraction_translations", project_id=project, **params)) == [
+            translated["resource_id"],
         ]
         assert api.call("list_extraction_translations", project_id=foreign, **params) == []
         assert api.call("list_extraction_translations", project_id=project,
@@ -981,9 +985,9 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR")
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
-        assert api.call("list_extraction_translations", project_id=project,
-                        extraction_id=extraction["resource_id"], target_language="en") == [
-            {"resource_id": saved["resource_id"]},
+        assert translation_ids(api.call("list_extraction_translations", project_id=project,
+                                        extraction_id=extraction["resource_id"], target_language="en")) == [
+            saved["resource_id"],
         ]
     finally:
         daemon.close()
@@ -1108,7 +1112,7 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         assert api.call("get_translation", project_id=project, resource_id=translation_id) == saved
         assert english_hits() == [hit]
         reviewed_original = review(document, saved["source"]["revision_oid"])
-        assert translations(document) == [{"resource_id": reviewed_original["resource_id"]}, translation]
+        assert translation_ids(translations(document)) == [reviewed_original["resource_id"], translation_id]
 
         correction = french.decode().replace("neuf heures", "midi")
         api.call("update_resource", project_id=project, resource_id=document,
@@ -1122,8 +1126,11 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         current_hit, = english_hits()
         assert current_hit["translation_id"] == translation_id
         assert current_hit["page_text_sha256"] == hashlib.sha256(refreshed["pages"][1]["text"].encode()).hexdigest()
-        assert translations(reviewed_document) == [{"resource_id": reviewed["resource_id"]}]
-        assert translations(document) == [translation, {"resource_id": reviewed_original["resource_id"]}]
+        assert translation_ids(translations(reviewed_document)) == [reviewed["resource_id"]]
+        current, preceding = translations(document)
+        assert current["resource_id"] == translation_id and current["automatic"] and current["source_is_current"]
+        assert preceding["resource_id"] == reviewed_original["resource_id"]
+        assert not preceding["automatic"] and preceding["source_is_current"] is False
         assert api.call("get_translation", project_id=project,
                         resource_id=reviewed_original["resource_id"]) == reviewed_original
         api.call("delete_resource", project_id=project, resource_id=translation_id)
@@ -1142,7 +1149,7 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
                 return received.call("list_extraction_translations", project_id=project,
                                      extraction_id=extraction_id, target_language="en")
 
-            assert eventually(lambda: incoming(document), bool) == [translation]
+            assert translation_ids(eventually(lambda: incoming(document), bool)) == [translation_id]
             incoming_reviewed, = eventually(lambda: incoming(reviewed_document), bool)
             assert incoming_reviewed["resource_id"] != reviewed["resource_id"]
             automatic = received.call("get_translation", project_id=project,
@@ -1157,8 +1164,12 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
             receiver.close()
 
         def assert_synced_translations():
-            assert translations(document) == [{"resource_id": reviewed_original["resource_id"]}]
-            assert translations(reviewed_document) == [{"resource_id": reviewed["resource_id"]}, incoming_reviewed]
+            assert translation_ids(translations(document)) == [reviewed_original["resource_id"]]
+            results = translations(reviewed_document)
+            assert translation_ids(results) == [reviewed["resource_id"], incoming_reviewed["resource_id"]]
+            assert all(item["source_is_current"] for item in results)
+            assert results[0]["label"] == "PDF translation" and results[0]["created_at"] == reviewed["created_at"]
+            assert not results[0]["automatic"] and results[1]["automatic"]
             with pytest.raises(OperationError) as suppressed:
                 api.call("get_translation", project_id=project, resource_id=translation_id)
             assert suppressed.value.kind == "NotFound"

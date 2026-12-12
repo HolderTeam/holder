@@ -1553,6 +1553,10 @@ holder_translation_reference to_c(
 ) {
   holder_translation_reference out{};
   out.resource_id = copy(arena, value.resource_id);
+  out.label = copy(arena, value.label);
+  out.created_at = value.created_at;
+  out.automatic = value.automatic;
+  out.source_is_current = copy_value<bool>(arena, value.source_is_current);
   return out;
 }
 

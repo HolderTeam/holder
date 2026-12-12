@@ -25593,12 +25593,45 @@
           "resource_id": {
             "$ref": "#/components/schemas/ResourceId",
             "description": "The resource ID to pass to get_translation."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The current label of the saved translation."
+          },
+          "created_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Created At",
+            "description": "When the translation was first saved."
+          },
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic",
+            "description": "Whether Holder saved this translation automatically."
+          },
+          "source_is_current": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Is Current",
+            "description": "Whether the pinned extraction matches the current snapshot, if both are available."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "resource_id"
+          "resource_id",
+          "label",
+          "created_at",
+          "automatic"
         ],
         "title": "TranslationReference",
         "description": "A saved translation linked to an extraction."

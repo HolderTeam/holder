@@ -275,12 +275,19 @@ std::vector<TranslationReference> list_extraction_translations(
   std::vector<std::pair<Preference, TranslationReference>> ranked;
   ranked.reserve(saved.size());
   for (auto& translation : saved) {
-    const bool same_blob = current &&
-                           extraction_blob(repo, {extraction_id, translation.source_revision}) ==
-                               current;
+    const auto pinned = current
+                            ? extraction_blob(repo, {extraction_id, translation.source_revision})
+                            : std::nullopt;
+    const auto source_is_current = pinned ? std::optional{pinned == current} : std::nullopt;
     ranked.emplace_back(
-        Preference{!same_blob, translation.automatic},
-        TranslationReference{std::move(translation.resource_id)}
+        Preference{!source_is_current.value_or(false), translation.automatic},
+        TranslationReference{
+            std::move(translation.resource_id),
+            std::move(translation.label),
+            translation.created_at,
+            translation.automatic,
+            source_is_current
+        }
     );
   }
   std::ranges::stable_sort(ranked, {}, [](const auto& entry) {

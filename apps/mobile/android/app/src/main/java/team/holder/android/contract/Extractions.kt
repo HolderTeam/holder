@@ -53,6 +53,14 @@ data class Translation(
 data class TranslationReference(
     /** The resource ID to pass to get_translation. */
     val resourceId: String,
+    /** The current label of the saved translation. */
+    val label: String,
+    /** When the translation was first saved. */
+    val createdAt: Long,
+    /** Whether Holder saved this translation automatically. */
+    val automatic: Boolean,
+    /** Whether the pinned extraction matches the current snapshot, if both are available. */
+    val sourceIsCurrent: Boolean? = null,
 )
 
 /** The exact asset bytes from which text was extracted. */

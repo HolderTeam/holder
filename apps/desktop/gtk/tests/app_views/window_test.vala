@@ -217,6 +217,7 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
     public int translation_reads;
     public int translation_discards;
     public HolderLinux.PdfTranslation? stored_translation;
+    public HolderLinux.PdfTranslation? alternative_translation;
     public bool delay_translation_lookup;
     public SourceFunc? finish_translation_lookup;
 
@@ -258,21 +259,29 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
         translation_discards++;
     }
 
-    public async string? find_pdf_translation(string project_id, string extraction_id) throws Error {
+    public async Gee.ArrayList<HolderLinux.SavedPdfTranslation> list_pdf_translations(
+        string project_id, string extraction_id
+    ) throws Error {
         assert(project_id == "p1" && extraction_id == "current");
         if (delay_translation_lookup) {
-            finish_translation_lookup = find_pdf_translation.callback;
+            finish_translation_lookup = list_pdf_translations.callback;
             yield;
         }
-        return stored_translation?.resource_id;
+        var results = new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
+        if (stored_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
+            stored_translation.resource_id, "Reviewed copy", 1710000000, false, true));
+        if (alternative_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
+            alternative_translation.resource_id, "Other copy", 1700000000, true, false));
+        return results;
     }
 
     public async HolderLinux.PdfTranslation read_pdf_translation(string project_id, string extraction_id,
                                                                   string resource_id) throws Error {
-        assert(project_id == "p1" && extraction_id == "current" && resource_id == "stored");
-        assert(stored_translation != null);
+        assert(project_id == "p1" && extraction_id == "current");
+        var result = resource_id == stored_translation?.resource_id ? stored_translation : alternative_translation;
+        assert(result != null && resource_id == result.resource_id);
         translation_reads++;
-        return stored_translation;
+        return result;
     }
 }
 
@@ -1084,6 +1093,8 @@ private void test_translate_saved_pdf_text() {
     var earlier_pages = new string[11];
     for (int i = 0; i < 11; i++) earlier_pages[i] = "Earlier English page %d".printf(i + 1);
     api.stored_translation = new HolderLinux.PdfTranslation("stored", earlier_pages, new Json.Object());
+    api.alternative_translation = new HolderLinux.PdfTranslation("alternative",
+        {"Automatic page 1", "Automatic page 2"}, new Json.Object());
     api.delay_translation_lookup = true;
     f.api = api;
     f.open_loaded();
@@ -1131,6 +1142,7 @@ private void test_translate_saved_pdf_text() {
     preview_button(pane, "Back to PDF Text").clicked();
     api.delay_translation = false;
     api.finish_translation();
+    api.delay_translation_lookup = false;
     api.finish_translation_lookup();
     av_settle();
     assert(reader.buffer.text == "Texte français 2" && api.translation_saves == 0);
@@ -1153,6 +1165,28 @@ private void test_translate_saved_pdf_text() {
     assert(reader.buffer.text == "Texte français 2");
     preview_button(pane, "Open Saved Translation").clicked();
     assert(wait_for_condition(() => api.translation_reads == 2 && reader.buffer.text == "English page 2"));
+    preview_button(pane, "Back to PDF Text").clicked();
+    Gtk.MenuButton? menu = null;
+    foreach (var widget in av_descendants(pane.widget)) {
+        if (widget is Gtk.MenuButton && ((Gtk.MenuButton) widget).get_label() == "Saved Translations") {
+            menu = (Gtk.MenuButton) widget;
+            break;
+        }
+    }
+    assert(menu != null && menu.get_visible());
+    menu.popup();
+    Gtk.Button? alternative = null;
+    foreach (var widget in av_descendants(menu.get_popover())) {
+        if (widget is Gtk.Button && ((Gtk.Button) widget).get_label()?.has_prefix("Other copy · Automatic") == true) {
+            alternative = (Gtk.Button) widget;
+            break;
+        }
+    }
+    assert(alternative != null && alternative.get_label().contains("Earlier source revision"));
+    alternative.clicked();
+    assert(wait_for_condition(() => api.translation_reads == 3 && reader.buffer.text == "Automatic page 2"));
+    assert(f.shows_label("Page 2 of 2"));
+    assert(f.shows_label("Other copy · Automatic · Earlier source revision"));
     f.destroy();
 }
 

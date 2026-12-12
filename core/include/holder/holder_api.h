@@ -1182,6 +1182,11 @@ typedef struct holder_translation {
 /* A saved translation linked to an extraction. */
 typedef struct holder_translation_reference {
   const char* resource_id; /* The resource ID to pass to get_translation. */
+  const char* label; /* The current label of the saved translation. */
+  int64_t created_at; /* When the translation was first saved. */
+  bool automatic; /* Whether Holder saved this translation automatically. */
+  const bool* source_is_current; /* Whether the pinned extraction matches the current snapshot, if
+                                    both are available. May be NULL. */
 } holder_translation_reference;
 
 typedef struct holder_translation_reference_list {
