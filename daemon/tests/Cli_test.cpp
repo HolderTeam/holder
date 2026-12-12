@@ -219,6 +219,15 @@ TEST_CASE("CLI startup can retry a failed database rebuild", "[cli][database][re
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         Clock::now() - began
     );
+#ifndef _WIN32
+    // Boost also reports signal numbers as exit codes. SIGHUP can look like exit(1).
+    const int status = child.native_exit_code();
+    INFO(
+        phase << " attempt " << attempt << " " << describe_child_exit(status) << " after "
+              << elapsed.count() << " ms"
+    );
+    REQUIRE(WIFEXITED(status));
+#endif
     spdlog::info(
         "{} attempt {} exited {} after {} ms",
         phase,
@@ -228,7 +237,8 @@ TEST_CASE("CLI startup can retry a failed database rebuild", "[cli][database][re
     );
     return child.exit_code();
   };
-  REQUIRE(start("initial startup", 1) == 0);
+  const int initial_exit = start("initial startup", 1);
+  REQUIRE(initial_exit == 0);
 
   std::string project_id;
   std::string card_id;
@@ -253,14 +263,16 @@ TEST_CASE("CLI startup can retry a failed database rebuild", "[cli][database][re
     REQUIRE(blocked);
   }
   for (int attempt = 0; attempt < 2; ++attempt) {
-    REQUIRE(start("blocked recovery", attempt + 1) == 1);
+    const int blocked_exit = start("blocked recovery", attempt + 1);
+    REQUIRE(blocked_exit == 1);
     std::ifstream input(paths.db_path(), std::ios::binary);
     const std::string preserved{std::istreambuf_iterator<char>(input), {}};
     CHECK(preserved == corrupt);
     CHECK_FALSE(std::filesystem::exists(paths.db_path().string() + ".rebuild.tmp"));
   }
   REQUIRE(std::filesystem::remove(backups));
-  REQUIRE(start("final recovery", 1) == 0);
+  const int final_exit = start("final recovery", 1);
+  REQUIRE(final_exit == 0);
 
   holder::platform::Db rebuilt;
   rebuilt.open(paths.db_path());
