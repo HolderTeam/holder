@@ -6,9 +6,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,6 +31,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -63,6 +68,7 @@ import team.holder.android.ui.markdown.HolderMarkdownViewer
 import team.holder.android.ui.screens.CardEditScreen
 import team.holder.android.ui.screens.PdfAttachmentViewer
 import team.holder.android.ui.screens.ResourcesScreen
+import team.holder.android.ui.screens.editWithAttachmentText
 
 /**
  * Non-image resources need a real imported Asset to render against -- HolderMarkdownViewer's
@@ -77,7 +83,7 @@ import team.holder.android.ui.screens.ResourcesScreen
 @RunWith(AndroidJUnit4::class)
 class ResourceAttachmentViewerTest {
     @get:Rule
-    val composeRule = holderComposeRule()
+    val composeRule = holderAndroidComposeRule<ComponentActivity>()
 
     // rememberResourceAttachmentKind resolves asynchronously (a real HolderNative.getResource
     // JNI round trip inside a LaunchedEffect, starting from ResourceAttachmentKind.Loading) --
@@ -114,7 +120,7 @@ class ResourceAttachmentViewerTest {
     }
 
     @Test
-    fun resources_extractsAndReviewsTextFromAnEncryptedImage() {
+    fun resources_preservesEncryptedImageCorrectionsAcrossRecreationAndInsertsOnce() {
         val project = HolderNative.createProject("Image OCR", "encrypted_git")
         val original = "# Notes\n\nExisting text"
         val card = HolderNative.createCard(project.projectId, "Notes", original)
@@ -139,27 +145,37 @@ class ResourceAttachmentViewerTest {
         }
         HolderNative.importAsset(project.projectId, card.cardId, locationId, sourceFile.absolutePath)
 
-        composeRule.setContent {
-            var editing by remember { mutableStateOf(false) }
-            var insertion by remember { mutableStateOf<String?>(null) }
-            if (editing) {
-                CardEditScreen(
-                    screenTitle = "Edit card",
-                    initialTitle = card.title,
-                    initialContent = original,
-                    projectId = project.projectId,
-                    cardId = card.cardId,
-                    attachmentText = insertion,
-                    onAttachmentTextInserted = { insertion = null },
-                    onDone = {},
-                )
-            } else {
-                ResourcesScreen(project.projectId, card.cardId, card.title, Unit, onBack = {}, onInsertText = {
-                    insertion = it
-                    editing = true
-                })
+        val scenario = composeRule.activityRule.scenario
+        var cardLoaded by mutableStateOf(false)
+        fun showScreens() {
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    val nav = rememberNavController()
+                    NavHost(nav, startDestination = "resources") {
+                        composable("resources") {
+                            ResourcesScreen(project.projectId, card.cardId, card.title, Unit, onBack = {}) { text ->
+                                nav.editWithAttachmentText(project.projectId, card.cardId, text)
+                            }
+                        }
+                        composable("projects/{projectId}/cards/{cardId}/edit") {
+                            if (!cardLoaded) {
+                                Text("Loading card")
+                            } else {
+                                CardEditScreen(
+                                    screenTitle = "Edit card",
+                                    initialTitle = card.title,
+                                    initialContent = original,
+                                    projectId = project.projectId,
+                                    cardId = card.cardId,
+                                    onDone = {},
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
+        showScreens()
         composeRule.waitUntil(backgroundWorkTimeoutMs) {
             composeRule.onAllNodesWithText("Extract text").fetchSemanticsNodes().isNotEmpty()
         }
@@ -168,8 +184,25 @@ class ResourceAttachmentViewerTest {
             composeRule.onAllNodesWithText("Meeting notes").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Meeting notes").performTextReplacement("Reviewed meeting notes")
+        composeRule.waitForIdle()
+        scenario.recreate()
+        showScreens()
+        composeRule.onNodeWithText("Reviewed meeting notes").assertIsDisplayed()
         assertEquals(original, HolderNative.getCardContent(project.projectId, card.cardId))
         composeRule.onNodeWithText("Add to card").performClick()
+        composeRule.onNodeWithText("Loading card").assertIsDisplayed()
+        scenario.recreate()
+        showScreens()
+        composeRule.onNodeWithText("Loading card").assertIsDisplayed()
+        composeRule.runOnIdle { cardLoaded = true }
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText("Reviewed meeting notes", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        scenario.recreate()
+        showScreens()
+        val body = composeRule.onNodeWithText("Reviewed meeting notes", substring = true)
+            .fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals("Existing text\n\nReviewed meeting notes", body.removePrefix("# Notes\n\n").trimEnd())
         composeRule.waitUntil(backgroundWorkTimeoutMs) {
             HolderNative.getCardContent(project.projectId, card.cardId).trimEnd() ==
                 "$original\n\nReviewed meeting notes"

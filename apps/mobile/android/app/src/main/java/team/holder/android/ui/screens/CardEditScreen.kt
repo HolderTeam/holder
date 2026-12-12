@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -119,8 +120,6 @@ fun CardEditScreen(
     writer: CardWriter = HolderCardWriter,
     // Null: the app's own store under filesDir.
     recoveryStore: EditorRecoveryStore? = null,
-    attachmentText: String? = null,
-    onAttachmentTextInserted: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Every launch on this scope says Dispatchers.Main.immediate explicitly: under the Compose
@@ -187,11 +186,13 @@ fun CardEditScreen(
         separateBodyState.undoState
     }
     val activeBodyState = if (separateTitle) separateBodyState else firstLineBodyState
-    LaunchedEffect(settingsLoaded, attachmentText) {
+    val insertion = viewModel<PendingAttachmentText>()
+    LaunchedEffect(settingsLoaded, insertion.text) {
+        val attachmentText = insertion.text
         if (settingsLoaded && attachmentText != null) {
             activeBodyState.edit { placeCursorBeforeCharAt(length) }
             insertOwnLine(activeBodyState, attachmentText)
-            onAttachmentTextInserted()
+            insertion.text = null
         }
     }
 

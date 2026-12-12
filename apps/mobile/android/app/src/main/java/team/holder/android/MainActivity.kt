@@ -81,6 +81,7 @@ import team.holder.android.ui.screens.AppearanceSettingsScreen
 import team.holder.android.ui.screens.BackupSettingsScreen
 import team.holder.android.ui.screens.CalendarScreen
 import team.holder.android.ui.screens.CardEditScreen
+import team.holder.android.ui.screens.editWithAttachmentText
 import team.holder.android.ui.screens.CardHistoryScreen
 import team.holder.android.ui.screens.ConnectionsScreen
 import team.holder.android.ui.screens.CardListScreen
@@ -635,7 +636,6 @@ private fun HolderNavHost(
     // Set alongside selectedCardTitle/selectedCardContent by the same onEdit callback below,
     // right before navigating from the reader into the edit route. Other entry points clear it.
     var pendingEditCursorOffset by remember { mutableStateOf<Int?>(null) }
-    var pendingAttachmentText by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var cardListRefreshKey by remember { mutableIntStateOf(0) }
     var cardViewRefreshKey by remember { mutableIntStateOf(0) }
     var connectionsRefreshKey by remember { mutableIntStateOf(0) }
@@ -1139,7 +1139,6 @@ private fun HolderNavHost(
                     selectedCardContent = content
                     selectedCardContentId = activeCardId
                     pendingEditCursorOffset = cursorOffset
-                    pendingAttachmentText = null
                     navController.navigate("projects/$projectId/cards/$activeCardId/edit")
                 },
                 onNavigateToCard = { targetCardId, title ->
@@ -1274,8 +1273,7 @@ private fun HolderNavHost(
                 onInsertText = { text ->
                     selectedCardContentId = null
                     pendingEditCursorOffset = null
-                    pendingAttachmentText = Triple(projectId, cardId, text)
-                    navController.navigate("projects/$projectId/cards/$cardId/edit")
+                    navController.editWithAttachmentText(projectId, cardId, text)
                 },
             )
         }
@@ -1399,8 +1397,6 @@ private fun HolderNavHost(
                 initialTitle = initialTitle,
                 initialContent = initialContent,
                 initialCursorOffset = pendingEditCursorOffset,
-                attachmentText = pendingAttachmentText?.takeIf { it.first == projectId && it.second == cardId }?.third,
-                onAttachmentTextInserted = { pendingAttachmentText = null },
                 projectId = projectId,
                 cardId = cardId,
                 onDone = {

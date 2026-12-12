@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,6 +59,7 @@ import team.holder.android.R
 import team.holder.android.resource.AttachFlowConnectDialog
 import team.holder.android.resource.createCameraCaptureUri
 import team.holder.android.resource.openResourceExternally
+import team.holder.android.resource.recognizeImageAttachment
 import team.holder.android.resource.rememberAttachFlow
 import team.holder.android.resource.supportsAttachmentTextRecognition
 import team.holder.android.ui.CenteredMessage
@@ -89,6 +91,7 @@ fun ResourcesScreen(
     onInsertText: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val review = viewModel<AttachmentTextReview>()
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
     var viewerAttachment by remember { mutableStateOf<HolderOutgoingLink?>(null) }
     var showAttachSheet by remember { mutableStateOf(false) }
@@ -188,7 +191,10 @@ fun ResourcesScreen(
                                     link = link,
                                     onOpenImage = { viewerAttachment = link },
                                     onDetach = { detachCandidate = link },
-                                    onInsertText = onInsertText,
+                                    onExtractText = {
+                                        val app = context.applicationContext
+                                        review.start { recognizeImageAttachment(app, projectId, link.toCardId) }
+                                    },
                                 )
                             }
                         }
@@ -197,6 +203,8 @@ fun ResourcesScreen(
             }
         }
     }
+
+    if (review.open) AttachmentTextDialog(review, onInsertText)
 
     viewerAttachment?.let { link ->
         ResourceImageViewerDialog(
@@ -326,7 +334,7 @@ private fun AttachmentRow(
     link: HolderOutgoingLink,
     onOpenImage: () -> Unit,
     onDetach: () -> Unit,
-    onInsertText: (String) -> Unit,
+    onExtractText: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -334,7 +342,6 @@ private fun AttachmentRow(
     val displayName = link.label ?: "Attachment"
     val kind = rememberResourceAttachmentKind(projectId, link.toCardId, displayName)
     var pdfOpen by rememberSaveable(projectId, link.toCardId) { mutableStateOf(false) }
-    var extractText by remember(projectId, link.toCardId) { mutableStateOf(false) }
 
     Column {
         ListItem(
@@ -356,7 +363,7 @@ private fun AttachmentRow(
             },
             content = { Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             supportingContent = if (kind is ResourceAttachmentKind.Image && supportsAttachmentTextRecognition(kind.mediaType)) {
-                { TextButton(onClick = { extractText = true }) { Text("Extract text") } }
+                { TextButton(onClick = onExtractText) { Text("Extract text") } }
             } else null,
             trailingContent = { TextButton(onClick = onDetach) { Text("Detach") } },
             modifier = Modifier.combinedClickable(
@@ -379,17 +386,6 @@ private fun AttachmentRow(
         )
         if (pdfOpen && kind is ResourceAttachmentKind.Pdf) {
             PdfAttachmentViewer(projectId, kind.asset, kind.displayName, onDismiss = { pdfOpen = false })
-        }
-        if (extractText) {
-            AttachmentTextDialog(
-                projectId = projectId,
-                resourceId = link.toCardId,
-                onInsert = { text ->
-                    extractText = false
-                    onInsertText(text)
-                },
-                onDismiss = { extractText = false },
-            )
         }
         openError?.let { message ->
             Text(
