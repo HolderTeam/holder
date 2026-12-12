@@ -580,7 +580,11 @@ if(HOLDER_ENABLE_NATIVE_TRANSLATION)
   find_library(HOLDER_SENTENCEPIECE_LIBRARY sentencepiece REQUIRED)
   find_package(absl CONFIG REQUIRED)
   find_package(LibArchive REQUIRED)
-  target_sources(holderd PRIVATE src/translation/NativeTranslation.cpp
+  if(MSVC)
+    set_property(SOURCE src/translation/MosesBpe.cpp APPEND PROPERTY COMPILE_OPTIONS /utf-8)
+  endif()
+  target_sources(holderd PRIVATE src/translation/MosesBpe.cpp
+    src/translation/NativeTranslation.cpp
     src/translation/NativeTranslationPacks.cpp)
   target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_SENTENCEPIECE_INCLUDE_DIR}")
   set_property(SOURCE src/app/DaemonApp.cpp APPEND PROPERTY
