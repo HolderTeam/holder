@@ -787,10 +787,12 @@ private void prepare_pdf_search(WindowStorageApi api, string asset_id = "matchin
         null, 1, 1, null, assets);
     api.picked_path = fixture;
     api.resources.add(api.picked_resource);
-    api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
-        "historical", asset_id, filename, 11, "[cross-references]", -1.0, "matched-extraction",
+    var hit = new HolderLinux.SearchPdfResult(
+        "historical", asset_id, filename, 11, "É [notes] cross-references", -1.0, "matched-extraction",
         Checksum.compute_for_string(ChecksumType.SHA256, PDF_MATCHED_TEXT)
-    ));
+    );
+    hit.snippet_ranges = {{11, 27}};
+    api.pdf_search_results.add(hit);
 }
 
 private bool pdf_overlay_at(HolderLinux.PdfPageView view, int width, int height) {
@@ -839,6 +841,17 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 2 &&
         f.shows_label("History.pdf · Page 11")));
     assert(api.pdf_search_query == "\"cross-references\"");
+    Gtk.Label? search_snippet = null;
+    foreach (var widget in av_descendants(workspace.widget)) {
+        var label = widget as Gtk.Label;
+        if (label?.get_text() == "É [notes] cross-references") {
+            search_snippet = label;
+            break;
+        }
+    }
+    assert(search_snippet != null);
+    var emphasis = search_snippet.get_attributes().get_attributes();
+    assert(emphasis.length() == 1 && emphasis.data.start_index == 11 && emphasis.data.end_index == 27);
     var resource_lists = api.list_resources_calls;
     w.on_workspace_search_result_activated(1);
     assert(wait_for_condition(() => f.preview_state() == "pdf" && f.shows_label("Page 11 of 11")));

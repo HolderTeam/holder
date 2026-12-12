@@ -218,7 +218,8 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
     assert hit["pdf_page"] == {
         "asset_id": target["asset_id"], "filename": french.name, "page_number": 11,
     }
-    assert "[cross-references]" in hit["snippet"]
+    span, = hit["snippet_ranges"]
+    assert hit["snippet"].encode()[span["start_byte"]:span["end_byte"]].decode() == "cross-references"
     assert hit["translation_id"] is None
     assert hit["attachment_sha256"] == hashlib.sha256(french.read_bytes()).hexdigest()
     saved = api.call("list_asset_extractions", project_id=project, asset_id=target["asset_id"])
@@ -750,16 +751,21 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
             **request, "target_language": "en",
             "pages": [
                 {"source_page_number": 1, "text": "Cover"},
-                {"source_page_number": 2, "text": "Cobalt passage"},
+                {"source_page_number": 2, "text": "Résumé: Cobalt [archive] and sapphire."},
             ],
         })
         english_id = english["resource_id"]
 
         def english_hits():
-            return api.call("search_pdf_pages", project_id=project, q="cobalt")
+            return api.call("search_pdf_pages", project_id=project, q="cobalt OR sapphire")
 
         english_hit, = english_hits()
         assert english_hit["translation_id"] == english_id
+        assert english_hit["snippet"] == "Résumé: Cobalt [archive] and sapphire."
+        snippet = english_hit["snippet"].encode()
+        assert [
+            snippet[span["start_byte"]:span["end_byte"]].decode() for span in english_hit["snippet_ranges"]
+        ] == ["Cobalt", "sapphire"]
         # Translations saved before indexing only carry the pinned extraction revision.
         path, = Path(root).glob(f"resources/**/{english_id}.json")
         manifest = json.loads(path.read_text())

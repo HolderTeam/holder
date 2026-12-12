@@ -9602,7 +9602,7 @@
               "snippet": {
                 "type": "string",
                 "title": "Snippet",
-                "description": "A highlighted excerpt from the page."
+                "description": "A plain-text excerpt from the page."
               },
               "rank": {
                 "type": "number",
@@ -9653,6 +9653,14 @@
                 ],
                 "title": "Attachment Sha256",
                 "description": "The plaintext hash of the PDF attachment at the time of the match."
+              },
+              "snippet_ranges": {
+                "items": {
+                  "$ref": "#/$defs/SearchSnippetRange"
+                },
+                "type": "array",
+                "title": "Snippet Ranges",
+                "description": "The matched ranges in the excerpt, in order without overlaps."
               }
             },
             "additionalProperties": false,
@@ -9664,7 +9672,8 @@
               "rank",
               "pdf_page",
               "extraction_id",
-              "page_text_sha256"
+              "page_text_sha256",
+              "snippet_ranges"
             ],
             "title": "SearchPdfMatch",
             "description": "A page matching either saved extracted text or a saved translation."
@@ -9699,6 +9708,34 @@
             ],
             "title": "SearchPdfPage",
             "description": "The location of a match in an attached PDF."
+          },
+          "SearchSnippetRange": {
+            "properties": {
+              "start_byte": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "Start Byte",
+                "description": "The inclusive byte offset of the match in the snippet."
+              },
+              "end_byte": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "End Byte",
+                "description": "The exclusive byte offset of the match in the snippet."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "start_byte",
+              "end_byte"
+            ],
+            "title": "SearchSnippetRange",
+            "description": "A matched range in a plain UTF-8 search snippet."
           }
         }
       }

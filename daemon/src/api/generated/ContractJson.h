@@ -1383,6 +1383,10 @@ template <> struct codec<holder::contract::SearchPdfPage> {
   static json encode(const holder::contract::SearchPdfPage& value);
   static holder::contract::SearchPdfPage decode(const json& value);
 };
+template <> struct codec<holder::contract::SearchSnippetRange> {
+  static json encode(const holder::contract::SearchSnippetRange& value);
+  static holder::contract::SearchSnippetRange decode(const json& value);
+};
 template <> struct codec<holder::contract::SearchPdfMatch> {
   static json encode(const holder::contract::SearchPdfMatch& value);
   static holder::contract::SearchPdfMatch decode(const json& value);
@@ -8226,6 +8230,47 @@ inline holder::contract::SearchPdfPage codec<holder::contract::SearchPdfPage>::d
   return out;
 }
 
+inline json codec<holder::contract::SearchSnippetRange>::encode(
+    const holder::contract::SearchSnippetRange& value
+) {
+  json result = json::object();
+  result["start_byte"] = codec<std::int32_t>::encode(value.start_byte);
+  result["end_byte"] = codec<std::int32_t>::encode(value.end_byte);
+  return result;
+}
+inline holder::contract::SearchSnippetRange codec<holder::contract::SearchSnippetRange>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a SearchSnippetRange object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "start_byte" && it.key() != "end_byte")
+      throw std::invalid_argument("SearchSnippetRange has no field " + it.key());
+  holder::contract::SearchSnippetRange out;
+  if (value.contains("start_byte") && !value.at("start_byte").is_null()) {
+    const auto& item = value.at("start_byte");
+    out.start_byte = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "start_byte"),
+        "start_byte",
+        0,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("start_byte is required and must not be null");
+  }
+  if (value.contains("end_byte") && !value.at("end_byte").is_null()) {
+    const auto& item = value.at("end_byte");
+    out.end_byte = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "end_byte"),
+        "end_byte",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("end_byte is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::SearchPdfMatch>::encode(
     const holder::contract::SearchPdfMatch& value
 ) {
@@ -8243,6 +8288,9 @@ inline json codec<holder::contract::SearchPdfMatch>::encode(
   result["attachment_sha256"] = value.attachment_sha256
                                     ? codec<std::string>::encode(*value.attachment_sha256)
                                     : json(nullptr);
+  result["snippet_ranges"] = codec<std::vector<holder::contract::SearchSnippetRange>>::encode(
+      value.snippet_ranges
+  );
   return result;
 }
 inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>::decode(
@@ -8253,7 +8301,7 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
     if (it.key() != "resource_id" && it.key() != "label" && it.key() != "snippet" &&
         it.key() != "rank" && it.key() != "pdf_page" && it.key() != "extraction_id" &&
         it.key() != "page_text_sha256" && it.key() != "translation_id" &&
-        it.key() != "attachment_sha256")
+        it.key() != "attachment_sha256" && it.key() != "snippet_ranges")
       throw std::invalid_argument("SearchPdfMatch has no field " + it.key());
   holder::contract::SearchPdfMatch out;
   if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
@@ -8336,6 +8384,13 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
         64,
         64
     );
+  }
+  if (value.contains("snippet_ranges") && !value.at("snippet_ranges").is_null()) {
+    const auto& item = value.at("snippet_ranges");
+    out.snippet_ranges =
+        decode_field<std::vector<holder::contract::SearchSnippetRange>>(item, "snippet_ranges");
+  } else {
+    throw std::invalid_argument("snippet_ranges is required and must not be null");
   }
   return out;
 }

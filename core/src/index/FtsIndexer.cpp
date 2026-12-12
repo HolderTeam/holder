@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <stdexcept>
+#include <string_view>
 
 namespace holder::index {
 namespace {
@@ -411,7 +412,11 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_pdf_pages(
   static constexpr const char* SQL = R"sql(
 WITH matches AS MATERIALIZED (
   SELECT r.resource_id, r.label, bm25(pdf_pages_fts) AS score,
-         snippet(pdf_pages_fts, -1, '[', ']', '...', 10) AS excerpt,
+         CASE WHEN instr(pdf_pages_fts.metadata, char(1)) = 0
+                    AND instr(pdf_pages_fts.metadata, char(2)) = 0
+              THEN snippet(pdf_pages_fts, -1, char(1), char(2), '...', 10)
+              ELSE snippet(pdf_pages_fts, -1, '', '', '...', 10)
+         END AS excerpt,
          a.asset_id, a.original_filename, pdf_pages_fts.page_number,
          COALESCE(pinned.value, document.resource_id) AS extraction_id,
          CASE WHEN document.type = 'holder.translation' THEN document.resource_id END AS translation_id,
@@ -458,7 +463,7 @@ LIMIT ? OFFSET ?;
         row.title = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
         row.rank = sqlite3_column_double(stmt, 2);
         const auto* text = sqlite3_column_text(stmt, 3);
-        row.snippet = text ? reinterpret_cast<const char*>(text) : "";
+        const std::string_view excerpt = text ? reinterpret_cast<const char*>(text) : "";
         row.pdf_page = PdfPage{
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4)),
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 5)),
@@ -469,10 +474,30 @@ LIMIT ? OFFSET ?;
                 static_cast<std::size_t>(sqlite3_column_bytes(stmt, 8))
             ),
             std::nullopt,
-            reinterpret_cast<const char*>(sqlite3_column_text(stmt, 10))
+            reinterpret_cast<const char*>(sqlite3_column_text(stmt, 10)),
+            {}
         };
         if (const auto* id = sqlite3_column_text(stmt, 9))
           row.pdf_page->translation_id = reinterpret_cast<const char*>(id);
+        // The SQL omits FTS markers when they already occur in the page text.
+        if (row.pdf_page->text.find_first_of("\x01\x02") != std::string::npos) {
+          row.snippet.assign(excerpt);
+          return row;
+        }
+        row.snippet.reserve(excerpt.size());
+        std::optional<std::int32_t> match_start;
+        for (const char byte : excerpt) {
+          const auto offset = static_cast<std::int32_t>(row.snippet.size());
+          if (byte == '\x01') {
+            match_start = offset;
+          } else if (byte == '\x02') {
+            if (match_start && *match_start < offset)
+              row.pdf_page->snippet_ranges.push_back({*match_start, offset});
+            match_start.reset();
+          } else {
+            row.snippet.push_back(byte);
+          }
+        }
         return row;
       }
   );

@@ -205,6 +205,13 @@ class SearchPdfPage(TypedDict):
     page_number: int
 
 
+class SearchSnippetRange(TypedDict):
+    """A matched range in a plain UTF-8 search snippet."""
+
+    start_byte: int
+    end_byte: int
+
+
 class SearchPdfMatch(TypedDict):
     """A page matching either saved extracted text or a saved translation."""
 
@@ -217,6 +224,7 @@ class SearchPdfMatch(TypedDict):
     page_text_sha256: str
     translation_id: NotRequired[str | None]
     attachment_sha256: NotRequired[str | None]
+    snippet_ranges: list[SearchSnippetRange]
 
 
 class SearchResource(TypedDict):

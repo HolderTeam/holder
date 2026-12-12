@@ -15,6 +15,10 @@ namespace {
 
 SearchPdfMatch pdf_match(holder::index::FtsIndexer::SearchRow& row) {
   auto& page = *row.pdf_page;
+  std::vector<SearchSnippetRange> ranges;
+  ranges.reserve(page.snippet_ranges.size());
+  for (const auto& range : page.snippet_ranges)
+    ranges.push_back({range.start_byte, range.end_byte});
   return {
       std::move(row.id),
       std::move(row.title),
@@ -24,7 +28,8 @@ SearchPdfMatch pdf_match(holder::index::FtsIndexer::SearchRow& row) {
       std::move(page.extraction_id),
       holder::resource::digest_bytes(page.text),
       std::move(page.translation_id),
-      page.attachment_sha256
+      page.attachment_sha256,
+      std::move(ranges)
   };
 }
 

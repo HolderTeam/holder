@@ -1108,12 +1108,25 @@ public class WorkspacePane : Object {
             var title = row.get_first_child() as Gtk.Label;
             var snippet = title.get_next_sibling() as Gtk.Label;
             if (result == null) {
+                snippet.set_attributes(null); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the search list only holds results
                 title.set_text(""); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the search list only holds results
                 snippet.set_text(""); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the search list only holds results
                 return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the search list only holds results
             }
             title.set_text(result.title);
             snippet.set_text(result.snippet);
+            var pdf = result as SearchPdfResult;
+            Pango.AttrList? attributes = null;
+            if (pdf != null && pdf.snippet_ranges.length > 0) {
+                attributes = new Pango.AttrList();
+                foreach (var range in pdf.snippet_ranges) {
+                    var bold = Pango.attr_weight_new(Pango.Weight.BOLD);
+                    bold.start_index = (uint) range.start_byte;
+                    bold.end_index = (uint) range.end_byte;
+                    attributes.insert((owned) bold);
+                }
+            }
+            snippet.set_attributes(attributes);
         });
 
         search_list = new Gtk.ListView(search_selection, search_factory);

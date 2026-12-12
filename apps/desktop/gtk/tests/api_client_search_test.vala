@@ -61,7 +61,8 @@ private void test_search_cards_missing_data_is_protocol_error() {
 private void test_pdf_search_selects_page_matches() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, """{"ok":true,"data":[
-        {"resource_id":"res","label":"History","snippet":"A [phrase]","rank":-0.5,"extraction_id":"alternative",
+        {"resource_id":"res","label":"History","snippet":"É [title] phrase","rank":-0.5,"extraction_id":"alternative",
+         "snippet_ranges":[{"start_byte":11,"end_byte":17}],
          "page_text_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
          "translation_id":"saved-english","attachment_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
          "pdf_page":{"asset_id":"pdf","filename":"History.pdf","page_number":2}}]}""");
@@ -78,7 +79,10 @@ private void test_pdf_search_selects_page_matches() {
             assert(results[0].page_text_sha256 == string.nfill(64, 'a'));
             assert(results[0].translation_id == "saved-english");
             assert(results[0].attachment_sha256 == string.nfill(64, 'b'));
-            assert(results[0].snippet == "A [phrase]");
+            assert(results[0].snippet == "É [title] phrase");
+            var ranges = results[0].snippet_ranges;
+            assert(ranges.length == 1);
+            assert(ranges[0].start_byte == 11 && ranges[0].end_byte == 17);
             assert(results[0].title == "History.pdf · Page 2 · English");
         } catch (Error e) {
             assert_not_reached();

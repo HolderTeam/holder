@@ -1553,11 +1553,17 @@ struct SearchPdfPage {
   std::int32_t page_number{}; ///< The one-based page position in the PDF.
 };
 
+/// A matched range in a plain UTF-8 search snippet.
+struct SearchSnippetRange {
+  std::int32_t start_byte{}; ///< The inclusive byte offset of the match in the snippet.
+  std::int32_t end_byte{}; ///< The exclusive byte offset of the match in the snippet.
+};
+
 /// A page matching either saved extracted text or a saved translation.
 struct SearchPdfMatch {
   std::string resource_id; ///< The resource carrying the PDF attachment.
   std::string label; ///< The resource's current label.
-  std::string snippet; ///< A highlighted excerpt from the page.
+  std::string snippet; ///< A plain-text excerpt from the page.
   double rank{}; ///< The FTS relevance score. Lower scores rank first.
   SearchPdfPage pdf_page; ///< The attachment and page of the match.
   std::string extraction_id; ///< The saved extraction that matched or served as the source for the
@@ -1568,6 +1574,8 @@ struct SearchPdfMatch {
       translation_id; ///< The saved translation that matched, if the query matched translated text.
   std::optional<std::string>
       attachment_sha256; ///< The plaintext hash of the PDF attachment at the time of the match.
+  std::vector<SearchSnippetRange>
+      snippet_ranges; ///< The matched ranges in the excerpt, in order without overlaps.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.

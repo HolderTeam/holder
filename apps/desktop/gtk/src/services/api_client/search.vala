@@ -51,13 +51,43 @@ public class ApiClientSearchEndpoints : Object { // LCOV_EXCL_BR_LINE: declarati
                 throw new ApiError.PARSE("Holder received an invalid PDF search result.");
             }
             var filename = page.get_string_member_with_default("filename", "");
-            results.add(new SearchPdfResult(
+            var snippet = item.get_string_member("snippet");
+            var hit = new SearchPdfResult(
                 resource_id, asset_id, filename != "" ? filename : item.get_string_member("label"),
-                (int) number, item.get_string_member("snippet"), item.get_double_member("rank"),
+                (int) number, snippet, item.get_double_member("rank"),
                 extraction_id, page_hash, translation_id, attachment_hash
-            ));
+            );
+            hit.snippet_ranges = parse_pdf_snippet_ranges(item, snippet);
+            results.add(hit);
         }
         return results;
+    }
+
+    private static PdfSnippetRange[] parse_pdf_snippet_ranges(Json.Object item, string snippet) throws Error {
+        var node = item.get_member("snippet_ranges");
+        if (node == null || node.get_node_type() != Json.NodeType.ARRAY) {
+            throw new ApiError.PARSE("Holder received an unreadable PDF search snippet.");
+        }
+        var items = node.get_array();
+        var ranges = new PdfSnippetRange[items.get_length()];
+        int64 previous_end = 0;
+        for (uint i = 0; i < items.get_length(); i++) {
+            var value = items.get_element(i);
+            if (value.get_node_type() != Json.NodeType.OBJECT) {
+                throw new ApiError.PARSE("Holder received an invalid PDF snippet match.");
+            }
+            var range = value.get_object();
+            var start = range.get_int_member_with_default("start_byte", -1);
+            var end = range.get_int_member_with_default("end_byte", -1);
+            if (start < previous_end || end <= start || end > snippet.length ||
+                (((uint8) snippet[(int) start]) & 0xc0) == 0x80 ||
+                (end < snippet.length && (((uint8) snippet[(int) end]) & 0xc0) == 0x80)) {
+                throw new ApiError.PARSE("Holder received an invalid PDF snippet match.");
+            }
+            ranges[i] = {(int) start, (int) end};
+            previous_end = end;
+        }
+        return ranges;
     }
 }
 

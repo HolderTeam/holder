@@ -59,6 +59,15 @@ class SearchResource(Record):
     """The FTS relevance score. Lower scores rank first."""
 
 
+class SearchSnippetRange(Record):
+    """A matched range in a plain UTF-8 search snippet."""
+
+    start_byte: Annotated[Int32, Field(ge=0)]
+    """The inclusive byte offset of the match in the snippet."""
+    end_byte: Annotated[Int32, Field(ge=1)]
+    """The exclusive byte offset of the match in the snippet."""
+
+
 class SearchPdfMatch(Record):
     """A page matching either saved extracted text or a saved translation."""
 
@@ -67,7 +76,7 @@ class SearchPdfMatch(Record):
     label: str
     """The resource's current label."""
     snippet: str
-    """A highlighted excerpt from the page."""
+    """A plain-text excerpt from the page."""
     rank: Float64
     """The FTS relevance score. Lower scores rank first."""
     pdf_page: SearchPdfPage
@@ -80,3 +89,5 @@ class SearchPdfMatch(Record):
     """The saved translation that matched, if the query matched translated text."""
     attachment_sha256: Annotated[str, Field(min_length=64, max_length=64)] | None = None
     """The plaintext hash of the PDF attachment at the time of the match."""
+    snippet_ranges: list[SearchSnippetRange]
+    """The matched ranges in the excerpt, in order without overlaps."""
