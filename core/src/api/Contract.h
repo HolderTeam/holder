@@ -339,6 +339,13 @@ struct NewTranslation {
   TranslationProvenance provenance; ///< The recorded generation details for this translation.
 };
 
+/// The exact asset bytes from which text was extracted.
+struct ExtractionSource {
+  std::string resource_id; ///< The resource that owns the source asset.
+  std::string asset_id; ///< The source asset's ID.
+  std::string plaintext_sha256; ///< The SHA-256 of the source bytes in lower-case hex.
+};
+
 /// How the project's files are stored.
 enum class NewProjectPrivacyMode { EncryptedGit, Plain };
 
@@ -826,13 +833,6 @@ struct TranslationReference {
   bool automatic{}; ///< Whether Holder saved this translation automatically.
   std::optional<bool> source_is_current; ///< Whether the pinned extraction matches the current
                                          ///< snapshot, if both are available.
-};
-
-/// The exact asset bytes from which text was extracted.
-struct ExtractionSource {
-  std::string resource_id; ///< The resource that owns the source asset.
-  std::string asset_id; ///< The source asset's ID.
-  std::string plaintext_sha256; ///< The SHA-256 of the source bytes in lower-case hex.
 };
 
 /// The operation, tool and settings that produced this revision.
@@ -2226,6 +2226,16 @@ std::vector<TranslationReference> list_extraction_translations(
     std::string project_id,
     std::string extraction_id,
     std::string target_language
+);
+
+/// List saved translations of the selected asset bytes in all languages, newest first.
+/// The pinned extraction must identify the selected resource, asset and content hash.
+/// Its current resource need not exist, and the original asset bytes need not be available.
+/// @throws NotFound
+std::vector<TranslationReference> list_asset_translations(
+    holder_context& context,
+    std::string project_id,
+    const ExtractionSource& source
 );
 
 /// Read saved extractions for an asset, most recently updated first.

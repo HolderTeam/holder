@@ -2994,6 +2994,14 @@ contract::NewTranslation from_c(const holder_new_translation& value) {
   return out;
 }
 
+contract::ExtractionSource from_c(const holder_extraction_source& value) {
+  contract::ExtractionSource out;
+  out.resource_id = text(value.resource_id, "extraction_source.resource_id", 4, SIZE_MAX);
+  out.asset_id = text(value.asset_id, "extraction_source.asset_id", 1, SIZE_MAX);
+  out.plaintext_sha256 = text(value.plaintext_sha256, "extraction_source.plaintext_sha256", 64, 64);
+  return out;
+}
+
 contract::NewProject from_c(const holder_new_project& value) {
   contract::NewProject out;
   out.project_id = optional_text(value.project_id, "new_project.project_id", 1, SIZE_MAX);
@@ -4647,6 +4655,33 @@ int holder_list_extraction_translations(
             extraction_id_value,
             target_language_value
         )
+    );
+    *out_translation_reference_list = out;
+  });
+}
+
+int holder_list_asset_translations(
+    holder_context* context,
+    const char* project_id,
+    const holder_extraction_source* source,
+    holder_arena* arena,
+    const holder_translation_reference_list** out_translation_reference_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(
+        out_translation_reference_list != nullptr,
+        "out_translation_reference_list must not be null"
+    );
+    *out_translation_reference_list = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(source != nullptr, "source must not be null");
+    const auto source_value = from_c(*source);
+    auto* out = make<holder_translation_reference_list>(arena);
+    *out = to_c_list(
+        arena,
+        contract::list_asset_translations(*context, project_id_value, source_value)
     );
     *out_translation_reference_list = out;
   });

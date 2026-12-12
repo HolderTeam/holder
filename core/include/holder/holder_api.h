@@ -488,6 +488,13 @@ typedef struct holder_new_translation {
       provenance; /* The recorded generation details for this translation. */
 } holder_new_translation;
 
+/* The exact asset bytes from which text was extracted. */
+typedef struct holder_extraction_source {
+  const char* resource_id; /* The resource that owns the source asset. */
+  const char* asset_id; /* The source asset's ID. */
+  const char* plaintext_sha256; /* The SHA-256 of the source bytes in lower-case hex. */
+} holder_extraction_source;
+
 /* How the project's files are stored. */
 typedef enum holder_new_project_privacy_mode {
   HOLDER_NEW_PROJECT_PRIVACY_MODE_DEFAULT = 0, /* encrypted_git */
@@ -1193,13 +1200,6 @@ typedef struct holder_translation_reference_list {
   const holder_translation_reference* items;
   size_t count;
 } holder_translation_reference_list;
-
-/* The exact asset bytes from which text was extracted. */
-typedef struct holder_extraction_source {
-  const char* resource_id; /* The resource that owns the source asset. */
-  const char* asset_id; /* The source asset's ID. */
-  const char* plaintext_sha256; /* The SHA-256 of the source bytes in lower-case hex. */
-} holder_extraction_source;
 
 /* The operation, tool and settings that produced this revision. */
 typedef struct holder_extraction_provenance {
@@ -3094,6 +3094,20 @@ int holder_list_extraction_translations(
     const char* project_id,
     const char* extraction_id,
     const char* target_language,
+    holder_arena* arena,
+    const holder_translation_reference_list** out_translation_reference_list,
+    holder_error** out_error
+);
+
+/* List saved translations of the selected asset bytes in all languages, newest first.
+ * The pinned extraction must identify the selected resource, asset and content hash.
+ * Its current resource need not exist, and the original asset bytes need not be available.
+ * Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_list_asset_translations(
+    holder_context* context,
+    const char* project_id,
+    const holder_extraction_source* source,
     holder_arena* arena,
     const holder_translation_reference_list** out_translation_reference_list,
     holder_error** out_error

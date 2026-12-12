@@ -390,3 +390,109 @@ TEST_CASE(
   );
   CHECK(read(output) == "notes");
 }
+
+TEST_CASE(
+    "Asset translation discovery checks the pinned identity without returning extraction pages",
+    "[asset-translation]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("sample.pdf", "%PDF-1.4\nfirst fixture\n"));
+  const auto other = host.import(host.file("other.pdf", "%PDF-1.4\ndifferent fixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  const auto other_asset =
+      contract::get_resource(host.context, host.project_id, other.resource_id).assets.at(0);
+
+  contract::NewResource extraction;
+  extraction.type = "extraction";
+  extraction.label = "Long document";
+  extraction.metadata = holder::model::ResourceMetadata{
+      {"extraction.source.resource_id", {pdf.resource_id}},
+      {"extraction.source.asset_id", {pdf.asset_id}},
+      {"extraction.source.plaintext_sha256", {asset.plaintext_sha256}},
+      {"extraction.operation", {"pdf_embedded_text"}},
+      {"extraction.processor", {"test"}},
+      {"extraction.processor_version", {"1"}},
+      {"extraction.text_layout", {"reading_order"}},
+      {"extraction.pages", {std::string(2 * 1024 * 1024 + 1, 'x')}},
+  };
+  const auto saved = contract::create_resource(host.context, host.project_id, extraction);
+  const auto revision = contract::list_resource_history(
+                            host.context,
+                            host.project_id,
+                            saved.resource_id,
+                            10,
+                            std::nullopt
+  )
+                            .revisions.at(0)
+                            .oid;
+  contract::NewTranslation translation{
+      {saved.resource_id, revision},
+      "fr",
+      {{1, "Le texte"}},
+      {"test", "1", std::nullopt, std::nullopt, std::nullopt},
+  };
+  const auto legacy = contract::create_translation(host.context, host.project_id, translation);
+  holder::resource::ResourceRepo resources(host.db);
+  auto legacy_metadata = resources.get(legacy.resource_id).value();
+  REQUIRE(legacy_metadata.metadata.erase("translation.source.asset_id") == 1);
+  resources.replace_metadata(legacy_metadata);
+
+  translation.target_language = "de";
+  const auto indexed = contract::create_translation(host.context, host.project_id, translation);
+  REQUIRE_THROWS_AS(
+      contract::get_resource_history_snapshot(
+          host.context,
+          host.project_id,
+          saved.resource_id,
+          revision
+      ),
+      contract::HistoryResponseTooLarge
+  );
+
+  // Another translation pins a different hash for the same asset and must stay out.
+  contract::ResourceUpdate change;
+  change.metadata = holder::model::ResourceMetadata{
+      {"extraction.source.plaintext_sha256", {std::string(64, '0')}},
+      {"extraction.pages", {"Replacement source"}},
+  };
+  contract::update_resource(host.context, host.project_id, saved.resource_id, change);
+  translation.source.revision_oid = contract::list_resource_history(
+                                        host.context,
+                                        host.project_id,
+                                        saved.resource_id,
+                                        10,
+                                        std::nullopt
+  )
+                                        .revisions.at(0)
+                                        .oid;
+  contract::create_translation(host.context, host.project_id, translation);
+  contract::delete_resource(host.context, host.project_id, saved.resource_id);
+
+  const auto matches = contract::list_asset_translations(
+      host.context,
+      host.project_id,
+      {pdf.resource_id, pdf.asset_id, asset.plaintext_sha256}
+  );
+  REQUIRE(matches.size() == 2);
+  CHECK(matches[0].resource_id == indexed.resource_id);
+  CHECK(matches[0].label == "PDF translation");
+  CHECK(matches[0].created_at == indexed.created_at);
+  CHECK_FALSE(matches[0].automatic);
+  CHECK_FALSE(matches[0].source_is_current.has_value());
+  CHECK(matches[1].resource_id == legacy.resource_id);
+  CHECK(contract::list_asset_translations(
+            host.context,
+            host.project_id,
+            {other.resource_id, other.asset_id, other_asset.plaintext_sha256}
+  )
+            .empty());
+  CHECK_THROWS_AS(
+      contract::list_asset_translations(
+          host.context,
+          host.project_id,
+          {other.resource_id, pdf.asset_id, asset.plaintext_sha256}
+      ),
+      contract::NotFound
+  );
+}
