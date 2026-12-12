@@ -105,6 +105,7 @@ public class AssetPreviewPane : Object {
     private Gtk.Box translation_controls;
     private Gtk.Label translation_status;
     private Gtk.DropDown translation_language;
+    private Gee.ArrayList<LanguagePackState> source_languages = new Gee.ArrayList<LanguagePackState>();
     private Gtk.Button preview_translation_button;
     private Gtk.Button save_translation_button;
     private Gtk.Button translation_languages_button;
@@ -135,7 +136,8 @@ public class AssetPreviewPane : Object {
     internal signal void translate_requested(string source_language);
     internal signal void saved_translation_requested(SavedPdfTranslation? choice);
     internal signal void translation_save_requested(PdfTranslation preview);
-    internal signal void translation_languages_requested();
+    internal signal void translation_catalog_requested();
+    internal signal void translation_languages_requested(string? language);
     public signal void attach_requested();
     public signal void close_requested();
     public signal void attachment_selected(uint index);
@@ -492,6 +494,34 @@ public class AssetPreviewPane : Object {
         save_translation_button.set_visible(translation != null && translation.resource_id == null);
     }
 
+    internal void show_translation_languages(Gee.ArrayList<LanguagePackState> catalog) {
+        source_languages.clear();
+        foreach (var pack in catalog) {
+            if (pack.target_language == "en") source_languages.add(pack);
+        }
+        source_languages.sort((a, b) => {
+            if ((a.status == "installed") != (b.status == "installed")) return a.status == "installed" ? -1 : 1;
+            return a.source_name.collate(b.source_name);
+        });
+        if (source_languages.is_empty) {
+            show_translation_error("Translation is unavailable on this daemon.", false, false);
+            return;
+        }
+        var names = new Gtk.StringList({"Select Language"});
+        foreach (var pack in source_languages) names.append(pack.source_name);
+        translation_language.set_model(names);
+        translation_language.set_selected(0);
+        set_translation_progress("Choose a source language.");
+        translation_language.set_visible(true);
+        preview_translation_button.set_sensitive(false);
+        preview_translation_button.set_visible(true);
+    }
+
+    private LanguagePackState? selected_translation_language() {
+        var index = translation_language.get_selected();
+        return index > 0 && index <= source_languages.size ? source_languages[(int) index - 1] : null;
+    }
+
     private void build_translation(Gtk.Box text_box) {
         translate_button = new Gtk.Button.with_label("Translate to English") { halign = Gtk.Align.CENTER };
         read_translation_button = new Gtk.Button.with_label("Open Saved Translation") { halign = Gtk.Align.CENTER };
@@ -512,8 +542,9 @@ public class AssetPreviewPane : Object {
             visible = false, margin_start = 12, margin_end = 12
         };
         translation_status = new Gtk.Label("") { wrap = true, xalign = 0 };
-        string[] source_languages = {"fr", "de"};
-        translation_language = new Gtk.DropDown(new Gtk.StringList({"Select Language", "French", "German"}), null);
+        translation_language = new Gtk.DropDown(null, new Gtk.PropertyExpression(typeof(Gtk.StringObject), null, "string")) {
+            enable_search = true
+        };
         translation_language.set_tooltip_text("Source language");
         preview_translation_button = new Gtk.Button.with_label("Preview Translation") { sensitive = false };
         translation_languages_button = new Gtk.Button.with_label("Add languages");
@@ -530,21 +561,23 @@ public class AssetPreviewPane : Object {
 
         translate_button.clicked.connect(() => {
             translation_controls.set_visible(true);
-            translation_language.set_selected(0);
-            set_translation_progress("Choose a source language.");
-            translation_language.set_visible(true);
-            preview_translation_button.set_visible(true);
+            set_translation_progress("Checking languages…");
             update_pdf_view();
+            translation_catalog_requested();
         });
         translation_language.notify["selected"].connect(() => {
-            var selected = translation_language.get_selected();
-            preview_translation_button.set_sensitive(selected > 0 && selected <= source_languages.length);
+            var pack = selected_translation_language();
+            var needs_download = pack != null && pack.status != "installed";
+            translation_languages_button.set_visible(needs_download);
+            translation_status.set_text(needs_download ? "Add %s to translate this document.".printf(pack.source_name)
+                                                       : "Choose a source language.");
+            preview_translation_button.set_sensitive(pack != null);
         });
         preview_translation_button.clicked.connect(() => {
-            var selected = translation_language.get_selected();
-            if (selected == 0 || selected > source_languages.length) return;
+            var pack = selected_translation_language();
+            if (pack == null) return;
             set_translation_progress("Starting translation…");
-            translate_requested(source_languages[selected - 1]);
+            translate_requested(pack.source_language);
         });
         read_translation_button.clicked.connect(() => open_saved_translation(null));
         save_translation_button.clicked.connect(() => {
@@ -556,7 +589,9 @@ public class AssetPreviewPane : Object {
             close_translation();
             if (text_button.get_active() && saved_pages.length == 0) request_saved_text(true);
         });
-        translation_languages_button.clicked.connect(() => translation_languages_requested());
+        translation_languages_button.clicked.connect(() => {
+            translation_languages_requested(selected_translation_language()?.source_language);
+        });
     }
 
     public void offer_german_ocr() {

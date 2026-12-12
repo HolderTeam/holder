@@ -69,8 +69,9 @@ public class AiPanel : Object {
         ai_config_panel.refresh.begin(project_id);
     }
 
-    internal void show_languages() {
+    internal void show_languages(string? language) {
         page_stack.set_visible_child_name("languages");
+        languages.select_language(language);
         languages.refresh();
     }
 

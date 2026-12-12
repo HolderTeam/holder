@@ -18,6 +18,7 @@ class TranslationPack:
     Attributes:
         pack_id (str): The catalog ID, such as de-en.
         source_language (str): The source language tag.
+        source_name (str): The source language display name for this model.
         target_language (str): The target language tag.
         version (str): The catalog model version.
         sha256 (str): The SHA-256 of the approved archive.
@@ -29,6 +30,7 @@ class TranslationPack:
 
     pack_id: str
     source_language: str
+    source_name: str
     target_language: str
     version: str
     sha256: str
@@ -41,6 +43,8 @@ class TranslationPack:
         pack_id = self.pack_id
 
         source_language = self.source_language
+
+        source_name = self.source_name
 
         target_language = self.target_language
 
@@ -63,6 +67,7 @@ class TranslationPack:
             {
                 "pack_id": pack_id,
                 "source_language": source_language,
+                "source_name": source_name,
                 "target_language": target_language,
                 "version": version,
                 "sha256": sha256,
@@ -81,6 +86,8 @@ class TranslationPack:
         pack_id = d.pop("pack_id")
 
         source_language = d.pop("source_language")
+
+        source_name = d.pop("source_name")
 
         target_language = d.pop("target_language")
 
@@ -104,6 +111,7 @@ class TranslationPack:
         translation_pack = cls(
             pack_id=pack_id,
             source_language=source_language,
+            source_name=source_name,
             target_language=target_language,
             version=version,
             sha256=sha256,

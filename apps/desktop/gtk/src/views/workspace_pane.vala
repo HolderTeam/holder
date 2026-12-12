@@ -229,9 +229,9 @@ public class WorkspacePane : Object {
         }
     }
 
-    internal void show_ai_languages() {
+    internal void show_ai_languages(string? language) {
         ai_toggle_btn.set_active(true);
-        ai_panel.show_languages();
+        ai_panel.show_languages(language);
     }
 
     public bool is_ai_panel_visible() {

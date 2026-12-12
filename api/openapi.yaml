@@ -12559,6 +12559,8 @@ components:
       properties:
         pack_id: {type: string, title: Pack Id, description: 'The catalog ID, such as de-en.'}
         source_language: {type: string, title: Source Language, description: The source language tag.}
+        source_name: {type: string, title: Source Name, description: The source language display name
+            for this model.}
         target_language: {type: string, title: Target Language, description: The target language tag.}
         version: {type: string, title: Version, description: The catalog model version.}
         sha256: {type: string, title: Sha256, description: The SHA-256 of the approved archive.}
@@ -12579,8 +12581,8 @@ components:
           description: A message describing the last failed install.
       additionalProperties: false
       type: object
-      required: [pack_id, source_language, target_language, version, sha256, download_bytes, status, received_bytes,
-        error]
+      required: [pack_id, source_language, source_name, target_language, version, sha256, download_bytes,
+        status, received_bytes, error]
       title: TranslationPack
       description: A downloadable translation model and its state on this daemon.
     TranslationPackCatalog:

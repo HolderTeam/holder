@@ -46,6 +46,10 @@ class NativeModel {
     provenance_.processor = "ctranslate2";
     provenance_.processor_version = HOLDER_CTRANSLATE2_VERSION;
     provenance_.model = "argos:" + source_ + "-" + target_ + "@" + version;
+    // Argos uses private codes for these variants. Retain the archive's
+    // own identifier above, but use language tags for ICU and Holder.
+    if (source_ == "zt") source_ = "zh-Hant";
+    if (source_ == "pb") source_ = "pt-BR";
     if (!archive_sha256.empty()) *provenance_.model += "#sha256=" + archive_sha256;
     if (!tokenizer_.Load((package / "sentencepiece.model").string()).ok())
       throw std::runtime_error("Could not load the translation tokenizer");
@@ -63,7 +67,7 @@ class NativeModel {
       std::string_view target,
       const std::atomic<bool>& stop
   ) {
-    if (source != source_ || target != target_)
+    if (model_language(source) != model_language(source_) || target != target_)
       throw std::runtime_error("The installed model is for a different language pair");
     EngineResult result{{}, provenance_};
     result.text.reserve(segments.size());

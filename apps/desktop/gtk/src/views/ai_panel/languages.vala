@@ -1,51 +1,42 @@
 namespace HolderLinux {
 
 internal class IntelligenceLanguagesView : Object {
-    private const uint POLL_SECONDS = 1;
     private const uint MAX_POLL_SECONDS = 30;
 
-    private class Component : Object {
+    private class Catalog : Object {
         public LanguagePackKind kind;
-        public string id;
-        public string title;
-        public LanguagePackState? pack;
+        public Gee.HashMap<string, LanguagePackState> packs = new Gee.HashMap<string, LanguagePackState>();
         public string? error;
+        public string? installing_id;
         public bool requesting;
-        public bool install_requested;
 
-        public Component(LanguagePackKind kind, string id, string title) {
+        public Catalog(LanguagePackKind kind) {
             this.kind = kind;
-            this.id = id;
-            this.title = title;
-        }
-
-        public bool needs_download() {
-            return pack != null && (pack.status == "available" || pack.status == "failed");
         }
 
         public bool installing() {
-            return pack != null && pack.status == "installing";
-        }
-
-        public int64 pending_bytes() {
-            return needs_download() ? pack.download_bytes : 0;
+            foreach (var pack in packs.values) {
+                if (pack.status == "installing") return true;
+            }
+            return false;
         }
     }
 
-    private Component scans = new Component(LanguagePackKind.OCR, "deu", "Read text in scans");
-    private Component translation = new Component(LanguagePackKind.TRANSLATION, "de-en", "Translate to English");
+    private Catalog scans = new Catalog(LanguagePackKind.OCR);
+    private Catalog translations = new Catalog(LanguagePackKind.TRANSLATION);
     private ILanguagePackApi? api;
-    private uint connection = 0;
     private uint poll = 0;
-    private uint poll_seconds = POLL_SECONDS;
+    private uint poll_seconds = 1;
     private bool active;
     private Gtk.MenuButton chooser;
-    private Gtk.Button add_german;
+    private Gtk.DropDown language;
+    private Gtk.Button add;
     private Gtk.Label offer;
-    private Gtk.Box german_support;
-    private Gtk.Label scan_status;
-    private Gtk.Label translation_status;
-    private Gtk.Label translation_connection_status;
+    private Gtk.Box support;
+    private Gtk.Label connection_status;
+    private Gee.ArrayList<string> codes = new Gee.ArrayList<string>();
+    private string? selected;
+    private string? requested;
 
     public Gtk.Box widget { get; private set; }
 
@@ -59,118 +50,110 @@ internal class IntelligenceLanguagesView : Object {
         var choices = new Gtk.Box(Gtk.Orientation.VERTICAL, 8) {
             margin_top = 8, margin_bottom = 8, margin_start = 8, margin_end = 8
         };
-        var german = label("German");
-        german.add_css_class("heading");
-        offer = label("");
-        add_german = new Gtk.Button.with_label("Add German");
-        add_german.clicked.connect(() => {
-            chooser.popdown();
-            install_german();
+        language = new Gtk.DropDown(null, new Gtk.PropertyExpression(typeof(Gtk.StringObject), null, "string")) {
+            enable_search = true, tooltip_text = "Language"
+        };
+        language.notify["selected"].connect(() => {
+            var index = language.get_selected();
+            if (index >= codes.size) return;
+            selected = codes[(int) index];
+            render();
         });
-        choices.append(german);
+        offer = label("");
+        add = new Gtk.Button();
+        add.clicked.connect(() => {
+            if (!add.sensitive || selected == null) return;
+            chooser.popdown();
+            var scan = scans.packs[selected];
+            var translation = translations.packs[selected];
+            if (pending_bytes(scan) > 0) update.begin(scans, scan);
+            if (pending_bytes(translation) > 0) update.begin(translations, translation);
+        });
+        choices.append(language);
         choices.append(offer);
-        choices.append(add_german);
+        choices.append(add);
         popover.set_child(choices);
         chooser.set_popover(popover);
         widget.append(chooser);
-
-        german_support = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        var german_title = label("German");
-        german_title.add_css_class("heading");
-        german_support.append(german_title);
-        scan_status = label("");
-        translation_status = label("");
-        translation_connection_status = label("Couldn’t check download progress. Retrying…");
-        german_support.append(scan_status);
-        german_support.append(translation_status);
-        german_support.append(translation_connection_status);
-        widget.append(german_support);
+        connection_status = label("");
+        widget.append(connection_status);
+        support = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
+        widget.append(support);
         render();
     }
 
     public void set_api_client(ILanguagePackApi? backend) {
-        if (backend == api) {
-            return;
-        }
+        if (backend == api) return;
         api = backend;
-        connection++;
         stop_polling();
-        poll_seconds = POLL_SECONDS;
-        scans = new Component(LanguagePackKind.OCR, "deu", "Read text in scans");
-        translation = new Component(LanguagePackKind.TRANSLATION, "de-en", "Translate to English");
-        render();
+        poll_seconds = 1;
+        scans = new Catalog(LanguagePackKind.OCR);
+        translations = new Catalog(LanguagePackKind.TRANSLATION);
+        selected = null;
+        requested = null;
+        rebuild_choices();
         refresh();
     }
 
     internal void set_active(bool active) {
         this.active = active;
-        if (active) {
-            refresh();
-        } else {
-            stop_polling();
-        }
+        if (active) refresh();
+        else stop_polling();
+    }
+
+    internal void select_language(string? code) {
+        requested = code;
+        rebuild_choices();
     }
 
     public void refresh() {
-        if (api == null || !active) {
-            return;
-        }
+        if (api == null || !active) return;
         stop_polling();
         update.begin(scans);
-        update.begin(translation);
+        update.begin(translations);
     }
 
-    private void install_german() {
-        if (!add_german.get_sensitive()) {
-            return;
-        }
-        if (scans.needs_download()) {
-            update.begin(scans, true);
-        }
-        if (translation.needs_download()) {
-            update.begin(translation, true);
-        }
-    }
-
-    private async void update(Component component, bool install = false) {
+    private async void update(Catalog catalog, LanguagePackState? install = null) {
         var backend = api;
-        if (backend == null || component.requesting) {
-            return;
-        }
-        var current_connection = connection;
-        component.requesting = true;
-        component.install_requested = install;
+        if (backend == null || catalog.requesting) return;
+        catalog.requesting = true;
+        catalog.installing_id = install?.id;
         render();
         try {
-            if (install) {
-                component.pack = yield backend.install_language_pack(component.kind, component.id);
+            if (install != null) {
+                var pack = yield backend.install_language_pack(catalog.kind, install.id);
+                catalog.packs[catalog == scans ? "de" : install.source_language] = pack;
             } else {
-                component.pack = yield backend.get_language_pack(component.kind, component.id);
+                var entries = yield backend.list_language_packs(catalog.kind);
+                catalog.packs.clear();
+                foreach (var pack in entries) {
+                    if (catalog.kind == LanguagePackKind.OCR) {
+                        if (pack.id == "deu") catalog.packs["de"] = pack;
+                    } else if (pack.target_language == "en") {
+                        catalog.packs[pack.source_language] = pack;
+                    }
+                }
             }
-            component.error = null;
+            catalog.error = null;
         } catch (Error e) {
-            component.error = e.message;
+            catalog.error = e.message;
         }
-        component.requesting = false;
-        component.install_requested = false;
-        if (connection != current_connection) {
-            return;
-        }
-        if (component == translation) {
-            poll_seconds = translation.installing() && translation.error != null
-                ? uint.min(2 * poll_seconds, MAX_POLL_SECONDS) : POLL_SECONDS;
+        catalog.requesting = false;
+        catalog.installing_id = null;
+        if (catalog != scans && catalog != translations) return;
+        if (catalog == translations) {
+            poll_seconds = translations.installing() && catalog.error != null
+                ? uint.min(2 * poll_seconds, MAX_POLL_SECONDS) : 1;
             schedule_poll();
         }
-        render();
+        rebuild_choices();
     }
 
     private void schedule_poll() {
-        if (poll != 0 || !active || !translation.installing()) {
-            return;
-        }
+        if (poll != 0 || !active || !translations.installing()) return;
         poll = Timeout.add_seconds(poll_seconds, () => {
             poll = 0;
-            update.begin(translation);
+            update.begin(translations);
             return Source.REMOVE;
         });
     }
@@ -182,59 +165,98 @@ internal class IntelligenceLanguagesView : Object {
         }
     }
 
-    private void render() {
-        var pending_bytes = scans.pending_bytes() + translation.pending_bytes();
-        var downloading = scans.install_requested || translation.install_requested || translation.installing();
-        var checking = scans.requesting || translation.requesting;
-        chooser.set_sensitive(api != null);
-        if (downloading) {
-            offer.set_text("Downloading German support…");
-        } else if (checking) {
-            offer.set_text("Checking German support…");
-        } else if (pending_bytes > 0) {
-            offer.set_text("%s download".printf(GLib.format_size((uint64) pending_bytes)));
-        } else if (scans.error != null || translation.error != null) {
-            offer.set_text("Refresh the Intelligence panel to check German support again.");
-        } else if (scans.pack != null || translation.pack != null) {
-            offer.set_text("Available German support is installed.");
-        } else {
-            offer.set_text("German support is unavailable.");
-        }
-        add_german.set_sensitive(!downloading && !checking && pending_bytes > 0);
-        scan_status.set_text(component_status(scans));
-        translation_status.set_text(component_status(translation));
-        translation_connection_status.set_visible(translation.installing() && translation.error != null);
-        translation_connection_status.set_tooltip_text(translation.error);
-        german_support.set_visible(api != null);
+    private string name_for(string code) {
+        return translations.packs[code]?.source_name ?? "German";
     }
 
-    private static string component_status(Component component) {
-        string status;
-        var pack = component.pack;
-        if (component.install_requested) {
-            status = "Downloading…";
-        } else if (component.error != null && !component.installing()) {
-            status = component.error;
-        } else if (pack == null) {
-            status = component.requesting ? "Checking…" : "Unavailable";
-        } else {
-            switch (pack.status) {
-            case "installed":
-                status = "Ready";
-                break;
-            case "installing":
-                var percent = (int) (100.0 * pack.received_bytes.clamp(0, pack.download_bytes) / pack.download_bytes);
-                status = "Downloading… %d%%".printf(percent);
-                break;
-            case "failed":
-                status = pack.failure ?? "Download failed";
-                break;
-            default:
-                status = "Available";
-                break;
-            }
+    private void rebuild_choices() {
+        var available = new Gee.ArrayList<string>();
+        available.add_all(translations.packs.keys);
+        foreach (var code in scans.packs.keys) {
+            if (!available.contains(code)) available.add(code);
         }
-        return "%s — %s".printf(component.title, status);
+        available.sort((a, b) => name_for(a).collate(name_for(b)));
+        if (requested != null && available.contains(requested)) {
+            selected = requested;
+            requested = null;
+        }
+        if (selected == null || !available.contains(selected)) {
+            selected = available.is_empty ? null : available[0];
+        }
+        // Do not reset the user's search field on each download progress poll.
+        var changed = codes.size != available.size;
+        for (int i = 0; !changed && i < codes.size; i++) changed = codes[i] != available[i];
+        if (changed) {
+            var names = new Gtk.StringList(null);
+            foreach (var code in available) names.append(name_for(code));
+            codes = available;
+            var choice = selected;
+            language.set_model(names);
+            selected = choice;
+        }
+        if (selected != null) language.set_selected(codes.index_of(selected));
+        render();
+    }
+
+    private static int64 pending_bytes(LanguagePackState? pack) {
+        return pack != null && (pack.status == "available" || pack.status == "failed") ? pack.download_bytes : 0;
+    }
+
+    private void render() {
+        var scan = selected == null ? null : scans.packs[selected];
+        var translation = selected == null ? null : translations.packs[selected];
+        var bytes = pending_bytes(scan) + pending_bytes(translation);
+        var downloading = scans.installing_id != null || translations.installing_id != null ||
+                          translation?.status == "installing";
+        var checking = scans.requesting || translations.requesting;
+        chooser.set_sensitive(api != null && !codes.is_empty);
+        var name = selected == null ? "" : name_for(selected);
+        add.set_label("Add %s".printf(name));
+        add.set_sensitive(!downloading && !checking && bytes > 0);
+        if (downloading) {
+            offer.set_text("Downloading language support…");
+        } else if (bytes > 0) {
+            var features = pending_bytes(scan) > 0 && pending_bytes(translation) > 0
+                ? "Read scans and translate to English"
+                : (pending_bytes(scan) > 0 ? "Read text in scans" : "Translate to English");
+            offer.set_text("%s\n%s download".printf(features, GLib.format_size((uint64) bytes)));
+        } else {
+            offer.set_text(checking ? "Checking language support…" : "Available support is installed.");
+        }
+        var error = translations.error ?? scans.error;
+        connection_status.set_visible(error != null);
+        connection_status.set_text(translations.installing() && translations.error != null
+            ? "Couldn’t check download progress. Retrying…" : error ?? "");
+        connection_status.set_tooltip_text(error);
+
+        while (support.get_first_child() != null) support.remove(support.get_first_child());
+        foreach (var code in codes) {
+            var ocr = scans.packs[code];
+            var model = translations.packs[code];
+            if (code != selected && (ocr == null || ocr.status == "available") &&
+                (model == null || model.status == "available")) continue;
+            var title = label(name_for(code));
+            title.add_css_class("heading");
+            support.append(title);
+            if (ocr != null) support.append(label("Read text in scans — " + status(scans, ocr)));
+            support.append(label("Translate to English — " + status(translations, model)));
+        }
+    }
+
+    private static string status(Catalog catalog, LanguagePackState? pack) {
+        if (pack == null) return "Unavailable";
+        if (catalog.installing_id == pack.id) return "Downloading…";
+        switch (pack.status) {
+        case "installed":
+            return "Ready";
+        case "installing":
+            var percent = (int) (100.0 * pack.received_bytes.clamp(0, pack.download_bytes) / pack.download_bytes);
+            return "Downloading… %d%%".printf(percent);
+        case "failed":
+            return pack.failure ?? "Download failed";
+        default:
+            return "Available";
+        }
     }
 
     private static Gtk.Label label(string text) {

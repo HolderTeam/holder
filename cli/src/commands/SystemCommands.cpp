@@ -47,6 +47,8 @@ int command_packs(
       for (const auto& pack : packs) {
         std::cout << json_string(pack, "pack_id") << "  " << json_string(pack, "status") << "  "
                   << pack.at("download_bytes").get<long long>() << " bytes";
+        if (kind == "translation")
+          std::cout << "  " << json_string(pack, "source_name") << " to English";
         if (json_string(pack, "status") == "installing")
           std::cout << " (" << pack.at("received_bytes").get<long long>() << " downloaded)";
         std::cout << '\n';

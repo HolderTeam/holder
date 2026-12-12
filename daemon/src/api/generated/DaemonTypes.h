@@ -761,6 +761,7 @@ struct OcrPackCatalog {
 struct TranslationPack {
   std::string pack_id{};
   std::string source_language{};
+  std::string source_name{};
   std::string target_language{};
   std::string version{};
   std::string sha256{};
