@@ -1383,7 +1383,7 @@ public class MainWindow : Adw.ApplicationWindow {
         } catch (Error e) {
             error = e.message;
         }
-        if (!attachment_selection.is_load_current(ticket) ||
+        if (!attachment_selection.is_load_current(ticket) || preview_pdf_match != match ||
             controller.get_current_project()?.project_id != project_id ||
             api != (controller.get_api_client() as IPdfTextApi)) return;
         if (error != null) {
@@ -1404,7 +1404,7 @@ public class MainWindow : Adw.ApplicationWindow {
             }
         }
         saved_pdf_extraction_id = saved?.extraction_id;
-        asset_preview.show_saved_pdf_text(pages);
+        asset_preview.show_saved_pdf_text(pages, null, match);
         update_pdf_translation_source(ticket, saved);
     }
 
@@ -1436,7 +1436,7 @@ public class MainWindow : Adw.ApplicationWindow {
         }
         saved_pdf_extraction_id = match.extraction_id;
         saved_pdf_translation_id = saved.resource_id;
-        asset_preview.show_matched_translation(saved);
+        asset_preview.show_matched_translation(saved, match);
     }
 
     private void update_pdf_translation_source(AttachmentLoadTicket ticket, PdfExtractionText? saved) {

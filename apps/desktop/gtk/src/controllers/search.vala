@@ -55,7 +55,7 @@ internal class SearchController : Object {
                     if (!is_current_search(serial, api, project.project_id, query_text)) return;
                     var phrase = literal_pdf_phrase(query);
                     foreach (var match in pages) {
-                        match.highlight_phrase = match.translation_id == null ? phrase : null;
+                        match.highlight_phrase = phrase;
                         owner.search_store.append(match);
                     }
                     owner.search_summary_changed(

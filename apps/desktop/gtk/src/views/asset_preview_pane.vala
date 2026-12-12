@@ -17,7 +17,7 @@ internal class PdfPageView : Gtk.DrawingArea {
     internal void set_search_match(Poppler.Document? document, SearchPdfResult? match) {
         highlights = null;
         highlighted_page = -1;
-        if (document == null || match == null || match.highlight_phrase == null ||
+        if (document == null || match == null || match.translation_id != null || match.highlight_phrase == null ||
             match.page_number < 1 || match.page_number > document.get_n_pages()) return;
         highlighted_page = match.page_number - 1;
         var source = document.get_page(highlighted_page);
@@ -77,6 +77,10 @@ public class AssetPreviewPane : Object {
     private int page_index;
     private Gtk.ToggleButton text_button;
     private Gtk.TextView saved_text_view;
+    private Gtk.TextTag saved_text_highlight;
+    private SearchPdfResult? saved_text_match;
+    private PdfTranslation? matched_translation;
+    private SearchPdfResult? highlighted_text_match;
     private Gtk.ScrolledWindow saved_text_scroll;
     private Gtk.Label saved_text_status;
     private Gtk.Button copy_page_button;
@@ -239,7 +243,9 @@ public class AssetPreviewPane : Object {
         export_button.set_sensitive(true);
     }
 
-    public void show_saved_pdf_text(string[] pages, string? match_unavailable = null) {
+    public void show_saved_pdf_text(string[] pages, string? match_unavailable = null, SearchPdfResult? match = null) {
+        saved_text_match = match;
+        matched_translation = null;
         loading_saved_text = false;
         saved_pages = pages;
         current_text_button.set_visible(match_unavailable != null);
@@ -301,7 +307,8 @@ public class AssetPreviewPane : Object {
         if (show_text) {
             var has_saved_page = page_index >= 0 && page_index < pages.length;
             var text = has_saved_page ? pages[page_index] : "";
-            if (saved_text_view.buffer.text != text) {
+            var changed_text = saved_text_view.buffer.text != text;
+            if (changed_text) {
                 saved_text_view.buffer.set_text(text);
                 saved_text_scroll.get_vadjustment().set_value(0);
             }
@@ -313,6 +320,13 @@ public class AssetPreviewPane : Object {
             saved_text_status.set_visible(!saved_text_scroll.get_visible());
             copy_page_button.set_sensitive(saved_text_scroll.get_visible());
             state_stack.set_visible_child_name("pdf-text");
+            var match = saved_text_match;
+            if (match?.highlight_phrase == null || match.page_number != page_index + 1 ||
+                translation != matched_translation || ocr_preview != null) match = null;
+            if (changed_text || highlighted_text_match != match) {
+                highlighted_text_match = match;
+                highlight_saved_text(text, match?.highlight_phrase);
+            }
         } else {
             if (pdf != null) {
                 pdf_view.page = pdf.get_page(page_index);
@@ -323,7 +337,47 @@ public class AssetPreviewPane : Object {
         }
     }
 
+    private void highlight_saved_text(string text, string? phrase) {
+        var buffer = saved_text_view.buffer;
+        Gtk.TextIter start, end;
+        buffer.get_bounds(out start, out end);
+        buffer.remove_tag(saved_text_highlight, start, end);
+        if (phrase == null || text == "") return;
+
+        try {
+            var literal = Regex.escape_string(phrase).replace(" ", "\\s+");
+            var regex = new Regex("(?<![\\p{L}\\p{M}\\p{N}_])" + literal + "(?![\\p{L}\\p{M}\\p{N}_])",
+                                  RegexCompileFlags.CASELESS);
+            MatchInfo matches;
+            if (!regex.match(text, 0, out matches)) return;
+            int previous_byte = 0;
+            int previous_char = 0;
+            do {
+                int first_byte, last_byte;
+                if (!matches.fetch_pos(0, out first_byte, out last_byte)) break;
+                // Regex offsets are bytes. GtkTextBuffer offsets count Unicode characters.
+                var first_char = previous_char + text.substring(previous_byte, first_byte - previous_byte).char_count();
+                var last_char = first_char + text.substring(first_byte, last_byte - first_byte).char_count();
+                buffer.get_iter_at_offset(out start, first_char);
+                buffer.get_iter_at_offset(out end, last_char);
+                buffer.apply_tag(saved_text_highlight, start, end);
+                if (previous_byte == 0) {
+                    var mark = buffer.get_mark("pdf-search-match");
+                    buffer.move_mark(mark, start);
+                    saved_text_view.scroll_to_mark(mark, 0.03, true, 0.0, 0.3);
+                }
+                previous_byte = last_byte;
+                previous_char = last_char;
+            } while (matches.next());
+        } catch (RegexError e) {
+            debug("Could not highlight saved PDF text: %s", e.message);
+        }
+    }
+
     private void reset_saved_text() {
+        saved_text_match = null;
+        matched_translation = null;
+        highlighted_text_match = null;
         reset_ocr_review();
         set_translation_source(false);
         ocr_supported = false;
@@ -392,6 +446,10 @@ public class AssetPreviewPane : Object {
     internal void close_translation() {
         if (!translation_controls.get_visible()) return;
         translation_generation++;
+        if (matched_translation != null) {
+            matched_translation = null;
+            saved_text_match = null;
+        }
         translation = null;
         translation_controls.set_visible(false);
         update_pdf_view();
@@ -418,7 +476,9 @@ public class AssetPreviewPane : Object {
         update_pdf_view();
     }
 
-    internal void show_matched_translation(PdfTranslation result) {
+    internal void show_matched_translation(PdfTranslation result, SearchPdfResult match) {
+        saved_text_match = match;
+        matched_translation = result;
         loading_saved_text = false;
         translation_controls.set_visible(true);
         show_translation_result(result);
@@ -732,6 +792,13 @@ public class AssetPreviewPane : Object {
             editable = false, wrap_mode = Gtk.WrapMode.WORD_CHAR,
             left_margin = 12, right_margin = 12, top_margin = 8, bottom_margin = 8
         };
+        saved_text_highlight = new Gtk.TextTag("pdf-search-match") {
+            background = "#f5d76e", foreground = "#242014"
+        };
+        saved_text_view.buffer.get_tag_table().add(saved_text_highlight);
+        Gtk.TextIter text_start;
+        saved_text_view.buffer.get_start_iter(out text_start);
+        saved_text_view.buffer.create_mark("pdf-search-match", text_start, true);
         saved_text_scroll = new Gtk.ScrolledWindow();
         saved_text_scroll.set_child(saved_text_view);
         saved_text_scroll.set_vexpand(true);

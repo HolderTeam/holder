@@ -766,7 +766,7 @@ private void test_searching_runs_shows_and_clears_results() {
     f.destroy();
 }
 
-private const string PDF_MATCHED_TEXT = "Les cross-references et les index.";
+private const string PDF_MATCHED_TEXT = "Résumé. Les cross-references et les index.";
 
 private void prepare_pdf_search(WindowStorageApi api, string asset_id = "matching-asset") {
     var fixture = Environment.get_variable("HOLDER_PDF_SEARCH_DEMO");
@@ -886,6 +886,21 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     f.destroy();
 }
 
+private string? first_pdf_text_highlight(HolderLinux.AssetPreviewPane pane) {
+    foreach (var widget in av_descendants(pane.widget)) {
+        var reader = widget as Gtk.TextView;
+        if (reader == null) continue;
+        var tag = reader.buffer.get_tag_table().lookup("pdf-search-match");
+        Gtk.TextIter start;
+        reader.buffer.get_start_iter(out start);
+        if (!start.has_tag(tag) && !start.forward_to_tag_toggle(tag)) return null;
+        var end = start;
+        end.forward_to_tag_toggle(tag);
+        return reader.buffer.get_text(start, end, false);
+    }
+    assert_not_reached();
+}
+
 private void test_pdf_translation_search_opens_the_matched_page(bool original_available) {
     var f = new WindowFixture();
     var api = new WindowTranslationApi();
@@ -894,7 +909,7 @@ private void test_pdf_translation_search_opens_the_matched_page(bool original_av
     var asset = api.picked_resource.assets[1];
     var pages = new string[11];
     for (int i = 0; i < pages.length; i++) pages[i] = "";
-    var phrase = "An English passage on the last page.";
+    var phrase = "Édition. Several English passages, one English\nPassage on the last page.";
     pages[10] = phrase;
     api.stored_translation = new HolderLinux.PdfTranslation("stored", pages, new Json.Object());
     api.pdf_search_results.clear();
@@ -907,13 +922,18 @@ private void test_pdf_translation_search_opens_the_matched_page(bool original_av
     var w = f.window;
     var workspace = w.workspace_for_tests;
     var pane = workspace.asset_preview;
-    workspace.search_entry.set_text("passage");
+    workspace.search_entry.set_text("\"english passage\"");
     w.on_workspace_search_activated();
     assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
     w.on_workspace_search_result_activated(0);
     assert(wait_for_condition(() => f.preview_state() == "pdf-text" &&
         f.shows_label("Page 11 of 11") && f.shows_label("Saved English translation")));
     assert(api.translation_reads == 1 && api.pdf_text_reads == 0);
+    assert(first_pdf_text_highlight(pane) == "English\nPassage");
+    preview_button(pane, "Previous page").clicked();
+    assert(first_pdf_text_highlight(pane) == null);
+    preview_button(pane, "Next page").clicked();
+    assert(first_pdf_text_highlight(pane) == "English\nPassage");
 
     var text = (Gtk.ToggleButton) preview_button(pane, "Show saved PDF text");
     text.set_active(false);
@@ -979,7 +999,7 @@ private void test_read_saved_pdf_text(bool original_available, bool matched_avai
     var api = new WindowStorageApi();
     prepare_pdf_search(api, original_available ? "matching-asset" : "unavailable-original");
     api.fail_download = !original_available;
-    var fallback = "Current saved text.";
+    var fallback = "Current saved text also mentions cross-references.";
     api.current_pdf_pages = new string[11];
     for (int i = 0; i < 11; i++) api.current_pdf_pages[i] = "";
     api.current_pdf_pages[10] = fallback;
@@ -1016,6 +1036,7 @@ private void test_read_saved_pdf_text(bool original_available, bool matched_avai
     }
     var copy = preview_button(pane, "Copy Page Text");
     assert(wait_for_condition(() => copy.get_sensitive()));
+    assert(first_pdf_text_highlight(pane) == (matched_available && !matched_changed ? "cross-references" : null));
     copy.clicked();
     string? copied_text = null;
     copy.get_clipboard().read_text_async.begin(null, (obj, result) => {
