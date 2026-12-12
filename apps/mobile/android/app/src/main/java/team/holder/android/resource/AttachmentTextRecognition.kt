@@ -9,7 +9,6 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -22,7 +21,7 @@ internal fun supportsAttachmentTextRecognition(mediaType: String): Boolean =
     mediaType == "image/jpeg" || mediaType == "image/png"
 
 private suspend fun checkRecognitionAllowed(context: Context) {
-    check(!HolderSettings.strictPrivacyMode(context).first()) { "Strict Privacy Mode disables image text recognition." }
+    check(HolderSettings.strictPrivacyMode(context).first() == false) { "Strict Privacy Mode disables image text recognition." }
 }
 
 // The manifest disables ML Kit's startup provider. Manual initialization is process-wide.
@@ -39,42 +38,36 @@ private object ImageRecognitionRuntime {
 
 internal suspend fun recognizeImageAttachment(context: Context, projectId: String, resourceId: String): String {
     checkRecognitionAllowed(context)
-    val bitmap = withContext(Dispatchers.IO) {
+    return withContext(Dispatchers.IO) {
         val asset = HolderNative.getResource(projectId, resourceId).assets.firstOrNull()
             ?: error("This attachment has no image.")
         require(supportsAttachmentTextRecognition(asset.mediaType))
+        val saved = HolderNative.readAttachmentExtraction(projectId, asset)
+        if (saved != null) return@withContext saved.pages.joinToString("\n") { it.text }
         val file = File.createTempFile("holder-ocr-", ".image", context.cacheDir)
         try {
-            var lastFailure: Exception? = null
-            for (placement in asset.placements) {
-                ensureActive()
-                try {
-                    HolderNative.retrieveAsset(resourceId, asset.assetId, placement.placementId, file.absolutePath)
-                    return@withContext ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
-                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                        val longestSide = maxOf(info.size.width, info.size.height)
-                        if (longestSide > MAX_IMAGE_DIMENSION) {
-                            val scale = MAX_IMAGE_DIMENSION.toDouble() / longestSide
-                            decoder.setTargetSize(
-                                (info.size.width * scale).toInt().coerceAtLeast(1),
-                                (info.size.height * scale).toInt().coerceAtLeast(1),
-                            )
-                        }
-                    }
-                } catch (error: Exception) {
-                    ensureActive()
-                    lastFailure = error
-                }
-            }
-            throw lastFailure ?: IllegalStateException("No stored copy of this image is available.")
+            retrieveForRecognition(asset, file)
+            recognizeAttachmentText(context, decodeAttachmentImage(file))
         } finally {
             file.delete()
         }
     }
-    return recognizeAttachmentText(context, bitmap)
 }
 
-private suspend fun recognizeAttachmentText(context: Context, bitmap: Bitmap): String = withContext(Dispatchers.Default) {
+internal fun decodeAttachmentImage(file: File): Bitmap =
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        val longestSide = maxOf(info.size.width, info.size.height)
+        if (longestSide > MAX_IMAGE_DIMENSION) {
+            val scale = MAX_IMAGE_DIMENSION.toDouble() / longestSide
+            decoder.setTargetSize(
+                (info.size.width * scale).toInt().coerceAtLeast(1),
+                (info.size.height * scale).toInt().coerceAtLeast(1),
+            )
+        }
+    }
+
+internal suspend fun recognizeAttachmentText(context: Context, bitmap: Bitmap): String = withContext(Dispatchers.Default) {
     // Retrieving the image may have taken time. Recheck before starting the SDK.
     checkRecognitionAllowed(context)
     ImageRecognitionRuntime.initialize(context)

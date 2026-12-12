@@ -11,10 +11,13 @@ from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
 from .models import (
+    AutomaticExtraction,
+    DeferredPdfOcr,
     Extraction,
     ExtractionDecision,
     ExtractionPreview,
     ExtractionPreviewDiscard,
+    ExtractionSaveResult,
     ExtractionSource,
     OcrLanguageCode,
     OcrPack,
@@ -135,6 +138,20 @@ def register(contract: Contract) -> None:
         Within each group, reviewed translations precede automatic translations, and
         newer saves come first. Each result remains readable without the PDF or its source history.
         """
+
+    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+    def save_automatic_extraction(project_id: ProjectId, request: AutomaticExtraction) -> ExtractionSaveResult:
+        """Save the first automatic extraction for these exact asset bytes.
+
+        Pages must be contiguous from one. Images use image_ocr and a single page.
+        PDFs use pdf_embedded_text, with OCR provenance for recognized pages.
+        A base revision enables completion of deferred PDF pages only. The saved
+        embedded text is preserved. Stale, deleted or suppressed sources are skipped.
+        """
+
+    @contract.core_operation()
+    def get_deferred_pdf_ocr(project_id: ProjectId, source: ExtractionSource) -> DeferredPdfOcr:
+        """Read the PDF pages skipped by automatic extraction and their pinned revision."""
 
     @contract.core_operation(errors=[NotFound])
     def list_asset_translations(

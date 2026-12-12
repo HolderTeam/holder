@@ -79,6 +79,12 @@ class FtsIndexer {
       int limit,
       int offset
   );
+  std::vector<SearchRow> search_attachment_cards(
+      const std::string& project_id,
+      const std::string& query,
+      int limit,
+      int offset
+  );
   std::vector<SearchRow> search_messages(
       const std::string& project_id,
       const std::string& query,

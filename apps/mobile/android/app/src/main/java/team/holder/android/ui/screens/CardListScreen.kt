@@ -269,7 +269,7 @@ fun CardListScreen(
         loadedRefreshKey = refreshKey
     }
 
-    LaunchedEffect(projectId, query) {
+    LaunchedEffect(projectId, query, refreshKey) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
             searchState = null
@@ -278,7 +278,7 @@ fun CardListScreen(
         delay(SEARCH_DEBOUNCE_MS)
         searchState = LoadState.Loading
         searchState = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.searchCards(projectId, trimmed) }
+            withContext(Dispatchers.IO) { HolderNative.searchCards(projectId, trimmed, includeAttachments = true) }
         }.fold(
             onSuccess = { LoadState.Success(it) },
             onFailure = { LoadState.Error(it.message ?: it::class.java.simpleName) },

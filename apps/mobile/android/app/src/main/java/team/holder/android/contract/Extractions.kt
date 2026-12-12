@@ -63,6 +63,26 @@ data class TranslationReference(
     val sourceIsCurrent: Boolean? = null,
 )
 
+/** Whether an automatic extraction was added or completed. */
+data class ExtractionSaveResult(
+    /** True when a new extraction was saved or deferred pages were completed. */
+    val saved: Boolean,
+)
+
+/** A source page whose text came from OCR. */
+data class OcrPage(
+    /** The one-based position of the recognized page. */
+    val pageNumber: Int,
+)
+
+/** Pages still awaiting recognition in a saved PDF extraction. */
+data class DeferredPdfOcr(
+    /** The pinned extraction revision, absent if there is no pending work. */
+    val revision: String? = null,
+    /** The pages to recognize, in source order. */
+    val pages: List<OcrPage>,
+)
+
 /** The exact asset bytes from which text was extracted. */
 data class ExtractionSource(
     /** The resource that owns the source asset. */
@@ -109,12 +129,6 @@ data class Extraction(
     val createdAt: Long,
 )
 
-/** A source page whose text came from OCR. */
-data class OcrPage(
-    /** The one-based position of the recognized page. */
-    val pageNumber: Int,
-)
-
 /** Tesseract settings and source pages with recognized text. */
 data class OcrProvenance(
     /** The Tesseract version used to recognize the text. */
@@ -135,6 +149,22 @@ data class NewTranslation(
     val pages: List<TranslationPage>,
     /** The recorded generation details for this translation. */
     val provenance: TranslationProvenance,
+)
+
+/** Text extracted locally from one attachment, before saving to the project. */
+data class AutomaticExtraction(
+    /** The exact asset bytes that were processed. */
+    val source: ExtractionSource,
+    /** The operation, processor and layout used. */
+    val provenance: ExtractionProvenance,
+    /** All pages in order, including empty ones. */
+    val pages: List<ExtractionPage>,
+    /** Recognition details when pages were read by OCR. */
+    val ocr: OcrProvenance? = null,
+    /** Mark blank PDF pages as pending because recognition was disabled. */
+    val deferBlankPdfPages: Boolean? = null,
+    /** The revision to complete when filling deferred OCR pages. */
+    val baseRevision: String? = null,
 )
 
 /** The extractions operations of core's C API. Each fails with a [ContractException]. */
@@ -178,6 +208,26 @@ object Extractions {
         extractionId: String,
         targetLanguage: String,
     ): List<TranslationReference>
+
+    /**
+     * Save the first automatic extraction for these exact asset bytes.
+     * Pages must be contiguous from one. Images use image_ocr and a single page.
+     * PDFs use pdf_embedded_text, with OCR provenance for recognized pages.
+     * A base revision enables completion of deferred PDF pages only. The saved
+     * embedded text is preserved. Stale, deleted or suppressed sources are skipped.
+     */
+    external fun saveAutomaticExtraction(
+        contextHandle: Long,
+        projectId: String,
+        request: AutomaticExtraction,
+    ): ExtractionSaveResult
+
+    /** Read the PDF pages skipped by automatic extraction and their pinned revision. */
+    external fun getDeferredPdfOcr(
+        contextHandle: Long,
+        projectId: String,
+        source: ExtractionSource,
+    ): DeferredPdfOcr
 
     /**
      * List saved translations of the selected asset bytes in all languages, newest first.

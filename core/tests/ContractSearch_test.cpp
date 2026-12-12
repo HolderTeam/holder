@@ -215,3 +215,93 @@ VALUES ('alternative', 'extraction.operation', 0, 'pdf_embedded_text'),
   CHECK(search("library", "sapphire").empty());
   CHECK(search("other", "sapphire").size() == 1);
 }
+
+TEST_CASE("Automatic attachment text finds live cards once", "[contract][search]") {
+  using namespace holder::contract;
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  holder_context context(db, fts);
+  context.projects_root = dir / "projects";
+  NewProject request;
+  request.name = "Attachments";
+  request.privacy_mode = NewProjectPrivacyMode::Plain;
+  const auto project = create_project(context, request).project_id;
+  NewCard note;
+  note.title = "Expenses";
+  const auto card = create_card(context, project, note).card_id;
+  const std::string hash(64, 'a');
+  db.exec(
+      "INSERT INTO resources(resource_id, project_id, type, label, created_at, updated_at) VALUES ('receipts','" +
+      project + "','file','Receipts',1,1);"
+  );
+  db.exec(
+      "INSERT INTO assets(asset_id,resource_id,project_id,original_filename,media_type,byte_size,plaintext_sha256,created_at,updated_at) VALUES ('scan','receipts','" +
+      project + "','scan.png','image/png',10,'" + hash + "',1,1), ('pdf','receipts','" + project +
+      "','bill.pdf','application/pdf',10,'" + hash + "',1,1);"
+  );
+  db.exec(
+      "INSERT INTO card_links(project_id,from_card_id,to_card_id,to_type,kind,created_at) VALUES ('" +
+      project + "','" + card + "','receipts','resource','attachment',1);"
+  );
+  AutomaticExtraction image{
+      {"receipts", "scan", std::string(64, 'b')},
+      {"image_ocr", "ML Kit", "16", "reading_order"},
+      {{1, "Sapphire hardware"}},
+      OcrProvenance{"ML Kit 16", "Latin", {{1}}},
+      std::nullopt,
+      std::nullopt
+  };
+  REQUIRE_FALSE(save_automatic_extraction(context, project, image).saved);
+  image.source.plaintext_sha256 = hash;
+  REQUIRE(save_automatic_extraction(context, project, image).saved);
+  image.pages[0].text = "something else";
+  CHECK_FALSE(save_automatic_extraction(context, project, image).saved);
+  auto search = [&] {
+    return search_attachment_cards(context, project, "sapphire", 20, 0);
+  };
+  REQUIRE(search().size() == 1);
+  CHECK(search().front().card_id == card);
+  CHECK(search().front().snippet == "[Sapphire] hardware");
+  CHECK(search_pdf_pages(context, project, "sapphire", 20, 0).empty());
+  CHECK(search_cards(context, project, "sapphire", 20, 0).empty());
+  db.exec("DELETE FROM pdf_pages_fts; UPDATE schema_version SET version = 15;");
+  REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
+  REQUIRE(search().size() == 1);
+  AutomaticExtraction pdf{
+      {"receipts", "pdf", hash},
+      {"pdf_embedded_text", "Android", "35", "reading_order"},
+      {{1, "sapphire"}, {2, ""}, {3, ""}},
+      std::nullopt,
+      true,
+      std::nullopt
+  };
+  const auto before_pdf =
+      list_project_history(context, project, 1, std::nullopt, std::nullopt).head_oid;
+  REQUIRE(before_pdf);
+  REQUIRE(save_automatic_extraction(context, project, pdf).saved);
+  const auto pending = get_deferred_pdf_ocr(context, project, pdf.source);
+  REQUIRE(pending.revision);
+  REQUIRE(pending.pages.size() == 2);
+  CHECK(pending.pages[0].page_number == 2);
+  CHECK(pending.pages[1].page_number == 3);
+  CHECK(search_pdf_pages(context, project, "sapphire", 20, 0).size() == 1);
+
+  pdf.base_revision = before_pdf;
+  pdf.defer_blank_pdf_pages = false;
+  pdf.pages = {{1, "do not overwrite"}, {2, "sapphire scanned"}, {3, ""}};
+  pdf.ocr = OcrProvenance{"ML Kit 16", "Latin", {{2}}};
+  CHECK_FALSE(save_automatic_extraction(context, project, pdf).saved);
+  pdf.base_revision = pending.revision;
+  REQUIRE(save_automatic_extraction(context, project, pdf).saved);
+  CHECK_FALSE(save_automatic_extraction(context, project, pdf).saved);
+  CHECK_FALSE(get_deferred_pdf_ocr(context, project, pdf.source).revision);
+  CHECK(search_pdf_pages(context, project, "overwrite", 20, 0).empty());
+  CHECK(search().size() == 1);
+  CHECK(search_pdf_pages(context, project, "sapphire", 20, 0).size() == 2);
+  CHECK(search_attachment_cards(context, project, "sapphire", 1, 1).empty());
+  db.exec("UPDATE cards SET deleted_at = 1;");
+  CHECK(search().empty());
+  db.exec("UPDATE cards SET deleted_at = NULL; UPDATE assets SET plaintext_sha256 = 'different';");
+  CHECK(search().empty());
+}

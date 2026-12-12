@@ -61,6 +61,7 @@ import team.holder.android.R
 import team.holder.android.resource.AttachFlowConnectDialog
 import team.holder.android.resource.createCameraCaptureUri
 import team.holder.android.resource.openResourceExternally
+import team.holder.android.resource.queueAttachmentIndex
 import team.holder.android.resource.recognizeImageAttachment
 import team.holder.android.resource.rememberAttachFlow
 import team.holder.android.resource.supportsAttachmentTextRecognition
@@ -95,9 +96,17 @@ fun ResourcesScreen(
     val context = LocalContext.current
     val review = viewModel<AttachmentTextReview>()
     val strictPrivacy by HolderSettings.strictPrivacyMode(context).collectAsState(initial = null)
-    val allowOcr = strictPrivacy == false
+    var pendingRecognition by remember { mutableStateOf<String?>(null) }
+    val allowOcr = strictPrivacy != true
     LaunchedEffect(strictPrivacy) {
         if (strictPrivacy == true) review.dismiss()
+        if (strictPrivacy != null) {
+            val resource = pendingRecognition
+            pendingRecognition = null
+            if (strictPrivacy == false && resource != null) {
+                review.start { recognizeImageAttachment(context.applicationContext, projectId, resource) }
+            }
+        }
     }
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
     var viewerAttachment by remember { mutableStateOf<HolderOutgoingLink?>(null) }
@@ -201,7 +210,12 @@ fun ResourcesScreen(
                                     allowOcr = allowOcr,
                                     onExtractText = {
                                         val app = context.applicationContext
-                                        review.start { recognizeImageAttachment(app, projectId, link.toCardId) }
+                                        if (strictPrivacy == null) {
+                                            pendingRecognition = link.toCardId
+                                            scope.launch { HolderSettings.requestAttachmentChoice(app) }
+                                        } else {
+                                            review.start { recognizeImageAttachment(app, projectId, link.toCardId) }
+                                        }
                                     },
                                 )
                             }
@@ -299,6 +313,9 @@ fun ResourcesScreen(
                                     runCatching {
                                         withContext(Dispatchers.IO) {
                                             HolderNative.attachResource(projectId, cardId, resource.resourceId, resource.label)
+                                            resource.assets.forEach { asset ->
+                                                runCatching { queueAttachmentIndex(context, projectId, asset) }
+                                            }
                                         }
                                     }.onSuccess { localRefreshKey++ }
                                         .onFailure { snackbarHostState.showSnackbar("Couldn't attach: ${it.message}") }

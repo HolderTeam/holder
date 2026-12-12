@@ -578,12 +578,14 @@ bool Migrations::migrate_to_latest(Db& db) {
       version = 14;
       migrated = true;
       break;
-    case 14: {
+    case 14:
+    case 15: {
+      // Include image extractions in the page index alongside PDFs.
       Tx tx(db);
       holder::index::FtsIndexer(db).rebuild_resources();
-      db.exec("UPDATE schema_version SET version = 15 WHERE version = 14;");
+      db.exec("UPDATE schema_version SET version = 16 WHERE version IN (14, 15);");
       tx.commit();
-      version = 15;
+      version = 16;
       migrated = true;
       break;
     }
