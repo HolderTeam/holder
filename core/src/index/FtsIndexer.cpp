@@ -25,20 +25,25 @@ void bind_text(sqlite3_stmt* stmt, int idx, const std::string& value) {
 
 std::vector<FtsIndexer::TextRange> fts_match_ranges(
     std::string_view marked,
+    std::string_view opening_marker,
+    std::string_view closing_marker,
     std::string* plain_text = nullptr
 ) {
   std::vector<FtsIndexer::TextRange> ranges;
   std::optional<std::int32_t> start;
   std::int32_t offset = 0;
-  for (const char byte : marked) {
-    if (byte == '\x01') {
+  while (!marked.empty()) {
+    if (marked.starts_with(opening_marker)) {
       start = offset;
-    } else if (byte == '\x02') {
+      marked.remove_prefix(opening_marker.size());
+    } else if (marked.starts_with(closing_marker)) {
       if (start && *start < offset) ranges.push_back({*start, offset});
       start.reset();
+      marked.remove_prefix(closing_marker.size());
     } else {
-      if (plain_text) plain_text->push_back(byte);
+      if (plain_text) plain_text->push_back(marked.front());
       ++offset;
+      marked.remove_prefix(1);
     }
   }
   return ranges;
@@ -429,15 +434,12 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_pdf_pages(
     int limit,
     int offset
 ) {
-  // Evaluate the FTS5 functions in the matching query before ranking alternatives.
+  // Rank alternatives before generating excerpts and highlights for the selected pages.
+  // Both markers start with a prefix absent from the page. The prefix starts with a
+  // byte that occurs nowhere else in either marker, so it cannot straddle a marker boundary.
   static constexpr const char* SQL = R"sql(
-WITH matches AS MATERIALIZED (
+WITH RECURSIVE matches AS MATERIALIZED (
   SELECT r.resource_id, r.label, bm25(pdf_pages_fts) AS score,
-         CASE WHEN instr(pdf_pages_fts.metadata, char(1)) = 0
-                    AND instr(pdf_pages_fts.metadata, char(2)) = 0
-              THEN snippet(pdf_pages_fts, -1, char(1), char(2), '...', 10)
-              ELSE snippet(pdf_pages_fts, -1, '', '', '...', 10)
-         END AS excerpt,
          a.asset_id, a.original_filename, pdf_pages_fts.page_number,
          COALESCE(pinned.value, document.resource_id) AS extraction_id,
          CASE WHEN document.type = 'holder.translation' THEN document.resource_id END AS translation_id,
@@ -466,14 +468,31 @@ WITH matches AS MATERIALIZED (
   WHERE match_position = 1
   ORDER BY score, resource_id, asset_id, page_number
   LIMIT ?3 OFFSET ?4
+), pages AS MATERIALIZED (
+  SELECT selected.page_row, pdf_pages_fts.metadata AS page_text
+  FROM selected
+  JOIN pdf_pages_fts ON pdf_pages_fts.rowid = selected.page_row
+), markers(page_row, marker_number, prefix) AS (
+  SELECT page_row, 0, char(1) || '0' || char(3) FROM pages
+  UNION ALL
+  SELECT markers.page_row, marker_number + 1, char(1) || (marker_number + 1) || char(3)
+  FROM markers
+  JOIN pages ON pages.page_row = markers.page_row
+  WHERE instr(page_text, prefix) > 0
 )
-SELECT resource_id, label, score, excerpt, asset_id, original_filename, page_number, extraction_id,
-       (SELECT metadata FROM pdf_pages_fts WHERE rowid = selected.page_row),
-       translation_id, attachment_sha256,
-       (SELECT highlight(pdf_pages_fts, 2, char(1), char(2))
-        FROM pdf_pages_fts WHERE rowid = selected.page_row AND pdf_pages_fts MATCH ?2)
+SELECT selected.resource_id, selected.label, selected.score,
+       snippet(pdf_pages_fts, -1, markers.prefix || 's', markers.prefix || 'e', '...', 10),
+       selected.asset_id, selected.original_filename, selected.page_number, selected.extraction_id,
+       pages.page_text, selected.translation_id, selected.attachment_sha256,
+       highlight(pdf_pages_fts, 2, markers.prefix || 's', markers.prefix || 'e'),
+       markers.prefix
 FROM selected
-ORDER BY score, resource_id, asset_id, page_number;
+JOIN markers ON markers.page_row = selected.page_row
+JOIN pages ON pages.page_row = selected.page_row
+CROSS JOIN pdf_pages_fts
+WHERE pdf_pages_fts.rowid = selected.page_row AND pdf_pages_fts MATCH ?2
+  AND instr(pages.page_text, markers.prefix) = 0
+ORDER BY selected.score, selected.resource_id, selected.asset_id, selected.page_number;
 )sql";
   return search_project(
       db_.handle(),
@@ -506,17 +525,18 @@ ORDER BY score, resource_id, asset_id, page_number;
         };
         if (const auto* id = sqlite3_column_text(stmt, 9))
           row.pdf_page->translation_id = reinterpret_cast<const char*>(id);
-        // The SQL omits FTS markers when they already occur in the page text.
-        if (row.pdf_page->text.find_first_of("\x01\x02") != std::string::npos) {
-          row.snippet.assign(excerpt);
-          return row;
-        }
+        const std::string prefix(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 12)));
+        const auto opening_marker = prefix + 's';
+        const auto closing_marker = prefix + 'e';
         row.snippet.reserve(excerpt.size());
-        row.pdf_page->snippet_ranges = fts_match_ranges(excerpt, &row.snippet);
+        row.pdf_page->snippet_ranges =
+            fts_match_ranges(excerpt, opening_marker, closing_marker, &row.snippet);
         if (const auto* marked = sqlite3_column_text(stmt, 11)) {
           row.pdf_page->page_match_ranges = fts_match_ranges(
               {reinterpret_cast<const char*>(marked),
-               static_cast<std::size_t>(sqlite3_column_bytes(stmt, 11))}
+               static_cast<std::size_t>(sqlite3_column_bytes(stmt, 11))},
+              opening_marker,
+              closing_marker
           );
         }
         return row;
