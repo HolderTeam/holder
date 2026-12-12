@@ -65,13 +65,28 @@ internal suspend fun queueAttachmentIndex(
             "hash" to asset.plaintextSha256,
         ))
         .build()
-    val file = stagingFile(context, key)
-    if (staged != null && !file.exists()) staged.renameTo(file)
-    WorkManager.getInstance(context)
-        .beginUniqueWork(key, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<AttachmentPrivacyWorker>().build())
-        .then(work)
-        .enqueue()
-        .result.get()
+    enqueueWithStagedAttachment(staged, stagingFile(context, key)) {
+        WorkManager.getInstance(context)
+            .beginUniqueWork(key, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<AttachmentPrivacyWorker>().build())
+            .then(work)
+            .enqueue()
+            .result.get()
+    }
+}
+
+// Serialize the handoff so a second request for the same asset cannot adopt a
+// file while the first enqueue can still fail and remove it.
+@Synchronized
+internal fun enqueueWithStagedAttachment(staged: File?, destination: File, enqueue: () -> Unit) {
+    val moved = staged != null && !destination.exists() && staged.renameTo(destination)
+    try {
+        enqueue()
+    } catch (failure: Throwable) {
+        // The importer cleans up the original path. Only a successful move
+        // gives this request ownership of the worker's cache file.
+        if (moved) destination.delete()
+        throw failure
+    }
 }
 
 /** Consent may take arbitrarily long. Give it a separate WorkManager retry budget. */
