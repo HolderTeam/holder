@@ -704,6 +704,8 @@ public class WorkspacePane : Object {
         });
 
         ai_panel = new AiPanel();
+        ai_panel.languages.translations_updated.connect(asset_preview.update_translation_languages);
+        asset_preview.translation_picker_visible.connect(ai_panel.languages.set_preview_visible);
         ai_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
         ai_split.set_start_child(asset_split);
         ai_split.set_end_child(ai_panel.widget);

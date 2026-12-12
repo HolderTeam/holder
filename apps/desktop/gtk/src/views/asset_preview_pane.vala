@@ -137,6 +137,7 @@ public class AssetPreviewPane : Object {
     internal signal void saved_translation_requested(SavedPdfTranslation? choice);
     internal signal void translation_save_requested(PdfTranslation preview);
     internal signal void translation_catalog_requested();
+    internal signal void translation_picker_visible(bool visible);
     internal signal void translation_languages_requested(string? language);
     public signal void attach_requested();
     public signal void close_requested();
@@ -517,6 +518,36 @@ public class AssetPreviewPane : Object {
         preview_translation_button.set_visible(true);
     }
 
+    internal void update_translation_languages(Gee.Map<string, LanguagePackState> packs) {
+        // Keep the picker order and current selection stable as downloads finish.
+        var selected = selected_translation_language();
+        for (int i = 0; i < source_languages.size; i++) {
+            var previous = source_languages[i];
+            var current = packs[previous.source_language];
+            if (current == null || current.id != previous.id) continue;
+            source_languages[i] = current;
+            if (previous == selected && translation_controls.visible && translation_language.visible &&
+                (previous.status != current.status || previous.failure != current.failure)) {
+                render_translation_language();
+            }
+        }
+    }
+
+    private void render_translation_language() {
+        var pack = selected_translation_language();
+        translation_languages_button.set_visible(pack != null && pack.status != "installed");
+        preview_translation_button.set_sensitive(pack != null);
+        if (pack == null) {
+            translation_status.set_text("Choose a source language.");
+        } else if (pack.status == "installed") {
+            translation_status.set_text("%s is ready to translate.".printf(pack.source_name));
+        } else if (pack.status == "installing") {
+            translation_status.set_text("Downloading %s…".printf(pack.source_name));
+        } else {
+            translation_status.set_text(pack.failure ?? "Add %s to translate this document.".printf(pack.source_name));
+        }
+    }
+
     private LanguagePackState? selected_translation_language() {
         var index = translation_language.get_selected();
         return index > 0 && index <= source_languages.size ? source_languages[(int) index - 1] : null;
@@ -565,14 +596,9 @@ public class AssetPreviewPane : Object {
             update_pdf_view();
             translation_catalog_requested();
         });
-        translation_language.notify["selected"].connect(() => {
-            var pack = selected_translation_language();
-            var needs_download = pack != null && pack.status != "installed";
-            translation_languages_button.set_visible(needs_download);
-            translation_status.set_text(needs_download ? "Add %s to translate this document.".printf(pack.source_name)
-                                                       : "Choose a source language.");
-            preview_translation_button.set_sensitive(pack != null);
-        });
+        translation_language.map.connect(() => translation_picker_visible(true));
+        translation_language.unmap.connect(() => translation_picker_visible(false));
+        translation_language.notify["selected"].connect(render_translation_language);
         preview_translation_button.clicked.connect(() => {
             var pack = selected_translation_language();
             if (pack == null) return;

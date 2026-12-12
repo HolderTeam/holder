@@ -189,6 +189,8 @@ def test_translation_pack_catalog_and_unknown_id():
     api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
     packs = api.call("list_translation_packs")["packs"]
     if packs:
+        ids = [pack["pack_id"] for pack in packs]
+        assert ids == sorted(ids)
         languages = BOOK_SAMPLES.keys() - {"pt-BR", "pt-PT"}
         assert len(packs) == len(languages) == len({item["pack_id"] for item in packs})
         assert {item["source_language"] for item in packs} == languages
@@ -1362,6 +1364,7 @@ def test_bundled_french_translation_can_be_saved_offline(tmp_path, monkeypatch, 
         config.write_bytes(damaged)
         if layout == "damaged-with-fallback":
             shutil.copytree(source_model, relocated.parent / relative)
+            (relocated.parent / relative / "README.md").unlink(missing_ok=True)
 
         monkeypatch.setenv(
             "HOLDER_DAEMON_CWD", os.environ.get("HOLDER_DAEMON_CWD", str(prefix)),
@@ -1434,9 +1437,23 @@ def test_bundled_french_translation_can_be_saved_offline(tmp_path, monkeypatch, 
         assert result["provenance"]["model"] == f"argos:fr-en@1.9#sha256={french['sha256']}"
         assert not (daemon.directory / "data/holder/translation-packs").exists()
         saved = api.call("create_translation", project_id=project, translation=result)
+        if layout == "damaged-only":
+            # An incomplete managed pack must report its own repair advice, even
+            # when French is usable and both regional tags share the same model.
+            version = packs["pt-en"]["version"]
+            (daemon.directory / "data/holder/translation-packs" / f"pt-en-{version}").mkdir(parents=True)
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=saved["resource_id"]) == saved
         if layout == "damaged-only":
+            portuguese = eventually(
+                lambda: next(p for p in api.call("list_translation_packs")["packs"] if p["pack_id"] == "pt-en"),
+                lambda pack: pack["status"] == "failed",
+            )
+            assert "repair" in portuguese["error"]
+            for language in ("pt-BR", "pt-PT"):
+                job = preview(language)
+                assert job["status"] == "failed" and job["error"] == portuguese["error"]
+
             # The daemon verified the bundle at startup, but has yet to open the model.
             config.write_bytes(damaged)
             rejected = preview("fr")
@@ -1445,13 +1462,18 @@ def test_bundled_french_translation_can_be_saved_offline(tmp_path, monkeypatch, 
             assert failed["status"] == "failed" and "Repair or reinstall Holder" in failed["error"]
             assert rejected["error"] == failed["error"]
             assert api.call("install_translation_pack", pack_id="fr-en") == failed
-            status, body = daemon.request(
-                "POST", f"/projects/{project}/translation-previews",
-                json.dumps({
-                    "extraction_id": extraction["resource_id"], "source_language": "fr", "target_language": "en",
-                }).encode(),
-            )
-            assert status == 503 and body["error"]["message"] == failed["error"]
+            # With no ready models, the same errors are returned before queuing.
+            for language, message in (
+                ("fr", failed["error"]), ("pt-BR", portuguese["error"]), ("pt-PT", portuguese["error"]),
+                (None, "No translation model is ready"),
+            ):
+                request = {"extraction_id": extraction["resource_id"], "target_language": "en"}
+                if language:
+                    request["source_language"] = language
+                status, body = daemon.request(
+                    "POST", f"/projects/{project}/translation-previews", json.dumps(request).encode(),
+                )
+                assert status == 503 and body["error"]["message"] == message
     finally:
         daemon.close()
 
@@ -1546,9 +1568,9 @@ def test_managed_translation_pack_download_and_preview(monkeypatch, tmp_path):
                 "extraction.pages": ["Die Bibliothek öffnet am Montag um neun Uhr."],
             },
         })
-        def translate():
+        def translate(language="de"):
             job = api.call("start_translation_preview", project_id=project, request={
-                "extraction_id": extraction["resource_id"], "source_language": "de", "target_language": "en",
+                "extraction_id": extraction["resource_id"], "source_language": language, "target_language": "en",
             })
             return eventually(
                 lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
@@ -1565,6 +1587,20 @@ def test_managed_translation_pack_download_and_preview(monkeypatch, tmp_path):
         saved = api.call("create_translation", project_id=project, translation=result)
 
         installed_dir = daemon.directory / "data/holder/translation-packs/de-en-1.3"
+        if os.environ.get("HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION"):
+            # Switching to bundled French must evict the managed German engine.
+            # With its metadata hidden, German can only succeed from a stale cache.
+            french = translate("fr")
+            assert french["status"] == "completed", french
+            assert french["result"]["provenance"]["source_language"] == "fr"
+            metadata = installed_dir / "metadata.json"
+            hidden = metadata.rename(installed_dir / "metadata.hidden")
+            try:
+                assert translate()["status"] == "failed"
+            finally:
+                hidden.rename(metadata)
+            assert translate()["result"] == result
+
         weights = installed_dir / "model/model.bin"
         expected_size = weights.stat().st_size
         daemon.restart()

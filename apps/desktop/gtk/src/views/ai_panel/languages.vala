@@ -9,6 +9,7 @@ internal class IntelligenceLanguagesView : Object {
         public string? error;
         public string? installing_id;
         public bool requesting;
+        public uint generation;
 
         public Catalog(LanguagePackKind kind) {
             this.kind = kind;
@@ -28,6 +29,8 @@ internal class IntelligenceLanguagesView : Object {
     private uint poll = 0;
     private uint poll_seconds = 1;
     private bool active;
+    private bool preview_visible;
+    internal signal void translations_updated(Gee.Map<string, LanguagePackState> packs);
     private Gtk.MenuButton chooser;
     private Gtk.DropDown language;
     private Gtk.Button add;
@@ -98,7 +101,13 @@ internal class IntelligenceLanguagesView : Object {
     internal void set_active(bool active) {
         this.active = active;
         if (active) refresh();
-        else stop_polling();
+        else if (!preview_visible) stop_polling();
+    }
+
+    internal void set_preview_visible(bool visible) {
+        preview_visible = visible;
+        if (visible) schedule_poll();
+        else if (!active) stop_polling();
     }
 
     internal void select_language(string? code) {
@@ -115,7 +124,10 @@ internal class IntelligenceLanguagesView : Object {
 
     private async void update(Catalog catalog, LanguagePackState? install = null) {
         var backend = api;
-        if (backend == null || catalog.requesting) return;
+        if (backend == null || catalog.installing_id != null || (catalog.requesting && install == null)) return;
+        // A user install supersedes a pending progress poll. Its older snapshot
+        // must never put the newly requested language back in Available.
+        var generation = ++catalog.generation;
         catalog.requesting = true;
         catalog.installing_id = install?.id;
         render();
@@ -125,6 +137,7 @@ internal class IntelligenceLanguagesView : Object {
                 catalog.packs[catalog == scans ? "de" : install.source_language] = pack;
             } else {
                 var entries = yield backend.list_language_packs(catalog.kind);
+                if (catalog.generation != generation) return;
                 catalog.packs.clear();
                 foreach (var pack in entries) {
                     if (catalog.kind == LanguagePackKind.OCR) {
@@ -136,12 +149,14 @@ internal class IntelligenceLanguagesView : Object {
             }
             catalog.error = null;
         } catch (Error e) {
+            if (catalog.generation != generation) return;
             catalog.error = e.message;
         }
         catalog.requesting = false;
         catalog.installing_id = null;
         if (catalog != scans && catalog != translations) return;
         if (catalog == translations) {
+            if (catalog.error == null) translations_updated(catalog.packs);
             poll_seconds = translations.installing() && catalog.error != null
                 ? uint.min(2 * poll_seconds, MAX_POLL_SECONDS) : 1;
             schedule_poll();
@@ -150,7 +165,7 @@ internal class IntelligenceLanguagesView : Object {
     }
 
     private void schedule_poll() {
-        if (poll != 0 || !active || !translations.installing()) return;
+        if (poll != 0 || (!active && !preview_visible) || !translations.installing()) return;
         poll = Timeout.add_seconds(poll_seconds, () => {
             poll = 0;
             update.begin(translations);
@@ -208,7 +223,8 @@ internal class IntelligenceLanguagesView : Object {
         var bytes = pending_bytes(scan) + pending_bytes(translation);
         var downloading = scans.installing_id != null || translations.installing_id != null ||
                           translation?.status == "installing";
-        var checking = scans.requesting || translations.requesting;
+        var checking = (scans.requesting && scans.packs.is_empty) ||
+                       (translations.requesting && translations.packs.is_empty);
         chooser.set_sensitive(api != null && !codes.is_empty);
         var name = selected == null ? "" : name_for(selected);
         add.set_label("Add %s".printf(name));

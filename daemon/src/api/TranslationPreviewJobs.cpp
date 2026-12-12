@@ -14,6 +14,15 @@
 namespace holder::api {
 namespace {
 
+bool matches_pair(
+    const TranslationPack& pack,
+    const std::optional<std::string>& source,
+    std::string_view target
+) {
+  return source && pack.source_language == holder::translation::model_language(*source) &&
+         pack.target_language == target;
+}
+
 constexpr std::size_t max_jobs = 8;
 constexpr std::size_t max_text_bytes = 16U * 1024 * 1024;
 constexpr auto result_lifetime = std::chrono::minutes(10);
@@ -61,11 +70,19 @@ void TranslationPreviewJobs::stop() {
   engine_ = {};
 }
 
-bool TranslationPreviewJobs::ready() const {
-  return !stop_.load() && (!packs_ || manual_model_ ||
-                           std::ranges::any_of(packs_->catalog().packs, [](const auto& pack) {
-                             return pack.status == "installed";
-                           }));
+void TranslationPreviewJobs::require_ready(const TranslationPreviewRequest& request) const {
+  if (stop_.load()) throw TranslationPreviewUnavailable("The translation service is shutting down");
+  if (!packs_ || manual_model_) return;
+  const auto catalog = packs_->catalog();
+  if (std::ranges::any_of(catalog.packs, [](const auto& pack) {
+        return pack.status == "installed";
+      }))
+    return;
+  for (const auto& pack : catalog.packs) {
+    if (pack.error && matches_pair(pack, request.source_language, request.target_language))
+      throw TranslationPreviewUnavailable(*pack.error);
+  }
+  throw TranslationPreviewUnavailable("No translation model is ready");
 }
 
 std::optional<holder::contract::NewTranslation> TranslationPreviewJobs::translate_in_background(
@@ -75,8 +92,8 @@ std::optional<holder::contract::NewTranslation> TranslationPreviewJobs::translat
     return std::nullopt;
   source.source_language = holder::translation::detect_source_language(source.pages);
   if (!std::ranges::any_of(packs_->catalog().packs, [&](const auto& pack) {
-        return pack.status == "installed" && pack.source_language == source.source_language &&
-               pack.target_language == source.target_language;
+        return pack.status == "installed" &&
+               matches_pair(pack, source.source_language, source.target_language);
       }))
     return std::nullopt;
   return worker_.call(
@@ -206,14 +223,8 @@ TranslationPreviewJob start_translation_preview(
     std::string project_id,
     TranslationPreviewRequest request
 ) {
-  if (!jobs || !jobs->ready()) {
-    for (const auto& pack : list_translation_packs(jobs).packs) {
-      if (pack.error && request.target_language == pack.target_language &&
-          (!request.source_language || *request.source_language == pack.source_language))
-        throw TranslationPreviewUnavailable(*pack.error);
-    }
-    throw TranslationPreviewUnavailable("No translation model is ready");
-  }
+  if (!jobs) throw TranslationPreviewUnavailable("No translation model is ready");
+  jobs->require_ready(request);
   try {
     auto source = holder::translation::pin_translation_source(
         db,

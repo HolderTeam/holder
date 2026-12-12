@@ -1552,7 +1552,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void show_pdf_translation_failure(string message) {
-        var needs_model = message.down().contains("model");
+        var needs_model = message.down().contains("model") || message.down().contains("translation pack");
         asset_preview.show_translation_error(message, true, needs_model);
     }
 

@@ -78,8 +78,12 @@ bool valid_files(
     ensure_running(stop);
     // Documentation is retained on new installs. An existing model may
     // contain only its runtime files and receipt.
-    if (entry.path == "README.md" && !fs::exists(fs::symlink_status(model / entry.path)))
-      return true;
+    if (entry.path == "README.md") {
+      std::error_code error;
+      const auto status = fs::symlink_status(model / entry.path, error);
+      if (status.type() == fs::file_type::not_found) return true;
+      if (error) return false;
+    }
     return matches_size(model, entry) &&
            holder::api::support::matches_file_checksum(model / entry.path, entry.sha256, stop);
   });
@@ -111,10 +115,18 @@ std::vector<fs::path> bundled_french_candidates() {
 constexpr auto french_repair_message =
     "The bundled French translation model is damaged. Repair or reinstall Holder.";
 
+// Owned by the serial translation worker. A switch drops the previous model
+// before the new engine opens its files on first use.
+struct ActiveModel {
+  const PackSpec* spec = nullptr;
+  TranslateSegments engine;
+};
+
 class BundledFrenchModel final {
  public:
-  explicit BundledFrenchModel(const PackSpec& spec)
-      : spec_(spec) {
+  BundledFrenchModel(const PackSpec& spec, ActiveModel& active)
+      : spec_(spec),
+        active_(active) {
     refresh();
   }
 
@@ -139,18 +151,17 @@ class BundledFrenchModel final {
       std::string_view target,
       const std::atomic<bool>& stop
   ) {
-    TranslateSegments engine;
     {
       const std::lock_guard lock(mutex_);
-      if (!engine_) {
+      if (active_.spec != &spec_ || reload_) {
         // Check again before opening the model in case files changed after startup.
         refresh();
         if (!selected_) throw SourceLanguageError(french_repair_message);
-        engine_ = make_native_translation_engine(*selected_, spec_.pack.sha256);
+        active_ = {&spec_, make_native_translation_engine(*selected_, spec_.pack.sha256)};
+        reload_ = false;
       }
-      engine = engine_;
     }
-    return engine(segments, source, target, stop);
+    return active_.engine(segments, source, target, stop);
   }
 
  private:
@@ -169,15 +180,16 @@ class BundledFrenchModel final {
     const auto next = verified == candidates.end() ? std::nullopt : std::optional(*verified);
     if (selected_ != next) {
       selected_ = next;
-      engine_ = {};
+      reload_ = true;
     }
   }
 
   const PackSpec& spec_;
+  ActiveModel& active_;
   mutable std::mutex mutex_;
   std::atomic<bool> stop_{false};
   std::optional<fs::path> selected_;
-  TranslateSegments engine_;
+  bool reload_ = false;
 };
 
 void publish_pack(const fs::path& model, const fs::path& path, const fs::path& backup) {
@@ -427,7 +439,7 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
             std::error_code error;
             return fs::exists(fs::symlink_status(path, error));
           })) {
-        bundled_ = std::make_unique<BundledFrenchModel>(spec);
+        bundled_ = std::make_unique<BundledFrenchModel>(spec, active_);
         continue;
       }
       auto& pack = managed_[spec.pack.pack_id];
@@ -448,7 +460,10 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
     holder::api::TranslationPackCatalog result;
     for (const auto& [id, pack] : managed_)
       result.packs.push_back(pack->status());
-    if (bundled_) result.packs.push_back(bundled_->status());
+    if (bundled_) {
+      result.packs.push_back(bundled_->status());
+      std::ranges::sort(result.packs, {}, &TranslationPack::pack_id);
+    }
     return result;
   }
 
@@ -484,26 +499,22 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
           spec.pack.target_language != target)
         continue;
       auto& pack = *managed_.at(spec.pack.pack_id);
-      if (pack.status().status != "installed")
+      const auto state = pack.status();
+      if (state.status == "failed" && state.error) throw SourceLanguageError(*state.error);
+      if (state.status != "installed")
         throw SourceLanguageError(
             "Install the " + spec.pack.source_name + " to English translation model first."
         );
-      // Only the serial translation worker touches this cache. Switching languages
-      // releases the previous model before opening the next one.
-      if (active_ != &pack) {
-        engine_ = pack.engine();
-        active_ = &pack;
-      }
-      return engine_(segments, source, target, stop);
+      if (active_.spec != &spec) active_ = {&spec, pack.engine()};
+      return active_.engine(segments, source, target, stop);
     }
     throw SourceLanguageError("No translation model is installed for this language pair.");
   }
 
  private:
+  ActiveModel active_;
   std::unique_ptr<BundledFrenchModel> bundled_;
   std::map<std::string, std::unique_ptr<ManagedPack>> managed_;
-  ManagedPack* active_ = nullptr;
-  TranslateSegments engine_;
   std::mutex callback_mutex_;
   std::function<void()> notify_;
   holder::core::SerialExecutor worker_{"translation-packs"};

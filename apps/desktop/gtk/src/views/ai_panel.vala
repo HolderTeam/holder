@@ -18,7 +18,7 @@ public class AiPanel : Object {
     private Gtk.Box ai_nudges_box;
     private Gtk.Button send_btn;
     private AiConfigPanelView ai_config_panel;
-    private IntelligenceLanguagesView languages = new IntelligenceLanguagesView();
+    internal IntelligenceLanguagesView languages { get; private set; default = new IntelligenceLanguagesView(); }
     private Gtk.Stack page_stack;
     private AiPanelRenderState render_state;
     private string? nudges_project_id;

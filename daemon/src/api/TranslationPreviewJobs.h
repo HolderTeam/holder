@@ -33,7 +33,7 @@ class TranslationPreviewJobs {
   ~TranslationPreviewJobs();
   void request_stop();
   void stop();
-  bool ready() const;
+  void require_ready(const TranslationPreviewRequest& request) const;
   std::optional<holder::contract::NewTranslation> translate_in_background(
       holder::translation::PinnedTranslationSource source
   );
