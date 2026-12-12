@@ -12,7 +12,9 @@ std::optional<std::filesystem::path> installed_data_path(const std::filesystem::
   if (root.empty()) return std::nullopt;
 
   std::filesystem::path candidate = root / rel_path;
-  if (std::filesystem::exists(candidate)) return candidate;
+  // A relocated binary's configured install drive can be unavailable.
+  std::error_code error;
+  if (std::filesystem::exists(candidate, error)) return candidate;
 
   return std::nullopt;
 }
