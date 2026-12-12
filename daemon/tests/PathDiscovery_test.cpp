@@ -46,12 +46,16 @@ TEST_CASE("Installed data discovery tolerates unavailable install paths", "[path
     CHECK_FALSE(holder::core::installed_data_path("."));
   }
 
-  SECTION("an error probing the install prefix supplies no candidate") {
+  SECTION("an oversized install prefix supplies no candidate") {
     // Exceed the native path limit without needing an offline drive or special permissions.
     const auto unavailable = make_prefix("unavailable") / std::string(32768, 'x');
     std::error_code error;
     REQUIRE_FALSE(fs::exists(unavailable / model, error));
+#ifndef _WIN32
+    // On Windows this lookup can report an ordinary missing path. On POSIX,
+    // ensure the fixture also exercises the non-throwing error path.
     REQUIRE(error);
+#endif
     CHECK_FALSE(installed_data_path_in(unavailable, model));
   }
 }
