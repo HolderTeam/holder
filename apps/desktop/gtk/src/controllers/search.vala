@@ -53,7 +53,9 @@ internal class SearchController : Object {
                 try {
                     var pages = yield pdf_search.search_pdf_pages(project.project_id, query);
                     if (!is_current_search(serial, api, project.project_id, query_text)) return;
+                    var phrase = literal_pdf_phrase(query);
                     foreach (var match in pages) {
+                        match.highlight_phrase = phrase;
                         owner.search_store.append(match);
                     }
                     owner.search_summary_changed(
@@ -72,6 +74,17 @@ internal class SearchController : Object {
                 owner.error_reported("Search failed", e.message);
             }
         }
+    }
+
+    // Poppler locates a single literal phrase. FTS operators and prefix queries have
+    // different matching rules and still use the normal page jump and snippet.
+    private static string? literal_pdf_phrase(string query) {
+        if (query.length > 256) return null;
+        var quoted = query.length >= 2 && query.has_prefix("\"") && query.has_suffix("\"");
+        var phrase = quoted ? query.substring(1, query.length - 2) : query;
+        var word = "[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_]*";
+        var pattern = quoted ? "^" + word + "(?:[ '’\\-]" + word + ")*$" : "^" + word + "$";
+        return Regex.match_simple(pattern, phrase) ? phrase : null;
     }
 
     private bool is_current_search(uint serial, IHolderApi api, string project_id, string text) {

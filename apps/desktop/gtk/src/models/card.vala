@@ -250,22 +250,35 @@ public class SearchCardResult : Object {
     }
 }
 
+internal struct PdfSnippetRange {
+    public int start_byte;
+    public int end_byte;
+}
+
 public class SearchPdfResult : SearchCardResult {
     public string resource_id { get; private set; }
     public string asset_id { get; private set; }
     public int page_number { get; private set; }
     public string extraction_id { get; private set; }
     public string page_text_sha256 { get; private set; }
+    public string? translation_id { get; private set; }
+    public string? attachment_sha256 { get; private set; }
+    internal string? highlight_phrase { get; set; }
+    internal PdfSnippetRange[] snippet_ranges = {};
 
     public SearchPdfResult(string resource_id, string asset_id, string filename,
                            int page_number, string snippet, double rank, string extraction_id,
-                           string page_text_sha256) {
-        base("", "%s · Page %d".printf(filename, page_number), 0, 0, snippet, rank);
+                           string page_text_sha256, string? translation_id = null,
+                           string? attachment_sha256 = null) {
+        base("", (translation_id == null ? "%s · Page %d" : "%s · Page %d · English")
+             .printf(filename, page_number), 0, 0, snippet, rank);
         this.resource_id = resource_id;
         this.asset_id = asset_id;
         this.page_number = page_number;
         this.extraction_id = extraction_id;
         this.page_text_sha256 = page_text_sha256;
+        this.translation_id = translation_id;
+        this.attachment_sha256 = attachment_sha256;
     }
 }
 

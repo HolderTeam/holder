@@ -36,7 +36,7 @@ class SearchMessage(Record):
 
 
 class SearchPdfPage(Record):
-    """The location of a match in a saved PDF extraction."""
+    """The location of a match in an attached PDF."""
 
     asset_id: str
     """The attached PDF's asset ID."""
@@ -59,20 +59,35 @@ class SearchResource(Record):
     """The FTS relevance score. Lower scores rank first."""
 
 
+class SearchSnippetRange(Record):
+    """A matched range in a plain UTF-8 search snippet."""
+
+    start_byte: Annotated[Int32, Field(ge=0)]
+    """The inclusive byte offset of the match in the snippet."""
+    end_byte: Annotated[Int32, Field(ge=1)]
+    """The exclusive byte offset of the match in the snippet."""
+
+
 class SearchPdfMatch(Record):
-    """A match on a single page of a saved PDF extraction."""
+    """A page matching either saved extracted text or a saved translation."""
 
     resource_id: str
     """The resource carrying the PDF attachment."""
     label: str
     """The resource's current label."""
     snippet: str
-    """A highlighted excerpt from the page."""
+    """A plain-text excerpt from the page."""
     rank: Float64
     """The FTS relevance score. Lower scores rank first."""
     pdf_page: SearchPdfPage
     """The attachment and page of the match."""
     extraction_id: Annotated[str, Field(min_length=1)]
-    """The saved extraction that produced this match."""
+    """The saved extraction that matched or served as the source for the translation."""
     page_text_sha256: Annotated[str, Field(min_length=64, max_length=64)]
     """The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex."""
+    translation_id: Annotated[str, Field(min_length=1)] | None = None
+    """The saved translation that matched, if the query matched translated text."""
+    attachment_sha256: Annotated[str, Field(min_length=64, max_length=64)] | None = None
+    """The plaintext hash of the PDF attachment at the time of the match."""
+    snippet_ranges: list[SearchSnippetRange]
+    """The matched ranges in the excerpt, in order without overlaps."""

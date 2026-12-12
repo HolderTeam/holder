@@ -170,6 +170,12 @@ def open_scan(context):
     context.driver.open_search_result(title)
 
 
+@when("I open the translated page from project search")
+def open_translation_hit(context):
+    context.driver.search_cards("idea")
+    context.driver.open_search_result(f"{SCAN.name} · Page 2 · English")
+
+
 @then('the PDF preview should show "{text}"')
 def check_preview_label(context, text):
     context.driver.wait_for_pdf_label(text)

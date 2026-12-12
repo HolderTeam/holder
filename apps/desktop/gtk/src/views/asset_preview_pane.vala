@@ -3,18 +3,37 @@ namespace HolderLinux {
 // Draw directly into the visible viewport so fit and zoom work for both text and scanned pages.
 internal class PdfPageView : Gtk.DrawingArea {
     public Poppler.Page? page { get; set; }
+    private int highlighted_page = -1;
+    private GLib.List<Poppler.Rectangle?>? highlights;
 
     public PdfPageView() {
         set_draw_func(draw_page);
     }
 
     private static void draw_page(Gtk.DrawingArea area, Cairo.Context cr, int width, int height) {
-        var page = ((PdfPageView) area).page;
+        ((PdfPageView) area).render_page(cr, width, height);
+    }
+
+    internal void set_search_match(Poppler.Document? document, SearchPdfResult? match) {
+        highlights = null;
+        highlighted_page = -1;
+        if (document == null || match == null || match.translation_id != null || match.highlight_phrase == null ||
+            match.page_number < 1 || match.page_number > document.get_n_pages()) return;
+        highlighted_page = match.page_number - 1;
+        var source = document.get_page(highlighted_page);
+        highlights = source.find_text_with_options(
+            match.highlight_phrase, Poppler.FindFlags.WHOLE_WORDS_ONLY | Poppler.FindFlags.IGNORE_DIACRITICS
+        );
+    }
+
+    internal void render_page(Cairo.Context cr, int width, int height) {
+        var page = this.page;
         if (page == null) return;
         double w, h;
         page.get_size(out w, out h);
         if (w <= 0 || h <= 0) return;
         var scale = double.min(width / w, height / h);
+        cr.save();
         cr.translate((width - w * scale) / 2, (height - h * scale) / 2);
         cr.scale(scale, scale);
         cr.rectangle(0, 0, w, h);
@@ -22,6 +41,17 @@ internal class PdfPageView : Gtk.DrawingArea {
         cr.set_source_rgb(1, 1, 1);
         cr.paint();
         page.render(cr);
+        if (page.get_index() == highlighted_page && highlights != null) {
+            // Poppler search rectangles use a bottom-left origin. The rendered page
+            // uses a top-left origin and already incorporates the page rotation.
+            cr.set_operator(Cairo.Operator.MULTIPLY);
+            cr.set_source_rgba(1.0, 0.80, 0.12, 0.42);
+            foreach (var rect in highlights) {
+                cr.rectangle(rect.x1, h - rect.y2, rect.x2 - rect.x1, rect.y2 - rect.y1);
+            }
+            cr.fill();
+        }
+        cr.restore();
     }
 }
 
@@ -49,6 +79,10 @@ public class AssetPreviewPane : Object {
     private int page_index;
     private Gtk.ToggleButton text_button;
     private Gtk.TextView saved_text_view;
+    private Gtk.TextTag saved_text_highlight;
+    private SearchPdfResult? saved_text_match;
+    private PdfTranslation? matched_translation;
+    private SearchPdfResult? highlighted_text_match;
     private Gtk.ScrolledWindow saved_text_scroll;
     private Gtk.Label saved_text_status;
     private Gtk.Button copy_page_button;
@@ -65,6 +99,9 @@ public class AssetPreviewPane : Object {
     private bool ocr_supported;
     private Gtk.Button translate_button;
     private Gtk.Button read_translation_button;
+    private Gtk.MenuButton saved_translations_menu;
+    private Gtk.Box saved_translation_choices;
+    private int saved_translation_count;
     private Gtk.Box translation_controls;
     private Gtk.Label translation_status;
     private Gtk.DropDown translation_language;
@@ -96,7 +133,7 @@ public class AssetPreviewPane : Object {
     internal uint ocr_review_generation { get; private set; }
     internal uint translation_generation { get; private set; }
     internal signal void translate_requested(string source_language);
-    internal signal void saved_translation_requested();
+    internal signal void saved_translation_requested(SavedPdfTranslation? choice);
     internal signal void translation_save_requested(PdfTranslation preview);
     internal signal void translation_languages_requested();
     public signal void attach_requested();
@@ -180,7 +217,12 @@ public class AssetPreviewPane : Object {
         text_button.set_visible(true);
     }
 
-    public void show_pdf(CardAttachment attachment, string cached_path, int page_number = 1) {
+    internal void open_saved_pdf_text() {
+        text_button.set_active(true);
+    }
+
+    public void show_pdf(CardAttachment attachment, string cached_path, int page_number = 1,
+                         SearchPdfResult? match = null) {
         set_header(attachment);
         texture = null;
         picture.set_paintable(null);
@@ -191,6 +233,7 @@ public class AssetPreviewPane : Object {
                 throw new IOError.INVALID_DATA("The requested page is no longer in this PDF.");
             }
             if (!text_button.get_visible()) page_index = page_number - 1;
+            pdf_view.set_search_match(pdf, match);
             set_fit();
             pdf_visual_state = "pdf";
             update_pdf_view();
@@ -202,7 +245,9 @@ public class AssetPreviewPane : Object {
         export_button.set_sensitive(true);
     }
 
-    public void show_saved_pdf_text(string[] pages, string? match_unavailable = null) {
+    public void show_saved_pdf_text(string[] pages, string? match_unavailable = null, SearchPdfResult? match = null) {
+        saved_text_match = match;
+        matched_translation = null;
         loading_saved_text = false;
         saved_pages = pages;
         current_text_button.set_visible(match_unavailable != null);
@@ -219,7 +264,7 @@ public class AssetPreviewPane : Object {
 
     private void on_text_toggled() {
         if (!text_button.get_visible()) return;
-        if (text_button.get_active() && saved_pages.length == 0 && !loading_saved_text &&
+        if (text_button.get_active() && saved_pages.length == 0 && translation == null && !loading_saved_text &&
             !ocr_review_controls.get_visible()) {
             request_saved_text(false);
         } else {
@@ -250,6 +295,7 @@ public class AssetPreviewPane : Object {
         var show_translation_actions = !translation_controls.get_visible() && !ocr_review_controls.get_visible();
         translate_button.set_visible(show_translation_actions && translation_source_available);
         read_translation_button.set_visible(show_translation_actions && saved_translation_available);
+        saved_translations_menu.set_visible(show_translation_actions && saved_translation_count > 1);
         review_ocr_button.set_sensitive(!translation_controls.get_visible() && !ocr_review_controls.get_visible());
         zoom_controls.set_visible(!show_text);
         var page_count = show_text && pages.length > 0 ? pages.length : (pdf?.get_n_pages() ?? 0);
@@ -263,7 +309,8 @@ public class AssetPreviewPane : Object {
         if (show_text) {
             var has_saved_page = page_index >= 0 && page_index < pages.length;
             var text = has_saved_page ? pages[page_index] : "";
-            if (saved_text_view.buffer.text != text) {
+            var changed_text = saved_text_view.buffer.text != text;
+            if (changed_text) {
                 saved_text_view.buffer.set_text(text);
                 saved_text_scroll.get_vadjustment().set_value(0);
             }
@@ -275,6 +322,13 @@ public class AssetPreviewPane : Object {
             saved_text_status.set_visible(!saved_text_scroll.get_visible());
             copy_page_button.set_sensitive(saved_text_scroll.get_visible());
             state_stack.set_visible_child_name("pdf-text");
+            var match = saved_text_match;
+            if (match?.highlight_phrase == null || match.page_number != page_index + 1 ||
+                translation != matched_translation || ocr_preview != null) match = null;
+            if (changed_text || highlighted_text_match != match) {
+                highlighted_text_match = match;
+                highlight_saved_text(text, match?.highlight_phrase);
+            }
         } else {
             if (pdf != null) {
                 pdf_view.page = pdf.get_page(page_index);
@@ -285,7 +339,47 @@ public class AssetPreviewPane : Object {
         }
     }
 
+    private void highlight_saved_text(string text, string? phrase) {
+        var buffer = saved_text_view.buffer;
+        Gtk.TextIter start, end;
+        buffer.get_bounds(out start, out end);
+        buffer.remove_tag(saved_text_highlight, start, end);
+        if (phrase == null || text == "") return;
+
+        try {
+            var literal = Regex.escape_string(phrase).replace(" ", "\\s+");
+            var regex = new Regex("(?<![\\p{L}\\p{M}\\p{N}_])" + literal + "(?![\\p{L}\\p{M}\\p{N}_])",
+                                  RegexCompileFlags.CASELESS);
+            MatchInfo matches;
+            if (!regex.match(text, 0, out matches)) return;
+            int previous_byte = 0;
+            int previous_char = 0;
+            do {
+                int first_byte, last_byte;
+                if (!matches.fetch_pos(0, out first_byte, out last_byte)) break;
+                // Regex offsets are bytes. GtkTextBuffer offsets count Unicode characters.
+                var first_char = previous_char + text.substring(previous_byte, first_byte - previous_byte).char_count();
+                var last_char = first_char + text.substring(first_byte, last_byte - first_byte).char_count();
+                buffer.get_iter_at_offset(out start, first_char);
+                buffer.get_iter_at_offset(out end, last_char);
+                buffer.apply_tag(saved_text_highlight, start, end);
+                if (previous_byte == 0) {
+                    var mark = buffer.get_mark("pdf-search-match");
+                    buffer.move_mark(mark, start);
+                    saved_text_view.scroll_to_mark(mark, 0.03, true, 0.0, 0.3);
+                }
+                previous_byte = last_byte;
+                previous_char = last_char;
+            } while (matches.next());
+        } catch (RegexError e) {
+            debug("Could not highlight saved PDF text: %s", e.message);
+        }
+    }
+
     private void reset_saved_text() {
+        saved_text_match = null;
+        matched_translation = null;
+        highlighted_text_match = null;
         reset_ocr_review();
         set_translation_source(false);
         ocr_supported = false;
@@ -305,19 +399,59 @@ public class AssetPreviewPane : Object {
     internal void set_translation_source(bool available) {
         translation_source_available = available;
         saved_translation_available = false;
+        saved_translation_count = 0;
+        saved_translations_menu.set_visible(false);
         close_translation();
         translate_button.set_visible(available);
         read_translation_button.set_visible(false);
     }
 
-    internal void offer_saved_pdf_translation() {
-        saved_translation_available = true;
+    private string describe_saved_translation(SavedPdfTranslation result) {
+        var description = "%s · %s".printf(result.label, result.automatic ? "Automatic" : "Reviewed");
+        if (result.source_is_current == null) return description + " · Source revision unavailable";
+        if (result.source_is_current == false) return description + " · Earlier source revision";
+        return description;
+    }
+
+    internal void offer_saved_pdf_translations(Gee.ArrayList<SavedPdfTranslation> results) {
+        saved_translation_available = results.size > 0;
+        saved_translation_count = results.size;
+        while (saved_translation_choices.get_first_child() != null) {
+            saved_translation_choices.remove(saved_translation_choices.get_first_child());
+        }
+        foreach (var result in results) {
+            var date = new DateTime.from_unix_local(result.created_at);
+            var label = describe_saved_translation(result);
+            if (date != null) label += " · " + date.format("%x %X");
+            var choice = new Gtk.Button.with_label(label);
+            choice.set_tooltip_text(label);
+            var choice_label = (Gtk.Label) choice.get_child();
+            choice_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE);
+            choice_label.set_max_width_chars(64);
+            choice.add_css_class("flat");
+            choice.clicked.connect(() => {
+                saved_translations_menu.popdown();
+                open_saved_translation(result);
+            });
+            saved_translation_choices.append(choice);
+        }
         update_pdf_view();
+    }
+
+    private void open_saved_translation(SavedPdfTranslation? choice) {
+        translation_controls.set_visible(true);
+        set_translation_progress("Loading saved translation…");
+        update_pdf_view();
+        saved_translation_requested(choice);
     }
 
     internal void close_translation() {
         if (!translation_controls.get_visible()) return;
         translation_generation++;
+        if (matched_translation != null) {
+            matched_translation = null;
+            saved_text_match = null;
+        }
         translation = null;
         translation_controls.set_visible(false);
         update_pdf_view();
@@ -332,12 +466,24 @@ public class AssetPreviewPane : Object {
         close_translation_button.set_sensitive(!saving);
     }
 
-    internal void show_translation_result(PdfTranslation result) {
+    internal void show_translation_result(PdfTranslation result, SavedPdfTranslation? choice = null) {
         translation = result;
-        set_translation_progress(result.resource_id == null ? "Unsaved English translation" : "Saved English translation");
+        if (choice != null) {
+            set_translation_progress(describe_saved_translation(choice));
+        } else {
+            set_translation_progress(result.resource_id == null ? "Unsaved English translation" : "Saved English translation");
+        }
         save_translation_button.set_visible(result.resource_id == null);
         if (result.resource_id != null) saved_translation_available = true;
         update_pdf_view();
+    }
+
+    internal void show_matched_translation(PdfTranslation result, SearchPdfResult match) {
+        saved_text_match = match;
+        matched_translation = result;
+        loading_saved_text = false;
+        translation_controls.set_visible(true);
+        show_translation_result(result);
     }
 
     internal void show_translation_error(string message, bool retry, bool offer_languages) {
@@ -353,6 +499,16 @@ public class AssetPreviewPane : Object {
         read_translation_button = new Gtk.Button.with_label("Open Saved Translation") { halign = Gtk.Align.CENTER };
         text_box.append(translate_button);
         text_box.append(read_translation_button);
+        saved_translations_menu = new Gtk.MenuButton() { label = "Saved Translations", halign = Gtk.Align.CENTER };
+        saved_translation_choices = new Gtk.Box(Gtk.Orientation.VERTICAL, 2);
+        var choices_scroll = new Gtk.ScrolledWindow() {
+            propagate_natural_height = true, propagate_natural_width = true, max_content_height = 300
+        };
+        choices_scroll.set_child(saved_translation_choices);
+        var choices = new Gtk.Popover();
+        choices.set_child(choices_scroll);
+        saved_translations_menu.set_popover(choices);
+        text_box.append(saved_translations_menu);
 
         translation_controls = new Gtk.Box(Gtk.Orientation.VERTICAL, 6) {
             visible = false, margin_start = 12, margin_end = 12
@@ -392,18 +548,16 @@ public class AssetPreviewPane : Object {
             set_translation_progress("Starting translation…");
             translate_requested(source_languages[selected - 1]);
         });
-        read_translation_button.clicked.connect(() => {
-            translation_controls.set_visible(true);
-            set_translation_progress("Loading saved translation…");
-            update_pdf_view();
-            saved_translation_requested();
-        });
+        read_translation_button.clicked.connect(() => open_saved_translation(null));
         save_translation_button.clicked.connect(() => {
             if (translation == null || translation.resource_id != null) return;
             set_translation_progress("Saving translation…", true);
             translation_save_requested(translation);
         });
-        close_translation_button.clicked.connect(close_translation);
+        close_translation_button.clicked.connect(() => {
+            close_translation();
+            if (text_button.get_active() && saved_pages.length == 0) request_saved_text(true);
+        });
         translation_languages_button.clicked.connect(() => translation_languages_requested());
     }
 
@@ -500,6 +654,7 @@ public class AssetPreviewPane : Object {
 
     private void clear_pdf() {
         pdf_view.page = null;
+        pdf_view.set_search_match(null, null);
         pdf = null;
     }
 
@@ -639,6 +794,13 @@ public class AssetPreviewPane : Object {
             editable = false, wrap_mode = Gtk.WrapMode.WORD_CHAR,
             left_margin = 12, right_margin = 12, top_margin = 8, bottom_margin = 8
         };
+        saved_text_highlight = new Gtk.TextTag("pdf-search-match") {
+            background = "#f5d76e", foreground = "#242014"
+        };
+        saved_text_view.buffer.get_tag_table().add(saved_text_highlight);
+        Gtk.TextIter text_start;
+        saved_text_view.buffer.get_start_iter(out text_start);
+        saved_text_view.buffer.create_mark("pdf-search-match", text_start, true);
         saved_text_scroll = new Gtk.ScrolledWindow();
         saved_text_scroll.set_child(saved_text_view);
         saved_text_scroll.set_vexpand(true);

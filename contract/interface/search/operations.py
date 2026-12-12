@@ -59,4 +59,4 @@ def register(contract: Contract) -> None:
         limit: Annotated[Int32, Query(ge=1)] = 20,
         offset: Annotated[Int32, Query(ge=0)] = 0,
     ) -> list[SearchPdfMatch]:
-        """Search saved PDF pages in a project, ordered by relevance, best first."""
+        """Search extracted and translated PDF pages in a project, ordered by relevance, best first."""

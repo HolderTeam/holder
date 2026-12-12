@@ -61,8 +61,10 @@ private void test_search_cards_missing_data_is_protocol_error() {
 private void test_pdf_search_selects_page_matches() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, """{"ok":true,"data":[
-        {"resource_id":"res","label":"History","snippet":"A [phrase]","rank":-0.5,"extraction_id":"alternative",
+        {"resource_id":"res","label":"History","snippet":"É [title] phrase","rank":-0.5,"extraction_id":"alternative",
+         "snippet_ranges":[{"start_byte":11,"end_byte":17}],
          "page_text_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "translation_id":"saved-english","attachment_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
          "pdf_page":{"asset_id":"pdf","filename":"History.pdf","page_number":2}}]}""");
     var client = make_client(transport);
     bool done = false;
@@ -75,8 +77,13 @@ private void test_pdf_search_selects_page_matches() {
             assert(results[0].page_number == 2);
             assert(results[0].extraction_id == "alternative");
             assert(results[0].page_text_sha256 == string.nfill(64, 'a'));
-            assert(results[0].snippet == "A [phrase]");
-            assert(results[0].title == "History.pdf · Page 2");
+            assert(results[0].translation_id == "saved-english");
+            assert(results[0].attachment_sha256 == string.nfill(64, 'b'));
+            assert(results[0].snippet == "É [title] phrase");
+            var ranges = results[0].snippet_ranges;
+            assert(ranges.length == 1);
+            assert(ranges[0].start_byte == 11 && ranges[0].end_byte == 17);
+            assert(results[0].title == "History.pdf · Page 2 · English");
         } catch (Error e) {
             assert_not_reached();
         }
@@ -221,7 +228,11 @@ private async void exercise_pdf_translation(FakeApiHttpTransport transport) thro
     transport.enqueue_read(202, """{"ok":true,"data":{"job_id":"job","status":"queued"}}""");
     transport.enqueue_read(200, """{"ok":true,"data":{"job_id":"job","status":"completed","result":%s}}""".printf(preview));
     transport.enqueue_read(201, """{"ok":true,"data":%s}""".printf(saved));
-    transport.enqueue_read(200, """{"ok":true,"data":[{"resource_id":"saved"}]}""");
+    transport.enqueue_read(200, """{"ok":true,"data":[
+        {"resource_id":"saved","label":"Reviewed copy","created_at":1710000000,"automatic":false,"source_is_current":true},
+        {"resource_id":"older","label":"Older copy","created_at":1700000000,"automatic":true,"source_is_current":false},
+        {"resource_id":"offline","label":"Offline copy","created_at":1690000000,"automatic":false,"source_is_current":null}
+    ]}""");
     transport.enqueue_read(200, """{"ok":true,"data":%s}""".printf(saved));
     var client = make_client(transport);
 
@@ -235,10 +246,14 @@ private async void exercise_pdf_translation(FakeApiHttpTransport transport) thro
     var translation = yield client.save_pdf_translation("project", "extraction", completed.result);
     assert(translation.resource_id == "saved" && transport.last_method == "POST");
     assert(transport.last_uri.has_suffix("/translations") && transport.last_content_type == "application/json");
-    var resource_id = yield client.find_pdf_translation("project", "extraction");
-    assert(resource_id == "saved" && transport.last_uri.contains("extraction_id=extraction"));
+    var references = yield client.list_pdf_translations("project", "extraction");
+    assert(references.size == 3 && references[0].resource_id == "saved" && references[0].label == "Reviewed copy");
+    assert(!references[0].automatic && references[0].source_is_current == true);
+    assert(references[1].automatic && references[1].source_is_current == false);
+    assert(references[2].source_is_current == null);
+    assert(transport.last_uri.contains("extraction_id=extraction"));
     assert(transport.last_uri.contains("target_language=en"));
-    var reopened = yield client.read_pdf_translation("project", "extraction", resource_id);
+    var reopened = yield client.read_pdf_translation("project", "extraction", references[0].resource_id);
     assert(reopened.pages[1] == "The text" && transport.last_uri.has_suffix("/translations/saved"));
 }
 

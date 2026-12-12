@@ -11,7 +11,7 @@ T = TypeVar("T", bound="SearchPdfPage")
 
 @_attrs_define
 class SearchPdfPage:
-    """The location of a match in a saved PDF extraction.
+    """The location of a match in an attached PDF.
 
     Attributes:
         asset_id (str): The attached PDF's asset ID.

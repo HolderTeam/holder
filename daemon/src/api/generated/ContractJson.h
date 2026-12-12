@@ -1383,6 +1383,10 @@ template <> struct codec<holder::contract::SearchPdfPage> {
   static json encode(const holder::contract::SearchPdfPage& value);
   static holder::contract::SearchPdfPage decode(const json& value);
 };
+template <> struct codec<holder::contract::SearchSnippetRange> {
+  static json encode(const holder::contract::SearchSnippetRange& value);
+  static holder::contract::SearchSnippetRange decode(const json& value);
+};
 template <> struct codec<holder::contract::SearchPdfMatch> {
   static json encode(const holder::contract::SearchPdfMatch& value);
   static holder::contract::SearchPdfMatch decode(const json& value);
@@ -3714,6 +3718,12 @@ inline json codec<holder::contract::TranslationReference>::encode(
 ) {
   json result = json::object();
   result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["label"] = codec<std::string>::encode(value.label);
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  result["automatic"] = codec<bool>::encode(value.automatic);
+  result["source_is_current"] = value.source_is_current
+                                    ? codec<bool>::encode(*value.source_is_current)
+                                    : json(nullptr);
   return result;
 }
 inline holder::contract::TranslationReference codec<holder::contract::TranslationReference>::decode(
@@ -3721,7 +3731,8 @@ inline holder::contract::TranslationReference codec<holder::contract::Translatio
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a TranslationReference object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "resource_id")
+    if (it.key() != "resource_id" && it.key() != "label" && it.key() != "created_at" &&
+        it.key() != "automatic" && it.key() != "source_is_current")
       throw std::invalid_argument("TranslationReference has no field " + it.key());
   holder::contract::TranslationReference out;
   if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
@@ -3734,6 +3745,33 @@ inline holder::contract::TranslationReference codec<holder::contract::Translatio
     );
   } else {
     throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("label") && !value.at("label").is_null()) {
+    const auto& item = value.at("label");
+    out.label = check_text(
+        decode_field<std::string>(item, "label"),
+        "label",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("label is required and must not be null");
+  }
+  if (value.contains("created_at") && !value.at("created_at").is_null()) {
+    const auto& item = value.at("created_at");
+    out.created_at = decode_field<long long>(item, "created_at");
+  } else {
+    throw std::invalid_argument("created_at is required and must not be null");
+  }
+  if (value.contains("automatic") && !value.at("automatic").is_null()) {
+    const auto& item = value.at("automatic");
+    out.automatic = decode_field<bool>(item, "automatic");
+  } else {
+    throw std::invalid_argument("automatic is required and must not be null");
+  }
+  if (value.contains("source_is_current") && !value.at("source_is_current").is_null()) {
+    const auto& item = value.at("source_is_current");
+    out.source_is_current = decode_field<bool>(item, "source_is_current");
   }
   return out;
 }
@@ -8192,6 +8230,47 @@ inline holder::contract::SearchPdfPage codec<holder::contract::SearchPdfPage>::d
   return out;
 }
 
+inline json codec<holder::contract::SearchSnippetRange>::encode(
+    const holder::contract::SearchSnippetRange& value
+) {
+  json result = json::object();
+  result["start_byte"] = codec<std::int32_t>::encode(value.start_byte);
+  result["end_byte"] = codec<std::int32_t>::encode(value.end_byte);
+  return result;
+}
+inline holder::contract::SearchSnippetRange codec<holder::contract::SearchSnippetRange>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a SearchSnippetRange object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "start_byte" && it.key() != "end_byte")
+      throw std::invalid_argument("SearchSnippetRange has no field " + it.key());
+  holder::contract::SearchSnippetRange out;
+  if (value.contains("start_byte") && !value.at("start_byte").is_null()) {
+    const auto& item = value.at("start_byte");
+    out.start_byte = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "start_byte"),
+        "start_byte",
+        0,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("start_byte is required and must not be null");
+  }
+  if (value.contains("end_byte") && !value.at("end_byte").is_null()) {
+    const auto& item = value.at("end_byte");
+    out.end_byte = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "end_byte"),
+        "end_byte",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("end_byte is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::SearchPdfMatch>::encode(
     const holder::contract::SearchPdfMatch& value
 ) {
@@ -8203,6 +8282,15 @@ inline json codec<holder::contract::SearchPdfMatch>::encode(
   result["pdf_page"] = codec<holder::contract::SearchPdfPage>::encode(value.pdf_page);
   result["extraction_id"] = codec<std::string>::encode(value.extraction_id);
   result["page_text_sha256"] = codec<std::string>::encode(value.page_text_sha256);
+  result["translation_id"] = value.translation_id
+                                 ? codec<std::string>::encode(*value.translation_id)
+                                 : json(nullptr);
+  result["attachment_sha256"] = value.attachment_sha256
+                                    ? codec<std::string>::encode(*value.attachment_sha256)
+                                    : json(nullptr);
+  result["snippet_ranges"] = codec<std::vector<holder::contract::SearchSnippetRange>>::encode(
+      value.snippet_ranges
+  );
   return result;
 }
 inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>::decode(
@@ -8212,7 +8300,8 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "resource_id" && it.key() != "label" && it.key() != "snippet" &&
         it.key() != "rank" && it.key() != "pdf_page" && it.key() != "extraction_id" &&
-        it.key() != "page_text_sha256")
+        it.key() != "page_text_sha256" && it.key() != "translation_id" &&
+        it.key() != "attachment_sha256" && it.key() != "snippet_ranges")
       throw std::invalid_argument("SearchPdfMatch has no field " + it.key());
   holder::contract::SearchPdfMatch out;
   if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
@@ -8277,6 +8366,31 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
         check_text(decode_field<std::string>(item, "page_text_sha256"), "page_text_sha256", 64, 64);
   } else {
     throw std::invalid_argument("page_text_sha256 is required and must not be null");
+  }
+  if (value.contains("translation_id") && !value.at("translation_id").is_null()) {
+    const auto& item = value.at("translation_id");
+    out.translation_id = check_text(
+        decode_field<std::string>(item, "translation_id"),
+        "translation_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("attachment_sha256") && !value.at("attachment_sha256").is_null()) {
+    const auto& item = value.at("attachment_sha256");
+    out.attachment_sha256 = check_text(
+        decode_field<std::string>(item, "attachment_sha256"),
+        "attachment_sha256",
+        64,
+        64
+    );
+  }
+  if (value.contains("snippet_ranges") && !value.at("snippet_ranges").is_null()) {
+    const auto& item = value.at("snippet_ranges");
+    out.snippet_ranges =
+        decode_field<std::vector<holder::contract::SearchSnippetRange>>(item, "snippet_ranges");
+  } else {
+    throw std::invalid_argument("snippet_ranges is required and must not be null");
   }
   return out;
 }

@@ -1130,12 +1130,26 @@ Context_search_pdf_pages(ContextObject *self, PyObject *args, PyObject *kwargs)
     if (records != NULL) for (size_t i = 0; i < items->count; ++i) {
         const holder_search_pdf_match *item = &items->items[i];
         const holder_search_pdf_page *page = &item->pdf_page;
-        PyObject *record = Py_BuildValue("{s:s,s:s,s:s,s:d,s:{s:s,s:s,s:i},s:s,s:s}",
+        PyObject *ranges = PyList_New(0);
+        if (ranges != NULL) for (size_t index = 0; index < item->snippet_ranges.count; ++index) {
+            const holder_search_snippet_range *range = &item->snippet_ranges.items[index];
+            PyObject *entry = Py_BuildValue("{s:i,s:i}", "start_byte", (int)range->start_byte,
+                "end_byte", (int)range->end_byte);
+            if (entry == NULL || PyList_Append(ranges, entry) < 0) {
+                Py_XDECREF(entry);
+                Py_CLEAR(ranges);
+                break;
+            }
+            Py_DECREF(entry);
+        }
+        PyObject *record = ranges == NULL ? NULL : Py_BuildValue("{s:s,s:s,s:s,s:d,s:{s:s,s:s,s:i},s:s,s:s,s:z,s:z,s:N}",
             "resource_id", item->resource_id, "label", item->label,
             "snippet", item->snippet, "rank", item->rank,
             "pdf_page", "asset_id", page->asset_id, "filename", page->filename,
             "page_number", (int)page->page_number, "extraction_id", item->extraction_id,
-            "page_text_sha256", item->page_text_sha256);
+            "page_text_sha256", item->page_text_sha256,
+            "translation_id", item->translation_id, "attachment_sha256", item->attachment_sha256,
+            "snippet_ranges", ranges);
         if (record == NULL || PyList_Append(records, record) < 0) {
             Py_XDECREF(record);
             Py_CLEAR(records);

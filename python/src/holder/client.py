@@ -318,7 +318,7 @@ class Holder:
     def search_pdf_pages(
         self, project_id: str, q: str, *, limit: int = 20, offset: int = 0
     ) -> list[SearchPdfMatch]:
-        """Search saved PDF pages in relevance order."""
+        """Search saved extracted and translated PDF text by page, in relevance order."""
         results = self._call(
             get_search_pdf_pages, project_id=project_id, q=q, limit=limit, offset=offset
         )

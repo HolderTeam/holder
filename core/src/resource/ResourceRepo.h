@@ -31,11 +31,13 @@ class ResourceRepo {
       const std::string& project_id,
       const std::string& asset_id
   ) const;
-  std::vector<std::string> list_extraction_ids() const;
+  std::vector<std::string> list_ids_of_type(const std::string& type) const;
   struct SavedTranslation {
     std::string resource_id;
     std::string source_revision;
     bool automatic;
+    std::string label;
+    std::int64_t created_at;
   };
   std::vector<SavedTranslation> list_translations(
       const std::string& project_id,
@@ -46,6 +48,9 @@ class ResourceRepo {
     std::string translation_id;
     std::string extraction_id;
     std::string revision_oid;
+    std::string label;
+    std::int64_t created_at;
+    bool automatic;
   };
   // An indexed asset match or a legacy translation with no recorded source asset.
   std::vector<TranslationSource> translation_sources_for_asset(

@@ -411,7 +411,10 @@ TEST_CASE("migrate_to_latest gives v13 cards their title keys", "[migrations]") 
           "UPDATE schema_version SET version = 13;");
 
   REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
-  REQUIRE_NOTHROW(holder::platform::Migrations::ensure_schema_version(db, 14));
+  REQUIRE_NOTHROW(holder::platform::Migrations::ensure_schema_version(
+      db,
+      holder::platform::Migrations::latest_schema_version
+  ));
   sqlite3_stmt* stmt = nullptr;
   REQUIRE(
       sqlite3_prepare_v2(

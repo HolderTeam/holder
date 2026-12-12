@@ -93,6 +93,14 @@ class TranslationReference(Record):
 
     resource_id: ResourceId
     """The resource ID to pass to get_translation."""
+    label: str
+    """The current label of the saved translation."""
+    created_at: Timestamp
+    """When the translation was first saved."""
+    automatic: bool
+    """Whether Holder saved this translation automatically."""
+    source_is_current: bool | None = None
+    """Whether the pinned extraction matches the current snapshot, if both are available."""
 
 
 class TranslationPreviewRequest(Record):

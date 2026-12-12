@@ -130,7 +130,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         return parse_translation(ApiParsersCommon.object_member_or_null(root, "data"), extraction_id, true);
     }
 
-    public static async string? find_pdf_translation(ApiClient client, string project_id,
+    public static async Gee.ArrayList<SavedPdfTranslation> list_pdf_translations(ApiClient client, string project_id,
                                                       string extraction_id) throws Error {
         var query = new HashTable<string, string>(str_hash, str_equal);
         query.insert("extraction_id", extraction_id);
@@ -140,15 +140,21 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         if (data == null || data.get_node_type() != Json.NodeType.ARRAY) {
             throw new ApiError.PARSE("Holder received an unreadable translation list.");
         }
-        var items = data.get_array();
-        if (items.get_length() == 0) return null;
-        var item = items.get_element(0);
-        if (item.get_node_type() != Json.NodeType.OBJECT) {
-            throw new ApiError.PARSE("Holder received an unreadable saved translation.");
+        var results = new Gee.ArrayList<SavedPdfTranslation>();
+        foreach (unowned var item in data.get_array().get_elements()) {
+            if (item.get_node_type() != Json.NodeType.OBJECT) {
+                throw new ApiError.PARSE("Holder received an unreadable saved translation.");
+            }
+            var fields = item.get_object();
+            var resource_id = fields.get_string_member_with_default("resource_id", "");
+            if (resource_id == "") throw new ApiError.PARSE("Holder received a translation without an ID.");
+            var source = fields.get_member("source_is_current");
+            bool? source_is_current = null;
+            if (source != null && !source.is_null()) source_is_current = source.get_boolean();
+            results.add(new SavedPdfTranslation(resource_id, fields.get_string_member("label"),
+                fields.get_int_member("created_at"), fields.get_boolean_member("automatic"), source_is_current));
         }
-        var resource_id = item.get_object().get_string_member_with_default("resource_id", "");
-        if (resource_id == "") throw new ApiError.PARSE("Holder received a translation without an ID.");
-        return resource_id;
+        return results;
     }
 
     public static async PdfTranslation read_pdf_translation(ApiClient client, string project_id,

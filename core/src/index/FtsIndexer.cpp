@@ -1,9 +1,13 @@
 #include "index/FtsIndexer.h"
+#include "resource/ResourceRepo.h"
+#include "resource/ResourceStore.h"
+#include "resource/TranslationStore.h"
 
 #include <sqlite3.h>
 
 #include <memory>
 #include <stdexcept>
+#include <string_view>
 
 namespace holder::index {
 namespace {
@@ -58,6 +62,35 @@ void write_resource_search(sqlite3* db, const char* sql, const std::string& key)
   bind_text(statement.get(), 1, key);
   if (sqlite3_step(statement.get()) != SQLITE_DONE)
     throw_sqlite(db, "resource search write failed");
+}
+
+void insert_translation_pages(holder::platform::Db& db, const std::string& id) {
+  const auto translation = holder::resource::ResourceRepo(db).get(id);
+  if (!translation) return;
+  const auto language = translation->metadata.find("translation.target_language");
+  if (language == translation->metadata.end() || language->second.size() != 1 ||
+      language->second.front() != "en")
+    return;
+  const auto source = holder::resource::pdf_translation_attachment(db, *translation);
+  if (!source) return;
+  constexpr auto sql = R"sql(
+INSERT INTO pdf_pages_fts(resource_id, project_id, metadata, source_resource_id,
+                          asset_id, source_hash, page_number)
+SELECT page.resource_id, ?, page.value, ?, ?, ?, page.value_index + 1
+FROM resource_metadata page
+WHERE page.resource_id = ? AND page.property = 'translation.pages' AND page.value <> '';
+)sql";
+  sqlite3_stmt* raw = nullptr;
+  if (sqlite3_prepare_v2(db.handle(), sql, -1, &raw, nullptr) != SQLITE_OK)
+    throw_sqlite(db.handle(), "prepare translated page search write failed");
+  const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement(raw, sqlite3_finalize);
+  bind_text(statement.get(), 1, translation->project_id);
+  bind_text(statement.get(), 2, source->resource_id);
+  bind_text(statement.get(), 3, source->asset_id);
+  bind_text(statement.get(), 4, source->plaintext_sha256);
+  bind_text(statement.get(), 5, id);
+  if (sqlite3_step(statement.get()) != SQLITE_DONE)
+    throw_sqlite(db.handle(), "translated page search write failed");
 }
 
 template <typename ReadRow>
@@ -208,11 +241,13 @@ void FtsIndexer::delete_message(const std::string& message_id) {
   }
 }
 
-void FtsIndexer::insert_resource(const std::string& resource_id) {
+void FtsIndexer::insert_resource(const std::string& resource_id, const std::string& type) {
   static const std::string sql = std::string(INSERT_RESOURCE_SEARCH) + "AND r.resource_id = ?;";
   static const std::string pages = std::string(INSERT_PDF_SEARCH) + "AND r.resource_id = ?;";
   write_resource_search(db_.handle(), sql.c_str(), resource_id);
   write_resource_search(db_.handle(), pages.c_str(), resource_id);
+  if (type == holder::resource::translation_resource_type)
+    insert_translation_pages(db_, resource_id);
 }
 
 void FtsIndexer::delete_resource(const std::string& resource_id) {
@@ -246,6 +281,10 @@ void FtsIndexer::rebuild_resources() {
   db_.exec("DELETE FROM pdf_pages_fts;");
   db_.exec(INSERT_RESOURCE_SEARCH);
   db_.exec(INSERT_PDF_SEARCH);
+  for (const auto& id : holder::resource::ResourceRepo(db_).list_ids_of_type(
+           holder::resource::translation_resource_type
+       ))
+    insert_translation_pages(db_, id);
 }
 
 std::vector<FtsIndexer::SearchRow> FtsIndexer::search_cards(
@@ -373,25 +412,38 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_pdf_pages(
   static constexpr const char* SQL = R"sql(
 WITH matches AS MATERIALIZED (
   SELECT r.resource_id, r.label, bm25(pdf_pages_fts) AS score,
-         snippet(pdf_pages_fts, -1, '[', ']', '...', 10) AS excerpt,
+         CASE WHEN instr(pdf_pages_fts.metadata, char(1)) = 0
+                    AND instr(pdf_pages_fts.metadata, char(2)) = 0
+              THEN snippet(pdf_pages_fts, -1, char(1), char(2), '...', 10)
+              ELSE snippet(pdf_pages_fts, -1, '', '', '...', 10)
+         END AS excerpt,
          a.asset_id, a.original_filename, pdf_pages_fts.page_number,
-         pdf_pages_fts.resource_id AS extraction_id, pdf_pages_fts.rowid AS page_row
+         COALESCE(pinned.value, document.resource_id) AS extraction_id,
+         CASE WHEN document.type = 'holder.translation' THEN document.resource_id END AS translation_id,
+         pdf_pages_fts.rowid AS page_row, a.plaintext_sha256 AS attachment_sha256
   FROM pdf_pages_fts
   JOIN resources r ON r.resource_id = pdf_pages_fts.source_resource_id
                   AND r.project_id = pdf_pages_fts.project_id
+  JOIN resources document ON document.resource_id = pdf_pages_fts.resource_id
+                         AND document.project_id = pdf_pages_fts.project_id
+  LEFT JOIN resource_metadata pinned ON pinned.resource_id = document.resource_id
+    AND pinned.property = 'translation.source.resource_id' AND pinned.value_index = 0
+    AND document.type = 'holder.translation'
   JOIN assets a ON a.asset_id = pdf_pages_fts.asset_id
                 AND a.resource_id = r.resource_id AND a.project_id = r.project_id
                 AND a.plaintext_sha256 = pdf_pages_fts.source_hash
                 AND a.media_type = 'application/pdf'
   WHERE pdf_pages_fts.project_id = ? AND pdf_pages_fts MATCH ?
+    AND (document.type <> 'holder.translation' OR pinned.value IS NOT NULL)
 ), ranked AS (
   SELECT *, row_number() OVER (
-    PARTITION BY asset_id, page_number ORDER BY score, extraction_id
+    PARTITION BY asset_id, page_number ORDER BY score, translation_id, extraction_id
   ) AS match_position
   FROM matches
 )
 SELECT resource_id, label, score, excerpt, asset_id, original_filename, page_number, extraction_id,
-       (SELECT metadata FROM pdf_pages_fts WHERE rowid = ranked.page_row)
+       (SELECT metadata FROM pdf_pages_fts WHERE rowid = ranked.page_row),
+       translation_id, attachment_sha256
 FROM ranked
 WHERE match_position = 1
 ORDER BY score, resource_id, asset_id, page_number
@@ -411,7 +463,7 @@ LIMIT ? OFFSET ?;
         row.title = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
         row.rank = sqlite3_column_double(stmt, 2);
         const auto* text = sqlite3_column_text(stmt, 3);
-        row.snippet = text ? reinterpret_cast<const char*>(text) : "";
+        const std::string_view excerpt = text ? reinterpret_cast<const char*>(text) : "";
         row.pdf_page = PdfPage{
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4)),
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 5)),
@@ -420,8 +472,32 @@ LIMIT ? OFFSET ?;
             std::string(
                 reinterpret_cast<const char*>(sqlite3_column_text(stmt, 8)),
                 static_cast<std::size_t>(sqlite3_column_bytes(stmt, 8))
-            )
+            ),
+            std::nullopt,
+            reinterpret_cast<const char*>(sqlite3_column_text(stmt, 10)),
+            {}
         };
+        if (const auto* id = sqlite3_column_text(stmt, 9))
+          row.pdf_page->translation_id = reinterpret_cast<const char*>(id);
+        // The SQL omits FTS markers when they already occur in the page text.
+        if (row.pdf_page->text.find_first_of("\x01\x02") != std::string::npos) {
+          row.snippet.assign(excerpt);
+          return row;
+        }
+        row.snippet.reserve(excerpt.size());
+        std::optional<std::int32_t> match_start;
+        for (const char byte : excerpt) {
+          const auto offset = static_cast<std::int32_t>(row.snippet.size());
+          if (byte == '\x01') {
+            match_start = offset;
+          } else if (byte == '\x02') {
+            if (match_start && *match_start < offset)
+              row.pdf_page->snippet_ranges.push_back({*match_start, offset});
+            match_start.reset();
+          } else {
+            row.snippet.push_back(byte);
+          }
+        }
         return row;
       }
   );
