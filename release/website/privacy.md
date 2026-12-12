@@ -8,7 +8,7 @@ permalink: /privacy/
 
 # Privacy Policy
 
-**Last updated: 31 August 2026**
+**Last updated: 12 December 2026**
 
 Holder is designed around a simple principle: **your knowledge belongs to you**.
 
@@ -89,6 +89,16 @@ Holder is designed to minimise information sent to us.
 Some versions or services associated with Holder may need to process limited technical information to provide requested functionality, maintain security, diagnose failures or operate a service.
 
 Where we introduce functionality that requires additional collection or processing of personal information, we will describe that processing in this policy.
+
+### On-device text recognition (Android)
+
+Holder's Android app uses Google's ML Kit for optional text recognition (OCR). The recognition model comes bundled with the app and works offline. ML Kit processes images on your device and does not send the images or recognised text to Google.
+
+When you use text recognition, ML Kit sends diagnostic and usage information to Google. This can include your device model, Android and app versions, an identifier for this installation, image format and resolution, processing time and error codes. This information is separate from the contents of your cards and attachments.
+
+You can disable text recognition by turning on **Strict Privacy Mode** in **Settings → Privacy**.
+
+For more information, see [Google's ML Kit privacy and data disclosure documentation](https://developers.google.com/ml-kit/android-data-disclosure).
 
 ## 8. Sharing and sale of information
 
