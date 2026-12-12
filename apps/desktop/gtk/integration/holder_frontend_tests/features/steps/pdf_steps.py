@@ -14,6 +14,7 @@ from holder_frontend_tests.fixture_http import fixture_request
 
 DAEMON = Path(__file__).resolve().parents[7] / "daemon"
 SCAN = DAEMON / "tests/fixtures/ocr/fiche-par-idee.pdf"
+LIBRARY_SCAN = Path(__file__).resolve().parents[2] / "fixtures/bibliotheque.pdf"
 OTHER_SCAN_FILENAME = "separate-project-fiche-par-idee.pdf"
 LOCKE = DAEMON / "docs/pdf-demonstrations/locke-commonplace-books-1706.pdf"
 PHRASE = '"une fiche par"'
@@ -48,7 +49,7 @@ def seed_project(name):
     return project, card, location_id
 
 
-def find_scan(project, scan, filename=SCAN.name):
+def find_scan(project, scan, filename):
     query = urlencode({"project_id": project["project_id"], "q": PHRASE})
     deadline = monotonic() + 30
     while monotonic() < deadline:
@@ -64,12 +65,21 @@ def find_scan(project, scan, filename=SCAN.name):
     raise AssertionError(f"No search result for the scanned page in {project['name']}")
 
 
-@given("a PDF source card and a separate project with a French scan")
-def seed_pdf_projects(context):
-    context.pdf_project, context.pdf_card, location_id = seed_project("French PDF workflow")
+def seed_pdf_source(context, name):
+    context.pdf_project, context.pdf_card, location_id = seed_project(name)
     fixture_request("PUT", "/locations/preferred", {
         "project_id": context.pdf_project["project_id"], "location_id": location_id,
     })
+
+
+@given("a PDF source card for automatic translation")
+def seed_automatic_pdf(context):
+    seed_pdf_source(context, "Automatic PDF translation")
+
+
+@given("a PDF source card and a separate project with a French scan")
+def seed_pdf_projects(context):
+    seed_pdf_source(context, "French PDF workflow")
     other, other_card, other_location = seed_project("Separate French PDF")
     with TemporaryDirectory() as temporary:
         other_path = Path(temporary) / OTHER_SCAN_FILENAME
@@ -99,13 +109,13 @@ def find_card_asset(project_id, card_id, path):
 
 @when('I attach the PDF fixture "{name}"')
 def attach_pdf_fixture(context, name):
-    path = {"Locke": LOCKE, "French scan": SCAN}[name]
+    path = {"Locke": LOCKE, "French scan": SCAN, "French library scan": LIBRARY_SCAN}[name]
     context.driver.attach_pdf(str(path))
     project_id = context.pdf_project["project_id"]
     attached = find_card_asset(project_id, context.pdf_card["card_id"], path)
-    if path == SCAN:
+    if path != LOCKE:
         context.pdf_scan = attached
-        context.pdf_hit = find_scan(context.pdf_project, attached)
+        context.pdf_hit = find_scan(context.pdf_project, attached, path.name)
     else:
         context.pdf_book = attached
         deadline = monotonic() + 30
@@ -157,7 +167,7 @@ def load_multi_asset_revision(context):
         context.pdf_book["asset_id"], scan_asset["asset_id"],
     ]
     context.pdf_scan = {"resource_id": resource_id, "asset_id": scan_asset["asset_id"]}
-    context.pdf_hit = find_scan(context.pdf_project, context.pdf_scan)
+    context.pdf_hit = find_scan(context.pdf_project, context.pdf_scan, SCAN.name)
     assert context.pdf_hit["extraction_id"] != previous_extraction
 
 
@@ -170,10 +180,12 @@ def open_scan(context):
     context.driver.open_search_result(title)
 
 
-@when("I open the translated page from project search")
-def open_translation_hit(context):
-    context.driver.search_cards("idea")
-    context.driver.open_search_result(f"{SCAN.name} · Page 2 · English")
+@when('I open the English PDF result for "{query}" from project search')
+def open_english_result(context, query):
+    context.driver.select_project(context.pdf_project["name"])
+    context.driver.search_cards(query)
+    filename = context.pdf_hit["pdf_page"]["filename"]
+    context.driver.open_search_result(f"{filename} · Page 2 · English")
 
 
 @then('the PDF preview should show "{text}"')
@@ -196,12 +208,46 @@ def preview_translation(context):
     context.driver.preview_french_pdf_translation()
 
 
+def english_translations(context):
+    project_id = context.pdf_project["project_id"]
+    extraction_id = context.pdf_hit["extraction_id"]
+    params = urlencode({"extraction_id": extraction_id, "target_language": "en"})
+    return fixture_request("GET", f"/projects/{project_id}/translations?{params}")
+
+
+@then("Holder should automatically save an English translation of the scan")
+def wait_for_automatic_translation(context):
+    project_id = context.pdf_project["project_id"]
+    extraction_id = context.pdf_hit["extraction_id"]
+    ocr = fixture_request("GET", f"/projects/{project_id}/extractions/{extraction_id}/ocr")
+    assert ocr["language"] == "fra" and {"page_number": 2} in ocr["pages"], ocr
+    deadline = monotonic() + 60
+    while monotonic() < deadline:
+        translations = english_translations(context)
+        if translations:
+            reference, = translations
+            assert reference["automatic"] and reference["source_is_current"], reference
+            context.automatic_translation = fixture_request(
+                "GET", f"/projects/{project_id}/translations/{reference['resource_id']}",
+            )
+            assert context.automatic_translation["provenance"]["source_language"] == "fr"
+            return
+        sleep(0.25)
+    raise AssertionError(f"No automatic English translation for extraction {extraction_id}")
+
+
+@then('the saved translation should highlight "{word}"')
+def check_translation_highlight(context, word):
+    page = context.automatic_translation["pages"][1]
+    assert page["source_page_number"] == 2
+    context.driver.wait_for_pdf_highlight(page["text"], word)
+
+
 @when("I reopen Holder after rebuilding the PDF project")
 def reopen_after_rebuild(context):
     project_id = context.pdf_project["project_id"]
     extraction_id = context.pdf_hit["extraction_id"]
-    params = urlencode({"extraction_id": extraction_id, "target_language": "en"})
-    reference, = fixture_request("GET", f"/projects/{project_id}/translations?{params}")
+    reference, = english_translations(context)
     translation_path = f"/projects/{project_id}/translations/{reference['resource_id']}"
     saved = fixture_request("GET", translation_path)
     assert saved["source"]["resource_id"] == extraction_id
@@ -211,7 +257,7 @@ def reopen_after_rebuild(context):
 
     context.driver.shutdown()
     fixture_request("POST", "/rebuild", {"project_id": project_id})
-    rebuilt_hit = find_scan(context.pdf_project, context.pdf_scan)
+    rebuilt_hit = find_scan(context.pdf_project, context.pdf_scan, context.pdf_hit["pdf_page"]["filename"])
     assert rebuilt_hit["extraction_id"] == extraction_id
     assert rebuilt_hit["page_text_sha256"] == context.pdf_hit["page_text_sha256"]
     assert fixture_request("GET", translation_path) == saved
