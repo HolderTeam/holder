@@ -358,7 +358,7 @@ if(HOLDER_CATCH_DISCOVER_TESTS AND COMMAND catch_discover_tests)
       SKIP_RETURN_CODE 4
   )
   set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/recovery-test-timeout.cmake")
+    "${CMAKE_CURRENT_SOURCE_DIR}/daemon-test-timeouts.cmake")
 elseif(HOLDER_TSAN_USE_SETARCH)
   find_program(SETARCH_EXECUTABLE setarch)
   if(SETARCH_EXECUTABLE)

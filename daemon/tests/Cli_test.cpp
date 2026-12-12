@@ -18,6 +18,7 @@
 #include "project/ProjectRepo.h"
 
 #include <boost/process/v2/process.hpp>
+#include <boost/system/error_code.hpp>
 #include <spdlog/spdlog.h>
 
 #include <chrono>
@@ -211,8 +212,12 @@ TEST_CASE("CLI startup can retry a failed database rebuild", "[cli][database][re
     boost::process::v2::process child(context.get_executor(), HOLDER_BIN_PATH, {"--reindex"});
     while (child.running()) {
       if (Clock::now() - began >= std::chrono::seconds(90)) {
-        child.terminate();
-        FAIL(phase << " attempt " << attempt << " timed out after 90 seconds");
+        boost::system::error_code error;
+        child.terminate(error);
+        FAIL(
+            phase << " attempt " << attempt << " timed out after 90 seconds"
+                  << (error ? ". Could not terminate holderd: " + error.message() : "")
+        );
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
