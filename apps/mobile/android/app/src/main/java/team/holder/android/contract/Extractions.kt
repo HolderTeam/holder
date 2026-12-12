@@ -172,6 +172,17 @@ object Extractions {
     ): List<TranslationReference>
 
     /**
+     * List saved translations of the selected asset bytes in all languages, newest first.
+     * The pinned extraction must identify the selected resource, asset and content hash.
+     * Its current resource need not exist, and the original asset bytes need not be available.
+     */
+    external fun listAssetTranslations(
+        contextHandle: Long,
+        projectId: String,
+        source: ExtractionSource,
+    ): List<TranslationReference>
+
+    /**
      * Read saved extractions for an asset, most recently updated first.
      * Uses the project's saved documents, so the asset bytes need not be available on this device.
      * An asset with no saved results returns an empty list. A project that does not exist is not found.
