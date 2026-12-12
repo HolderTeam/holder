@@ -323,11 +323,11 @@ public class AssetPreviewPane : Object {
             copy_page_button.set_sensitive(saved_text_scroll.get_visible());
             state_stack.set_visible_child_name("pdf-text");
             var match = saved_text_match;
-            if (match?.highlight_phrase == null || match.page_number != page_index + 1 ||
+            if (match == null || match.page_match_ranges.length == 0 || match.page_number != page_index + 1 ||
                 translation != matched_translation || ocr_preview != null) match = null;
             if (changed_text || highlighted_text_match != match) {
                 highlighted_text_match = match;
-                highlight_saved_text(text, match?.highlight_phrase);
+                highlight_saved_text(text, match);
             }
         } else {
             if (pdf != null) {
@@ -339,61 +339,34 @@ public class AssetPreviewPane : Object {
         }
     }
 
-    private static string fold_search_accents(string text, int[]? source_offsets = null) {
-        var folded = new StringBuilder.sized(text.length);
-        var decomposition = new unichar[4];
-        bool after_latin = false;
-        int source_offset = 0;
-        int byte_offset = 0;
-        unichar character;
-        while (text.get_next_char(ref byte_offset, out character)) {
-            source_offset++;
-            if (!(after_latin && character.type() == UnicodeType.NON_SPACING_MARK)) {
-                after_latin = character.get_script() == UnicodeScript.LATIN;
-                if (after_latin && character > 127) {
-                    character.fully_decompose(false, decomposition);
-                    character = decomposition[0];
-                }
-                folded.append_unichar(character);
-            }
-            // Include skipped combining marks in the preceding character's highlight.
-            if (source_offsets != null) source_offsets[folded.len] = source_offset;
-        }
-        return folded.str;
-    }
-
-    private void highlight_saved_text(string text, string? phrase) {
+    private void highlight_saved_text(string text, SearchPdfResult? match) {
         var buffer = saved_text_view.buffer;
         Gtk.TextIter start, end;
         buffer.get_bounds(out start, out end);
         buffer.remove_tag(saved_text_highlight, start, end);
-        if (phrase == null || phrase == "" || text == "") return;
+        if (match == null) return;
+        foreach (var range in match.page_match_ranges) {
+            if (!range.fits_utf8(text)) return;
+        }
 
-        try {
-            var source_offsets = new int[text.length + 1];
-            var folded_text = fold_search_accents(text, source_offsets);
-            var literal = Regex.escape_string(fold_search_accents(phrase)).replace(" ", "\\s+");
-            var regex = new Regex("(?<![\\p{L}\\p{M}\\p{N}_])" + literal + "(?![\\p{L}\\p{M}\\p{N}_])",
-                                  RegexCompileFlags.CASELESS);
-            MatchInfo matches;
-            if (!regex.match(folded_text, 0, out matches)) return;
-            bool first_match = true;
-            do {
-                int first_byte, last_byte;
-                if (!matches.fetch_pos(0, out first_byte, out last_byte)) break;
-                // Map the folded UTF-8 boundaries back to the original GtkTextBuffer offsets.
-                buffer.get_iter_at_offset(out start, source_offsets[first_byte]);
-                buffer.get_iter_at_offset(out end, source_offsets[last_byte]);
-                buffer.apply_tag(saved_text_highlight, start, end);
-                if (first_match) {
-                    var mark = buffer.get_mark("pdf-search-match");
-                    buffer.move_mark(mark, start);
-                    saved_text_view.scroll_to_mark(mark, 0.03, true, 0.0, 0.3);
-                    first_match = false;
-                }
-            } while (matches.next());
-        } catch (RegexError e) {
-            debug("Could not highlight saved PDF text: %s", e.message);
+        int previous_byte = 0;
+        int previous_char = 0;
+        foreach (var range in match.page_match_ranges) {
+            // Core supplies byte offsets. GtkTextBuffer uses character offsets.
+            var first_char = previous_char +
+                text.substring(previous_byte, range.start_byte - previous_byte).char_count();
+            var last_char = first_char +
+                text.substring(range.start_byte, range.end_byte - range.start_byte).char_count();
+            buffer.get_iter_at_offset(out start, first_char);
+            buffer.get_iter_at_offset(out end, last_char);
+            buffer.apply_tag(saved_text_highlight, start, end);
+            if (previous_byte == 0) {
+                var mark = buffer.get_mark("pdf-search-match");
+                buffer.move_mark(mark, start);
+                saved_text_view.scroll_to_mark(mark, 0.03, true, 0.0, 0.3);
+            }
+            previous_byte = range.end_byte;
+            previous_char = last_char;
         }
     }
 

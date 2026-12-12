@@ -1383,9 +1383,9 @@ template <> struct codec<holder::contract::SearchPdfPage> {
   static json encode(const holder::contract::SearchPdfPage& value);
   static holder::contract::SearchPdfPage decode(const json& value);
 };
-template <> struct codec<holder::contract::SearchSnippetRange> {
-  static json encode(const holder::contract::SearchSnippetRange& value);
-  static holder::contract::SearchSnippetRange decode(const json& value);
+template <> struct codec<holder::contract::SearchTextRange> {
+  static json encode(const holder::contract::SearchTextRange& value);
+  static holder::contract::SearchTextRange decode(const json& value);
 };
 template <> struct codec<holder::contract::SearchPdfMatch> {
   static json encode(const holder::contract::SearchPdfMatch& value);
@@ -8230,22 +8230,22 @@ inline holder::contract::SearchPdfPage codec<holder::contract::SearchPdfPage>::d
   return out;
 }
 
-inline json codec<holder::contract::SearchSnippetRange>::encode(
-    const holder::contract::SearchSnippetRange& value
+inline json codec<holder::contract::SearchTextRange>::encode(
+    const holder::contract::SearchTextRange& value
 ) {
   json result = json::object();
   result["start_byte"] = codec<std::int32_t>::encode(value.start_byte);
   result["end_byte"] = codec<std::int32_t>::encode(value.end_byte);
   return result;
 }
-inline holder::contract::SearchSnippetRange codec<holder::contract::SearchSnippetRange>::decode(
+inline holder::contract::SearchTextRange codec<holder::contract::SearchTextRange>::decode(
     const json& value
 ) {
-  if (!value.is_object()) throw std::invalid_argument("expected a SearchSnippetRange object");
+  if (!value.is_object()) throw std::invalid_argument("expected a SearchTextRange object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "start_byte" && it.key() != "end_byte")
-      throw std::invalid_argument("SearchSnippetRange has no field " + it.key());
-  holder::contract::SearchSnippetRange out;
+      throw std::invalid_argument("SearchTextRange has no field " + it.key());
+  holder::contract::SearchTextRange out;
   if (value.contains("start_byte") && !value.at("start_byte").is_null()) {
     const auto& item = value.at("start_byte");
     out.start_byte = check_range<std::int32_t>(
@@ -8288,8 +8288,11 @@ inline json codec<holder::contract::SearchPdfMatch>::encode(
   result["attachment_sha256"] = value.attachment_sha256
                                     ? codec<std::string>::encode(*value.attachment_sha256)
                                     : json(nullptr);
-  result["snippet_ranges"] = codec<std::vector<holder::contract::SearchSnippetRange>>::encode(
+  result["snippet_ranges"] = codec<std::vector<holder::contract::SearchTextRange>>::encode(
       value.snippet_ranges
+  );
+  result["page_match_ranges"] = codec<std::vector<holder::contract::SearchTextRange>>::encode(
+      value.page_match_ranges
   );
   return result;
 }
@@ -8301,7 +8304,8 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
     if (it.key() != "resource_id" && it.key() != "label" && it.key() != "snippet" &&
         it.key() != "rank" && it.key() != "pdf_page" && it.key() != "extraction_id" &&
         it.key() != "page_text_sha256" && it.key() != "translation_id" &&
-        it.key() != "attachment_sha256" && it.key() != "snippet_ranges")
+        it.key() != "attachment_sha256" && it.key() != "snippet_ranges" &&
+        it.key() != "page_match_ranges")
       throw std::invalid_argument("SearchPdfMatch has no field " + it.key());
   holder::contract::SearchPdfMatch out;
   if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
@@ -8388,9 +8392,16 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
   if (value.contains("snippet_ranges") && !value.at("snippet_ranges").is_null()) {
     const auto& item = value.at("snippet_ranges");
     out.snippet_ranges =
-        decode_field<std::vector<holder::contract::SearchSnippetRange>>(item, "snippet_ranges");
+        decode_field<std::vector<holder::contract::SearchTextRange>>(item, "snippet_ranges");
   } else {
     throw std::invalid_argument("snippet_ranges is required and must not be null");
+  }
+  if (value.contains("page_match_ranges") && !value.at("page_match_ranges").is_null()) {
+    const auto& item = value.at("page_match_ranges");
+    out.page_match_ranges =
+        decode_field<std::vector<holder::contract::SearchTextRange>>(item, "page_match_ranges");
+  } else {
+    throw std::invalid_argument("page_match_ranges is required and must not be null");
   }
   return out;
 }

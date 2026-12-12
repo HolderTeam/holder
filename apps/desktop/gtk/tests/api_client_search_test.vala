@@ -63,6 +63,7 @@ private void test_pdf_search_selects_page_matches() {
     transport.enqueue_read(200, """{"ok":true,"data":[
         {"resource_id":"res","label":"History","snippet":"É [title] phrase","rank":-0.5,"extraction_id":"alternative",
          "snippet_ranges":[{"start_byte":11,"end_byte":17}],
+         "page_match_ranges":[{"start_byte":93,"end_byte":99}],
          "page_text_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
          "translation_id":"saved-english","attachment_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
          "pdf_page":{"asset_id":"pdf","filename":"History.pdf","page_number":2}}]}""");
@@ -83,6 +84,9 @@ private void test_pdf_search_selects_page_matches() {
             var ranges = results[0].snippet_ranges;
             assert(ranges.length == 1);
             assert(ranges[0].start_byte == 11 && ranges[0].end_byte == 17);
+            var page_ranges = results[0].page_match_ranges;
+            assert(page_ranges.length == 1);
+            assert(page_ranges[0].start_byte == 93 && page_ranges[0].end_byte == 99);
             assert(results[0].title == "History.pdf · Page 2 · English");
         } catch (Error e) {
             assert_not_reached();

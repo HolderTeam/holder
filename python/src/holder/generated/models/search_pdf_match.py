@@ -10,7 +10,7 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.search_pdf_page import SearchPdfPage
-    from ..models.search_snippet_range import SearchSnippetRange
+    from ..models.search_text_range import SearchTextRange
 
 
 T = TypeVar("T", bound="SearchPdfMatch")
@@ -28,7 +28,9 @@ class SearchPdfMatch:
         pdf_page (SearchPdfPage): The location of a match in an attached PDF.
         extraction_id (str): The saved extraction that matched or served as the source for the translation.
         page_text_sha256 (str): The SHA-256 of the exact matched page text encoded as UTF-8, in lower-case hex.
-        snippet_ranges (list[SearchSnippetRange]): The matched ranges in the excerpt, in order without overlaps.
+        snippet_ranges (list[SearchTextRange]): The matched ranges in the excerpt, in order without overlaps.
+        page_match_ranges (list[SearchTextRange]): The matched ranges in the full page identified by page_text_sha256,
+            in order without overlaps.
         translation_id (None | str | Unset): The saved translation that matched, if the query matched translated text.
         attachment_sha256 (None | str | Unset): The plaintext hash of the PDF attachment at the time of the match.
     """
@@ -40,7 +42,8 @@ class SearchPdfMatch:
     pdf_page: SearchPdfPage
     extraction_id: str
     page_text_sha256: str
-    snippet_ranges: list[SearchSnippetRange]
+    snippet_ranges: list[SearchTextRange]
+    page_match_ranges: list[SearchTextRange]
     translation_id: None | str | Unset = UNSET
     attachment_sha256: None | str | Unset = UNSET
 
@@ -63,6 +66,11 @@ class SearchPdfMatch:
         for snippet_ranges_item_data in self.snippet_ranges:
             snippet_ranges_item = snippet_ranges_item_data.to_dict()
             snippet_ranges.append(snippet_ranges_item)
+
+        page_match_ranges = []
+        for page_match_ranges_item_data in self.page_match_ranges:
+            page_match_ranges_item = page_match_ranges_item_data.to_dict()
+            page_match_ranges.append(page_match_ranges_item)
 
         translation_id: None | str | Unset
         if isinstance(self.translation_id, Unset):
@@ -88,6 +96,7 @@ class SearchPdfMatch:
                 "extraction_id": extraction_id,
                 "page_text_sha256": page_text_sha256,
                 "snippet_ranges": snippet_ranges,
+                "page_match_ranges": page_match_ranges,
             }
         )
         if translation_id is not UNSET:
@@ -100,7 +109,7 @@ class SearchPdfMatch:
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         from ..models.search_pdf_page import SearchPdfPage
-        from ..models.search_snippet_range import SearchSnippetRange
+        from ..models.search_text_range import SearchTextRange
 
         d = dict(src_dict)
         resource_id = d.pop("resource_id")
@@ -120,9 +129,18 @@ class SearchPdfMatch:
         snippet_ranges = []
         _snippet_ranges = d.pop("snippet_ranges")
         for snippet_ranges_item_data in _snippet_ranges:
-            snippet_ranges_item = SearchSnippetRange.from_dict(snippet_ranges_item_data)
+            snippet_ranges_item = SearchTextRange.from_dict(snippet_ranges_item_data)
 
             snippet_ranges.append(snippet_ranges_item)
+
+        page_match_ranges = []
+        _page_match_ranges = d.pop("page_match_ranges")
+        for page_match_ranges_item_data in _page_match_ranges:
+            page_match_ranges_item = SearchTextRange.from_dict(
+                page_match_ranges_item_data
+            )
+
+            page_match_ranges.append(page_match_ranges_item)
 
         def _parse_translation_id(data: object) -> None | str | Unset:
             if data is None:
@@ -151,6 +169,7 @@ class SearchPdfMatch:
             extraction_id=extraction_id,
             page_text_sha256=page_text_sha256,
             snippet_ranges=snippet_ranges,
+            page_match_ranges=page_match_ranges,
             translation_id=translation_id,
             attachment_sha256=attachment_sha256,
         )

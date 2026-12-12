@@ -51,11 +51,11 @@ data class SearchPdfPage(
     val pageNumber: Int,
 )
 
-/** A matched range in a plain UTF-8 search snippet. */
-data class SearchSnippetRange(
-    /** The inclusive byte offset of the match in the snippet. */
+/** A matched range in plain UTF-8 text. */
+data class SearchTextRange(
+    /** The inclusive byte offset of the match. */
     val startByte: Int,
-    /** The exclusive byte offset of the match in the snippet. */
+    /** The exclusive byte offset of the match. */
     val endByte: Int,
 )
 
@@ -80,7 +80,9 @@ data class SearchPdfMatch(
     /** The plaintext hash of the PDF attachment at the time of the match. */
     val attachmentSha256: String? = null,
     /** The matched ranges in the excerpt, in order without overlaps. */
-    val snippetRanges: List<SearchSnippetRange>,
+    val snippetRanges: List<SearchTextRange>,
+    /** The matched ranges in the full page identified by page_text_sha256, in order without overlaps. */
+    val pageMatchRanges: List<SearchTextRange>,
 )
 
 /** The search operations of core's C API. Each fails with a [ContractException]. */

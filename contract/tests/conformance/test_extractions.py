@@ -747,11 +747,13 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
             with pytest.raises(OperationError) as cannot_edit:
                 api.call("update_resource", project_id=project, resource_id=translated["resource_id"], update=update)
             assert cannot_edit.value.kind == "InvalidArgument"
+        prefix = "One two three four five six seven eight nine ten eleven twelve. "
+        english_page = prefix + "Résumé: Cobalt [archive] and sapphire."
         english = api.call("create_translation", project_id=project, translation={
             **request, "target_language": "en",
             "pages": [
                 {"source_page_number": 1, "text": "Cover"},
-                {"source_page_number": 2, "text": "Résumé: Cobalt [archive] and sapphire."},
+                {"source_page_number": 2, "text": english_page},
             ],
         })
         english_id = english["resource_id"]
@@ -761,10 +763,15 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
 
         english_hit, = english_hits()
         assert english_hit["translation_id"] == english_id
-        assert english_hit["snippet"] == "Résumé: Cobalt [archive] and sapphire."
+        assert "Résumé: Cobalt [archive] and sapphire." in english_hit["snippet"]
+        assert prefix not in english_hit["snippet"]
         snippet = english_hit["snippet"].encode()
         assert [
             snippet[span["start_byte"]:span["end_byte"]].decode() for span in english_hit["snippet_ranges"]
+        ] == ["Cobalt", "sapphire"]
+        page = english_page.encode()
+        assert [
+            page[span["start_byte"]:span["end_byte"]].decode() for span in english_hit["page_match_ranges"]
         ] == ["Cobalt", "sapphire"]
         # Translations saved before indexing only carry the pinned extraction revision.
         path, = Path(root).glob(f"resources/**/{english_id}.json")

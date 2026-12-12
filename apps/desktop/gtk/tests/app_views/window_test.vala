@@ -794,6 +794,8 @@ private void prepare_pdf_search(WindowStorageApi api, string asset_id = "matchin
         Checksum.compute_for_string(ChecksumType.SHA256, PDF_MATCHED_TEXT)
     );
     hit.snippet_ranges = {{11, 27}};
+    var start = PDF_MATCHED_TEXT.index_of("cross-references");
+    hit.page_match_ranges = {{start, start + "cross-references".length}};
     api.pdf_search_results.add(hit);
 }
 
@@ -912,10 +914,13 @@ private void test_pdf_search_highlights_an_accented_word() {
     for (int i = 0; i < 10; i++) api.saved_pdf_pages[i] = "";
     api.saved_pdf_pages[10] = text;
     api.pdf_search_results.clear();
-    api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
+    var hit = new HolderLinux.SearchPdfResult(
         "historical", asset.asset_id, "History.pdf", 11, "[OPÉRATIONS] ANALYTIQUES.", -1.0,
         "matched-extraction", Checksum.compute_for_string(ChecksumType.SHA256, text)
-    ));
+    );
+    var start = text.index_of("OPÉRATIONS");
+    hit.page_match_ranges = {{start, start + "OPÉRATIONS".length}};
+    api.pdf_search_results.add(hit);
     f.api = api;
     f.open_loaded();
     var w = f.window;
@@ -948,11 +953,47 @@ private void test_pdf_search_highlights_an_accented_word() {
     Gtk.TextIter match_start;
     buffer.get_iter_at_mark(out match_start, buffer.get_mark("pdf-search-match"));
     assert(match_start.get_offset() == "Résumé. Préopérations. ".char_count() && match_start.starts_tag(tag));
-    assert(match_start.forward_to_tag_toggle(tag) && match_start.forward_to_tag_toggle(tag));
-    var match_end = match_start;
-    assert(match_end.forward_to_tag_toggle(tag));
-    assert(buffer.get_text(match_start, match_end, false) == decomposed);
-    assert(!match_end.forward_to_tag_toggle(tag));
+    assert(match_start.forward_to_tag_toggle(tag));
+    assert(!match_start.forward_to_tag_toggle(tag));
+    f.destroy();
+}
+
+private void test_pdf_text_highlights_only_the_indexed_occurrence() {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    prepare_pdf_search(api, "unavailable-original");
+    api.fail_download = true;
+    const string saved_text = "Việt Nam. Viet Nam.";
+    api.saved_pdf_pages = new string[11];
+    for (int i = 0; i < 10; i++) api.saved_pdf_pages[i] = "";
+    api.saved_pdf_pages[10] = saved_text;
+    var asset = api.picked_resource.assets[1];
+    var hit = new HolderLinux.SearchPdfResult(
+        "historical", asset.asset_id, "History.pdf", 11, "Việt Nam. Viet Nam.", -1.0,
+        "matched-extraction", Checksum.compute_for_string(ChecksumType.SHA256, saved_text)
+    );
+    var start = saved_text.index_of("Viet");
+    hit.page_match_ranges = {{start, start + "Viet".length}};
+    api.pdf_search_results.clear();
+    api.pdf_search_results.add(hit);
+    f.api = api;
+    f.open_loaded();
+    var w = f.window;
+    var pane = w.workspace_for_tests.asset_preview;
+    w.workspace_for_tests.search_entry.set_text("viet");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
+    w.on_workspace_search_result_activated(0);
+    assert(wait_for_condition(() => f.preview_state() == "error"));
+    ((Gtk.ToggleButton) preview_button(pane, "Show saved PDF text")).set_active(true);
+    assert(wait_for_condition(() => first_pdf_text_highlight(pane) == "Viet"));
+    foreach (var widget in av_descendants(pane.widget)) {
+        var reader = widget as Gtk.TextView;
+        if (reader == null) continue;
+        Gtk.TextIter mark;
+        reader.buffer.get_iter_at_mark(out mark, reader.buffer.get_mark("pdf-search-match"));
+        assert(mark.get_offset() == "Việt Nam. ".char_count());
+    }
     f.destroy();
 }
 
@@ -983,10 +1024,13 @@ private void test_pdf_translation_search_opens_the_matched_page(bool original_av
     pages[10] = phrase;
     api.stored_translation = new HolderLinux.PdfTranslation("stored", pages, new Json.Object());
     api.pdf_search_results.clear();
-    api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
+    var hit = new HolderLinux.SearchPdfResult(
         "historical", asset.asset_id, "History.pdf", 11, "[passage]", -1.0, "current",
         Checksum.compute_for_string(ChecksumType.SHA256, phrase), "stored", asset.plaintext_sha256
-    ));
+    );
+    var start = phrase.index_of("English\nPassage");
+    hit.page_match_ranges = {{start, start + "English\nPassage".length}};
+    api.pdf_search_results.add(hit);
     f.api = api;
     f.open_loaded();
     var w = f.window;
@@ -3235,6 +3279,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
     av_add_test("/app_views/window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
     av_add_test("/app_views/window/pdf_search_accent", test_pdf_search_highlights_an_accented_word);
+    av_add_test("/app_views/window/pdf_search_vietnamese_ranges", test_pdf_text_highlights_only_the_indexed_occurrence);
     av_add_test("/app_views/window/pdf_translation_search", () => test_pdf_translation_search_opens_the_matched_page(true));
     av_add_test("/app_views/window/pdf_translation_search_without_original",
                 () => test_pdf_translation_search_opens_the_matched_page(false));

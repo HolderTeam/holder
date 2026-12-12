@@ -1007,10 +1007,10 @@ holder_search_resource_list to_c_list(
     const std::vector<contract::SearchResource>& values
 );
 holder_search_pdf_page to_c(holder_arena* arena, const contract::SearchPdfPage& value);
-holder_search_snippet_range to_c(holder_arena* arena, const contract::SearchSnippetRange& value);
-holder_search_snippet_range_list to_c_list(
+holder_search_text_range to_c(holder_arena* arena, const contract::SearchTextRange& value);
+holder_search_text_range_list to_c_list(
     holder_arena* arena,
-    const std::vector<contract::SearchSnippetRange>& values
+    const std::vector<contract::SearchTextRange>& values
 );
 holder_search_pdf_match to_c(holder_arena* arena, const contract::SearchPdfMatch& value);
 holder_search_pdf_match_list to_c_list(
@@ -2622,18 +2622,18 @@ holder_search_pdf_page to_c(holder_arena* arena, const contract::SearchPdfPage& 
   return out;
 }
 
-holder_search_snippet_range to_c(holder_arena*, const contract::SearchSnippetRange& value) {
-  holder_search_snippet_range out{};
+holder_search_text_range to_c(holder_arena*, const contract::SearchTextRange& value) {
+  holder_search_text_range out{};
   out.start_byte = value.start_byte;
   out.end_byte = value.end_byte;
   return out;
 }
 
-holder_search_snippet_range_list to_c_list(
+holder_search_text_range_list to_c_list(
     holder_arena* arena,
-    const std::vector<contract::SearchSnippetRange>& values
+    const std::vector<contract::SearchTextRange>& values
 ) {
-  auto* items = make<holder_search_snippet_range>(arena, values.size());
+  auto* items = make<holder_search_text_range>(arena, values.size());
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
@@ -2651,6 +2651,7 @@ holder_search_pdf_match to_c(holder_arena* arena, const contract::SearchPdfMatch
   out.translation_id = copy_text(arena, value.translation_id);
   out.attachment_sha256 = copy_text(arena, value.attachment_sha256);
   out.snippet_ranges = to_c_list(arena, value.snippet_ranges);
+  out.page_match_ranges = to_c_list(arena, value.page_match_ranges);
   return out;
 }
 

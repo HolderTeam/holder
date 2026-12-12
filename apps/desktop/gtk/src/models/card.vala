@@ -250,9 +250,15 @@ public class SearchCardResult : Object {
     }
 }
 
-internal struct PdfSnippetRange {
+internal struct PdfSearchRange {
     public int start_byte;
     public int end_byte;
+
+    public bool fits_utf8(string text) {
+        return start_byte >= 0 && end_byte > start_byte && end_byte <= text.length &&
+            (((uint8) text[start_byte]) & 0xc0) != 0x80 &&
+            (end_byte == text.length || (((uint8) text[end_byte]) & 0xc0) != 0x80);
+    }
 }
 
 public class SearchPdfResult : SearchCardResult {
@@ -264,7 +270,8 @@ public class SearchPdfResult : SearchCardResult {
     public string? translation_id { get; private set; }
     public string? attachment_sha256 { get; private set; }
     internal string? highlight_phrase { get; set; }
-    internal PdfSnippetRange[] snippet_ranges = {};
+    internal PdfSearchRange[] snippet_ranges = {};
+    internal PdfSearchRange[] page_match_ranges = {};
 
     public SearchPdfResult(string resource_id, string asset_id, string filename,
                            int page_number, string snippet, double rank, string extraction_id,

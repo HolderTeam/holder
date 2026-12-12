@@ -13,12 +13,18 @@
 namespace holder::contract {
 namespace {
 
+std::vector<SearchTextRange> search_ranges(
+    const std::vector<holder::index::FtsIndexer::TextRange>& ranges
+) {
+  std::vector<SearchTextRange> result;
+  result.reserve(ranges.size());
+  for (const auto& range : ranges)
+    result.push_back({range.start_byte, range.end_byte});
+  return result;
+}
+
 SearchPdfMatch pdf_match(holder::index::FtsIndexer::SearchRow& row) {
   auto& page = *row.pdf_page;
-  std::vector<SearchSnippetRange> ranges;
-  ranges.reserve(page.snippet_ranges.size());
-  for (const auto& range : page.snippet_ranges)
-    ranges.push_back({range.start_byte, range.end_byte});
   return {
       std::move(row.id),
       std::move(row.title),
@@ -29,7 +35,8 @@ SearchPdfMatch pdf_match(holder::index::FtsIndexer::SearchRow& row) {
       holder::resource::digest_bytes(page.text),
       std::move(page.translation_id),
       page.attachment_sha256,
-      std::move(ranges)
+      search_ranges(page.snippet_ranges),
+      search_ranges(page.page_match_ranges)
   };
 }
 

@@ -57,32 +57,35 @@ public class ApiClientSearchEndpoints : Object { // LCOV_EXCL_BR_LINE: declarati
                 (int) number, snippet, item.get_double_member("rank"),
                 extraction_id, page_hash, translation_id, attachment_hash
             );
-            hit.snippet_ranges = parse_pdf_snippet_ranges(item, snippet);
+            hit.snippet_ranges = parse_pdf_search_ranges(item, "snippet_ranges");
+            foreach (var range in hit.snippet_ranges) {
+                if (!range.fits_utf8(snippet))
+                    throw new ApiError.PARSE("Holder received a match outside the PDF snippet.");
+            }
+            hit.page_match_ranges = parse_pdf_search_ranges(item, "page_match_ranges");
             results.add(hit);
         }
         return results;
     }
 
-    private static PdfSnippetRange[] parse_pdf_snippet_ranges(Json.Object item, string snippet) throws Error {
-        var node = item.get_member("snippet_ranges");
+    private static PdfSearchRange[] parse_pdf_search_ranges(Json.Object item, string field) throws Error {
+        var node = item.get_member(field);
         if (node == null || node.get_node_type() != Json.NodeType.ARRAY) {
-            throw new ApiError.PARSE("Holder received an unreadable PDF search snippet.");
+            throw new ApiError.PARSE("Holder received unreadable PDF search matches.");
         }
         var items = node.get_array();
-        var ranges = new PdfSnippetRange[items.get_length()];
+        var ranges = new PdfSearchRange[items.get_length()];
         int64 previous_end = 0;
         for (uint i = 0; i < items.get_length(); i++) {
             var value = items.get_element(i);
             if (value.get_node_type() != Json.NodeType.OBJECT) {
-                throw new ApiError.PARSE("Holder received an invalid PDF snippet match.");
+                throw new ApiError.PARSE("Holder received an invalid PDF search match.");
             }
             var range = value.get_object();
             var start = range.get_int_member_with_default("start_byte", -1);
             var end = range.get_int_member_with_default("end_byte", -1);
-            if (start < previous_end || end <= start || end > snippet.length ||
-                (((uint8) snippet[(int) start]) & 0xc0) == 0x80 ||
-                (end < snippet.length && (((uint8) snippet[(int) end]) & 0xc0) == 0x80)) {
-                throw new ApiError.PARSE("Holder received an invalid PDF snippet match.");
+            if (start < previous_end || end <= start || end > int.MAX) {
+                throw new ApiError.PARSE("Holder received an invalid PDF search match.");
             }
             ranges[i] = {(int) start, (int) end};
             previous_end = end;

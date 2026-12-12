@@ -2173,16 +2173,16 @@ typedef struct holder_search_pdf_page {
   int32_t page_number; /* The one-based page position in the PDF. */
 } holder_search_pdf_page;
 
-/* A matched range in a plain UTF-8 search snippet. */
-typedef struct holder_search_snippet_range {
-  int32_t start_byte; /* The inclusive byte offset of the match in the snippet. */
-  int32_t end_byte; /* The exclusive byte offset of the match in the snippet. */
-} holder_search_snippet_range;
+/* A matched range in plain UTF-8 text. */
+typedef struct holder_search_text_range {
+  int32_t start_byte; /* The inclusive byte offset of the match. */
+  int32_t end_byte; /* The exclusive byte offset of the match. */
+} holder_search_text_range;
 
-typedef struct holder_search_snippet_range_list {
-  const holder_search_snippet_range* items;
+typedef struct holder_search_text_range_list {
+  const holder_search_text_range* items;
   size_t count;
-} holder_search_snippet_range_list;
+} holder_search_text_range_list;
 
 /* A page matching either saved extracted text or a saved translation. */
 typedef struct holder_search_pdf_match {
@@ -2199,8 +2199,11 @@ typedef struct holder_search_pdf_match {
                                  text. May be NULL. */
   const char* attachment_sha256; /* The plaintext hash of the PDF attachment at the time of the
                                     match. May be NULL. */
-  holder_search_snippet_range_list
+  holder_search_text_range_list
       snippet_ranges; /* The matched ranges in the excerpt, in order without overlaps. */
+  holder_search_text_range_list
+      page_match_ranges; /* The matched ranges in the full page identified by page_text_sha256, in
+                            order without overlaps. */
 } holder_search_pdf_match;
 
 typedef struct holder_search_pdf_match_list {

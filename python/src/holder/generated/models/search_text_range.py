@@ -6,16 +6,16 @@ from typing import Any, TypeVar
 from attrs import define as _attrs_define
 from typing_extensions import Self
 
-T = TypeVar("T", bound="SearchSnippetRange")
+T = TypeVar("T", bound="SearchTextRange")
 
 
 @_attrs_define
-class SearchSnippetRange:
-    """A matched range in a plain UTF-8 search snippet.
+class SearchTextRange:
+    """A matched range in plain UTF-8 text.
 
     Attributes:
-        start_byte (int): The inclusive byte offset of the match in the snippet.
-        end_byte (int): The exclusive byte offset of the match in the snippet.
+        start_byte (int): The inclusive byte offset of the match.
+        end_byte (int): The exclusive byte offset of the match.
     """
 
     start_byte: int
@@ -44,9 +44,9 @@ class SearchSnippetRange:
 
         end_byte = d.pop("end_byte")
 
-        search_snippet_range = cls(
+        search_text_range = cls(
             start_byte=start_byte,
             end_byte=end_byte,
         )
 
-        return search_snippet_range
+        return search_text_range

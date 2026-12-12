@@ -24569,11 +24569,19 @@
           },
           "snippet_ranges": {
             "items": {
-              "$ref": "#/components/schemas/SearchSnippetRange"
+              "$ref": "#/components/schemas/SearchTextRange"
             },
             "type": "array",
             "title": "Snippet Ranges",
             "description": "The matched ranges in the excerpt, in order without overlaps."
+          },
+          "page_match_ranges": {
+            "items": {
+              "$ref": "#/components/schemas/SearchTextRange"
+            },
+            "type": "array",
+            "title": "Page Match Ranges",
+            "description": "The matched ranges in the full page identified by page_text_sha256, in order without overlaps."
           }
         },
         "additionalProperties": false,
@@ -24586,7 +24594,8 @@
           "pdf_page",
           "extraction_id",
           "page_text_sha256",
-          "snippet_ranges"
+          "snippet_ranges",
+          "page_match_ranges"
         ],
         "title": "SearchPdfMatch",
         "description": "A page matching either saved extracted text or a saved translation."
@@ -24701,7 +24710,7 @@
         ],
         "title": "SearchResourceListResponse"
       },
-      "SearchSnippetRange": {
+      "SearchTextRange": {
         "properties": {
           "start_byte": {
             "type": "integer",
@@ -24709,7 +24718,7 @@
             "minimum": 0,
             "format": "int32",
             "title": "Start Byte",
-            "description": "The inclusive byte offset of the match in the snippet."
+            "description": "The inclusive byte offset of the match."
           },
           "end_byte": {
             "type": "integer",
@@ -24717,7 +24726,7 @@
             "minimum": 1,
             "format": "int32",
             "title": "End Byte",
-            "description": "The exclusive byte offset of the match in the snippet."
+            "description": "The exclusive byte offset of the match."
           }
         },
         "additionalProperties": false,
@@ -24726,8 +24735,8 @@
           "start_byte",
           "end_byte"
         ],
-        "title": "SearchSnippetRange",
-        "description": "A matched range in a plain UTF-8 search snippet."
+        "title": "SearchTextRange",
+        "description": "A matched range in plain UTF-8 text."
       },
       "SeparateConflictCopyRequest": {
         "properties": {

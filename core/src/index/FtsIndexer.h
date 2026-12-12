@@ -46,7 +46,7 @@ class FtsIndexer {
   void delete_project_resources(const std::string& project_id);
   void rebuild_resources();
 
-  struct SnippetRange {
+  struct TextRange {
     std::int32_t start_byte;
     std::int32_t end_byte;
   };
@@ -59,7 +59,8 @@ class FtsIndexer {
     std::string text;
     std::optional<std::string> translation_id;
     std::string attachment_sha256;
-    std::vector<SnippetRange> snippet_ranges;
+    std::vector<TextRange> snippet_ranges;
+    std::vector<TextRange> page_match_ranges;
   };
 
   struct SearchRow {

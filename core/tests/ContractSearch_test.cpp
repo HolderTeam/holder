@@ -100,7 +100,7 @@ VALUES ('books', 'topic', 0, 'Longitudes'),
        ('extraction-2', 'extraction.source.resource_id', 0, 'other-books'),
        ('extraction-2', 'extraction.source.asset_id', 0, 'second'),
        ('extraction-2', 'extraction.source.plaintext_sha256', 0, 'hash'),
-       ('extraction-2', 'extraction.pages', 0, 'A searchable sapphire phrase');
+       ('extraction-2', 'extraction.pages', 0, 'A searchable sapphire phrase. Việt Nam. Viet Nam.');
 UPDATE schema_version SET version = 10;
 )sql");
   REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
@@ -124,6 +124,13 @@ UPDATE schema_version SET version = 10;
   REQUIRE(other.size() == 1);
   CHECK(other.front().pdf_page.asset_id == "second");
   CHECK(other.front().pdf_page.page_number == 1);
+  const auto vietnam = search("other", "viet");
+  REQUIRE(vietnam.size() == 1);
+  REQUIRE(vietnam.front().page_match_ranges.size() == 1);
+  const std::string vietnam_page = "A searchable sapphire phrase. Việt Nam. Viet Nam.";
+  const auto& viet = vietnam.front().page_match_ranges.front();
+  CHECK(viet.start_byte == vietnam_page.find("Viet"));
+  CHECK(viet.end_byte == viet.start_byte + 4);
   CHECK(search("library", "\"phrase page\"").empty());
 
   for (const auto* query : {"type:extraction AND sapphire", "sapphire AND three"}) {

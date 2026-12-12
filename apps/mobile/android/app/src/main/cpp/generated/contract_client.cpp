@@ -757,7 +757,7 @@ jobject to_java_holder_search_card(JNIEnv* env, const holder_search_card& value)
 jobject to_java_holder_search_message(JNIEnv* env, const holder_search_message& value);
 jobject to_java_holder_search_resource(JNIEnv* env, const holder_search_resource& value);
 jobject to_java_holder_search_pdf_page(JNIEnv* env, const holder_search_pdf_page& value);
-jobject to_java_holder_search_snippet_range(JNIEnv* env, const holder_search_snippet_range& value);
+jobject to_java_holder_search_text_range(JNIEnv* env, const holder_search_text_range& value);
 jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_match& value);
 bool from_java_holder_new_storage_location(JNIEnv* env, jobject object, holder_new_storage_location& out, Keep& keep);
 bool from_java_holder_storage_location_update(JNIEnv* env, jobject object, holder_storage_location_update& out, Keep& keep);
@@ -2703,8 +2703,8 @@ jobject to_java_holder_search_pdf_page(JNIEnv* env, const holder_search_pdf_page
   return env->NewObjectA(type, constructor, args);
 }
 
-jobject to_java_holder_search_snippet_range(JNIEnv* env, const holder_search_snippet_range& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/SearchSnippetRange");
+jobject to_java_holder_search_text_range(JNIEnv* env, const holder_search_text_range& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/SearchTextRange");
   if (!type) return nullptr;
   static const jmethodID constructor = env->GetMethodID(type, "<init>", "(II)V");
   if (!constructor) return nullptr;
@@ -2718,10 +2718,10 @@ jobject to_java_holder_search_snippet_range(JNIEnv* env, const holder_search_sni
 jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_match& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/SearchPdfMatch");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLteam/holder/android/contract/SearchPdfPage;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLteam/holder/android/contract/SearchPdfPage;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[10] = {};
+  jvalue args[11] = {};
   args[0].l = locals.add(string(env, value.resource_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.label));
@@ -2739,7 +2739,9 @@ jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_mat
   if (env->ExceptionCheck()) return nullptr;
   args[8].l = locals.add(string(env, value.attachment_sha256));
   if (env->ExceptionCheck()) return nullptr;
-  args[9].l = locals.add(to_java_list(env, (value.snippet_ranges).items, (value.snippet_ranges).count, [&](const auto& item) -> jobject { return to_java_holder_search_snippet_range(env, item); }));
+  args[9].l = locals.add(to_java_list(env, (value.snippet_ranges).items, (value.snippet_ranges).count, [&](const auto& item) -> jobject { return to_java_holder_search_text_range(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[10].l = locals.add(to_java_list(env, (value.page_match_ranges).items, (value.page_match_ranges).count, [&](const auto& item) -> jobject { return to_java_holder_search_text_range(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }

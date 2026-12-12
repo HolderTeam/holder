@@ -23,6 +23,27 @@ void bind_text(sqlite3_stmt* stmt, int idx, const std::string& value) {
   }
 }
 
+std::vector<FtsIndexer::TextRange> fts_match_ranges(
+    std::string_view marked,
+    std::string* plain_text = nullptr
+) {
+  std::vector<FtsIndexer::TextRange> ranges;
+  std::optional<std::int32_t> start;
+  std::int32_t offset = 0;
+  for (const char byte : marked) {
+    if (byte == '\x01') {
+      start = offset;
+    } else if (byte == '\x02') {
+      if (start && *start < offset) ranges.push_back({*start, offset});
+      start.reset();
+    } else {
+      if (plain_text) plain_text->push_back(byte);
+      ++offset;
+    }
+  }
+  return ranges;
+}
+
 constexpr const char* INSERT_RESOURCE_SEARCH = R"sql(
 INSERT INTO resources_fts(resource_id, project_id, label, type, metadata)
 SELECT r.resource_id, r.project_id, r.label, r.type,
@@ -433,21 +454,26 @@ WITH matches AS MATERIALIZED (
                 AND a.resource_id = r.resource_id AND a.project_id = r.project_id
                 AND a.plaintext_sha256 = pdf_pages_fts.source_hash
                 AND a.media_type = 'application/pdf'
-  WHERE pdf_pages_fts.project_id = ? AND pdf_pages_fts MATCH ?
+  WHERE pdf_pages_fts.project_id = ?1 AND pdf_pages_fts MATCH ?2
     AND (document.type <> 'holder.translation' OR pinned.value IS NOT NULL)
 ), ranked AS (
   SELECT *, row_number() OVER (
     PARTITION BY asset_id, page_number ORDER BY score, translation_id, extraction_id
   ) AS match_position
   FROM matches
+), selected AS MATERIALIZED (
+  SELECT * FROM ranked
+  WHERE match_position = 1
+  ORDER BY score, resource_id, asset_id, page_number
+  LIMIT ?3 OFFSET ?4
 )
 SELECT resource_id, label, score, excerpt, asset_id, original_filename, page_number, extraction_id,
-       (SELECT metadata FROM pdf_pages_fts WHERE rowid = ranked.page_row),
-       translation_id, attachment_sha256
-FROM ranked
-WHERE match_position = 1
-ORDER BY score, resource_id, asset_id, page_number
-LIMIT ? OFFSET ?;
+       (SELECT metadata FROM pdf_pages_fts WHERE rowid = selected.page_row),
+       translation_id, attachment_sha256,
+       (SELECT highlight(pdf_pages_fts, 2, char(1), char(2))
+        FROM pdf_pages_fts WHERE rowid = selected.page_row AND pdf_pages_fts MATCH ?2)
+FROM selected
+ORDER BY score, resource_id, asset_id, page_number;
 )sql";
   return search_project(
       db_.handle(),
@@ -475,6 +501,7 @@ LIMIT ? OFFSET ?;
             ),
             std::nullopt,
             reinterpret_cast<const char*>(sqlite3_column_text(stmt, 10)),
+            {},
             {}
         };
         if (const auto* id = sqlite3_column_text(stmt, 9))
@@ -485,18 +512,12 @@ LIMIT ? OFFSET ?;
           return row;
         }
         row.snippet.reserve(excerpt.size());
-        std::optional<std::int32_t> match_start;
-        for (const char byte : excerpt) {
-          const auto offset = static_cast<std::int32_t>(row.snippet.size());
-          if (byte == '\x01') {
-            match_start = offset;
-          } else if (byte == '\x02') {
-            if (match_start && *match_start < offset)
-              row.pdf_page->snippet_ranges.push_back({*match_start, offset});
-            match_start.reset();
-          } else {
-            row.snippet.push_back(byte);
-          }
+        row.pdf_page->snippet_ranges = fts_match_ranges(excerpt, &row.snippet);
+        if (const auto* marked = sqlite3_column_text(stmt, 11)) {
+          row.pdf_page->page_match_ranges = fts_match_ranges(
+              {reinterpret_cast<const char*>(marked),
+               static_cast<std::size_t>(sqlite3_column_bytes(stmt, 11))}
+          );
         }
         return row;
       }
