@@ -797,7 +797,8 @@ private void prepare_pdf_search(WindowStorageApi api, string asset_id = "matchin
     api.pdf_search_results.add(hit);
 }
 
-private bool pdf_overlay_at(HolderLinux.PdfPageView view, int width, int height) {
+private bool pdf_overlay_at(HolderLinux.PdfPageView view, int width, int height,
+                            double page_x = 65, double page_y = 195) {
     var actual = new Cairo.ImageSurface(Cairo.Format.ARGB32, width, height);
     var baseline = new Cairo.ImageSurface(Cairo.Format.ARGB32, width, height);
     var plain = new HolderLinux.PdfPageView() { page = view.page };
@@ -806,11 +807,10 @@ private bool pdf_overlay_at(HolderLinux.PdfPageView view, int width, int height)
     actual.flush();
     baseline.flush();
 
-    // Page 11 of the Langlois–Seignobos demo is 275 × 480 points. The phrase is
-    // near (65, 195) in rendered page coordinates.
+    // Page 11 of the Langlois–Seignobos demo is 275 × 480 points.
     var scale = double.min(width / 275.0, height / 480.0);
-    var x = (int) ((width - 275 * scale) / 2 + 65 * scale);
-    var y = (int) ((height - 480 * scale) / 2 + 195 * scale);
+    var x = (int) ((width - 275 * scale) / 2 + page_x * scale);
+    var y = (int) ((height - 480 * scale) / 2 + page_y * scale);
     unowned var actual_pixels = actual.get_data();
     unowned var baseline_pixels = baseline.get_data();
     for (int row = y - 2; row <= y + 2; row++) {
@@ -898,6 +898,36 @@ private void test_pdf_search_opens_the_matching_attachment_and_page() {
     assert(!workspace.is_asset_preview_visible());
     w.apply_card_attachments(attachments);
     assert(!workspace.is_asset_preview_visible());
+    f.destroy();
+}
+
+private void test_pdf_search_highlights_an_accented_word() {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    prepare_pdf_search(api);
+    var asset = api.picked_resource.assets[1];
+    api.pdf_search_results.clear();
+    api.pdf_search_results.add(new HolderLinux.SearchPdfResult(
+        "historical", asset.asset_id, "History.pdf", 11, "[OPÉRATIONS] ANALYTIQUES.", -1.0,
+        "matched-extraction", Checksum.compute_for_string(ChecksumType.SHA256, "OPÉRATIONS ANALYTIQUES.")
+    ));
+    f.api = api;
+    f.open_loaded();
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    workspace.search_entry.set_text("operations");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 1));
+    w.on_workspace_search_result_activated(0);
+    assert(wait_for_condition(() => f.preview_state() == "pdf" && f.shows_label("Page 11 of 11")));
+
+    HolderLinux.PdfPageView? view = null;
+    foreach (var widget in av_descendants(workspace.asset_preview.widget)) {
+        if (widget is HolderLinux.PdfPageView) view = (HolderLinux.PdfPageView) widget;
+    }
+    assert(view != null);
+    // The printed heading "OPÉRATIONS ANALYTIQUES" begins near (85, 21).
+    assert(pdf_overlay_at(view, 550, 960, 108, 24));
     f.destroy();
 }
 
@@ -3179,6 +3209,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
     av_add_test("/app_views/window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
+    av_add_test("/app_views/window/pdf_search_accent", test_pdf_search_highlights_an_accented_word);
     av_add_test("/app_views/window/pdf_translation_search", () => test_pdf_translation_search_opens_the_matched_page(true));
     av_add_test("/app_views/window/pdf_translation_search_without_original",
                 () => test_pdf_translation_search_opens_the_matched_page(false));
