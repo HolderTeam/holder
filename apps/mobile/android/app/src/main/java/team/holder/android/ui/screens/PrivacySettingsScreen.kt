@@ -120,8 +120,8 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
             // A promise about the desktop app and daemon: they send no telemetry. Any future crash
             // reporting or usage data there must be explicit opt-in, and this text must say so.
             Text(
-                "Holder’s desktop app can extract text locally using open-source tools, without telemetry. " +
-                    "The text syncs to your phone.",
+                "Holder desktop extracts text locally using open-source tools, without telemetry, and syncs to " +
+                    "your phone.",
                 modifier,
             )
             Column(Modifier.selectableGroup()) {
