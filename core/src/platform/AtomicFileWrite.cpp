@@ -11,7 +11,14 @@
 
 #ifdef _WIN32
 #include <aclapi.h>
+#include <sddl.h>
 #include <windows.h>
+#include <winefs.h>
+
+#include <cstddef>
+#include <cstring>
+#include <new>
+#include <vector>
 #else
 #include <cerrno>
 #include <fcntl.h>
@@ -39,18 +46,6 @@ namespace fs = std::filesystem;
   throw fs::filesystem_error(action, destination, error);
 }
 
-struct TemporaryFile {
-  const fs::path path;
-  bool owned = false;
-
-  ~TemporaryFile() {
-    if (owned) {
-      std::error_code ignored;
-      fs::remove(path, ignored);
-    }
-  }
-};
-
 #ifdef _WIN32
 
 struct HandleCloser {
@@ -66,7 +61,10 @@ std::error_code win_error(DWORD error) { return {static_cast<int>(error), std::s
 
 struct ExistingFile {
   std::unique_ptr<void, DescriptorDeleter> security;
-  DWORD attributes = FILE_ATTRIBUTE_NORMAL;
+  PSID owner = nullptr;
+  PACL dacl = nullptr;
+  bool present = false;
+  bool encrypted = false;
 };
 
 ExistingFile read_existing_file(const fs::path& path) {
@@ -93,8 +91,8 @@ ExistingFile read_existing_file(const fs::path& path) {
     throw std::runtime_error("Refusing to replace a non-regular file: " + path.string());
 
   ExistingFile existing;
-  if (info.dwFileAttributes & FILE_ATTRIBUTE_ENCRYPTED)
-    existing.attributes = FILE_ATTRIBUTE_ENCRYPTED;
+  existing.present = true;
+  existing.encrypted = (info.dwFileAttributes & FILE_ATTRIBUTE_ENCRYPTED) != 0;
   DWORD volume_flags = 0;
   if (!GetVolumeInformationByHandleW(
           file.get(),
@@ -112,10 +110,10 @@ ExistingFile read_existing_file(const fs::path& path) {
     const auto error = GetSecurityInfo(
         file.get(),
         SE_FILE_OBJECT,
-        DACL_SECURITY_INFORMATION,
+        OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+        &existing.owner,
         nullptr,
-        nullptr,
-        nullptr,
+        &existing.dacl,
         nullptr,
         &descriptor
     );
@@ -126,45 +124,174 @@ ExistingFile read_existing_file(const fs::path& path) {
   return existing;
 }
 
-void write_and_replace(TemporaryFile& temporary, const fs::path& path, std::string_view bytes) {
-  const auto existing = read_existing_file(path);
-  SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), existing.security.get(), FALSE};
-  const auto opened = CreateFileW(
-      temporary.path.c_str(),
-      GENERIC_WRITE,
-      0,
-      existing.security ? &security : nullptr,
-      CREATE_NEW,
-      existing.attributes,
+void preserve_permissions(HANDLE staged, const ExistingFile& existing, const fs::path& path) {
+  if (!existing.security) return;
+
+  PSID owner = nullptr;
+  PSECURITY_DESCRIPTOR descriptor = nullptr;
+  const auto read_error = GetSecurityInfo(
+      staged,
+      SE_FILE_OBJECT,
+      OWNER_SECURITY_INFORMATION,
+      &owner,
+      nullptr,
+      nullptr,
+      nullptr,
+      &descriptor
+  );
+  if (read_error != ERROR_SUCCESS)
+    write_error(path, "Failed to read replacement file owner", win_error(read_error));
+  const std::unique_ptr<void, DescriptorDeleter> current(descriptor);
+
+  SECURITY_DESCRIPTOR_CONTROL control{};
+  DWORD revision = 0;
+  if (!GetSecurityDescriptorControl(existing.security.get(), &control, &revision))
+    write_error(path, "Failed to inspect existing file permissions", win_error(GetLastError()));
+  SECURITY_INFORMATION information = DACL_SECURITY_INFORMATION;
+  information |= (control & SE_DACL_PROTECTED) ? PROTECTED_DACL_SECURITY_INFORMATION
+                                               : UNPROTECTED_DACL_SECURITY_INFORMATION;
+  const bool change_owner = !EqualSid(owner, existing.owner);
+  if (change_owner) information |= OWNER_SECURITY_INFORMATION;
+  const auto set_error = SetSecurityInfo(
+      staged,
+      SE_FILE_OBJECT,
+      information,
+      change_owner ? existing.owner : nullptr,
+      nullptr,
+      existing.dacl,
       nullptr
   );
-  if (opened == INVALID_HANDLE_VALUE)
-    write_error(path, "Failed to open for write", win_error(GetLastError()));
-  temporary.owned = true;
-  Handle file(opened);
+  if (set_error != ERROR_SUCCESS)
+    write_error(
+        path,
+        "Failed to preserve existing file owner and permissions",
+        win_error(set_error)
+    );
+}
 
-  while (!bytes.empty()) {
-    const auto count = static_cast<DWORD>(std::min<std::size_t>(bytes.size(), 1024 * 1024));
-    DWORD written = 0;
-    if (!WriteFile(file.get(), bytes.data(), count, &written, nullptr))
-      write_error(path, "Failed to write replacement file", win_error(GetLastError()));
-    if (written == 0)
-      write_error(
-          path,
-          "Failed to write replacement file",
-          std::make_error_code(std::errc::io_error)
-      );
-    bytes.remove_prefix(written);
-  }
-  if (!FlushFileBuffers(file.get()))
-    write_error(path, "Failed to flush replacement file", win_error(GetLastError()));
-  if (!CloseHandle(file.release()))
-    write_error(path, "Failed to close replacement file", win_error(GetLastError()));
-  if (!MoveFileExW(temporary.path.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
+void rename_file(HANDLE staged, const fs::path& path, bool replace_existing) {
+  const auto name = fs::absolute(path).make_preferred().native();
+  const auto name_bytes = static_cast<DWORD>(name.size() * sizeof(wchar_t));
+  const auto buffer_size = static_cast<DWORD>(sizeof(FILE_RENAME_INFO) + name_bytes);
+  std::vector<std::byte> buffer(buffer_size);
+  auto* rename = new (buffer.data()) FILE_RENAME_INFO{};
+  rename->ReplaceIfExists = replace_existing ? TRUE : FALSE;
+  rename->FileNameLength = name_bytes;
+  std::memcpy(rename->FileName, name.data(), name_bytes);
+  if (!SetFileInformationByHandle(staged, FileRenameInfo, rename, buffer_size))
     write_error(path, "Failed to replace file", win_error(GetLastError()));
 }
 
+void write_and_replace(const fs::path& temporary, const fs::path& path, std::string_view bytes) {
+  const auto existing = read_existing_file(path);
+  PSECURITY_DESCRIPTOR descriptor = nullptr;
+  // Restrict access to staged bytes until the original permissions are installed.
+  if (existing.security && !ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                               L"D:P(A;;FA;;;OW)",
+                               SDDL_REVISION_1,
+                               &descriptor,
+                               nullptr
+                           ))
+    write_error(path, "Failed to prepare replacement file permissions", win_error(GetLastError()));
+  const std::unique_ptr<void, DescriptorDeleter> staging_security(descriptor);
+  SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), descriptor, FALSE};
+  auto* attributes = descriptor ? &security : nullptr;
+
+  if (existing.encrypted) {
+    // Copy the actual encryption metadata, including recipient and recovery keys,
+    // before writing any bytes encrypted with those keys.
+    const auto error = DuplicateEncryptionInfoFile(
+        path.c_str(),
+        temporary.c_str(),
+        CREATE_NEW,
+        FILE_ATTRIBUTE_NORMAL,
+        attributes
+    );
+    if (error != ERROR_SUCCESS)
+      write_error(path, "Failed to preserve existing file encryption", win_error(error));
+  }
+
+  DWORD access = GENERIC_WRITE | DELETE | FILE_READ_ATTRIBUTES;
+  if (existing.security) access |= READ_CONTROL | WRITE_DAC | WRITE_OWNER;
+  const auto opened = CreateFileW(
+      temporary.c_str(),
+      access,
+      0,
+      attributes,
+      existing.encrypted ? OPEN_EXISTING : CREATE_NEW,
+      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+      nullptr
+  );
+  if (opened == INVALID_HANDLE_VALUE) {
+    const auto error = GetLastError();
+    if (existing.encrypted && !DeleteFileW(temporary.c_str()))
+      write_error(
+          temporary,
+          "Failed to clean up empty replacement file",
+          win_error(GetLastError())
+      );
+    write_error(path, "Failed to open for write", win_error(error));
+  }
+  const Handle file(opened);
+
+  try {
+    if (existing.present) {
+      FILE_BASIC_INFO info{};
+      if (!GetFileInformationByHandleEx(file.get(), FileBasicInfo, &info, sizeof(info)))
+        write_error(path, "Failed to inspect replacement file", win_error(GetLastError()));
+      if (((info.FileAttributes & FILE_ATTRIBUTE_ENCRYPTED) != 0) != existing.encrypted)
+        write_error(
+            path,
+            "Failed to preserve existing file encryption",
+            win_error(ERROR_ACCESS_DENIED)
+        );
+    }
+
+    while (!bytes.empty()) {
+      const auto count = static_cast<DWORD>(std::min<std::size_t>(bytes.size(), 1024 * 1024));
+      DWORD written = 0;
+      if (!WriteFile(file.get(), bytes.data(), count, &written, nullptr))
+        write_error(path, "Failed to write replacement file", win_error(GetLastError()));
+      if (written == 0)
+        write_error(
+            path,
+            "Failed to write replacement file",
+            std::make_error_code(std::errc::io_error)
+        );
+      bytes.remove_prefix(written);
+    }
+    if (!FlushFileBuffers(file.get()))
+      write_error(path, "Failed to flush replacement file", win_error(GetLastError()));
+    preserve_permissions(file.get(), existing, path);
+    rename_file(file.get(), path, existing.present);
+  } catch (const std::exception& error) {
+    // The original handle retains DELETE even when this file could not be
+    // reopened for deletion under its final ACL.
+    FILE_DISPOSITION_INFO disposition{TRUE};
+    if (!SetFileInformationByHandle(
+            file.get(),
+            FileDispositionInfo,
+            &disposition,
+            sizeof(disposition)
+        ))
+      write_error(temporary, error.what(), win_error(GetLastError()));
+    throw;
+  }
+}
+
 #else
+
+struct TemporaryFile {
+  const fs::path path;
+  bool owned = false;
+
+  ~TemporaryFile() {
+    if (owned) {
+      std::error_code ignored;
+      fs::remove(path, ignored);
+    }
+  }
+};
 
 class FileDescriptor {
  public:
@@ -294,9 +421,14 @@ void write_and_replace(TemporaryFile& temporary, const fs::path& path, std::stri
 } // namespace
 
 void RealFs::write_file(const fs::path& path, const std::string& content) const {
-  TemporaryFile temporary{path.parent_path() / (".holder-write-" + holder::identity::uuid_v4())};
+  auto staging_path = path.parent_path() / (".holder-write-" + holder::identity::uuid_v4());
+#ifdef _WIN32
+  write_and_replace(staging_path, path, content);
+#else
+  TemporaryFile temporary{std::move(staging_path)};
   write_and_replace(temporary, path, content);
   temporary.owned = false;
+#endif
 }
 
 } // namespace holder::core

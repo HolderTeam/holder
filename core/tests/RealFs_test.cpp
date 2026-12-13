@@ -7,10 +7,20 @@
 
 #include "platform/Fs.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <iterator>
 #include <string>
+
+#ifdef _WIN32
+#include <aclapi.h>
+#include <windows.h>
+#include <winefs.h>
+
+#include <memory>
+#include <vector>
+#endif
 
 namespace {
 
@@ -86,6 +96,68 @@ TEST_CASE("RealFs replaces a file's contents without leaving a staging file", "[
   CHECK(fs::status(path).permissions() == mode);
 #endif
 }
+
+#ifdef _WIN32
+TEST_CASE("RealFs preserves Windows file ownership and EFS recipients", "[fs][realfs]") {
+  namespace fs = std::filesystem;
+  const holder::core::RealFs files;
+  const auto dir = make_temp_dir();
+  const auto path = dir / "encrypted.txt";
+  files.write_file(path, "original bytes");
+
+  const auto owner_sid = [&] {
+    PSID owner = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    REQUIRE(
+        GetNamedSecurityInfoW(
+            const_cast<wchar_t*>(path.c_str()),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            &owner,
+            nullptr,
+            nullptr,
+            nullptr,
+            &descriptor
+        ) == ERROR_SUCCESS
+    );
+    const std::unique_ptr<void, decltype(&LocalFree)> security(descriptor, LocalFree);
+    auto* bytes = static_cast<const BYTE*>(owner);
+    return std::vector<BYTE>(bytes, bytes + GetLengthSid(owner));
+  };
+
+  const auto owner_before = owner_sid();
+  files.write_file(path, "replacement bytes");
+  CHECK(owner_sid() == owner_before);
+
+  if (!EncryptFileW(path.c_str())) {
+    WARN("EFS could not encrypt the test file, Windows error " << GetLastError());
+    return;
+  }
+
+  const auto recipients = [&] {
+    PENCRYPTION_CERTIFICATE_HASH_LIST list = nullptr;
+    REQUIRE(QueryUsersOnEncryptedFile(path.c_str(), &list) == ERROR_SUCCESS);
+    const std::
+        unique_ptr<ENCRYPTION_CERTIFICATE_HASH_LIST, decltype(&FreeEncryptionCertificateHashList)>
+            hashes(list, FreeEncryptionCertificateHashList);
+    std::vector<std::vector<BYTE>> result;
+    for (DWORD index = 0; index < list->nCert_Hash; ++index) {
+      const auto* hash = list->pUsers[index]->pHash;
+      result.emplace_back(hash->pbData, hash->pbData + hash->cbData);
+    }
+    std::ranges::sort(result);
+    return result;
+  };
+
+  const auto recipients_before = recipients();
+  REQUIRE_FALSE(recipients_before.empty());
+  files.write_file(path, "new encrypted bytes");
+  CHECK(files.read_file(path) == "new encrypted bytes");
+  CHECK(owner_sid() == owner_before);
+  CHECK(recipients() == recipients_before);
+  CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator()) == 1);
+}
+#endif
 
 TEST_CASE("RealFs rename throws for missing source", "[fs][realfs]") {
   holder::core::RealFs fs;

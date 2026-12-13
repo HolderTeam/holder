@@ -20,6 +20,8 @@
 #include <sstream>
 
 #ifdef _WIN32
+#include <aclapi.h>
+#include <sddl.h>
 #include <windows.h>
 #else
 #include <csignal>
@@ -200,23 +202,63 @@ TEST_CASE("GitRepo preserves the working tree when Windows refuses replacement",
   repo.commit("Save original");
   const auto index_before = files.read_file(root / ".git/index");
 
-  // A reader can forbid replacement by omitting delete sharing.
-  const auto read_handle = CreateFileW(
-      path.c_str(),
-      GENERIC_READ,
-      FILE_SHARE_READ | FILE_SHARE_WRITE,
-      nullptr,
-      OPEN_EXISTING,
-      FILE_ATTRIBUTE_NORMAL,
-      nullptr
-  );
-  REQUIRE(read_handle != INVALID_HANDLE_VALUE);
-  const std::unique_ptr<void, decltype(&CloseHandle)> reader(read_handle, CloseHandle);
   const auto save = [&] {
     repo.write_file(relative, "replacement");
     repo.stage_path(relative);
   };
-  REQUIRE_THROWS_WITH(save(), Catch::Matchers::ContainsSubstring("Failed to replace file"));
+
+  SECTION("An open reader forbids replacement") {
+    const auto read_handle = CreateFileW(
+        path.c_str(),
+        GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    REQUIRE(read_handle != INVALID_HANDLE_VALUE);
+    const std::unique_ptr<void, decltype(&CloseHandle)> reader(read_handle, CloseHandle);
+    REQUIRE_THROWS_WITH(save(), Catch::Matchers::ContainsSubstring("Failed to replace file"));
+  }
+
+  SECTION("The file allows writes but the ACL denies replacement") {
+    const auto set_dacl = [](const fs::path& target, const wchar_t* rules) {
+      PSECURITY_DESCRIPTOR descriptor = nullptr;
+      REQUIRE(ConvertStringSecurityDescriptorToSecurityDescriptorW(
+          rules,
+          SDDL_REVISION_1,
+          &descriptor,
+          nullptr
+      ));
+      const std::unique_ptr<void, decltype(&LocalFree)> security(descriptor, LocalFree);
+      BOOL present = FALSE;
+      BOOL defaulted = FALSE;
+      PACL dacl = nullptr;
+      REQUIRE(GetSecurityDescriptorDacl(descriptor, &present, &dacl, &defaulted));
+      REQUIRE(present);
+      REQUIRE(
+          SetNamedSecurityInfoW(
+              const_cast<wchar_t*>(target.c_str()),
+              SE_FILE_OBJECT,
+              DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+              nullptr,
+              nullptr,
+              dacl,
+              nullptr
+          ) == ERROR_SUCCESS
+      );
+    };
+
+    // Grant directory access except FILE_DELETE_CHILD. Deny DELETE on the
+    // file itself. A staging file with this final DACL cannot be reopened
+    // by name for cleanup.
+    set_dacl(path.parent_path(), L"D:P(A;;0x1f01bf;;;WD)");
+    set_dacl(path, L"D:P(D;;SD;;;WD)(A;;FA;;;WD)");
+    CHECK_THROWS_WITH(save(), Catch::Matchers::ContainsSubstring("Failed to replace file"));
+    set_dacl(path, L"D:P(A;;FA;;;OW)");
+    set_dacl(path.parent_path(), L"D:P(A;;FA;;;OW)");
+  }
   CHECK(files.read_file(path) == "previous text");
   CHECK(files.read_file(root / ".git/index") == index_before);
   CHECK(std::distance(fs::directory_iterator(path.parent_path()), fs::directory_iterator()) == 1);
