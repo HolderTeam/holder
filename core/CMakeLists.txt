@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.28)
 
 include(cmake/HolderVersion.cmake)
 
@@ -204,6 +204,7 @@ set(HOLDER_CORE_SOURCES
   src/platform/Db.cpp
   src/platform/DatabaseRebuild.cpp
   src/platform/Fs.cpp
+  src/platform/AtomicFileWrite.cpp
   src/text/Unicode.cpp
   src/platform/Migrations.cpp
   src/platform/Tx.cpp

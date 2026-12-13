@@ -67,7 +67,7 @@ If `PkgConfig::LIBGIT2` points to a missing directory in the Homebrew Cellar, or
 BUILD_DIR=build-homebrew ./make.sh build
 ```
 
-To reuse the default Ninja build directory with CMake 3.24 or later, refresh its cache and rebuild. Reapply any custom CMake options when you refresh the cache.
+To reuse the default Ninja build directory, refresh its cache and rebuild. Reapply any custom CMake options when you refresh the cache.
 
 ```sh
 cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo

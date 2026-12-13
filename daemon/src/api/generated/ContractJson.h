@@ -1119,6 +1119,14 @@ template <> struct codec<holder::contract::DeferredPdfOcr> {
   static json encode(const holder::contract::DeferredPdfOcr& value);
   static holder::contract::DeferredPdfOcr decode(const json& value);
 };
+template <> struct codec<holder::contract::ExtractionPage> {
+  static json encode(const holder::contract::ExtractionPage& value);
+  static holder::contract::ExtractionPage decode(const json& value);
+};
+template <> struct codec<holder::contract::PinnedExtraction> {
+  static json encode(const holder::contract::PinnedExtraction& value);
+  static holder::contract::PinnedExtraction decode(const json& value);
+};
 template <> struct codec<holder::contract::ExtractionSource> {
   static json encode(const holder::contract::ExtractionSource& value);
   static holder::contract::ExtractionSource decode(const json& value);
@@ -1126,10 +1134,6 @@ template <> struct codec<holder::contract::ExtractionSource> {
 template <> struct codec<holder::contract::ExtractionProvenance> {
   static json encode(const holder::contract::ExtractionProvenance& value);
   static holder::contract::ExtractionProvenance decode(const json& value);
-};
-template <> struct codec<holder::contract::ExtractionPage> {
-  static json encode(const holder::contract::ExtractionPage& value);
-  static holder::contract::ExtractionPage decode(const json& value);
 };
 template <> struct codec<holder::contract::Extraction> {
   static json encode(const holder::contract::Extraction& value);
@@ -3865,6 +3869,78 @@ inline holder::contract::DeferredPdfOcr codec<holder::contract::DeferredPdfOcr>:
   return out;
 }
 
+inline json codec<holder::contract::ExtractionPage>::encode(
+    const holder::contract::ExtractionPage& value
+) {
+  json result = json::object();
+  result["page_number"] = codec<std::int32_t>::encode(value.page_number);
+  result["text"] = codec<std::string>::encode(value.text);
+  return result;
+}
+inline holder::contract::ExtractionPage codec<holder::contract::ExtractionPage>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ExtractionPage object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "page_number" && it.key() != "text")
+      throw std::invalid_argument("ExtractionPage has no field " + it.key());
+  holder::contract::ExtractionPage out;
+  if (value.contains("page_number") && !value.at("page_number").is_null()) {
+    const auto& item = value.at("page_number");
+    out.page_number = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "page_number"),
+        "page_number",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("page_number is required and must not be null");
+  }
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::PinnedExtraction>::encode(
+    const holder::contract::PinnedExtraction& value
+) {
+  json result = json::object();
+  result["source"] = codec<holder::contract::DocumentRevision>::encode(value.source);
+  result["pages"] = codec<std::vector<holder::contract::ExtractionPage>>::encode(value.pages);
+  return result;
+}
+inline holder::contract::PinnedExtraction codec<holder::contract::PinnedExtraction>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a PinnedExtraction object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "source" && it.key() != "pages")
+      throw std::invalid_argument("PinnedExtraction has no field " + it.key());
+  holder::contract::PinnedExtraction out;
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::DocumentRevision>::decode(item);
+  } else {
+    throw std::invalid_argument("source is required and must not be null");
+  }
+  if (value.contains("pages") && !value.at("pages").is_null()) {
+    const auto& item = value.at("pages");
+    out.pages = decode_field<std::vector<holder::contract::ExtractionPage>>(item, "pages");
+  } else {
+    throw std::invalid_argument("pages is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::ExtractionSource>::encode(
     const holder::contract::ExtractionSource& value
 ) {
@@ -3976,47 +4052,6 @@ inline holder::contract::ExtractionProvenance codec<holder::contract::Extraction
     );
   } else {
     throw std::invalid_argument("text_layout is required and must not be null");
-  }
-  return out;
-}
-
-inline json codec<holder::contract::ExtractionPage>::encode(
-    const holder::contract::ExtractionPage& value
-) {
-  json result = json::object();
-  result["page_number"] = codec<std::int32_t>::encode(value.page_number);
-  result["text"] = codec<std::string>::encode(value.text);
-  return result;
-}
-inline holder::contract::ExtractionPage codec<holder::contract::ExtractionPage>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected a ExtractionPage object");
-  for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "page_number" && it.key() != "text")
-      throw std::invalid_argument("ExtractionPage has no field " + it.key());
-  holder::contract::ExtractionPage out;
-  if (value.contains("page_number") && !value.at("page_number").is_null()) {
-    const auto& item = value.at("page_number");
-    out.page_number = check_range<std::int32_t>(
-        decode_field<std::int32_t>(item, "page_number"),
-        "page_number",
-        1,
-        std::numeric_limits<std::int32_t>::max()
-    );
-  } else {
-    throw std::invalid_argument("page_number is required and must not be null");
-  }
-  if (value.contains("text") && !value.at("text").is_null()) {
-    const auto& item = value.at("text");
-    out.text = check_text(
-        decode_field<std::string>(item, "text"),
-        "text",
-        0,
-        std::numeric_limits<std::size_t>::max()
-    );
-  } else {
-    throw std::invalid_argument("text is required and must not be null");
   }
   return out;
 }

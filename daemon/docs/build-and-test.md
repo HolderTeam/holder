@@ -1,7 +1,7 @@
 # Daemon build and test reference
 
 Start with the [dependency commands](../README.md). Run the examples from
-`daemon/`. Daemon builds require CMake 3.22 or later, Ninja, a C++20 compiler
+`daemon/`. Daemon builds require CMake 3.28 or later, Ninja, a C++20 compiler
 and Boost 1.83 or later. The build helper uses Python 3 when selecting Core SDKs and manages
 the `caste` dependency. In a Git checkout it initializes the submodule. With
 a source ZIP, it fetches the pinned archive using curl or wget. See
@@ -144,10 +144,10 @@ If the helper also encounters stale paths in Core, move `core/build/` aside
 before retrying. See the [Core recovery steps](../../core/docs/build-and-test.md#build-errors-after-a-homebrew-upgrade)
 for the standalone Core build.
 
-To reuse `daemon/build/` with CMake 3.24 or later, refresh the daemon cache
-with the existing local Core install. If that install is missing or stale,
-use the fresh-directory steps above. Keep the Homebrew paths from the first
-command and reapply any custom CMake options when refreshing.
+To reuse `daemon/build/`, refresh the daemon cache with the existing local
+Core install. If that install is missing or stale, use the fresh-directory
+steps above. Keep the Homebrew paths from the first command and reapply any
+custom CMake options when refreshing.
 
 ```sh
 cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \

@@ -98,7 +98,7 @@ def main():
         source = root / "consumer"
         source.mkdir()
         (source / "CMakeLists.txt").write_text(
-            "cmake_minimum_required(VERSION 3.22)\n"
+            "cmake_minimum_required(VERSION 3.28)\n"
             "project(libholder_sdk_smoke LANGUAGES CXX)\n"
             "find_package(holder CONFIG REQUIRED)\n"
             "add_executable(smoke main.cpp)\n"

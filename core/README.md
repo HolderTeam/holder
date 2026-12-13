@@ -49,6 +49,6 @@ cd core
 ./make.sh
 ```
 
-This builds `libholder` and runs the Core tests. The build requires CMake 3.22 or later and a C++20 compiler.
+This builds `libholder` and runs the Core tests. The build requires CMake 3.28 or later and a C++20 compiler.
 
 [Card lifecycle](docs/card-lifecycle.md) · [Build and test reference](docs/build-and-test.md) · [Using Core and its SDK](docs/consuming-core.md)

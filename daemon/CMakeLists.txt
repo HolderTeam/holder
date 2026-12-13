@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.28)
 
 # The whole framework has one version, in VERSION at the repository root. A source tree exported
 # from daemon/ alone (the Debian source package) cannot see the root, so it carries a copy beside
