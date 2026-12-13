@@ -86,7 +86,7 @@ import team.holder.android.OnDeviceMlKit
 import team.holder.android.rememberOnDeviceMlKitLauncher
 import team.holder.android.language.ML_KIT_TRANSLATION
 import team.holder.android.language.PdfTranslationDialog
-import team.holder.android.language.TRANSLATED_BY_GOOGLE
+import team.holder.android.language.TranslatedByGoogleBadge
 import team.holder.android.language.TRANSLATE_WITH_GOOGLE
 import team.holder.android.R
 import team.holder.android.contract.Extraction
@@ -279,14 +279,6 @@ internal fun PdfAttachmentViewer(
                         }
                         TextButton(onClick = onDismiss) { Text("Close") }
                     }
-                    if (textView?.byGoogle == true) {
-                        Text(
-                            TRANSLATED_BY_GOOGLE,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     if (savedExtraction?.isFailure == true) {
                         Text("Couldn't read saved PDF text", modifier = Modifier.padding(horizontal = 16.dp))
                     }
@@ -319,8 +311,12 @@ internal fun PdfAttachmentViewer(
                 ) {
                     when {
                         textView != null -> key(page, textView.id) {
-                            SelectionContainer(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                                Text(textView.pages[page].orEmpty().ifBlank { "No saved text on this page" })
+                            Column(Modifier.fillMaxSize()) {
+                                // Google requires its badge beside unedited results, full screen included.
+                                if (textView.byGoogle) TranslatedByGoogleBadge(Modifier.padding(bottom = 8.dp))
+                                SelectionContainer(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                                    Text(textView.pages[page].orEmpty().ifBlank { "No saved text on this page" })
+                                }
                             }
                         }
                         file?.isFailure == true -> Text("PDF file is unavailable")

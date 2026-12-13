@@ -61,16 +61,11 @@ internal suspend fun translatePages(
  */
 internal suspend fun translateLines(text: String, translate: suspend (String) -> String): String {
     val out = StringBuilder(text.length)
-    var start = 0
-    while (start <= text.length) {
-        val end = text.indexOf('\n', start).let { if (it < 0) text.length else it }
-        val line = text.substring(start, end).removeSuffix("\r")
-        val ending = text.substring(start + line.length, minOf(end + 1, text.length))
+    for ((line, ending) in linesWithEndings(text)) {
         val indent = line.takeWhile { it == ' ' || it == '\t' }
         val body = line.substring(indent.length).trimEnd()
         kotlin.coroutines.coroutineContext.ensureActive()
         out.append(indent).append(if (body.isEmpty()) "" else translate(body)).append(ending)
-        start = end + 1
     }
     return out.toString()
 }

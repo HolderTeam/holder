@@ -11,22 +11,13 @@ private const val MIN_PROSE_WIDTH = 45
  * are none. The extraction stays the text for reading, search and history.
  */
 internal fun reflowProse(page: String, language: String): String? {
-    val lines = page.split("\r\n", "\n", "\r")
+    val lines = linesWithEndings(page)
     if (lines.size < 2) return null
     val out = StringBuilder(page.length)
     var joined = false
-    // Walk the original to keep each line ending exactly as extracted.
-    var offset = 0
     for (index in lines.indices) {
-        val line = lines[index]
-        offset += line.length
-        val ending = when {
-            page.startsWith("\r\n", offset) -> "\r\n"
-            offset < page.length -> page.substring(offset, offset + 1)
-            else -> ""
-        }
-        offset += ending.length
-        val next = lines.getOrNull(index + 1)
+        val (line, ending) = lines[index]
+        val next = lines.getOrNull(index + 1)?.first
         if (next != null && likelyWrap(line, next, language)) {
             joined = true
             // Only a discretionary soft hyphen marks a split word. Ordinary hyphens stay.
@@ -61,4 +52,24 @@ private fun likelyWrap(left: String, right: String, language: String): Boolean {
     if (left.endsWith(',') || left.endsWith(SOFT_HYPHEN)) return true
     val end = left.codePointBefore(left.length)
     return Character.isLowerCase(end) || Character.isUpperCase(end)
+}
+
+/**
+ * [text]'s lines, each with the ending that followed it: CRLF, LF, a bare CR, or nothing for the
+ * last line. Joining them gives [text] back exactly.
+ */
+internal fun linesWithEndings(text: String): List<Pair<String, String>> {
+    val out = mutableListOf<Pair<String, String>>()
+    var start = 0
+    while (true) {
+        var end = start
+        while (end < text.length && text[end] != '\n' && text[end] != '\r') end++
+        if (end == text.length) {
+            out += text.substring(start) to ""
+            return out
+        }
+        val ending = if (text.startsWith("\r\n", end)) "\r\n" else text.substring(end, end + 1)
+        out += text.substring(start, end) to ending
+        start = end + ending.length
+    }
 }

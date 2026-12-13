@@ -42,12 +42,6 @@ import team.holder.android.contract.PinnedExtraction
 import team.holder.android.contract.Translation
 import team.holder.android.contract.TranslationPage
 
-/** Google's required label for the action; see #778 for the attribution rules. */
-internal const val TRANSLATE_WITH_GOOGLE = "Translate with Google"
-
-/** Shown beside unedited ML Kit output. */
-internal const val TRANSLATED_BY_GOOGLE = "Translated by Google"
-
 private sealed interface Step {
     data object Preparing : Step
     data object Choosing : Step
@@ -79,6 +73,7 @@ internal fun PdfTranslationDialog(
     var work by remember { mutableStateOf<Job?>(null) }
     val downloaded by TranslationModels.downloaded.collectAsState()
     val changes by TranslationModels.changes.collectAsState()
+    val downloadLanguage = rememberLanguageDownload()
 
     LaunchedEffect(attempt) {
         step = Step.Preparing
@@ -164,9 +159,7 @@ internal fun PdfTranslationDialog(
                             Text("Choose two different languages.", style = MaterialTheme.typography.bodySmall)
                         }
                         for (language in missing) {
-                            MissingLanguage(language, changes[language]) {
-                                TranslationModels.download(context, language, allowMeteredNetwork = true)
-                            }
+                            MissingLanguage(language, changes[language]) { downloadLanguage.request(language) }
                         }
                     }
                 }
@@ -174,11 +167,7 @@ internal fun PdfTranslationDialog(
                     Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        TRANSLATED_BY_GOOGLE,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    TranslatedByGoogleBadge()
                     for (page in current.pages) {
                         Text("Page ${page.sourcePageNumber}", style = MaterialTheme.typography.titleSmall)
                         Text(page.text.ifBlank { "No text on this page" })
@@ -210,6 +199,7 @@ internal fun PdfTranslationDialog(
             }
         },
     )
+    LanguageDownloadPrompt(downloadLanguage)
 }
 
 private suspend fun suggestedSource(context: android.content.Context, text: PinnedExtraction): String? {
@@ -254,11 +244,12 @@ private fun MissingLanguage(language: String, state: LanguageModelState?, onDown
     val name = languageDisplayName(language)
     Row(verticalAlignment = Alignment.CenterVertically) {
         val message = when (state) {
+            LanguageModelState.WaitingForWifi -> "$name will download on Wi-Fi."
             LanguageModelState.Downloading -> "Downloading $name…"
             is LanguageModelState.Failed -> state.message
             else -> "$name needs a download of about 30 MB."
         }
         Text(message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-        if (state != LanguageModelState.Downloading) TextButton(onClick = onDownload) { Text("Download") }
+        if (state == null || state is LanguageModelState.Failed) TextButton(onClick = onDownload) { Text("Download") }
     }
 }

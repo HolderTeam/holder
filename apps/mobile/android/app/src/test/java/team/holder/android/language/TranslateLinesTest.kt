@@ -24,4 +24,19 @@ class TranslateLinesTest {
         assertEquals("" to emptyList<String>(), upper(""))
         assertEquals("  \n" to emptyList<String>(), upper("  \n"))
     }
+
+    @Test
+    fun treatsABareCarriageReturnAsALineBreak() {
+        val (result, seen) = upper("Titre\r  - un\r\rfin\r")
+        assertEquals("TITRE\r  - UN\r\rFIN\r", result)
+        assertEquals(listOf("Titre", "- un", "fin"), seen)
+    }
+
+    @Test
+    fun linesWithEndingsJoinBackToTheOriginal() {
+        for (text in listOf("", "a", "a\n", "a\r\nb\rc\n", "\r\r\n\n", "a\r\n")) {
+            assertEquals(text, linesWithEndings(text).joinToString("") { (line, ending) -> line + ending })
+        }
+        assertEquals(listOf("a" to "\r", "b" to "\r\n", "" to ""), linesWithEndings("a\rb\r\n"))
+    }
 }

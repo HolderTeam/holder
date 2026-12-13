@@ -52,6 +52,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import team.holder.android.language.GOOGLE_TRANSLATION_DISCLAIMER
 import team.holder.android.language.ML_KIT_TRANSLATION
 import team.holder.android.language.TRANSLATED_BY_GOOGLE
 import team.holder.android.language.TRANSLATE_WITH_GOOGLE
@@ -725,7 +726,7 @@ class ResourceAttachmentViewerTest {
         composeRule.waitUntil(60_000) {
             composeRule.onAllNodesWithText("apples", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(TRANSLATED_BY_GOOGLE).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(TRANSLATED_BY_GOOGLE).assertIsDisplayed()
         composeRule.onNodeWithText("Save").performClick()
 
         composeRule.waitUntil(backgroundWorkTimeoutMs) {
@@ -740,10 +741,17 @@ class ResourceAttachmentViewerTest {
         assertEquals(HolderNative.pinExtraction(fixture.projectId, extraction.extractionId).source, saved.source)
         // The viewer switches to the new translation and labels it.
         awaitText("English")
-        awaitText(TRANSLATED_BY_GOOGLE)
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            composeRule.onNodeWithContentDescription(TRANSLATED_BY_GOOGLE).isDisplayed()
+        }
         composeRule.waitUntil(backgroundWorkTimeoutMs) {
             composeRule.onAllNodesWithText("apples", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
+        // The badge stays beside the text in full screen, and opens Google's disclaimer.
+        composeRule.onNodeWithContentDescription("Full screen").performClick()
+        composeRule.onNodeWithContentDescription("Exit full screen").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(TRANSLATED_BY_GOOGLE).assertIsDisplayed().performClick()
+        awaitText(GOOGLE_TRANSLATION_DISCLAIMER)
     }
 
     private fun createPdfWithSavedText(
