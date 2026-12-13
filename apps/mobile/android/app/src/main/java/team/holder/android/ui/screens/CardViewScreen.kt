@@ -36,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,8 +94,10 @@ fun CardViewScreen(
     var showOverflowMenu by remember { mutableStateOf(false) }
     var cardMeta by remember(cardId, refreshKey) { mutableStateOf<HolderCard?>(null) }
     val mlKitAllowed by remember(context) { OnDeviceMlKit.allowed(context) }.collectAsState(initial = null)
-    val withMlKit = rememberOnDeviceMlKitLauncher()
-    var identifyingText by remember(cardId, refreshKey) { mutableStateOf<String?>(null) }
+    // Saveable so rotation keeps the result dialog open; identifying again is quick.
+    var identifying by rememberSaveable(cardId) { mutableStateOf(false) }
+    val identifyLanguage = rememberOnDeviceMlKitLauncher { identifying = true }
+    LaunchedEffect(mlKitAllowed) { if (mlKitAllowed == false) identifying = false }
 
     // Back exits focus mode instead of leaving the card, mirroring a video player's fullscreen.
     // Entering focus mode -- and the rest of the bottom action bar -- now lives in
@@ -168,8 +171,7 @@ fun CardViewScreen(
                                         text = { Text("Identify language") },
                                         onClick = {
                                             showOverflowMenu = false
-                                            val prose = cardProse(loaded!!.value)
-                                            withMlKit { identifyingText = prose }
+                                            identifyLanguage(cardId)
                                         },
                                     )
                                 }
@@ -273,8 +275,9 @@ fun CardViewScreen(
         }
     }
 
-    identifyingText?.let { text ->
-        if (mlKitAllowed == true) LanguageIdentificationDialog(text) { identifyingText = null }
+    val loadedContent = (state as? LoadState.Success)?.value
+    if (identifying && mlKitAllowed == true && loadedContent != null) {
+        LanguageIdentificationDialog(cardProse(loadedContent)) { identifying = false }
     }
 
     if (showDeleteDialog) {

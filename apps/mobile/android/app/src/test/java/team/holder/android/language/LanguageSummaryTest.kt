@@ -54,6 +54,21 @@ class LanguageSummaryTest {
     }
 
     @Test
+    fun proseKeepsTableCellsApart() {
+        val markdown = "| Fruit | Prix |\n|---|---|\n| Pommes | Deux euros |"
+        assertEquals(listOf("Fruit", "Prix", "Pommes", "Deux", "euros"), cardProse(markdown).split(Regex("\\s+")))
+        assertEquals(2, cardProse(markdown).lines().size)
+    }
+
+    @Test
+    fun proseDropsBareWebAndEmailAddresses() {
+        assertEquals(
+            "Écrivez à  ou voyez  et la page d’accueil.",
+            cardProse("Écrivez à marie@example.fr ou voyez www.example.fr et [la page d’accueil](https://example.fr)."),
+        )
+    }
+
+    @Test
     fun proseOfAnEmptyCardIsEmpty() {
         assertEquals("", cardProse(""))
         assertEquals("", cardProse("```\ncode only\n```"))

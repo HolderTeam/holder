@@ -1,6 +1,8 @@
 package team.holder.android.language
 
 import org.commonmark.ext.autolink.AutolinkExtension
+import org.commonmark.ext.gfm.tables.TableCell
+import org.commonmark.ext.gfm.tables.TableRow
 import org.commonmark.ext.gfm.tables.TablesExtension
 import org.commonmark.node.Block
 import org.commonmark.node.Code
@@ -28,8 +30,7 @@ internal fun cardProse(markdown: String): String = buildString {
     fun visit(node: Node) {
         when (node) {
             is Code, is FencedCodeBlock, is IndentedCodeBlock, is HtmlBlock, is HtmlInline, is Image -> return
-            // A bare URL turned into a link has the URL itself as its text.
-            is Link -> if (linkText(node) == node.destination) return
+            is Link -> if (isBareAddress(node)) return
             is Text -> append(node.literal)
             is SoftLineBreak, is HardLineBreak -> append(' ')
         }
@@ -38,10 +39,19 @@ internal fun cardProse(markdown: String): String = buildString {
             visit(child)
             child = child.next
         }
-        if (node is Block && isNotEmpty() && last() != '\n') append('\n')
+        // Table cells and rows aren't blocks, but their words mustn't run together.
+        if (node is TableCell) append(' ')
+        if ((node is Block || node is TableRow) && isNotEmpty() && last() != '\n') append('\n')
     }
     visit(proseParser.parse(markdown))
 }.trim()
+
+// An autolinked URL or email address: its text is its address, perhaps without the scheme
+// ("www.example.com" links to "http://www.example.com").
+private fun isBareAddress(link: Link): Boolean {
+    val text = linkText(link)
+    return link.destination in setOf(text, "http://$text", "https://$text", "mailto:$text")
+}
 
 private fun linkText(link: Link): String = buildString {
     var child = link.firstChild

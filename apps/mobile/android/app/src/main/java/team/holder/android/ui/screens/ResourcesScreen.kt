@@ -97,7 +97,10 @@ fun ResourcesScreen(
     val context = LocalContext.current
     val review = viewModel<AttachmentTextReview>()
     val mlKitAllowed by remember(context) { OnDeviceMlKit.allowed(context) }.collectAsState(initial = null)
-    val withMlKit = rememberOnDeviceMlKitLauncher()
+    val extractText = rememberOnDeviceMlKitLauncher { attachmentId ->
+        val app = context.applicationContext
+        review.start { recognizeImageAttachment(app, projectId, attachmentId) }
+    }
     val allowOcr = mlKitAllowed != false
     LaunchedEffect(mlKitAllowed) {
         if (mlKitAllowed == false) review.dismiss()
@@ -202,12 +205,7 @@ fun ResourcesScreen(
                                     onOpenImage = { viewerAttachment = link },
                                     onDetach = { detachCandidate = link },
                                     allowOcr = allowOcr,
-                                    onExtractText = {
-                                        val app = context.applicationContext
-                                        withMlKit {
-                                            review.start { recognizeImageAttachment(app, projectId, link.toCardId) }
-                                        }
-                                    },
+                                    onExtractText = { extractText(link.toCardId) },
                                 )
                             }
                         }

@@ -1,6 +1,7 @@
 package team.holder.android
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -50,10 +51,12 @@ class IdentifyLanguageUiTest {
         unpinTestStore()
     }
 
+    private val restoration by lazy { StateRestorationTester(composeRule) }
+
     private fun showCard(markdown: String) {
         val project = HolderNative.createProject("Language project")
         val card = HolderNative.createCard(project.projectId, "Le marché", markdown)
-        composeRule.setContent {
+        restoration.setContent {
             CardViewScreen(
                 cardId = card.cardId,
                 projectId = project.projectId,
@@ -78,7 +81,7 @@ class IdentifyLanguageUiTest {
     @Test
     fun cardMenuNamesTheLanguage() {
         runBlocking { OnDeviceMlKit.setAllowed(context, true) }
-        showCard("# Le marché\n\nNous avons acheté des pommes et du pain ce matin, puis nous sommes rentrés à la maison.")
+        showCard(FRENCH)
         composeRule.onNodeWithText("Identify language").performClick()
         composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText("French").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText("French").assertIsDisplayed()
@@ -93,9 +96,32 @@ class IdentifyLanguageUiTest {
     }
 
     @Test
+    fun resultSurvivesRotation() {
+        runBlocking { OnDeviceMlKit.setAllowed(context, true) }
+        showCard(FRENCH)
+        composeRule.onNodeWithText("Identify language").performClick()
+        composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText("French").fetchSemanticsNodes().isNotEmpty() }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText("French").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("OK").performClick()
+        composeRule.onAllNodesWithText("French").assertCountEquals(0)
+    }
+
+    @Test
+    fun requestBeforeTheChoiceSurvivesRotation() {
+        runBlocking { OnDeviceMlKit.setAllowed(context, null) }
+        showCard(FRENCH)
+        composeRule.onNodeWithText("Identify language").performClick()
+        composeRule.waitUntil(5_000) { runBlocking { OnDeviceMlKit.choicePending(context).first() } }
+        restoration.emulateSavedInstanceStateRestore()
+        runBlocking { OnDeviceMlKit.setAllowed(context, true) }
+        composeRule.waitUntil(15_000) { composeRule.onAllNodesWithText("French").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
     fun unsetAsksOnceThenAnswersAfterTheChoice() {
         runBlocking { OnDeviceMlKit.setAllowed(context, null) }
-        showCard("# Le marché\n\nNous avons acheté des pommes et du pain ce matin, puis nous sommes rentrés à la maison.")
+        showCard(FRENCH)
         composeRule.onNodeWithText("Identify language").performClick()
         composeRule.waitUntil(5_000) { runBlocking { OnDeviceMlKit.choicePending(context).first() } }
         composeRule.onAllNodesWithText("French").assertCountEquals(0)
@@ -105,3 +131,6 @@ class IdentifyLanguageUiTest {
         assertTrue(!runBlocking { OnDeviceMlKit.choicePending(context).first() })
     }
 }
+
+private const val FRENCH =
+    "# Le marché\n\nNous avons acheté des pommes et du pain ce matin, puis nous sommes rentrés à la maison."

@@ -11,6 +11,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,14 +44,18 @@ internal fun summarizeLanguage(estimate: LanguageEstimate, locale: Locale = Loca
 private fun orList(items: List<String>): String =
     if (items.size == 1) items.single() else items.dropLast(1).joinToString(", ") + " or " + items.last()
 
-private val FAILED = LanguageSummary("Couldn’t identify the language", "Please try again.")
+// Shown with a Try again button, so it doesn't need to say so.
+private val FAILED = LanguageSummary("Couldn’t identify the language", null)
 
-/** The summary for [text], null while ML Kit works. Callers check ML Kit is allowed first. */
+/**
+ * The summary for [text], null while ML Kit works. A new [attempt] runs it again. Callers check
+ * ML Kit is allowed first.
+ */
 @Composable
-private fun rememberLanguageSummary(text: String): LanguageSummary? {
+private fun rememberLanguageSummary(text: String, attempt: Int): LanguageSummary? {
     val context = LocalContext.current.applicationContext
-    var summary by remember(text) { mutableStateOf<LanguageSummary?>(null) }
-    LaunchedEffect(text) {
+    var summary by remember(text, attempt) { mutableStateOf<LanguageSummary?>(null) }
+    LaunchedEffect(text, attempt) {
         summary = try {
             summarizeLanguage(identifyLanguage(context, text))
         } catch (cancelled: CancellationException) {
@@ -75,7 +80,9 @@ private fun LanguageSummaryText(summary: LanguageSummary, headlineStyle: TextSty
 /** Identifies [text]'s language and shows the result. Callers check ML Kit is allowed first. */
 @Composable
 internal fun LanguageIdentificationDialog(text: String, onDismiss: () -> Unit) {
-    val summary = rememberLanguageSummary(text)
+    var attempt by remember(text) { mutableIntStateOf(0) }
+    val summary = rememberLanguageSummary(text, attempt)
+    val failed = summary === FAILED
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Language") },
@@ -83,7 +90,11 @@ internal fun LanguageIdentificationDialog(text: String, onDismiss: () -> Unit) {
             if (summary == null) CircularProgressIndicator()
             else LanguageSummaryText(summary, MaterialTheme.typography.headlineSmall)
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        confirmButton = {
+            if (failed) TextButton(onClick = { attempt++ }) { Text("Try again") }
+            else TextButton(onClick = onDismiss) { Text("OK") }
+        },
+        dismissButton = if (failed) ({ TextButton(onClick = onDismiss) { Text("Close") } }) else null,
     )
 }
 
@@ -94,12 +105,18 @@ internal fun LanguageIdentificationDialog(text: String, onDismiss: () -> Unit) {
 @Composable
 internal fun InlineLanguageIdentification(text: String) {
     var identified by remember { mutableStateOf<String?>(null) }
-    val current = identified
-    if (current == null || current != text) {
+    var attempt by remember { mutableIntStateOf(0) }
+    if (identified != text) {
         TextButton(enabled = text.isNotBlank(), onClick = { identified = text }) { Text("Identify language") }
         return
     }
-    val summary = rememberLanguageSummary(current)
-    if (summary == null) CircularProgressIndicator(Modifier.size(24.dp))
-    else LanguageSummaryText(summary, MaterialTheme.typography.titleMedium)
+    val summary = rememberLanguageSummary(text, attempt)
+    when {
+        summary == null -> CircularProgressIndicator(Modifier.size(24.dp))
+        summary === FAILED -> Column {
+            LanguageSummaryText(summary, MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { attempt++ }) { Text("Try again") }
+        }
+        else -> LanguageSummaryText(summary, MaterialTheme.typography.titleMedium)
+    }
 }

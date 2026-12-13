@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -223,6 +224,22 @@ class ResourceAttachmentViewerTest {
             OnDeviceMlKit.requestChoice(context)
             assertTrue(!OnDeviceMlKit.choicePending(context).first())
         }
+    }
+
+    @Test
+    fun extractText_beforeTheChoice_survivesRotationAndRunsOnceAllowed() {
+        val (card, _) = createImageCard("# Notes")
+        runBlocking { OnDeviceMlKit.setAllowed(context, null) }
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            ResourcesScreen(card.projectId, card.cardId, card.title, Unit, onBack = {}, onInsertText = {})
+        }
+        awaitText("Extract text")
+        composeRule.onNodeWithText("Extract text").performClick()
+        composeRule.waitUntil(backgroundWorkTimeoutMs) { runBlocking { OnDeviceMlKit.choicePending(context).first() } }
+        restoration.emulateSavedInstanceStateRestore()
+        runBlocking { OnDeviceMlKit.setAllowed(context, true) }
+        awaitText("Meeting notes")
     }
 
     @Test
