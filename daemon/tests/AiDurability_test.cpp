@@ -6,6 +6,7 @@
 #include "api/AiThreadWrite.h"
 #include "http_test_helpers.h"
 #include "platform/Fs.h"
+#include "platform/ProjectFileRemoval.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectStore.h"
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -163,6 +164,34 @@ TEST_CASE("AI thread deletion respects the project root and managed paths", "[du
     CHECK(fs::is_directory(manifest));
     CHECK(threads.get(thread->thread_id).has_value());
   }
+}
+
+TEST_CASE("Managed file removal stays with the directory it opened", "[durability]") {
+  namespace fs = std::filesystem;
+  const auto root = holder::test::make_temp_dir();
+  const auto relative = fs::path("managed/shard/document.json");
+  const auto original = root / relative;
+  const auto moved = root / "moved-shard";
+  fs::create_directories(original.parent_path());
+  std::ofstream(original) << "Original";
+
+  holder::platform::ProjectFileRemoval pending(root, relative);
+  REQUIRE(pending.found());
+  std::error_code rename_error;
+  fs::rename(original.parent_path(), moved, rename_error);
+#ifdef _WIN32
+  // Open Windows directory handles deny delete sharing during removal.
+  REQUIRE(rename_error);
+  CHECK(pending.remove());
+  CHECK_FALSE(fs::exists(original));
+#else
+  REQUIRE_FALSE(rename_error);
+  fs::create_directory(original.parent_path());
+  std::ofstream(original) << "Replacement";
+  CHECK(pending.remove());
+  CHECK_FALSE(fs::exists(moved / original.filename()));
+  CHECK(holder::core::RealFs{}.read_file(original) == "Replacement");
+#endif
 }
 
 TEST_CASE("AI durable state backfills and restores optional fields", "[durability]") {
