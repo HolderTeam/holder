@@ -1,6 +1,5 @@
 package team.holder.android.language
 
-import org.commonmark.ext.autolink.AutolinkExtension
 import org.commonmark.ext.gfm.tables.TableCell
 import org.commonmark.ext.gfm.tables.TableRow
 import org.commonmark.ext.gfm.tables.TablesExtension
@@ -12,15 +11,20 @@ import org.commonmark.node.HtmlBlock
 import org.commonmark.node.HtmlInline
 import org.commonmark.node.Image
 import org.commonmark.node.IndentedCodeBlock
-import org.commonmark.node.Link
 import org.commonmark.node.Node
 import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.Text
 import org.commonmark.parser.Parser
 
+// No autolink extension: a bare address stays text, so ADDRESS can remove it. Explicit links
+// keep their labels, such as "intranet" in [intranet](https://intranet).
 private val proseParser: Parser = Parser.builder()
-    .extensions(listOf(TablesExtension.create(), AutolinkExtension.create()))
+    .extensions(listOf(TablesExtension.create()))
     .build()
+
+// URLs with any scheme, www. addresses and email addresses. Matched on the finished text, since
+// the parser can split an address containing * or _ into several nodes.
+private val ADDRESS = Regex("""(?i)\b[a-z][a-z0-9+.-]*://\S+|\bwww\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+""")
 
 /**
  * The words a reader sees in a card's Markdown, for language identification. Code, URLs, images
@@ -30,7 +34,6 @@ internal fun cardProse(markdown: String): String = buildString {
     fun visit(node: Node) {
         when (node) {
             is Code, is FencedCodeBlock, is IndentedCodeBlock, is HtmlBlock, is HtmlInline, is Image -> return
-            is Link -> if (isBareAddress(node)) return
             is Text -> append(node.literal)
             is SoftLineBreak, is HardLineBreak -> append(' ')
         }
@@ -44,19 +47,4 @@ internal fun cardProse(markdown: String): String = buildString {
         if ((node is Block || node is TableRow) && isNotEmpty() && last() != '\n') append('\n')
     }
     visit(proseParser.parse(markdown))
-}.trim()
-
-// An autolinked URL or email address: its text is its address, perhaps without the scheme
-// ("www.example.com" links to "http://www.example.com").
-private fun isBareAddress(link: Link): Boolean {
-    val text = linkText(link)
-    return link.destination in setOf(text, "http://$text", "https://$text", "mailto:$text")
-}
-
-private fun linkText(link: Link): String = buildString {
-    var child = link.firstChild
-    while (child != null) {
-        if (child is Text) append(child.literal)
-        child = child.next
-    }
-}
+}.replace(ADDRESS, "").trim()

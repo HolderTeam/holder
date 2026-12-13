@@ -69,6 +69,17 @@ class LanguageSummaryTest {
     }
 
     @Test
+    fun proseKeepsLabelsOfExplicitLinks() {
+        assertEquals("intranet et wiki", cardProse("[intranet](https://intranet) et [wiki](http://wiki)"))
+    }
+
+    @Test
+    fun proseDropsAddressesTheParserSplits() {
+        assertEquals("Voir  pour plus.", cardProse("Voir https://example.fr/a*b*c pour plus."))
+        assertEquals("Lien  ici.", cardProse("Lien <https://example.fr/page> ici."))
+    }
+
+    @Test
     fun proseOfAnEmptyCardIsEmpty() {
         assertEquals("", cardProse(""))
         assertEquals("", cardProse("```\ncode only\n```"))
