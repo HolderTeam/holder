@@ -569,4 +569,15 @@ TEST_CASE(
       contract::pin_extraction(host.context, "missing-project", saved.resource_id),
       contract::NotFound
   );
+
+  // A NUL would cut the page short for C clients, so pinning refuses it.
+  contract::ResourceUpdate nul;
+  nul.metadata = holder::model::ResourceMetadata{
+      {"extraction.pages", {std::string("Bonjour\0Au revoir", 17), "", "Au revoir"}},
+  };
+  contract::update_resource(host.context, host.project_id, saved.resource_id, nul);
+  CHECK_THROWS_AS(
+      contract::pin_extraction(host.context, host.project_id, saved.resource_id),
+      contract::DataCorrupted
+  );
 }

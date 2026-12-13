@@ -317,6 +317,11 @@ PinnedExtraction pin_extraction(
     // One commit for both the reference and the text, so a concurrent save cannot split them.
     auto source = holder::resource::current_extraction_revision(repo, extraction_id);
     auto extraction = holder::resource::read_extraction_revision(repo, *project, source);
+    // C clients read text up to the first NUL. Refuse rather than pin text they cannot see.
+    for (const auto& page : extraction.pages) {
+      if (page.text.find('\0') != std::string::npos)
+        throw DataCorrupted("Saved extraction text contains a NUL character");
+    }
     return PinnedExtraction{std::move(source), std::move(extraction.pages)};
   });
 }
