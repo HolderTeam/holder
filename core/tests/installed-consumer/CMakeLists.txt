@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.28)
 project(holder_installed_consumer LANGUAGES CXX)
 
 find_package(holder CONFIG REQUIRED)
