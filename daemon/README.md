@@ -43,7 +43,7 @@ Install the Xcode Command Line Tools (`xcode-select --install`) and [Homebrew](h
 ```sh
 brew install cmake ninja git pkg-config python boost openssl@3 sqlite \
   nlohmann-json spdlog yaml-cpp libgit2 md4c utf8proc libsodium \
-  poppler tesseract curl catch2
+  poppler tesseract curl catch2 abseil icu4c libarchive sentencepiece
 export CMAKE_PREFIX_PATH="$(brew --prefix curl)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 ```
 
