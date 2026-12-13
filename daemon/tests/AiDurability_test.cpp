@@ -3,7 +3,10 @@
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadRepo.h"
 #include "ai/AiThreadStateDurability.h"
+#include "api/AiThreadWrite.h"
 #include "http_test_helpers.h"
+#include "platform/Fs.h"
+#include "project/ProjectRepo.h"
 #include "project/ProjectStore.h"
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <sqlite3.h>
@@ -49,6 +52,118 @@ struct DurabilityFixture {
   }
 };
 } // namespace
+
+TEST_CASE("AI thread creation rejects an invalid ID before inserting a row", "[durability]") {
+  DurabilityFixture f;
+  holder::api::AiThreadCreateRequest request;
+  request.project_id = f.project.project_id;
+  request.title = "New conversation";
+  request.thread_id = std::optional<std::string>{"invalid:name"};
+  REQUIRE_THROWS_AS(
+      holder::api::post_ai_threads(
+          f.db,
+          [] {
+            return "generated-id";
+          },
+          request
+      ),
+      std::invalid_argument
+  );
+  CHECK_FALSE(holder::ai::AiThreadRepo(f.db).get("invalid:name"));
+}
+
+TEST_CASE("AI thread creation can retry after clearing an obstructed manifest", "[durability]") {
+  namespace fs = std::filesystem;
+  DurabilityFixture f;
+  holder::ai::AiThreadRepo threads(f.db);
+  holder::api::AiThreadCreateRequest request;
+  request.project_id = f.project.project_id;
+  request.title = "New conversation";
+  request.thread_id = std::optional<std::string>{"thread-two"};
+  const auto manifest = fs::path(f.project.root_path) / "ai_threads/th/re/thread-two.json";
+  const auto create = [&] {
+    holder::api::post_ai_threads(
+        f.db,
+        [] {
+          return "unused";
+        },
+        request
+    );
+  };
+
+  auto obstruction = manifest;
+  SECTION("directory at the manifest path") {
+    fs::create_directories(obstruction);
+    REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a regular file"));
+    CHECK(fs::is_directory(obstruction));
+  }
+  SECTION("regular file at the immediate parent shard") {
+    obstruction = manifest.parent_path();
+    fs::create_directories(obstruction.parent_path());
+    std::ofstream(obstruction) << "Keep this file";
+    REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a directory"));
+    CHECK(holder::core::RealFs{}.read_file(obstruction) == "Keep this file");
+  }
+  SECTION("regular file at an earlier shard") {
+    obstruction = manifest.parent_path().parent_path();
+    fs::create_directories(obstruction.parent_path());
+    std::ofstream(obstruction) << "Keep this file";
+    REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a directory"));
+    CHECK(holder::core::RealFs{}.read_file(obstruction) == "Keep this file");
+  }
+  CHECK_FALSE(threads.get("thread-two"));
+  REQUIRE(fs::remove(obstruction));
+
+  REQUIRE_NOTHROW(create());
+  CHECK(threads.get("thread-two").has_value());
+  CHECK(fs::is_regular_file(manifest));
+}
+
+TEST_CASE("AI thread deletion respects the project root and managed paths", "[durability]") {
+  namespace fs = std::filesystem;
+  DurabilityFixture f;
+  holder::ai::AiThreadRepo threads(f.db);
+  const auto thread = threads.get("thread-one");
+  REQUIRE(thread);
+  holder::ai::persist_ai_thread(f.db, *thread);
+  const fs::path root = f.project.root_path;
+  const auto contents = root / "ai_threads";
+  const auto manifest = contents / "th/re/thread-one.json";
+  REQUIRE(fs::is_regular_file(manifest));
+
+  SECTION("an owner can use a symlink as the project root") {
+    const auto alias = f.root / "project-alias";
+    std::error_code error;
+    fs::create_directory_symlink(root, alias, error);
+    if (error) SKIP("Directory symlinks unavailable: " + error.message());
+    holder::project::ProjectRepo(f.db).update_root_path(f.project.project_id, alias.string(), 12);
+
+    holder::api::delete_ai_threads_thread_id(f.db, thread->thread_id);
+    CHECK_FALSE(fs::exists(manifest));
+    CHECK_FALSE(threads.get(thread->thread_id));
+  }
+
+  SECTION("a link inside the project is rejected before deleting") {
+    const auto moved = root / "saved-thread-files";
+    fs::rename(contents, moved);
+    std::error_code error;
+    fs::create_directory_symlink(moved, contents, error);
+    if (error) SKIP("Directory symlinks unavailable: " + error.message());
+
+    CHECK_THROWS(holder::api::delete_ai_threads_thread_id(f.db, thread->thread_id));
+    CHECK(fs::is_regular_file(moved / "th/re/thread-one.json"));
+    CHECK(threads.get(thread->thread_id).has_value());
+  }
+
+  SECTION("a directory in place of a manifest is preserved") {
+    fs::rename(manifest, manifest.parent_path() / "saved-thread.json");
+    fs::create_directory(manifest);
+
+    CHECK_THROWS(holder::api::delete_ai_threads_thread_id(f.db, thread->thread_id));
+    CHECK(fs::is_directory(manifest));
+    CHECK(threads.get(thread->thread_id).has_value());
+  }
+}
 
 TEST_CASE("AI durable state backfills and restores optional fields", "[durability]") {
   bool encrypted = false;
