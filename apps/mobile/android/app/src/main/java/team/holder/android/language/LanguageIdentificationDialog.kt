@@ -70,7 +70,8 @@ private fun rememberLanguageSummary(text: String, attempt: Int): LanguageSummary
 @Composable
 private fun LanguageSummaryText(summary: LanguageSummary, headlineStyle: TextStyle) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(summary.headline, style = headlineStyle)
+        // Dialog bodies default to the muted colour; the answer is the point, so it gets full strength.
+        Text(summary.headline, style = headlineStyle, color = MaterialTheme.colorScheme.onSurface)
         summary.detail?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
