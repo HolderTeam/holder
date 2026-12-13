@@ -87,6 +87,10 @@ Abseil, ICU, libcurl and libarchive. On Ubuntu these include
 `libsentencepiece-dev`, `libabsl-dev`, `libicu-dev`, `libcurl4-openssl-dev`,
 and `libarchive-dev`. The normal daemon build leaves this option off.
 
+The [macOS setup](../README.md#macos) installs the libraries needed by the CI
+backend artifact, which bundles CTranslate2. If `holderd --version` reports a
+missing dylib, use `otool -L` to check the library version the artifact expects.
+
 On Linux, use an isolated shared build of CTranslate2. Its bundled spdlog and
 fmt must stay private to the library so they can coexist with the daemon's
 logging libraries. The daemon build checks the library's exports. From the
