@@ -39,7 +39,7 @@ together.
 
 For component-specific work, start with its guide:
 
-- [Core](core/README.md#consumption-model) and [daemon](daemon/docs/development.md), including [core build options](daemon/docs/core-builds.md)
+- [Core](core/README.md) and [daemon](daemon/docs/development.md), including [core build options](daemon/docs/core-builds.md)
 - [HTTP contract](api/README.md#changing-the-contract) and [GTK desktop](apps/desktop/gtk/README.md#development)
 - [Android](apps/mobile/android/README.md#local-development) and its [development notes](apps/mobile/android/DEVELOPMENT.md)
 - [Holder for Python](python/docs/development.md), including the embedded extension build

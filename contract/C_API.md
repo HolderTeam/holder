@@ -2,7 +2,7 @@
 
 The C API is the native expression of [Holder's contract](README.md). It lets applications embed core using the same declared operations and types that underlie shared HTTP operations. The generator supplies C calling conventions, validation, error translation and memory ownership; core implements the domain behavior.
 
-The public header is [`holder_api.h`](../core/include/holder/holder_api.h). Generated C++ declarations and glue connect it to implementations in [`core/src/api/`](../core/src/api/). Change the Python declarations or generators, then run `make -C contract update`; keep the regenerated files with the change. See [core's consumption model](../core/README.md#consumption-model) for building against the library and its compatibility policy.
+The public header is [`holder_api.h`](../core/include/holder/holder_api.h). Generated C++ declarations and glue connect it to implementations in [`core/src/api/`](../core/src/api/). Change the Python declarations or generators, then run `make -C contract update`; keep the regenerated files with the change. See [core's consumption model](../core/docs/consuming-core.md#consumption-model) for building against the library and its compatibility policy.
 
 ## Implementation boundary
 
