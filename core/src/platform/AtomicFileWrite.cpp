@@ -1,3 +1,4 @@
+#include "platform/AtomicFileWrite.h"
 #include "platform/Fs.h"
 
 #include "identity/Uuid.h"
@@ -7,6 +8,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 
 #ifdef _WIN32
@@ -63,6 +65,7 @@ struct ExistingFile {
   std::unique_ptr<void, DescriptorDeleter> security;
   PSID owner = nullptr;
   PACL dacl = nullptr;
+  PACL integrity_label = nullptr;
   bool present = false;
   bool encrypted = false;
 };
@@ -110,7 +113,7 @@ ExistingFile read_existing_file(const fs::path& path) {
     const auto error = GetSecurityInfo(
         file.get(),
         SE_FILE_OBJECT,
-        OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+        OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION,
         &existing.owner,
         nullptr,
         &existing.dacl,
@@ -120,6 +123,10 @@ ExistingFile read_existing_file(const fs::path& path) {
     if (error != ERROR_SUCCESS)
       write_error(path, "Failed to read existing file permissions", win_error(error));
     existing.security.reset(descriptor);
+    BOOL present = FALSE;
+    BOOL defaulted = FALSE;
+    if (!GetSecurityDescriptorSacl(descriptor, &present, &existing.integrity_label, &defaulted))
+      write_error(path, "Failed to read existing file integrity label", win_error(GetLastError()));
   }
   return existing;
 }
@@ -132,7 +139,7 @@ void preserve_permissions(HANDLE staged, const ExistingFile& existing, const fs:
   const auto read_error = GetSecurityInfo(
       staged,
       SE_FILE_OBJECT,
-      OWNER_SECURITY_INFORMATION,
+      OWNER_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION,
       &owner,
       nullptr,
       nullptr,
@@ -140,8 +147,22 @@ void preserve_permissions(HANDLE staged, const ExistingFile& existing, const fs:
       &descriptor
   );
   if (read_error != ERROR_SUCCESS)
-    write_error(path, "Failed to read replacement file owner", win_error(read_error));
+    write_error(path, "Failed to read replacement file security", win_error(read_error));
   const std::unique_ptr<void, DescriptorDeleter> current(descriptor);
+  BOOL present = FALSE;
+  BOOL defaulted = FALSE;
+  PACL current_label = nullptr;
+  if (!GetSecurityDescriptorSacl(descriptor, &present, &current_label, &defaulted))
+    write_error(path, "Failed to read replacement file integrity label", win_error(GetLastError()));
+
+  PACL label = existing.integrity_label;
+  ACL empty_label{};
+  if ((!label || label->AceCount == 0) && current_label && current_label->AceCount != 0) {
+    // The staging file inherited a label while the original used the implicit default.
+    if (!InitializeAcl(&empty_label, sizeof(empty_label), ACL_REVISION))
+      write_error(path, "Failed to prepare empty integrity label", win_error(GetLastError()));
+    label = &empty_label;
+  }
 
   SECURITY_DESCRIPTOR_CONTROL control{};
   DWORD revision = 0;
@@ -152,6 +173,8 @@ void preserve_permissions(HANDLE staged, const ExistingFile& existing, const fs:
                                                : UNPROTECTED_DACL_SECURITY_INFORMATION;
   const bool change_owner = !EqualSid(owner, existing.owner);
   if (change_owner) information |= OWNER_SECURITY_INFORMATION;
+  if (label && (label->AceCount != 0 || label == &empty_label))
+    information |= LABEL_SECURITY_INFORMATION;
   const auto set_error = SetSecurityInfo(
       staged,
       SE_FILE_OBJECT,
@@ -159,14 +182,10 @@ void preserve_permissions(HANDLE staged, const ExistingFile& existing, const fs:
       change_owner ? existing.owner : nullptr,
       nullptr,
       existing.dacl,
-      nullptr
+      label
   );
   if (set_error != ERROR_SUCCESS)
-    write_error(
-        path,
-        "Failed to preserve existing file owner and permissions",
-        win_error(set_error)
-    );
+    write_error(path, "Failed to preserve existing file security", win_error(set_error));
 }
 
 void rename_file(HANDLE staged, const fs::path& path, bool replace_existing) {
@@ -390,13 +409,38 @@ void preserve_permissions(int original, int replacement, const fs::path& path) {
 
 void write_and_replace(TemporaryFile& temporary, const fs::path& path, std::string_view bytes) {
   const auto existing = open_existing_file(path);
-  FileDescriptor opened(open(
-      temporary.path.c_str(),
-      O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
-      existing.get() >= 0 ? 0600 : 0666
-  ));
+  const auto open_staging_file = [&] {
+#ifdef __APPLE__
+    if (existing.get() >= 0) return detail::open_private_replacement(temporary.path);
+#endif
+    return open(
+        temporary.path.c_str(),
+        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+        existing.get() >= 0 ? 0600 : 0666
+    );
+  };
+  FileDescriptor opened(open_staging_file());
   if (opened.get() < 0) write_error(path, "Failed to open for write", posix_error(errno));
   temporary.owned = true;
+
+#ifdef __APPLE__
+  if (existing.get() >= 0) {
+    // A remote filesystem may apply its own inheritance rules at creation.
+    const std::unique_ptr<void, decltype(&acl_free)> acl(
+        acl_get_fd_np(opened.get(), ACL_TYPE_EXTENDED),
+        acl_free
+    );
+    if (acl) {
+      acl_entry_t entry = nullptr;
+      if (acl_get_entry(static_cast<acl_t>(acl.get()), ACL_FIRST_ENTRY, &entry) == 0)
+        write_error(path, "Staging file inherited an ACL", posix_error(EACCES));
+      if (errno != EINVAL)
+        write_error(path, "Failed to inspect staging file ACL", posix_error(errno));
+    } else if (errno != ENOENT && errno != ENOTSUP) {
+      write_error(path, "Failed to inspect staging file ACL", posix_error(errno));
+    }
+  }
+#endif
 
   while (!bytes.empty()) {
     const auto count = std::min<std::size_t>(bytes.size(), 1024 * 1024);
@@ -423,6 +467,35 @@ void write_and_replace(TemporaryFile& temporary, const fs::path& path, std::stri
 #endif
 
 } // namespace
+
+#ifdef __APPLE__
+int detail::open_private_replacement(const fs::path& path) {
+  const std::unique_ptr<std::remove_pointer_t<acl_t>, decltype(&acl_free)> acl(
+      acl_init(0),
+      acl_free
+  );
+  if (!acl) write_error(path, "Failed to allocate staging file ACL", posix_error(errno));
+  acl_flagset_t flags = nullptr;
+  // Set the ACL at creation so a reader cannot open the file under an inherited grant.
+  if (acl_get_flagset_np(acl.get(), &flags) < 0 || acl_add_flag_np(flags, ACL_FLAG_NO_INHERIT) < 0)
+    write_error(path, "Failed to disable staging file ACL inheritance", posix_error(errno));
+
+  const std::unique_ptr<std::remove_pointer_t<filesec_t>, decltype(&filesec_free)> security(
+      filesec_init(),
+      filesec_free
+  );
+  if (!security) write_error(path, "Failed to allocate staging file security", posix_error(errno));
+  const mode_t mode = 0600;
+  const auto initial_acl = acl.get();
+  if (filesec_set_property(security.get(), FILESEC_MODE, &mode) < 0 ||
+      filesec_set_property(security.get(), FILESEC_ACL, &initial_acl) < 0)
+    write_error(path, "Failed to prepare staging file security", posix_error(errno));
+
+  const int fd = openx_np(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, security.get());
+  if (fd < 0) write_error(path, "Failed to open for write", posix_error(errno));
+  return fd;
+}
+#endif
 
 void RealFs::write_file(const fs::path& path, const std::string& content) const {
   auto staging_path = path.parent_path() / (".holder-write-" + holder::identity::uuid_v4());
