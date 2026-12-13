@@ -90,6 +90,7 @@ import team.holder.android.ui.screens.CardViewPagerScreen
 import team.holder.android.ui.screens.CardViewScreen
 import team.holder.android.ui.screens.DiagnosticsSettingsScreen
 import team.holder.android.ui.screens.PrivacySettingsScreen
+import team.holder.android.ui.screens.TranslationLanguagesScreen
 import team.holder.android.ui.screens.EditorSettingsScreen
 import team.holder.android.ui.screens.GitSyncScreen
 import team.holder.android.ui.screens.ProjectListScreen
@@ -967,7 +968,13 @@ private fun HolderNavHost(
             StorageSettingsScreen(onBack = { navController.popBackStack() })
         }
         composable("settings/privacy") {
-            PrivacySettingsScreen(onBack = { navController.popBackStack() })
+            PrivacySettingsScreen(
+                onBack = { navController.popBackStack() },
+                onTranslationLanguagesClick = { navController.navigate("settings/privacy/languages") },
+            )
+        }
+        composable("settings/privacy/languages") {
+            TranslationLanguagesScreen(onBack = { navController.popBackStack() })
         }
         composable("settings/diagnostics") {
             DiagnosticsSettingsScreen(onBack = { navController.popBackStack() })

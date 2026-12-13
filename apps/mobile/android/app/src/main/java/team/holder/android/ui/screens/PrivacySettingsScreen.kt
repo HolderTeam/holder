@@ -2,6 +2,7 @@ package team.holder.android.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,7 +49,7 @@ private const val FEATURES_TITLE = "Text and language features"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PrivacySettingsScreen(onBack: () -> Unit) {
+fun PrivacySettingsScreen(onBack: () -> Unit, onTranslationLanguagesClick: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Null until the stored value loads, so an unset choice isn't confused with loading.
@@ -90,6 +92,15 @@ fun PrivacySettingsScreen(onBack: () -> Unit) {
                 if (unset) {
                     Button(onClick = { scope.launch { OnDeviceMlKit.setAllowed(context, draft) } }) { Text("Save") }
                 }
+            }
+            // Translation models are ML Kit downloads, so they belong to the Recommended choice.
+            if (choice.allowed == true) {
+                ListItem(
+                    content = { Text("Translation languages") },
+                    supportingContent = { Text("Download languages to translate on this device") },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    modifier = Modifier.fillMaxWidth().clickable(onClick = onTranslationLanguagesClick),
+                )
             }
         }
     }
