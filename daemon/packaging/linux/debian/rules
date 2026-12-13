@@ -13,7 +13,6 @@ override_dh_auto_configure:
 	dh_auto_configure --buildsystem=cmake+ninja --builddirectory=build -- \
 		-DHOLDER_USE_SYSTEM_CASTE=ON \
 		-DHOLDER_USE_SYSTEM_CORE=ON \
-		-DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
 		-DHOLDER_ENABLE_LANGUAGE_DETECTION=ON \
 		-DHOLDER_FRENCH_TRANSLATION_ARCHIVE="$(CURDIR)/vendor/translate-fr_en-1_9.argosmodel" \
 		-DCMAKE_PREFIX_PATH="$(translation_runtime)" \

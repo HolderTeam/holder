@@ -81,7 +81,6 @@ runs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/holder-ctranslate2/install" \
-          -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
           -DHOLDER_ENABLE_LANGUAGE_DETECTION=ON \
           -DBUILD_TESTING="$BUILD_TESTING"
 

@@ -245,12 +245,10 @@ add_executable(holder_daemon_tests
   ${HOLDER_CLI_DIR}/src/commands/Ensure.cpp
   ${HOLDER_COMMON_DIR}/src/platform/DetachedProcess.cpp
 )
-if(HOLDER_ENABLE_NATIVE_TRANSLATION)
-  target_sources(holder_daemon_tests PRIVATE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp)
-  target_link_libraries(holder_daemon_tests PRIVATE ICU::uc)
-  if(MSVC)
-    set_property(SOURCE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp APPEND PROPERTY COMPILE_OPTIONS /utf-8)
-  endif()
+target_sources(holder_daemon_tests PRIVATE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp)
+target_link_libraries(holder_daemon_tests PRIVATE ICU::uc)
+if(MSVC)
+  set_property(SOURCE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp APPEND PROPERTY COMPILE_OPTIONS /utf-8)
 endif()
 target_include_directories(holder_daemon_tests PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../src

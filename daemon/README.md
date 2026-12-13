@@ -13,7 +13,8 @@ sudo apt install -y build-essential cmake ninja-build pkg-config git curl python
   nlohmann-json3-dev libspdlog-dev libyaml-cpp-dev libgit2-dev libmd4c-dev \
   libutf8proc-dev libsodium-dev libsecret-1-dev libpoppler-cpp-dev \
   libtesseract-dev libleptonica-dev tesseract-ocr-eng tesseract-ocr-fra \
-  libcurl4-openssl-dev catch2
+  libcurl4-openssl-dev libsentencepiece-dev libabsl-dev libicu-dev libarchive-dev \
+  catch2
 ```
 
 On Ubuntu 26.04, also run `sudo apt install -y libboost-process-dev`.
@@ -25,7 +26,8 @@ sudo dnf install -y gcc-c++ cmake ninja-build git pkgconf-pkg-config curl python
   boost-devel openssl-devel sqlite-devel json-devel spdlog-devel yaml-cpp-devel \
   'pkgconfig(libgit2)' md4c-devel utf8proc-devel libsodium-devel libsecret-devel \
   'pkgconfig(poppler-cpp)' 'pkgconfig(tesseract)' 'pkgconfig(lept)' \
-  tesseract-langpack-eng tesseract-langpack-fra libcurl-devel catch-devel
+  tesseract-langpack-eng tesseract-langpack-fra libcurl-devel sentencepiece-devel \
+  abseil-cpp-devel libicu-devel libarchive-devel catch-devel
 ```
 
 ### FreeBSD
@@ -33,7 +35,7 @@ sudo dnf install -y gcc-c++ cmake ninja-build git pkgconf-pkg-config curl python
 ```sh
 sudo pkg install bash cmake ninja pkgconf git curl python3 boost-libs openssl \
   sqlite3 nlohmann-json spdlog yaml-cpp libgit2 md4c utf8proc libsodium \
-  poppler tesseract tesseract-data catch2
+  poppler tesseract tesseract-data sentencepiece abseil icu libarchive catch2
 ```
 
 ### macOS
@@ -44,7 +46,7 @@ Install the Xcode Command Line Tools (`xcode-select --install`) and [Homebrew](h
 brew install cmake ninja git pkg-config python boost openssl@3 sqlite \
   nlohmann-json spdlog yaml-cpp libgit2 md4c utf8proc libsodium \
   poppler tesseract curl catch2 abseil icu4c libarchive sentencepiece
-export CMAKE_PREFIX_PATH="$(brew --prefix curl)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+export CMAKE_PREFIX_PATH="$(brew --prefix curl):$(brew --prefix icu4c):$(brew --prefix libarchive)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 ```
 
 ### Windows
@@ -66,6 +68,7 @@ cd daemon
 ./make.sh test
 ```
 
-This builds Core, builds the daemon, and runs the daemon tests.
+This builds Core and the daemon, then runs the daemon tests. The first build
+also fetches the pinned CTranslate2 sources and French → English model.
 
 [Daemon documentation](docs/development.md)

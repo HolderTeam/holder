@@ -111,7 +111,6 @@ jobs:
             -DCMAKE_BUILD_TYPE="$HOLDER_CORE_BUILD_TYPE" \
             -DCMAKE_PREFIX_PATH="${brew_prefix};${openssl_prefix};${curl_prefix};$(brew --prefix icu4c);$(brew --prefix libarchive);$RUNNER_TEMP/holder-ctranslate2/install" \
             -DOPENSSL_ROOT_DIR="${openssl_prefix}" \
-            -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DBUILD_TESTING=ON
@@ -160,8 +159,11 @@ jobs:
           cp -a "${build_dir}/schema" "${stage_dir}/"
           cp -a config "${stage_dir}/"
           cp -a assets "${stage_dir}/"
+          cmake --install "${build_dir}" --prefix "${PWD}/${stage_dir}" --component holder-language-detection
+          test -s "${stage_dir}/share/holder-daemon/language-fingerprints/fpdb.conf"
+          test -s "${stage_dir}/share/holder-daemon/language-fingerprints/fr.lm"
           mkdir -p "${stage_dir}/translation-models" "${stage_dir}/lib" "${stage_dir}/licenses"
-          cp -a "${build_dir}/bundled-translation/fr-en" "${stage_dir}/translation-models/"
+          cp -a "${build_dir}/translation-models/fr-en" "${stage_dir}/translation-models/"
           cp -L "$RUNNER_TEMP/holder-ctranslate2/install/lib/libctranslate2.4.dylib" "${stage_dir}/lib/"
           install_name_tool -rpath "$RUNNER_TEMP/holder-ctranslate2/install/lib" \
             '@loader_path/../lib' "${stage_dir}/bin/holderd"
@@ -191,8 +193,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Prove the staged binary can start without the build-time library.
+          # Test the staged daemon with only its staged runtime and fingerprints.
           mv "$RUNNER_TEMP/holder-ctranslate2/install" "$RUNNER_TEMP/holder-ctranslate2/install-before-smoke"
+          mv build-macos/libexttextcat/install/share/libexttextcat \
+            build-macos/libexttextcat/install/share/libexttextcat-before-smoke
           cd out/artifacts/macos-backend
           ./bin/holderd --help
           ./bin/holderd --version
@@ -200,6 +204,8 @@ jobs:
           ./bin/holder-mcp --help
 
       - uses: ./.github/actions/test-portable-ocr
+        env:
+          HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION: '1'
         with:
           executable: ${{ github.workspace }}/daemon/out/artifacts/macos-backend/bin/holderd
           data-directory: ${{ github.workspace }}/daemon/out/artifacts/macos-backend

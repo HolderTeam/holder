@@ -3,20 +3,20 @@
   "version-string": "0.2.0-dev",
   "builtin-baseline": "9e593bb18ea69cc5095e012465dcd675a822ed0d",
   "dependencies": [
+    "abseil",
     "boost-asio",
     "boost-beast",
     "boost-filesystem",
     "boost-interprocess",
     "boost-process",
     "boost-uuid",
+    "ctranslate2",
     { "name": "curl", "default-features": false, "features": ["ssl"] },
+    "icu",
+    "libarchive",
     { "name": "poppler", "version>=": "26.4.0#1" },
+    "protobuf",
+    "sentencepiece",
     "tesseract"
-  ],
-  "features": {
-    "native-translation": {
-      "description": "CPU translation with CTranslate2 and SentencePiece",
-      "dependencies": ["abseil", "ctranslate2", "icu", "libarchive", "protobuf", "sentencepiece"]
-    }
-  }
+  ]
 }

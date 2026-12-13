@@ -101,10 +101,6 @@ jobs:
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
           -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
-          -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON
-          -DVCPKG_MANIFEST_FEATURES=native-translation
-          "-DVCPKG_OVERLAY_PORTS=${{ github.workspace }}/daemon/packaging/windows/sdk-deps/ports"
-          "-DVCPKG_OVERLAY_TRIPLETS=${{ github.workspace }}/daemon/packaging/windows/sdk-deps/triplets"
 
       - name: Save vcpkg binary package cache
         if: success() && github.event_name != 'pull_request'
@@ -161,7 +157,7 @@ jobs:
           Copy-Item "$buildDir\schema", "$buildDir\config", "$buildDir\assets" -Destination $stageDir -Recurse
           Copy-Item "$buildDir\openapi.yaml", "$buildDir\core-build.json" -Destination $stageDir
           New-Item -ItemType Directory -Force "$stageDir\translation-models" | Out-Null
-          Copy-Item "$buildDir\bundled-translation\fr-en" -Destination "$stageDir\translation-models" -Recurse
+          Copy-Item "$buildDir\translation-models\fr-en" -Destination "$stageDir\translation-models" -Recurse
           $ocrDir = Join-Path (Get-Location).Path "$stageDir\tessdata"
           cmake "-DDESTINATION=$ocrDir" -P packaging/stage-ocr-data.cmake
           if ($LASTEXITCODE -ne 0) { throw "Could not stage OCR language data" }

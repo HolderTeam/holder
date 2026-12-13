@@ -36,10 +36,7 @@
 #include "project/ProjectRepo.h"
 #include "project/StartupRecovery.h"
 #include "sync/ProjectSyncWorker.h"
-
-#ifdef HOLDER_ENABLE_NATIVE_TRANSLATION
 #include "translation/NativeTranslationPacks.h"
-#endif
 
 #include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
@@ -428,10 +425,7 @@ int run_daemon(int argc, char* argv[]) {
       concurrency.general_workers,
       concurrency.writer_workers
   );
-  std::unique_ptr<holder::api::TranslationPreviewJobs> translation_jobs;
-#ifdef HOLDER_ENABLE_NATIVE_TRANSLATION
-  translation_jobs = holder::translation::make_native_translation_jobs(paths.data_dir);
-#endif
+  auto translation_jobs = holder::translation::make_native_translation_jobs(paths.data_dir);
   holder::api::HttpServer server(
       bind,
       port,

@@ -61,8 +61,7 @@ include(GNUInstallDirs)
 option(CARD_SERVER_ENABLE_MD4C "Enable markdown parsing via md4c" ON)
 option(CARD_SERVER_ENABLE_LIBGIT2 "Enable git support via libgit2" ON)
 option(HOLDER_ENABLE_ENCRYPTED_GIT "Enable encrypted_git feature paths" ON)
-option(HOLDER_ENABLE_NATIVE_TRANSLATION "Enable the experimental local CTranslate2 engine" OFF)
-option(HOLDER_BUNDLE_FRENCH_TRANSLATION "Bundle French to English model data in native translation builds" ON)
+option(HOLDER_BUNDLE_FRENCH_TRANSLATION "Bundle French to English model data" ON)
 set(HOLDER_FRENCH_TRANSLATION_ARCHIVE "" CACHE FILEPATH "Use a local copy of the pinned French translation archive")
 option(HOLDER_ENABLE_LANGUAGE_DETECTION "Enable local source-language detection with libexttextcat" OFF)
 option(HOLDER_USE_SYSTEM_CASTE "Use packaged libcaste instead of submodules/caste" OFF)
@@ -382,14 +381,19 @@ add_library(holder_translation_text STATIC
 )
 target_include_directories(holder_translation_text PRIVATE src "${HOLDER_COMMON_DIR}/src")
 target_link_libraries(holder_translation_text PRIVATE ${HOLDER_CORE_TARGET} ${HOLDER_UTF8PROC_TARGET})
-if(HOLDER_ENABLE_LANGUAGE_DETECTION)
+if(APPLE)
+  include(cmake/MacOSLanguageDetection.cmake)
+  target_link_libraries(holder_translation_text PRIVATE holder_exttextcat)
+elseif(HOLDER_ENABLE_LANGUAGE_DETECTION)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(EXTTEXTCAT REQUIRED IMPORTED_TARGET libexttextcat>=3.4.7)
   set(HOLDER_LANGUAGE_FINGERPRINTS_DIR "/usr/share/libexttextcat" CACHE PATH
     "Directory containing the libexttextcat fingerprint catalogue")
+  target_link_libraries(holder_translation_text PRIVATE PkgConfig::EXTTEXTCAT)
+endif()
+if(APPLE OR HOLDER_ENABLE_LANGUAGE_DETECTION)
   target_compile_definitions(holder_translation_text PRIVATE
     HOLDER_LANGUAGE_FINGERPRINTS_DIR="${HOLDER_LANGUAGE_FINGERPRINTS_DIR}")
-  target_link_libraries(holder_translation_text PRIVATE PkgConfig::EXTTEXTCAT)
 endif()
 
 add_executable(holderd
@@ -580,43 +584,38 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 # Link libs
-if(HOLDER_ENABLE_NATIVE_TRANSLATION)
-  include(packaging/french-translation-model.cmake)
-  find_package(ctranslate2 4.9 CONFIG REQUIRED)
-  find_package(ICU REQUIRED COMPONENTS i18n uc)
-  find_path(HOLDER_SENTENCEPIECE_INCLUDE_DIR sentencepiece_processor.h REQUIRED)
-  find_library(HOLDER_SENTENCEPIECE_LIBRARY sentencepiece REQUIRED)
-  find_package(absl CONFIG REQUIRED)
-  find_package(LibArchive REQUIRED)
-  if(MSVC)
-    set_property(SOURCE src/translation/MosesBpe.cpp APPEND PROPERTY COMPILE_OPTIONS /utf-8)
-  endif()
-  target_sources(holderd PRIVATE src/translation/MosesBpe.cpp
-    src/translation/NativeTranslation.cpp
-    src/translation/NativeTranslationPacks.cpp)
-  target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_SENTENCEPIECE_INCLUDE_DIR}")
-  set_property(SOURCE src/app/DaemonApp.cpp APPEND PROPERTY
-    COMPILE_DEFINITIONS HOLDER_ENABLE_NATIVE_TRANSLATION=1)
-  set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
-    COMPILE_DEFINITIONS HOLDER_CTRANSLATE2_VERSION="${ctranslate2_VERSION}")
-  target_link_libraries(holderd PRIVATE CTranslate2::ctranslate2 ICU::i18n ICU::uc absl::status
-    LibArchive::LibArchive
-    "${HOLDER_SENTENCEPIECE_LIBRARY}")
-  if(WIN32 AND VCPKG_TARGET_TRIPLET)
-    # The vcpkg SentencePiece archive does not carry its link dependencies.
-    find_package(Protobuf CONFIG REQUIRED)
-    target_link_libraries(holderd PRIVATE protobuf::libprotobuf-lite
-      absl::strings absl::flags absl::flags_parse absl::log absl::check)
-  endif()
-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set_property(TARGET holderd APPEND PROPERTY LINK_DEPENDS
-      "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCTranslate2Elf.cmake")
-    add_custom_command(TARGET holderd PRE_LINK
-      COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}"
-        "-DLIBRARY=$<TARGET_FILE:CTranslate2::ctranslate2>"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCTranslate2Elf.cmake"
-      VERBATIM)
-  endif()
+find_package(ICU REQUIRED COMPONENTS i18n uc)
+find_path(HOLDER_SENTENCEPIECE_INCLUDE_DIR sentencepiece_processor.h REQUIRED)
+find_library(HOLDER_SENTENCEPIECE_LIBRARY sentencepiece REQUIRED)
+find_package(absl CONFIG REQUIRED)
+find_package(LibArchive REQUIRED)
+include(cmake/CTranslate2Runtime.cmake)
+if(MSVC)
+  set_property(SOURCE src/translation/MosesBpe.cpp APPEND PROPERTY COMPILE_OPTIONS /utf-8)
+endif()
+target_sources(holderd PRIVATE src/translation/MosesBpe.cpp
+  src/translation/NativeTranslation.cpp
+  src/translation/NativeTranslationPacks.cpp)
+target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_SENTENCEPIECE_INCLUDE_DIR}")
+set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
+  COMPILE_DEFINITIONS HOLDER_CTRANSLATE2_VERSION="${ctranslate2_VERSION}")
+target_link_libraries(holderd PRIVATE CTranslate2::ctranslate2 ICU::i18n ICU::uc absl::status
+  LibArchive::LibArchive
+  "${HOLDER_SENTENCEPIECE_LIBRARY}")
+if(WIN32 AND VCPKG_TARGET_TRIPLET)
+  # The vcpkg SentencePiece archive does not carry its link dependencies.
+  find_package(Protobuf CONFIG REQUIRED)
+  target_link_libraries(holderd PRIVATE protobuf::libprotobuf-lite
+    absl::strings absl::flags absl::flags_parse absl::log absl::check)
+endif()
+if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|FreeBSD)$")
+  set_property(TARGET holderd APPEND PROPERTY LINK_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCTranslate2Elf.cmake")
+  add_custom_command(TARGET holderd PRE_LINK
+    COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}"
+      "-DLIBRARY=$<TARGET_FILE:CTranslate2::ctranslate2>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckCTranslate2Elf.cmake"
+    VERBATIM)
 endif()
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 target_link_libraries(holderd PRIVATE
@@ -776,6 +775,19 @@ install(TARGETS holderctl holder-mcp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 holder_stage_windows_runtime(holderd)
 holder_stage_windows_runtime(holderctl)
 
+if(HOLDER_BUILT_CTRANSLATE2_PREFIX)
+  file(RELATIVE_PATH runtime_lib_dir "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}")
+  if(APPLE)
+    set_property(TARGET holderd APPEND PROPERTY INSTALL_RPATH "@loader_path/${runtime_lib_dir}")
+  else()
+    set_property(TARGET holderd APPEND PROPERTY INSTALL_RPATH "\$ORIGIN/${runtime_lib_dir}")
+  endif()
+  install(DIRECTORY "${HOLDER_BUILT_CTRANSLATE2_PREFIX}/lib/" DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    FILES_MATCHING PATTERN "libctranslate2*.dylib" PATTERN "libctranslate2.so.*")
+  install(DIRECTORY "${HOLDER_BUILT_CTRANSLATE2_PREFIX}/share/ctranslate2/licenses/"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/holder-daemon/licenses/ctranslate2")
+endif()
+
 install(
   FILES "${HOLDER_CORE_SCHEMA}"
   DESTINATION ${CMAKE_INSTALL_DATADIR}/holder-daemon/schema
@@ -788,8 +800,9 @@ install(FILES
 install(FILES ${HOLDER_API_DIR}/openapi.yaml DESTINATION ${CMAKE_INSTALL_DATADIR}/holder-daemon)
 install(DIRECTORY assets/swagger-ui DESTINATION ${CMAKE_INSTALL_DATADIR}/holder-daemon/assets)
 
-if(HOLDER_ENABLE_NATIVE_TRANSLATION AND HOLDER_BUNDLE_FRENCH_TRANSLATION)
-  set(french_model_stage "${CMAKE_CURRENT_BINARY_DIR}/bundled-translation")
+if(HOLDER_BUNDLE_FRENCH_TRANSLATION)
+  include(packaging/french-translation-model.cmake)
+  set(french_model_stage "${CMAKE_CURRENT_BINARY_DIR}/translation-models")
   set(french_model_stamp "${french_model_stage}/fr-en/.archive-sha256")
   set(french_model_files ${HOLDER_FRENCH_MODEL_FILES} french-translation-NOTICE.txt)
   list(TRANSFORM french_model_files PREPEND "${french_model_stage}/fr-en/")

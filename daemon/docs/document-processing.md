@@ -70,10 +70,12 @@ a sentence past the native model's 150-token limit, Holder retries that page
 with the original breaks. The saved extraction, its search index and existing
 translations stay unchanged.
 
-Linux release builds enable local source-language detection. The AppImage
-ships the fingerprint catalogue, and the Debian package uses the
-`libexttextcat-data` dependency. For a local build, install `libexttextcat-dev`
-and `libexttextcat-data` and configure with `-DHOLDER_ENABLE_LANGUAGE_DETECTION=ON`.
+macOS builds enable local source-language detection and fetch the pinned
+libexttextcat source and fingerprints. The CI artifact and app bundle include
+the fingerprints. Linux release builds also enable detection. The AppImage
+ships the catalogue, and the Debian package uses `libexttextcat-data`. For a
+local Linux build, install `libexttextcat-dev` and `libexttextcat-data` and
+configure with `-DHOLDER_ENABLE_LANGUAGE_DETECTION=ON`.
 Set `HOLDER_LANGUAGE_FINGERPRINTS_DIR` to use another catalogue.
 On a native translation preview request, omit `source_language` to try
 detection on the saved text. Short or ambiguous samples and samples that
@@ -81,33 +83,21 @@ disagree require an explicit source language. If the source appears to be
 in the target language, the preview stops before invoking the translator.
 The translation engine still needs a model for the resolved pair.
 
-Enable `HOLDER_ENABLE_NATIVE_TRANSLATION` at CMake configure time with a
-CPU build of CTranslate2 4.9 and the development packages for SentencePiece,
-Abseil, ICU, libcurl and libarchive. On Ubuntu these include
-`libsentencepiece-dev`, `libabsl-dev`, `libicu-dev`, `libcurl4-openssl-dev`,
-and `libarchive-dev`. The normal daemon build leaves this option off.
+Daemon builds use CPU-only CTranslate2 4.9.1 and the development packages in
+the [setup instructions](../README.md#install-dependencies). The Windows
+presets install the pinned runtime through vcpkg. On other platforms, CMake
+builds it in the daemon build directory if it cannot find an existing install
+of that version. Build and packaging jobs with a prebuilt runtime can add its
+install directory to `CMAKE_PREFIX_PATH`.
 
 The [macOS setup](../README.md#macos) installs the libraries needed by the CI
 backend artifact, which bundles CTranslate2. If `holderd --version` reports a
 missing dylib, use `otool -L` to check the library version the artifact expects.
 
-On Linux, use an isolated shared build of CTranslate2. Its bundled spdlog and
-fmt must stay private to the library so they can coexist with the daemon's
-logging libraries. The daemon build checks the library's exports. From the
-Holder repository root, build upstream CTranslate2 v4.9.1 with its submodules
-initialised and point Holder's CMake configuration at the resulting prefix.
-
-```sh
-cmake -S "$ct2_source" -B "$ct2_build" -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_PREFIX="$ct2_prefix" \
-  -DBUILD_SHARED_LIBS=ON -DBUILD_CLI=OFF -DWITH_MKL=OFF -DWITH_RUY=ON \
-  -DRUY_MINIMAL_BUILD=ON -DOPENMP_RUNTIME=NONE \
-  "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--version-script=$PWD/daemon/cmake/ctranslate2-elf.map"
-cmake --build "$ct2_build" --parallel
-cmake --install "$ct2_build"
-cmake -S daemon -B daemon/build -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
-  -DCMAKE_PREFIX_PATH="$ct2_prefix"
-```
+On Linux and FreeBSD, the daemon build checks that the runtime keeps its
+bundled spdlog and fmt symbols private so they can coexist with the daemon's
+logging libraries. Use `daemon/packaging/build-ctranslate2.sh` when preparing
+a separate runtime install for those builds.
 
 ### Adding languages
 
@@ -198,9 +188,8 @@ representative documents in each language.
 
 ### Bundling French → English
 
-Native translation builds stage the pinned Argos French → English 1.9 model
-by default. Set `-DHOLDER_BUNDLE_FRENCH_TRANSLATION=OFF` to build the native
-engine without the bundled model.
+Daemon builds stage the pinned Argos French → English 1.9 model by default.
+Set `-DHOLDER_BUNDLE_FRENCH_TRANSLATION=OFF` to omit the bundled model.
 The build verifies the 66.6 MB archive and stages about 81.8 MB of files,
 including the upstream README and the OPUS-MT CC BY 4.0 attribution.
 Set `HOLDER_FRENCH_TRANSLATION_ARCHIVE` to a local copy of the pinned archive
