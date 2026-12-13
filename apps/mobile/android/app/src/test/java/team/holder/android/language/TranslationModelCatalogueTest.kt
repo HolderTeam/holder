@@ -113,6 +113,32 @@ class TranslationModelCatalogueTest {
     }
 
     @Test
+    fun wifiOnlyDownloadChecksTheNetworkAgainBeforeHandingOver() = runBlocking {
+        val store = FakeStore()
+        val allowed = MutableStateFlow<Boolean?>(true)
+        // On Wi-Fi at the tap, gone by the time the download would start.
+        val unmetered = MutableStateFlow(false)
+        val catalogue = catalogue(store, allowed, unmetered)
+
+        catalogue.download("fr", allowMeteredNetwork = false, meteredNow = false)
+        allowed.value = false
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+
+        assertEquals(emptyList<Pair<String, Boolean>>(), store.downloads)
+    }
+
+    @Test
+    fun downloadOverMobileDataDoesNotWaitForWifi() = runBlocking {
+        val store = FakeStore()
+        val catalogue = catalogue(store, unmetered = MutableStateFlow(false))
+
+        catalogue.download("fr", allowMeteredNetwork = true, meteredNow = true)
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+
+        assertEquals(listOf("fr" to false), store.downloads)
+    }
+
+    @Test
     fun aWaitingLanguageIgnoresAnotherRequest() = runBlocking {
         val store = FakeStore()
         val unmetered = MutableStateFlow(false)

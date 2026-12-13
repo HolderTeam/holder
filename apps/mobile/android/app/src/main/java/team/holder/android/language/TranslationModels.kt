@@ -49,8 +49,8 @@ internal interface TranslationModelStore {
  * Downloads, deletes and lists translation models, and publishes their state.
  *
  * A download that waits for Wi-Fi waits here, not in Android's download queue, so the privacy
- * choice is checked again when Wi-Fi arrives. Turning on Strict Privacy drops waiting downloads.
- * A download that has already started is left to finish; nothing new starts under Strict.
+ * choice is checked again when Wi-Fi arrives. Turning on Strict Privacy drops waiting downloads,
+ * and [OnDeviceMlKit.setAllowed] cancels any already handed to Android.
  */
 internal class TranslationModelCatalogue(
     private val scope: CoroutineScope,
@@ -83,16 +83,18 @@ internal class TranslationModelCatalogue(
     }
 
     fun download(language: String, allowMeteredNetwork: Boolean, meteredNow: Boolean) {
-        val waits = !allowMeteredNetwork && meteredNow
-        change(language, if (waits) LanguageModelState.WaitingForWifi else LanguageModelState.Downloading) {
-            if (waits) {
+        val wifiOnly = !allowMeteredNetwork
+        val initial = if (wifiOnly && meteredNow) LanguageModelState.WaitingForWifi else LanguageModelState.Downloading
+        change(language, initial) {
+            // Checked again here, not only at the tap: Wi-Fi may have gone in between.
+            if (wifiOnly) {
                 val (stillAllowed, _) = combine(allowed, unmetered) { allowed, unmetered -> allowed to unmetered }
                     .first { (allowed, unmetered) -> allowed != true || unmetered }
                 // Strict Privacy, or no choice at all, drops the wait without an error.
                 if (stillAllowed != true) return@change
                 active.update { it + (language to LanguageModelState.Downloading) }
             }
-            store.download(language, wifiOnly = !allowMeteredNetwork)
+            store.download(language, wifiOnly)
             finish { (it ?: setOf(builtIn)) + language }
         }
     }
