@@ -55,6 +55,10 @@ import team.holder.android.HolderCardLinks
 import team.holder.android.HolderNative
 import team.holder.android.HolderCardNeighbours
 import team.holder.android.HolderSettings
+import team.holder.android.OnDeviceMlKit
+import team.holder.android.language.LanguageIdentificationDialog
+import team.holder.android.language.cardProse
+import team.holder.android.rememberOnDeviceMlKitLauncher
 import team.holder.android.splitTitleLine
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
@@ -88,6 +92,9 @@ fun CardViewScreen(
     var showDeleteDialog by remember(projectId, cardId) { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var cardMeta by remember(cardId, refreshKey) { mutableStateOf<HolderCard?>(null) }
+    val mlKitAllowed by remember(context) { OnDeviceMlKit.allowed(context) }.collectAsState(initial = null)
+    val withMlKit = rememberOnDeviceMlKitLauncher()
+    var identifyingText by remember(cardId, refreshKey) { mutableStateOf<String?>(null) }
 
     // Back exits focus mode instead of leaving the card, mirroring a video player's fullscreen.
     // Entering focus mode -- and the rest of the bottom action bar -- now lives in
@@ -155,6 +162,17 @@ fun CardViewScreen(
                                         context.startActivity(Intent.createChooser(intent, null))
                                     },
                                 )
+                                // Strict Privacy Mode hides it rather than asking again.
+                                if (mlKitAllowed != false) {
+                                    DropdownMenuItem(
+                                        text = { Text("Identify language") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            val prose = cardProse(loaded!!.value)
+                                            withMlKit { identifyingText = prose }
+                                        },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text("Delete") },
                                     onClick = {
@@ -253,6 +271,10 @@ fun CardViewScreen(
                 }
             }
         }
+    }
+
+    identifyingText?.let { text ->
+        if (mlKitAllowed == true) LanguageIdentificationDialog(text) { identifyingText = null }
     }
 
     if (showDeleteDialog) {

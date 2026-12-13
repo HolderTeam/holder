@@ -307,6 +307,8 @@ class ResourceAttachmentViewerTest {
             composeRule.onAllNodesWithText("Meeting notes").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Meeting notes").performTextReplacement("Reviewed meeting notes")
+        composeRule.onNodeWithText("Identify language").performClick()
+        awaitText("English")
         composeRule.waitForIdle()
         scenario.recreate()
         showScreens()
