@@ -88,12 +88,4 @@ void require_no_link_below(
   }
 }
 
-void RealFs::write_file(const std::filesystem::path& path, const std::string& content) const {
-  std::ofstream out(path, std::ios::binary);
-  if (!out.is_open()) {
-    throw std::runtime_error("Failed to open for write: " + path.string());
-  }
-  out << content;
-}
-
 } // namespace holder::core

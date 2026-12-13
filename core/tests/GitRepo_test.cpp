@@ -8,13 +8,25 @@
 
 #include "core_test_helpers.h"
 #include "git/GitRepo.h"
+#include "platform/Fs.h"
 #include <git2.h>
 
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <memory>
 #include <sstream>
+
+#ifdef _WIN32
+#include <aclapi.h>
+#include <sddl.h>
+#include <windows.h>
+#else
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 namespace {
 
@@ -118,6 +130,140 @@ void seed_bare_remote_branch(
 }
 
 } // namespace
+
+#ifndef _WIN32
+TEST_CASE("GitRepo preserves the working tree and index after a short write", "[git]") {
+  namespace fs = std::filesystem;
+  const auto root = make_temp_dir();
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  const holder::core::RealFs files;
+  const auto existing = fs::path("cards") / "existing.md";
+  repo.write_file(existing, "previous text");
+  repo.stage_path(existing);
+  repo.commit("Save original");
+  const auto index_before = files.read_file(root / ".git/index");
+
+  auto destination = existing;
+  SECTION("an existing file") {}
+  SECTION("a new file") { destination = existing.parent_path() / "new.md"; }
+
+  // Make the kernel accept part of the write and then reject the remainder.
+  // Keep the file limit scoped to this operation, even when a check throws.
+  struct WriteLimit {
+    struct rlimit previous {};
+    struct sigaction previous_signal {};
+    bool limited = false;
+    bool signal_changed = false;
+    ~WriteLimit() {
+      if (limited) setrlimit(RLIMIT_FSIZE, &previous);
+      if (signal_changed) sigaction(SIGXFSZ, &previous_signal, nullptr);
+    }
+  };
+  {
+    WriteLimit limit;
+    REQUIRE(getrlimit(RLIMIT_FSIZE, &limit.previous) == 0);
+    struct sigaction ignore {};
+    ignore.sa_handler = SIG_IGN;
+    sigemptyset(&ignore.sa_mask);
+    REQUIRE(sigaction(SIGXFSZ, &ignore, &limit.previous_signal) == 0);
+    limit.signal_changed = true;
+    auto restricted = limit.previous;
+    restricted.rlim_cur = 1024;
+    REQUIRE(setrlimit(RLIMIT_FSIZE, &restricted) == 0);
+    limit.limited = true;
+    const auto save = [&] {
+      repo.write_file(destination, std::string(4096, 'x'));
+      repo.stage_path(destination);
+    };
+    REQUIRE_THROWS_WITH(save(), Catch::Matchers::ContainsSubstring("Failed to write replacement"));
+  }
+  CHECK(files.read_file(root / existing) == "previous text");
+  if (destination != existing) CHECK_FALSE(fs::exists(root / destination));
+  CHECK(files.read_file(root / ".git/index") == index_before);
+  CHECK(
+      std::distance(
+          fs::directory_iterator(root / existing.parent_path()),
+          fs::directory_iterator()
+      ) == 1
+  );
+}
+#else
+TEST_CASE("GitRepo preserves the working tree when Windows refuses replacement", "[git]") {
+  namespace fs = std::filesystem;
+  const auto root = make_temp_dir();
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  const holder::core::RealFs files;
+  const auto relative = fs::path("cards") / "existing.md";
+  const auto path = root / relative;
+  repo.write_file(relative, "previous text");
+  repo.stage_path(relative);
+  repo.commit("Save original");
+  const auto index_before = files.read_file(root / ".git/index");
+
+  const auto save = [&] {
+    repo.write_file(relative, "replacement");
+    repo.stage_path(relative);
+  };
+
+  SECTION("An open reader forbids replacement") {
+    const auto read_handle = CreateFileW(
+        path.c_str(),
+        GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    REQUIRE(read_handle != INVALID_HANDLE_VALUE);
+    const std::unique_ptr<void, decltype(&CloseHandle)> reader(read_handle, CloseHandle);
+    REQUIRE_THROWS_WITH(save(), Catch::Matchers::ContainsSubstring("Failed to replace file"));
+  }
+
+  SECTION("The file allows writes but the ACL denies replacement") {
+    const auto set_dacl = [](const fs::path& target, const wchar_t* rules) {
+      PSECURITY_DESCRIPTOR descriptor = nullptr;
+      REQUIRE(ConvertStringSecurityDescriptorToSecurityDescriptorW(
+          rules,
+          SDDL_REVISION_1,
+          &descriptor,
+          nullptr
+      ));
+      const std::unique_ptr<void, decltype(&LocalFree)> security(descriptor, LocalFree);
+      BOOL present = FALSE;
+      BOOL defaulted = FALSE;
+      PACL dacl = nullptr;
+      REQUIRE(GetSecurityDescriptorDacl(descriptor, &present, &dacl, &defaulted));
+      REQUIRE(present);
+      REQUIRE(
+          SetNamedSecurityInfoW(
+              const_cast<wchar_t*>(target.c_str()),
+              SE_FILE_OBJECT,
+              DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+              nullptr,
+              nullptr,
+              dacl,
+              nullptr
+          ) == ERROR_SUCCESS
+      );
+    };
+
+    // Grant directory access except FILE_DELETE_CHILD. Deny DELETE on the
+    // file itself. A staging file with this final DACL cannot be reopened
+    // by name for cleanup.
+    set_dacl(path.parent_path(), L"D:P(A;;0x1f01bf;;;WD)");
+    set_dacl(path, L"D:P(D;;SD;;;WD)(A;;FA;;;WD)");
+    CHECK_THROWS_WITH(save(), Catch::Matchers::ContainsSubstring("Failed to replace file"));
+    set_dacl(path, L"D:P(A;;FA;;;OW)");
+    set_dacl(path.parent_path(), L"D:P(A;;FA;;;OW)");
+  }
+  CHECK(files.read_file(path) == "previous text");
+  CHECK(files.read_file(root / ".git/index") == index_before);
+  CHECK(std::distance(fs::directory_iterator(path.parent_path()), fs::directory_iterator()) == 1);
+}
+#endif
 
 TEST_CASE("GitRepo throws when not opened", "[git]") {
   holder::git::GitRepo repo;
