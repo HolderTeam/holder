@@ -36,7 +36,7 @@ Start an interface change in the contract. Describe the operation and its meanin
 
 Generated files are committed so they can be reviewed and built without the contract tooling. Edit their source declarations or generators, then regenerate. When a target cannot express a declaration, extend its generator or revise the design explicitly; generation must not silently drop part of the contract.
 
-Review both shape and meaning. Generated-file checks detect drift. Compilation checks that implementations and consumers fit the generated interfaces. Conformance tests exercise the real C and HTTP interfaces against declared types and behavioral expectations. Compatibility includes changes in meaning even when signatures stay the same; see the [HTTP compatibility policy](../api/README.md#changing-the-contract) and [core's consumption model](../core/README.md#consumption-model).
+Review both shape and meaning. Generated-file checks detect drift. Compilation checks that implementations and consumers fit the generated interfaces. Conformance tests exercise the real C and HTTP interfaces against declared types and behavioral expectations. Compatibility includes changes in meaning even when signatures stay the same; see the [HTTP compatibility policy](../api/README.md#changing-the-contract) and [core's consumption model](../core/docs/consuming-core.md#consumption-model).
 
 ## Working on the contract
 

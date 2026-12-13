@@ -1,40 +1,15 @@
 # holder-core
 
-`holder-core` is Holder's platform-independent storage and domain library.
+Holder's shared library for storing, searching and syncing project data.
 
-This contains the parts that are shared by the daemon and the embedded clients such as Android.
-
-- SQLite repositories and migrations.
-- Card, project, resource, sync-policy, search-index, and AI data models.
-- Git repository operations built on libgit2.
-- Project privacy, encryption, and secret storage abstractions.
-
-The daemon and the Android apps owns their own process supervision, HTTP routes, local model runners, platform startup paths, and service behavior.
-
-## Dependecies
-
-To build it you need the required dependencies:
-
-- SQLite
-- libgit2
-- libsodium
-- md4c
-- utf8proc
-- OpenSSL
-- nlohmann-json
-- yaml-cpp
-- spdlog
-
-Operating specific dependencies are outlined below.
+## Install dependencies
 
 ### Fedora
 
 ```sh
 sudo dnf install -y gcc-c++ cmake ninja-build git pkgconf-pkg-config \
   sqlite-devel 'pkgconfig(libgit2)' libsodium-devel md4c-devel utf8proc-devel \
-  openssl-devel json-devel yaml-cpp-devel spdlog-devel catch-devel \
-  libsecret-devel ccache lcov gcovr valgrind libasan libubsan libtsan \
-  clang18-tools-extra
+  openssl-devel json-devel yaml-cpp-devel spdlog-devel catch-devel libsecret-devel
 ```
 
 ### Ubuntu / Debian
@@ -43,43 +18,31 @@ sudo dnf install -y gcc-c++ cmake ninja-build git pkgconf-pkg-config \
 sudo apt update
 sudo apt install -y build-essential cmake ninja-build git pkg-config \
   libsqlite3-dev libgit2-dev libsodium-dev libmd4c-dev libutf8proc-dev libssl-dev \
-  nlohmann-json3-dev libyaml-cpp-dev libspdlog-dev catch2 libsecret-1-dev \
-  ccache lcov gcovr
+  nlohmann-json3-dev libyaml-cpp-dev libspdlog-dev catch2 libsecret-1-dev
 ```
 
-### macOS (Homebrew)
+### macOS
 
-You need Xcode Command Line Tools and Homebrew installed:
+Install the Xcode Command Line Tools (`xcode-select --install`) and [Homebrew](https://brew.sh/) before running `brew install`.
 
 ```sh
-brew install cmake ninja git pkg-config ccache \
-  sqlite libgit2 libsodium md4c utf8proc openssl@3 \
-  nlohmann-json yaml-cpp spdlog catch2
-
-./make.sh
+brew install cmake ninja git pkg-config sqlite libgit2 libsodium md4c \
+  utf8proc openssl@3 nlohmann-json yaml-cpp spdlog catch2
 ```
 
 ### Windows
 
-Where did the instructions go? Also make a proper link to ../release/website/develop/windows/core.md
+Follow the [Windows Core build guide](../release/website/develop/windows/core.md) for Visual Studio setup and the build commands. [Published guide](https://www.holder.team/develop/windows/core/#developer-powershell)
 
-Which is rendered at https://www.holder.team/develop/windows/core/
+## Build and test on Linux or macOS
 
-
-## Build
+Run these commands from the repository root.
 
 ```sh
+cd core
 ./make.sh
 ```
 
-That configures CMake, builds `libholder` and the core tests, and runs CTest.
-A C++20 compiler and CMake 3.22 or newer are required; Ninja is recommended.
+This builds `libholder` and runs the Core tests. The build requires CMake 3.22 or later and a C++20 compiler.
 
-The raw CMake commands are:
-
-```sh
-cmake -S . -B build
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-```
-
+[Card lifecycle](docs/card-lifecycle.md) · [Build and test reference](docs/build-and-test.md) · [Using Core and its SDK](docs/consuming-core.md)
