@@ -409,7 +409,7 @@ public class MainController : Object, IAiRunContext {
         return store_sync_controller.has_card_summary(card_id);
     }
 
-    internal void add_card_summary(CardSummary card) {
+    public void add_card_summary(CardSummary card) {
         store_sync_controller.add_card_summary(card);
     }
 

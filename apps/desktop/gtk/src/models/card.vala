@@ -250,7 +250,7 @@ public class SearchCardResult : Object {
     }
 }
 
-internal struct PdfSearchRange {
+public struct PdfSearchRange {
     public int start_byte;
     public int end_byte;
 
@@ -270,8 +270,8 @@ public class SearchPdfResult : SearchCardResult {
     public string? translation_id { get; private set; }
     public string? attachment_sha256 { get; private set; }
     internal string? highlight_phrase { get; set; }
-    internal PdfSearchRange[] snippet_ranges = {};
-    internal PdfSearchRange[] page_match_ranges = {};
+    public PdfSearchRange[] snippet_ranges = {};
+    public PdfSearchRange[] page_match_ranges = {};
 
     public SearchPdfResult(string resource_id, string asset_id, string filename,
                            int page_number, string snippet, double rank, string extraction_id,
