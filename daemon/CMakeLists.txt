@@ -785,11 +785,9 @@ if(UNIX AND ctranslate2_type STREQUAL "SHARED_LIBRARY")
   endif()
   install(IMPORTED_RUNTIME_ARTIFACTS CTranslate2::ctranslate2
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-endif()
-
-if(HOLDER_BUILT_CTRANSLATE2_PREFIX)
-  install(DIRECTORY "${HOLDER_BUILT_CTRANSLATE2_PREFIX}/share/ctranslate2/licenses/"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/holder-daemon/licenses/ctranslate2")
+  # The runtime built by packaging/build-ctranslate2.sh ships notices beside lib/.
+  install(DIRECTORY "$<TARGET_FILE_DIR:CTranslate2::ctranslate2>/../share/ctranslate2/licenses/"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/holder-daemon/ctranslate2" OPTIONAL)
 endif()
 
 install(

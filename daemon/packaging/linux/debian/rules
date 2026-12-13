@@ -23,8 +23,6 @@ override_dh_auto_configure:
 
 override_dh_auto_install:
 	dh_auto_install --buildsystem=cmake+ninja --builddirectory=build --destdir="$(daemon_package)"
-	install -d "$(daemon_package)/usr/share/doc/holder-daemon/ctranslate2"
-	cp -a "$(translation_runtime)/share/ctranslate2/licenses/." "$(daemon_package)/usr/share/doc/holder-daemon/ctranslate2/"
 
 override_dh_auto_test:
 	# Tests are covered by CI; package builds disable BUILD_TESTING.

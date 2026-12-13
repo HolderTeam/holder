@@ -131,9 +131,7 @@ runs:
           | awk '$1 == "libctranslate2.so.4" { print $3 }')"
         test -n "$resolved"
         test "$(realpath "$resolved")" = "$(realpath "$runtime")"
-        install -d "${stage_dir}/usr/share/doc/holder-daemon/ctranslate2"
-        cp -a "$RUNNER_TEMP/holder-ctranslate2/install/share/ctranslate2/licenses/." \
-          "${stage_dir}/usr/share/doc/holder-daemon/ctranslate2/"
+        test -s "${stage_dir}/usr/share/doc/holder-daemon/ctranslate2/CTranslate2.txt"
         cmake "-DDESTINATION=${stage_dir}/usr/share/holder-daemon/tessdata" \
           -P packaging/stage-ocr-data.cmake
         fingerprint_dir="${stage_dir}/usr/share/holder-daemon/language-fingerprints"
