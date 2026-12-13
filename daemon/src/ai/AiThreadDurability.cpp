@@ -3,10 +3,13 @@
 #include "ai/AiThreadManifest.h"
 #include "ai/AiThreadRepo.h"
 #include "git/GitOps.h"
+#include "platform/Fs.h"
 #include "project/ProjectRepo.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <stdexcept>
+#include <string_view>
 
 namespace holder::ai {
 namespace {
@@ -18,6 +21,33 @@ holder::model::Project require_project(holder::platform::Db& db, const std::stri
 }
 
 } // namespace
+
+std::filesystem::path checked_ai_thread_manifest_path(
+    const std::filesystem::path& root,
+    const std::string& thread_id
+) {
+  const std::string_view id(thread_id);
+  // IDs supply the filename and both shard names. Keep them portable across
+  // filesystems, including Windows' separator and trailing-dot rules.
+  if (id.size() < 4 || id.find_first_of("/\\:<>|\"?*") != id.npos ||
+      std::ranges::any_of(
+          id,
+          [](unsigned char ch) {
+            return ch < 32;
+          }
+      ) ||
+      id[1] == '.' || id[1] == ' ' || id[3] == '.' || id[3] == ' ')
+    throw std::invalid_argument("Invalid AI thread ID for a project file.");
+
+  const auto relative = std::filesystem::path(ai_thread_manifest_rel_path(thread_id));
+  holder::core::require_no_link_below(root, relative);
+  // The root itself may be an alias chosen by the owner. Resolve it before
+  // comparing so aliases beneath it, including junctions, are refused.
+  const auto resolved_root = std::filesystem::weakly_canonical(root);
+  if (std::filesystem::weakly_canonical(resolved_root / relative) != resolved_root / relative)
+    throw std::runtime_error("AI thread manifest path resolves through a link inside the project.");
+  return relative;
+}
 
 void persist_ai_thread(
     holder::platform::Db& db,
@@ -35,11 +65,14 @@ void remove_ai_thread_manifest(holder::platform::Db& db, const holder::model::Ai
   const auto project = require_project(db, thread.project_id);
   holder::git::RealGitOps git;
   auto operation = git.lock_operation(project.root_path);
-  git.open_or_init(project.root_path);
-  const auto rel_path = holder::ai::ai_thread_manifest_rel_path(thread.thread_id);
+  const auto rel_path = checked_ai_thread_manifest_path(project.root_path, thread.thread_id);
   const auto full_path = std::filesystem::path(project.root_path) / rel_path;
-  if (!std::filesystem::exists(full_path)) return;
-  std::filesystem::remove(full_path);
+  const auto status = std::filesystem::symlink_status(full_path);
+  if (!std::filesystem::exists(status)) return;
+  if (!std::filesystem::is_regular_file(status))
+    throw std::runtime_error("AI thread manifest is not a regular file.");
+  git.open_or_init(project.root_path);
+  if (!std::filesystem::remove(full_path)) return;
   git.remove_path(rel_path);
   git.commit("Remove AI thread metadata");
 }

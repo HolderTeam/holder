@@ -5,8 +5,10 @@
 #include "api/AiThreadRead.h"
 #include "api/support/Time.h"
 #include "card/CardRepo.h"
+#include "git/RepoLocks.h"
 #include "project/ProjectRepo.h"
 
+#include <mutex>
 #include <utility>
 
 namespace holder::api {
@@ -45,11 +47,14 @@ AiThreadCreateResponse post_ai_threads(
   thread.updated_at = request.updated_at.value_or(std::nullopt).value_or(0);
   if (thread.updated_at <= 0) thread.updated_at = thread.created_at;
 
-  if (!holder::project::ProjectRepo(db).get(thread.project_id))
-    throw std::invalid_argument("Project not found.");
+  const auto project = holder::project::ProjectRepo(db).get(thread.project_id);
+  if (!project) throw std::invalid_argument("Project not found.");
   require_card(db, thread.card_id);
+  const auto mutex = holder::git::repo_mutex_for(project->root_path);
+  const std::lock_guard lock(*mutex);
   holder::ai::AiThreadRepo repo(db);
   if (repo.get(thread.thread_id)) throw holder::model::ConflictError("ai thread already exists");
+  holder::ai::checked_ai_thread_manifest_path(project->root_path, thread.thread_id);
   repo.create(thread);
   holder::ai::persist_ai_thread(db, thread, "Add AI thread metadata");
   return {true, {std::move(thread.thread_id)}};
