@@ -119,7 +119,7 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 "Holder on Android uses Google’s on-device machine learning technology (ML Kit) for text " +
-                    "recognition and language identification.",
+                    "recognition, language identification and translation.",
                 modifier,
             )
             Text("Your images and text stay on your device; they aren’t uploaded to Google.", modifier)
@@ -138,7 +138,7 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
             Column(Modifier.selectableGroup()) {
                 PrivacyOption(
                     "Recommended",
-                    "Make text in photos and scanned PDFs searchable, and identify languages.",
+                    "Make text in photos and scanned PDFs searchable, identify and translate languages.",
                     selected == true,
                 ) { select(true) }
                 PrivacyOption(
