@@ -80,6 +80,13 @@ class LanguageSummaryTest {
     }
 
     @Test
+    fun anAddressEndsAtANonBreakingSpace() {
+        assertEquals("Voir \u00A0Puis continuer.", cardProse("Voir https://exemple.fr\u00A0Puis continuer."))
+        assertEquals("Voir \u202F: la suite", cardProse("Voir www.exemple.fr\u202F: la suite"))
+        assertEquals("Écrire à \u00A0Marie", cardProse("Écrire à marie@exemple.fr\u00A0Marie"))
+    }
+
+    @Test
     fun proseOfAnEmptyCardIsEmpty() {
         assertEquals("", cardProse(""))
         assertEquals("", cardProse("```\ncode only\n```"))

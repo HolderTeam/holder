@@ -12,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import team.holder.android.language.LanguageEstimate
+import team.holder.android.language.cardProse
 import team.holder.android.language.identifyLanguage
 
 // Runs the bundled model, so it needs neither a network nor a model download.
@@ -56,6 +57,13 @@ class LanguageIdentificationDeviceTest {
             val estimate = identify(text)
             assertTrue("$text gave $estimate", estimate is LanguageEstimate.Confident || estimate is LanguageEstimate.Uncertain)
         }
+    }
+
+    // Android's regex engine is ICU, not the JVM's, so the address pattern is checked here too.
+    @Test
+    fun addressesEndAtNonBreakingSpacesOnAndroid() {
+        assertEquals("Voir \u00A0Puis continuer.", cardProse("Voir https://exemple.fr\u00A0Puis continuer."))
+        assertEquals("Voir \u202F: la suite", cardProse("Voir www.exemple.fr\u202F: la suite"))
     }
 
     @Test

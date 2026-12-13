@@ -23,8 +23,10 @@ private val proseParser: Parser = Parser.builder()
     .build()
 
 // URLs with any scheme, www. addresses and email addresses. Matched on the finished text, since
-// the parser can split an address containing * or _ into several nodes.
-private val ADDRESS = Regex("""(?i)\b[a-z][a-z0-9+.-]*://\S+|\bwww\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+""")
+// the parser can split an address containing * or _ into several nodes. An address ends at any
+// space, including the non-breaking ones French puts before : and ?; \S alone counts those as
+// part of the address on the JVM, though not on Android.
+private val ADDRESS = Regex("""(?i)\b[a-z][a-z0-9+.-]*://[^\s\p{Z}]+|\bwww\.[^\s\p{Z}]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+""")
 
 /**
  * The words a reader sees in a card's Markdown, for language identification. Code, URLs, images
