@@ -44,6 +44,18 @@ std::filesystem::path checked_ai_thread_manifest_path(
   // The root itself may be an alias chosen by the owner. Resolve it before
   // comparing so aliases beneath it, including junctions, are refused.
   const auto resolved_root = std::filesystem::weakly_canonical(root);
+  const auto require_directory_or_missing = [](const std::filesystem::path& path) {
+    const auto status = std::filesystem::symlink_status(path);
+    if (status.type() != std::filesystem::file_type::not_found &&
+        !std::filesystem::is_directory(status))
+      throw std::runtime_error("AI thread manifest parent is not a directory.");
+  };
+  auto parent = resolved_root;
+  require_directory_or_missing(parent);
+  for (const auto& component : relative.parent_path()) {
+    parent /= component;
+    require_directory_or_missing(parent);
+  }
   if (std::filesystem::weakly_canonical(resolved_root / relative) != resolved_root / relative)
     throw std::runtime_error("AI thread manifest path resolves through a link inside the project.");
   const auto status = std::filesystem::symlink_status(resolved_root / relative);

@@ -5,6 +5,7 @@
 #include "ai/AiThreadStateDurability.h"
 #include "api/AiThreadWrite.h"
 #include "http_test_helpers.h"
+#include "platform/Fs.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectStore.h"
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -90,11 +91,28 @@ TEST_CASE("AI thread creation can retry after clearing an obstructed manifest", 
     );
   };
 
-  fs::create_directories(manifest);
-  REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a regular file"));
+  auto obstruction = manifest;
+  SECTION("directory at the manifest path") {
+    fs::create_directories(obstruction);
+    REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a regular file"));
+    CHECK(fs::is_directory(obstruction));
+  }
+  SECTION("regular file at the immediate parent shard") {
+    obstruction = manifest.parent_path();
+    fs::create_directories(obstruction.parent_path());
+    std::ofstream(obstruction) << "Keep this file";
+    REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a directory"));
+    CHECK(holder::core::RealFs{}.read_file(obstruction) == "Keep this file");
+  }
+  SECTION("regular file at an earlier shard") {
+    obstruction = manifest.parent_path().parent_path();
+    fs::create_directories(obstruction.parent_path());
+    std::ofstream(obstruction) << "Keep this file";
+    REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a directory"));
+    CHECK(holder::core::RealFs{}.read_file(obstruction) == "Keep this file");
+  }
   CHECK_FALSE(threads.get("thread-two"));
-  REQUIRE(fs::is_directory(manifest));
-  REQUIRE(fs::remove(manifest));
+  REQUIRE(fs::remove(obstruction));
 
   REQUIRE_NOTHROW(create());
   CHECK(threads.get("thread-two").has_value());
