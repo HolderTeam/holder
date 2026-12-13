@@ -4,6 +4,7 @@
 #include "ai/AiThreadRepo.h"
 #include "ai/AiThreadStateDurability.h"
 #include "api/AiThreadWrite.h"
+#include "git/GitRepo.h"
 #include "http_test_helpers.h"
 #include "platform/Fs.h"
 #include "platform/ProjectFileRemoval.h"
@@ -163,6 +164,38 @@ TEST_CASE("AI thread deletion respects the project root and managed paths", "[du
     CHECK_THROWS(holder::api::delete_ai_threads_thread_id(f.db, thread->thread_id));
     CHECK(fs::is_directory(manifest));
     CHECK(threads.get(thread->thread_id).has_value());
+  }
+
+  SECTION("Git must name the same working directory") {
+    const auto other = f.root / "other-checkout";
+    const auto other_file = other / "ai_threads/th/re/thread-one.json";
+    fs::create_directories(other_file.parent_path());
+    std::ofstream(other_file) << "Other checkout";
+    const auto config = root / ".git/config";
+    std::ofstream(config, std::ios::app)
+        << "\n[core]\n\tworktree = " << other.generic_string() << "\n\tsymlinks = true\n";
+    const holder::core::RealFs files;
+    const auto config_before = files.read_file(config);
+    const auto index_before = files.read_file(root / ".git/index");
+    const auto manifest_before = files.read_file(manifest);
+    holder::git::GitRepo history;
+    history.open_existing_without_config_changes(root);
+    const auto workdir = history.working_directory();
+    REQUIRE(workdir);
+    REQUIRE(fs::equivalent(*workdir, other));
+    const auto head = history.head_oid();
+
+    REQUIRE_THROWS_WITH(
+        holder::api::delete_ai_threads_thread_id(f.db, thread->thread_id),
+        Catch::Matchers::ContainsSubstring("does not match")
+    );
+    CHECK(threads.get(thread->thread_id).has_value());
+    CHECK(files.read_file(manifest) == manifest_before);
+    CHECK(files.read_file(other_file) == "Other checkout");
+    CHECK(files.read_file(config) == config_before);
+    CHECK(files.read_file(root / ".git/index") == index_before);
+    history.open_existing_without_config_changes(root);
+    CHECK(history.head_oid() == head);
   }
 }
 

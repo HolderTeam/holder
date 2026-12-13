@@ -3,12 +3,15 @@
 #include "ai/AiThreadManifest.h"
 #include "ai/AiThreadRepo.h"
 #include "git/GitOps.h"
+#include "git/GitRepo.h"
+#include "git/RepoLocks.h"
 #include "platform/Fs.h"
 #include "platform/ProjectFileRemoval.h"
 #include "project/ProjectRepo.h"
 
 #include <algorithm>
 #include <filesystem>
+#include <mutex>
 #include <stdexcept>
 #include <string_view>
 
@@ -85,12 +88,16 @@ void persist_ai_thread(
 void remove_ai_thread_manifest(holder::platform::Db& db, const holder::model::AiThread& thread) {
   const auto project = require_project(db, thread.project_id);
   const auto root = std::filesystem::weakly_canonical(project.root_path);
-  holder::git::RealGitOps git;
-  auto operation = git.lock_operation(root);
+  const auto mutex = holder::git::repo_mutex_for(root);
+  const std::lock_guard lock(*mutex);
   const auto rel_path = thread_manifest_relative_path(thread.thread_id);
   holder::platform::ProjectFileRemoval removal(root, rel_path);
   if (!removal.found()) return;
-  git.open_or_init(root);
+  holder::git::GitRepo git;
+  git.open_existing_without_config_changes(root);
+  const auto workdir = git.working_directory();
+  if (!workdir) throw std::runtime_error("AI thread deletion requires a Git working directory.");
+  removal.require_root(*workdir);
   if (!removal.remove()) return;
   git.remove_path(rel_path);
   git.commit("Remove AI thread metadata");

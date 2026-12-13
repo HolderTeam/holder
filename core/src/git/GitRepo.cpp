@@ -693,6 +693,11 @@ void GitRepo::refuse_symlinks_on_checkout() {
 }
 
 void GitRepo::open_existing(const fs::path& repo_dir) {
+  open_existing_without_config_changes(repo_dir);
+  refuse_symlinks_on_checkout();
+}
+
+void GitRepo::open_existing_without_config_changes(const fs::path& repo_dir) {
   if (repo_) {
     git_repository_free(reinterpret_cast<git_repository*>(repo_));
     repo_ = nullptr;
@@ -703,7 +708,14 @@ void GitRepo::open_existing(const fs::path& repo_dir) {
   const int rc = git_repository_open(&r, repo_dir_.string().c_str());
   if (rc != 0) throw git_err("git_repository_open failed", rc);
   repo_ = r;
-  refuse_symlinks_on_checkout();
+}
+
+std::optional<fs::path> GitRepo::working_directory() const {
+  ensure_open();
+  const auto* path = git_repository_workdir(reinterpret_cast<git_repository*>(repo_));
+  if (!path) return std::nullopt;
+  const std::string_view utf8(path);
+  return fs::path(std::u8string(utf8.begin(), utf8.end()));
 }
 
 void GitRepo::write_file(const fs::path& relative_path, const std::string& content) {

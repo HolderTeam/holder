@@ -95,6 +95,9 @@ class GitRepo {
   // Open an existing repository without creating directories or initializing Git state.
   // Use this for read-only operations such as history inspection.
   void open_existing(const std::filesystem::path& repo_dir);
+  // Inspect an existing repository before permitting any local config changes.
+  void open_existing_without_config_changes(const std::filesystem::path& repo_dir);
+  std::optional<std::filesystem::path> working_directory() const;
 
   // Write a file under the repo working tree (creates directories).
   void write_file(const std::filesystem::path& relative_path, const std::string& content);

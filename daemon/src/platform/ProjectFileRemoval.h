@@ -14,6 +14,9 @@ class ProjectFileRemoval {
   ~ProjectFileRemoval();
 
   bool found() const;
+  // Check that another view of the working directory still names the opened
+  // root. Path-based operations can resolve that name again after this check.
+  void require_root(const std::filesystem::path& working_directory) const;
   bool remove();
 
  private:

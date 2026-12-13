@@ -8,6 +8,7 @@
 #include <windows.h>
 #include <winternl.h>
 
+#include <algorithm>
 #include <bit>
 #include <limits>
 #include <vector>
@@ -81,6 +82,13 @@ void require_type(HANDLE handle, bool directory, bool allow_root_alias = false) 
       bool(info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != directory ||
       GetFileType(handle) != FILE_TYPE_DISK)
     throw std::runtime_error("Unexpected managed file type during removal.");
+}
+
+FILE_ID_INFO file_identity(HANDLE handle) {
+  FILE_ID_INFO info{};
+  if (!GetFileInformationByHandleEx(handle, FileIdInfo, &info, sizeof(info)))
+    windows_error(GetLastError(), "Identify project directory");
+  return info;
 }
 
 Handle open_child(HANDLE parent, const fs::path& part, ACCESS_MASK access, ULONG sharing) {
@@ -166,6 +174,12 @@ bool regular_file(int parent, const fs::path& name) {
   return true;
 }
 
+struct stat directory_identity(int handle) {
+  struct stat status {};
+  if (fstat(handle, &status) < 0) posix_error(errno, "Identify opened project directory");
+  return status;
+}
+
 #endif
 
 } // namespace
@@ -175,6 +189,7 @@ struct ProjectFileRemoval::Native {
   std::vector<Handle> directories;
   Handle file;
 #else
+  Directory root;
   Directory parent;
   fs::path name;
 #endif
@@ -208,14 +223,16 @@ ProjectFileRemoval::ProjectFileRemoval(const fs::path& root, const fs::path& rel
   native_ = std::move(pending);
 #else
   constexpr int directory_flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC;
-  Directory parent(open(root.c_str(), directory_flags));
-  if (parent.get() < 0) {
+  Directory opened_root(open(root.c_str(), directory_flags));
+  if (opened_root.get() < 0) {
     const auto error = errno;
     if (error == ENOENT) return;
     posix_error(error, "Open project root for managed file removal");
   }
+  Directory parent(-1);
   for (const auto& part : relative.parent_path()) {
-    Directory child(openat(parent.get(), part.c_str(), directory_flags | O_NOFOLLOW));
+    const int current = parent.get() >= 0 ? parent.get() : opened_root.get();
+    Directory child(openat(current, part.c_str(), directory_flags | O_NOFOLLOW));
     if (child.get() < 0) {
       const auto error = errno;
       if (error == ENOENT) return;
@@ -224,14 +241,39 @@ ProjectFileRemoval::ProjectFileRemoval(const fs::path& root, const fs::path& rel
     parent = std::move(child);
   }
   auto name = relative.filename();
-  if (regular_file(parent.get(), name))
-    native_ = std::make_unique<Native>(Native{std::move(parent), std::move(name)});
+  const int current = parent.get() >= 0 ? parent.get() : opened_root.get();
+  if (regular_file(current, name))
+    native_ = std::make_unique<Native>(
+        Native{std::move(opened_root), std::move(parent), std::move(name)}
+    );
 #endif
 }
 
 ProjectFileRemoval::~ProjectFileRemoval() = default;
 
 bool ProjectFileRemoval::found() const { return bool(native_); }
+
+void ProjectFileRemoval::require_root(const fs::path& working_directory) const {
+  if (!native_) throw std::logic_error("Managed file removal has no opened project root.");
+#ifdef _WIN32
+  const auto candidate = open_root(working_directory);
+  if (candidate) {
+    require_type(candidate.get(), true, true);
+    const auto expected = file_identity(native_->directories.front().get());
+    const auto actual = file_identity(candidate.get());
+    if (expected.VolumeSerialNumber == actual.VolumeSerialNumber &&
+        std::ranges::equal(expected.FileId.Identifier, actual.FileId.Identifier))
+      return;
+  }
+#else
+  const auto expected = directory_identity(native_->root.get());
+  struct stat actual {};
+  if (stat(working_directory.c_str(), &actual) == 0 && S_ISDIR(actual.st_mode) &&
+      expected.st_dev == actual.st_dev && expected.st_ino == actual.st_ino)
+    return;
+#endif
+  throw std::runtime_error("Git working directory does not match the opened project directory.");
+}
 
 bool ProjectFileRemoval::remove() {
   if (!native_) return false;
@@ -246,10 +288,11 @@ bool ProjectFileRemoval::remove() {
       ))
     windows_error(GetLastError(), "Remove opened managed file");
 #else
-  if (!regular_file(prepared->parent.get(), prepared->name)) return false;
+  const int parent = prepared->parent.get() >= 0 ? prepared->parent.get() : prepared->root.get();
+  if (!regular_file(parent, prepared->name)) return false;
   // The final name is resolved in the opened parent. unlinkat cannot
   // traverse a symlink at that name or remove a directory with these flags.
-  if (unlinkat(prepared->parent.get(), prepared->name.c_str(), 0) < 0) {
+  if (unlinkat(parent, prepared->name.c_str(), 0) < 0) {
     const auto error = errno;
     if (error == ENOENT) return false;
     posix_error(error, "Remove managed file from opened directory");
