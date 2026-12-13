@@ -132,7 +132,7 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
                 ) { select(true) }
                 PrivacyOption(
                     "Strict Privacy",
-                    "Disable ML Kit. Saved text stays searchable, but new photos and scans won’t be read.",
+                    "Disable ML Kit. New photos and scans won’t be read.",
                     selected == false,
                 ) { select(false) }
             }
