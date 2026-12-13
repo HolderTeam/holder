@@ -14,8 +14,6 @@ ctest --test-dir build --output-on-failure
 
 Use `-DBUILD_TESTING=OFF` for a library-only CMake build without Catch2. Linux can use libsecret for keyring integration. `make.sh` uses ccache when installed. Set `HOLDER_CCACHE=0` to disable it and run `ccache --show-stats` to inspect its results.
 
-Use a fresh build directory after switching OS or toolchain, for example `BUILD_DIR=out/build/fedora ./make.sh`. Diagnostic commands have their own directories, so move those aside too if they were copied from a different system.
-
 ## Diagnostics
 
 ```sh
@@ -54,3 +52,24 @@ The `[stress]` cases exercise truncated and mutated manifests and replace storag
 Run the same filter against `build-san/tests/holder_core_tests` after an ASan/UBSan build. The ThreadSanitizer suite includes these cases too.
 
 `./make.sh coverage` uses GCC/gcov, lcov, genhtml and Python 3. Install gcovr for the optional JSON report. The script runs the coverage filter's unit tests before building. The [coverage audit](coverage-audit.md) records the GCC counter filtering rules, the failure-injection tests and their platform requirements, and the remaining exclusions. The filter implementation is in [coverage_filters.py](../scripts/coverage_filters.py).
+
+## Troubleshooting
+
+### Switching OS or toolchain
+
+Use a fresh build directory, for example `BUILD_DIR=out/build/fedora ./make.sh`. If you copied diagnostic build directories from another system, move them aside before running those commands.
+
+### Build errors after a Homebrew upgrade
+
+If `PkgConfig::LIBGIT2` points to a missing directory in the Homebrew Cellar, or CMake can no longer find `OpenSSL::SSL` after an upgrade, the cache may still reference old library versions. Build in a fresh directory and keep the old build for reference.
+
+```sh
+BUILD_DIR=build-homebrew ./make.sh build
+```
+
+To reuse the default Ninja build directory with CMake 3.24 or later, refresh its cache and rebuild. Reapply any custom CMake options when you refresh the cache.
+
+```sh
+cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+./make.sh build
+```

@@ -125,3 +125,32 @@ HOLDER_SAN_BUILD_DIR=build-tsan \
 
 This suppression is opt-in and does not cover Holder code. See the rationale and
 source references in [glibc.supp](../../core/tools/tsan/glibc.supp).
+
+## Troubleshooting
+
+### Build errors after a Homebrew upgrade
+
+The daemon has its own CMake cache. If `Holder::Core` points to an old
+Homebrew libgit2 path or CMake can no longer find `OpenSSL::SSL`, move
+`daemon/build/` aside and run the default build from `daemon/`.
+
+```sh
+export CMAKE_PREFIX_PATH="$(brew --prefix curl)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+./make.sh build
+```
+
+The build helper rebuilds and installs Core before configuring the daemon.
+If the helper also encounters stale paths in Core, move `core/build/` aside
+before retrying. See the [Core recovery steps](../../core/docs/build-and-test.md#build-errors-after-a-homebrew-upgrade)
+for the standalone Core build.
+
+To reuse `daemon/build/` with CMake 3.24 or later, refresh the daemon cache
+with the existing local Core install. If that install is missing or stale,
+use the fresh-directory steps above. Keep the Homebrew curl path from the
+first command and reapply any custom CMake options when refreshing.
+
+```sh
+cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DHOLDER_CORE_INSTALL="$PWD/../core/out/install/local"
+./make.sh build
+```
