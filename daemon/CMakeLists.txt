@@ -775,15 +775,19 @@ install(TARGETS holderctl holder-mcp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 holder_stage_windows_runtime(holderd)
 holder_stage_windows_runtime(holderctl)
 
-if(HOLDER_BUILT_CTRANSLATE2_PREFIX)
+get_target_property(ctranslate2_type CTranslate2::ctranslate2 TYPE)
+if(UNIX AND ctranslate2_type STREQUAL "SHARED_LIBRARY")
   file(RELATIVE_PATH runtime_lib_dir "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}")
   if(APPLE)
     set_property(TARGET holderd APPEND PROPERTY INSTALL_RPATH "@loader_path/${runtime_lib_dir}")
   else()
     set_property(TARGET holderd APPEND PROPERTY INSTALL_RPATH "\$ORIGIN/${runtime_lib_dir}")
   endif()
-  install(DIRECTORY "${HOLDER_BUILT_CTRANSLATE2_PREFIX}/lib/" DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    FILES_MATCHING PATTERN "libctranslate2*.dylib" PATTERN "libctranslate2.so.*")
+  install(IMPORTED_RUNTIME_ARTIFACTS CTranslate2::ctranslate2
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+endif()
+
+if(HOLDER_BUILT_CTRANSLATE2_PREFIX)
   install(DIRECTORY "${HOLDER_BUILT_CTRANSLATE2_PREFIX}/share/ctranslate2/licenses/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/holder-daemon/licenses/ctranslate2")
 endif()

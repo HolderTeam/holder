@@ -88,7 +88,10 @@ the [setup instructions](../README.md#install-dependencies). The Windows
 presets install the pinned runtime through vcpkg. On other platforms, CMake
 builds it in the daemon build directory if it cannot find an existing install
 of that version. Build and packaging jobs with a prebuilt runtime can add its
-install directory to `CMAKE_PREFIX_PATH`.
+install directory to `CMAKE_PREFIX_PATH`. On Unix, `cmake --install` installs
+the linked shared CTranslate2 runtime alongside Holder's other libraries.
+The installed daemon locates it relative to the executable, including when
+the build used a separate CTranslate2 prefix.
 
 The [macOS setup](../README.md#macos) installs the libraries needed by the CI
 backend artifact, which bundles CTranslate2. If `holderd --version` reports a

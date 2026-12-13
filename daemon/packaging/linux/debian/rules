@@ -16,13 +16,14 @@ override_dh_auto_configure:
 		-DHOLDER_ENABLE_LANGUAGE_DETECTION=ON \
 		-DHOLDER_FRENCH_TRANSLATION_ARCHIVE="$(CURDIR)/vendor/translate-fr_en-1_9.argosmodel" \
 		-DCMAKE_PREFIX_PATH="$(translation_runtime)" \
+		-DCMAKE_INSTALL_LIBDIR="lib/$(DEB_HOST_MULTIARCH)" \
+		-DCMAKE_SKIP_INSTALL_RPATH=ON \
 		-DBUILD_TESTING=OFF \
 		-DCMAKE_BUILD_TYPE=RelWithDebInfo
 
 override_dh_auto_install:
 	dh_auto_install --buildsystem=cmake+ninja --builddirectory=build --destdir="$(daemon_package)"
-	install -d "$(daemon_package)/usr/lib/$(DEB_HOST_MULTIARCH)" "$(daemon_package)/usr/share/doc/holder-daemon/ctranslate2"
-	cp -a "$(translation_runtime)"/lib/libctranslate2.so.* "$(daemon_package)/usr/lib/$(DEB_HOST_MULTIARCH)/"
+	install -d "$(daemon_package)/usr/share/doc/holder-daemon/ctranslate2"
 	cp -a "$(translation_runtime)/share/ctranslate2/licenses/." "$(daemon_package)/usr/share/doc/holder-daemon/ctranslate2/"
 
 override_dh_auto_test:
