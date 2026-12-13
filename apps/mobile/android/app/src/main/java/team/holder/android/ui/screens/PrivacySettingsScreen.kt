@@ -117,6 +117,8 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
                     "technology, diagnose problems and prevent misuse.",
                 modifier,
             )
+            // A promise about the desktop app and daemon: they send no telemetry. Any future crash
+            // reporting or usage data there must be explicit opt-in, and this text must say so.
             Text(
                 "Without Google’s ML Kit, you can still extract text using Holder’s desktop app, which runs " +
                     "entirely on your computer using open-source technology without sending telemetry data anywhere. " +
