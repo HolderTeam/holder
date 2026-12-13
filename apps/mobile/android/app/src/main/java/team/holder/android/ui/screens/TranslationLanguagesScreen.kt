@@ -155,6 +155,7 @@ private fun LanguageRow(
         supportingContent = {
             val status = when (state) {
                 LanguageModelState.NotDownloaded -> null
+                LanguageModelState.WaitingForWifi -> "Waiting for Wi-Fi"
                 LanguageModelState.Downloading -> "Downloading…"
                 LanguageModelState.Deleting -> "Deleting…"
                 LanguageModelState.Downloaded -> if (builtIn) "Built in" else "Downloaded"
@@ -174,7 +175,7 @@ private fun LanguageRow(
                 LanguageModelState.NotDownloaded -> TextButton(onClick = onDownload) { Text("Download") }
                 LanguageModelState.Downloaded -> if (!builtIn) TextButton(onClick = onDelete) { Text("Delete") }
                 is LanguageModelState.Failed -> TextButton(onClick = onDismissFailure) { Text("OK") }
-                LanguageModelState.Downloading, LanguageModelState.Deleting -> Unit
+                LanguageModelState.WaitingForWifi, LanguageModelState.Downloading, LanguageModelState.Deleting -> Unit
             }
         },
     )

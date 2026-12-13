@@ -98,8 +98,9 @@ ML Kit processes your content on your device. It does not send your cards, attac
 
 - **Text recognition (OCR):** the model is bundled with the app and works offline. ML Kit may also send image format and resolution.
 - **Language identification:** the model is bundled with the app and works offline. ML Kit may also send which languages it identified, but not the text.
+- **Translation:** English is built in. Each other language is a model of about 30 MB that Holder downloads from Google only when you ask, in **Settings → Languages → Translation**, where you can also delete it. Translation then works offline. ML Kit may also send the languages you translate from and to, but not the text. It uses Google's Firebase Remote Config and Firebase Installations services for diagnostics.
 
-If a future feature downloads a model or sends other information, we will list it here.
+If a future feature downloads another model or sends other information, we will list it here.
 
 For more information, see [Google's ML Kit privacy and data disclosure documentation](https://developers.google.com/ml-kit/android-data-disclosure).
 
