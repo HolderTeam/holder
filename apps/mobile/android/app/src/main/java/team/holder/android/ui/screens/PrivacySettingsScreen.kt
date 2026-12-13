@@ -127,8 +127,7 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
             Column(Modifier.selectableGroup()) {
                 PrivacyOption(
                     "Recommended",
-                    "Turn these features on. Text in photos and scanned PDFs becomes searchable, and Holder can " +
-                        "identify the language of your text.",
+                    "Make text in photos and scanned PDFs searchable, and identify languages.",
                     selected == true,
                 ) { select(true) }
                 PrivacyOption(
