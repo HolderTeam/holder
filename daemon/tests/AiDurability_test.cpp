@@ -71,6 +71,36 @@ TEST_CASE("AI thread creation rejects an invalid ID before inserting a row", "[d
   CHECK_FALSE(holder::ai::AiThreadRepo(f.db).get("invalid:name"));
 }
 
+TEST_CASE("AI thread creation can retry after clearing an obstructed manifest", "[durability]") {
+  namespace fs = std::filesystem;
+  DurabilityFixture f;
+  holder::ai::AiThreadRepo threads(f.db);
+  holder::api::AiThreadCreateRequest request;
+  request.project_id = f.project.project_id;
+  request.title = "New conversation";
+  request.thread_id = std::optional<std::string>{"thread-two"};
+  const auto manifest = fs::path(f.project.root_path) / "ai_threads/th/re/thread-two.json";
+  const auto create = [&] {
+    holder::api::post_ai_threads(
+        f.db,
+        [] {
+          return "unused";
+        },
+        request
+    );
+  };
+
+  fs::create_directories(manifest);
+  REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a regular file"));
+  CHECK_FALSE(threads.get("thread-two"));
+  REQUIRE(fs::is_directory(manifest));
+  REQUIRE(fs::remove(manifest));
+
+  REQUIRE_NOTHROW(create());
+  CHECK(threads.get("thread-two").has_value());
+  CHECK(fs::is_regular_file(manifest));
+}
+
 TEST_CASE("AI thread deletion respects the project root and managed paths", "[durability]") {
   namespace fs = std::filesystem;
   DurabilityFixture f;

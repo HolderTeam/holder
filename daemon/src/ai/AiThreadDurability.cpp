@@ -46,6 +46,10 @@ std::filesystem::path checked_ai_thread_manifest_path(
   const auto resolved_root = std::filesystem::weakly_canonical(root);
   if (std::filesystem::weakly_canonical(resolved_root / relative) != resolved_root / relative)
     throw std::runtime_error("AI thread manifest path resolves through a link inside the project.");
+  const auto status = std::filesystem::symlink_status(resolved_root / relative);
+  if (status.type() != std::filesystem::file_type::not_found &&
+      !std::filesystem::is_regular_file(status))
+    throw std::runtime_error("AI thread manifest is not a regular file.");
   return relative;
 }
 
