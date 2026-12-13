@@ -132,8 +132,7 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
                 ) { select(true) }
                 PrivacyOption(
                     "Strict Privacy",
-                    "Turn these features off. Holder won’t use ML Kit. Saved text stays searchable, but the " +
-                        "Android app can’t read text in new photos or scans.",
+                    "Disable ML Kit. Saved text stays searchable, but new photos and scans won’t be read.",
                     selected == false,
                 ) { select(false) }
             }
