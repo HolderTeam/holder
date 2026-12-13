@@ -160,7 +160,8 @@ internal fun OnDeviceMlKitPrompt() {
     var allowed by rememberSaveable { mutableStateOf(true) }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text(FEATURES_TITLE) },
+        // One size below the dialog default, so the title fits one line at normal font sizes.
+        title = { Text(FEATURES_TITLE, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 MlKitChoice(allowed, Modifier) { allowed = it }
