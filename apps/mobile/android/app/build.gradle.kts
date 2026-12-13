@@ -314,6 +314,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.language.id)
+    implementation(libs.mlkit.translate)
     implementation(libs.androidx.glance.appwidget)
     testImplementation(libs.junit)
     // The real org.json, not the android.jar compile-time stub every other JVM unit test

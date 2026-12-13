@@ -1,5 +1,6 @@
 package team.holder.android
 
+import android.app.DownloadManager
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,9 +39,26 @@ internal object OnDeviceMlKit {
     /** Asks for the choice once. Does nothing when the user has already chosen. */
     suspend fun requestChoice(context: Context) = HolderSettings.requestAttachmentChoice(context)
 
-    /** Records the choice, from the prompt or Settings. Null forgets it. */
-    suspend fun setAllowed(context: Context, allowed: Boolean?) =
+    /**
+     * Records the choice, from the prompt or Settings. Null forgets it. Turning ML Kit off also
+     * cancels its model downloads that Android has queued, paused or started.
+     */
+    suspend fun setAllowed(context: Context, allowed: Boolean?) {
         HolderSettings.setStrictPrivacyMode(context, allowed?.not())
+        if (allowed == false) cancelModelDownloads(context)
+    }
+
+    // ML Kit downloads models through DownloadManager, which Holder uses for nothing else, and
+    // Android lists only this app's own downloads. Finished ones are left: removing one deletes its file.
+    private fun cancelModelDownloads(context: Context) {
+        val downloads = context.getSystemService(DownloadManager::class.java) ?: return
+        val unfinished = DownloadManager.STATUS_PENDING or DownloadManager.STATUS_RUNNING or DownloadManager.STATUS_PAUSED
+        val ids = downloads.query(DownloadManager.Query().setFilterByStatus(unfinished))?.use { cursor ->
+            val column = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+            buildList { while (cursor.moveToNext()) add(cursor.getLong(column)) }
+        }.orEmpty()
+        if (ids.isNotEmpty()) downloads.remove(*ids.toLongArray())
+    }
 
     /** Suspends until the user has chosen, and returns whether ML Kit is allowed. */
     suspend fun awaitChoice(context: Context): Boolean = allowed(context).filterNotNull().first()

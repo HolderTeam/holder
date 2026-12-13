@@ -89,7 +89,9 @@ import team.holder.android.ui.screens.CardListScreen
 import team.holder.android.ui.screens.CardViewPagerScreen
 import team.holder.android.ui.screens.CardViewScreen
 import team.holder.android.ui.screens.DiagnosticsSettingsScreen
+import team.holder.android.ui.screens.LanguagesSettingsScreen
 import team.holder.android.ui.screens.PrivacySettingsScreen
+import team.holder.android.ui.screens.TranslationLanguagesScreen
 import team.holder.android.ui.screens.EditorSettingsScreen
 import team.holder.android.ui.screens.GitSyncScreen
 import team.holder.android.ui.screens.ProjectListScreen
@@ -940,6 +942,7 @@ private fun HolderNavHost(
                 onSyncClick = { navController.navigate("settings/sync") },
                 onStorageClick = { navController.navigate("settings/storage") },
                 onPrivacyClick = { navController.navigate("settings/privacy") },
+                onLanguagesClick = { navController.navigate("settings/languages") },
                 onDiagnosticsClick = { navController.navigate("settings/diagnostics") },
                 onAboutClick = { navController.navigate("settings/about") },
                 onRecoverProjectClick = {
@@ -968,6 +971,15 @@ private fun HolderNavHost(
         }
         composable("settings/privacy") {
             PrivacySettingsScreen(onBack = { navController.popBackStack() })
+        }
+        composable("settings/languages") {
+            LanguagesSettingsScreen(
+                onBack = { navController.popBackStack() },
+                onTranslationClick = { navController.navigate("settings/languages/translation") },
+            )
+        }
+        composable("settings/languages/translation") {
+            TranslationLanguagesScreen(onBack = { navController.popBackStack() })
         }
         composable("settings/diagnostics") {
             DiagnosticsSettingsScreen(onBack = { navController.popBackStack() })
