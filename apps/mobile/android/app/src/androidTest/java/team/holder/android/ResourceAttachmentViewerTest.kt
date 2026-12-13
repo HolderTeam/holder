@@ -76,7 +76,7 @@ import team.holder.android.resource.PdfDocumentSession
 import team.holder.android.resource.PdfRendererDisconnectedException
 import team.holder.android.resource.indexAttachment
 import team.holder.android.resource.recognizeImageAttachment
-import team.holder.android.ui.screens.AttachmentPrivacyPrompt
+import team.holder.android.ui.screens.OnDeviceMlKitPrompt
 import team.holder.android.ui.markdown.HolderMarkdownViewer
 import team.holder.android.ui.screens.CardEditScreen
 import team.holder.android.ui.screens.PdfAttachmentViewer
@@ -116,8 +116,8 @@ class ResourceAttachmentViewerTest {
         check(dataDir.mkdirs()) { "Could not create test data directory: $dataDir" }
         openStore(dataDir)
         runBlocking {
-            originalPrivacy = HolderSettings.strictPrivacyMode(context).first()
-            HolderSettings.setStrictPrivacyMode(context, false)
+            originalPrivacy = OnDeviceMlKit.allowed(context).first()
+            OnDeviceMlKit.setAllowed(context, true)
         }
     }
 
@@ -133,7 +133,7 @@ class ResourceAttachmentViewerTest {
 
     @After
     fun tearDown() {
-        runBlocking { HolderSettings.setStrictPrivacyMode(context, originalPrivacy) }
+        runBlocking { OnDeviceMlKit.setAllowed(context, originalPrivacy) }
         HolderNative.close()
         dataDir.deleteRecursively()
         unpinTestStore()
@@ -170,11 +170,11 @@ class ResourceAttachmentViewerTest {
         val (card, resource) = createImageCard("Original")
         val asset = HolderNative.getResource(card.projectId, resource).assets.single()
         val image = File(dataDir, "notice.png")
-        runBlocking { HolderSettings.setStrictPrivacyMode(context, null) }
-        composeRule.setContent { AttachmentPrivacyPrompt() }
+        runBlocking { OnDeviceMlKit.setAllowed(context, null) }
+        composeRule.setContent { OnDeviceMlKitPrompt() }
         composeRule.onNodeWithText("Recommended").assertDoesNotExist()
         runBlocking {
-            HolderSettings.requestAttachmentChoice(context)
+            OnDeviceMlKit.requestChoice(context)
             indexAttachment(context, card.projectId, asset, image)
             assertEquals(null, HolderNative.readAttachmentExtraction(card.projectId, asset))
             assertTrue(runCatching { recognizeImageAttachment(context, card.projectId, resource) }.isFailure)
@@ -183,7 +183,7 @@ class ResourceAttachmentViewerTest {
         composeRule.onNodeWithText("Recommended").assertIsSelected()
         composeRule.onNodeWithText("Continue").performClick()
         composeRule.waitUntil(backgroundWorkTimeoutMs) {
-            runBlocking { HolderSettings.strictPrivacyMode(context).first() == false }
+            runBlocking { OnDeviceMlKit.allowed(context).first() == true }
         }
         runBlocking { indexAttachment(context, card.projectId, asset, image) }
         val result = HolderNative.searchCards(card.projectId, "meeting", includeAttachments = true)
@@ -194,13 +194,35 @@ class ResourceAttachmentViewerTest {
         val saved = HolderNative.readAttachmentExtraction(card.projectId, asset)
         assertEquals("image_ocr", saved?.provenance?.operation)
         runBlocking {
-            HolderSettings.setStrictPrivacyMode(context, true)
-            HolderSettings.requestAttachmentChoice(context)
-            assertTrue(!HolderSettings.attachmentChoicePending(context).first())
+            OnDeviceMlKit.setAllowed(context, false)
+            OnDeviceMlKit.requestChoice(context)
+            assertTrue(!OnDeviceMlKit.choicePending(context).first())
             indexAttachment(context, card.projectId, asset, image)
         }
         assertEquals(saved, HolderNative.readAttachmentExtraction(card.projectId, asset))
         assertEquals(card.cardId, HolderNative.searchCards(card.projectId, "meeting", includeAttachments = true).single().cardId)
+    }
+
+    @Test
+    fun privacySettings_asksTheChoiceWhenUnsetAndSavingEndsThePrompt() {
+        runBlocking { OnDeviceMlKit.setAllowed(context, null) }
+        composeRule.setContent { PrivacySettingsScreen(onBack = {}) }
+        awaitText("Save")
+        composeRule.onNodeWithText("Recommended").assertIsSelected()
+        composeRule.onNodeWithText("Strict Privacy").assertIsNotSelected().performClick()
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            runBlocking { OnDeviceMlKit.allowed(context).first() == false }
+        }
+        // Once saved, the screen switches to the normal options and no feature asks again.
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText("Save").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("Strict Privacy").assertIsSelected()
+        runBlocking {
+            OnDeviceMlKit.requestChoice(context)
+            assertTrue(!OnDeviceMlKit.choicePending(context).first())
+        }
     }
 
     @Test
@@ -223,7 +245,7 @@ class ResourceAttachmentViewerTest {
         composeRule.onNodeWithText("Extract text").assertDoesNotExist()
         val failure = runCatching { runBlocking { recognizeImageAttachment(context, card.projectId, resourceId) } }
             .exceptionOrNull()
-        assertEquals("Strict Privacy Mode disables image text recognition.", failure?.message)
+        assertEquals("Strict Privacy Mode turns off on-device features.", failure?.message)
         composeRule.runOnIdle { settings = true }
         awaitText("Strict Privacy")
         composeRule.onNode(toggle).assertIsSelected()
@@ -350,11 +372,11 @@ class ResourceAttachmentViewerTest {
         val fixture = createPdfWithSavedText(saveText = false)
         val file = dataDir.resolve("sample.pdf")
         runBlocking {
-            HolderSettings.setStrictPrivacyMode(context, true)
+            OnDeviceMlKit.setAllowed(context, false)
             indexAttachment(context, fixture.projectId, fixture.asset, file)
             if (!team.holder.android.resource.supportsEmbeddedPdfText()) {
                 assertEquals(null, HolderNative.readAttachmentExtraction(fixture.projectId, fixture.asset))
-                HolderSettings.setStrictPrivacyMode(context, false)
+                OnDeviceMlKit.setAllowed(context, true)
                 indexAttachment(context, fixture.projectId, fixture.asset, file)
             }
         }
@@ -383,7 +405,7 @@ class ResourceAttachmentViewerTest {
         // The fixture has printable text on both pages. Force the completion path to
         // use OCR on page two and verify that it leaves the saved first page alone.
         runBlocking {
-            HolderSettings.setStrictPrivacyMode(context, false)
+            OnDeviceMlKit.setAllowed(context, true)
             indexAttachment(context, fixture.projectId, fixture.asset, dataDir.resolve("sample.pdf"))
         }
         val saved = checkNotNull(HolderNative.readAttachmentExtraction(fixture.projectId, fixture.asset))

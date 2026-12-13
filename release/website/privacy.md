@@ -90,13 +90,16 @@ Some versions or services associated with Holder may need to process limited tec
 
 Where we introduce functionality that requires additional collection or processing of personal information, we will describe that processing in this policy.
 
-### On-device text recognition (Android)
+### On-device ML Kit features (Android)
 
-Holder's Android app uses Google's ML Kit for optional text recognition (OCR). The recognition model comes bundled with the app and works offline. ML Kit processes images on your device and does not send the images or recognised text to Google.
+Holder's Android app uses Google's ML Kit for optional on-device features. You make one choice for all of them, the first time any of them is needed, and can change it in **Settings → Privacy**. Turning on **Strict Privacy Mode** turns them all off.
 
-When you use text recognition, ML Kit sends diagnostic and usage information to Google. This can include your device model, Android and app versions, an identifier for this installation, image format and resolution, processing time and error codes. This information is separate from the contents of your cards and attachments.
+ML Kit processes your content on your device. It does not send your cards, attachments, images or text to Google. When you use these features, ML Kit sends diagnostic and usage information to Google. This can include your device model, Android and app versions, an identifier for this installation, processing time, input and output sizes, and error codes. Some features send more, as listed below.
 
-You can disable text recognition by turning on **Strict Privacy Mode** in **Settings → Privacy**.
+- **Text recognition (OCR):** the model is bundled with the app and works offline. ML Kit may also send image format and resolution.
+- **Language identification:** the model is bundled with the app and works offline. ML Kit may also send which languages it identified, but not the text.
+
+If a future feature downloads a model or sends other information, we will list it here.
 
 For more information, see [Google's ML Kit privacy and data disclosure documentation](https://developers.google.com/ml-kit/android-data-disclosure).
 

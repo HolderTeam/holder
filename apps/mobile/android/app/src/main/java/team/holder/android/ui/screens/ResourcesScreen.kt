@@ -56,7 +56,8 @@ import team.holder.android.HolderCardLinks
 import team.holder.android.HolderNative
 import team.holder.android.HolderOutgoingLink
 import team.holder.android.HolderResource
-import team.holder.android.HolderSettings
+import team.holder.android.OnDeviceMlKit
+import team.holder.android.rememberOnDeviceMlKitLauncher
 import team.holder.android.R
 import team.holder.android.resource.AttachFlowConnectDialog
 import team.holder.android.resource.createCameraCaptureUri
@@ -95,18 +96,11 @@ fun ResourcesScreen(
 ) {
     val context = LocalContext.current
     val review = viewModel<AttachmentTextReview>()
-    val strictPrivacy by HolderSettings.strictPrivacyMode(context).collectAsState(initial = null)
-    var pendingRecognition by remember { mutableStateOf<String?>(null) }
-    val allowOcr = strictPrivacy != true
-    LaunchedEffect(strictPrivacy) {
-        if (strictPrivacy == true) review.dismiss()
-        if (strictPrivacy != null) {
-            val resource = pendingRecognition
-            pendingRecognition = null
-            if (strictPrivacy == false && resource != null) {
-                review.start { recognizeImageAttachment(context.applicationContext, projectId, resource) }
-            }
-        }
+    val mlKitAllowed by remember(context) { OnDeviceMlKit.allowed(context) }.collectAsState(initial = null)
+    val withMlKit = rememberOnDeviceMlKitLauncher()
+    val allowOcr = mlKitAllowed != false
+    LaunchedEffect(mlKitAllowed) {
+        if (mlKitAllowed == false) review.dismiss()
     }
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
     var viewerAttachment by remember { mutableStateOf<HolderOutgoingLink?>(null) }
@@ -210,10 +204,7 @@ fun ResourcesScreen(
                                     allowOcr = allowOcr,
                                     onExtractText = {
                                         val app = context.applicationContext
-                                        if (strictPrivacy == null) {
-                                            pendingRecognition = link.toCardId
-                                            scope.launch { HolderSettings.requestAttachmentChoice(app) }
-                                        } else {
+                                        withMlKit {
                                             review.start { recognizeImageAttachment(app, projectId, link.toCardId) }
                                         }
                                     },
