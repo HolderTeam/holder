@@ -144,10 +144,10 @@ If the helper also encounters stale paths in Core, move `core/build/` aside
 before retrying. See the [Core recovery steps](../../core/docs/build-and-test.md#build-errors-after-a-homebrew-upgrade)
 for the standalone Core build.
 
-To reuse `daemon/build/` with CMake 3.24 or later, refresh the daemon cache
-with the existing local Core install. If that install is missing or stale,
-use the fresh-directory steps above. Keep the Homebrew curl path from the
-first command and reapply any custom CMake options when refreshing.
+To reuse `daemon/build/`, refresh the daemon cache with the existing local
+Core install. If that install is missing or stale, use the fresh-directory
+steps above. Keep the Homebrew curl path from the first command and reapply
+any custom CMake options when refreshing.
 
 ```sh
 cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
