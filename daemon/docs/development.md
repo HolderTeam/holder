@@ -1,5 +1,13 @@
 # Developing the daemon
 
+Start with the [daemon build instructions](../README.md).
+
+- [Build and test reference](build-and-test.md) covers diagnostics, scratch files and smoke tests.
+- [Core builds](core-builds.md) covers local builds, SDKs and packaging.
+- [Document processing](document-processing.md) covers OCR, translation and language packs.
+- [Local MCP](mcp.md) covers setup, tool access and the stdio bridge.
+- [Daemon operations](operations.md) covers startup, HTTP limits and database recovery.
+
 Holderd owns database access, authentication, HTTP validation, concurrency,
 background scheduling and API presentation. Reusable platform-independent
 storage and domain behavior belongs in [core](../../core/README.md). Clients
