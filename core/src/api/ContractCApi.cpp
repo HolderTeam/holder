@@ -771,13 +771,14 @@ holder_extraction_save_result to_c(
 holder_ocr_page to_c(holder_arena* arena, const contract::OcrPage& value);
 holder_ocr_page_list to_c_list(holder_arena* arena, const std::vector<contract::OcrPage>& values);
 holder_deferred_pdf_ocr to_c(holder_arena* arena, const contract::DeferredPdfOcr& value);
-holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value);
-holder_extraction_provenance to_c(holder_arena* arena, const contract::ExtractionProvenance& value);
 holder_extraction_page to_c(holder_arena* arena, const contract::ExtractionPage& value);
 holder_extraction_page_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::ExtractionPage>& values
 );
+holder_pinned_extraction to_c(holder_arena* arena, const contract::PinnedExtraction& value);
+holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value);
+holder_extraction_provenance to_c(holder_arena* arena, const contract::ExtractionProvenance& value);
 holder_extraction to_c(holder_arena* arena, const contract::Extraction& value);
 holder_extraction_list to_c_list(
     holder_arena* arena,
@@ -1606,6 +1607,30 @@ holder_deferred_pdf_ocr to_c(holder_arena* arena, const contract::DeferredPdfOcr
   return out;
 }
 
+holder_extraction_page to_c(holder_arena* arena, const contract::ExtractionPage& value) {
+  holder_extraction_page out{};
+  out.page_number = value.page_number;
+  out.text = copy(arena, value.text);
+  return out;
+}
+
+holder_extraction_page_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::ExtractionPage>& values
+) {
+  auto* items = make<holder_extraction_page>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_pinned_extraction to_c(holder_arena* arena, const contract::PinnedExtraction& value) {
+  holder_pinned_extraction out{};
+  out.source = to_c(arena, value.source);
+  out.pages = to_c_list(arena, value.pages);
+  return out;
+}
+
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value) {
   holder_extraction_source out{};
   out.resource_id = copy(arena, value.resource_id);
@@ -1624,23 +1649,6 @@ holder_extraction_provenance to_c(
   out.processor_version = copy(arena, value.processor_version);
   out.text_layout = copy(arena, value.text_layout);
   return out;
-}
-
-holder_extraction_page to_c(holder_arena* arena, const contract::ExtractionPage& value) {
-  holder_extraction_page out{};
-  out.page_number = value.page_number;
-  out.text = copy(arena, value.text);
-  return out;
-}
-
-holder_extraction_page_list to_c_list(
-    holder_arena* arena,
-    const std::vector<contract::ExtractionPage>& values
-) {
-  auto* items = make<holder_extraction_page>(arena, values.size());
-  for (std::size_t i = 0; i < values.size(); ++i)
-    items[i] = to_c(arena, values[i]);
-  return {items, values.size()};
 }
 
 holder_extraction to_c(holder_arena* arena, const contract::Extraction& value) {
@@ -4797,6 +4805,26 @@ int holder_get_deferred_pdf_ocr(
     auto* out = make<holder_deferred_pdf_ocr>(arena);
     *out = to_c(arena, contract::get_deferred_pdf_ocr(*context, project_id_value, source_value));
     *out_deferred_pdf_ocr = out;
+  });
+}
+
+int holder_pin_extraction(
+    holder_context* context,
+    const char* project_id,
+    const char* extraction_id,
+    holder_arena* arena,
+    const holder_pinned_extraction** out_pinned_extraction,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_pinned_extraction != nullptr, "out_pinned_extraction must not be null");
+    *out_pinned_extraction = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto extraction_id_value = text(extraction_id, "extraction_id", 4, SIZE_MAX);
+    auto* out = make<holder_pinned_extraction>(arena);
+    *out = to_c(arena, contract::pin_extraction(*context, project_id_value, extraction_id_value));
+    *out_pinned_extraction = out;
   });
 }
 

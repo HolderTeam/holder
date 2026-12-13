@@ -83,6 +83,22 @@ data class DeferredPdfOcr(
     val pages: List<OcrPage>,
 )
 
+/** Text on a PDF page or the single page of an image asset. */
+data class ExtractionPage(
+    /** The one-based position of the page in the source. */
+    val pageNumber: Int,
+    /** The UTF-8 text extracted from the page. */
+    val text: String,
+)
+
+/** The current pages of a saved extraction and the commit that contains them. */
+data class PinnedExtraction(
+    /** The snapshot to pass to create_translation as the source. */
+    val source: DocumentRevision,
+    /** All pages in source order, including pages with empty text. */
+    val pages: List<ExtractionPage>,
+)
+
 /** The exact asset bytes from which text was extracted. */
 data class ExtractionSource(
     /** The resource that owns the source asset. */
@@ -103,14 +119,6 @@ data class ExtractionProvenance(
     val processorVersion: String,
     /** The text ordering used by the processor. */
     val textLayout: String,
-)
-
-/** Text on a PDF page or the single page of an image asset. */
-data class ExtractionPage(
-    /** The one-based position of the page in the source. */
-    val pageNumber: Int,
-    /** The UTF-8 text extracted from the page. */
-    val text: String,
 )
 
 /** A durable project resource containing extracted text and its source. */
@@ -228,6 +236,17 @@ object Extractions {
         projectId: String,
         source: ExtractionSource,
     ): DeferredPdfOcr
+
+    /**
+     * Read the current pages of a saved extraction with the commit that contains them.
+     * Translate these pages and pass the source to create_translation, so the saved
+     * translation records exactly the text that was translated.
+     */
+    external fun pinExtraction(
+        contextHandle: Long,
+        projectId: String,
+        extractionId: String,
+    ): PinnedExtraction
 
     /**
      * List saved translations of the selected asset bytes in all languages, newest first.

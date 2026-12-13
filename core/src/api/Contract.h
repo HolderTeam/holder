@@ -885,6 +885,13 @@ struct DeferredPdfOcr {
   std::vector<OcrPage> pages; ///< The pages to recognize, in source order.
 };
 
+/// The current pages of a saved extraction and the commit that contains them.
+struct PinnedExtraction {
+  DocumentRevision source; ///< The snapshot to pass to create_translation as the source.
+  std::vector<ExtractionPage>
+      pages; ///< All pages in source order, including pages with empty text.
+};
+
 /// A durable project resource containing extracted text and its source.
 struct Extraction {
   std::string extraction_id; ///< The ID of the saved Extraction resource.
@@ -2272,6 +2279,16 @@ DeferredPdfOcr get_deferred_pdf_ocr(
     holder_context& context,
     std::string project_id,
     const ExtractionSource& source
+);
+
+/// Read the current pages of a saved extraction with the commit that contains them.
+/// Translate these pages and pass the source to create_translation, so the saved
+/// translation records exactly the text that was translated.
+/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted
+PinnedExtraction pin_extraction(
+    holder_context& context,
+    std::string project_id,
+    std::string extraction_id
 );
 
 /// List saved translations of the selected asset bytes in all languages, newest first.

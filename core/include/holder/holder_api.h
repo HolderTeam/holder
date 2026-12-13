@@ -1262,6 +1262,13 @@ typedef struct holder_deferred_pdf_ocr {
   holder_ocr_page_list pages; /* The pages to recognize, in source order. */
 } holder_deferred_pdf_ocr;
 
+/* The current pages of a saved extraction and the commit that contains them. */
+typedef struct holder_pinned_extraction {
+  holder_document_revision source; /* The snapshot to pass to create_translation as the source. */
+  holder_extraction_page_list
+      pages; /* All pages in source order, including pages with empty text. */
+} holder_pinned_extraction;
+
 /* A durable project resource containing extracted text and its source. */
 typedef struct holder_extraction {
   const char* extraction_id; /* The ID of the saved Extraction resource. */
@@ -3151,6 +3158,21 @@ int holder_get_deferred_pdf_ocr(
     const holder_extraction_source* source,
     holder_arena* arena,
     const holder_deferred_pdf_ocr** out_deferred_pdf_ocr,
+    holder_error** out_error
+);
+
+/* Read the current pages of a saved extraction with the commit that contains them.
+ * Translate these pages and pass the source to create_translation, so the saved
+ * translation records exactly the text that was translated.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_pin_extraction(
+    holder_context* context,
+    const char* project_id,
+    const char* extraction_id,
+    holder_arena* arena,
+    const holder_pinned_extraction** out_pinned_extraction,
     holder_error** out_error
 );
 
