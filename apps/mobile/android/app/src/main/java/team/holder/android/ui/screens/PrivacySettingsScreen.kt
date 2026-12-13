@@ -29,14 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.launch
-import team.holder.android.HolderSettings
+import team.holder.android.OnDeviceMlKit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrivacySettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val strict by HolderSettings.strictPrivacyMode(context).collectAsState(initial = null)
+    val allowed by OnDeviceMlKit.allowed(context).collectAsState(initial = null)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -50,29 +50,30 @@ fun PrivacySettingsScreen(onBack: () -> Unit) {
         },
     ) { innerPadding ->
         Column(Modifier.padding(innerPadding).verticalScroll(rememberScrollState())) {
-            AttachmentPrivacyOptions(strict) { enabled ->
-                scope.launch { HolderSettings.setStrictPrivacyMode(context, enabled) }
+            MlKitPrivacyOptions(allowed) { choice ->
+                scope.launch { OnDeviceMlKit.setAllowed(context, choice) }
             }
         }
     }
 }
 
 @Composable
-private fun AttachmentPrivacyOptions(strict: Boolean?, select: (Boolean) -> Unit) {
+private fun MlKitPrivacyOptions(allowed: Boolean?, select: (Boolean) -> Unit) {
     Column(Modifier.selectableGroup()) {
         PrivacyOption(
             "Recommended",
-            "Automatically make photos and documents searchable. Text recognition runs on your device. " +
-                "Google’s ML Kit may send device, usage and diagnostic information to Google. " +
-                "It doesn’t send your photos, documents or recognised text.",
-            strict == false,
-        ) { select(false) }
+            "Use on-device features such as searchable photos and documents and language identification. " +
+                "They run on your device with Google’s ML Kit, which may send device, usage and diagnostic " +
+                "information to Google, such as which language was identified. " +
+                "It doesn’t send your photos, documents or text.",
+            allowed == true,
+        ) { select(true) }
         PrivacyOption(
             "Strict Privacy",
             "Turn off features that may send diagnostics to third parties. Saved text and text built into PDFs " +
                 "remain searchable where supported.",
-            strict == true,
-        ) { select(true) }
+            allowed == false,
+        ) { select(false) }
     }
 }
 
@@ -87,23 +88,27 @@ private fun PrivacyOption(title: String, description: String, selected: Boolean,
 }
 
 @Composable
-internal fun AttachmentPrivacyPrompt() {
+internal fun OnDeviceMlKitPrompt() {
     val context = LocalContext.current
-    val pending by HolderSettings.attachmentChoicePending(context).collectAsState(initial = false)
+    val pending by OnDeviceMlKit.choicePending(context).collectAsState(initial = false)
     if (!pending) return
     val scope = rememberCoroutineScope()
-    var strict by rememberSaveable { mutableStateOf(false) }
+    // Asked once, for every ML Kit feature. The dialog can only be closed by choosing.
+    var allowed by rememberSaveable { mutableStateOf(true) }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("Search inside attachments") },
+        title = { Text("On-device features") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                AttachmentPrivacyOptions(strict) { strict = it }
-                Text("Searchable text is saved with your project and syncs with it. Change this in Settings → Privacy.")
+                MlKitPrivacyOptions(allowed) { allowed = it }
+                Text(
+                    "This choice applies to every on-device feature. Searchable text from attachments is saved " +
+                        "with your project and syncs with it. Change this in Settings → Privacy.",
+                )
             }
         },
         confirmButton = {
-            TextButton(onClick = { scope.launch { HolderSettings.setStrictPrivacyMode(context, strict) } }) {
+            TextButton(onClick = { scope.launch { OnDeviceMlKit.setAllowed(context, allowed) } }) {
                 Text("Continue")
             }
         },

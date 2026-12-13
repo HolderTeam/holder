@@ -22,12 +22,12 @@ class LanguageIdentificationDeviceTest {
 
     @Before
     fun allowMlKit() = runBlocking {
-        previous = HolderSettings.strictPrivacyMode(context).first()
-        HolderSettings.setStrictPrivacyMode(context, false)
+        previous = OnDeviceMlKit.allowed(context).first()
+        OnDeviceMlKit.setAllowed(context, true)
     }
 
     @After
-    fun restoreSetting() = runBlocking { HolderSettings.setStrictPrivacyMode(context, previous) }
+    fun restoreSetting() = runBlocking { OnDeviceMlKit.setAllowed(context, previous) }
 
     private fun identify(text: String) = runBlocking { identifyLanguage(context, text) }
 
@@ -66,7 +66,7 @@ class LanguageIdentificationDeviceTest {
 
     @Test
     fun strictPrivacyRefusesBeforeMlKitRuns() = runBlocking {
-        HolderSettings.setStrictPrivacyMode(context, true)
+        OnDeviceMlKit.setAllowed(context, false)
         try {
             identifyLanguage(context, "Le chat dort.")
             fail("Strict Privacy Mode should refuse")

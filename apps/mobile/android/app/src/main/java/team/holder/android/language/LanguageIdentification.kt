@@ -38,22 +38,24 @@ private val LEGACY_TAGS = mapOf("iw" to "he", "ji" to "yi", "in" to "id", "jw" t
 /**
  * Identifies the language of [text] on the device. Short input such as a title or phrase is
  * attempted; weak evidence comes back as [LanguageEstimate.Uncertain] rather than as a guess.
- * Fails when the privacy setting does not allow ML Kit.
+ * Fails with [OnDeviceMlKit.NotAllowedException] unless the user has allowed ML Kit features.
  */
 internal suspend fun identifyLanguage(context: Context, text: String): LanguageEstimate {
     val sample = identificationSample(text) ?: return LanguageEstimate.NoText
-    OnDeviceMlKit.checkAllowed(context, "Strict Privacy Mode disables language identification.")
     return withContext(Dispatchers.Default) {
-        OnDeviceMlKit.initialize(context)
-        val identifier = LanguageIdentification.getClient(
-            LanguageIdentificationOptions.Builder().setConfidenceThreshold(CANDIDATE).build(),
-        )
-        try {
-            val found = identifier.identifyPossibleLanguages(sample).await()
-            interpretLanguages(found.map { LanguageCandidate(it.languageTag, it.confidence) })
-        } finally {
-            identifier.close()
-        }
+        OnDeviceMlKit.use(context) { classify(sample) }
+    }
+}
+
+private suspend fun classify(sample: String): LanguageEstimate {
+    val identifier = LanguageIdentification.getClient(
+        LanguageIdentificationOptions.Builder().setConfidenceThreshold(CANDIDATE).build(),
+    )
+    try {
+        val found = identifier.identifyPossibleLanguages(sample).await()
+        return interpretLanguages(found.map { LanguageCandidate(it.languageTag, it.confidence) })
+    } finally {
+        identifier.close()
     }
 }
 

@@ -15,14 +15,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
-import team.holder.android.HolderSettings
+import team.holder.android.OnDeviceMlKit
 import team.holder.android.contract.AutomaticExtraction
 import team.holder.android.contract.DeferredPdfOcr
 import team.holder.android.contract.ExtractionPage
@@ -50,12 +49,12 @@ internal suspend fun queueAttachmentIndex(
     staged: File? = null,
 ) {
     if (asset.mediaType != PDF && !supportsAttachmentTextRecognition(asset.mediaType)) return
-    val strict = HolderSettings.strictPrivacyMode(context).first()
-    if (strict == true && (asset.mediaType != PDF || !supportsEmbeddedPdfText())) return
+    val allowed = OnDeviceMlKit.allowed(context).first()
+    if (allowed == false && (asset.mediaType != PDF || !supportsEmbeddedPdfText())) return
     if (HolderNative.readAttachmentExtraction(projectId, asset) != null &&
-        !(asset.mediaType == PDF && strict != true && HolderNative.deferredPdfOcr(projectId, asset.source()).revision != null)
+        !(asset.mediaType == PDF && allowed != false && HolderNative.deferredPdfOcr(projectId, asset.source()).revision != null)
     ) return
-    HolderSettings.requestAttachmentChoice(context)
+    OnDeviceMlKit.requestChoice(context)
     val key = indexKey(projectId, asset.resourceId, asset.assetId, asset.plaintextSha256)
     val work = OneTimeWorkRequestBuilder<AttachmentIndexWorker>()
         .setInputData(workDataOf(
@@ -93,7 +92,7 @@ internal fun enqueueWithStagedAttachment(staged: File?, destination: File, enque
 class AttachmentPrivacyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val choice = withTimeoutOrNull(90_000) {
-            HolderSettings.strictPrivacyMode(applicationContext).filterNotNull().first()
+            OnDeviceMlKit.awaitChoice(applicationContext)
         }
         return if (choice == null) Result.retry() else Result.success()
     }
@@ -150,7 +149,7 @@ internal suspend fun retrieveForRecognition(asset: HolderAsset, file: File) {
 
 internal suspend fun indexAttachment(context: Context, project: String, asset: HolderAsset, file: File) {
     val pdf = asset.mediaType == PDF
-    val recognize = HolderSettings.strictPrivacyMode(context).first() == false
+    val recognize = OnDeviceMlKit.allowed(context).first() == true
     val source = asset.source()
     val saved = HolderNative.readAttachmentExtraction(project, asset)
     val pending = if (pdf && recognize && saved != null) HolderNative.deferredPdfOcr(project, source) else null

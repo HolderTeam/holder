@@ -10,18 +10,30 @@ For Android, the first goal is not desktop feature parity. The phone should make
 A persistent search bar can sit at the top of many primary views. Most other interactions can use full-screen phone views rather than trying to reproduce the desktop layout.
 
 
-## Search inside attachments
+## On-device features
 
-The first time you add a JPEG, PNG or PDF that needs indexing, Holder asks how
-to make attachments searchable. You can change the choice in Settings → Privacy.
+Text recognition and language identification use Google’s ML Kit with bundled
+models, so they work offline. The first time any of these features is needed,
+such as when you add a JPEG, PNG or PDF that needs indexing, Holder asks once.
+The choice covers every ML Kit feature. You can change it in Settings → Privacy.
 
-- **Recommended** uses Android’s PDF text reader where available and the bundled
-  Latin text recogniser for photos and pages without embedded text. Recognition
-  runs on the device. Google’s ML Kit may send device information, diagnostics
-  and usage data to Google. It does not send images or recognised text to Google.
+- **Recommended** turns these features on. Attachments use Android’s PDF text
+  reader where available and the bundled Latin text recogniser for photos and
+  pages without embedded text. ML Kit may send device information, diagnostics
+  and usage data to Google. It does not send images or text.
 - **Strict Privacy** keeps ML Kit off. Saved text remains searchable. Holder can
   read embedded PDF text on Android 15 and later, and on Android 12–14 devices
   with SDK extension S version 13 or later.
+
+Feature-specific data, from Google’s ML Kit disclosure:
+
+- **Text recognition** may also report image format and resolution.
+- **Language identification** may also report the identified languages.
+
+Code that adds an ML Kit feature goes through `OnDeviceMlKit`, which owns the
+privacy check and SDK start-up. Features don’t ask for consent themselves. Add
+the feature’s extra data and any model downloads to this list and to the
+privacy policy.
 
 Holder indexes new attachments in the background. Search finds the linked cards
 and shows an excerpt. Extracted text is a separate project resource and follows

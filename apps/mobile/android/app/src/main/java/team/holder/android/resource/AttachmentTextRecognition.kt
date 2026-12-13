@@ -18,11 +18,8 @@ private const val MAX_IMAGE_DIMENSION = 3072
 internal fun supportsAttachmentTextRecognition(mediaType: String): Boolean =
     mediaType == "image/jpeg" || mediaType == "image/png"
 
-private suspend fun checkRecognitionAllowed(context: Context) =
-    OnDeviceMlKit.checkAllowed(context, "Strict Privacy Mode disables image text recognition.")
-
 internal suspend fun recognizeImageAttachment(context: Context, projectId: String, resourceId: String): String {
-    checkRecognitionAllowed(context)
+    OnDeviceMlKit.checkAllowed(context)
     return withContext(Dispatchers.IO) {
         val asset = HolderNative.getResource(projectId, resourceId).assets.firstOrNull()
             ?: error("This attachment has no image.")
@@ -53,14 +50,14 @@ internal fun decodeAttachmentImage(file: File): Bitmap =
     }
 
 internal suspend fun recognizeAttachmentText(context: Context, bitmap: Bitmap): String = withContext(Dispatchers.Default) {
-    // Retrieving the image may have taken time. Recheck before starting the SDK.
-    checkRecognitionAllowed(context)
-    OnDeviceMlKit.initialize(context)
-    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    try {
-        // ImageDecoder applies the attachment's encoded orientation when decoding.
-        recognizer.process(InputImage.fromBitmap(bitmap, 0)).await().text
-    } finally {
-        recognizer.close()
+    // Retrieving the image may have taken time, so the gate checks the choice again.
+    OnDeviceMlKit.use(context) {
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        try {
+            // ImageDecoder applies the attachment's encoded orientation when decoding.
+            recognizer.process(InputImage.fromBitmap(bitmap, 0)).await().text
+        } finally {
+            recognizer.close()
+        }
     }
 }

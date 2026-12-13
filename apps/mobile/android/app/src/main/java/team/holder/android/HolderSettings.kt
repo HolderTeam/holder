@@ -51,9 +51,10 @@ object HolderSettings {
 
     const val DEFAULT_BACKGROUND_SYNC_INTERVAL_MINUTES = 15
 
+    // Storage for the ML Kit choice. Use OnDeviceMlKit, which owns the policy.
     // An old opt-out still applies. Having manual recognition available in older
     // releases did not grant permission to run it automatically.
-    fun strictPrivacyMode(context: Context): Flow<Boolean?> =
+    internal fun strictPrivacyMode(context: Context): Flow<Boolean?> =
         context.settingsDataStore.data.map { prefs ->
             when {
                 prefs[STRICT_PRIVACY_MODE] == true -> true
@@ -62,10 +63,10 @@ object HolderSettings {
             }
         }
 
-    fun attachmentChoicePending(context: Context): Flow<Boolean> =
+    internal fun attachmentChoicePending(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { it[ATTACHMENT_CHOICE_PENDING] == true }
 
-    suspend fun requestAttachmentChoice(context: Context) {
+    internal suspend fun requestAttachmentChoice(context: Context) {
         context.settingsDataStore.edit {
             if (it[STRICT_PRIVACY_MODE] != true && it[AUTOMATIC_RECOGNITION] != true) {
                 it[ATTACHMENT_CHOICE_PENDING] = true
@@ -73,7 +74,7 @@ object HolderSettings {
         }
     }
 
-    suspend fun setStrictPrivacyMode(context: Context, enabled: Boolean?) {
+    internal suspend fun setStrictPrivacyMode(context: Context, enabled: Boolean?) {
         context.settingsDataStore.edit {
             it[STRICT_PRIVACY_MODE] = enabled == true
             it[AUTOMATIC_RECOGNITION] = enabled == false
