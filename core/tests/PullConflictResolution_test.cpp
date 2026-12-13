@@ -114,6 +114,8 @@ TEST_CASE(
         std::istreambuf_iterator<char>(input),
         std::istreambuf_iterator<char>()
     };
+    // Close the reader before replacing the file on Windows.
+    input.close();
     auto parsed = holder::core::parse_card_file(bytes);
     REQUIRE(parsed.has_front_matter);
     if (wrong_identity)

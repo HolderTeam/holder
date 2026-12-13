@@ -349,10 +349,14 @@ void preserve_permissions(int original, int replacement, const fs::path& path) {
       acl_free
   );
   if (acl) {
-    if (acl_set_fd_np(replacement, ACL_TYPE_EXTENDED, static_cast<acl_t>(acl.get())) < 0)
+    if (acl_set_fd_np(replacement, static_cast<acl_t>(acl.get()), ACL_TYPE_EXTENDED) < 0)
       write_error(path, "Failed to preserve file access list", posix_error(errno));
   } else if (errno == ENOENT) {
-    if (acl_delete_fd_np(replacement, ACL_TYPE_EXTENDED) < 0 && errno != ENOENT && errno != ENOTSUP)
+    const std::unique_ptr<void, decltype(&acl_free)> empty_acl(acl_init(0), acl_free);
+    if (!empty_acl)
+      write_error(path, "Failed to allocate empty file access list", posix_error(errno));
+    if (acl_set_fd_np(replacement, static_cast<acl_t>(empty_acl.get()), ACL_TYPE_EXTENDED) < 0 &&
+        errno != ENOTSUP)
       write_error(path, "Failed to clear inherited file access list", posix_error(errno));
   } else if (errno != ENOTSUP) {
     write_error(path, "Failed to read existing file access list", posix_error(errno));
