@@ -111,7 +111,7 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
                     "recognition and language identification.",
                 modifier,
             )
-            Text("Your images and text are processed on your device, not uploaded to Google for processing.", modifier)
+            Text("Your images and text stay on your device; they aren’t uploaded to Google.", modifier)
             Text(
                 "Google collects technical and usage information (“telemetry”), which it says helps improve its " +
                     "technology, diagnose problems and prevent misuse.",
@@ -120,10 +120,8 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
             // A promise about the desktop app and daemon: they send no telemetry. Any future crash
             // reporting or usage data there must be explicit opt-in, and this text must say so.
             Text(
-                "Without Google’s ML Kit, you can still extract text using Holder’s desktop app, which runs " +
-                    "entirely on your computer using open-source technology without sending telemetry data anywhere. " +
-                    "The extracted text is saved with your project and becomes available on your phone when you " +
-                    "synchronise.",
+                "Without ML Kit, Holder’s desktop app can extract text instead, entirely on your computer, using " +
+                    "open-source tools and no telemetry. The text syncs to your phone with your project.",
                 modifier,
             )
             Column(Modifier.selectableGroup()) {
@@ -135,9 +133,8 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
                 ) { select(true) }
                 PrivacyOption(
                     "Strict Privacy",
-                    "Turn these features off. Holder will not use Google’s ML Kit. Text you’ve already saved stays " +
-                        "searchable, and on recent Android versions Holder can still read text built into PDFs. " +
-                        "The Android app can’t recognise text in new photos or scanned documents.",
+                    "Turn these features off. Holder won’t use ML Kit. Saved text stays searchable, but the " +
+                        "Android app can’t read text in new photos or scans.",
                     selected == false,
                 ) { select(false) }
             }
