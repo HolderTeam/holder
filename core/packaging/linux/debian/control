@@ -3,7 +3,7 @@ Section: libs
 Priority: optional
 Maintainer: Holder Team <holdercardteam@gmail.com>
 Build-Depends: debhelper-compat (= 13),
- cmake,
+ cmake (>= 3.28),
  ninja-build,
  pkgconf,
  libssl-dev,
