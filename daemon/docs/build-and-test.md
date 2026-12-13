@@ -1,7 +1,7 @@
 # Daemon build and test reference
 
 Start with the [dependency commands](../README.md). Run the examples from
-`daemon/`. Daemon builds require CMake 3.22 or later, Ninja, a C++20 compiler
+`daemon/`. Daemon builds require CMake 3.28 or later, Ninja, a C++20 compiler
 and Boost 1.83 or later. The build helper uses Python 3 when selecting Core SDKs and manages
 the `caste` dependency. In a Git checkout it initializes the submodule. With
 a source ZIP, it fetches the pinned archive using curl or wget. See
