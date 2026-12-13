@@ -118,9 +118,10 @@ private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean
                 modifier,
             )
             Text(
-                "Without Google’s ML Kit, you can still extract text using Holder’s desktop app, which uses " +
-                    "entirely local, open-source technology. The extracted text is saved with your project and " +
-                    "becomes available on your phone when you synchronise.",
+                "Without Google’s ML Kit, you can still extract text using Holder’s desktop app, which runs " +
+                    "entirely on your computer using open-source technology without sending telemetry data anywhere. " +
+                    "The extracted text is saved with your project and becomes available on your phone when you " +
+                    "synchronise.",
                 modifier,
             )
             Column(Modifier.selectableGroup()) {
