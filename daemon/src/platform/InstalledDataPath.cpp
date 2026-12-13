@@ -6,9 +6,14 @@
 
 namespace holder::core {
 
-// LCOV_EXCL_START
 std::optional<std::filesystem::path> installed_data_path(const std::filesystem::path& rel_path) {
-  const std::filesystem::path root(HOLDER_INSTALL_DATADIR);
+  return installed_data_path_in(HOLDER_INSTALL_DATADIR, rel_path);
+}
+
+std::optional<std::filesystem::path> installed_data_path_in(
+    const std::filesystem::path& root,
+    const std::filesystem::path& rel_path
+) {
   if (root.empty()) return std::nullopt;
 
   std::filesystem::path candidate = root / rel_path;
@@ -18,6 +23,5 @@ std::optional<std::filesystem::path> installed_data_path(const std::filesystem::
 
   return std::nullopt;
 }
-// LCOV_EXCL_STOP
 
 } // namespace holder::core
