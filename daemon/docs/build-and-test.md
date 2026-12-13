@@ -55,6 +55,28 @@ test uses `--provider switchyard --token "$HOLDER_TOKEN" --api-key "$SWITCHYARD_
 Use `./scripts/factory-reset.sh --force` only with disposable development data.
 It deletes all local user data for the target installation.
 
+## macOS build errors after a Homebrew upgrade
+
+The daemon has its own CMake cache. If `Holder::Core` points to a missing
+libgit2 path under `/opt/homebrew/Cellar` or CMake reports a missing
+`OpenSSL::SSL`, refresh the daemon cache even if Core already builds again.
+If the Core build also fails, follow the [Core recovery steps](../../core/docs/build-and-test.md#build-errors-after-a-homebrew-upgrade) first.
+
+For the default local build, run these commands from `daemon/` with CMake 3.24
+or newer. The build helper updates the local Core install before building the
+daemon.
+
+```sh
+export CMAKE_PREFIX_PATH="$(brew --prefix curl)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DHOLDER_CORE_INSTALL="$PWD/../core/out/install/local"
+./make.sh build
+```
+
+The `cmake` command uses the existing local Core install to configure the daemon.
+If that install is missing, run `(cd ../core && ./make.sh install)` first.
+Reapply any custom CMake options when refreshing the cache.
+
 ## Test scratch directories
 
 The Catch test executable owns a unique `holder_daemon_test_*` scratch tree in
