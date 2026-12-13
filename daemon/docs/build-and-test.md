@@ -55,28 +55,6 @@ test uses `--provider switchyard --token "$HOLDER_TOKEN" --api-key "$SWITCHYARD_
 Use `./scripts/factory-reset.sh --force` only with disposable development data.
 It deletes all local user data for the target installation.
 
-## macOS build errors after a Homebrew upgrade
-
-The daemon has its own CMake cache. If `Holder::Core` points to a missing
-libgit2 path under `/opt/homebrew/Cellar` or CMake reports a missing
-`OpenSSL::SSL`, refresh the daemon cache even if Core already builds again.
-If the Core build also fails, follow the [Core recovery steps](../../core/docs/build-and-test.md#build-errors-after-a-homebrew-upgrade) first.
-
-For the default local build, run these commands from `daemon/` with CMake 3.24
-or newer. The build helper updates the local Core install before building the
-daemon.
-
-```sh
-export CMAKE_PREFIX_PATH="$(brew --prefix curl)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
-cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-  -DHOLDER_CORE_INSTALL="$PWD/../core/out/install/local"
-./make.sh build
-```
-
-The `cmake` command uses the existing local Core install to configure the daemon.
-If that install is missing, run `(cd ../core && ./make.sh install)` first.
-Reapply any custom CMake options when refreshing the cache.
-
 ## Test scratch directories
 
 The Catch test executable owns a unique `holder_daemon_test_*` scratch tree in
@@ -147,3 +125,32 @@ HOLDER_SAN_BUILD_DIR=build-tsan \
 
 This suppression is opt-in and does not cover Holder code. See the rationale and
 source references in [glibc.supp](../../core/tools/tsan/glibc.supp).
+
+## Troubleshooting
+
+### Build errors after a Homebrew upgrade
+
+The daemon has its own CMake cache. If `Holder::Core` points to an old
+Homebrew libgit2 path or CMake can no longer find `OpenSSL::SSL`, move
+`daemon/build/` aside and run the default build from `daemon/`.
+
+```sh
+export CMAKE_PREFIX_PATH="$(brew --prefix curl)${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+./make.sh build
+```
+
+The build helper rebuilds and installs Core before configuring the daemon.
+If the helper also encounters stale paths in Core, move `core/build/` aside
+before retrying. See the [Core recovery steps](../../core/docs/build-and-test.md#build-errors-after-a-homebrew-upgrade)
+for the standalone Core build.
+
+To reuse `daemon/build/` with CMake 3.24 or later, refresh the daemon cache
+with the existing local Core install. If that install is missing or stale,
+use the fresh-directory steps above. Keep the Homebrew curl path from the
+first command and reapply any custom CMake options when refreshing.
+
+```sh
+cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DHOLDER_CORE_INSTALL="$PWD/../core/out/install/local"
+./make.sh build
+```
