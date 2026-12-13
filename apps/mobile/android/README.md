@@ -15,7 +15,8 @@ A persistent search bar can sit at the top of many primary views. Most other int
 Text recognition and language identification use Google’s ML Kit with bundled
 models, so they work offline. The first time any of these features is needed,
 such as when you add a JPEG, PNG or PDF that needs indexing, Holder asks once.
-The choice covers every ML Kit feature. You can change it in Settings → Privacy.
+The choice covers every ML Kit feature. Settings → Privacy asks the same
+question if you get there first, and lets you change the choice later.
 
 - **Recommended** turns these features on. Attachments use Android’s PDF text
   reader where available and the bundled Latin text recogniser for photos and

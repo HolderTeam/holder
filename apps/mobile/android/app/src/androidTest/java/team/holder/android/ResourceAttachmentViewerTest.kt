@@ -204,6 +204,28 @@ class ResourceAttachmentViewerTest {
     }
 
     @Test
+    fun privacySettings_asksTheChoiceWhenUnsetAndSavingEndsThePrompt() {
+        runBlocking { OnDeviceMlKit.setAllowed(context, null) }
+        composeRule.setContent { PrivacySettingsScreen(onBack = {}) }
+        awaitText("Save")
+        composeRule.onNodeWithText("Recommended").assertIsSelected()
+        composeRule.onNodeWithText("Strict Privacy").assertIsNotSelected().performClick()
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            runBlocking { OnDeviceMlKit.allowed(context).first() == false }
+        }
+        // Once saved, the screen switches to the normal options and no feature asks again.
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText("Save").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("Strict Privacy").assertIsSelected()
+        runBlocking {
+            OnDeviceMlKit.requestChoice(context)
+            assertTrue(!OnDeviceMlKit.choicePending(context).first())
+        }
+    }
+
+    @Test
     fun strictPrivacyChoice_hidesAndBlocksImageRecognitionUntilDisabled() {
         val (card, resourceId) = createImageCard("# Notes")
         var settings by mutableStateOf(true)
