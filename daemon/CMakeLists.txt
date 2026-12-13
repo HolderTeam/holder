@@ -405,6 +405,7 @@ add_executable(holderd
   src/platform/DatabaseRecovery.cpp
   src/platform/DeviceConfigStore.cpp
   src/platform/LockFile.cpp
+  src/platform/ProjectFileRemoval.cpp
   src/platform/ServerInfo.cpp
   src/platform/Signal.cpp
   src/core/SerialExecutor.cpp

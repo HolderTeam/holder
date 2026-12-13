@@ -154,6 +154,7 @@ add_executable(holder_daemon_tests
   ${HOLDER_COMMON_DIR}/src/platform/BaseDir.cpp
   ${HOLDER_COMMON_DIR}/src/platform/Paths.cpp
   ../src/platform/DatabaseRecovery.cpp
+  ../src/platform/ProjectFileRemoval.cpp
   ../src/platform/DeviceConfigStore.cpp
   ../src/platform/ServerInfo.cpp
   ../src/platform/Signal.cpp

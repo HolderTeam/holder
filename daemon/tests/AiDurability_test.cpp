@@ -4,8 +4,10 @@
 #include "ai/AiThreadRepo.h"
 #include "ai/AiThreadStateDurability.h"
 #include "api/AiThreadWrite.h"
+#include "git/GitRepo.h"
 #include "http_test_helpers.h"
 #include "platform/Fs.h"
+#include "platform/ProjectFileRemoval.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectStore.h"
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -163,6 +165,66 @@ TEST_CASE("AI thread deletion respects the project root and managed paths", "[du
     CHECK(fs::is_directory(manifest));
     CHECK(threads.get(thread->thread_id).has_value());
   }
+
+  SECTION("Git must name the same working directory") {
+    const auto other = f.root / "other-checkout";
+    const auto other_file = other / "ai_threads/th/re/thread-one.json";
+    fs::create_directories(other_file.parent_path());
+    std::ofstream(other_file) << "Other checkout";
+    const auto config = root / ".git/config";
+    std::ofstream(config, std::ios::app)
+        << "\n[core]\n\tworktree = " << other.generic_string() << "\n\tsymlinks = true\n";
+    const holder::core::RealFs files;
+    const auto config_before = files.read_file(config);
+    const auto index_before = files.read_file(root / ".git/index");
+    const auto manifest_before = files.read_file(manifest);
+    holder::git::GitRepo history;
+    history.open_existing_without_config_changes(root);
+    const auto workdir = history.working_directory();
+    REQUIRE(workdir);
+    REQUIRE(fs::equivalent(*workdir, other));
+    const auto head = history.head_oid();
+
+    REQUIRE_THROWS_WITH(
+        holder::api::delete_ai_threads_thread_id(f.db, thread->thread_id),
+        Catch::Matchers::ContainsSubstring("does not match")
+    );
+    CHECK(threads.get(thread->thread_id).has_value());
+    CHECK(files.read_file(manifest) == manifest_before);
+    CHECK(files.read_file(other_file) == "Other checkout");
+    CHECK(files.read_file(config) == config_before);
+    CHECK(files.read_file(root / ".git/index") == index_before);
+    history.open_existing_without_config_changes(root);
+    CHECK(history.head_oid() == head);
+  }
+}
+
+TEST_CASE("Managed file removal stays with the directory it opened", "[durability]") {
+  namespace fs = std::filesystem;
+  const auto root = holder::test::make_temp_dir();
+  const auto relative = fs::path("managed/shard/document.json");
+  const auto original = root / relative;
+  const auto moved = root / "moved-shard";
+  fs::create_directories(original.parent_path());
+  std::ofstream(original) << "Original";
+
+  holder::platform::ProjectFileRemoval pending(root, relative);
+  REQUIRE(pending.found());
+  std::error_code rename_error;
+  fs::rename(original.parent_path(), moved, rename_error);
+#ifdef _WIN32
+  // Open Windows directory handles deny delete sharing during removal.
+  REQUIRE(rename_error);
+  CHECK(pending.remove());
+  CHECK_FALSE(fs::exists(original));
+#else
+  REQUIRE_FALSE(rename_error);
+  fs::create_directory(original.parent_path());
+  std::ofstream(original) << "Replacement";
+  CHECK(pending.remove());
+  CHECK_FALSE(fs::exists(moved / original.filename()));
+  CHECK(holder::core::RealFs{}.read_file(original) == "Replacement");
+#endif
 }
 
 TEST_CASE("AI durable state backfills and restores optional fields", "[durability]") {
