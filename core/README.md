@@ -32,7 +32,13 @@ brew install cmake ninja git pkg-config sqlite libgit2 libsodium md4c \
 
 ### Windows
 
-Follow the [Windows Core build guide](../release/website/develop/windows/core.md) for Visual Studio setup and the build commands. [Published guide](https://www.holder.team/develop/windows/core/#developer-powershell)
+The [Windows setup guide](../release/website/develop/windows/core.md) shows how to install the tools and build in Visual Studio. [Published guide](https://www.holder.team/develop/windows/core/)
+
+To build and test from the command line, open **x64 Native Tools Command Prompt for VS** and run this from `core`.
+
+```bat
+make.bat
+```
 
 ## Build and test on Linux or macOS
 
