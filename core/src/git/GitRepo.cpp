@@ -737,10 +737,7 @@ void GitRepo::write_file(const fs::path& relative_path, const std::string& conte
     );
   // LCOV_EXCL_STOP
 
-  std::ofstream out(full, std::ios::binary);
-  if (!out.is_open()) throw std::runtime_error("Failed to open for write: " + full.string());
-  out << content;
-  out.close();
+  holder::core::RealFs{}.write_file(full, content);
 
   spdlog::info("Wrote file: {}", full.string());
 }

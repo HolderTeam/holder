@@ -204,6 +204,7 @@ set(HOLDER_CORE_SOURCES
   src/platform/Db.cpp
   src/platform/DatabaseRebuild.cpp
   src/platform/Fs.cpp
+  src/platform/AtomicFileWrite.cpp
   src/text/Unicode.cpp
   src/platform/Migrations.cpp
   src/platform/Tx.cpp

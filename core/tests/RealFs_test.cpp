@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <iterator>
 #include <string>
 
 namespace {
@@ -64,6 +65,26 @@ TEST_CASE("RealFs write_file throws when parent dir is missing", "[fs][realfs]")
       fs.write_file(path, "x"),
       Catch::Matchers::ContainsSubstring("Failed to open for write")
   );
+}
+
+TEST_CASE("RealFs replaces a file's contents without leaving a staging file", "[fs][realfs]") {
+  namespace fs = std::filesystem;
+  const holder::core::RealFs files;
+  const auto dir = make_temp_dir();
+  const auto path = dir / "note.txt";
+  files.write_file(path, "a longer original file");
+#ifndef _WIN32
+  const auto mode = fs::perms::owner_read | fs::perms::owner_write;
+  fs::permissions(path, mode);
+#endif
+
+  const std::string replacement("a\0b", 3);
+  files.write_file(path, replacement);
+  CHECK(files.read_file(path) == replacement);
+  CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator()) == 1);
+#ifndef _WIN32
+  CHECK(fs::status(path).permissions() == mode);
+#endif
 }
 
 TEST_CASE("RealFs rename throws for missing source", "[fs][realfs]") {
