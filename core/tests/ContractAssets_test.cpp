@@ -496,3 +496,77 @@ TEST_CASE(
       contract::NotFound
   );
 }
+
+TEST_CASE(
+    "Pinning an extraction returns its current pages with the commit that holds them",
+    "[asset-translation]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("notice.pdf", "%PDF-1.4\nnotice fixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  contract::NewResource extraction;
+  extraction.type = "extraction";
+  extraction.label = "Notice";
+  extraction.metadata = holder::model::ResourceMetadata{
+      {"extraction.source.resource_id", {pdf.resource_id}},
+      {"extraction.source.asset_id", {pdf.asset_id}},
+      {"extraction.source.plaintext_sha256", {asset.plaintext_sha256}},
+      {"extraction.operation", {"pdf_embedded_text"}},
+      {"extraction.processor", {"test"}},
+      {"extraction.processor_version", {"1"}},
+      {"extraction.text_layout", {"reading_order"}},
+      {"extraction.pages", {"Bonjour", "", "Au revoir"}},
+  };
+  const auto saved = contract::create_resource(host.context, host.project_id, extraction);
+  const auto latest = [&] {
+    return contract::list_resource_history(
+               host.context,
+               host.project_id,
+               saved.resource_id,
+               10,
+               std::nullopt
+    )
+        .revisions.at(0)
+        .oid;
+  };
+
+  const auto first = contract::pin_extraction(host.context, host.project_id, saved.resource_id);
+  CHECK(first.source.resource_id == saved.resource_id);
+  CHECK(first.source.revision_oid == latest());
+  REQUIRE(first.pages.size() == 3);
+  CHECK(first.pages[0].page_number == 1);
+  CHECK(first.pages[0].text == "Bonjour");
+  CHECK(first.pages[1].text.empty());
+  CHECK(first.pages[2].page_number == 3);
+
+  // A correction after pinning moves the current revision, but the first pin still saves.
+  contract::ResourceUpdate change;
+  change.metadata = holder::model::ResourceMetadata{
+      {"extraction.pages", {"Bonjour !", "", "Au revoir"}},
+  };
+  contract::update_resource(host.context, host.project_id, saved.resource_id, change);
+  const auto second = contract::pin_extraction(host.context, host.project_id, saved.resource_id);
+  CHECK(second.source.revision_oid == latest());
+  CHECK(second.source.revision_oid != first.source.revision_oid);
+  CHECK(second.pages[0].text == "Bonjour !");
+
+  const auto translation = contract::create_translation(
+      host.context,
+      host.project_id,
+      {first.source,
+       "en",
+       {{1, "Hello"}, {2, ""}, {3, "Goodbye"}},
+       {"test", "1", std::nullopt, std::nullopt, "fr"}}
+  );
+  CHECK(translation.source.revision_oid == first.source.revision_oid);
+
+  CHECK_THROWS_AS(
+      contract::pin_extraction(host.context, host.project_id, "missing-extraction"),
+      contract::NotFound
+  );
+  CHECK_THROWS_AS(
+      contract::pin_extraction(host.context, "missing-project", saved.resource_id),
+      contract::NotFound
+  );
+}

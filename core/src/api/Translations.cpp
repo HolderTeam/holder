@@ -304,6 +304,23 @@ std::vector<TranslationReference> list_extraction_translations(
   return result;
 }
 
+PinnedExtraction pin_extraction(
+    holder_context& context,
+    std::string project_id,
+    std::string extraction_id
+) {
+  return with_contract_errors([&] {
+    const auto project = holder::project::ProjectRepo(context.db).get(project_id);
+    if (!project) throw NotFound("Project not found");
+    holder::git::GitRepo repo;
+    repo.open_existing(project->root_path);
+    // One commit for both the reference and the text, so a concurrent save cannot split them.
+    auto source = holder::resource::current_extraction_revision(repo, extraction_id);
+    auto extraction = holder::resource::read_extraction_revision(repo, *project, source);
+    return PinnedExtraction{std::move(source), std::move(extraction.pages)};
+  });
+}
+
 std::vector<TranslationReference> list_asset_translations(
     holder_context& context,
     std::string project_id,

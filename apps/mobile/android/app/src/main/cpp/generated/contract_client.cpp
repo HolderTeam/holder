@@ -689,12 +689,13 @@ jobject to_java_holder_extraction_save_result(JNIEnv* env, const holder_extracti
 jobject to_java_holder_ocr_page(JNIEnv* env, const holder_ocr_page& value);
 bool from_java_holder_ocr_page(JNIEnv* env, jobject object, holder_ocr_page& out, Keep& keep);
 jobject to_java_holder_deferred_pdf_ocr(JNIEnv* env, const holder_deferred_pdf_ocr& value);
+jobject to_java_holder_extraction_page(JNIEnv* env, const holder_extraction_page& value);
+bool from_java_holder_extraction_page(JNIEnv* env, jobject object, holder_extraction_page& out, Keep& keep);
+jobject to_java_holder_pinned_extraction(JNIEnv* env, const holder_pinned_extraction& value);
 jobject to_java_holder_extraction_source(JNIEnv* env, const holder_extraction_source& value);
 bool from_java_holder_extraction_source(JNIEnv* env, jobject object, holder_extraction_source& out, Keep& keep);
 jobject to_java_holder_extraction_provenance(JNIEnv* env, const holder_extraction_provenance& value);
 bool from_java_holder_extraction_provenance(JNIEnv* env, jobject object, holder_extraction_provenance& out, Keep& keep);
-jobject to_java_holder_extraction_page(JNIEnv* env, const holder_extraction_page& value);
-bool from_java_holder_extraction_page(JNIEnv* env, jobject object, holder_extraction_page& out, Keep& keep);
 jobject to_java_holder_extraction(JNIEnv* env, const holder_extraction& value);
 jobject to_java_holder_ocr_provenance(JNIEnv* env, const holder_ocr_provenance& value);
 bool from_java_holder_ocr_provenance(JNIEnv* env, jobject object, holder_ocr_provenance& out, Keep& keep);
@@ -1463,6 +1464,33 @@ jobject to_java_holder_deferred_pdf_ocr(JNIEnv* env, const holder_deferred_pdf_o
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_extraction_page(JNIEnv* env, const holder_extraction_page& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ExtractionPage");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(ILjava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].i = static_cast<jint>(value.page_number);
+  args[1].l = locals.add(string(env, value.text));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_pinned_extraction(JNIEnv* env, const holder_pinned_extraction& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/PinnedExtraction");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/DocumentRevision;Ljava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_holder_document_revision(env, value.source));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(to_java_list(env, (value.pages).items, (value.pages).count, [&](const auto& item) -> jobject { return to_java_holder_extraction_page(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
 jobject to_java_holder_extraction_source(JNIEnv* env, const holder_extraction_source& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/ExtractionSource");
   if (!type) return nullptr;
@@ -1493,19 +1521,6 @@ jobject to_java_holder_extraction_provenance(JNIEnv* env, const holder_extractio
   args[2].l = locals.add(string(env, value.processor_version));
   if (env->ExceptionCheck()) return nullptr;
   args[3].l = locals.add(string(env, value.text_layout));
-  if (env->ExceptionCheck()) return nullptr;
-  return env->NewObjectA(type, constructor, args);
-}
-
-jobject to_java_holder_extraction_page(JNIEnv* env, const holder_extraction_page& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/ExtractionPage");
-  if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(ILjava/lang/String;)V");
-  if (!constructor) return nullptr;
-  Locals locals(env);
-  jvalue args[2] = {};
-  args[0].i = static_cast<jint>(value.page_number);
-  args[1].l = locals.add(string(env, value.text));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -2894,6 +2909,22 @@ bool from_java_holder_ocr_page(JNIEnv* env, jobject object, holder_ocr_page& out
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_extraction_page(JNIEnv* env, jobject object, holder_extraction_page& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ExtractionPage");
+  if (!type) return false;
+  static const jfieldID field_page_number = env->GetFieldID(type, "pageNumber", "I");
+  static const jfieldID field_text = env->GetFieldID(type, "text", "Ljava/lang/String;");
+  out = holder_extraction_page{};
+  out.page_number = static_cast<decltype(out.page_number)>(env->GetIntField(object, field_page_number));
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_text));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.text)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_extraction_source(JNIEnv* env, jobject object, holder_extraction_source& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/ExtractionSource");
   if (!type) return false;
@@ -2953,22 +2984,6 @@ bool from_java_holder_extraction_provenance(JNIEnv* env, jobject object, holder_
     jobject item = locals.add(env->GetObjectField(object, field_text_layout));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.text_layout)) return false;
-  }
-  return !env->ExceptionCheck();
-}
-
-bool from_java_holder_extraction_page(JNIEnv* env, jobject object, holder_extraction_page& out, Keep& keep) {
-  static const jclass type = global_class(env, "team/holder/android/contract/ExtractionPage");
-  if (!type) return false;
-  static const jfieldID field_page_number = env->GetFieldID(type, "pageNumber", "I");
-  static const jfieldID field_text = env->GetFieldID(type, "text", "Ljava/lang/String;");
-  out = holder_extraction_page{};
-  out.page_number = static_cast<decltype(out.page_number)>(env->GetIntField(object, field_page_number));
-  {
-    Locals locals(env);
-    jobject item = locals.add(env->GetObjectField(object, field_text));
-    if (env->ExceptionCheck()) return false;
-    if (!c_text(env, static_cast<jstring>(item), keep, out.text)) return false;
   }
   return !env->ExceptionCheck();
 }
@@ -5482,6 +5497,26 @@ Java_team_holder_android_contract_Extractions_getDeferredPdfOcr(JNIEnv* env, job
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_deferred_pdf_ocr(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Extractions_pinExtraction(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_extraction_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_extraction_id = nullptr;
+  if (!c_text(env, a_extraction_id, keep, p_extraction_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_pinned_extraction* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_pin_extraction(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_extraction_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_pinned_extraction(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

@@ -26,6 +26,7 @@ from .models import (
 )
 from .translations import (
     NewTranslation,
+    PinnedExtraction,
     Translation,
     TranslationPack,
     TranslationPackCatalog,
@@ -152,6 +153,14 @@ def register(contract: Contract) -> None:
     @contract.core_operation()
     def get_deferred_pdf_ocr(project_id: ProjectId, source: ExtractionSource) -> DeferredPdfOcr:
         """Read the PDF pages skipped by automatic extraction and their pinned revision."""
+
+    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+    def pin_extraction(project_id: ProjectId, extraction_id: ResourceId) -> PinnedExtraction:
+        """Read the current pages of a saved extraction with the commit that contains them.
+
+        Translate these pages and pass the source to create_translation, so the saved
+        translation records exactly the text that was translated.
+        """
 
     @contract.core_operation(errors=[NotFound])
     def list_asset_translations(

@@ -29,6 +29,7 @@ from authoring import Field, Int32, Int64, Record, Timestamp
 
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
+from .models import ExtractionPage
 
 
 class DocumentRevision(Record):
@@ -38,6 +39,15 @@ class DocumentRevision(Record):
     """The ID of the saved source resource."""
     revision_oid: Annotated[str, Field(min_length=40, max_length=40)]
     """The full lowercase hexadecimal Git commit ID containing the source snapshot."""
+
+
+class PinnedExtraction(Record):
+    """The current pages of a saved extraction and the commit that contains them."""
+
+    source: DocumentRevision
+    """The snapshot to pass to create_translation as the source."""
+    pages: list[ExtractionPage]
+    """All pages in source order, including pages with empty text."""
 
 
 class TranslationPage(Record):

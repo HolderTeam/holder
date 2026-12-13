@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -760,6 +761,10 @@ ExtractionSaveResult save_automatic_extraction(holder_context& context, std::str
 
 DeferredPdfOcr get_deferred_pdf_ocr(holder_context&, std::string, const ExtractionSource&) {
   return {};
+}
+
+PinnedExtraction pin_extraction(holder_context&, std::string, std::string extraction_id) {
+  return {{std::move(extraction_id), std::string(40, 'a')}, {}};
 }
 
 std::vector<SearchCard> search_attachment_cards(holder_context& context, std::string project_id,
