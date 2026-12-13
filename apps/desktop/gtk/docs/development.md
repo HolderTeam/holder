@@ -111,3 +111,16 @@ sudo apt install -y python3-behave python3-dogtail xvfb at-spi2-core dbus-x11 x1
 The runner uses `../build/holder-desktop` by default. Set
 `HOLDER_FRONTEND_APP_PATH` to use a different executable. From the GTK
 directory, maintainers can also use `./integration/make.sh install-dev`.
+
+## Troubleshooting
+
+### Build errors after a Homebrew upgrade
+
+If a previously working build fails after a Homebrew upgrade, refresh Meson's
+dependency cache and rebuild the app. Run these commands from
+`apps/desktop/gtk/`, using your build directory in place of `build` if it differs.
+
+```sh
+meson setup --clearcache --reconfigure build
+meson compile -C build holder-desktop
+```
