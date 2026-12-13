@@ -16,6 +16,17 @@ Use `-DBUILD_TESTING=OFF` for a library-only CMake build without Catch2. Linux c
 
 Use a fresh build directory after switching OS or toolchain, for example `BUILD_DIR=out/build/fedora ./make.sh`. Diagnostic commands have their own directories, so move those aside too if they were copied from a different system.
 
+## macOS build errors after a Homebrew upgrade
+
+If `PkgConfig::LIBGIT2` points to a missing path under `/opt/homebrew/Cellar`, or `OpenSSL::SSL` is missing during CMake generation after an upgrade, the build cache may still point to removed Homebrew versions. Refresh the default Ninja build and rebuild the library.
+
+```sh
+cmake --fresh -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+./make.sh build
+```
+
+Reapply any custom CMake options when refreshing the cache. To keep the existing build directory or use CMake 3.22 or 3.23, build in a new directory with `BUILD_DIR=build-homebrew ./make.sh build`.
+
 ## Diagnostics
 
 ```sh
