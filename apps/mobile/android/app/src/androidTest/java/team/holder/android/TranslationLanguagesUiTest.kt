@@ -15,7 +15,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import team.holder.android.ui.screens.PrivacySettingsScreen
+import team.holder.android.ui.screens.LanguagesSettingsScreen
 import team.holder.android.ui.screens.TranslationLanguagesScreen
 
 @RunWith(AndroidJUnit4::class)
@@ -41,22 +41,36 @@ class TranslationLanguagesUiTest {
     }
 
     @Test
-    fun privacyScreen_offersTranslationLanguagesOnlyUnderRecommended() {
+    fun languagesScreen_opensTranslationUnderRecommended() {
         runBlocking { OnDeviceMlKit.setAllowed(context, true) }
         var opened = 0
-        composeRule.setContent { PrivacySettingsScreen(onBack = {}, onTranslationLanguagesClick = { opened++ }) }
-        awaitText("Translation languages")
-        composeRule.onNodeWithText("Translation languages").performClick()
+        composeRule.setContent { LanguagesSettingsScreen(onBack = {}, onTranslationClick = { opened++ }) }
+        awaitText("Download languages to translate on this device")
+        composeRule.onNodeWithText("Translation").performClick()
         composeRule.runOnIdle { assertEquals(1, opened) }
+    }
 
-        composeRule.onNodeWithText("Strict Privacy").performClick()
-        composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithText("Translation languages").fetchSemanticsNodes().isEmpty()
-        }
+    @Test
+    fun languagesScreen_underStrictPrivacy_saysTranslationIsOff() {
+        runBlocking { OnDeviceMlKit.setAllowed(context, false) }
+        var opened = 0
+        composeRule.setContent { LanguagesSettingsScreen(onBack = {}, onTranslationClick = { opened++ }) }
+        awaitText("Off under Strict Privacy")
+        composeRule.onNodeWithText("Translation").performClick()
+        composeRule.runOnIdle { assertEquals(0, opened) }
+    }
 
+    @Test
+    fun languagesScreen_beforeTheChoice_asksOnceThenOpensTranslation() {
         runBlocking { OnDeviceMlKit.setAllowed(context, null) }
-        awaitText("Save")
-        composeRule.onAllNodesWithText("Translation languages").assertCountEquals(0)
+        var opened = 0
+        composeRule.setContent { LanguagesSettingsScreen(onBack = {}, onTranslationClick = { opened++ }) }
+        awaitText("Translation")
+        composeRule.onNodeWithText("Translation").performClick()
+        composeRule.waitUntil(15_000) { runBlocking { OnDeviceMlKit.choicePending(context).first() } }
+        composeRule.runOnIdle { assertEquals(0, opened) }
+        runBlocking { OnDeviceMlKit.setAllowed(context, true) }
+        composeRule.waitUntil(15_000) { opened == 1 }
     }
 
     @Test

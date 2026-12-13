@@ -15,7 +15,7 @@ A persistent search bar can sit at the top of many primary views. Most other int
 Text recognition, language identification and translation use Google’s ML Kit.
 Text recognition and language identification have bundled models, so they work
 offline. Translation needs a download of about 30 MB per language, from
-Settings → Privacy → Translation languages; English is built in, and downloaded
+Settings → Languages → Translation; English is built in, and downloaded
 languages then work offline. The first time any of these features is needed,
 such as when you add a JPEG, PNG or PDF that needs indexing, Holder asks once.
 The choice covers every ML Kit feature. Settings → Privacy asks the same

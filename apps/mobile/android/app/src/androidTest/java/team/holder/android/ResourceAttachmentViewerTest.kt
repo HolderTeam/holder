@@ -207,7 +207,7 @@ class ResourceAttachmentViewerTest {
     @Test
     fun privacySettings_asksTheChoiceWhenUnsetAndSavingEndsThePrompt() {
         runBlocking { OnDeviceMlKit.setAllowed(context, null) }
-        composeRule.setContent { PrivacySettingsScreen(onBack = {}, onTranslationLanguagesClick = {}) }
+        composeRule.setContent { PrivacySettingsScreen(onBack = {}) }
         awaitText("Save")
         composeRule.onNodeWithText("Recommended").assertIsSelected()
         composeRule.onNodeWithText("Strict Privacy").assertIsNotSelected().performClick()
@@ -248,7 +248,7 @@ class ResourceAttachmentViewerTest {
         var settings by mutableStateOf(true)
         composeRule.setContent {
             if (settings) {
-                PrivacySettingsScreen(onBack = { settings = false }, onTranslationLanguagesClick = {})
+                PrivacySettingsScreen(onBack = { settings = false })
             } else {
                 ResourcesScreen(card.projectId, card.cardId, card.title, Unit, onBack = {}, onInsertText = {})
             }

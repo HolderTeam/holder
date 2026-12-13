@@ -35,7 +35,7 @@ import team.holder.android.language.TranslationModels
 import team.holder.android.language.languageDisplayName
 import team.holder.android.language.orderTranslationLanguages
 
-/** Settings → Privacy → Translation languages: download and delete ML Kit translation models. */
+/** Settings → Languages → Translation: download and delete ML Kit translation models. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TranslationLanguagesScreen(onBack: () -> Unit) {
@@ -63,7 +63,7 @@ fun TranslationLanguagesScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Translation languages") },
+                title = { Text("Translation") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
