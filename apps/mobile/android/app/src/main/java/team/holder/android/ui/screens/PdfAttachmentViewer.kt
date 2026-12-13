@@ -21,6 +21,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -33,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -79,6 +82,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
+import team.holder.android.OnDeviceMlKit
+import team.holder.android.rememberOnDeviceMlKitLauncher
+import team.holder.android.language.ML_KIT_TRANSLATION
+import team.holder.android.language.PdfTranslationDialog
+import team.holder.android.language.TRANSLATED_BY_GOOGLE
+import team.holder.android.language.TRANSLATE_WITH_GOOGLE
 import team.holder.android.R
 import team.holder.android.contract.Extraction
 import team.holder.android.contract.Translation
@@ -87,7 +96,13 @@ import team.holder.android.resource.PdfRendererDisconnectedException
 import team.holder.android.resource.loadPdfFile
 import team.holder.android.resource.withPdfDocument
 
-private data class PdfTextView(val id: String, val label: String, val pages: Map<Int, String>)
+private data class PdfTextView(
+    val id: String,
+    val label: String,
+    val pages: Map<Int, String>,
+    /** Unedited ML Kit output, which Google's terms ask to label. */
+    val byGoogle: Boolean = false,
+)
 
 private sealed interface CachedPdfPage {
     data class Rendered(val bitmap: Bitmap) : CachedPdfPage
@@ -120,6 +135,10 @@ internal fun PdfAttachmentViewer(
     val pager = rememberPagerState(initialPage = page - 1) { pdfPageCount }
     val scope = rememberCoroutineScope()
     var swipeBlockedPage by remember { mutableStateOf<Int?>(null) }
+    val mlKitAllowed by remember(context) { OnDeviceMlKit.allowed(context) }.collectAsState(initial = null)
+    var translating by rememberSaveable { mutableStateOf(false) }
+    val translate = rememberOnDeviceMlKitLauncher { translating = true }
+    LaunchedEffect(mlKitAllowed) { if (mlKitAllowed == false) translating = false }
     val textViews = remember(savedExtraction, savedTranslations) {
         buildList {
             savedExtraction?.getOrNull()?.let { extraction ->
@@ -130,7 +149,14 @@ internal fun PdfAttachmentViewer(
                 val name = Locale.forLanguageTag(language).displayName.ifBlank { language }
                 versions.forEachIndexed { index, translation ->
                     val label = if (versions.size == 1) name else "$name (${index + 1})"
-                    add(PdfTextView(translation.resourceId, label, translation.pages.associate { it.sourcePageNumber to it.text }))
+                    add(
+                        PdfTextView(
+                            translation.resourceId,
+                            label,
+                            translation.pages.associate { it.sourcePageNumber to it.text },
+                            byGoogle = translation.provenance.processor == ML_KIT_TRANSLATION.processor,
+                        ),
+                    )
                 }
             }
         }
@@ -217,6 +243,19 @@ internal fun PdfAttachmentViewer(
         onDismissRequest = { if (fullScreen) fullScreen = false else onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        val extractionId = savedExtraction?.getOrNull()?.extractionId
+        if (translating && mlKitAllowed == true && extractionId != null) {
+            PdfTranslationDialog(
+                projectId = projectId,
+                extractionId = extractionId,
+                onDismiss = { translating = false },
+                onSaved = { saved ->
+                    translating = false
+                    selectedView = saved.resourceId
+                    textRevision++
+                },
+            )
+        }
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.safeDrawingPadding()) {
                 if (!fullScreen) {
@@ -234,7 +273,19 @@ internal fun PdfAttachmentViewer(
                                 selectedView = view
                             }
                         }
+                        val extraction = savedExtraction?.getOrNull()
+                        if (mlKitAllowed != false && extraction != null && extraction.pages.any { it.text.isNotBlank() }) {
+                            PdfMoreMenu(onTranslate = { translate(extraction.extractionId) })
+                        }
                         TextButton(onClick = onDismiss) { Text("Close") }
+                    }
+                    if (textView?.byGoogle == true) {
+                        Text(
+                            TRANSLATED_BY_GOOGLE,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     if (savedExtraction?.isFailure == true) {
                         Text("Couldn't read saved PDF text", modifier = Modifier.padding(horizontal = 16.dp))
@@ -465,6 +516,22 @@ private fun boundedPdfPan(pan: Offset, image: Size, viewport: Size, scale: Float
     val maxX = ((image.width * fit.scaleX * scale - viewport.width) / 2f).coerceAtLeast(0f)
     val maxY = ((image.height * fit.scaleY * scale - viewport.height) / 2f).coerceAtLeast(0f)
     return Offset(pan.x.coerceIn(-maxX, maxX), pan.y.coerceIn(-maxY, maxY))
+}
+
+@Composable
+private fun PdfMoreMenu(onTranslate: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = "More options")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text(TRANSLATE_WITH_GOOGLE) }, onClick = {
+                expanded = false
+                onTranslate()
+            })
+        }
+    }
 }
 
 @Composable
