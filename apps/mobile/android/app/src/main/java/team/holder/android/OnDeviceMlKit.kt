@@ -8,6 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.google.mlkit.common.MlKit
@@ -69,29 +71,32 @@ internal object OnDeviceMlKit {
 }
 
 /**
- * Returns a launcher for a user-requested ML Kit action. It runs the action now when allowed.
- * Before the choice it asks once, then runs the action if the user allows ML Kit. Under Strict
- * Privacy Mode it does nothing.
+ * Returns a launcher for a user-requested ML Kit action, named by a saveable [key] such as the
+ * item it acts on. It calls [onAllowed] with the key now when allowed. Before the choice it asks
+ * once, then calls [onAllowed] if the user allows ML Kit. Under Strict Privacy Mode it does
+ * nothing.
  */
 @Composable
-internal fun rememberOnDeviceMlKitLauncher(): (() -> Unit) -> Unit {
+internal fun rememberOnDeviceMlKitLauncher(onAllowed: (key: String) -> Unit): (key: String) -> Unit {
     val context = LocalContext.current.applicationContext
     val allowed by remember(context) { OnDeviceMlKit.allowed(context) }.collectAsState(initial = null)
-    var waiting by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val run by rememberUpdatedState(onAllowed)
+    // A key, not the action, so a request made before the choice survives rotation.
+    var waiting by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(allowed) {
         if (allowed == null) return@LaunchedEffect
-        val action = waiting
+        val key = waiting
         waiting = null
-        if (allowed == true) action?.invoke()
+        if (allowed == true && key != null) run(key)
     }
-    return { action ->
+    return { key ->
         when (allowed) {
-            true -> action()
+            true -> run(key)
             false -> Unit
             // The stored value may still be loading; requestChoice is a no-op once chosen.
             null -> {
-                waiting = action
+                waiting = key
                 scope.launch { OnDeviceMlKit.requestChoice(context) }
             }
         }

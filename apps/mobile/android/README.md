@@ -26,6 +26,11 @@ question if you get there first, and lets you change the choice later.
   read embedded PDF text on Android 15 and later, and on Android 12–14 devices
   with SDK extension S version 13 or later.
 
+To identify a language, open a card’s menu and choose **Identify language**, or
+use the button under extracted text. Holder shows the most likely language and,
+in smaller text, other possibilities, or says it isn’t sure. Code, links and
+images in a card are ignored. Under Strict Privacy the action is hidden.
+
 Feature-specific data, from Google’s ML Kit disclosure:
 
 - **Text recognition** may also report image format and resolution.

@@ -36,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,10 @@ import team.holder.android.HolderCardLinks
 import team.holder.android.HolderNative
 import team.holder.android.HolderCardNeighbours
 import team.holder.android.HolderSettings
+import team.holder.android.OnDeviceMlKit
+import team.holder.android.language.LanguageIdentificationDialog
+import team.holder.android.language.cardProse
+import team.holder.android.rememberOnDeviceMlKitLauncher
 import team.holder.android.splitTitleLine
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
@@ -88,6 +93,11 @@ fun CardViewScreen(
     var showDeleteDialog by remember(projectId, cardId) { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var cardMeta by remember(cardId, refreshKey) { mutableStateOf<HolderCard?>(null) }
+    val mlKitAllowed by remember(context) { OnDeviceMlKit.allowed(context) }.collectAsState(initial = null)
+    // Saveable so rotation keeps the result dialog open; identifying again is quick.
+    var identifying by rememberSaveable(cardId) { mutableStateOf(false) }
+    val identifyLanguage = rememberOnDeviceMlKitLauncher { identifying = true }
+    LaunchedEffect(mlKitAllowed) { if (mlKitAllowed == false) identifying = false }
 
     // Back exits focus mode instead of leaving the card, mirroring a video player's fullscreen.
     // Entering focus mode -- and the rest of the bottom action bar -- now lives in
@@ -155,6 +165,16 @@ fun CardViewScreen(
                                         context.startActivity(Intent.createChooser(intent, null))
                                     },
                                 )
+                                // Strict Privacy Mode hides it rather than asking again.
+                                if (mlKitAllowed != false) {
+                                    DropdownMenuItem(
+                                        text = { Text("Identify language") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            identifyLanguage(cardId)
+                                        },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text("Delete") },
                                     onClick = {
@@ -253,6 +273,11 @@ fun CardViewScreen(
                 }
             }
         }
+    }
+
+    val loadedContent = (state as? LoadState.Success)?.value
+    if (identifying && mlKitAllowed == true && loadedContent != null) {
+        LanguageIdentificationDialog(cardProse(loadedContent)) { identifying = false }
     }
 
     if (showDeleteDialog) {
