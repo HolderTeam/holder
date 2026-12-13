@@ -1,6 +1,9 @@
 package team.holder.android.ui.screens
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -14,6 +17,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -27,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -34,6 +40,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import team.holder.android.OnDeviceMlKit
+import team.holder.android.ui.openUrlExternally
+
+private const val PRIVACY_POLICY_URL = "https://www.holder.team/privacy/"
+private const val FEATURES_TITLE = "Text and language features"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,6 +53,8 @@ fun PrivacySettingsScreen(onBack: () -> Unit) {
     // Null until the stored value loads, so an unset choice isn't confused with loading.
     val stored by remember(context) { OnDeviceMlKit.allowed(context).map { StoredChoice(it) } }
         .collectAsState(initial = null)
+    // Before the user has chosen, the screen asks as the prompt does, with Recommended selected.
+    var draft by rememberSaveable { mutableStateOf(true) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -55,52 +67,78 @@ fun PrivacySettingsScreen(onBack: () -> Unit) {
             )
         },
     ) { innerPadding ->
+        val choice = stored ?: return@Scaffold
         Column(Modifier.padding(innerPadding).verticalScroll(rememberScrollState())) {
-            when (val choice = stored) {
-                null -> Unit
-                // Not chosen yet: ask here, as the prompt would. Saving clears any waiting prompt.
-                StoredChoice(null) -> UnsetMlKitChoice { allowed ->
-                    scope.launch { OnDeviceMlKit.setAllowed(context, allowed) }
-                }
-                else -> MlKitPrivacyOptions(choice.allowed) { allowed ->
-                    scope.launch { OnDeviceMlKit.setAllowed(context, allowed) }
+            Text(
+                FEATURES_TITLE,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+            )
+            val unset = choice.allowed == null
+            MlKitChoice(
+                selected = if (unset) draft else choice.allowed,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) { allowed ->
+                if (unset) draft = allowed else scope.launch { OnDeviceMlKit.setAllowed(context, allowed) }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                TextButton(onClick = { openUrlExternally(context, PRIVACY_POLICY_URL) }) { Text("Privacy policy") }
+                // Saving the first choice here also clears any waiting prompt.
+                if (unset) {
+                    Button(onClick = { scope.launch { OnDeviceMlKit.setAllowed(context, draft) } }) { Text("Save") }
                 }
             }
         }
     }
 }
 
-private const val CHOICE_NOTE = "This choice applies to every on-device feature. Searchable text from " +
-    "attachments is saved with your project and syncs with it."
-
 private data class StoredChoice(val allowed: Boolean?)
 
-/** The one-time choice, as the prompt asks it, with Recommended selected until the user picks. */
+/**
+ * The explanation and the two options, shared by the prompt and the Privacy screen. [modifier]
+ * pads the paragraphs; the options keep their list-item padding.
+ */
 @Composable
-private fun UnsetMlKitChoice(save: (Boolean) -> Unit) {
-    var allowed by rememberSaveable { mutableStateOf(true) }
-    MlKitPrivacyOptions(allowed) { allowed = it }
-    Text(CHOICE_NOTE, Modifier.padding(horizontal = 16.dp))
-    Button(onClick = { save(allowed) }, modifier = Modifier.padding(16.dp)) { Text("Save") }
-}
-
-@Composable
-private fun MlKitPrivacyOptions(allowed: Boolean?, select: (Boolean) -> Unit) {
-    Column(Modifier.selectableGroup()) {
-        PrivacyOption(
-            "Recommended",
-            "Use on-device features such as searchable photos and documents and language identification. " +
-                "They run on your device with Google’s ML Kit, which may send device, usage and diagnostic " +
-                "information to Google, such as which language was identified. " +
-                "It doesn’t send your photos, documents or text.",
-            allowed == true,
-        ) { select(true) }
-        PrivacyOption(
-            "Strict Privacy",
-            "Turn off features that may send diagnostics to third parties. Saved text and text built into PDFs " +
-                "remain searchable where supported.",
-            allowed == false,
-        ) { select(false) }
+private fun MlKitChoice(selected: Boolean?, modifier: Modifier, select: (Boolean) -> Unit) {
+    // Match the option descriptions, in the dialog and on the screen.
+    ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                "Holder on Android uses Google’s on-device machine learning technology (ML Kit) for text " +
+                    "recognition and language identification.",
+                modifier,
+            )
+            Text("Your images and text are processed on your device, not uploaded to Google for processing.", modifier)
+            Text(
+                "Google collects technical and usage information (“telemetry”), which it says helps improve its " +
+                    "technology, diagnose problems and prevent misuse.",
+                modifier,
+            )
+            Column(Modifier.selectableGroup()) {
+                PrivacyOption(
+                    "Recommended",
+                    "Turn these features on. Text in photos and scanned PDFs becomes searchable, and Holder can " +
+                        "identify the language of your text.",
+                    selected == true,
+                ) { select(true) }
+                PrivacyOption(
+                    "Strict Privacy",
+                    "Turn these features off. Holder will not use Google’s ML Kit. Text you’ve already saved stays " +
+                        "searchable, and on recent Android versions Holder can still read text built into PDFs. " +
+                        "The Android app can’t recognise text in new photos or scanned documents.",
+                    selected == false,
+                ) { select(false) }
+            }
+            Text(
+                "You can still extract text using Holder’s desktop app, which runs entirely on your computer using " +
+                    "open-source technology. The extracted text is saved with your project and becomes available on " +
+                    "your phone when you synchronise.",
+                modifier,
+            )
+        }
     }
 }
 
@@ -124,12 +162,18 @@ internal fun OnDeviceMlKitPrompt() {
     var allowed by rememberSaveable { mutableStateOf(true) }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("On-device features") },
+        title = { Text(FEATURES_TITLE) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                MlKitPrivacyOptions(allowed) { allowed = it }
-                Text("$CHOICE_NOTE Change this in Settings → Privacy.")
+                MlKitChoice(allowed, Modifier) { allowed = it }
+                Text(
+                    "You can change your preference at any time in Settings → Privacy.",
+                    Modifier.padding(top = 12.dp),
+                )
             }
+        },
+        dismissButton = {
+            TextButton(onClick = { openUrlExternally(context, PRIVACY_POLICY_URL) }) { Text("Privacy policy") }
         },
         confirmButton = {
             TextButton(onClick = { scope.launch { OnDeviceMlKit.setAllowed(context, allowed) } }) {
