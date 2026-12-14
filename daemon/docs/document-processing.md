@@ -215,3 +215,29 @@ Set `HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION=1` and run
 `python -m pytest contract/tests/conformance/test_extractions.py -k bundled_french_translation`.
 The test rejects outgoing package downloads using a local proxy setting and
 checks model provenance and saved pages after a restart.
+
+## Automatic OCR language selection
+
+In the reviewed OCR preview, choose **Automatic** or request the extraction
+preview with `ocr_language=auto`. For a PDF, Holder takes a bounded sample
+from the first, middle, and last pages that need OCR. An image supplies one
+OCR sample. Holder tries the configured recognizer first, then an installed
+English, French, or German recognizer if the configured one cannot load.
+The local fingerprint detector can identify a language different from the
+recognizer used for sampling. The daemon currently maps English, French,
+and German findings to their corresponding installed Tesseract settings.
+
+The preview records the Actions that actually ran, including sample pages,
+the recognizer, the detected language, and the configuration selected.
+A PDF that needs no OCR reports that result directly. Automatic selection
+skips inconclusive text windows and requires at least one conclusive language
+finding. If findings disagree, there is no conclusive finding, or the detected
+language has no usable configuration, the preview asks for an explicit choice.
+Automatic selection uses installed capabilities and never downloads a pack.
+Omitting the preview language continues to use the configured default, as
+does background OCR.
+
+Translation previews use the same language detection Action on saved text
+when the source language is omitted. The translation job exposes the Action
+trace, including when local detection is inconclusive. See [Goal-Oriented
+Action Planning](../../contract/PLANNING.md) for the shared contract.

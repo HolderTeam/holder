@@ -27,6 +27,7 @@ from typing import Annotated, Literal
 
 from authoring import Field, Int32, Int64, Record, Timestamp
 
+from ..planning.trace import PlanningTrace
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
 from .models import ExtractionPage
@@ -149,6 +150,8 @@ class TranslationPreviewJob(Record):
     """The completed preview, which can be reviewed and submitted to create_translation."""
     error: str | None
     """The failure message, when the job failed."""
+    planning_trace: PlanningTrace | None = None
+    """The Actions that ran to resolve an omitted source language."""
 
 
 class TranslationPreviewDiscard(Record):

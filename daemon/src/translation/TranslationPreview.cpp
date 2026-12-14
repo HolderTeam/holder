@@ -5,6 +5,7 @@
 #include "git/RepoLocks.h"
 #include "project/ProjectRepo.h"
 #include "resource/ExtractionStore.h"
+#include "translation/LanguageAction.h"
 #include "translation/LanguageDetection.h"
 #include "translation/TranslationText.h"
 
@@ -70,7 +71,8 @@ PinnedTranslationSource pin_translation_source(
 holder::contract::NewTranslation prepare_translation(
     PinnedTranslationSource source,
     const TranslateSegments& translate,
-    const std::atomic<bool>& stop
+    const std::atomic<bool>& stop,
+    api::PlanningTrace* trace
 ) {
   std::vector<TranslationSegment> segments;
   for (const auto& page : source.pages) {
@@ -80,7 +82,7 @@ holder::contract::NewTranslation prepare_translation(
     throw holder::contract::InvalidArgument("Saved extraction contains no text to translate");
 
   if (!source.source_language) {
-    source.source_language = detect_source_language(source.pages);
+    source.source_language = resolve_source_language(source.pages, stop, trace);
     const auto target = std::string_view(source.target_language);
     if (*source.source_language == target.substr(0, target.find('-')))
       throw SourceLanguageError("The source text already appears to be in the target language.");

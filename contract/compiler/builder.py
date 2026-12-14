@@ -24,6 +24,7 @@ from pydantic import TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
 
+from authoring import PlanningFact, PlanningFacts
 from authoring.resources import Resource
 from authoring.routes import Contract, Operation
 from authoring.vocabulary import Bytes, HolderError, Native, OpenRecord, Record, Stream
@@ -115,6 +116,7 @@ class _Builder:
         self.where = ("", 0)
         self.names: dict[str, tuple[str, int]] = {}
         self.error_codes: dict[int, str] = {}
+        self.planning_facts: list[RecordView] = []
         self.contract: Contract | None = None
 
     # ---- top level -------------------------------------------------------------------------
@@ -125,6 +127,7 @@ class _Builder:
             for name, line in declarations.names:
                 self.where = (display, line)
                 self.declare(module, name, declarations)
+        self.check_planning_facts()
         if self.app is not None:
             self.operations()
         self.check_error_statuses()
@@ -141,6 +144,19 @@ class _Builder:
             except (ValueError, TypeError) as error:
                 raise ContractError([Problem(self.app_source, 1, f"cannot produce OpenAPI: {error}")]) from error
         return result
+
+    def check_planning_facts(self) -> None:
+        """Planning compares scalar values in every generated target."""
+        aliases = {alias.name: alias.type for alias in self.draft.aliases}
+        for record in self.planning_facts:
+            source, line = self.names[record.name]
+            ref = record.field("value").type
+            seen = set()
+            while isinstance(ref, NamedType) and ref.name in aliases and ref.name not in seen:
+                seen.add(ref.name)
+                ref = aliases[ref.name]
+            if ref.kind not in {"string", "bool", "int32", "int64", "float64", "literal"}:
+                self.problems.append(Problem(source, line, f"{record.name}.value must be a scalar planning value"))
 
     def problem(self, message: str) -> None:
         self.problems.append(Problem(self.where[0], self.where[1], message))
@@ -187,7 +203,7 @@ class _Builder:
     def record(self, cls: type[Record], source: str) -> None:
         if not _doc(cls):
             self.problem(f"{cls.__name__} has no docstring")
-        bases = [b for b in cls.__bases__ if issubclass(b, Record) and b not in (Record, OpenRecord, Resource)
+        bases = [b for b in cls.__bases__ if issubclass(b, Record) and b not in (Record, OpenRecord, Resource, PlanningFact)
                  and not _is_generic_base(b)]
         if len(bases) > 1:
             self.problem(f"{cls.__name__} extends more than one record")
@@ -203,7 +219,10 @@ class _Builder:
             entry["type_parameters"] = [p.__name__ for p in parameters]
         own = inspect.get_annotations(cls)
         entry["fields"] = [self.record_field(cls, name) for name in cls.model_fields if name in own]
-        self.draft.records.append(RecordView(**entry))
+        record = RecordView(**entry)
+        self.draft.records.append(record)
+        if issubclass(cls, PlanningFact):
+            self.planning_facts.append(record)
 
     def record_field(self, cls: type[Record], name: str) -> FieldView:
         info = cls.model_fields[name]
@@ -553,6 +572,9 @@ class _Builder:
         if tp is JsonValue:
             return {"kind": "json"}
         if origin is typing.Annotated:
+            for item in args[1:]:
+                if isinstance(item, PlanningFacts):
+                    return self._ref(item.expand(args[0]), where, allow_missing, allow_stream, allow_bytes)
             native = next((item for item in args[1:] if isinstance(item, Native)), None)
             if native:
                 out = {"kind": native.kind, **({"format": native.format} if native.format else {})}

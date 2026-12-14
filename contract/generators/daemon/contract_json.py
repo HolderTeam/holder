@@ -11,6 +11,7 @@ should still ignore fields it does not know, which later versions may add.
 
 from __future__ import annotations
 
+import json
 import re
 
 from compiler.ir import ListType, LiteralType, MapType, NamedType, TypeRef
@@ -27,7 +28,10 @@ INT_RANGES = {"int32": ("std::numeric_limits<std::int32_t>::min()", "std::numeri
 
 def cpp_base(types: CoreTypes, ref: TypeRef, enum: str | None = None) -> str:
     """The C++ type of a value, as core/src/api/Contract.h declares it, qualified for use outside it."""
-    ref = types.resolve(ref).type
+    resolved = types.resolve(ref)
+    ref = resolved.type
+    if resolved.alias in types.tagged:
+        return "holder::contract::" + resolved.alias
     if isinstance(ref, LiteralType) and enum is not None:
         return "holder::contract::" + enum
     if ref.kind == "string":
@@ -47,7 +51,7 @@ def field_decoder(types: CoreTypes, slot: Slot, label: str, expression: str = "i
     """An expression decoding the present, non-null JSON value into the slot's C++ type."""
     t = slot.type
     kind = t.kind
-    base = cpp_base(types, t, slot.enum)
+    base = "holder::contract::" + slot.alias if slot.alias in types.tagged else cpp_base(types, t, slot.enum)
     # A record's own complaints name its fields.
     value = f"codec<{base}>::decode({expression})" if kind == "named" else f'decode_field<{base}>({expression}, "{label}")'
     if kind == "string":
@@ -99,7 +103,8 @@ def record_lines(types: CoreTypes, instance: Instance) -> list[str]:
     lines = [f"inline json codec<{qualified}>::encode(const {qualified}& value) {{",
              "    json result = json::object();"]
     for slot in slots:
-        base = cpp_base(types, slot.type, slot.enum)
+        base = ("holder::contract::" + slot.alias if slot.alias in types.tagged
+                else cpp_base(types, slot.type, slot.enum))
         held = slot.nullable or (slot.optional and not slot.has_default)
         if slot.change:
             lines.append(f'    if (value.{slot.name}) result["{slot.name}"] = *value.{slot.name} ? '
@@ -163,6 +168,7 @@ def generate_codec(types: CoreTypes, api_header: str) -> str:
              "#include <string>",
              "#include <string_view>",
              "#include <vector>",
+             *(["#include <type_traits>", "#include <variant>"] if types.tagged else []),
              SUPPORT.rstrip(), ""]
     enums: dict[str, Slot] = {}
     for instance in instances:
@@ -178,6 +184,20 @@ def generate_codec(types: CoreTypes, api_header: str) -> str:
                   f"    static {qualified} decode(const json& value);",
                   "};"]
     lines.append("")
+    for alias, variants in types.tagged.items():
+        qualified = "holder::contract::" + alias
+        discriminator = types.aliases[alias].type.discriminator
+        key = json.dumps(discriminator)
+        lines += [f"template <> struct codec<{qualified}> {{",
+                  f"    static json encode(const {qualified}& value) {{",
+                  "        return std::visit([](const auto& item) { return codec<std::decay_t<decltype(item)>>::encode(item); }, value);",
+                  "    }",
+                  f"    static {qualified} decode(const json& value) {{",
+                  f'        if (!value.is_object() || !value.contains({key})) throw std::invalid_argument("union discriminator is required");']
+        for member in variants:
+            tag = json.dumps(types.records[member.record].field(discriminator).type.values[0])
+            lines += [f"        if (value.at({key}) == {tag}) return codec<{member.qualified('holder::contract::')}>::decode(value);"]
+        lines += ['        throw std::invalid_argument("unknown union discriminator");', "    }", "};", ""]
     for instance in instances:
         lines += record_lines(types, instance)
     lines += ["template <typename T> json encode(const T& value) { return codec<T>::encode(value); }",

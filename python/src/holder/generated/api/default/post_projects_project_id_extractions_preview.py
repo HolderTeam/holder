@@ -127,8 +127,9 @@ def sync_detailed(
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
 
-    Optionally select one installed OCR language code, such as deu. This applies only to
-    the preview. If recognition is needed and that language is unavailable, the preview fails.
+    Select one installed OCR language code, such as deu, or use auto to infer a language
+    from local samples. Omitting the language uses the device default. If OCR is needed
+    and the requested language is unavailable or auto is inconclusive, the preview fails.
 
     Args:
         project_id (str):
@@ -174,8 +175,9 @@ def sync(
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
 
-    Optionally select one installed OCR language code, such as deu. This applies only to
-    the preview. If recognition is needed and that language is unavailable, the preview fails.
+    Select one installed OCR language code, such as deu, or use auto to infer a language
+    from local samples. Omitting the language uses the device default. If OCR is needed
+    and the requested language is unavailable or auto is inconclusive, the preview fails.
 
     Args:
         project_id (str):
@@ -216,8 +218,9 @@ async def asyncio_detailed(
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
 
-    Optionally select one installed OCR language code, such as deu. This applies only to
-    the preview. If recognition is needed and that language is unavailable, the preview fails.
+    Select one installed OCR language code, such as deu, or use auto to infer a language
+    from local samples. Omitting the language uses the device default. If OCR is needed
+    and the requested language is unavailable or auto is inconclusive, the preview fails.
 
     Args:
         project_id (str):
@@ -261,8 +264,9 @@ async def asyncio(
      Supply an extraction ID to review a replacement. This daemon holds the preview for
     up to ten minutes. Restarting the daemon discards its previews.
 
-    Optionally select one installed OCR language code, such as deu. This applies only to
-    the preview. If recognition is needed and that language is unavailable, the preview fails.
+    Select one installed OCR language code, such as deu, or use auto to infer a language
+    from local samples. Omitting the language uses the device default. If OCR is needed
+    and the requested language is unavailable or auto is inconclusive, the preview fails.
 
     Args:
         project_id (str):

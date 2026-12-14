@@ -493,6 +493,46 @@ jobject to_java_{{ c.c_type }}(JNIEnv* env, const {{ c.c_type }}& value);
 bool from_java_{{ c.c_type }}(JNIEnv* env, jobject object, {{ c.c_type }}& out, Keep& keep);
 {% endif %}
 {% endfor %}
+{% for name, variants, input, output in tagged %}
+{% if input %}
+bool from_java_{{ name }}(JNIEnv* env, jobject object, {{ name }}& out, Keep& keep);
+{% endif %}
+{% if output %}
+jobject to_java_{{ name }}(JNIEnv* env, const {{ name }}& value);
+{% endif %}
+{% endfor %}
+{% for name, variants, input, output in tagged %}
+{% if input %}
+bool from_java_{{ name }}(JNIEnv* env, jobject object, {{ name }}& out, Keep& keep) {
+{% for type, c_type, field in variants %}
+  static const jclass {{ field }} = global_class(env, "{{ class_path }}/{{ type }}");
+  if (!{{ field }}) return false;
+  if (env->IsInstanceOf(object, {{ field }})) {
+    auto* payload = keep.make<{{ c_type }}>();
+    if (!from_java_{{ c_type }}(env, object, *payload, keep)) return false;
+    out.tag = {{ name|upper }}_{{ field|upper }};
+    out.value.{{ field }} = payload;
+    return true;
+  }
+{% endfor %}
+  fail(env, "unknown discriminated union variant");
+  return false;
+}
+{% endif %}
+{% if output %}
+jobject to_java_{{ name }}(JNIEnv* env, const {{ name }}& value) {
+  switch (value.tag) {
+{% for type, c_type, field in variants %}
+  case {{ name|upper }}_{{ field|upper }}:
+    return to_java_{{ c_type }}(env, *value.value.{{ field }});
+{% endfor %}
+  default:
+    fail(env, "unknown discriminated union variant");
+    return nullptr;
+  }
+}
+{% endif %}
+{% endfor %}
 {% for c in conversions if c.to_java %}
 
 jobject to_java_{{ c.c_type }}(JNIEnv* env, const {{ c.c_type }}& value) {

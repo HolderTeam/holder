@@ -115,7 +115,12 @@ ExtractionPreview preview_pdf_extraction(
       throw ExtractionUnprocessable("The extracted text is too large for a preview.");
   }
   if (extraction_id) result->extraction.extraction_id = *extraction_id;
-  ExtractionPreview preview{uuid_v4(), std::move(result->extraction), std::move(base)};
+  ExtractionPreview preview{
+      uuid_v4(),
+      std::move(result->extraction),
+      std::move(base),
+      std::move(result->planning_trace)
+  };
   const std::lock_guard lock(preview_mutex);
   prune_previews();
   if (previews.size() >= 8)

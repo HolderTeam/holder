@@ -1,6 +1,11 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
+/** Stable fact identity. */
+enum class OcrConfigurationKind(val value: String) {
+    OCR_CONFIGURATION("ocr.configuration"),
+}
+
 /** A saved text resource at a particular revision of its project. */
 data class DocumentRevision(
     /** The ID of the saved source resource. */
@@ -199,6 +204,14 @@ data class OcrProvenance(
     /** Source pages whose saved text came from OCR, in source order. */
     val pages: List<OcrPage>,
 )
+
+/** A usable OCR configuration selected for the input. */
+data class OcrConfiguration(
+    /** Stable fact identity. */
+    val kind: OcrConfigurationKind = OcrConfigurationKind.OCR_CONFIGURATION,
+    /** Engine-qualified recognizer configuration, such as tesseract:fra. */
+    val value: String,
+) : Fact
 
 /** The text and provenance to save as a new translation. */
 data class NewTranslation(

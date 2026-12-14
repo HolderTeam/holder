@@ -155,6 +155,7 @@ set(HOLDER_CORE_SOURCES
   src/api/Attachments.cpp
   src/resource/ExtractionStore.cpp
   src/api/Locations.cpp
+  src/api/Planning.cpp
   src/api/Search.cpp
   src/api/ContractCApi.cpp
   src/api/HostCApi.cpp

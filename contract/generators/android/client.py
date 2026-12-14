@@ -31,7 +31,7 @@ from compiler.ir import (
 from compiler.status import BASE_ERROR_CODES
 
 from ..common import Unsupported
-from ..core.abi import SCALARS_C, CAbiError, literal_member
+from ..core.abi import SCALARS_C, CAbiError, literal_member, snake
 from ..core.types import CoreTypes, Instance, Slot, c_enum_name, list_c_name, map_c_name, unique
 
 TEMPLATES = Environment(
@@ -160,6 +160,7 @@ class RecordPlan:
     type_parameters: tuple[str, ...]
     doc: str | None
     fields: tuple[FieldPlan, ...]
+    interfaces: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -217,6 +218,7 @@ class DomainPlan:
     constants: list[ConstantView] = field(default_factory=list)
     enums: list[EnumPlan] = field(default_factory=list)
     unions: list[UnionPlan] = field(default_factory=list)
+    tagged: list[str] = field(default_factory=list)
     records: list[RecordPlan] = field(default_factory=list)
     errors: list[ErrorPlan] = field(default_factory=list)
     operations: list[OperationPlan] = field(default_factory=list)
@@ -257,7 +259,11 @@ class AndroidClient:
 
     def item_value(self, ref: Any, where: str) -> Value:
         """A list item: never null, so numbers are boxed."""
-        ref = self.types.resolve(ref).type
+        resolved = self.types.resolve(ref)
+        ref = resolved.type
+        if resolved.alias in self.types.tagged:
+            name = resolved.alias
+            return Value("record", name, f"L{CLASS_PATH}/{name};", False, c_type=Instance(name).c_name)
         if ref.kind == "string":
             return Value("string", "String", "Ljava/lang/String;", False)
         if ref.kind in BOXED:
@@ -276,6 +282,10 @@ class AndroidClient:
         held = slot.nullable or (slot.optional and not slot.has_default)
         pointer = slot.nullable or slot.optional  # the C struct's pointer fields
         mark = "?" if held else ""
+        if slot.alias in self.types.tagged:
+            name = slot.alias
+            return Value("record", name + mark, f"L{CLASS_PATH}/{name};", held, c_pointer=pointer,
+                         c_type=Instance(name).c_name)
         if isinstance(t, LiteralType):
             enum = self.field_enum(slot)
             return Value("enum", enum.kotlin_name + mark, f"L{CLASS_PATH}/{enum.kotlin_name};", held,
@@ -341,7 +351,9 @@ class AndroidClient:
                                         None, slot.doc))
             else:
                 fields.append(self.field_plan(slot, name))
-        return RecordPlan(name, parameters, record.doc, tuple(fields))
+        interfaces = tuple(alias for alias, variants in self.types.tagged.items()
+                           if Instance(name) in variants)
+        return RecordPlan(name, parameters, record.doc, tuple(fields), interfaces)
 
     def _chain(self, name: str) -> list:
         chain, current = [], self.types.records[name]
@@ -493,6 +505,8 @@ class AndroidClient:
             of(self.enum_domains[enum.kotlin_name]).enums.append(enum)
         for name, union in self.unions.values():
             of(name).unions.append(union)
+        for alias in self.types.tagged:
+            of(domain(self.types.aliases[alias].source)).tagged.append(alias)
         return domains, conversions, list(self.enums.values()), operations
 
 
@@ -509,6 +523,9 @@ def generate_android_client(contract: ContractView) -> dict[str, str]:
     errors = [(error.code, error.name + "Exception") for error in contract.errors]
     files[JNI_PATH] = header + TEMPLATES.get_template("client.cpp.j2").render(
         class_path=CLASS_PATH, conversions=conversions, enums=enums, operations=operations,
+        tagged=[(Instance(alias).c_name, [(v.record, v.c_name, snake(v.record)) for v in variants],
+                 alias in client.types.tagged_inputs, alias in client.types.tagged_outputs)
+                for alias, variants in client.types.tagged.items()],
         errors=sorted([*errors, *BASE_EXCEPTIONS.items()]), has_changes=client.types.changes(),
         output_enums={f.value.c_type for c in conversions if c.to_java for f in c.fields if f.value.kind == "enum"})
     from .hosts import generate_android_hosts

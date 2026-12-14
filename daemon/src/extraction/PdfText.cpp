@@ -89,8 +89,7 @@ class Ocr {
 
  public:
   explicit Ocr(std::optional<std::string_view> language) {
-    const char* configured = std::getenv("HOLDER_OCR_LANGUAGE");
-    const std::string requested(language.value_or(configured && *configured ? configured : "eng"));
+    const std::string requested(language.value_or(default_ocr_language()));
     available = load(requested);
     if (!available && language)
       throw OcrLanguageUnavailable("The requested OCR language data is unavailable.");
@@ -199,10 +198,24 @@ std::optional<std::string> recognize_page(
   return ocr.recognize(number, stop);
 }
 
+std::unique_ptr<poppler::document> open_pdf(const std::vector<char>& bytes) {
+  std::unique_ptr<poppler::document> doc(
+      poppler::document::load_from_raw_data(bytes.data(), static_cast<int>(bytes.size()))
+  );
+  if (!doc || doc->is_locked() || doc->pages() <= 0)
+    throw std::runtime_error("could not open PDF for extraction");
+  return doc;
+}
+
 } // namespace
 
 holder::contract::ExtractionProvenance pdf_provenance() {
   return {pdf_extraction_operation, "poppler-cpp", poppler::version_string(), "reading_order"};
+}
+
+std::string_view default_ocr_language() {
+  const char* configured = std::getenv("HOLDER_OCR_LANGUAGE");
+  return configured && *configured ? configured : "eng";
 }
 
 bool ocr_language_available(std::string_view language) {
@@ -216,18 +229,15 @@ bool ocr_language_available(std::string_view language) {
 ExtractedText extract_pdf_text(
     const std::filesystem::path& file,
     const std::atomic<bool>& stop,
-    std::optional<std::string_view> language
+    std::optional<std::string_view> language,
+    PdfTextMode mode
 ) {
   if (stop.load()) return {};
   // Read with a native filesystem path. The byte buffer also avoids Poppler's narrow file
   // name API on Windows and must outlive the document.
   const auto bytes = read_input(file);
   if (stop.load()) return {};
-  const std::unique_ptr<poppler::document> doc(
-      poppler::document::load_from_raw_data(bytes.data(), static_cast<int>(bytes.size()))
-  );
-  if (!doc || doc->is_locked() || doc->pages() <= 0)
-    throw std::runtime_error("could not open PDF for extraction");
+  const auto doc = open_pdf(bytes);
 
   ExtractedText result{{}, pdf_provenance(), std::nullopt, {}};
   std::optional<Ocr> ocr;
@@ -241,8 +251,8 @@ ExtractedText extract_pdf_text(
       text.pop_back();
     std::string recognized(text.begin(), text.end());
     if (blank(recognized)) {
-      if (!ocr) ocr.emplace(language);
-      if (!ocr->available) {
+      if (mode == PdfTextMode::RecognizeBlankPages && !ocr) ocr.emplace(language);
+      if (!ocr || !ocr->available) {
         result.deferred_ocr_pages.push_back(index + 1);
       } else {
         auto fallback = recognize_page(*page, *ocr, index + 1, stop);
@@ -253,6 +263,30 @@ ExtractedText extract_pdf_text(
   }
   if (stop.load()) return {};
   if (ocr && !ocr->provenance.pages.empty()) result.ocr = std::move(ocr->provenance);
+  return result;
+}
+
+ExtractedText sample_pdf_ocr(
+    const std::filesystem::path& file,
+    const std::atomic<bool>& stop,
+    std::span<const int> page_numbers,
+    std::string_view language
+) {
+  if (stop.load()) return {};
+  const auto bytes = read_input(file);
+  if (stop.load()) return {};
+  const auto doc = open_pdf(bytes);
+  ExtractedText result{{}, pdf_provenance(), std::nullopt, {}};
+  Ocr ocr(language);
+  for (const auto number : page_numbers) {
+    if (stop.load()) return {};
+    const std::unique_ptr<poppler::page> page(doc->create_page(number - 1));
+    if (!page) throw std::runtime_error("could not read PDF sample page");
+    auto recognized = recognize_page(*page, ocr, number, stop);
+    if (recognized && !recognized->empty())
+      result.pages.push_back({number, std::move(*recognized)});
+  }
+  if (!result.pages.empty()) result.ocr = std::move(ocr.provenance);
   return result;
 }
 

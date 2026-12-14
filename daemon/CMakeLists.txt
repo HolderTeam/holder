@@ -377,6 +377,7 @@ configure_file(
 # ----------------------------
 add_library(holder_translation_text STATIC
   src/translation/LanguageDetection.cpp
+  src/translation/LanguageAction.cpp
   src/translation/TranslationText.cpp
 )
 target_include_directories(holder_translation_text PRIVATE src "${HOLDER_COMMON_DIR}/src")
@@ -458,6 +459,7 @@ add_executable(holderd
   src/api/ExtractionPreview.cpp
   src/api/TranslationPreviewJobs.cpp
   src/extraction/PdfText.cpp
+  src/extraction/OcrLanguageSelection.cpp
   src/extraction/PdfExtractionWorker.cpp
   src/translation/TranslationPreview.cpp
   src/translation/BackgroundPdfTranslation.cpp

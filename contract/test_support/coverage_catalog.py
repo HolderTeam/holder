@@ -56,6 +56,10 @@ STORAGE_NATIVE = [
 # Transport, test file, scenario. These links describe native coverage independently
 # of the Python conformance run and do not imply that a native test ran in that job.
 NATIVE = {
+    "plan_actions": (
+        "C", "core/tests/Planning_test.cpp",
+        "Use a typed domain fact and reject an invalid discriminated payload without a context",
+    ),
     "get_card_neighbours": (
         "C", "core/tests/ContractCardNeighbours_test.cpp",
         "Edit-order and sibling neighbours, ties, live cards only, and not-found cards",
@@ -297,6 +301,16 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    *(("test_extractions", f"test_automatic_ocr_and_translation_reuse_language_detection[{case}]",
+       "Automatic OCR samples French scan pages and returns an observed selection trace",
+       ("HTTP",), ("preview_pdf_extraction", "save_pdf_extraction_preview", "get_extraction_ocr"))
+      for case in ("scan", "embedded-cover", "french-only", "catalog-cover")),
+    ("test_extractions", "test_automatic_ocr_and_translation_reuse_language_detection[conflicting-scans]",
+     "Ask for an explicit OCR language when sampled scans give conflicting findings",
+     ("HTTP",), ("preview_pdf_extraction",)),
+    ("test_extractions", "test_automatic_ocr_and_translation_reuse_language_detection[no-recognizers]",
+     "Explain unavailable OCR recognizers when automatic selection cannot obtain a sample",
+     ("HTTP",), ("preview_pdf_extraction",)),
     ("test_searchable", "test_reference_candidates_page_live_exact_matches",
      "Paged exact-title candidates exclude Trash, other projects, and weaker matches",
      ("HTTP",), ("list_card_reference_candidates",)),

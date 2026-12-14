@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, history, links, locations, maintenance, messages, milestones, pagination, projects,
-// recovery, resources, runtime, search, trash) by compiler. Do not edit; change the contract, then
-// run make -C contract update.
+// git, history, language, links, locations, maintenance, messages, milestones, pagination,
+// planning, projects, recovery, resources, runtime, search, trash) by compiler. Do not edit; change
+// the contract, then run make -C contract update.
 //
 // Complete daemon boundary JSON codecs.
 #pragma once
@@ -757,6 +757,14 @@ template <> struct codec<holder::api::TranslationPackCatalog> {
 template <> struct codec<holder::api::TranslationPreviewRequest> {
   static json encode(const holder::api::TranslationPreviewRequest& value);
   static holder::api::TranslationPreviewRequest decode(const json& value);
+};
+template <> struct codec<holder::api::PlanningStep> {
+  static json encode(const holder::api::PlanningStep& value);
+  static holder::api::PlanningStep decode(const json& value);
+};
+template <> struct codec<holder::api::PlanningTrace> {
+  static json encode(const holder::api::PlanningTrace& value);
+  static holder::api::PlanningTrace decode(const json& value);
 };
 template <> struct codec<holder::api::TranslationPreviewJob> {
   static json encode(const holder::api::TranslationPreviewJob& value);
@@ -5554,6 +5562,83 @@ inline holder::api::TranslationPreviewRequest codec<holder::api::TranslationPrev
   return result;
 }
 
+inline json codec<holder::api::PlanningStep>::encode(const holder::api::PlanningStep& value) {
+  json result = json::object();
+  result["action_id"] = codec<std::string>::encode(value.action_id);
+  result["cost"] = codec<std::int32_t>::encode(value.cost);
+  result["outcome"] = codec<std::string>::encode(value.outcome);
+  result["detail"] = codec<std::string>::encode(value.detail);
+  return result;
+}
+inline holder::api::PlanningStep codec<holder::api::PlanningStep>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "action_id" && it.key() != "cost" && it.key() != "outcome" &&
+        it.key() != "detail")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::PlanningStep result{};
+  if (!value.contains("action_id")) throw std::invalid_argument("action_id must be a string");
+  if (value.contains("action_id")) {
+    result.action_id = check_text(
+        decode_field<std::string>(value.at("action_id"), "action_id"),
+        "action_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("cost")) throw std::invalid_argument("cost must be an integer");
+  if (value.contains("cost")) {
+    result.cost = decode_field<std::int32_t>(value.at("cost"), "cost");
+  }
+  if (!value.contains("outcome")) throw std::invalid_argument("outcome must be a string");
+  if (value.contains("outcome")) {
+    result.outcome = check_text(
+        decode_field<std::string>(value.at("outcome"), "outcome"),
+        "outcome",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("detail")) throw std::invalid_argument("detail must be a string");
+  if (value.contains("detail")) {
+    result.detail = check_text(
+        decode_field<std::string>(value.at("detail"), "detail"),
+        "detail",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::PlanningTrace>::encode(const holder::api::PlanningTrace& value) {
+  json result = json::object();
+  result["status"] = codec<std::string>::encode(value.status);
+  result["steps"] = codec<std::vector<holder::api::PlanningStep>>::encode(value.steps);
+  return result;
+}
+inline holder::api::PlanningTrace codec<holder::api::PlanningTrace>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "status" && it.key() != "steps")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::PlanningTrace result{};
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_text(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("steps")) throw std::invalid_argument("steps must be an array");
+  if (value.contains("steps")) {
+    result.steps = decode_field<std::vector<holder::api::PlanningStep>>(value.at("steps"), "steps");
+  }
+  return result;
+}
+
 inline json codec<holder::api::TranslationPreviewJob>::encode(
     const holder::api::TranslationPreviewJob& value
 ) {
@@ -5563,6 +5648,9 @@ inline json codec<holder::api::TranslationPreviewJob>::encode(
   result["result"] = value.result ? codec<holder::contract::NewTranslation>::encode(*value.result)
                                   : json(nullptr);
   result["error"] = value.error ? codec<std::string>::encode(*value.error) : json(nullptr);
+  result["planning_trace"] = value.planning_trace
+                                 ? codec<holder::api::PlanningTrace>::encode(*value.planning_trace)
+                                 : json(nullptr);
   return result;
 }
 inline holder::api::TranslationPreviewJob codec<holder::api::TranslationPreviewJob>::decode(
@@ -5570,7 +5658,8 @@ inline holder::api::TranslationPreviewJob codec<holder::api::TranslationPreviewJ
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "job_id" && it.key() != "status" && it.key() != "result" && it.key() != "error")
+    if (it.key() != "job_id" && it.key() != "status" && it.key() != "result" &&
+        it.key() != "error" && it.key() != "planning_trace")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::TranslationPreviewJob result{};
   if (!value.contains("job_id")) throw std::invalid_argument("job_id must be a string");
@@ -5611,6 +5700,14 @@ inline holder::api::TranslationPreviewJob codec<holder::api::TranslationPreviewJ
       );
     }
   }
+  if (value.contains("planning_trace")) {
+    if (value.at("planning_trace").is_null()) {
+      result.planning_trace.reset();
+    } else {
+      result.planning_trace =
+          decode_field<holder::api::PlanningTrace>(value.at("planning_trace"), "planning_trace");
+    }
+  }
   return result;
 }
 
@@ -5643,6 +5740,9 @@ inline json codec<holder::api::ExtractionPreview>::encode(
   result["result"] = codec<holder::contract::Extraction>::encode(value.result);
   result["base_revision"] = value.base_revision ? codec<std::string>::encode(*value.base_revision)
                                                 : json(nullptr);
+  result["planning_trace"] = value.planning_trace
+                                 ? codec<holder::api::PlanningTrace>::encode(*value.planning_trace)
+                                 : json(nullptr);
   return result;
 }
 inline holder::api::ExtractionPreview codec<holder::api::ExtractionPreview>::decode(
@@ -5650,7 +5750,8 @@ inline holder::api::ExtractionPreview codec<holder::api::ExtractionPreview>::dec
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "preview_id" && it.key() != "result" && it.key() != "base_revision")
+    if (it.key() != "preview_id" && it.key() != "result" && it.key() != "base_revision" &&
+        it.key() != "planning_trace")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::ExtractionPreview result{};
   if (!value.contains("preview_id")) throw std::invalid_argument("preview_id must be a string");
@@ -5678,6 +5779,14 @@ inline holder::api::ExtractionPreview codec<holder::api::ExtractionPreview>::dec
           0,
           std::numeric_limits<std::size_t>::max()
       );
+    }
+  }
+  if (value.contains("planning_trace")) {
+    if (value.at("planning_trace").is_null()) {
+      result.planning_trace.reset();
+    } else {
+      result.planning_trace =
+          decode_field<holder::api::PlanningTrace>(value.at("planning_trace"), "planning_trace");
     }
   }
   return result;

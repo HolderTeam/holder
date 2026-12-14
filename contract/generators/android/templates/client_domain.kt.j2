@@ -31,6 +31,10 @@ sealed interface {{ union.kotlin_name }} {
     data class {{ union.value_class }}(val value: String) : {{ union.kotlin_name }}
 }
 {% endfor %}
+{% for name in domain.tagged %}
+
+sealed interface {{ name }}
+{% endfor %}
 {% for record in domain.records %}
 
 {% for line in kdoc(record.doc) %}
@@ -44,7 +48,7 @@ data class {{ record.kotlin_name }}{% if record.type_parameters %}<{{ record.typ
 {% endfor %}
     val {{ field.kotlin_name }}: {{ field.value.kotlin }}{% if field.default %} = {{ field.default }}{% endif %},
 {% endfor %}
-)
+){{ " : " ~ record.interfaces|join(", ") if record.interfaces else "" }}
 {% else %}
 class {{ record.kotlin_name }}
 {% endif %}

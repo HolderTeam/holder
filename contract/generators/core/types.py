@@ -28,7 +28,7 @@ from compiler.ir import (
 )
 
 from ..common import Unsupported
-from .abi import SCALARS_C, CAbi, snake
+from .abi import SCALARS_C, CAbi, literal_member, snake
 
 # A type's constraints, which an alias's use may add to what the alias declares.
 CONSTRAINTS = ("min_length", "max_length", "pattern", "ge", "le", "gt", "lt", "format")
@@ -145,6 +145,9 @@ class CoreTypes:
         self.listed_outputs: set[Instance] = set()
         # Each map's type, by its alias: a map is named for the alias it is declared with.
         self.maps: dict[str, MapType] = {}
+        self.tagged: dict[str, tuple[Instance, ...]] = {}
+        self.tagged_inputs: set[str] = set()
+        self.tagged_outputs: set[str] = set()
         for op in self.operations:
             for parameter in op.parameters:
                 self.collect(parameter.type, self.inputs, {})
@@ -192,6 +195,23 @@ class CoreTypes:
                 (self.listed_inputs if into is self.inputs else self.listed_outputs).add(listed)
             self.collect(ref.items, into, bindings)
         elif isinstance(ref, UnionType):
+            if ref.discriminator:
+                if not alias:
+                    raise Unsupported("a native discriminated union needs a named alias")
+                variants = []
+                tags = set()
+                for member in ref.alternatives:
+                    if not isinstance(member, NamedType) or member.arguments or member.name not in self.records:
+                        raise Unsupported(f"{alias}: a tagged union needs non-generic record alternatives")
+                    tag = self.records[member.name].field(ref.discriminator).type
+                    if not isinstance(tag, LiteralType) or len(tag.values) != 1 or not isinstance(tag.values[0], str):
+                        raise Unsupported(f"{alias}: each tag must be a single string literal")
+                    if tag.values[0] in tags:
+                        raise Unsupported(f"{alias}: duplicate tag {tag.values[0]}")
+                    tags.add(tag.values[0])
+                    variants.append(Instance(member.name))
+                self.tagged[alias] = tuple(variants)
+                (self.tagged_inputs if into is self.inputs else self.tagged_outputs).add(alias)
             for alternative in ref.alternatives:
                 self.collect(alternative, into, bindings)
         elif isinstance(ref, NamedType | ParameterType):
@@ -223,6 +243,10 @@ class CoreTypes:
                 raise Unsupported(f"{record}.{slot.name}: an optional choice of literals in a record")
             if not all(isinstance(v, str) for v in slot.type.values):
                 raise Unsupported(f"{record}.{slot.name}: a choice of integers in a record")
+            cpp = [camel(value) for value in slot.type.values]
+            c = [literal_member(value) for value in slot.type.values]
+            if len(set(cpp)) != len(cpp) or len(set(c)) != len(c):
+                raise Unsupported(f"{record}.{slot.name}: literal choices have colliding native names")
             slot.enum = camel(record) + camel(slot.name)
         return slot
 
@@ -288,7 +312,10 @@ def unique(items: list[Instance]) -> list[Instance]:
 
 
 def list_c_name(types: CoreTypes, items: TypeRef, bindings: dict[str, Instance] | None = None) -> str:
-    items = types.resolve(items).type
+    resolved = types.resolve(items)
+    items = resolved.type
+    if isinstance(items, UnionType) and items.discriminator and resolved.alias:
+        return Instance(resolved.alias).c_name + "_list"
     if items.kind == "string":
         return "holder_string_list"
     if items.kind in SCALARS_C:

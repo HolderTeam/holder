@@ -244,17 +244,28 @@ def test_ocr_pack_catalog_and_unknown_id(tmp_path, monkeypatch):
         daemon.close()
 
 
-def write_pdf(path: Path, scan: bytes | None = None, texts=(b"First page", b"Phrase on page two")) -> bytes:
+def write_pdf(
+    path: Path, scan: bytes | None = None, texts=(b"First page", b"Phrase on page two"),
+    *, scan_page=1, scan_size=(800, 180), scan_rgb=False, scan_render_width=230,
+) -> bytes:
+    kids = b" ".join(b"%d 0 R" % (4 + 2 * index) for index in range(len(texts)))
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
+        b"<< /Type /Pages /Kids [%s] /Count %d >>" % (kids, len(texts)),
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
     image_id = 4 + 2 * len(texts)
     for index, text in enumerate(texts):
-        scanned = scan is not None and index == 1
+        scanned = scan is not None and index == scan_page
+        page_width, page_height = 250, 200
         if scanned:
-            stream = b"q 230 0 0 52 10 80 cm /Scan Do Q"
+            width, height = scan_size
+            render_height = (scan_render_width * height + width - 1) // width
+            page_width = scan_render_width + 20
+            page_height = max(page_height, render_height + 20)
+            stream = b"q %d 0 0 %d 10 %d cm /Scan Do Q" % (
+                scan_render_width, render_height, min(80, page_height - render_height),
+            )
         elif b"\n" in text:
             stream = b"BT /F 10 Tf 12 TL 10 175 Td " + b" ".join(
                 b"(" + line + b") Tj T*" for line in text.splitlines()
@@ -264,16 +275,17 @@ def write_pdf(path: Path, scan: bytes | None = None, texts=(b"First page", b"Phr
         xobjects = b"/XObject << /Scan %d 0 R >> " % image_id if scanned else b""
         objects.extend([
             (
-                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 250 200] /Resources "
-                b"<< /Font << /F 3 0 R >> %s>> /Contents %d 0 R >>" % (xobjects, 5 + 2 * index)
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources "
+                b"<< /Font << /F 3 0 R >> %s>> /Contents %d 0 R >>"
+                % (page_width, page_height, xobjects, 5 + 2 * index)
             ),
             b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
         ])
     if scan is not None:
         objects.append(
-            b"<< /Type /XObject /Subtype /Image /Width 800 /Height 180 "
-            b"/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\n"
-            b"stream\n%s\nendstream" % (len(scan), scan)
+            b"<< /Type /XObject /Subtype /Image /Width %d /Height %d "
+            b"/ColorSpace /%s /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\n"
+            b"stream\n%s\nendstream" % (*scan_size, b"DeviceRGB" if scan_rgb else b"DeviceGray", len(scan), scan)
         )
     data = bytearray(b"%PDF-1.4\n")
     offsets = []
@@ -1765,5 +1777,170 @@ def test_managed_translation_pack_download_and_preview(monkeypatch, tmp_path):
         assert not sentinel.exists()
         assert weights.stat().st_size == expected_size
         assert_translation_works()
+    finally:
+        daemon.close()
+
+
+@pytest.mark.parametrize(
+    "case", ["scan", "embedded-cover", "french-only", "no-recognizers", "catalog-cover", "conflicting-scans"],
+)
+def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkeypatch, case):
+    binary = os.environ.get("HOLDER_DAEMON")
+    language_detection = (
+        os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION")
+        or os.environ.get("HOLDER_TEST_TRANSLATION_LANGUAGE_DETECTION")
+    )
+    if not binary or not os.environ.get("HOLDER_TEST_FRENCH_OCR") or not language_detection:
+        pytest.skip("requires a daemon with local detection and installed French OCR")
+    model = os.environ.get("HOLDER_TEST_GOAP_FRENCH_TRANSLATION_MODEL")
+    if model:
+        monkeypatch.setenv("HOLDER_TRANSLATION_MODEL_DIR", model)
+    monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "eng")
+    scan = CONTRACT.parent / "apps/desktop/gtk/integration/holder_frontend_tests/fixtures/bibliotheque.pdf"
+
+    if case != "scan":
+        pdfunite = shutil.which("pdfunite")
+        if not pdfunite:
+            pytest.skip("pdfunite is needed to prepend the cover")
+        cover = (
+            b"This book describes how a small public library serves its readers.\n"
+            b"The librarian opens the reading room every morning and welcomes visitors.\n"
+            b"Readers can borrow books and ask for help finding information.\n"
+            b"The library also keeps newspapers and other records about local history."
+        )
+        if case == "catalog-cover":
+            cover = (
+                b"ISBN ISSN TIFF JPEG PDF PNG XML HTML CSV\n"
+                b"ISSN ISBN JPEG TIFF CSV PDF XML PNG HTML\n"
+                b"HTML XML ISBN ISSN PNG JPEG CSV TIFF PDF\n"
+                b"ISBN PDF TIFF PNG ISSN HTML JPEG CSV XML\n"
+                b"JPEG CSV ISBN PDF HTML ISSN XML TIFF PNG\n"
+                b"XML TIFF ISSN HTML ISBN CSV PNG JPEG PDF"
+            )
+        cover_pdf = tmp_path / "cover.pdf"
+        if case != "conflicting-scans":
+            write_pdf(cover_pdf, texts=(cover,))
+        if case in ("catalog-cover", "conflicting-scans"):
+            pdftoppm = shutil.which("pdftoppm")
+            if not pdftoppm:
+                pytest.skip("pdftoppm is needed to rasterize the cover")
+            raster = tmp_path / "cover"
+            render_width = 230
+            size = (1000, 800)
+            raster_options = ["-r", "288"]
+            if case == "conflicting-scans":
+                cover_pdf = CONTRACT.parent / "daemon/docs/pdf-demonstrations/locke-commonplace-books-1706.pdf"
+                render_width = 442
+                size = (1326, 2325)
+                raster_options = ["-f", "5", "-l", "5", "-scale-to-x", str(size[0]), "-scale-to-y", str(size[1])]
+            subprocess.run(
+                [pdftoppm, "-singlefile", "-jpeg", *raster_options, str(cover_pdf), str(raster)],
+                check=True,
+            )
+            cover_pdf = tmp_path / "scanned-cover.pdf"
+            write_pdf(cover_pdf, raster.with_suffix(".jpg").read_bytes(), texts=(b"",),
+                      scan_page=0, scan_size=size, scan_rgb=True, scan_render_width=render_width)
+        mixed_pdf = tmp_path / "mixed.pdf"
+        subprocess.run([pdfunite, str(cover_pdf), str(scan), str(mixed_pdf)], check=True)
+        scan = mixed_pdf
+        if case in ("french-only", "no-recognizers"):
+            models = tmp_path / "tessdata"
+            models.mkdir()
+            if case == "french-only":
+                installed = os.environ.get("TESSDATA_PREFIX") or os.environ.get("HOLDER_TEST_BUNDLED_OCR_DATA")
+                if not installed or not (Path(installed) / "fra.traineddata").is_file():
+                    pytest.skip("set TESSDATA_PREFIX to the directory containing fra.traineddata")
+                shutil.copyfile(Path(installed) / "fra.traineddata", models / "fra.traineddata")
+            monkeypatch.setenv("TESSDATA_PREFIX", str(models))
+
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("Automatic OCR language")
+        card = api.call("create_card", project_id=project, card={"title": "Scans"})
+        location = api.expect(*daemon.request(
+            "POST", "/locations",
+            b'{"project_id":"%s","name":"Scans","provider":"local_directory","configuration":{}}'
+            % project.encode(),
+        ))["location_id"]
+        api.call("put_location_binding", location_id=location, request={
+            "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
+        })
+        job = api.call("start_asset_import", request={
+            "project_id": project, "card_id": card["card_id"],
+            "location_id": location, "source_path": str(scan),
+        })
+        imported = eventually(
+            lambda: api.call("get_asset_import_job", job_id=job["job_id"]),
+            lambda state: state["status"] in ("completed", "failed"),
+        )
+        assert imported["status"] == "completed", imported
+        saved = eventually(lambda: api.call("list_asset_extractions", project_id=project,
+                                            asset_id=imported["asset_id"]), bool)
+        arguments = {
+            "project_id": project, "resource_id": imported["resource_id"],
+            "asset_id": imported["asset_id"], "extraction_id": saved[0]["extraction_id"],
+        }
+        if case in ("no-recognizers", "conflicting-scans"):
+            target = f"/projects/{project}/extractions/preview"
+            status, body = daemon.request(
+                "POST", f"{target}?resource_id={imported['resource_id']}&asset_id={imported['asset_id']}"
+                "&ocr_language=auto",
+            )
+            assert status == 422, body
+            message = body["error"]["message"]
+            if case == "no-recognizers":
+                assert "Could not load the configured OCR recognizer (eng)" in message
+            else:
+                assert "samples disagree" in message
+                assert "examined pages 1, 3" in message
+            return
+
+        preview = api.call("preview_pdf_extraction", **arguments, ocr_language="auto")
+        trace = preview["planning_trace"]
+        assert trace["status"] == "satisfied", trace
+        assert [step["action_id"] for step in trace["steps"]] == [
+            "sample-language:pdf-ocr-pages", "detect-language:pdf-ocr-pages", "select-ocr-configuration",
+        ]
+        sample, detection, selection = trace["steps"]
+        expected_pages = {
+            "scan": "1, 2",
+            "catalog-cover": "1, 2, 3",
+        }.get(case, "2, 3")
+        assert f"sampled pages {expected_pages} and supplied text" in sample["detail"]
+        if case == "french-only":
+            assert "Configured OCR recognizer (eng) is unavailable" in sample["detail"]
+            assert "(fra) sampled" in sample["detail"]
+        else:
+            assert "(eng) sampled" in sample["detail"]
+        assert "identified fr" in detection["detail"]
+        assert "Tesseract fra" in selection["detail"]
+        if case == "catalog-cover":
+            assert "examined pages 1, 3" in detection["detail"]
+            assert "inconclusive" in detection["detail"]
+        elif case != "scan":
+            assert "This book describes" in preview["result"]["pages"][0]["text"]
+
+        assert api.call("preview_pdf_extraction", **arguments, ocr_language="fra").get("planning_trace") is None
+
+        extraction = api.call("save_pdf_extraction_preview", project_id=project,
+                              preview_id=preview["preview_id"], decision={"mode": "replace"})
+        ocr = api.call("get_extraction_ocr", project_id=project, resource_id=extraction["extraction_id"])
+        assert ocr["language"] == "fra"
+        assert [page["page_number"] for page in ocr["pages"]] == [int(page) for page in expected_pages.split(", ")]
+        if case == "scan" and (model or os.environ.get("HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION")):
+            job = api.call("start_translation_preview", project_id=project, request={
+                "extraction_id": extraction["extraction_id"], "target_language": "en",
+            })
+            translated = eventually(
+                lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
+                lambda state: state["status"] in ("completed", "failed"),
+            )
+            assert translated["status"] == "completed", translated
+            assert translated["result"]["provenance"]["source_language"] == "fr"
+            assert translated["planning_trace"]["status"] == "satisfied"
+            assert [step["action_id"] for step in translated["planning_trace"]["steps"]] == [
+                "detect-language:saved-extraction",
+            ]
     finally:
         daemon.close()

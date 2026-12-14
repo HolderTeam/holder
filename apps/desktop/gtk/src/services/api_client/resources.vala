@@ -74,7 +74,26 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
                                 base_revision == null || base_revision == "" || text.extraction_id != extraction_id)) {
             throw new ApiError.PARSE("Holder received an unexpected OCR preview.");
         }
-        return new PdfOcrPreview(preview_id, text, extraction_id != null);
+        var trace = ApiParsersCommon.object_member_or_null(data, "planning_trace");
+        string? explanation = null;
+        if (trace != null) {
+            if (trace.get_string_member_with_default("status", "") == "not_needed") {
+                explanation = "The PDF already has embedded text.";
+            } else if (trace.has_member("steps") && trace.get_member("steps").get_node_type() == Json.NodeType.ARRAY) {
+                var steps = trace.get_array_member("steps");
+                var details = new StringBuilder();
+                for (uint i = 0; i < steps.get_length(); i++) {
+                    var step = steps.get_element(i);
+                    if (step.get_node_type() != Json.NodeType.OBJECT) continue;
+                    var detail = step.get_object().get_string_member_with_default("detail", "");
+                    if (detail == "") continue;
+                    if (details.len > 0) details.append("\n");
+                    details.append(detail);
+                }
+                if (details.len > 0) explanation = details.str;
+            }
+        }
+        return new PdfOcrPreview(preview_id, text, extraction_id != null, explanation);
     }
 
     public static async PdfExtractionText save_pdf_ocr(ApiClient client, string project_id, ResourceAsset asset,
