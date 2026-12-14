@@ -84,12 +84,8 @@ internal suspend fun translateAttachmentText(
         AttachmentTranslationNeeds.clear(context, project, extractionId)
         return AttachmentTranslationOutcome.NotNeeded
     }
-    val identified = pinned.pages.map { page ->
-        currentCoroutineContext().ensureActive()
-        if (page.text.isBlank()) return@map null
-        val estimate = runCatching { identifyLanguage(context, page.text) }.getOrNull()
-        (estimate as? LanguageEstimate.Confident)?.language?.languageTag?.let(::translatableLanguage)
-    }
+    val identified = identifyPages(pinned.pages.map { it.text }) { identifyLanguage(context, it) }
+        .map { it?.let(::translatableLanguage) }
     val plan = planPageLanguages(pinned.pages.map { it.text }, identified, target)
     if (plan == null) {
         AttachmentTranslationNeeds.clear(context, project, extractionId)
@@ -103,7 +99,12 @@ internal suspend fun translateAttachmentText(
         },
         record = { AttachmentTranslationNeeds.record(context, project, extractionId, it) },
     )
-    if (missing.isNotEmpty()) return AttachmentTranslationOutcome.NeedsLanguages(missing)
+    if (missing.isNotEmpty()) {
+        retryIfTargetChanged(target, current = { PrimaryLanguage.get(context) }) {
+            AttachmentTranslationNeeds.retry(context)
+        }
+        return AttachmentTranslationOutcome.NeedsLanguages(missing)
+    }
     val pages = translateByLanguage(pinned.pages, plan.pages) { pages, source ->
         translatePages(context, pages, source, target)
     }
@@ -113,6 +114,40 @@ internal suspend fun translateAttachmentText(
     )
     AttachmentTranslationNeeds.clear(context, project, extractionId)
     return AttachmentTranslationOutcome.Translated
+}
+
+/**
+ * Each page's language when identification is confident, else null; blank pages are null. A
+ * failure to identify is an error to retry, not an answer, so it is thrown.
+ */
+internal suspend fun identifyPages(texts: List<String>, identify: suspend (String) -> LanguageEstimate): List<String?> =
+    texts.map { text ->
+        currentCoroutineContext().ensureActive()
+        if (text.isBlank()) null else (identify(text) as? LanguageEstimate.Confident)?.language?.languageTag
+    }
+
+/**
+ * Queues a [retry] when the Primary language is no longer [target]. Called after recording a
+ * wait, so a change is seen either here or by the retry the change queues itself.
+ */
+internal suspend fun retryIfTargetChanged(target: String, current: suspend () -> String, retry: () -> Unit) {
+    if (current() != target) retry()
+}
+
+/**
+ * Runs [translate], and on an error other than the text being gone, [wait]s for the retry
+ * worker to try again.
+ */
+internal suspend fun translateOrWait(translate: suspend () -> Unit, wait: () -> Unit) {
+    try {
+        translate()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: NotFoundException) {
+        // The project or text is gone.
+    } catch (_: Exception) {
+        wait()
+    }
 }
 
 /**
@@ -155,10 +190,16 @@ internal suspend fun translateByLanguage(
     return result
 }
 
-/** Translates [asset]'s saved text, if it has any. */
+/**
+ * Translates [asset]'s saved text, if it has any. A failure leaves the translation waiting for
+ * the retry worker, so indexing still succeeds.
+ */
 internal suspend fun translateAttachment(context: Context, project: String, asset: HolderAsset) {
     val extraction = HolderNative.readAttachmentExtraction(project, asset) ?: return
-    translateAttachmentText(context, project, extraction.extractionId)
+    translateOrWait({ translateAttachmentText(context, project, extraction.extractionId) }) {
+        AttachmentTranslationNeeds.record(context, project, extraction.extractionId, emptyList())
+        AttachmentTranslationNeeds.retry(context)
+    }
 }
 
 /** True when [extractionId]'s text still needs an automatic translation into the Primary language. */
@@ -176,6 +217,7 @@ internal object AttachmentTranslationNeeds {
 
     private fun key(project: String, extractionId: String) = "$project/$extractionId"
 
+    /** [languages] is empty when the translation failed and waits only for the retry worker. */
     fun record(context: Context, project: String, extractionId: String, languages: List<String>) {
         prefs(context).edit().putString(key(project, extractionId), languages.joinToString(",")).apply()
     }

@@ -3,12 +3,15 @@ package team.holder.android.resource
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import team.holder.android.contract.ContractException
 import team.holder.android.contract.ExtractionPage
 import team.holder.android.contract.NotFoundException
 import team.holder.android.contract.TranslationPage
+import team.holder.android.language.LanguageCandidate
+import team.holder.android.language.LanguageEstimate
 
 class AttachmentTranslationTest {
     @Test
@@ -107,5 +110,47 @@ class AttachmentTranslationTest {
         assertEquals(AfterTranslationError.Retry, afterTranslationError(error, TRANSLATION_RETRY_ATTEMPTS - 2))
         assertEquals(AfterTranslationError.Keep, afterTranslationError(error, TRANSLATION_RETRY_ATTEMPTS - 1))
         assertEquals(AfterTranslationError.Retry, afterTranslationError(ContractException(5000, "busy"), 0))
+    }
+
+    @Test
+    fun aPrimaryLanguageChangeWhileTheWaitIsRecordedQueuesARetry() = runBlocking {
+        var retried = false
+        retryIfTargetChanged("fr", current = { "de" }) { retried = true }
+        assertTrue(retried)
+        retried = false
+        retryIfTargetChanged("fr", current = { "fr" }) { retried = true }
+        assertEquals(false, retried)
+    }
+
+    @Test
+    fun onlyConfidentPagesAreIdentified() = runBlocking {
+        val french = LanguageCandidate("fr", 0.9f)
+        val pages = identifyPages(listOf("Bonjour", "", "Hmm")) { text ->
+            if (text == "Bonjour") LanguageEstimate.Confident(french, emptyList()) else LanguageEstimate.Uncertain(emptyList())
+        }
+        assertEquals(listOf("fr", null, null), pages)
+    }
+
+    @Test
+    fun aFailureToIdentifyIsThrownNotTakenAsAnAnswer() {
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { identifyPages(listOf("Bonjour")) { throw IllegalStateException("model unavailable") } }
+        }
+    }
+
+    @Test
+    fun aFailedTranslationWaitsForTheRetryWorker() = runBlocking {
+        var waiting = false
+        translateOrWait({ throw IllegalStateException("model lookup failed") }) { waiting = true }
+        assertTrue(waiting)
+    }
+
+    @Test
+    fun aTranslationWhoseTextIsGoneDoesNotWait() = runBlocking {
+        var waiting = false
+        translateOrWait({ throw NotFoundException("gone") }) { waiting = true }
+        assertEquals(false, waiting)
+        translateOrWait({}) { waiting = true }
+        assertEquals(false, waiting)
     }
 }
