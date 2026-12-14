@@ -33,8 +33,7 @@ suspend fun attachPickedFile(
     withContext(Dispatchers.IO) {
         val location = ConnectedStorageProviders.ensureLocationForProject(context, projectId, providerId)
         val displayName = queryDisplayName(context, uri) ?: "file"
-        val staging = File(context.cacheDir, "attach-staging").apply { mkdirs() }
-        val stagedFile = File(staging, "${UUID.randomUUID()}-$displayName")
+        val stagedFile = stagedImportFile(File(context.cacheDir, "attach-staging"), displayName)
         try {
             val opened = context.contentResolver.openInputStream(uri)
                 ?: error("could not open the picked file")
@@ -47,9 +46,19 @@ suspend fun attachPickedFile(
                 queueAttachmentIndex(context, projectId, asset, stagedFile)
             }
         } finally {
-            stagedFile.delete()
+            stagedFile.parentFile?.deleteRecursively()
         }
     }
+
+/**
+ * Where to copy a picked file before import. Core names the resource after the file, so the file
+ * keeps its real name; a fresh folder for each import keeps two files of the same name apart.
+ */
+internal fun stagedImportFile(staging: File, displayName: String): File {
+    val name = File(displayName).name.ifBlank { "file" }
+    val folder = File(staging, UUID.randomUUID().toString()).apply { mkdirs() }
+    return File(folder, name)
+}
 
 internal suspend fun finishAttachmentImport(displayName: String, resourceId: String, index: suspend () -> Unit): String {
     // An indexing failure must never turn a successful import into a failed attach.
