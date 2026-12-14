@@ -82,8 +82,8 @@ internal fun PdfTranslationDialog(
             val text = withContext(Dispatchers.IO) { HolderNative.pinExtraction(projectId, extractionId) }
             pinned = text
             TranslationModels.refresh(context)
-            val into = target ?: PrimaryLanguage.get(context).also { target = it }
-            if (source == null) source = suggestedSource(context, text, into)
+            if (target == null) target = PrimaryLanguage.get(context)
+            if (source == null) source = suggestedSource(context, text)
             if (text.pages.all { it.text.isBlank() }) Step.Failed("This PDF has no saved text to translate.") else Step.Choosing
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -160,7 +160,10 @@ internal fun PdfTranslationDialog(
                             Text("Holder couldn’t tell the language. Choose it above.", style = MaterialTheme.typography.bodySmall)
                         }
                         if (source != null && source == target) {
-                            Text("Choose two different languages.", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "This text is in ${languageDisplayName(source!!)}. Choose another language to translate into.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                         for (language in missing) {
                             MissingLanguage(language, changes[language]) { downloadLanguage.request(language) }
@@ -206,11 +209,18 @@ internal fun PdfTranslationDialog(
     LanguageDownloadPrompt(downloadLanguage)
 }
 
-private suspend fun suggestedSource(context: android.content.Context, text: PinnedExtraction, target: String): String? {
+private suspend fun suggestedSource(context: android.content.Context, text: PinnedExtraction): String? {
     val sample = text.pages.joinToString("\n") { it.text }
-    val estimate = runCatching { identifyLanguage(context, sample) }.getOrNull()
+    return detectedSource(runCatching { identifyLanguage(context, sample) }.getOrNull())
+}
+
+/**
+ * The language to suggest as From. It is kept even when it is the target, so the dialog can say
+ * the text is already in that language rather than that it couldn't tell.
+ */
+internal fun detectedSource(estimate: LanguageEstimate?): String? {
     val tag = (estimate as? LanguageEstimate.Confident)?.language?.languageTag ?: return null
-    return translatableLanguage(tag)?.takeIf { it != target }
+    return translatableLanguage(tag)
 }
 
 @Composable
