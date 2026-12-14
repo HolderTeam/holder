@@ -84,6 +84,11 @@ class LinuxDogtailDriver(FrontendDriver):
             timeout=20.0,
         )
         self._click_node(button)
+        # The sidebar can show the new card while the editor still has the
+        # previous card loaded. Wait for the toolbar-created card's heading.
+        self._wait_for(
+            lambda: True if self._editor_text().partition("\n")[0] == "# Untitled" else None
+        )
 
     def create_project(self, name: str) -> None:
         self._click_named_control("Create a new project")
