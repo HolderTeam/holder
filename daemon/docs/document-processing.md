@@ -70,9 +70,9 @@ a sentence past the native model's 150-token limit, Holder retries that page
 with the original breaks. The saved extraction, its search index and existing
 translations stay unchanged.
 
-macOS builds enable local source-language detection and fetch the pinned
-libexttextcat source and fingerprints. The CI artifact and app bundle include
-the fingerprints. Linux release builds also enable detection. The AppImage
+macOS and Windows builds enable local source-language detection and fetch the
+pinned libexttextcat source and fingerprints. The backend artifacts and
+installers carry the fingerprints. Linux release builds also enable detection. The AppImage
 ships the catalogue, and the Debian package uses `libexttextcat-data`. For a
 local Linux build, install `libexttextcat-dev` and `libexttextcat-data` and
 configure with `-DHOLDER_ENABLE_LANGUAGE_DETECTION=ON`.

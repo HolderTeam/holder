@@ -3,7 +3,11 @@
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
 #include "platform/DetachedProcess.h"
 
+#ifdef _WIN32
+#include <textcat.h>
+#else
 #include <libexttextcat/textcat.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -59,16 +63,28 @@ std::string classify(void* classifier, std::string_view sample_text) {
 }
 
 std::filesystem::path fingerprint_directory() {
-  if (const auto* configured = std::getenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR");
-      configured && *configured)
-    return configured;
+#ifdef _WIN32
+  const auto* configured = _wgetenv(L"HOLDER_LANGUAGE_FINGERPRINTS_DIR");
+#else
+  const auto* configured = std::getenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR");
+#endif
+  if (configured && *configured) return configured;
 
   const auto executable = holder::platform::current_executable_path();
   if (!executable.empty()) {
-    const auto prefix = executable.parent_path().parent_path();
-    const auto bundled = prefix / "share/holder-daemon/language-fingerprints";
-    std::error_code error;
-    if (std::filesystem::is_regular_file(bundled / "fpdb.conf", error)) return bundled;
+    const auto bin = executable.parent_path();
+#ifdef _WIN32
+    const std::array candidates{
+        bin / "language-fingerprints",
+        bin.parent_path() / "language-fingerprints"
+    };
+#else
+    const std::array candidates{bin.parent_path() / "share/holder-daemon/language-fingerprints"};
+#endif
+    for (const auto& bundled : candidates) {
+      std::error_code error;
+      if (std::filesystem::is_regular_file(bundled / "fpdb.conf", error)) return bundled;
+    }
   }
   return HOLDER_LANGUAGE_FINGERPRINTS_DIR;
 }
@@ -104,10 +120,15 @@ std::string detect_source_language(std::span<const holder::contract::ExtractionP
   if (samples.empty()) throw SourceLanguageError(undetermined);
 
   const auto directory = fingerprint_directory();
-  const auto config = (directory / "fpdb.conf").string();
-  const auto prefix = (directory / "").generic_string();
+  if (directory.empty())
+    throw SourceLanguageError("Language detection data is unavailable. Choose a source language.");
+  const auto config = (directory / "fpdb.conf").u8string();
+  const auto prefix = (directory / "").u8string();
   const std::unique_ptr<void, decltype(&textcat_Done)> classifier(
-      special_textcat_Init(config.c_str(), prefix.c_str()),
+      special_textcat_Init(
+          reinterpret_cast<const char*>(config.c_str()),
+          reinterpret_cast<const char*>(prefix.c_str())
+      ),
       textcat_Done
   );
   if (!classifier)

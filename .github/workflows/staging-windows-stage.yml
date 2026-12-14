@@ -205,6 +205,12 @@ jobs:
             }
           }
 
+          $fingerprints = Join-Path $backendDir "language-fingerprints"
+          if (!(Test-Path (Join-Path $fingerprints "fpdb.conf"))) {
+            throw "Backend artifact is missing language fingerprints"
+          }
+          Copy-Item $fingerprints -Destination $stageDir -Recurse -Force
+
           $openapi = Join-Path $backendDir "openapi.yaml"
           if (Test-Path $openapi) {
             Copy-Item $openapi -Destination $stageDir -Force
@@ -406,7 +412,8 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
 
-          $installDir = (New-Item -ItemType Directory -Force "out\installer-smoke\Holder-unsigned").FullName
+          # Exercise fingerprint discovery when the installation path contains non-ASCII text.
+          $installDir = (New-Item -ItemType Directory -Force "out\installer-smoke\Holder-unsigned-é").FullName
           $logPath = Join-Path (Resolve-Path "out\installer-smoke").Path "unsigned-install.log"
 
           # Leave the user PATH the way an older installer and an ordinary user do: an entry that needs
@@ -504,6 +511,7 @@ jobs:
             throw "The installer changed the user PATH to a value type that does not expand variables"
           }
 
+          $env:HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION = "1"
           python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py `
             --daemon (Join-Path $installDir "bin\holderd.exe") --data-directory $installDir
           if ($LASTEXITCODE -ne 0) { throw "Installed PDF workflow failed" }
@@ -736,6 +744,7 @@ jobs:
           & (Join-Path $installDir "bin\holderd.exe") --version
           & (Join-Path $installDir "bin\holderctl.exe") --help
 
+          $env:HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION = "1"
           python sources/holder-framework/release/staging/scripts/check-packaged-pdf.py `
             --daemon (Join-Path $installDir "bin\holderd.exe") --data-directory $installDir
           if ($LASTEXITCODE -ne 0) { throw "Installed PDF workflow failed" }

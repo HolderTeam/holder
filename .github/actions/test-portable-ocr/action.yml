@@ -26,11 +26,14 @@ runs:
         TEST_TRANSLATION: ${{ inputs.test-translation }}
       run: |
         set -euo pipefail
-        unset TESSDATA_PREFIX
+        unset TESSDATA_PREFIX HOLDER_LANGUAGE_FINGERPRINTS_DIR
         python -m pip install -r requirements.txt
         selection='test_ocr_preserves and (english or french)'
         if [[ "$TEST_TRANSLATION" == true ]]; then
           export HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION=1
           selection="($selection) or bundled_french_translation"
+        fi
+        if [[ "${HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION:-0}" == 1 ]]; then
+          selection="($selection) or packaged_french_scan_is_searchable_in_english"
         fi
         python -m pytest tests/conformance/test_extractions.py -k "$selection"
