@@ -51,6 +51,33 @@ class StagedImportFileTest {
     }
 
     @Test
+    fun aLongNameStillFitsAfterGainingAnExtension() {
+        val name = "a".repeat(252)
+        val file = stagedImportFile(staging, name, "pdf")
+        assertEquals("a".repeat(251) + ".pdf", file.name)
+        assertEquals(255, file.name.toByteArray().size)
+        // The file system accepts it.
+        assertTrue(file.createNewFile())
+    }
+
+    @Test
+    fun aLongNameIsCutBetweenWholeCharacters() {
+        // "é" is two bytes and "😀" four; neither may be split.
+        val accented = fitFileName("é".repeat(130) + ".pdf")
+        assertEquals("é".repeat(125) + ".pdf", accented)
+        val emoji = fitFileName("😀".repeat(70) + ".pdf")
+        assertEquals("😀".repeat(62) + ".pdf", emoji)
+        assertTrue(emoji.toByteArray().size <= 255)
+        assertTrue(stagedImportFile(staging, "😀".repeat(70), "pdf").createNewFile())
+    }
+
+    @Test
+    fun aNameThatFitsIsUnchanged() {
+        val name = "b".repeat(251) + ".pdf"
+        assertEquals(name, fitFileName(name))
+    }
+
+    @Test
     fun anExistingExtensionIsKept() {
         assertEquals("notes.txt", stagedImportFile(staging, "notes.txt", "pdf").name)
         assertEquals("Scan 2026", stagedImportFile(staging, "Scan 2026", null).name)
