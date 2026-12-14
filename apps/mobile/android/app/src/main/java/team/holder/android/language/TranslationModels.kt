@@ -103,10 +103,24 @@ internal class TranslationModelCatalogue(
         }
     }
 
-    fun download(language: String, allowMeteredNetwork: Boolean, meteredNow: Boolean) {
-        val wifiOnly = !allowMeteredNetwork
-        val initial = if (wifiOnly && meteredNow) LanguageModelState.WaitingForWifi else LanguageModelState.Downloading
-        change(language, initial, starting = { requests.save(language, allowMeteredNetwork) }) {
+    fun download(language: String, allowMeteredNetwork: Boolean, meteredNow: Boolean) =
+        startDownload(language, meteredNow) { allowMeteredNetwork }
+
+    /**
+     * Starts downloading [language] unless it is already waiting or changing. [request] says
+     * whether the download may use mobile data, or null not to start; it is read as the download
+     * starts, together with the check that the language isn't busy.
+     */
+    private fun startDownload(language: String, meteredNow: Boolean, request: () -> Boolean?) {
+        var allowMeteredNetwork = false
+        val state = {
+            request()?.let { allowed ->
+                allowMeteredNetwork = allowed
+                if (!allowed && meteredNow) LanguageModelState.WaitingForWifi else LanguageModelState.Downloading
+            }
+        }
+        change(language, state, starting = { requests.save(language, allowMeteredNetwork) }) {
+            val wifiOnly = !allowMeteredNetwork
             // Kept only when Holder's process stops first, so the next start can pick it up.
             var stopped = false
             try {
@@ -142,12 +156,13 @@ internal class TranslationModelCatalogue(
             pending.keys.forEach(requests::remove)
             return
         }
-        for ((language, allowMeteredNetwork) in pending) download(language, allowMeteredNetwork, meteredNow)
+        // Read again as each starts: a deletion or a new request may have changed it meanwhile.
+        for (language in pending.keys) startDownload(language, meteredNow) { requests.all()[language] }
     }
 
     fun delete(language: String) {
         if (language == builtIn) return
-        change(language, LanguageModelState.Deleting, starting = { requests.remove(language) }) {
+        change(language, { LanguageModelState.Deleting }, starting = { requests.remove(language) }) {
             store.delete(language)
             finish { it?.minus(language) }
         }
@@ -164,19 +179,26 @@ internal class TranslationModelCatalogue(
         }
     }
 
-    /** Runs [work] unless [language] is already waiting or changing, after [starting]. */
+    /**
+     * Runs [work], after [starting], unless [language] is already waiting or changing or [state]
+     * gives null. [state] is read together with that check.
+     */
     private fun change(
         language: String,
-        state: LanguageModelState,
+        state: () -> LanguageModelState?,
         starting: () -> Unit = {},
         work: suspend () -> Unit,
     ) {
-        var started = false
+        var started: LanguageModelState? = null
         active.update { states ->
+            started = null
             val busy = states[language].let { it != null && it !is LanguageModelState.Failed }
-            if (busy) states else states + (language to state).also { started = true }
+            if (busy) return@update states
+            val next = state() ?: return@update states
+            started = next
+            states + (language to next)
         }
-        if (!started) return
+        val chosen = started ?: return
         starting()
         scope.launch {
             val failure = try {
@@ -185,7 +207,7 @@ internal class TranslationModelCatalogue(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                failureMessage(state, error)
+                failureMessage(chosen, error)
             }
             active.update { states ->
                 if (failure == null) states - language else states + (language to LanguageModelState.Failed(failure))

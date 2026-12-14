@@ -304,6 +304,41 @@ internal fun afterTranslationError(error: Exception, attempt: Int): AfterTransla
     else -> AfterTranslationError.Keep
 }
 
+/**
+ * Runs the waiting translations that [waits] selects. True when the worker should try again
+ * later. A failure to select them, such as a model lookup, follows the same rules as a failed
+ * translation, so no wait is lost to a temporary error.
+ */
+internal suspend fun runWaitingTranslations(
+    attempt: Int,
+    waits: suspend () -> List<Pair<String, String>>,
+    translate: suspend (project: String, extraction: String) -> Unit,
+    forget: (project: String, extraction: String) -> Unit,
+): Boolean {
+    val selected = try {
+        waits()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        return afterTranslationError(error, attempt) == AfterTranslationError.Retry
+    }
+    var retry = false
+    for ((project, extraction) in selected) {
+        try {
+            translate(project, extraction)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            when (afterTranslationError(error, attempt)) {
+                AfterTranslationError.Forget -> forget(project, extraction)
+                AfterTranslationError.Retry -> retry = true
+                AfterTranslationError.Keep -> Unit
+            }
+        }
+    }
+    return retry
+}
+
 /** Translates the attachments that were waiting for a language. */
 class AttachmentTranslationRetryWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = HolderNative.asWorker {
@@ -313,26 +348,17 @@ class AttachmentTranslationRetryWorker(context: Context, params: WorkerParameter
                 context, java.io.File(context.filesDir, "holder"),
                 context.assets.open("schema.sql").bufferedReader().use { it.readText() },
             )
-            val waits = if (inputData.getBoolean(AttachmentTranslationNeeds.EVERYTHING, false)) {
-                AttachmentTranslationNeeds.all(context)
-            } else {
-                // The rest are still missing a language: identifying theirs again would change nothing.
-                AttachmentTranslationNeeds.ready(context)
-            }
-            var retry = false
-            for ((project, extraction) in waits) {
-                try {
-                    translateAttachmentText(context, project, extraction)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    when (afterTranslationError(error, runAttemptCount)) {
-                        AfterTranslationError.Forget -> AttachmentTranslationNeeds.clear(context, project, extraction)
-                        AfterTranslationError.Retry -> retry = true
-                        AfterTranslationError.Keep -> Unit
-                    }
-                }
-            }
+            val everything = inputData.getBoolean(AttachmentTranslationNeeds.EVERYTHING, false)
+            val retry = runWaitingTranslations(
+                attempt = runAttemptCount,
+                waits = {
+                    // Without everything, the rest still miss a language: identifying theirs again
+                    // would change nothing.
+                    if (everything) AttachmentTranslationNeeds.all(context) else AttachmentTranslationNeeds.ready(context)
+                },
+                translate = { project, extraction -> translateAttachmentText(context, project, extraction) },
+                forget = { project, extraction -> AttachmentTranslationNeeds.clear(context, project, extraction) },
+            )
             if (retry) Result.retry() else Result.success()
         }
     }

@@ -4,7 +4,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -44,7 +46,7 @@ class TranslationModelCatalogueTest {
 
     private fun CoroutineScope.catalogue(
         store: TranslationModelStore,
-        allowed: MutableStateFlow<Boolean?> = MutableStateFlow(true),
+        allowed: Flow<Boolean?> = MutableStateFlow(true),
         unmetered: MutableStateFlow<Boolean> = MutableStateFlow(true),
         requests: DownloadRequests = MemoryDownloadRequests(),
         onDownloaded: (String) -> Unit = {},
@@ -220,5 +222,57 @@ class TranslationModelCatalogueTest {
         catalogue.resumeDownloads(meteredNow = false)
         assertTrue(store.downloads.isEmpty())
         assertTrue(requests.all().isEmpty())
+    }
+
+    // Holds the privacy check that resuming makes first, so a test can act in between.
+    private class HeldPrivacyCheck {
+        val reached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var held = true
+        val allowed: Flow<Boolean?> = flow {
+            if (held) {
+                held = false
+                reached.complete(Unit)
+                release.await()
+            }
+            emit(true)
+        }
+    }
+
+    @Test
+    fun aDeletionWhileResumingIsNotUndone() = runBlocking {
+        val store = FakeStore().apply { models += "fr" }
+        val requests = MemoryDownloadRequests().apply { save("fr", true) }
+        val check = HeldPrivacyCheck()
+        val catalogue = catalogue(store, allowed = check.allowed, requests = requests)
+        catalogue.refresh()
+
+        val resume = async { catalogue.resumeDownloads(meteredNow = false) }
+        check.reached.await()
+        catalogue.delete("fr")
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+        check.release.complete(Unit)
+        resume.await()
+
+        assertTrue(store.downloads.isEmpty())
+        assertEquals(setOf("en"), catalogue.downloaded.value)
+    }
+
+    @Test
+    fun aResumedDownloadUsesTheMobileDataChoiceSavedNow() = runBlocking {
+        val store = FakeStore()
+        val requests = MemoryDownloadRequests().apply { save("fr", true) }
+        val check = HeldPrivacyCheck()
+        val catalogue = catalogue(store, allowed = check.allowed, requests = requests)
+
+        val resume = async { catalogue.resumeDownloads(meteredNow = false) }
+        check.reached.await()
+        requests.save("fr", false)
+        check.release.complete(Unit)
+        resume.await()
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+
+        // Wi-Fi only now.
+        assertEquals(listOf("fr" to true), store.downloads)
     }
 }

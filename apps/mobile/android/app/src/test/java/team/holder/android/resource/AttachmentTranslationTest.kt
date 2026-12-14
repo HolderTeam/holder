@@ -181,4 +181,31 @@ class AttachmentTranslationTest {
     fun nothingWaitingRunsNothing() {
         assertTrue(waitsToRun(emptyList<Pair<String, List<String>>>(), setOf("en"), everything = false).isEmpty())
     }
+
+    @Test
+    fun aFailedModelLookupRetriesThenKeepsEveryWait() = runBlocking {
+        var forgotten = false
+        val lookupFails: suspend () -> List<Pair<String, String>> = { throw IllegalStateException("model lookup failed") }
+        assertTrue(runWaitingTranslations(0, lookupFails, { _, _ -> }, { _, _ -> forgotten = true }))
+        assertEquals(false, runWaitingTranslations(TRANSLATION_RETRY_ATTEMPTS - 1, lookupFails, { _, _ -> }, { _, _ -> forgotten = true }))
+        assertEquals(false, forgotten)
+    }
+
+    @Test
+    fun eachWaitingTranslationFollowsTheRetryRules() = runBlocking {
+        val forgotten = mutableListOf<String>()
+        val retry = runWaitingTranslations(
+            attempt = 0,
+            waits = { listOf("p" to "gone", "p" to "busy", "p" to "fine") },
+            translate = { _, extraction ->
+                when (extraction) {
+                    "gone" -> throw NotFoundException("gone")
+                    "busy" -> throw IllegalStateException("busy")
+                }
+            },
+            forget = { _, extraction -> forgotten += extraction },
+        )
+        assertTrue(retry)
+        assertEquals(listOf("gone"), forgotten)
+    }
 }
