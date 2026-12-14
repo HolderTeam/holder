@@ -17,6 +17,7 @@ import team.holder.android.HolderNative
 import team.holder.android.OnDeviceMlKit
 import team.holder.android.contract.ExtractionPage
 import team.holder.android.contract.NewTranslation
+import team.holder.android.contract.NotFoundException
 import team.holder.android.contract.TranslationPage
 import team.holder.android.language.LanguageEstimate
 import team.holder.android.language.ML_KIT_TRANSLATION
@@ -94,13 +95,15 @@ internal suspend fun translateAttachmentText(
         AttachmentTranslationNeeds.clear(context, project, extractionId)
         return AttachmentTranslationOutcome.NotNeeded
     }
-    TranslationModels.refresh(context)
-    val installed = TranslationModels.downloaded.value.orEmpty()
-    val missing = (plan.pages.filterNotNull() + target).distinct().filter { it !in installed }
-    if (missing.isNotEmpty()) {
-        AttachmentTranslationNeeds.record(context, project, extractionId, missing)
-        return AttachmentTranslationOutcome.NeedsLanguages(missing)
-    }
+    val missing = missingLanguages(
+        needed = (plan.pages.filterNotNull() + target).distinct(),
+        installed = {
+            TranslationModels.refresh(context)
+            TranslationModels.downloaded.value.orEmpty()
+        },
+        record = { AttachmentTranslationNeeds.record(context, project, extractionId, it) },
+    )
+    if (missing.isNotEmpty()) return AttachmentTranslationOutcome.NeedsLanguages(missing)
     val pages = translateByLanguage(pinned.pages, plan.pages) { pages, source ->
         translatePages(context, pages, source, target)
     }
@@ -110,6 +113,24 @@ internal suspend fun translateAttachmentText(
     )
     AttachmentTranslationNeeds.clear(context, project, extractionId)
     return AttachmentTranslationOutcome.Translated
+}
+
+/**
+ * The [needed] languages that aren't [installed]. Holder [record]s the wait before checking a
+ * second time, so a download that finishes in between is seen either here or by the retry the
+ * download queues.
+ */
+internal suspend fun missingLanguages(
+    needed: List<String>,
+    installed: suspend () -> Set<String>,
+    record: (List<String>) -> Unit,
+): List<String> {
+    val missing = installed().let { now -> needed.filter { it !in now } }
+    if (missing.isEmpty()) return missing
+    record(missing)
+    val still = installed().let { now -> needed.filter { it !in now } }
+    if (still.isNotEmpty() && still != missing) record(still)
+    return still
 }
 
 /**
@@ -185,6 +206,25 @@ internal object AttachmentTranslationNeeds {
     }
 }
 
+/** What the retry worker does with a waiting translation that failed. */
+internal enum class AfterTranslationError {
+    /** The project or text is gone. */
+    Forget,
+    /** Try again later, with WorkManager's backoff. */
+    Retry,
+    /** Stop retrying, but keep waiting for the next download or Primary language change. */
+    Keep,
+}
+
+internal const val TRANSLATION_RETRY_ATTEMPTS = 5
+
+/** [attempt] counts from 0, as WorkManager's runAttemptCount does. */
+internal fun afterTranslationError(error: Exception, attempt: Int): AfterTranslationError = when {
+    error is NotFoundException -> AfterTranslationError.Forget
+    attempt + 1 < TRANSLATION_RETRY_ATTEMPTS -> AfterTranslationError.Retry
+    else -> AfterTranslationError.Keep
+}
+
 /** Translates the attachments that were waiting for a language. */
 class AttachmentTranslationRetryWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = HolderNative.asWorker {
@@ -194,17 +234,21 @@ class AttachmentTranslationRetryWorker(context: Context, params: WorkerParameter
                 context, java.io.File(context.filesDir, "holder"),
                 context.assets.open("schema.sql").bufferedReader().use { it.readText() },
             )
+            var retry = false
             for ((project, extraction) in AttachmentTranslationNeeds.all(context)) {
                 try {
                     translateAttachmentText(context, project, extraction)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
-                    // A deleted project or text: forget it rather than retry forever.
-                    AttachmentTranslationNeeds.clear(context, project, extraction)
+                } catch (error: Exception) {
+                    when (afterTranslationError(error, runAttemptCount)) {
+                        AfterTranslationError.Forget -> AttachmentTranslationNeeds.clear(context, project, extraction)
+                        AfterTranslationError.Retry -> retry = true
+                        AfterTranslationError.Keep -> Unit
+                    }
                 }
             }
-            Result.success()
+            if (retry) Result.retry() else Result.success()
         }
     }
 }

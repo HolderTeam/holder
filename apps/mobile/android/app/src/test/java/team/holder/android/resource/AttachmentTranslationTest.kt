@@ -3,8 +3,11 @@ package team.holder.android.resource
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import team.holder.android.contract.ContractException
 import team.holder.android.contract.ExtractionPage
+import team.holder.android.contract.NotFoundException
 import team.holder.android.contract.TranslationPage
 
 class AttachmentTranslationTest {
@@ -57,5 +60,52 @@ class AttachmentTranslationTest {
             result.map { it.text },
         )
         assertEquals(listOf(1, 2, 3, 4), result.map { it.sourcePageNumber })
+    }
+
+    @Test
+    fun aDownloadThatFinishesWhileTheWaitIsRecordedIsNotMissed() = runBlocking {
+        var installed = setOf("en")
+        val recorded = mutableListOf<List<String>>()
+        val missing = missingLanguages(
+            needed = listOf("fr", "en"),
+            installed = { installed },
+            record = {
+                recorded += it
+                // French finishes downloading after the first check, before the retry would see a wait.
+                installed = installed + "fr"
+            },
+        )
+        assertEquals(emptyList<String>(), missing)
+        assertEquals(listOf(listOf("fr")), recorded)
+    }
+
+    @Test
+    fun aLanguageStillMissingIsWaitedFor() = runBlocking {
+        val recorded = mutableListOf<List<String>>()
+        val missing = missingLanguages(listOf("fr", "en"), installed = { setOf("en") }, record = { recorded += it })
+        assertEquals(listOf("fr"), missing)
+        assertEquals(listOf(listOf("fr")), recorded)
+    }
+
+    @Test
+    fun nothingIsRecordedWhenEveryLanguageIsInstalled() = runBlocking {
+        var recorded = false
+        val missing = missingLanguages(listOf("fr", "en"), installed = { setOf("en", "fr") }, record = { recorded = true })
+        assertTrue(missing.isEmpty())
+        assertEquals(false, recorded)
+    }
+
+    @Test
+    fun aDeletedProjectOrTextIsForgotten() {
+        assertEquals(AfterTranslationError.Forget, afterTranslationError(NotFoundException("gone"), 0))
+    }
+
+    @Test
+    fun aTemporaryErrorIsRetriedThenKeptWaiting() {
+        val error = IllegalStateException("model lookup failed")
+        assertEquals(AfterTranslationError.Retry, afterTranslationError(error, 0))
+        assertEquals(AfterTranslationError.Retry, afterTranslationError(error, TRANSLATION_RETRY_ATTEMPTS - 2))
+        assertEquals(AfterTranslationError.Keep, afterTranslationError(error, TRANSLATION_RETRY_ATTEMPTS - 1))
+        assertEquals(AfterTranslationError.Retry, afterTranslationError(ContractException(5000, "busy"), 0))
     }
 }
