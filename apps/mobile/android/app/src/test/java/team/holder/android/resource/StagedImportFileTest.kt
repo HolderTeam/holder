@@ -72,6 +72,18 @@ class StagedImportFileTest {
     }
 
     @Test
+    fun aLongNameWithoutAnExtensionIsShortenedFromTheEnd() {
+        // No dot, and no type from the picker.
+        val plain = stagedImportFile(staging, "c".repeat(300), null)
+        assertEquals("c".repeat(255), plain.name)
+        assertTrue(plain.createNewFile())
+        // A leading dot is part of the name, not an extension.
+        assertEquals("." + "d".repeat(254), fitFileName("." + "d".repeat(300)))
+        // An overlong text after the last dot isn't an extension either.
+        assertEquals("e." + "f".repeat(253), fitFileName("e." + "f".repeat(300)))
+    }
+
+    @Test
     fun aNameThatFitsIsUnchanged() {
         val name = "b".repeat(251) + ".pdf"
         assertEquals(name, fitFileName(name))

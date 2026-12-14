@@ -83,7 +83,7 @@ internal fun fitFileName(name: String, maxBytes: Int = MAX_FILE_NAME_BYTES): Str
     val extension = if (dot > 0) name.substring(dot) else ""
     val extensionBytes = extension.toByteArray(Charsets.UTF_8).size
     // An extension too long to be one is shortened like the rest of the name.
-    val (stem, suffix) = if (extensionBytes <= 32) name.substring(0, dot) to extension else name to ""
+    val (stem, suffix) = if (dot > 0 && extensionBytes <= 32) name.substring(0, dot) to extension else name to ""
     val room = maxBytes - suffix.toByteArray(Charsets.UTF_8).size
     val kept = StringBuilder()
     var used = 0
