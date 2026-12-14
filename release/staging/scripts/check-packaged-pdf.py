@@ -61,6 +61,10 @@ def main() -> int:
             str(path.resolve()) for path in args.library_directory
         )
 
+    selection = "(test_ocr_preserves and (english or french)) or (bundled_french_translation and installed)"
+    if env.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION") == "1":
+        selection += " or packaged_french_scan_is_searchable_in_english"
+
     contract = Path(__file__).resolve().parents[3] / "contract"
     return subprocess.run(
         [
@@ -69,7 +73,7 @@ def main() -> int:
             "pytest",
             "tests/conformance/test_extractions.py",
             "-k",
-            "(test_ocr_preserves and (english or french)) or (bundled_french_translation and installed)",
+            selection,
         ],
         cwd=contract,
         env=env,

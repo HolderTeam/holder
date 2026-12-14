@@ -1179,9 +1179,10 @@ def pdf_attachment_importer(api, daemon, project, tmp_path):
         "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
     })
 
-    def attach(name, second_page):
-        path = tmp_path / name
-        write_pdf(path, texts=(b"Document", second_page))
+    def attach(path, second_page=None):
+        if second_page is not None:
+            path = tmp_path / path
+            write_pdf(path, texts=(b"Document", second_page))
         job = api.call("start_asset_import", request={
             "project_id": project, "card_id": card["card_id"],
             "location_id": location, "source_path": str(path),
@@ -1197,6 +1198,51 @@ def pdf_attachment_importer(api, daemon, project, tmp_path):
         return saved["extraction_id"]
 
     return attach
+
+
+def test_packaged_french_scan_is_searchable_in_english(tmp_path, monkeypatch):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary or os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION") != "1":
+        pytest.skip("requires packaged language detection and bundled French translation")
+    monkeypatch.delenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR", raising=False)
+    monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR", raising=False)
+    monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "fra")
+
+    fixture = (
+        CONTRACT.parent / "apps/desktop/gtk/integration/holder_frontend_tests/fixtures/bibliotheque.pdf"
+    )
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("French library scan")
+        attach = pdf_attachment_importer(api, daemon, project, tmp_path)
+        extraction = attach(fixture)
+        ocr = api.call("get_extraction_ocr", project_id=project, resource_id=extraction)
+        assert ocr["language"] == "fra"
+        assert ocr["pages"] == [{"page_number": 1}, {"page_number": 2}]
+
+        translation, = eventually(lambda: api.call(
+            "list_extraction_translations", project_id=project, extraction_id=extraction,
+            target_language="en",
+        ), bool, timeout=60)
+        assert translation["automatic"] and translation["source_is_current"]
+        translation_id = translation["resource_id"]
+        saved = api.call("get_translation", project_id=project, resource_id=translation_id)
+        assert saved["provenance"]["source_language"] == "fr"
+        assert [page["source_page_number"] for page in saved["pages"]] == [1, 2]
+        assert "library" in saved["pages"][1]["text"].lower()
+
+        def translated_hits():
+            return api.call("search_pdf_pages", project_id=project, q="library")
+
+        hit, = eventually(translated_hits, bool)
+        assert hit["translation_id"] == translation_id
+        assert hit["pdf_page"]["page_number"] == 2
+        daemon.restart()
+        assert api.call("get_translation", project_id=project, resource_id=translation_id) == saved
+        assert translated_hits() == [hit]
+    finally:
+        daemon.close()
 
 
 def test_background_french_pdf_translation_survives_restart_and_respects_deletion(tmp_path, monkeypatch):

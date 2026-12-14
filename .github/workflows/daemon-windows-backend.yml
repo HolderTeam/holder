@@ -161,6 +161,10 @@ jobs:
           $ocrDir = Join-Path (Get-Location).Path "$stageDir\tessdata"
           cmake "-DDESTINATION=$ocrDir" -P packaging/stage-ocr-data.cmake
           if ($LASTEXITCODE -ne 0) { throw "Could not stage OCR language data" }
+          cmake --install $buildDir --prefix (Join-Path (Get-Location).Path $stageDir) --component holder-language-detection
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path "$stageDir\language-fingerprints\fpdb.conf")) {
+            throw "Could not stage language fingerprints"
+          }
           New-Item -ItemType Directory -Force "$stageDir/release" | Out-Null
           git rev-parse HEAD | Set-Content -Encoding ascii "$stageDir/release/holder-daemon-commit.txt"
           (Get-Content ../VERSION -Raw).Trim() | Set-Content -Encoding ascii "$stageDir/release/holder-daemon-version.txt"
@@ -195,6 +199,8 @@ jobs:
           Pop-Location
 
       - uses: ./.github/actions/test-portable-ocr
+        env:
+          HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION: '1'
         with:
           executable: ${{ github.workspace }}/daemon/out/artifacts/windows-backend/holderd.exe
           data-directory: ${{ github.workspace }}/daemon/out/artifacts/windows-backend
