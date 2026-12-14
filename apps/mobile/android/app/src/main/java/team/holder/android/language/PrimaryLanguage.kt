@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import team.holder.android.HolderSettings
+import team.holder.android.resource.AttachmentTranslationNeeds
 
 /**
  * The language Holder translates into: Settings → Languages → Primary language. English until
@@ -19,6 +20,7 @@ internal object PrimaryLanguage {
 
     suspend fun set(context: Context, language: String) {
         HolderSettings.setPrimaryLanguageTag(context, primaryLanguageOrDefault(language))
+        AttachmentTranslationNeeds.retry(context)
     }
 }
 

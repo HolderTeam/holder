@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import team.holder.android.OnDeviceMlKit
+import team.holder.android.resource.AttachmentTranslationNeeds
 
 /** A translation language's place on this device, as the Languages screen shows it. */
 internal sealed interface LanguageModelState {
@@ -58,6 +59,7 @@ internal class TranslationModelCatalogue(
     private val allowed: Flow<Boolean?>,
     private val unmetered: Flow<Boolean>,
     private val builtIn: String,
+    private val onDownloaded: (String) -> Unit = {},
 ) {
     private val installed = MutableStateFlow<Set<String>?>(null)
     private val active = MutableStateFlow<Map<String, LanguageModelState>>(emptyMap())
@@ -96,6 +98,7 @@ internal class TranslationModelCatalogue(
             }
             store.download(language, wifiOnly)
             finish { (it ?: setOf(builtIn)) + language }
+            onDownloaded(language)
         }
     }
 
@@ -175,6 +178,8 @@ internal object TranslationModels {
         allowed = flow { emitAll(OnDeviceMlKit.allowed(requireApp())) },
         unmetered = flow { emitAll(unmeteredNetwork(requireApp())) },
         builtIn = BUILT_IN,
+        // Attachments waiting for a language can be translated now.
+        onDownloaded = { AttachmentTranslationNeeds.retry(requireApp()) },
     )
 
     /** Downloaded languages, English included. Null until [refresh] first succeeds. */

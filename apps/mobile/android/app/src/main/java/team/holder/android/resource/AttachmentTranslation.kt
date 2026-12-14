@@ -1,0 +1,210 @@
+package team.holder.android.resource
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import team.holder.android.HolderAsset
+import team.holder.android.HolderNative
+import team.holder.android.OnDeviceMlKit
+import team.holder.android.contract.ExtractionPage
+import team.holder.android.contract.NewTranslation
+import team.holder.android.contract.TranslationPage
+import team.holder.android.language.LanguageEstimate
+import team.holder.android.language.ML_KIT_TRANSLATION
+import team.holder.android.language.PrimaryLanguage
+import team.holder.android.language.TranslationModels
+import team.holder.android.language.identifyLanguage
+import team.holder.android.language.translatableLanguage
+import team.holder.android.language.translatePages
+
+/**
+ * Which language each page is in. [pages] holds each page's source language, or null for a page
+ * to keep as it is: blank, or already in the target. [source] is the language of most of the
+ * text that needs translating.
+ */
+internal data class PageLanguages(val source: String, val pages: List<String?>)
+
+/**
+ * Plans a translation into [target] from each page's [identified] language. A page whose
+ * language wasn't identified takes the language of most of the document. Null when nothing
+ * needs translating.
+ */
+internal fun planPageLanguages(texts: List<String>, identified: List<String?>, target: String): PageLanguages? {
+    val characters = mutableMapOf<String, Int>()
+    texts.forEachIndexed { index, text ->
+        val language = identified[index] ?: return@forEachIndexed
+        if (text.isNotBlank()) characters[language] = (characters[language] ?: 0) + text.length
+    }
+    val document = characters.maxByOrNull { it.value }?.key ?: return null
+    val pages = texts.mapIndexed { index, text ->
+        if (text.isBlank()) null else (identified[index] ?: document).takeIf { it != target }
+    }
+    val toTranslate = mutableMapOf<String, Int>()
+    pages.forEachIndexed { index, language ->
+        if (language != null) toTranslate[language] = (toTranslate[language] ?: 0) + texts[index].length
+    }
+    val source = toTranslate.maxByOrNull { it.value }?.key ?: return null
+    return PageLanguages(source, pages)
+}
+
+/** What happened when Holder tried to translate an attachment's text. */
+internal sealed interface AttachmentTranslationOutcome {
+    /** Nothing to do: translated already, deleted by the user, in the target already, or ML Kit is off. */
+    data object NotNeeded : AttachmentTranslationOutcome
+    data object Translated : AttachmentTranslationOutcome
+    /** Waiting for these languages to be downloaded. */
+    data class NeedsLanguages(val languages: List<String>) : AttachmentTranslationOutcome
+}
+
+/**
+ * Translates the saved text of an attachment into the Primary language and saves it as an
+ * automatic translation. A translation from another device, or one the user deleted, is left
+ * alone. When a language isn't on the device, it is remembered in [AttachmentTranslationNeeds]
+ * and the translation runs again once the language is downloaded.
+ */
+internal suspend fun translateAttachmentText(
+    context: Context,
+    project: String,
+    extractionId: String,
+): AttachmentTranslationOutcome {
+    if (OnDeviceMlKit.allowed(context).first() != true) return AttachmentTranslationOutcome.NotNeeded
+    val target = PrimaryLanguage.get(context)
+    val pinned = HolderNative.pendingAutomaticTranslation(project, extractionId, target)
+    if (pinned == null) {
+        AttachmentTranslationNeeds.clear(context, project, extractionId)
+        return AttachmentTranslationOutcome.NotNeeded
+    }
+    val identified = pinned.pages.map { page ->
+        currentCoroutineContext().ensureActive()
+        if (page.text.isBlank()) return@map null
+        val estimate = runCatching { identifyLanguage(context, page.text) }.getOrNull()
+        (estimate as? LanguageEstimate.Confident)?.language?.languageTag?.let(::translatableLanguage)
+    }
+    val plan = planPageLanguages(pinned.pages.map { it.text }, identified, target)
+    if (plan == null) {
+        AttachmentTranslationNeeds.clear(context, project, extractionId)
+        return AttachmentTranslationOutcome.NotNeeded
+    }
+    TranslationModels.refresh(context)
+    val installed = TranslationModels.downloaded.value.orEmpty()
+    val missing = (plan.pages.filterNotNull() + target).distinct().filter { it !in installed }
+    if (missing.isNotEmpty()) {
+        AttachmentTranslationNeeds.record(context, project, extractionId, missing)
+        return AttachmentTranslationOutcome.NeedsLanguages(missing)
+    }
+    val pages = translateByLanguage(pinned.pages, plan.pages) { pages, source ->
+        translatePages(context, pages, source, target)
+    }
+    HolderNative.saveAutomaticTranslation(
+        project,
+        NewTranslation(pinned.source, target, pages, ML_KIT_TRANSLATION.copy(sourceLanguage = plan.source)),
+    )
+    AttachmentTranslationNeeds.clear(context, project, extractionId)
+    return AttachmentTranslationOutcome.Translated
+}
+
+/**
+ * Translates each run of pages in the same language together, and keeps pages with no
+ * language (blank, or in the target already) as they are.
+ */
+internal suspend fun translateByLanguage(
+    pages: List<ExtractionPage>,
+    languages: List<String?>,
+    translate: suspend (List<ExtractionPage>, String) -> List<TranslationPage>,
+): List<TranslationPage> {
+    val result = mutableListOf<TranslationPage>()
+    var start = 0
+    while (start < pages.size) {
+        val language = languages[start]
+        var end = start + 1
+        while (end < pages.size && languages[end] == language) end++
+        val run = pages.subList(start, end)
+        result += if (language == null) run.map { TranslationPage(it.pageNumber, it.text) } else translate(run, language)
+        start = end
+    }
+    return result
+}
+
+/** Translates [asset]'s saved text, if it has any. */
+internal suspend fun translateAttachment(context: Context, project: String, asset: HolderAsset) {
+    val extraction = HolderNative.readAttachmentExtraction(project, asset) ?: return
+    translateAttachmentText(context, project, extraction.extractionId)
+}
+
+/** True when [extractionId]'s text still needs an automatic translation into the Primary language. */
+internal suspend fun attachmentTranslationPending(context: Context, project: String, extractionId: String): Boolean =
+    OnDeviceMlKit.allowed(context).first() == true &&
+        HolderNative.pendingAutomaticTranslation(project, extractionId, PrimaryLanguage.get(context)) != null
+
+/**
+ * Attachments whose translation is waiting for a language to be downloaded. This is a cache on
+ * this device: running the translation again finds the same answer.
+ */
+internal object AttachmentTranslationNeeds {
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences("attachment_translation_needs", Context.MODE_PRIVATE)
+
+    private fun key(project: String, extractionId: String) = "$project/$extractionId"
+
+    fun record(context: Context, project: String, extractionId: String, languages: List<String>) {
+        prefs(context).edit().putString(key(project, extractionId), languages.joinToString(",")).apply()
+    }
+
+    fun clear(context: Context, project: String, extractionId: String) {
+        prefs(context).edit().remove(key(project, extractionId)).apply()
+    }
+
+    /** The languages [extractionId]'s translation is waiting for, if any. */
+    fun languages(context: Context, project: String, extractionId: String): List<String> =
+        prefs(context).getString(key(project, extractionId), null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+
+    /** Every waiting attachment, as project and extraction ID. */
+    fun all(context: Context): List<Pair<String, String>> =
+        prefs(context).all.keys.mapNotNull { key ->
+            val slash = key.indexOf('/')
+            if (slash <= 0) null else key.substring(0, slash) to key.substring(slash + 1)
+        }
+
+    /** Tries the waiting translations again, such as after a language download. */
+    fun retry(context: Context) {
+        if (all(context).isEmpty()) return
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            "attachment-translation-retry",
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<AttachmentTranslationRetryWorker>().build(),
+        )
+    }
+}
+
+/** Translates the attachments that were waiting for a language. */
+class AttachmentTranslationRetryWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = HolderNative.asWorker {
+        withContext(Dispatchers.IO) {
+            val context = applicationContext
+            HolderNative.initialize(
+                context, java.io.File(context.filesDir, "holder"),
+                context.assets.open("schema.sql").bufferedReader().use { it.readText() },
+            )
+            for ((project, extraction) in AttachmentTranslationNeeds.all(context)) {
+                try {
+                    translateAttachmentText(context, project, extraction)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A deleted project or text: forget it rather than retry forever.
+                    AttachmentTranslationNeeds.clear(context, project, extraction)
+                }
+            }
+            Result.success()
+        }
+    }
+}
