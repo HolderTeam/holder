@@ -71,18 +71,22 @@ Extraction validate_source(
   return extraction;
 }
 
-// The same extraction and language give the same ID on every device. English keeps the key
-// the desktop has always used.
+// The same extraction and language give the same ID on every device. Language tags ignore
+// case (RFC 5646), so "EN" and "en" share one. English keeps the key the desktop has always used.
 std::string automatic_id(
     const std::string& project,
     const std::string& extraction,
     const std::string& target,
     bool suppressed = false
 ) {
+  std::string language = target;
+  std::ranges::transform(language, language.begin(), [](unsigned char ch) {
+    return static_cast<char>(std::tolower(ch));
+  });
   const auto key = std::string(
                        suppressed ? "holder.translation.suppressed." : "holder.translation."
                    ) +
-                   target + "\n" + project + "\n" + extraction;
+                   language + "\n" + project + "\n" + extraction;
   unsigned char digest[SHA256_DIGEST_LENGTH];
   SHA256(reinterpret_cast<const unsigned char*>(key.data()), key.size(), digest);
   constexpr std::string_view hex = "0123456789abcdef";

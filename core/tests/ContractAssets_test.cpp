@@ -742,7 +742,26 @@ TEST_CASE(
     "[asset-translation]"
 ) {
   Host host;
-  const auto id = save_pdf_extraction(host, "image_ocr", {"Bonjour"});
+  // Saved the way the PDF workers save it: embedded text, with OCR provenance for the page read.
+  const auto pdf = host.import(host.file("scan.pdf", "%PDF-1.4\nscan fixture\n"));
+  const auto stored =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  const contract::ExtractionSource asset{pdf.resource_id, pdf.asset_id, stored.plaintext_sha256};
+  REQUIRE(contract::save_automatic_extraction(
+              host.context,
+              host.project_id,
+              {asset,
+               {"pdf_embedded_text", "PdfRenderer", "Android API 36", "reading_order"},
+               {{1, "Bonjour"}},
+               contract::OcrProvenance{"ML Kit 16", "Latin", {{1}}},
+               std::nullopt,
+               std::nullopt}
+  )
+              .saved);
+  const auto extractions =
+      contract::list_asset_extractions(host.context, host.project_id, pdf.asset_id);
+  REQUIRE(extractions.size() == 1);
+  const auto id = extractions.at(0).extraction_id;
   const auto pending =
       contract::pending_automatic_translation(host.context, host.project_id, id, "en");
   REQUIRE(pending.pinned);
@@ -753,12 +772,6 @@ TEST_CASE(
   );
   REQUIRE(saved.saved);
 
-  const auto source = contract::get_resource(host.context, host.project_id, id).metadata;
-  const contract::ExtractionSource asset{
-      source.at("extraction.source.resource_id").at(0),
-      source.at("extraction.source.asset_id").at(0),
-      source.at("extraction.source.plaintext_sha256").at(0),
-  };
   const auto listed = contract::list_asset_translations(host.context, host.project_id, asset);
   REQUIRE(listed.size() == 1);
   CHECK(listed.at(0).resource_id == saved.saved->resource_id);
@@ -772,5 +785,33 @@ TEST_CASE("Pending automatic translation needs a known project", "[asset-transla
   );
   CHECK_FALSE(
       contract::pending_automatic_translation(host.context, host.project_id, "missing", "en").pinned
+  );
+}
+
+TEST_CASE("Language tags that differ only in case are the same language", "[asset-translation]") {
+  Host host;
+  const auto id = save_pdf_extraction(host, "pdf_embedded_text", {"Bonjour"});
+  const auto pending =
+      contract::pending_automatic_translation(host.context, host.project_id, id, "en");
+  REQUIRE(pending.pinned);
+  const auto saved = contract::save_automatic_translation(
+      host.context,
+      host.project_id,
+      translated(*pending.pinned, "en")
+  );
+  REQUIRE(saved.saved);
+  CHECK_FALSE(
+      contract::pending_automatic_translation(host.context, host.project_id, id, "EN").pinned
+  );
+  CHECK_FALSE(contract::save_automatic_translation(
+                  host.context,
+                  host.project_id,
+                  translated(*pending.pinned, "EN")
+  )
+                  .saved);
+
+  contract::delete_resource(host.context, host.project_id, saved.saved->resource_id);
+  CHECK_FALSE(
+      contract::pending_automatic_translation(host.context, host.project_id, id, "En").pinned
   );
 }
