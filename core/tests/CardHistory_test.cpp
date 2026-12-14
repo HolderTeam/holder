@@ -977,10 +977,11 @@ TEST_CASE(
   const std::string card_id = "abcd-partial-bounded-scan";
   holder::git::GitRepo repo;
   repo.open_or_init(root);
+  write_commit(repo, card_id, "Bounded", "First card version\n", "Add card Bounded");
   repo.write_file("older-note.txt", "older unrelated revision\n");
   repo.stage_path("older-note.txt");
   repo.commit("Add unrelated note");
-  write_commit(repo, card_id, "Bounded", "Newest card version\n", "Add card Bounded");
+  write_commit(repo, card_id, "Bounded", "Newest card version\n", "Update card Bounded");
 
   holder::model::Project project;
   project.project_id = "project-history";
@@ -1400,4 +1401,64 @@ TEST_CASE("Card text comparison numbers lines by newline only", "[history]") {
   for (const auto& line : lone_cr)
     if (line.origin == '+') added.push_back(line.new_line);
   CHECK(added == std::vector<long long>{2});
+}
+
+TEST_CASE("Card history keeps one scan budget while skipping other resources", "[history][git]") {
+  const auto root = history_temp_dir();
+  const std::string card_id = "abcd-resource-budget";
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  write_commit(repo, card_id, "Budget", "Card version\n", "Add card Budget");
+  for (int i = 0; i < 140; ++i) {
+    const auto path = "resources/ef/gh/efgh-other-" + std::to_string(i) + ".json";
+    repo.write_file(path, "{}\n");
+    repo.stage_path(path);
+    repo.commit("Update resource Other");
+  }
+
+  holder::model::Project project;
+  project.project_id = "project-history";
+  project.root_path = root.string();
+  project.privacy_mode = "plain";
+  holder::history::CardAttachments attachments;
+  attachments.resource = [](const std::string&) {
+    return std::optional<holder::model::Resource>{};
+  };
+  const holder::history::CardHistoryService service(65);
+
+  auto page = service.list(project, card_id, 50, std::nullopt, attachments);
+  CHECK(page.entries.empty());
+  CHECK(page.scan_limited);
+  int requests = 1;
+  while (page.entries.empty() && page.next_cursor) {
+    page = service.list(project, card_id, 50, page.next_cursor, attachments);
+    ++requests;
+  }
+  CHECK(requests == 3);
+  REQUIRE(page.entries.size() == 1);
+  CHECK(page.entries.front().kind == "created");
+}
+
+TEST_CASE("Card history stops at the card's creation", "[history][git]") {
+  const auto root = history_temp_dir();
+  const std::string card_id = "abcd-stops-at-creation";
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  for (int i = 0; i < 140; ++i) {
+    const auto path = "notes-" + std::to_string(i) + ".txt";
+    repo.write_file(path, "Older revision " + std::to_string(i) + "\n");
+    repo.stage_path(path);
+    repo.commit("Update older note");
+  }
+  write_commit(repo, card_id, "Newer", "Card version\n", "Add card Newer");
+
+  holder::model::Project project;
+  project.project_id = "project-history";
+  project.root_path = root.string();
+  project.privacy_mode = "plain";
+  const auto page = holder::history::CardHistoryService(65).list(project, card_id);
+  REQUIRE(page.entries.size() == 1);
+  CHECK(page.entries.front().kind == "created");
+  CHECK_FALSE(page.scan_limited);
+  CHECK_FALSE(page.next_cursor.has_value());
 }

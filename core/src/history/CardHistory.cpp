@@ -536,10 +536,8 @@ CardHistoryPage CardHistoryService::list(
       holder::core::card_rel_path(card_id), // LCOV_EXCL_LINE
       holder::core::card_trash_rel_path(card_id)
   };
-  const std::unordered_set<std::string> card_paths{
-      paths[0].generic_string(),
-      paths[1].generic_string()
-  };
+  const std::string card_paths_list[] = {paths[0].generic_string(), paths[1].generic_string()};
+  const std::unordered_set<std::string> card_paths{card_paths_list[0], card_paths_list[1]};
   // Texts and translations are resources of their own. Watch them all: what counts is which files
   // the card had attached at each commit, not today.
   if (attachments.resource) paths.emplace_back("resources");
@@ -547,13 +545,17 @@ CardHistoryPage CardHistoryService::list(
   auto raw_cursor = cursor;
   std::optional<std::string> last_consumed_oid;
   bool source_has_more = true;
+  // One budget for the whole request: skipped commits about other resources count too.
+  auto budget = max_scanned_commits_;
   while (source_has_more) {
-    const auto batch = repo.history_for_paths(
-        paths,
-        std::max(kHistoryBatchSize, limit),
-        raw_cursor,
-        max_scanned_commits_
-    );
+    if (budget == 0) {
+      page.scan_limited = true;
+      page.next_cursor = raw_cursor;
+      break;
+    }
+    const auto batch =
+        repo.history_for_paths(paths, std::max(kHistoryBatchSize, limit), raw_cursor, budget);
+    budget -= std::min(budget, batch.scanned_commits);
     const auto& commits = batch.commits;
     if (commits.empty()) {
       if (batch.scan_limited) {
@@ -631,8 +633,17 @@ CardHistoryPage CardHistoryService::list(
            .committed_at = commit.committed_at,
            .message = commit.message}
       );
+      // Nothing older can concern a card that didn't exist yet.
+      const bool creation = entry.kind == "created" && !entry.is_merge &&
+                            (commit.parent_oids.empty() ||
+                             (!exists_at(repo, commit.parent_oids.front(), card_paths_list[0]) &&
+                              !exists_at(repo, commit.parent_oids.front(), card_paths_list[1])));
       page.entries.push_back(std::move(entry));
       last_consumed_oid = commit.oid;
+      if (creation) {
+        source_has_more = false;
+        break;
+      }
     }
     if (!source_has_more) break;
     if (batch.scan_limited) {

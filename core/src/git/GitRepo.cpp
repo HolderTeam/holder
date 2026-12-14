@@ -1851,7 +1851,7 @@ GitHistoryPage GitRepo::history_for_paths(
       page.scan_limited = true;
       break;
     }
-    ++scanned_commits;
+    page.scanned_commits = ++scanned_commits;
     page.scan_cursor = oid_text;
 
     git_commit* commit = nullptr;
@@ -1951,7 +1951,7 @@ GitHistoryPage GitRepo::history_all(
       page.scan_limited = true;
       break;
     }
-    ++scanned_commits;
+    page.scanned_commits = ++scanned_commits;
     page.scan_cursor = oid_text;
 
     git_commit* commit = nullptr;

@@ -37,6 +37,8 @@ struct GitHistoryPage {
   // absence of a matching card commit is a complete history result.
   bool scan_limited = false;
   std::optional<std::string> scan_cursor;
+  // How many commits the walk examined, so a caller reading several pages can keep one budget.
+  std::size_t scanned_commits = 0;
 };
 
 // Thrown by pull_remote_ff_only when local and remote have diverged (neither is an ancestor of
