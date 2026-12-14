@@ -219,9 +219,10 @@ checks model provenance and saved pages after a restart.
 ## Automatic OCR language selection
 
 In the reviewed OCR preview, choose **Automatic** or request the extraction
-preview with `ocr_language=auto`. Holder first tries embedded text from the
-same PDF, then bounded OCR samples from the first and interior pages. An
-image supplies one OCR sample. Probes use the device's default recognizer.
+preview with `ocr_language=auto`. For a PDF, Holder takes a bounded sample
+from the first, middle, and last pages that need OCR. An image supplies one
+OCR sample. Holder tries the configured recognizer first, then an installed
+English, French, or German recognizer if the configured one cannot load.
 The local fingerprint detector can identify a language different from the
 recognizer used for sampling. The daemon currently maps English, French,
 and German findings to their corresponding installed Tesseract settings.

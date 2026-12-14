@@ -4,37 +4,53 @@
 #include "translation/LanguageDetection.h"
 
 #include <algorithm>
+#include <array>
+#include <utility>
 
 namespace holder::extraction {
 namespace {
 
+// These are the recognition configurations Holder ships or manages.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 3> ocr_languages{
+    {{"en", "eng"}, {"fr", "fra"}, {"de", "deu"}}
+};
+
 std::string_view tesseract_language(std::string_view tag) {
-  // Match recognition configurations Holder ships or manages. Returning an
-  // empty value leaves the choice open for an explicit installed configuration.
-  if (tag == "en") return "eng";
-  if (tag == "fr") return "fra";
-  if (tag == "de") return "deu";
+  for (const auto& [language, model] : ocr_languages)
+    if (tag == language) return model;
   return {};
 }
 
-std::string evidence_summary(const ExtractedText& sample) {
-  if (sample.pages.empty()) return "No text was obtained for language detection.";
-  std::string pages;
-  std::size_t count = 0;
-  for (const auto& page : sample.pages) {
-    if (page.text.empty()) continue;
-    if (++count <= 3) {
-      if (!pages.empty()) pages += ", ";
-      pages += std::to_string(page.page_number);
-    }
+std::string_view sampling_language(std::string_view preferred) {
+  if (ocr_language_available(preferred)) return preferred;
+  for (const auto& [language, model] : ocr_languages) {
+    if (model != preferred && ocr_language_available(model)) return model;
   }
-  if (pages.empty()) return "No text was obtained for language detection.";
-  const auto engine = sample.ocr
-                          ? "Tesseract " + sample.ocr->processor_version + " (" +
-                                sample.ocr->language + ")"
-                          : sample.provenance.processor + " " + sample.provenance.processor_version;
-  if (count > 3) return engine + " supplied text from " + std::to_string(count) + " pages.";
-  return engine + " supplied text from pages " + pages + ".";
+  return {};
+}
+
+std::vector<int> representative_pages(std::span<const int> eligible) {
+  if (eligible.empty()) return {};
+  if (eligible.size() < 3) return {eligible.begin(), eligible.end()};
+  return {eligible.front(), eligible[eligible.size() / 2], eligible.back()};
+}
+
+std::string evidence_summary(
+    const ExtractedText& sample,
+    std::string_view recognizer,
+    std::span<const int> attempted_pages
+) {
+  std::string pages;
+  for (const auto page : attempted_pages) {
+    if (!pages.empty()) pages += ", ";
+    pages += std::to_string(page);
+  }
+  const auto engine = sample.ocr ? "Tesseract " + sample.ocr->processor_version + " (" +
+                                       sample.ocr->language + ")"
+                                 : "Tesseract (" + std::string(recognizer) + ")";
+  if (sample.pages.empty())
+    return engine + " sampled pages " + pages + " but obtained no text for language detection.";
+  return engine + " sampled pages " + pages + " and supplied text for language detection.";
 }
 
 } // namespace
@@ -46,13 +62,15 @@ ExtractedText extract_with_automatic_ocr(
     api::PlanningTrace& trace
 ) {
   using namespace contract;
-  ExtractedText embedded;
+  std::vector<int> pages{1};
   if (pdf) {
-    embedded = extract_pdf_text(file, stop, std::nullopt, PdfTextMode::EmbeddedOnly);
+    auto embedded = extract_pdf_text(file, stop, std::nullopt, PdfTextMode::EmbeddedOnly);
     if (embedded.deferred_ocr_pages.empty()) {
       trace = {stop.load() ? "cancelled" : "not_needed", {}};
       return embedded;
     }
+    // Embedded-only extraction identifies the pages the final OCR pass will recognize.
+    pages = representative_pages(embedded.deferred_ocr_pages);
   }
 
   if (!translation::source_language_detection_enabled()) {
@@ -64,40 +82,39 @@ ExtractedText extract_with_automatic_ocr(
 
   std::vector<planning::AvailableAction> actions;
   std::vector<ExtractionPage> sample;
-  auto add_sample = [&](std::string id, int cost, std::function<ExtractedText()> read) {
-    actions.push_back(
-        {{"sample-language:" + id, {}, {{Fact{LanguageSample{.value = id}}, std::nullopt}}, cost},
-         [&, id, read = std::move(read)](const State&) {
-           auto result = read();
-           auto detail = evidence_summary(result);
-           sample = std::move(result.pages);
-           if (std::ranges::none_of(sample, [](const auto& page) {
-                 return !page.text.empty();
-               }))
-             return planning::Observation{{}, std::move(detail)};
-           return planning::Observation{{LanguageSample{.value = id}}, std::move(detail)};
-         }}
-    );
-    actions.push_back(translation::detect_language_action(std::move(id), [&] {
-      return std::span{sample};
-    }));
-  };
-
-  if (pdf) {
-    add_sample("embedded-pdf-text", 1, [&] {
-      return std::move(embedded);
-    });
-    add_sample("first-page", 2, [&] {
-      return sample_pdf_ocr(file, stop, false);
-    });
-    add_sample("interior-pages", 3, [&] {
-      return sample_pdf_ocr(file, stop, true);
-    });
-  } else {
-    add_sample("image", 2, [&] {
-      return extract_image_text(file, stop);
-    });
-  }
+  const std::string sample_id = pdf ? "pdf-ocr-pages" : "image";
+  actions.push_back(
+      {{"sample-language:" + sample_id,
+        {},
+        {{Fact{LanguageSample{.value = sample_id}}, std::nullopt}},
+        2},
+       [&](const State&) {
+         const auto preferred = default_ocr_language();
+         const auto recognizer = sampling_language(preferred);
+         if (recognizer.empty())
+           return planning::Observation{
+               {},
+               "Could not load the configured OCR recognizer (" + std::string(preferred) +
+                   ") or any supported fallback.",
+               true
+           };
+         auto result = pdf ? sample_pdf_ocr(file, stop, pages, recognizer)
+                           : extract_image_text(file, stop, recognizer);
+         std::erase_if(result.pages, [](const auto& page) {
+           return page.text.empty();
+         });
+         auto detail = evidence_summary(result, recognizer, pages);
+         if (recognizer != preferred)
+           detail = "Configured OCR recognizer (" + std::string(preferred) + ") is unavailable. " +
+                    detail;
+         sample = std::move(result.pages);
+         if (sample.empty()) return planning::Observation{{}, std::move(detail)};
+         return planning::Observation{{LanguageSample{.value = sample_id}}, std::move(detail)};
+       }}
+  );
+  actions.push_back(translation::detect_language_action(sample_id, [&] {
+    return std::span{sample};
+  }));
 
   std::string selected;
   actions.push_back(

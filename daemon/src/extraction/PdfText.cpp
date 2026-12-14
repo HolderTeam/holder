@@ -89,8 +89,7 @@ class Ocr {
 
  public:
   explicit Ocr(std::optional<std::string_view> language) {
-    const char* configured = std::getenv("HOLDER_OCR_LANGUAGE");
-    const std::string requested(language.value_or(configured && *configured ? configured : "eng"));
+    const std::string requested(language.value_or(default_ocr_language()));
     available = load(requested);
     if (!available && language)
       throw OcrLanguageUnavailable("The requested OCR language data is unavailable.");
@@ -214,6 +213,11 @@ holder::contract::ExtractionProvenance pdf_provenance() {
   return {pdf_extraction_operation, "poppler-cpp", poppler::version_string(), "reading_order"};
 }
 
+std::string_view default_ocr_language() {
+  const char* configured = std::getenv("HOLDER_OCR_LANGUAGE");
+  return configured && *configured ? configured : "eng";
+}
+
 bool ocr_language_available(std::string_view language) {
   try {
     return Ocr(language).available;
@@ -265,25 +269,22 @@ ExtractedText extract_pdf_text(
 ExtractedText sample_pdf_ocr(
     const std::filesystem::path& file,
     const std::atomic<bool>& stop,
-    bool interior
+    std::span<const int> page_numbers,
+    std::string_view language
 ) {
   if (stop.load()) return {};
   const auto bytes = read_input(file);
   if (stop.load()) return {};
   const auto doc = open_pdf(bytes);
   ExtractedText result{{}, pdf_provenance(), std::nullopt, {}};
-  if (interior && doc->pages() == 1) return result;
-  Ocr ocr(std::nullopt);
-  if (!ocr.available) return result;
-  const auto first = interior ? doc->pages() / 2 : 0;
-  const auto last = interior ? doc->pages() - 1 : first;
-  for (int index = first; !stop.load(); index = last) {
-    const std::unique_ptr<poppler::page> page(doc->create_page(index));
+  Ocr ocr(language);
+  for (const auto number : page_numbers) {
+    if (stop.load()) return {};
+    const std::unique_ptr<poppler::page> page(doc->create_page(number - 1));
     if (!page) throw std::runtime_error("could not read PDF sample page");
-    auto recognized = recognize_page(*page, ocr, index + 1, stop);
+    auto recognized = recognize_page(*page, ocr, number, stop);
     if (recognized && !recognized->empty())
-      result.pages.push_back({index + 1, std::move(*recognized)});
-    if (index == last) break;
+      result.pages.push_back({number, std::move(*recognized)});
   }
   if (!result.pages.empty()) result.ocr = std::move(ocr.provenance);
   return result;

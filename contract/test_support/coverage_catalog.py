@@ -301,9 +301,13 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
-    ("test_extractions", "test_automatic_ocr_and_translation_reuse_language_detection",
-     "Automatic OCR samples French scan pages and returns an observed selection trace",
-     ("HTTP",), ("preview_pdf_extraction", "save_pdf_extraction_preview", "get_extraction_ocr")),
+    *(("test_extractions", f"test_automatic_ocr_and_translation_reuse_language_detection[{case}]",
+       "Automatic OCR samples French scan pages and returns an observed selection trace",
+       ("HTTP",), ("preview_pdf_extraction", "save_pdf_extraction_preview", "get_extraction_ocr"))
+      for case in ("scan", "embedded-cover", "french-only")),
+    ("test_extractions", "test_automatic_ocr_and_translation_reuse_language_detection[no-recognizers]",
+     "Explain unavailable OCR recognizers when automatic selection cannot obtain a sample",
+     ("HTTP",), ("preview_pdf_extraction",)),
     ("test_searchable", "test_reference_candidates_page_live_exact_matches",
      "Paged exact-title candidates exclude Trash, other projects, and weaker matches",
      ("HTTP",), ("list_card_reference_candidates",)),

@@ -29,6 +29,7 @@ runs:
           libmd4c-dev \
           libutf8proc-dev \
           libpoppler-cpp-dev \
+          poppler-utils \
           libtesseract-dev \
           libcurl4-openssl-dev \
           libabsl-dev \

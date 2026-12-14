@@ -245,9 +245,10 @@ def test_ocr_pack_catalog_and_unknown_id(tmp_path, monkeypatch):
 
 
 def write_pdf(path: Path, scan: bytes | None = None, texts=(b"First page", b"Phrase on page two")) -> bytes:
+    kids = b" ".join(b"%d 0 R" % (4 + 2 * index) for index in range(len(texts)))
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
+        b"<< /Type /Pages /Kids [%s] /Count %d >>" % (kids, len(texts)),
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
     image_id = 4 + 2 * len(texts)
@@ -1769,16 +1770,45 @@ def test_managed_translation_pack_download_and_preview(monkeypatch, tmp_path):
         daemon.close()
 
 
-def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkeypatch):
+@pytest.mark.parametrize("case", ["scan", "embedded-cover", "french-only", "no-recognizers"])
+def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkeypatch, case):
     binary = os.environ.get("HOLDER_DAEMON")
-    if not binary or not os.environ.get("HOLDER_TEST_FRENCH_OCR") \
-            or not os.environ.get("HOLDER_TEST_TRANSLATION_LANGUAGE_DETECTION"):
+    language_detection = (
+        os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION")
+        or os.environ.get("HOLDER_TEST_TRANSLATION_LANGUAGE_DETECTION")
+    )
+    if not binary or not os.environ.get("HOLDER_TEST_FRENCH_OCR") or not language_detection:
         pytest.skip("requires a daemon with local detection and installed French OCR")
     model = os.environ.get("HOLDER_TEST_GOAP_FRENCH_TRANSLATION_MODEL")
     if model:
         monkeypatch.setenv("HOLDER_TRANSLATION_MODEL_DIR", model)
     monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "eng")
     scan = CONTRACT.parent / "apps/desktop/gtk/integration/holder_frontend_tests/fixtures/bibliotheque.pdf"
+
+    if case != "scan":
+        pdfunite = shutil.which("pdfunite")
+        if not pdfunite:
+            pytest.skip("pdfunite is needed to prepend the English cover")
+        cover = (
+            b"This book describes how a small public library serves its readers.\n"
+            b"The librarian opens the reading room every morning and welcomes visitors.\n"
+            b"Readers can borrow books and ask for help finding information.\n"
+            b"The library also keeps newspapers and other records about local history."
+        )
+        cover_pdf = tmp_path / "english-cover.pdf"
+        write_pdf(cover_pdf, texts=(cover,))
+        mixed_pdf = tmp_path / "mixed.pdf"
+        subprocess.run([pdfunite, str(cover_pdf), str(scan), str(mixed_pdf)], check=True)
+        scan = mixed_pdf
+        if case in ("french-only", "no-recognizers"):
+            models = tmp_path / "tessdata"
+            models.mkdir()
+            if case == "french-only":
+                installed = os.environ.get("TESSDATA_PREFIX") or os.environ.get("HOLDER_TEST_BUNDLED_OCR_DATA")
+                if not installed or not (Path(installed) / "fra.traineddata").is_file():
+                    pytest.skip("set TESSDATA_PREFIX to the directory containing fra.traineddata")
+                shutil.copyfile(Path(installed) / "fra.traineddata", models / "fra.traineddata")
+            monkeypatch.setenv("TESSDATA_PREFIX", str(models))
 
     daemon = Daemon(binary)
     try:
@@ -1808,22 +1838,43 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
             "project_id": project, "resource_id": imported["resource_id"],
             "asset_id": imported["asset_id"], "extraction_id": saved[0]["extraction_id"],
         }
+        if case == "no-recognizers":
+            target = f"/projects/{project}/extractions/preview"
+            status, body = daemon.request(
+                "POST", f"{target}?resource_id={imported['resource_id']}&asset_id={imported['asset_id']}"
+                "&ocr_language=auto",
+            )
+            assert status == 422
+            assert "Could not load the configured OCR recognizer (eng)" in body["error"]["message"]
+            return
+
         preview = api.call("preview_pdf_extraction", **arguments, ocr_language="auto")
         trace = preview["planning_trace"]
         assert trace["status"] == "satisfied", trace
-        steps = {step["action_id"]: step for step in trace["steps"]}
-        assert steps["detect-language:first-page"]["outcome"] == "inconclusive"
-        assert "pages 2" in steps["sample-language:interior-pages"]["detail"]
-        assert "(eng)" in steps["sample-language:interior-pages"]["detail"]
-        assert "identified fr" in steps["detect-language:interior-pages"]["detail"]
-        assert "Tesseract fra" in steps["select-ocr-configuration"]["detail"]
+        assert [step["action_id"] for step in trace["steps"]] == [
+            "sample-language:pdf-ocr-pages", "detect-language:pdf-ocr-pages", "select-ocr-configuration",
+        ]
+        sample, detection, selection = trace["steps"]
+        expected_pages = "1, 2" if case == "scan" else "2, 3"
+        assert f"sampled pages {expected_pages} and supplied text" in sample["detail"]
+        if case == "french-only":
+            assert "Configured OCR recognizer (eng) is unavailable" in sample["detail"]
+            assert "(fra) sampled" in sample["detail"]
+        else:
+            assert "(eng) sampled" in sample["detail"]
+        assert "identified fr" in detection["detail"]
+        assert "Tesseract fra" in selection["detail"]
+        if case != "scan":
+            assert "This book describes" in preview["result"]["pages"][0]["text"]
+
         assert api.call("preview_pdf_extraction", **arguments, ocr_language="fra").get("planning_trace") is None
 
         extraction = api.call("save_pdf_extraction_preview", project_id=project,
                               preview_id=preview["preview_id"], decision={"mode": "replace"})
         ocr = api.call("get_extraction_ocr", project_id=project, resource_id=extraction["extraction_id"])
         assert ocr["language"] == "fra"
-        if model:
+        assert [page["page_number"] for page in ocr["pages"]] == ([1, 2] if case == "scan" else [2, 3])
+        if case == "scan" and (model or os.environ.get("HOLDER_TEST_BUNDLED_FRENCH_TRANSLATION")):
             job = api.call("start_translation_preview", project_id=project, request={
                 "extraction_id": extraction["extraction_id"], "target_language": "en",
             })
