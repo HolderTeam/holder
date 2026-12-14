@@ -14,6 +14,7 @@ add_library(holder_exttextcat STATIC
   "${exttextcat_source}/src/textcat.c"
   "${exttextcat_source}/src/utf8misc.c"
   "${exttextcat_source}/src/wg_mempool.c"
+  "${CMAKE_CURRENT_LIST_DIR}/exttextcat-windows/utf8_fopen.c"
 )
 target_include_directories(holder_exttextcat
   PUBLIC "${exttextcat_source}/src"
