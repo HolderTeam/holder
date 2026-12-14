@@ -153,4 +153,24 @@ class AttachmentTranslationTest {
         translateOrWait({}) { waiting = true }
         assertEquals(false, waiting)
     }
+
+    @Test
+    fun aWaitWhoseLanguagesAreNowInstalledResumes() {
+        assertTrue(readyToResume(listOf(listOf("fr")), setOf("en", "fr")))
+    }
+
+    @Test
+    fun aWaitStillMissingALanguageStays() {
+        assertEquals(false, readyToResume(listOf(listOf("fr", "de")), setOf("en", "fr")))
+    }
+
+    @Test
+    fun aFailedTranslationWaitingForARetryResumes() {
+        assertTrue(readyToResume(listOf(listOf("de"), emptyList()), setOf("en")))
+    }
+
+    @Test
+    fun nothingWaitingMeansNoRetry() {
+        assertEquals(false, readyToResume(emptyList(), setOf("en")))
+    }
 }

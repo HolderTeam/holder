@@ -237,6 +237,17 @@ internal object AttachmentTranslationNeeds {
             if (slash <= 0) null else key.substring(0, slash) to key.substring(slash + 1)
         }
 
+    /**
+     * Run when Holder opens: a download can finish after Android has reclaimed Holder's process,
+     * when no callback is left to queue the retry. Only waits that can go ahead now are retried.
+     */
+    suspend fun resume(context: Context) {
+        val waiting = all(context).map { (project, extraction) -> languages(context, project, extraction) }
+        if (waiting.isEmpty() || OnDeviceMlKit.allowed(context).first() != true) return
+        TranslationModels.refresh(context)
+        if (readyToResume(waiting, TranslationModels.downloaded.value.orEmpty())) retry(context)
+    }
+
     /** Tries the waiting translations again, such as after a language download. */
     fun retry(context: Context) {
         if (all(context).isEmpty()) return
@@ -247,6 +258,13 @@ internal object AttachmentTranslationNeeds {
         )
     }
 }
+
+/**
+ * Whether any wait can go ahead with the [installed] languages: all of its languages are
+ * there, or it has none because its translation failed and waits only for a retry.
+ */
+internal fun readyToResume(waiting: List<List<String>>, installed: Set<String>): Boolean =
+    waiting.any { languages -> languages.all { it in installed } }
 
 /** What the retry worker does with a waiting translation that failed. */
 internal enum class AfterTranslationError {
