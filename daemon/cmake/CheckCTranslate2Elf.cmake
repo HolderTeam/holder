@@ -4,7 +4,7 @@ file(READ "${LIBRARY}" elf_ident LIMIT 6 HEX)
 file(READ "${LIBRARY}" elf_type OFFSET 16 LIMIT 2 HEX)
 if(NOT ((elf_ident MATCHES "^7f454c460[12]01$" AND elf_type STREQUAL "0300") OR
         (elf_ident MATCHES "^7f454c460[12]02$" AND elf_type STREQUAL "0003")))
-  message(FATAL_ERROR "CTranslate2 must be an ELF shared library on Linux: ${LIBRARY}")
+  message(FATAL_ERROR "CTranslate2 must be an ELF shared library: ${LIBRARY}")
 endif()
 
 execute_process(
@@ -19,5 +19,5 @@ endif()
 if(exports MATCHES "[ \t][^ \t\n]*(6spdlog|3fmt)")
   message(FATAL_ERROR
     "CTranslate2 exports bundled spdlog/fmt symbols. Rebuild it with "
-    "daemon/cmake/ctranslate2-elf.map as documented in daemon/README.md.")
+    "daemon/packaging/build-ctranslate2.sh as documented in daemon/docs/document-processing.md.")
 endif()

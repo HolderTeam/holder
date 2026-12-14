@@ -31,6 +31,9 @@
 #include <unistd.h>
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
+#elif defined(__FreeBSD__)
+#include <limits.h>
+#include <sys/sysctl.h>
 #endif
 #endif
 
@@ -370,6 +373,14 @@ std::filesystem::path current_executable_path() {
   std::error_code ec;
   const auto canonical = std::filesystem::weakly_canonical(buffer, ec);
   return ec ? std::filesystem::path(buffer) : canonical;
+#elif defined(__FreeBSD__)
+  const int name[] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+  char path[PATH_MAX]{};
+  size_t size = sizeof(path);
+  if (sysctl(name, 4, path, &size, nullptr, 0) != 0 || size == 0 || size > sizeof(path) ||
+      path[size - 1] != '\0')
+    return {};
+  return path;
 #else
   return {};
 #endif

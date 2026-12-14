@@ -81,7 +81,6 @@ runs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/holder-ctranslate2/install" \
-          -DHOLDER_ENABLE_NATIVE_TRANSLATION=ON \
           -DHOLDER_ENABLE_LANGUAGE_DETECTION=ON \
           -DBUILD_TESTING="$BUILD_TESTING"
 
@@ -125,10 +124,14 @@ runs:
 
         DESTDIR="${stage_dir}" cmake --install build-linux
         multiarch="$(gcc -print-multiarch)"
-        install -d "${stage_dir}/usr/lib/${multiarch}" "${stage_dir}/usr/share/doc/holder-daemon/ctranslate2"
-        cp -a "$RUNNER_TEMP/holder-ctranslate2/install/lib/"libctranslate2.so.* "${stage_dir}/usr/lib/${multiarch}/"
-        cp -a "$RUNNER_TEMP/holder-ctranslate2/install/share/ctranslate2/licenses/." \
-          "${stage_dir}/usr/share/doc/holder-daemon/ctranslate2/"
+        runtime="${stage_dir}/usr/lib/${multiarch}/libctranslate2.so.4"
+        test -s "$runtime"
+        # The installed daemon must resolve the staged runtime without a loader override.
+        resolved="$(env -u LD_LIBRARY_PATH ldd "${stage_dir}/usr/bin/holderd" \
+          | awk '$1 == "libctranslate2.so.4" { print $3 }')"
+        test -n "$resolved"
+        test "$(realpath "$resolved")" = "$(realpath "$runtime")"
+        test -s "${stage_dir}/usr/share/doc/holder-daemon/ctranslate2/CTranslate2.txt"
         cmake "-DDESTINATION=${stage_dir}/usr/share/holder-daemon/tessdata" \
           -P packaging/stage-ocr-data.cmake
         fingerprint_dir="${stage_dir}/usr/share/holder-daemon/language-fingerprints"

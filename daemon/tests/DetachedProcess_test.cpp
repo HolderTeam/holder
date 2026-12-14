@@ -125,7 +125,7 @@ TEST_CASE("DetachedProcess can launch without a log", "[detached-process]") {
   );
 }
 
-#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)
 TEST_CASE("DetachedProcess identifies its executable", "[detached-process]") {
   const auto path = holder::platform::current_executable_path();
   REQUIRE(path.is_absolute());

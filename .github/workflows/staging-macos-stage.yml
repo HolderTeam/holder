@@ -266,6 +266,10 @@ jobs:
             "${resources_dir}/bin/holder-mcp"
 
           cp -a downloads/desktop/share/. "${resources_dir}/share/"
+          if [[ -d downloads/backend/share/holder-daemon/language-fingerprints ]]; then
+            mkdir -p "${resources_dir}/share/holder-daemon"
+            cp -a downloads/backend/share/holder-daemon/language-fingerprints "${resources_dir}/share/holder-daemon/"
+          fi
           cp -a downloads/backend/schema "${resources_dir}/schema"
           cp -a downloads/backend/config "${resources_dir}/config"
           cp -a downloads/backend/assets "${resources_dir}/assets"
@@ -698,6 +702,10 @@ jobs:
           if [[ -d downloads/backend/translation-models ]]; then
             diff -r downloads/backend/translation-models "${resources_dir}/translation-models"
             test -s "${resources_dir}/lib/libctranslate2.4.dylib"
+          fi
+          if [[ -d downloads/backend/share/holder-daemon/language-fingerprints ]]; then
+            diff -r downloads/backend/share/holder-daemon/language-fingerprints \
+              "${resources_dir}/share/holder-daemon/language-fingerprints"
           fi
           cmp downloads/backend/core-build.json "${resources_dir}/core-build.json"
           cmp out/core-provenance.json "${resources_dir}/release/holder-core-provenance.json"

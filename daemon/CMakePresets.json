@@ -12,6 +12,8 @@
         "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
         "VCPKG_TARGET_TRIPLET": "x64-windows",
         "VCPKG_INSTALLED_DIR": "${sourceDir}/../.vcpkg-holder-daemon",
+        "VCPKG_OVERLAY_PORTS": "${sourceDir}/packaging/windows/sdk-deps/ports",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/packaging/windows/sdk-deps/triplets",
         "BUILD_TESTING": "OFF",
         "HOLDER_CORE_SOURCE_DIR": "${sourceDir}/../core"
       },
@@ -44,6 +46,8 @@
         "VCPKG_TARGET_TRIPLET": "x64-windows",
         "VCPKG_INSTALLED_DIR": "${sourceDir}/out/vcpkg-installed",
         "VCPKG_MANIFEST_DIR": "${sourceDir}/packaging/windows/sdk-deps",
+        "VCPKG_OVERLAY_PORTS": "${sourceDir}/packaging/windows/sdk-deps/ports",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/packaging/windows/sdk-deps/triplets",
         "BUILD_TESTING": "ON",
         "HOLDER_CATCH_DISCOVER_TESTS": "ON"
       }
