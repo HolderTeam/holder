@@ -261,6 +261,8 @@ from .ocr_pack_status import OcrPackStatus
 from .ocr_page import OcrPage
 from .ocr_provenance import OcrProvenance
 from .ocr_provenance_response import OcrProvenanceResponse
+from .planning_step import PlanningStep
+from .planning_trace import PlanningTrace
 from .post_ai_runner_pull_request import PostAiRunnerPullRequest
 from .preferred_location_request import PreferredLocationRequest
 from .privacy_mode import PrivacyMode
@@ -627,6 +629,8 @@ __all__ = (
     "OcrPage",
     "OcrProvenance",
     "OcrProvenanceResponse",
+    "PlanningStep",
+    "PlanningTrace",
     "PostAiRunnerPullRequest",
     "PreferredLocationRequest",
     "PrivacyMode",
