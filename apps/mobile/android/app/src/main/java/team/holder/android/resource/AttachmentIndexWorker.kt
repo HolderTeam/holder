@@ -51,8 +51,10 @@ internal suspend fun queueAttachmentIndex(
     if (asset.mediaType != PDF && !supportsAttachmentTextRecognition(asset.mediaType)) return
     val allowed = OnDeviceMlKit.allowed(context).first()
     if (allowed == false && (asset.mediaType != PDF || !supportsEmbeddedPdfText())) return
-    if (HolderNative.readAttachmentExtraction(projectId, asset) != null &&
-        !(asset.mediaType == PDF && allowed != false && HolderNative.deferredPdfOcr(projectId, asset.source()).revision != null)
+    val saved = HolderNative.readAttachmentExtraction(projectId, asset)
+    if (saved != null &&
+        !(asset.mediaType == PDF && allowed != false && HolderNative.deferredPdfOcr(projectId, asset.source()).revision != null) &&
+        !attachmentTranslationPending(context, projectId, saved.extractionId)
     ) return
     OnDeviceMlKit.requestChoice(context)
     val key = indexKey(projectId, asset.resourceId, asset.assetId, asset.plaintextSha256)
@@ -118,6 +120,10 @@ class AttachmentIndexWorker(context: Context, params: WorkerParameters) : Corout
                         it.assetId == id && it.plaintextSha256 == hash
                     }
                     if (asset != null) indexAttachment(context, project, asset, file)
+                    asset
+                }?.let { asset ->
+                    // Translating needs no page images, so it runs outside the lock.
+                    translateAttachment(context, project, asset)
                 }
                 Result.success()
             } catch (cancelled: CancellationException) {

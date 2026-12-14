@@ -2,11 +2,17 @@ package team.holder.android.language
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,9 +48,11 @@ class TranslationModelCatalogueTest {
 
     private fun CoroutineScope.catalogue(
         store: TranslationModelStore,
-        allowed: MutableStateFlow<Boolean?> = MutableStateFlow(true),
+        allowed: Flow<Boolean?> = MutableStateFlow(true),
         unmetered: MutableStateFlow<Boolean> = MutableStateFlow(true),
-    ) = TranslationModelCatalogue(this, store, allowed, unmetered, builtIn = "en")
+        requests: DownloadRequests = MemoryDownloadRequests(),
+        onDownloaded: (String) -> Unit = {},
+    ) = TranslationModelCatalogue(this, store, allowed, unmetered, builtIn = "en", onDownloaded, requests)
 
     @Test
     fun refreshThatOverlapsAFinishedDownloadDoesNotUndoIt() = runBlocking {
@@ -150,5 +158,167 @@ class TranslationModelCatalogueTest {
         withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
 
         assertEquals(listOf("fr" to true), store.downloads)
+    }
+
+    @Test
+    fun aFinishedDownloadIsNoLongerSaved() = runBlocking {
+        val requests = MemoryDownloadRequests()
+        val catalogue = catalogue(FakeStore(), requests = requests)
+        catalogue.download("fr", allowMeteredNetwork = true, meteredNow = false)
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+        assertTrue(requests.all().isEmpty())
+    }
+
+    @Test
+    fun aDownloadWaitingForWifiStaysSavedWhenHoldersProcessStops() = runBlocking {
+        val requests = MemoryDownloadRequests()
+        val catalogue = catalogue(FakeStore(), unmetered = MutableStateFlow(false), requests = requests)
+        catalogue.download("fr", allowMeteredNetwork = false, meteredNow = true)
+        coroutineContext.cancelChildren()
+        yield()
+        assertEquals(mapOf("fr" to false), requests.all())
+    }
+
+    @Test
+    fun deletingALanguageForgetsItsDownload() = runBlocking {
+        val requests = MemoryDownloadRequests().apply { save("fr", true) }
+        val catalogue = catalogue(FakeStore().apply { models += "fr" }, requests = requests)
+        catalogue.delete("fr")
+        assertTrue(requests.all().isEmpty())
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+        Unit
+    }
+
+    @Test
+    fun aFailedDownloadIsNoLongerSaved() = runBlocking {
+        val requests = MemoryDownloadRequests()
+        val store = object : TranslationModelStore {
+            override suspend fun downloaded() = emptySet<String>()
+            override suspend fun download(language: String, wifiOnly: Boolean): Unit = throw IllegalStateException("offline")
+            override suspend fun delete(language: String) = Unit
+        }
+        val catalogue = catalogue(store, requests = requests)
+        catalogue.download("fr", allowMeteredNetwork = true, meteredNow = false)
+        withTimeout(5_000) { catalogue.changes.first { it["fr"] is LanguageModelState.Failed } }
+        assertTrue(requests.all().isEmpty())
+    }
+
+    @Test
+    fun aDownloadSavedBeforeARestartIsAskedForAgain() = runBlocking {
+        val store = FakeStore().apply { models += "fr" }
+        val requests = MemoryDownloadRequests().apply { save("fr", true) }
+        val finished = mutableListOf<String>()
+        val catalogue = catalogue(store, requests = requests, onDownloaded = { finished += it })
+        catalogue.resumeDownloads(meteredNow = false)
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+        assertEquals(listOf("fr" to false), store.downloads)
+        assertEquals(listOf("fr"), finished)
+        assertTrue(requests.all().isEmpty())
+    }
+
+    @Test
+    fun savedDownloadsAreDroppedUnderStrictPrivacy() = runBlocking {
+        val store = FakeStore()
+        val requests = MemoryDownloadRequests().apply { save("fr", true) }
+        val catalogue = catalogue(store, allowed = MutableStateFlow(false), requests = requests)
+        catalogue.resumeDownloads(meteredNow = false)
+        assertTrue(store.downloads.isEmpty())
+        assertTrue(requests.all().isEmpty())
+    }
+
+    // Holds the privacy check that resuming makes first, so a test can act in between.
+    private class HeldPrivacyCheck {
+        val reached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var held = true
+        val allowed: Flow<Boolean?> = flow {
+            if (held) {
+                held = false
+                reached.complete(Unit)
+                release.await()
+            }
+            emit(true)
+        }
+    }
+
+    @Test
+    fun aDeletionWhileResumingIsNotUndone() = runBlocking {
+        val store = FakeStore().apply { models += "fr" }
+        val requests = MemoryDownloadRequests().apply { save("fr", true) }
+        val check = HeldPrivacyCheck()
+        val catalogue = catalogue(store, allowed = check.allowed, requests = requests)
+        catalogue.refresh()
+
+        val resume = async { catalogue.resumeDownloads(meteredNow = false) }
+        check.reached.await()
+        catalogue.delete("fr")
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+        check.release.complete(Unit)
+        resume.await()
+
+        assertTrue(store.downloads.isEmpty())
+        assertEquals(setOf("en"), catalogue.downloaded.value)
+    }
+
+    @Test
+    fun aResumedDownloadUsesTheMobileDataChoiceSavedNow() = runBlocking {
+        val store = FakeStore()
+        val requests = MemoryDownloadRequests().apply { save("fr", true) }
+        val check = HeldPrivacyCheck()
+        val catalogue = catalogue(store, allowed = check.allowed, requests = requests)
+
+        val resume = async { catalogue.resumeDownloads(meteredNow = false) }
+        check.reached.await()
+        requests.save("fr", false)
+        check.release.complete(Unit)
+        resume.await()
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+
+        // Wi-Fi only now.
+        assertEquals(listOf("fr" to true), store.downloads)
+    }
+
+    @Test
+    fun aDeletionDuringTheResumedClaimIsNeverUndone() = runBlocking {
+        val deleted = mutableListOf<String>()
+        val store = object : TranslationModelStore {
+            val models = java.util.Collections.synchronizedSet(mutableSetOf("fr"))
+            val downloads = java.util.Collections.synchronizedList(mutableListOf<String>())
+            override suspend fun downloaded() = models.toSet()
+            override suspend fun download(language: String, wifiOnly: Boolean) {
+                downloads += language
+                models += language
+            }
+            override suspend fun delete(language: String) {
+                synchronized(deleted) { deleted += language }
+                models -= language
+            }
+        }
+        lateinit var catalogue: TranslationModelCatalogue
+        val saved = MemoryDownloadRequests().apply { save("fr", true) }
+        var reads = 0
+        val requests = object : DownloadRequests by saved {
+            override fun all(): Map<String, Boolean> {
+                val now = saved.all()
+                // The second read is the resumed download's claim: delete French meanwhile, and give
+                // the deletion time to finish if nothing holds it back.
+                if (++reads == 2) {
+                    Thread { catalogue.delete("fr") }.apply { start() }
+                    Thread.sleep(1_000)
+                }
+                return now
+            }
+        }
+        val scope = CoroutineScope(Dispatchers.Default)
+        catalogue = scope.catalogue(store, requests = requests)
+        catalogue.refresh()
+
+        catalogue.resumeDownloads(meteredNow = false)
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+        scope.cancel()
+
+        // Deleted and then reinstalled would undo the user's deletion.
+        val undone = synchronized(deleted) { "fr" in deleted } && "fr" in store.downloads
+        assertEquals(false, undone)
     }
 }

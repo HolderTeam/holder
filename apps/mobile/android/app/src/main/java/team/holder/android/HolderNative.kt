@@ -1916,6 +1916,23 @@ object HolderNative {
     internal fun pinExtraction(projectId: String, extractionId: String): PinnedExtraction =
         documentLane.call { Extractions.pinExtraction(it, projectId, extractionId) }
 
+    /**
+     * The text to translate into [targetLanguage] automatically, or null when no automatic
+     * translation is needed: one already covers this text, or the user deleted it.
+     */
+    internal fun pendingAutomaticTranslation(projectId: String, extractionId: String, targetLanguage: String): PinnedExtraction? =
+        backgroundLane.call { Extractions.pendingAutomaticTranslation(it, projectId, extractionId, targetLanguage).pinned }
+
+    /** Saves an automatic translation, or returns null when the text changed or one already covers it. */
+    internal fun saveAutomaticTranslation(projectId: String, translation: NewTranslation): Translation? {
+        val saved = backgroundLane.call { Extractions.saveAutomaticTranslation(it, projectId, translation).saved }
+        if (saved != null) {
+            notifyProjectDataChanged(projectId)
+            onLocalChange?.invoke()
+        }
+        return saved
+    }
+
     /** Saves a reviewed translation as a new project resource. */
     internal fun createTranslation(projectId: String, translation: NewTranslation): Translation {
         val saved = saveLane.call { Extractions.createTranslation(it, projectId, translation) }

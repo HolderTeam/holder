@@ -62,6 +62,8 @@ import team.holder.android.git.backup.RestoreOffer
 import team.holder.android.git.backup.SnapshotProtection
 import team.holder.android.git.backup.SnapshotScheduler
 import team.holder.android.git.backup.snapshotFile
+import team.holder.android.language.TranslationModels
+import team.holder.android.resource.AttachmentTranslationNeeds
 import team.holder.android.resource.attachPickedFile
 import team.holder.android.ui.screens.OnDeviceMlKitPrompt
 import team.holder.android.resource.attachProblem
@@ -259,6 +261,14 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch(Dispatchers.IO) {
             pruneShares(File(cacheDir, "shared-files"), System.currentTimeMillis())
+            try {
+                TranslationModels.resumeDownloads(applicationContext)
+                AttachmentTranslationNeeds.resume(applicationContext)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The next start, download or Primary language change tries again.
+            }
         }
 
         // Captured before initialize() below, which creates this directory if it's missing --
