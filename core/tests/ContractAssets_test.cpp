@@ -432,11 +432,12 @@ TEST_CASE(
       {{1, "Le texte"}},
       {"test", "1", std::nullopt, std::nullopt, std::nullopt},
   };
-  const auto legacy = contract::create_translation(host.context, host.project_id, translation);
+  // A translation that doesn't name its file isn't listed.
+  const auto unnamed = contract::create_translation(host.context, host.project_id, translation);
   holder::resource::ResourceRepo resources(host.db);
-  auto legacy_metadata = resources.get(legacy.resource_id).value();
-  REQUIRE(legacy_metadata.metadata.erase("translation.source.asset_id") == 1);
-  resources.replace_metadata(legacy_metadata);
+  auto unnamed_metadata = resources.get(unnamed.resource_id).value();
+  REQUIRE(unnamed_metadata.metadata.erase("translation.source.asset_id") == 1);
+  resources.replace_metadata(unnamed_metadata);
 
   translation.target_language = "de";
   const auto indexed = contract::create_translation(host.context, host.project_id, translation);
@@ -474,13 +475,12 @@ TEST_CASE(
       host.project_id,
       {pdf.resource_id, pdf.asset_id, asset.plaintext_sha256}
   );
-  REQUIRE(matches.size() == 2);
+  REQUIRE(matches.size() == 1);
   CHECK(matches[0].resource_id == indexed.resource_id);
   CHECK(matches[0].label == "PDF translation");
   CHECK(matches[0].created_at == indexed.created_at);
   CHECK_FALSE(matches[0].automatic);
   CHECK_FALSE(matches[0].source_is_current.has_value());
-  CHECK(matches[1].resource_id == legacy.resource_id);
   CHECK(contract::list_asset_translations(
             host.context,
             host.project_id,
