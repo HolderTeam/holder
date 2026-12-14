@@ -68,7 +68,8 @@ internal fun PdfTranslationDialog(
     var pinned by remember { mutableStateOf<PinnedExtraction?>(null) }
     var step by remember { mutableStateOf<Step>(Step.Preparing) }
     var source by rememberSaveable { mutableStateOf<String?>(null) }
-    var target by rememberSaveable { mutableStateOf(TranslationModels.BUILT_IN) }
+    // The Primary language until the user picks another.
+    var target by rememberSaveable { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var work by remember { mutableStateOf<Job?>(null) }
     val downloaded by TranslationModels.downloaded.collectAsState()
@@ -81,6 +82,7 @@ internal fun PdfTranslationDialog(
             val text = withContext(Dispatchers.IO) { HolderNative.pinExtraction(projectId, extractionId) }
             pinned = text
             TranslationModels.refresh(context)
+            if (target == null) target = PrimaryLanguage.get(context)
             if (source == null) source = suggestedSource(context, text)
             if (text.pages.all { it.text.isBlank() }) Step.Failed("This PDF has no saved text to translate.") else Step.Choosing
         } catch (cancelled: CancellationException) {
@@ -93,11 +95,12 @@ internal fun PdfTranslationDialog(
     fun translate() {
         val text = pinned ?: return
         val from = source ?: return
+        val into = target ?: return
         work = scope.launch {
             step = Step.Translating(0, text.pages.size)
             step = try {
                 Step.Preview(
-                    translatePages(context, text.pages, from, target) { done ->
+                    translatePages(context, text.pages, from, into) { done ->
                         step = Step.Translating(done, text.pages.size)
                     },
                 )
@@ -113,13 +116,14 @@ internal fun PdfTranslationDialog(
 
     fun save(pages: List<TranslationPage>) {
         val text = pinned ?: return
+        val into = target ?: return
         step = Step.Saving
         scope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
                     HolderNative.createTranslation(
                         projectId,
-                        NewTranslation(text.source, target, pages, ML_KIT_TRANSLATION.copy(sourceLanguage = source)),
+                        NewTranslation(text.source, into, pages, ML_KIT_TRANSLATION.copy(sourceLanguage = source)),
                     )
                 }
                 onSaved(saved)
@@ -156,7 +160,10 @@ internal fun PdfTranslationDialog(
                             Text("Holder couldn’t tell the language. Choose it above.", style = MaterialTheme.typography.bodySmall)
                         }
                         if (source != null && source == target) {
-                            Text("Choose two different languages.", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "This text is in ${languageDisplayName(source!!)}. Choose another language to translate into.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                         for (language in missing) {
                             MissingLanguage(language, changes[language]) { downloadLanguage.request(language) }
@@ -204,9 +211,16 @@ internal fun PdfTranslationDialog(
 
 private suspend fun suggestedSource(context: android.content.Context, text: PinnedExtraction): String? {
     val sample = text.pages.joinToString("\n") { it.text }
-    val estimate = runCatching { identifyLanguage(context, sample) }.getOrNull()
+    return detectedSource(runCatching { identifyLanguage(context, sample) }.getOrNull())
+}
+
+/**
+ * The language to suggest as From. It is kept even when it is the target, so the dialog can say
+ * the text is already in that language rather than that it couldn't tell.
+ */
+internal fun detectedSource(estimate: LanguageEstimate?): String? {
     val tag = (estimate as? LanguageEstimate.Confident)?.language?.languageTag ?: return null
-    return translatableLanguage(tag)?.takeIf { it != TranslationModels.BUILT_IN }
+    return translatableLanguage(tag)
 }
 
 @Composable
