@@ -129,12 +129,43 @@ std::optional<std::string> current_extraction_blob(
   return std::nullopt;
 }
 
+// RFC 5646's conventional case: "en", "pt-BR", "zh-Hant". Tags are saved this way, so every
+// reader can compare them exactly.
+std::string canonical_language_tag(std::string tag) {
+  std::size_t start = 0;
+  bool first = true;
+  bool extension = false;
+  while (start <= tag.size()) {
+    const auto end = std::min(tag.find('-', start), tag.size());
+    const auto length = end - start;
+    for (auto i = start; i < end; ++i) {
+      const auto ch = static_cast<unsigned char>(tag[i]);
+      const bool upper = !first && !extension && (length == 2 || (length == 4 && i == start));
+      tag[i] = static_cast<char>(upper ? std::toupper(ch) : std::tolower(ch));
+    }
+    if (length == 1) extension = true;
+    first = false;
+    start = end + 1;
+  }
+  return tag;
+}
+
+NewTranslation with_canonical_tags(NewTranslation translation) {
+  translation.target_language = canonical_language_tag(std::move(translation.target_language));
+  if (translation.provenance.source_language)
+    translation.provenance.source_language = canonical_language_tag(
+        std::move(*translation.provenance.source_language)
+    );
+  return translation;
+}
+
 std::optional<Translation> save_translation(
     holder_context& context,
     const std::string& project_id,
-    const NewTranslation& translation,
+    const NewTranslation& requested,
     bool automatic
 ) {
+  const auto translation = with_canonical_tags(requested);
   return with_contract_errors([&]() -> std::optional<Translation> {
     holder::project::ProjectRepo projects(context.db);
     const auto project = projects.get(project_id);

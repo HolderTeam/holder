@@ -815,3 +815,30 @@ TEST_CASE("Language tags that differ only in case are the same language", "[asse
       contract::pending_automatic_translation(host.context, host.project_id, id, "En").pinned
   );
 }
+
+TEST_CASE("A translation's language tags are saved in their usual case", "[asset-translation]") {
+  Host host;
+  const auto id = save_pdf_extraction(host, "pdf_embedded_text", {"Bonjour le monde"});
+  const auto pending =
+      contract::pending_automatic_translation(host.context, host.project_id, id, "EN");
+  REQUIRE(pending.pinned);
+  auto translation = translated(*pending.pinned, "EN");
+  translation.pages.at(0).text = "Hello zanzibar";
+  translation.provenance.source_language = "FR";
+  const auto saved =
+      contract::save_automatic_translation(host.context, host.project_id, translation);
+  REQUIRE(saved.saved);
+  CHECK(saved.saved->target_language == "en");
+  CHECK(saved.saved->provenance.source_language == "fr");
+  CHECK_FALSE(
+      contract::pending_automatic_translation(host.context, host.project_id, id, "en").pinned
+  );
+  const auto matches = contract::search_pdf_pages(host.context, host.project_id, "zanzibar", 10, 0);
+  CHECK(matches.size() == 1);
+
+  auto regional = translated(*pending.pinned, "PT-br");
+  regional.provenance.source_language = "zh-HANT-tw";
+  const auto manual = contract::create_translation(host.context, host.project_id, regional);
+  CHECK(manual.target_language == "pt-BR");
+  CHECK(manual.provenance.source_language == "zh-Hant-TW");
+}
