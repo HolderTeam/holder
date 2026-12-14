@@ -1480,8 +1480,8 @@ struct CardHistoryEntry {
   std::optional<std::string> linked_resource_id; ///< For a text or translation event, the saved
                                                  ///< text or translation to open.
   std::optional<std::string>
-      resource_title; ///< For an attachment event, the first line of the attachment's text, else
-                      ///< its file name; for a removed attachment, its label.
+      resource_title; ///< For an attachment event, the first line of the file's text, else its file
+                      ///< name; for an attachment that no longer exists, its label.
   std::optional<std::string> language; ///< For a translation event, the language translated into.
 };
 

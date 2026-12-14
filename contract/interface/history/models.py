@@ -126,8 +126,8 @@ class CardHistoryEntry(Record):
     linked_resource_id: ResourceId | MISSING = MISSING
     """For a text or translation event, the saved text or translation to open."""
     resource_title: str | MISSING = MISSING
-    """For an attachment event, the first line of the attachment's text, else its file name; for a
-    removed attachment, its label."""
+    """For an attachment event, the first line of the file's text, else its file name; for an
+    attachment that no longer exists, its label."""
     language: str | MISSING = MISSING
     """For a translation event, the language translated into."""
 

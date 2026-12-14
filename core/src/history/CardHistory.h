@@ -2,6 +2,7 @@
 
 #include "git/RevisionReferenceResolver.h"
 #include "model/Project.h"
+#include "model/Resource.h"
 
 #include <functional>
 #include <map>
@@ -46,34 +47,14 @@ struct CardHistoryEntry {
   std::string attachment_path;
 };
 
-// A file belonging to one of the card's attachments: the attachment's own resource file
-// (kind "attached"), or its saved text ("attachment_text") or a translation
-// ("attachment_translation").
-struct AttachmentPath {
-  std::string kind;
-  std::string resource_id;
-  std::string linked_resource_id;
-  std::string title;
-  std::string language;
-};
-
-// Keyed by the path relative to the project root.
-using AttachmentPaths = std::map<std::string, AttachmentPath>;
-
-// One of the card's current attachments.
-struct CardAttachment {
-  std::string title;
-  std::vector<std::string> asset_ids;
-};
-
+// How history looks up a card's attachments. Attachment events are left out when these are
+// unset.
 struct CardAttachments {
-  // The current files of the card's attachments.
-  AttachmentPaths paths;
-  // Keyed by the attachment's resource ID.
-  std::map<std::string, CardAttachment> resources;
-  // Whether a resource still exists. History reads the old files of removed resources to find
-  // texts and translations of the card's attachments that were deleted.
-  std::function<bool(const std::string& resource_id)> resource_exists;
+  // A resource as it is now, if it still exists. History reads removed resources from Git.
+  std::function<std::optional<holder::model::Resource>(const std::string& resource_id)> resource;
+  // The title of one file of an attachment, or of the attachment when asset_id is empty: the
+  // first line of its text, else its file name. Empty when unknown.
+  std::function<std::string(const std::string& attachment_id, const std::string& asset_id)> title;
 };
 
 struct CardHistoryPage {

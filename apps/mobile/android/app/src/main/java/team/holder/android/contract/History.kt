@@ -129,7 +129,7 @@ data class CardHistoryEntry(
     val resourceId: String? = null,
     /** For a text or translation event, the saved text or translation to open. */
     val linkedResourceId: String? = null,
-    /** For an attachment event, the first line of the attachment's text, else its file name; for a removed attachment, its label. */
+    /** For an attachment event, the first line of the file's text, else its file name; for an attachment that no longer exists, its label. */
     val resourceTitle: String? = null,
     /** For a translation event, the language translated into. */
     val language: String? = null,

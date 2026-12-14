@@ -2069,9 +2069,9 @@ typedef struct holder_card_history_entry {
   const char* resource_id; /* For an attachment event, the attached resource. NULL when absent. */
   const char* linked_resource_id; /* For a text or translation event, the saved text or translation
                                      to open. NULL when absent. */
-  const char*
-      resource_title; /* For an attachment event, the first line of the attachment's text, else its
-                         file name; for a removed attachment, its label. NULL when absent. */
+  const char* resource_title; /* For an attachment event, the first line of the file's text, else
+                                 its file name; for an attachment that no longer exists, its label.
+                                 NULL when absent. */
   const char*
       language; /* For a translation event, the language translated into. NULL when absent. */
 } holder_card_history_entry;

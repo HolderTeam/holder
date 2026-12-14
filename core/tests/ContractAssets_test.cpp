@@ -1141,10 +1141,66 @@ TEST_CASE(
   CHECK(events[0].kind == "attachment_translation");
   CHECK(events[0].linked_resource_id == second_translation.resource_id);
   CHECK(events[0].language == "de");
+  // Each event is named after its own file.
+  CHECK(events[0].summary == "Translated “Second” (de)");
   CHECK(events[1].kind == "attachment_text");
   CHECK(events[1].linked_resource_id == second_text.resource_id);
+  CHECK(events[1].summary == "Read the text of “Second”");
   CHECK(events[2].kind == "attachment_translation");
+  CHECK(events[2].summary == "Translated “Premier” (en)");
   CHECK(events[3].kind == "attachment_text");
   CHECK(events[3].linked_resource_id == first_text.resource_id);
+  CHECK(events[3].summary == "Read the text of “Premier”");
   CHECK(events[4].kind == "attached");
+  CHECK(events[4].summary == "Attached “Premier”");
+}
+
+TEST_CASE(
+    "A card's history keeps work on an attachment after it is removed",
+    "[asset-translation][history]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("avis.pdf", "%PDF-1.4\ndetached fixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  const auto text =
+      save_history_text(host, pdf.resource_id, pdf.asset_id, asset.plaintext_sha256, "Avis");
+  translate_history_text(host, text, "en");
+  contract::detach_card_resource(host.context, host.project_id, host.card_id, pdf.resource_id);
+
+  const auto events = attachment_events(host, host.card_id);
+  REQUIRE(events.size() == 4);
+  CHECK(events[0].kind == "detached");
+  CHECK(events[0].summary == "Removed “Avis”");
+  CHECK(events[1].summary == "Translated “Avis” (en)");
+  CHECK(events[2].summary == "Read the text of “Avis”");
+  CHECK(events[3].summary == "Attached “Avis”");
+}
+
+TEST_CASE(
+    "A card's history starts with attaching a file that was already read",
+    "[asset-translation][history]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("avis.pdf", "%PDF-1.4\nread fixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  const auto text =
+      save_history_text(host, pdf.resource_id, pdf.asset_id, asset.plaintext_sha256, "Avis");
+  translate_history_text(host, text, "en");
+  contract::NewCard card;
+  card.title = "Later";
+  const auto later = contract::create_card(host.context, host.project_id, card).card_id;
+  contract::attach_card_resource(host.context, host.project_id, later, pdf.resource_id);
+
+  auto events = attachment_events(host, later);
+  REQUIRE(events.size() == 1);
+  CHECK(events[0].summary == "Attached “Avis”");
+
+  // Work done once it is attached shows on both cards.
+  translate_history_text(host, text, "de");
+  events = attachment_events(host, later);
+  REQUIRE(events.size() == 2);
+  CHECK(events[0].summary == "Translated “Avis” (de)");
+  CHECK(attachment_events(host, host.card_id).size() == 4);
 }

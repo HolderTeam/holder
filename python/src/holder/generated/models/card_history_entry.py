@@ -37,9 +37,9 @@ class CardHistoryEntry:
         saves (list[CardHistorySave]): Exact saved commits in chronological order.
         resource_id (str | Unset):
         linked_resource_id (str | Unset):
-        resource_title (str | Unset): For an attachment event, the first line of the attachment's text, else its file
-            name; for a
-            removed attachment, its label.
+        resource_title (str | Unset): For an attachment event, the first line of the file's text, else its file name;
+            for an
+            attachment that no longer exists, its label.
         language (str | Unset): For a translation event, the language translated into.
     """
 

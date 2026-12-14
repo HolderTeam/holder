@@ -20,6 +20,8 @@
 #include <algorithm>
 #include <cctype>
 #include <exception>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -329,56 +331,43 @@ std::string single(const holder::model::Resource& resource, const char* key) {
                                                                        : found->second.front();
 }
 
-// The card's current attachments and their files: each attachment, the saved text of each of
-// its files and their translations, so their history appears with the card's.
+// Looks up the card's attachments in the index, caching titles for one request.
 holder::history::CardAttachments card_attachments(
     holder::platform::Db& db,
-    const std::string& project_id,
-    const std::string& card_id
+    const std::string& project_id
 ) {
   holder::history::CardAttachments attachments;
-  attachments.resource_exists = [&db](const std::string& resource_id) {
-    return holder::resource::ResourceRepo(db).contains(resource_id);
+  attachments.resource = [&db](const std::string& resource_id) {
+    return holder::resource::ResourceRepo(db).get(resource_id);
   };
-  auto& paths = attachments.paths;
-  holder::resource::ResourceRepo resources(db);
-  for (const auto& attachment : resources.list_for_card(project_id, card_id, 1000)) {
-    const auto bundle = resources.get_bundle(attachment.resource_id);
-    if (!bundle || bundle->assets.empty()) continue;
-    const auto& id = attachment.resource_id;
-    auto& card_attachment = attachments.resources[id];
-    std::string& title = card_attachment.title;
-    std::vector<std::string> text_ids;
-    std::vector<std::pair<std::string, std::string>> translations;
-    for (const auto& asset : bundle->assets) {
-      card_attachment.asset_ids.push_back(asset.asset_id);
-      for (const auto& extraction :
-           resources.list_for_extraction_source(project_id, asset.asset_id)) {
-        if (single(extraction, "extraction.source.resource_id") != id) continue;
-        text_ids.push_back(extraction.resource_id);
-        if (title.empty()) {
-          const auto pages = extraction.metadata.find("extraction.pages");
-          if (pages != extraction.metadata.end()) title = first_line(pages->second);
+  auto titles = std::make_shared<std::map<std::pair<std::string, std::string>, std::string>>();
+  attachments.title = [&db,
+                       project_id,
+                       titles](const std::string& attachment_id, const std::string& asset_id) {
+    const auto key = std::pair{attachment_id, asset_id};
+    if (const auto found = titles->find(key); found != titles->end()) return found->second;
+    holder::resource::ResourceRepo resources(db);
+    std::string title;
+    if (const auto bundle = resources.get_bundle(attachment_id)) {
+      // The first line of the file's text, else its name. For the attachment as a whole, the
+      // first of its files with text, else the first file's name.
+      std::string name;
+      for (const auto& asset : bundle->assets) {
+        if (!asset_id.empty() && asset.asset_id != asset_id) continue;
+        if (name.empty()) name = asset.original_filename;
+        for (const auto& text : resources.list_for_extraction_source(project_id, asset.asset_id)) {
+          if (single(text, "extraction.source.resource_id") != attachment_id) continue;
+          const auto pages = text.metadata.find("extraction.pages");
+          if (pages != text.metadata.end()) title = first_line(pages->second);
+          if (!title.empty()) break;
         }
+        if (!title.empty()) break;
       }
-      for (const auto& translation :
-           resources.translation_sources_for_asset(project_id, asset.asset_id)) {
-        const auto saved = resources.get(translation.translation_id);
-        translations.emplace_back(
-            translation.translation_id,
-            saved ? single(*saved, "translation.target_language") : std::string()
-        );
-      }
+      if (title.empty()) title = name;
     }
-    if (title.empty()) title = bundle->assets.front().original_filename;
-    paths[holder::resource::resource_rel_path(id)] = {"attached", id, {}, title, {}};
-    for (const auto& text_id : text_ids)
-      paths[holder::resource::resource_rel_path(text_id)] =
-          {"attachment_text", id, text_id, title, {}};
-    for (const auto& [translation_id, language] : translations)
-      paths[holder::resource::resource_rel_path(translation_id)] =
-          {"attachment_translation", id, translation_id, title, language};
-  }
+    titles->emplace(key, title);
+    return title;
+  };
   return attachments;
 }
 
@@ -399,7 +388,7 @@ CardHistoryPage list_card_history(
         card_id,
         static_cast<std::size_t>(limit),
         cursor && !cursor->empty() ? cursor : std::nullopt,
-        card_attachments(context.db, project_id, card_id)
+        card_attachments(context.db, project_id)
     );
     CardHistoryPage out{page.head_oid, {}, page.next_cursor, page.scan_limited};
     nlohmann::json entries = nlohmann::json::array();

@@ -5126,7 +5126,7 @@
               "resource_title": {
                 "type": "string",
                 "title": "Resource Title",
-                "description": "For an attachment event, the first line of the attachment's text, else its file name; for a\nremoved attachment, its label."
+                "description": "For an attachment event, the first line of the file's text, else its file name; for an\nattachment that no longer exists, its label."
               },
               "language": {
                 "type": "string",

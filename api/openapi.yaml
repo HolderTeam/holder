@@ -9457,9 +9457,9 @@ components:
         linked_resource_id: {$ref: '#/components/schemas/ResourceId', description: 'For a text or translation
             event, the saved text or translation to open.'}
         resource_title: {type: string, title: Resource Title, description: 'For an attachment event, the
-            first line of the attachment''s text, else its file name; for a
+            first line of the file''s text, else its file name; for an
 
-            removed attachment, its label.'}
+            attachment that no longer exists, its label.'}
         language: {type: string, title: Language, description: 'For a translation event, the language
             translated into.'}
       additionalProperties: false
