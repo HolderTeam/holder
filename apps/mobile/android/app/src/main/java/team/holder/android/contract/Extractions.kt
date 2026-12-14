@@ -99,6 +99,18 @@ data class PinnedExtraction(
     val pages: List<ExtractionPage>,
 )
 
+/** Whether an extraction needs an automatic translation, and the text to translate. */
+data class AutomaticTranslationSource(
+    /** The current text to translate, or none when no automatic translation is needed. */
+    val pinned: PinnedExtraction? = null,
+)
+
+/** The result of saving an automatic translation. */
+data class AutomaticTranslationSave(
+    /** The saved translation, or none when the text changed or a translation already covers it. */
+    val saved: Translation? = null,
+)
+
 /** The exact asset bytes from which text was extracted. */
 data class ExtractionSource(
     /** The resource that owns the source asset. */
@@ -247,6 +259,31 @@ object Extractions {
         projectId: String,
         extractionId: String,
     ): PinnedExtraction
+
+    /**
+     * Pin an extraction's current text if it should be translated automatically.
+     * Returns no text when the extraction is not a PDF's, when its OCR is unfinished, when any
+     * translation into the target language already covers the current text, or when the user
+     * deleted an earlier automatic translation of it.
+     */
+    external fun pendingAutomaticTranslation(
+        contextHandle: Long,
+        projectId: String,
+        extractionId: String,
+        targetLanguage: String,
+    ): AutomaticTranslationSource
+
+    /**
+     * Save the automatic translation of text pinned by pending_automatic_translation.
+     * Saves nothing if the text has changed since it was pinned or another translation now covers
+     * it. Every device derives the same ID for an extraction and language, so devices don't
+     * duplicate each other's work.
+     */
+    external fun saveAutomaticTranslation(
+        contextHandle: Long,
+        projectId: String,
+        translation: NewTranslation,
+    ): AutomaticTranslationSave
 
     /**
      * List saved translations of the selected asset bytes in all languages, newest first.

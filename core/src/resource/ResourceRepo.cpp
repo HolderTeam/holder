@@ -392,7 +392,8 @@ std::vector<ResourceRepo::SavedTranslation> ResourceRepo::list_translations(
       "AND automatic.property = 'translation.automatic' AND automatic.value_index = 0 "
       "WHERE r.project_id = ? AND r.type = 'holder.translation' "
       "AND s.property = 'translation.source.resource_id' AND s.value_index = 0 AND s.value = ? "
-      "AND l.property = 'translation.target_language' AND l.value_index = 0 AND l.value = ? "
+      "AND l.property = 'translation.target_language' AND l.value_index = 0 "
+      "AND l.value = ? COLLATE NOCASE "
       "ORDER BY COALESCE(CAST(o.value AS INTEGER), r.created_at * 1000000) DESC, r.resource_id;",
       "prepare list extraction translations failed"
   );

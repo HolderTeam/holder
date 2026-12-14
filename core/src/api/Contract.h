@@ -892,6 +892,18 @@ struct PinnedExtraction {
       pages; ///< All pages in source order, including pages with empty text.
 };
 
+/// Whether an extraction needs an automatic translation, and the text to translate.
+struct AutomaticTranslationSource {
+  std::optional<PinnedExtraction>
+      pinned; ///< The current text to translate, or none when no automatic translation is needed.
+};
+
+/// The result of saving an automatic translation.
+struct AutomaticTranslationSave {
+  std::optional<Translation> saved; ///< The saved translation, or none when the text changed or a
+                                    ///< translation already covers it.
+};
+
 /// A durable project resource containing extracted text and its source.
 struct Extraction {
   std::string extraction_id; ///< The ID of the saved Extraction resource.
@@ -2289,6 +2301,29 @@ PinnedExtraction pin_extraction(
     holder_context& context,
     std::string project_id,
     std::string extraction_id
+);
+
+/// Pin an extraction's current text if it should be translated automatically.
+/// Returns no text when the extraction is not a PDF's, when its OCR is unfinished, when any
+/// translation into the target language already covers the current text, or when the user
+/// deleted an earlier automatic translation of it.
+/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted
+AutomaticTranslationSource pending_automatic_translation(
+    holder_context& context,
+    std::string project_id,
+    std::string extraction_id,
+    std::string target_language
+);
+
+/// Save the automatic translation of text pinned by pending_automatic_translation.
+/// Saves nothing if the text has changed since it was pinned or another translation now covers
+/// it. Every device derives the same ID for an extraction and language, so devices don't
+/// duplicate each other's work.
+/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted
+AutomaticTranslationSave save_automatic_translation(
+    holder_context& context,
+    std::string project_id,
+    const NewTranslation& translation
 );
 
 /// List saved translations of the selected asset bytes in all languages, newest first.

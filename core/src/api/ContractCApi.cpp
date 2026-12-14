@@ -777,6 +777,14 @@ holder_extraction_page_list to_c_list(
     const std::vector<contract::ExtractionPage>& values
 );
 holder_pinned_extraction to_c(holder_arena* arena, const contract::PinnedExtraction& value);
+holder_automatic_translation_source to_c(
+    holder_arena* arena,
+    const contract::AutomaticTranslationSource& value
+);
+holder_automatic_translation_save to_c(
+    holder_arena* arena,
+    const contract::AutomaticTranslationSave& value
+);
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value);
 holder_extraction_provenance to_c(holder_arena* arena, const contract::ExtractionProvenance& value);
 holder_extraction to_c(holder_arena* arena, const contract::Extraction& value);
@@ -1628,6 +1636,28 @@ holder_pinned_extraction to_c(holder_arena* arena, const contract::PinnedExtract
   holder_pinned_extraction out{};
   out.source = to_c(arena, value.source);
   out.pages = to_c_list(arena, value.pages);
+  return out;
+}
+
+holder_automatic_translation_source to_c(
+    holder_arena* arena,
+    const contract::AutomaticTranslationSource& value
+) {
+  holder_automatic_translation_source out{};
+  out.pinned = copy_optional<holder_pinned_extraction>(arena, value.pinned, [&](const auto& item) {
+    return to_c(arena, item);
+  });
+  return out;
+}
+
+holder_automatic_translation_save to_c(
+    holder_arena* arena,
+    const contract::AutomaticTranslationSave& value
+) {
+  holder_automatic_translation_save out{};
+  out.saved = copy_optional<holder_translation>(arena, value.saved, [&](const auto& item) {
+    return to_c(arena, item);
+  });
   return out;
 }
 
@@ -4825,6 +4855,66 @@ int holder_pin_extraction(
     auto* out = make<holder_pinned_extraction>(arena);
     *out = to_c(arena, contract::pin_extraction(*context, project_id_value, extraction_id_value));
     *out_pinned_extraction = out;
+  });
+}
+
+int holder_pending_automatic_translation(
+    holder_context* context,
+    const char* project_id,
+    const char* extraction_id,
+    const char* target_language,
+    holder_arena* arena,
+    const holder_automatic_translation_source** out_automatic_translation_source,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(
+        out_automatic_translation_source != nullptr,
+        "out_automatic_translation_source must not be null"
+    );
+    *out_automatic_translation_source = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto extraction_id_value = text(extraction_id, "extraction_id", 4, SIZE_MAX);
+    const auto target_language_value = text(target_language, "target_language", 1, SIZE_MAX);
+    auto* out = make<holder_automatic_translation_source>(arena);
+    *out = to_c(
+        arena,
+        contract::pending_automatic_translation(
+            *context,
+            project_id_value,
+            extraction_id_value,
+            target_language_value
+        )
+    );
+    *out_automatic_translation_source = out;
+  });
+}
+
+int holder_save_automatic_translation(
+    holder_context* context,
+    const char* project_id,
+    const holder_new_translation* translation,
+    holder_arena* arena,
+    const holder_automatic_translation_save** out_automatic_translation_save,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(
+        out_automatic_translation_save != nullptr,
+        "out_automatic_translation_save must not be null"
+    );
+    *out_automatic_translation_save = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(translation != nullptr, "translation must not be null");
+    const auto translation_value = from_c(*translation);
+    auto* out = make<holder_automatic_translation_save>(arena);
+    *out = to_c(
+        arena,
+        contract::save_automatic_translation(*context, project_id_value, translation_value)
+    );
+    *out_automatic_translation_save = out;
   });
 }
 

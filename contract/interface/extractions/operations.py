@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import Body, Path, Query
 
-from authoring import Contract, ProjectAuthority
+from authoring import Contract, Field, ProjectAuthority
 from authoring.routes import ErrorResponse
 
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
@@ -25,6 +25,8 @@ from .models import (
     OcrProvenance,
 )
 from .translations import (
+    AutomaticTranslationSave,
+    AutomaticTranslationSource,
     NewTranslation,
     PinnedExtraction,
     Translation,
@@ -160,6 +162,28 @@ def register(contract: Contract) -> None:
 
         Translate these pages and pass the source to create_translation, so the saved
         translation records exactly the text that was translated.
+        """
+
+    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+    def pending_automatic_translation(
+        project_id: ProjectId,
+        extraction_id: ResourceId,
+        target_language: Annotated[str, Field(min_length=1)],
+    ) -> AutomaticTranslationSource:
+        """Pin an extraction's current text if it should be translated automatically.
+
+        Returns no text when the extraction is not a PDF's, when its OCR is unfinished, when any
+        translation into the target language already covers the current text, or when the user
+        deleted an earlier automatic translation of it.
+        """
+
+    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+    def save_automatic_translation(project_id: ProjectId, translation: NewTranslation) -> AutomaticTranslationSave:
+        """Save the automatic translation of text pinned by pending_automatic_translation.
+
+        Saves nothing if the text has changed since it was pinned or another translation now covers
+        it. Every device derives the same ID for an extraction and language, so devices don't
+        duplicate each other's work.
         """
 
     @contract.core_operation(errors=[NotFound])

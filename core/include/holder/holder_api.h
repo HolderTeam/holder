@@ -1269,6 +1269,18 @@ typedef struct holder_pinned_extraction {
       pages; /* All pages in source order, including pages with empty text. */
 } holder_pinned_extraction;
 
+/* Whether an extraction needs an automatic translation, and the text to translate. */
+typedef struct holder_automatic_translation_source {
+  const holder_pinned_extraction* pinned; /* The current text to translate, or none when no
+                                             automatic translation is needed. May be NULL. */
+} holder_automatic_translation_source;
+
+/* The result of saving an automatic translation. */
+typedef struct holder_automatic_translation_save {
+  const holder_translation* saved; /* The saved translation, or none when the text changed or a
+                                      translation already covers it. May be NULL. */
+} holder_automatic_translation_save;
+
 /* A durable project resource containing extracted text and its source. */
 typedef struct holder_extraction {
   const char* extraction_id; /* The ID of the saved Extraction resource. */
@@ -3173,6 +3185,39 @@ int holder_pin_extraction(
     const char* extraction_id,
     holder_arena* arena,
     const holder_pinned_extraction** out_pinned_extraction,
+    holder_error** out_error
+);
+
+/* Pin an extraction's current text if it should be translated automatically.
+ * Returns no text when the extraction is not a PDF's, when its OCR is unfinished, when any
+ * translation into the target language already covers the current text, or when the user
+ * deleted an earlier automatic translation of it.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_pending_automatic_translation(
+    holder_context* context,
+    const char* project_id,
+    const char* extraction_id,
+    const char* target_language,
+    holder_arena* arena,
+    const holder_automatic_translation_source** out_automatic_translation_source,
+    holder_error** out_error
+);
+
+/* Save the automatic translation of text pinned by pending_automatic_translation.
+ * Saves nothing if the text has changed since it was pinned or another translation now covers
+ * it. Every device derives the same ID for an extraction and language, so devices don't
+ * duplicate each other's work.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_save_automatic_translation(
+    holder_context* context,
+    const char* project_id,
+    const holder_new_translation* translation,
+    holder_arena* arena,
+    const holder_automatic_translation_save** out_automatic_translation_save,
     holder_error** out_error
 );
 

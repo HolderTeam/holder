@@ -767,6 +767,14 @@ PinnedExtraction pin_extraction(holder_context&, std::string, std::string extrac
   return {{std::move(extraction_id), std::string(40, 'a')}, {}};
 }
 
+AutomaticTranslationSource pending_automatic_translation(holder_context&, std::string, std::string, std::string) {
+  return {};
+}
+
+AutomaticTranslationSave save_automatic_translation(holder_context&, std::string, const NewTranslation&) {
+  return {};
+}
+
 std::vector<SearchCard> search_attachment_cards(holder_context& context, std::string project_id,
                                                 std::string q, std::int32_t limit, std::int32_t offset) {
   return search_cards(context, project_id, q, limit, offset);

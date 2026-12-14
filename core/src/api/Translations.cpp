@@ -71,13 +71,22 @@ Extraction validate_source(
   return extraction;
 }
 
+// The same extraction and language give the same ID on every device. Language tags ignore
+// case (RFC 5646), so "EN" and "en" share one. English keeps the key the desktop has always used.
 std::string automatic_id(
     const std::string& project,
     const std::string& extraction,
+    const std::string& target,
     bool suppressed = false
 ) {
-  const auto key = (suppressed ? "holder.translation.suppressed.en\n" : "holder.translation.en\n") +
-                   project + "\n" + extraction;
+  std::string tag = target;
+  std::ranges::transform(tag, tag.begin(), [](unsigned char ch) {
+    return static_cast<char>(std::tolower(ch));
+  });
+  const auto key = std::string(
+                       suppressed ? "holder.translation.suppressed." : "holder.translation."
+                   ) +
+                   tag + "\n" + project + "\n" + extraction;
   unsigned char digest[SHA256_DIGEST_LENGTH];
   SHA256(reinterpret_cast<const unsigned char*>(key.data()), key.size(), digest);
   constexpr std::string_view hex = "0123456789abcdef";
@@ -120,12 +129,43 @@ std::optional<std::string> current_extraction_blob(
   return std::nullopt;
 }
 
+// RFC 5646's conventional case: "en", "pt-BR", "zh-Hant". Tags are saved this way, so every
+// reader can compare them exactly.
+std::string canonical_language_tag(std::string tag) {
+  std::size_t start = 0;
+  bool first = true;
+  bool extension = false;
+  while (start <= tag.size()) {
+    const auto end = std::min(tag.find('-', start), tag.size());
+    const auto length = end - start;
+    for (auto i = start; i < end; ++i) {
+      const auto ch = static_cast<unsigned char>(tag[i]);
+      const bool upper = !first && !extension && (length == 2 || (length == 4 && i == start));
+      tag[i] = static_cast<char>(upper ? std::toupper(ch) : std::tolower(ch));
+    }
+    if (length == 1) extension = true;
+    first = false;
+    start = end + 1;
+  }
+  return tag;
+}
+
+NewTranslation with_canonical_tags(NewTranslation translation) {
+  translation.target_language = canonical_language_tag(std::move(translation.target_language));
+  if (translation.provenance.source_language)
+    translation.provenance.source_language = canonical_language_tag(
+        std::move(*translation.provenance.source_language)
+    );
+  return translation;
+}
+
 std::optional<Translation> save_translation(
     holder_context& context,
     const std::string& project_id,
-    const NewTranslation& translation,
+    const NewTranslation& requested,
     bool automatic
 ) {
+  const auto translation = with_canonical_tags(requested);
   return with_contract_errors([&]() -> std::optional<Translation> {
     holder::project::ProjectRepo projects(context.db);
     const auto project = projects.get(project_id);
@@ -136,18 +176,20 @@ std::optional<Translation> save_translation(
     const auto current = projects.get(project_id);
     if (!current || current->root_path != project->root_path) throw NotFound("Project not found");
     if (automatic) {
-      if (translation.target_language != "en") return std::nullopt;
       const auto source = holder::resource::automatic_translation_source(
           context.db,
           project_id,
-          translation.source.resource_id
+          translation.source.resource_id,
+          translation.target_language
       );
       if (!source || source->revision_oid != translation.source.revision_oid) return std::nullopt;
     }
     const auto extraction = validate_source(*current, translation);
 
-    const auto id = automatic ? automatic_id(project_id, translation.source.resource_id)
-                              : holder::identity::uuid_v4();
+    const auto id =
+        automatic
+            ? automatic_id(project_id, translation.source.resource_id, translation.target_language)
+            : holder::identity::uuid_v4();
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     const auto time = std::chrono::duration_cast<std::chrono::seconds>(now).count();
     const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now).count();
@@ -179,7 +221,7 @@ std::optional<Translation> save_translation(
         {}
     };
     auto& metadata = bundle.resource.metadata;
-    if (extraction.provenance.operation == "pdf_embedded_text") {
+    if (holder::resource::translatable_operation(extraction.provenance.operation)) {
       metadata[attachment_resource] = {extraction.source.resource_id};
       metadata[attachment_hash] = {extraction.source.plaintext_sha256};
     }
@@ -326,6 +368,37 @@ PinnedExtraction pin_extraction(
   });
 }
 
+AutomaticTranslationSource pending_automatic_translation(
+    holder_context& context,
+    std::string project_id,
+    std::string extraction_id,
+    std::string target_language
+) {
+  return with_contract_errors([&] {
+    if (!holder::project::ProjectRepo(context.db).get(project_id))
+      throw NotFound("Project not found");
+    const auto candidate = holder::resource::automatic_translation_source(
+        context.db,
+        project_id,
+        extraction_id,
+        target_language
+    );
+    if (!candidate) return AutomaticTranslationSource{};
+    auto pinned = pin_extraction(context, project_id, extraction_id);
+    // A save between the check and the pin moves the text on; the next pass picks it up.
+    if (pinned.source.revision_oid != candidate->revision_oid) return AutomaticTranslationSource{};
+    return AutomaticTranslationSource{std::move(pinned)};
+  });
+}
+
+AutomaticTranslationSave save_automatic_translation(
+    holder_context& context,
+    std::string project_id,
+    const NewTranslation& translation
+) {
+  return AutomaticTranslationSave{save_translation(context, project_id, translation, true)};
+}
+
 std::vector<TranslationReference> list_asset_translations(
     holder_context& context,
     std::string project_id,
@@ -426,26 +499,35 @@ std::optional<holder::contract::ExtractionSource> pdf_translation_attachment(
     holder::git::GitRepo repo;
     repo.open_existing(project->root_path);
     auto extraction = read_extraction_revision(repo, *project, reference);
-    if (extraction.provenance.operation == "pdf_embedded_text") return std::move(extraction.source);
+    if (translatable_operation(extraction.provenance.operation))
+      return std::move(extraction.source);
   } catch (const std::exception&) {
     // Rebuildable search can omit a source whose history or key is unavailable.
   }
   return std::nullopt;
 }
 
+bool translatable_operation(const std::string& operation) {
+  // Embedded PDF text, and PDF pages read by OCR.
+  return operation == "pdf_embedded_text" || operation == image_ocr_operation;
+}
+
 std::optional<holder::contract::DocumentRevision> automatic_translation_source(
     holder::platform::Db& db,
     const std::string& project_id,
-    const std::string& extraction_id
+    const std::string& extraction_id,
+    const std::string& target_language
 ) {
   ResourceRepo resources(db);
   const auto source = resources.get(extraction_id);
   if (!source || source->project_id != project_id || source->type != "extraction" ||
       source->metadata.contains("extraction.ocr.deferred_page_numbers") ||
-      resources.contains(holder::contract::automatic_id(project_id, extraction_id, true)))
+      resources.contains(
+          holder::contract::automatic_id(project_id, extraction_id, target_language, true)
+      ))
     return std::nullopt;
   const auto extraction = decode_extraction(*source);
-  if (!extraction || extraction->provenance.operation != "pdf_embedded_text") return std::nullopt;
+  if (!extraction || !translatable_operation(extraction->provenance.operation)) return std::nullopt;
   const auto lookup = find_resource_asset(
       db,
       extraction->source.resource_id,
@@ -462,7 +544,7 @@ std::optional<holder::contract::DocumentRevision> automatic_translation_source(
   holder::git::GitRepo repo;
   const auto current = holder::contract::current_extraction_blob(repo, *project, extraction_id);
   if (!current || std::ranges::any_of(
-                      resources.list_translations(project_id, extraction_id, "en"),
+                      resources.list_translations(project_id, extraction_id, target_language),
                       [&](const auto& translation) {
                         return holder::contract::extraction_blob(
                                    repo,
@@ -494,9 +576,14 @@ std::optional<std::string> automatic_translation_suppression_id(
   const auto target = translation.metadata.find(holder::contract::language);
   if (source == translation.metadata.end() || source->second.size() != 1 ||
       source->second.front().empty() || target == translation.metadata.end() ||
-      target->second.size() != 1 || target->second.front() != "en")
+      target->second.size() != 1 || target->second.front().empty())
     return std::nullopt;
-  return holder::contract::automatic_id(translation.project_id, source->second.front(), true);
+  return holder::contract::automatic_id(
+      translation.project_id,
+      source->second.front(),
+      target->second.front(),
+      true
+  );
 }
 
 std::optional<holder::model::ResourceBundle> automatic_translation_deletion_record(
