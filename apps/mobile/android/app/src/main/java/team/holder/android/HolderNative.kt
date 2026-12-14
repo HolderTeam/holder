@@ -95,6 +95,8 @@ import team.holder.android.contract.AutomaticExtraction
 import team.holder.android.contract.Extraction
 import team.holder.android.contract.Extractions
 import team.holder.android.contract.InvalidArgumentException
+import team.holder.android.contract.NewTranslation
+import team.holder.android.contract.PinnedExtraction
 import team.holder.android.contract.Translation
 import team.holder.android.resource.readSavedAttachmentExtraction
 import team.holder.android.resource.readSavedPdfTranslations
@@ -1909,6 +1911,17 @@ object HolderNative {
 
     internal fun readPdfTranslations(projectId: String, asset: HolderAsset): List<Translation> =
         documentLane.call { readSavedPdfTranslations(it, projectId, asset) }
+
+    /** The extraction's current pages and the commit holding them, to translate and then save. */
+    internal fun pinExtraction(projectId: String, extractionId: String): PinnedExtraction =
+        documentLane.call { Extractions.pinExtraction(it, projectId, extractionId) }
+
+    /** Saves a reviewed translation as a new project resource. */
+    internal fun createTranslation(projectId: String, translation: NewTranslation): Translation {
+        val saved = saveLane.call { Extractions.createTranslation(it, projectId, translation) }
+        notifyProjectDataChanged(projectId)
+        return saved
+    }
 
     private fun fromContractResource(resource: Resource) =
             HolderResource(

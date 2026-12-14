@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
@@ -51,6 +52,11 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import team.holder.android.language.GOOGLE_TRANSLATION_DISCLAIMER
+import team.holder.android.language.ML_KIT_TRANSLATION
+import team.holder.android.language.TRANSLATED_BY_GOOGLE
+import team.holder.android.language.TRANSLATE_WITH_GOOGLE
+import team.holder.android.language.TranslationModels
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -694,10 +700,65 @@ class ResourceAttachmentViewerTest {
 
     private data class PdfFixture(val projectId: String, val cardId: String, val asset: HolderAsset)
 
+    @Test
+    fun cardPdf_translatesFrenchTextWithGoogleAndSavesItAgainstThePinnedText() {
+        // A real ML Kit translation: the French model is downloaded once, about 30 MB.
+        TranslationModels.download(context, "fr", allowMeteredNetwork = true)
+        composeRule.waitUntil(180_000) {
+            runBlocking { TranslationModels.refresh(context) }
+            "fr" in TranslationModels.downloaded.value.orEmpty()
+        }
+        val fixture = createPdfWithSavedText(
+            pages = listOf(
+                "Nous avons acheté des pommes et du fromage au marché ce matin.",
+                "La bibliothèque ouvre lundi.",
+            ),
+        )
+        openPdf(fixture)
+        awaitText("PDF")
+        composeRule.onNode(hasContentDescription("More options") and hasAnyAncestor(isDialog())).performClick()
+        awaitText(TRANSLATE_WITH_GOOGLE)
+        composeRule.onNodeWithText(TRANSLATE_WITH_GOOGLE).performClick()
+        // Language identification suggests French; English is the default target.
+        awaitText("French")
+        composeRule.onNodeWithText("English").assertIsDisplayed()
+        composeRule.onNodeWithText("Translate").performClick()
+        composeRule.waitUntil(60_000) {
+            composeRule.onAllNodesWithText("apples", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription(TRANSLATED_BY_GOOGLE).assertIsDisplayed()
+        composeRule.onNodeWithText("Save").performClick()
+
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            HolderNative.readPdfTranslations(fixture.projectId, fixture.asset).any { it.targetLanguage == "en" }
+        }
+        val saved = HolderNative.readPdfTranslations(fixture.projectId, fixture.asset).single { it.targetLanguage == "en" }
+        assertEquals(listOf(1, 2), saved.pages.map { it.sourcePageNumber })
+        assertTrue(saved.pages[1].text.contains("library", ignoreCase = true))
+        assertEquals(ML_KIT_TRANSLATION.processor, saved.provenance.processor)
+        assertEquals("fr", saved.provenance.sourceLanguage)
+        val extraction = HolderNative.readAttachmentExtraction(fixture.projectId, fixture.asset)!!
+        assertEquals(HolderNative.pinExtraction(fixture.projectId, extraction.extractionId).source, saved.source)
+        // The viewer switches to the new translation and labels it.
+        awaitText("English")
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            composeRule.onNodeWithContentDescription(TRANSLATED_BY_GOOGLE).isDisplayed()
+        }
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText("apples", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        // The badge stays beside the text in full screen, and opens Google's disclaimer.
+        composeRule.onNodeWithContentDescription("Full screen").performClick()
+        composeRule.onNodeWithContentDescription("Exit full screen").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(TRANSLATED_BY_GOOGLE).assertIsDisplayed().performClick()
+        awaitText(GOOGLE_TRANSLATION_DISCLAIMER)
+    }
+
     private fun createPdfWithSavedText(
         receiver: File? = null,
         oversizedFrozenSource: Boolean = false,
         saveText: Boolean = true,
+        pages: List<String> = listOf("First extracted page", "Second extracted page"),
     ): PdfFixture {
         val projectRoot = dataDir.resolve("projects/pdf-test")
         val project = HolderNative.createProjectContract(NewProject(
@@ -755,8 +816,8 @@ class ResourceAttachmentViewerTest {
                     "extraction.processor_version" to listOf("test"),
                     "extraction.text_layout" to listOf("reading_order"),
                     "extraction.pages" to listOf(
-                        if (oversizedFrozenSource) "x".repeat(2 * 1024 * 1024 + 1) else "First extracted page",
-                        "Second extracted page",
+                        if (oversizedFrozenSource) "x".repeat(2 * 1024 * 1024 + 1) else pages[0],
+                        pages[1],
                     ),
                 )),
             )

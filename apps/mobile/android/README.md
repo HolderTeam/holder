@@ -34,6 +34,15 @@ use the button under extracted text. Holder shows the most likely language and,
 in smaller text, other possibilities, or says it isn’t sure. Code, links and
 images in a card are ignored. Under Strict Privacy the action is hidden.
 
+To translate a PDF, open it and choose **⋮ → Translate with Google**. Holder
+suggests the source language from the PDF's saved text and translates into
+English unless you choose another language. If a language isn't downloaded yet,
+the dialog offers the download, asking first on mobile data. You see every page
+before saving. The translation is saved with the project and syncs like the
+PDF's saved text. Translation is powered by
+[Google Translate](https://cloud.google.com/translate): unedited results show
+Google's "translated by Google" badge, and tapping it shows Google's disclaimer.
+
 Feature-specific data, from Google’s ML Kit disclosure:
 
 - **Text recognition** may also report image format and resolution.

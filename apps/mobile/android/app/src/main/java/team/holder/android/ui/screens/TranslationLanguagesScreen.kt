@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +32,8 @@ import team.holder.android.language.LanguageModelState
 import team.holder.android.language.TranslationModels
 import team.holder.android.language.languageDisplayName
 import team.holder.android.language.orderTranslationLanguages
+import team.holder.android.language.LanguageDownloadPrompt
+import team.holder.android.language.rememberLanguageDownload
 
 /** Settings → Languages → Translation: download and delete ML Kit translation models. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,8 +45,7 @@ fun TranslationLanguagesScreen(onBack: () -> Unit) {
     val changes by TranslationModels.changes.collectAsState()
     var loadFailed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    // The language waiting for an answer about mobile data.
-    var asking by rememberSaveable { mutableStateOf<String?>(null) }
+    val downloadLanguage = rememberLanguageDownload()
 
     LaunchedEffect(allowed, attempt) {
         if (allowed != true) return@LaunchedEffect
@@ -102,13 +101,7 @@ fun TranslationLanguagesScreen(onBack: () -> Unit) {
                             builtIn = language == TranslationModels.BUILT_IN,
                             state = changes[language]
                                 ?: if (language in installed) LanguageModelState.Downloaded else LanguageModelState.NotDownloaded,
-                            onDownload = {
-                                if (TranslationModels.onMeteredNetwork(context)) {
-                                    asking = language
-                                } else {
-                                    TranslationModels.download(context, language, allowMeteredNetwork = false)
-                                }
-                            },
+                            onDownload = { downloadLanguage.request(language) },
                             onDelete = { TranslationModels.delete(context, language) },
                             onDismissFailure = { TranslationModels.dismissFailure(language) },
                         )
@@ -118,27 +111,7 @@ fun TranslationLanguagesScreen(onBack: () -> Unit) {
         }
     }
 
-    asking?.let { language ->
-        AlertDialog(
-            onDismissRequest = { asking = null },
-            title = { Text("Download over mobile data?") },
-            text = {
-                Text("${languageDisplayName(language)} is about 30 MB. Holder can wait for Wi-Fi instead.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    asking = null
-                    TranslationModels.download(context, language, allowMeteredNetwork = true)
-                }) { Text("Download now") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    asking = null
-                    TranslationModels.download(context, language, allowMeteredNetwork = false)
-                }) { Text("Wait for Wi-Fi") }
-            },
-        )
-    }
+    LanguageDownloadPrompt(downloadLanguage)
 }
 
 @Composable
