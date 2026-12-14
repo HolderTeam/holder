@@ -1135,6 +1135,14 @@ template <> struct codec<holder::contract::AutomaticTranslationSave> {
   static json encode(const holder::contract::AutomaticTranslationSave& value);
   static holder::contract::AutomaticTranslationSave decode(const json& value);
 };
+template <> struct codec<holder::contract::AttachmentTranslation> {
+  static json encode(const holder::contract::AttachmentTranslation& value);
+  static holder::contract::AttachmentTranslation decode(const json& value);
+};
+template <> struct codec<holder::contract::AttachmentSummary> {
+  static json encode(const holder::contract::AttachmentSummary& value);
+  static holder::contract::AttachmentSummary decode(const json& value);
+};
 template <> struct codec<holder::contract::ExtractionSource> {
   static json encode(const holder::contract::ExtractionSource& value);
   static holder::contract::ExtractionSource decode(const json& value);
@@ -3990,6 +3998,205 @@ inline holder::contract::AutomaticTranslationSave codec<
   if (value.contains("saved") && !value.at("saved").is_null()) {
     const auto& item = value.at("saved");
     out.saved = codec<holder::contract::Translation>::decode(item);
+  }
+  return out;
+}
+
+inline json codec<holder::contract::AttachmentTranslation>::encode(
+    const holder::contract::AttachmentTranslation& value
+) {
+  json result = json::object();
+  result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["target_language"] = codec<std::string>::encode(value.target_language);
+  result["source_language"] = value.source_language
+                                  ? codec<std::string>::encode(*value.source_language)
+                                  : json(nullptr);
+  result["title"] = value.title ? codec<std::string>::encode(*value.title) : json(nullptr);
+  result["processor"] = codec<std::string>::encode(value.processor);
+  result["automatic"] = codec<bool>::encode(value.automatic);
+  result["source_is_current"] = value.source_is_current
+                                    ? codec<bool>::encode(*value.source_is_current)
+                                    : json(nullptr);
+  return result;
+}
+inline holder::contract::AttachmentTranslation codec<
+    holder::contract::AttachmentTranslation>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a AttachmentTranslation object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "resource_id" && it.key() != "target_language" &&
+        it.key() != "source_language" && it.key() != "title" && it.key() != "processor" &&
+        it.key() != "automatic" && it.key() != "source_is_current")
+      throw std::invalid_argument("AttachmentTranslation has no field " + it.key());
+  holder::contract::AttachmentTranslation out;
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("target_language") && !value.at("target_language").is_null()) {
+    const auto& item = value.at("target_language");
+    out.target_language = check_text(
+        decode_field<std::string>(item, "target_language"),
+        "target_language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("target_language is required and must not be null");
+  }
+  if (value.contains("source_language") && !value.at("source_language").is_null()) {
+    const auto& item = value.at("source_language");
+    out.source_language = check_text(
+        decode_field<std::string>(item, "source_language"),
+        "source_language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("processor") && !value.at("processor").is_null()) {
+    const auto& item = value.at("processor");
+    out.processor = check_text(
+        decode_field<std::string>(item, "processor"),
+        "processor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("processor is required and must not be null");
+  }
+  if (value.contains("automatic") && !value.at("automatic").is_null()) {
+    const auto& item = value.at("automatic");
+    out.automatic = decode_field<bool>(item, "automatic");
+  } else {
+    throw std::invalid_argument("automatic is required and must not be null");
+  }
+  if (value.contains("source_is_current") && !value.at("source_is_current").is_null()) {
+    const auto& item = value.at("source_is_current");
+    out.source_is_current = decode_field<bool>(item, "source_is_current");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::AttachmentSummary>::encode(
+    const holder::contract::AttachmentSummary& value
+) {
+  json result = json::object();
+  result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["asset_id"] = codec<std::string>::encode(value.asset_id);
+  result["file_name"] = codec<std::string>::encode(value.file_name);
+  result["media_type"] = codec<std::string>::encode(value.media_type);
+  result["title"] = value.title ? codec<std::string>::encode(*value.title) : json(nullptr);
+  result["page_count"] = value.page_count ? codec<std::int32_t>::encode(*value.page_count)
+                                          : json(nullptr);
+  result["extraction_id"] = value.extraction_id ? codec<std::string>::encode(*value.extraction_id)
+                                                : json(nullptr);
+  result["translations"] = codec<std::vector<holder::contract::AttachmentTranslation>>::encode(
+      value.translations
+  );
+  return result;
+}
+inline holder::contract::AttachmentSummary codec<holder::contract::AttachmentSummary>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a AttachmentSummary object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "resource_id" && it.key() != "asset_id" && it.key() != "file_name" &&
+        it.key() != "media_type" && it.key() != "title" && it.key() != "page_count" &&
+        it.key() != "extraction_id" && it.key() != "translations")
+      throw std::invalid_argument("AttachmentSummary has no field " + it.key());
+  holder::contract::AttachmentSummary out;
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("asset_id") && !value.at("asset_id").is_null()) {
+    const auto& item = value.at("asset_id");
+    out.asset_id = check_text(
+        decode_field<std::string>(item, "asset_id"),
+        "asset_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("asset_id is required and must not be null");
+  }
+  if (value.contains("file_name") && !value.at("file_name").is_null()) {
+    const auto& item = value.at("file_name");
+    out.file_name = check_text(
+        decode_field<std::string>(item, "file_name"),
+        "file_name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("file_name is required and must not be null");
+  }
+  if (value.contains("media_type") && !value.at("media_type").is_null()) {
+    const auto& item = value.at("media_type");
+    out.media_type = check_text(
+        decode_field<std::string>(item, "media_type"),
+        "media_type",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("media_type is required and must not be null");
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("page_count") && !value.at("page_count").is_null()) {
+    const auto& item = value.at("page_count");
+    out.page_count = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "page_count"),
+        "page_count",
+        0,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  }
+  if (value.contains("extraction_id") && !value.at("extraction_id").is_null()) {
+    const auto& item = value.at("extraction_id");
+    out.extraction_id = check_text(
+        decode_field<std::string>(item, "extraction_id"),
+        "extraction_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("translations") && !value.at("translations").is_null()) {
+    const auto& item = value.at("translations");
+    out.translations =
+        decode_field<std::vector<holder::contract::AttachmentTranslation>>(item, "translations");
+  } else {
+    throw std::invalid_argument("translations is required and must not be null");
   }
   return out;
 }

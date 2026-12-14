@@ -904,6 +904,39 @@ struct AutomaticTranslationSave {
                                     ///< translation already covers it.
 };
 
+/// A saved translation of an attachment's text.
+struct AttachmentTranslation {
+  std::string resource_id; ///< The ID to pass to get_translation.
+  std::string target_language; ///< The language the text was translated into.
+  std::optional<std::string>
+      source_language; ///< The language the text was translated from, when recorded.
+  std::optional<std::string>
+      title; ///< The first line of the translated text, or none when it has no text.
+  std::string processor; ///< The tool or provider that made the translation.
+  bool automatic{}; ///< Whether Holder saved this translation automatically.
+  std::optional<bool>
+      source_is_current; ///< Whether it was made from the text in the summary's extraction_id as
+                         ///< that text is now, if known. A translation of another saved text of the
+                         ///< same file is never current.
+};
+
+/// One file attached to a card, and what Holder has made from it. A resource with several
+/// files has a summary for each, in the resource's order.
+struct AttachmentSummary {
+  std::string resource_id; ///< The attached resource.
+  std::string asset_id; ///< The resource's file.
+  std::string file_name; ///< The file's name when it was imported.
+  std::string media_type; ///< The file's media type, such as application/pdf.
+  std::optional<std::string>
+      title; ///< The first line of the saved text, or none when there is no text yet.
+  std::optional<std::int32_t>
+      page_count; ///< The number of pages in the saved text, or none when there is no text yet.
+  std::optional<std::string>
+      extraction_id; ///< The saved text's resource, or none when there is no text yet.
+  std::vector<AttachmentTranslation>
+      translations; ///< Saved translations of the text, newest first.
+};
+
 /// A durable project resource containing extracted text and its source.
 struct Extraction {
   std::string extraction_id; ///< The ID of the saved Extraction resource.
@@ -2324,6 +2357,16 @@ AutomaticTranslationSave save_automatic_translation(
     holder_context& context,
     std::string project_id,
     const NewTranslation& translation
+);
+
+/// Summarise the files attached to a card, in the order list_card_resources gives.
+/// Resources without a file are left out. A translation that can't be read is left out rather
+/// than hiding the rest. A card in the trash or in another project is not found.
+/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted
+std::vector<AttachmentSummary> list_card_attachments(
+    holder_context& context,
+    std::string project_id,
+    std::string card_id
 );
 
 /// List saved translations of the selected asset bytes in all languages, newest first.

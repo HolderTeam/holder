@@ -111,6 +111,47 @@ data class AutomaticTranslationSave(
     val saved: Translation? = null,
 )
 
+/** A saved translation of an attachment's text. */
+data class AttachmentTranslation(
+    /** The ID to pass to get_translation. */
+    val resourceId: String,
+    /** The language the text was translated into. */
+    val targetLanguage: String,
+    /** The language the text was translated from, when recorded. */
+    val sourceLanguage: String? = null,
+    /** The first line of the translated text, or none when it has no text. */
+    val title: String? = null,
+    /** The tool or provider that made the translation. */
+    val processor: String,
+    /** Whether Holder saved this translation automatically. */
+    val automatic: Boolean,
+    /** Whether it was made from the text in the summary's extraction_id as that text is now, if known. A translation of another saved text of the same file is never current. */
+    val sourceIsCurrent: Boolean? = null,
+)
+
+/**
+ * One file attached to a card, and what Holder has made from it. A resource with several
+ * files has a summary for each, in the resource's order.
+ */
+data class AttachmentSummary(
+    /** The attached resource. */
+    val resourceId: String,
+    /** The resource's file. */
+    val assetId: String,
+    /** The file's name when it was imported. */
+    val fileName: String,
+    /** The file's media type, such as application/pdf. */
+    val mediaType: String,
+    /** The first line of the saved text, or none when there is no text yet. */
+    val title: String? = null,
+    /** The number of pages in the saved text, or none when there is no text yet. */
+    val pageCount: Int? = null,
+    /** The saved text's resource, or none when there is no text yet. */
+    val extractionId: String? = null,
+    /** Saved translations of the text, newest first. */
+    val translations: List<AttachmentTranslation>,
+)
+
 /** The exact asset bytes from which text was extracted. */
 data class ExtractionSource(
     /** The resource that owns the source asset. */
@@ -284,6 +325,17 @@ object Extractions {
         projectId: String,
         translation: NewTranslation,
     ): AutomaticTranslationSave
+
+    /**
+     * Summarise the files attached to a card, in the order list_card_resources gives.
+     * Resources without a file are left out. A translation that can't be read is left out rather
+     * than hiding the rest. A card in the trash or in another project is not found.
+     */
+    external fun listCardAttachments(
+        contextHandle: Long,
+        projectId: String,
+        cardId: String,
+    ): List<AttachmentSummary>
 
     /**
      * List saved translations of the selected asset bytes in all languages, newest first.

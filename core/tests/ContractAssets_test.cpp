@@ -842,3 +842,110 @@ TEST_CASE("A translation's language tags are saved in their usual case", "[asset
   CHECK(manual.target_language == "pt-BR");
   CHECK(manual.provenance.source_language == "zh-Hant-TW");
 }
+
+TEST_CASE(
+    "A card's attachments are summarised with their text and translations",
+    "[asset-translation]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("bibliotheque.pdf", "%PDF-1.4\nbibliotheque fixture\n"));
+  host.import(host.file("notes.txt", "plain notes"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+
+  auto summaries = contract::list_card_attachments(host.context, host.project_id, host.card_id);
+  REQUIRE(summaries.size() == 2);
+  const auto find = [&](const std::string& name) {
+    for (const auto& summary :
+         contract::list_card_attachments(host.context, host.project_id, host.card_id))
+      if (summary.file_name == name) return summary;
+    FAIL("No summary for " << name);
+    return contract::AttachmentSummary{};
+  };
+  // Before any text, only the file is known.
+  const auto bare = find("bibliotheque.pdf");
+  CHECK(bare.media_type == "application/pdf");
+  CHECK_FALSE(bare.title);
+  CHECK_FALSE(bare.page_count);
+  CHECK(bare.translations.empty());
+
+  contract::NewResource extraction;
+  extraction.type = "extraction";
+  extraction.label = "Bibliothèque";
+  extraction.metadata = holder::model::ResourceMetadata{
+      {"extraction.source.resource_id", {pdf.resource_id}},
+      {"extraction.source.asset_id", {pdf.asset_id}},
+      {"extraction.source.plaintext_sha256", {asset.plaintext_sha256}},
+      {"extraction.operation", {"pdf_embedded_text"}},
+      {"extraction.processor", {"test"}},
+      {"extraction.processor_version", {"1"}},
+      {"extraction.text_layout", {"reading_order"}},
+      {"extraction.pages", {"\n  \r\n  Horaires de la bibliothèque  \nLundi", "Mardi"}},
+  };
+  const auto saved = contract::create_resource(host.context, host.project_id, extraction);
+  const auto pinned = contract::pin_extraction(host.context, host.project_id, saved.resource_id);
+  contract::create_translation(
+      host.context,
+      host.project_id,
+      {pinned.source,
+       "en",
+       {{1, "Library opening hours\nMonday"}, {2, "Tuesday"}},
+       {"ML Kit Translation", "17", std::nullopt, std::nullopt, "fr"}}
+  );
+
+  const auto full = find("bibliotheque.pdf");
+  CHECK(full.title == "Horaires de la bibliothèque");
+  CHECK(full.page_count == 2);
+  CHECK(full.extraction_id == saved.resource_id);
+  REQUIRE(full.translations.size() == 1);
+  const auto& english = full.translations.at(0);
+  CHECK(english.target_language == "en");
+  CHECK(english.source_language == "fr");
+  CHECK(english.title == "Library opening hours");
+  CHECK(english.processor == "ML Kit Translation");
+  CHECK_FALSE(english.automatic);
+  CHECK(english.source_is_current == true);
+
+  // A newer saved text of the same file is shown; the translation of the older text stays
+  // listed but is not current.
+  (*extraction.metadata)["extraction.pages"] = {"Ouvert mardi"};
+  (*extraction.metadata)["extraction.processor"] = {"other"};
+  const auto newer = contract::create_resource(host.context, host.project_id, extraction);
+  // Saved texts are ordered by second; make this one unambiguously the newest.
+  host.context.db.exec(
+      "UPDATE resources SET updated_at = updated_at + 10 WHERE resource_id = '" +
+      newer.resource_id + "';"
+  );
+  const auto shown = find("bibliotheque.pdf");
+  CHECK(shown.extraction_id == newer.resource_id);
+  CHECK(shown.title == "Ouvert mardi");
+  REQUIRE(shown.translations.size() == 1);
+  CHECK(shown.translations.at(0).source_is_current == false);
+
+  CHECK_THROWS_AS(
+      contract::list_card_attachments(host.context, host.project_id, "missing-card"),
+      contract::NotFound
+  );
+}
+
+TEST_CASE("Every file of an attached resource is summarised", "[asset-translation]") {
+  Host host;
+  const auto pdf = host.import(host.file("first.pdf", "%PDF-1.4\nfirst fixture\n"));
+  holder::resource::ResourceRepo resources(host.context.db);
+  auto bundle = resources.get_bundle(pdf.resource_id).value();
+  auto second = bundle.assets.at(0);
+  second.asset_id = "second-asset";
+  second.original_filename = "second.pdf";
+  second.plaintext_sha256 = std::string(64, 'c');
+  second.placements.clear();
+  bundle.assets.push_back(second);
+  resources.put_bundle(bundle);
+
+  const auto summaries =
+      contract::list_card_attachments(host.context, host.project_id, host.card_id);
+  REQUIRE(summaries.size() == 2);
+  CHECK(summaries.at(0).file_name == "first.pdf");
+  CHECK(summaries.at(1).file_name == "second.pdf");
+  CHECK(summaries.at(1).asset_id == "second-asset");
+  CHECK(summaries.at(1).resource_id == pdf.resource_id);
+}
