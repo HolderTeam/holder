@@ -2,9 +2,9 @@
 
 from typing import Annotated, Literal
 
-from authoring import Field, Int32, PlanningFacts, Record
+from authoring import Field, Int32, PlanningFact, PlanningFacts, Record
 
-type Fact = Annotated[Record, PlanningFacts(__package__)]
+type Fact = Annotated[PlanningFact, PlanningFacts(__package__)]
 """One domain-owned fact and its observed value."""
 
 type FactKind = Annotated[str, PlanningFacts(__package__)]

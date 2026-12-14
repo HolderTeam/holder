@@ -7,7 +7,7 @@ except ImportError:
     from pydantic_core import MISSING
 
 from .linking import Linkable
-from .planning import PlanningFacts, planning_fact
+from .planning import PlanningFact, PlanningFacts
 from .resources import Input, Parameter, Resource, ResourceField, Trashable, Tree
 from .routes import Contract, McpTool, ProjectAuthority
 from .searching import Searchable
@@ -40,6 +40,7 @@ __all__ = [
     "McpTool",
     "OpenRecord",
     "Parameter",
+    "PlanningFact",
     "PlanningFacts",
     "ProjectAuthority",
     "Record",
@@ -53,5 +54,4 @@ __all__ = [
     "Tree",
     "Versioned",
     "host_interface",
-    "planning_fact",
 ]

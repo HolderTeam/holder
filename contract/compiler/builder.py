@@ -24,7 +24,7 @@ from pydantic import TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
 
-from authoring import PlanningFacts
+from authoring import PlanningFact, PlanningFacts
 from authoring.resources import Resource
 from authoring.routes import Contract, Operation
 from authoring.vocabulary import Bytes, HolderError, Native, OpenRecord, Record, Stream
@@ -203,7 +203,7 @@ class _Builder:
     def record(self, cls: type[Record], source: str) -> None:
         if not _doc(cls):
             self.problem(f"{cls.__name__} has no docstring")
-        bases = [b for b in cls.__bases__ if issubclass(b, Record) and b not in (Record, OpenRecord, Resource)
+        bases = [b for b in cls.__bases__ if issubclass(b, Record) and b not in (Record, OpenRecord, Resource, PlanningFact)
                  and not _is_generic_base(b)]
         if len(bases) > 1:
             self.problem(f"{cls.__name__} extends more than one record")
@@ -221,7 +221,7 @@ class _Builder:
         entry["fields"] = [self.record_field(cls, name) for name in cls.model_fields if name in own]
         record = RecordView(**entry)
         self.draft.records.append(record)
-        if vars(cls).get("__planning_fact__"):
+        if issubclass(cls, PlanningFact):
             self.planning_facts.append(record)
 
     def record_field(self, cls: type[Record], name: str) -> FieldView:

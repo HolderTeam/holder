@@ -2,11 +2,10 @@
 
 from typing import Annotated, Literal
 
-from authoring import Field, Record, planning_fact
+from authoring import Field, PlanningFact
 
 
-@planning_fact
-class OcrConfiguration(Record):
+class OcrConfiguration(PlanningFact):
     """A usable OCR configuration selected for the input."""
 
     kind: Literal["ocr.configuration"] = "ocr.configuration"

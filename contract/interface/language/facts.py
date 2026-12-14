@@ -2,11 +2,10 @@
 
 from typing import Annotated, Literal
 
-from authoring import Field, Record, planning_fact
+from authoring import Field, PlanningFact
 
 
-@planning_fact
-class LanguageSample(Record):
+class LanguageSample(PlanningFact):
     """Reference to text evidence available for a language detection attempt."""
 
     kind: Literal["document.language_sample"] = "document.language_sample"
@@ -15,8 +14,7 @@ class LanguageSample(Record):
     """The run-local evidence reference."""
 
 
-@planning_fact
-class SourceLanguage(Record):
+class SourceLanguage(PlanningFact):
     """The accepted source language of the input."""
 
     kind: Literal["document.source_language"] = "document.source_language"

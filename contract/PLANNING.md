@@ -9,9 +9,9 @@ exhaust its alternatives, or reach its budget.
 
 ## Declare a fact
 
-In the owning domain's model module, decorate a `Record` with
-`@planning_fact`. Give it a unique string-literal `kind` with the same
-default and a documented, typed `value`. Use a namespaced kind such as
+In the owning domain's model module, subclass `PlanningFact`. Declare a
+unique string-literal `kind` with the same default and a documented, typed
+`value`. Use a namespaced kind such as
 `document.source_language`. Add new model modules to `DECLARATION_ORDER`
 before the planning models. `PlanningFacts` assembles the union of fact
 records and the kind choices from those declarations. Run the usual

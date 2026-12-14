@@ -3,9 +3,11 @@
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
+from authoring import PlanningFact
 from compiler.pipeline import Compiler, ContractSource
 from generators.android.client import generate_android_client
 from generators.core import render_core
@@ -20,10 +22,9 @@ def test_independent_fact_joins_the_union_and_native_bindings(tmp_path):
     domain.mkdir()
     (domain / "facts.py").write_text('''
 from typing import Literal
-from authoring import Record, planning_fact
+from authoring import PlanningFact
 
-@planning_fact
-class TestAvailability(Record):
+class TestAvailability(PlanningFact):
     """Whether a test capability is available."""
 
     kind: Literal["test.available"] = "test.available"
@@ -38,6 +39,7 @@ class TestAvailability(Record):
         encoding="utf-8",
     )
     ir = Compiler().compile(ContractSource(tmp_path, "interface"))
+    assert ir.record("TestAvailability").base is None
     union = ir.alias("Fact")
     assert union.discriminator == "kind"
     assert "TestAvailability" in [item.name for item in union.alternatives]
@@ -80,3 +82,16 @@ int main() {
         check=True, capture_output=True, text=True,
     )
     subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+
+
+def test_fact_subclass_requires_a_concrete_value_field():
+    with pytest.raises(TypeError, match="must declare exactly two planning fact fields"):
+        class MissingValue(PlanningFact):
+            kind: Literal["test.missing_value"] = "test.missing_value"
+
+
+def test_fact_subclass_requires_the_kind_to_match_its_default():
+    with pytest.raises(TypeError, match="Literal kind with that default"):
+        class WrongDefault(PlanningFact):
+            kind: Literal["test.expected"] = "test.other"
+            value: bool

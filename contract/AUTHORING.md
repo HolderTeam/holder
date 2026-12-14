@@ -98,7 +98,7 @@ A model module may contain only:
 - imports from `typing`, `enum`, `pydantic`, `authoring` and other contract modules;
 - **records**: subclasses of `Record`, whose fields are documented by the string under each one. A record rejects fields it does not have, in requests and results alike (clients should still read results leniently), and a generic record's use is named for its arguments: `Page[CardListItem]` is `CardListItemPage`;
 - **resources**: read records derived from `Resource`, with field input roles, derived input/result records and standard operation declarations as described below;
-- **planning facts**: `Record` classes marked `@planning_fact`, with a namespaced `kind` and a required scalar `value`. See [GOAP declarations](PLANNING.md);
+- **planning facts**: subclasses of `PlanningFact`, with a namespaced `kind` and a required scalar `value`. See [GOAP declarations](PLANNING.md);
 - **enums**: subclasses of `StrEnum`;
 - **error kinds**: direct subclasses of `HolderError`, optionally with fields;
 - **host interfaces**: `typing.Protocol` classes marked `@host_interface`, for callbacks core makes into the host, such as a keyring provider;
