@@ -785,6 +785,19 @@ holder_automatic_translation_save to_c(
     holder_arena* arena,
     const contract::AutomaticTranslationSave& value
 );
+holder_attachment_translation to_c(
+    holder_arena* arena,
+    const contract::AttachmentTranslation& value
+);
+holder_attachment_translation_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::AttachmentTranslation>& values
+);
+holder_attachment_summary to_c(holder_arena* arena, const contract::AttachmentSummary& value);
+holder_attachment_summary_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::AttachmentSummary>& values
+);
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value);
 holder_extraction_provenance to_c(holder_arena* arena, const contract::ExtractionProvenance& value);
 holder_extraction to_c(holder_arena* arena, const contract::Extraction& value);
@@ -1659,6 +1672,54 @@ holder_automatic_translation_save to_c(
     return to_c(arena, item);
   });
   return out;
+}
+
+holder_attachment_translation to_c(
+    holder_arena* arena,
+    const contract::AttachmentTranslation& value
+) {
+  holder_attachment_translation out{};
+  out.resource_id = copy(arena, value.resource_id);
+  out.target_language = copy(arena, value.target_language);
+  out.source_language = copy_text(arena, value.source_language);
+  out.title = copy_text(arena, value.title);
+  out.processor = copy(arena, value.processor);
+  out.automatic = value.automatic;
+  out.source_is_current = copy_value<bool>(arena, value.source_is_current);
+  return out;
+}
+
+holder_attachment_translation_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::AttachmentTranslation>& values
+) {
+  auto* items = make<holder_attachment_translation>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_attachment_summary to_c(holder_arena* arena, const contract::AttachmentSummary& value) {
+  holder_attachment_summary out{};
+  out.resource_id = copy(arena, value.resource_id);
+  out.asset_id = copy(arena, value.asset_id);
+  out.file_name = copy(arena, value.file_name);
+  out.media_type = copy(arena, value.media_type);
+  out.title = copy_text(arena, value.title);
+  out.page_count = copy_value<int32_t>(arena, value.page_count);
+  out.extraction_id = copy_text(arena, value.extraction_id);
+  out.translations = to_c_list(arena, value.translations);
+  return out;
+}
+
+holder_attachment_summary_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::AttachmentSummary>& values
+) {
+  auto* items = make<holder_attachment_summary>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
 }
 
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value) {
@@ -4915,6 +4976,29 @@ int holder_save_automatic_translation(
         contract::save_automatic_translation(*context, project_id_value, translation_value)
     );
     *out_automatic_translation_save = out;
+  });
+}
+
+int holder_list_card_attachments(
+    holder_context* context,
+    const char* project_id,
+    const char* card_id,
+    holder_arena* arena,
+    const holder_attachment_summary_list** out_attachment_summary_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_attachment_summary_list != nullptr, "out_attachment_summary_list must not be null");
+    *out_attachment_summary_list = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto card_id_value = text(card_id, "card_id", 1, SIZE_MAX);
+    auto* out = make<holder_attachment_summary_list>(arena);
+    *out = to_c_list(
+        arena,
+        contract::list_card_attachments(*context, project_id_value, card_id_value)
+    );
+    *out_attachment_summary_list = out;
   });
 }
 

@@ -1281,6 +1281,49 @@ typedef struct holder_automatic_translation_save {
                                       translation already covers it. May be NULL. */
 } holder_automatic_translation_save;
 
+/* A saved translation of an attachment's text. */
+typedef struct holder_attachment_translation {
+  const char* resource_id; /* The ID to pass to get_translation. */
+  const char* target_language; /* The language the text was translated into. */
+  const char*
+      source_language; /* The language the text was translated from, when recorded. May be NULL. */
+  const char*
+      title; /* The first line of the translated text, or none when it has no text. May be NULL. */
+  const char* processor; /* The tool or provider that made the translation. */
+  bool automatic; /* Whether Holder saved this translation automatically. */
+  const bool* source_is_current; /* Whether it was made from the text in the summary's extraction_id
+                                    as that text is now, if known. A translation of another saved
+                                    text of the same file is never current. May be NULL. */
+} holder_attachment_translation;
+
+typedef struct holder_attachment_translation_list {
+  const holder_attachment_translation* items;
+  size_t count;
+} holder_attachment_translation_list;
+
+/* One file attached to a card, and what Holder has made from it. A resource with several
+ * files has a summary for each, in the resource's order.
+ */
+typedef struct holder_attachment_summary {
+  const char* resource_id; /* The attached resource. */
+  const char* asset_id; /* The resource's file. */
+  const char* file_name; /* The file's name when it was imported. */
+  const char* media_type; /* The file's media type, such as application/pdf. */
+  const char*
+      title; /* The first line of the saved text, or none when there is no text yet. May be NULL. */
+  const int32_t* page_count; /* The number of pages in the saved text, or none when there is no text
+                                yet. May be NULL. */
+  const char* extraction_id; /* The saved text's resource, or none when there is no text yet. May be
+                                NULL. */
+  holder_attachment_translation_list
+      translations; /* Saved translations of the text, newest first. */
+} holder_attachment_summary;
+
+typedef struct holder_attachment_summary_list {
+  const holder_attachment_summary* items;
+  size_t count;
+} holder_attachment_summary_list;
+
 /* A durable project resource containing extracted text and its source. */
 typedef struct holder_extraction {
   const char* extraction_id; /* The ID of the saved Extraction resource. */
@@ -3218,6 +3261,21 @@ int holder_save_automatic_translation(
     const holder_new_translation* translation,
     holder_arena* arena,
     const holder_automatic_translation_save** out_automatic_translation_save,
+    holder_error** out_error
+);
+
+/* Summarise the files attached to a card, in the order list_card_resources gives.
+ * Resources without a file are left out. A translation that can't be read is left out rather
+ * than hiding the rest. A card in the trash or in another project is not found.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_list_card_attachments(
+    holder_context* context,
+    const char* project_id,
+    const char* card_id,
+    holder_arena* arena,
+    const holder_attachment_summary_list** out_attachment_summary_list,
     holder_error** out_error
 );
 

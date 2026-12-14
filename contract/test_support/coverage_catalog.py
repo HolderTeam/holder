@@ -107,6 +107,10 @@ NATIVE = {
         "C", "core/tests/ContractAssets_test.cpp",
         "Save an automatic translation once, and drop saves of superseded text",
     ),
+    "list_card_attachments": (
+        "C", "core/tests/ContractAssets_test.cpp",
+        "Summarise a card's attachments with their title, page count and translations",
+    ),
     "list_asset_translations": (
         "C", "core/tests/ContractAssets_test.cpp",
         "Match pinned asset identity across languages and legacy records, including large and deleted extractions",

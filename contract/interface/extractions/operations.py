@@ -7,9 +7,11 @@ from fastapi import Body, Path, Query
 from authoring import Contract, Field, ProjectAuthority
 from authoring.routes import ErrorResponse
 
+from ..cards.models import CardId
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
+from .attachments import AttachmentSummary
 from .models import (
     AutomaticExtraction,
     DeferredPdfOcr,
@@ -184,6 +186,14 @@ def register(contract: Contract) -> None:
         Saves nothing if the text has changed since it was pinned or another translation now covers
         it. Every device derives the same ID for an extraction and language, so devices don't
         duplicate each other's work.
+        """
+
+    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+    def list_card_attachments(project_id: ProjectId, card_id: CardId) -> list[AttachmentSummary]:
+        """Summarise the files attached to a card, in the order list_card_resources gives.
+
+        Resources without a file are left out. A translation that can't be read is left out rather
+        than hiding the rest. A card in the trash or in another project is not found.
         """
 
     @contract.core_operation(errors=[NotFound])

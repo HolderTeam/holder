@@ -34,6 +34,7 @@ DECLARATION_ORDER = (
     "resources.models",
     "extractions.models",
     "extractions.translations",
+    "extractions.attachments",
     "runtime.hosts",
     "runtime.models",
     "search.models",
