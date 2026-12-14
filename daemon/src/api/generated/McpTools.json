@@ -5087,7 +5087,7 @@
               "kind": {
                 "type": "string",
                 "title": "Kind",
-                "description": "The kind of change shown: attached, attachment_text and attachment_translation are events of\nthe card's attachments."
+                "description": "The kind of change shown: attached, detached, attachment_text and attachment_translation are\nevents of the card's attachments."
               },
               "summary": {
                 "type": "string",
@@ -5126,7 +5126,7 @@
               "resource_title": {
                 "type": "string",
                 "title": "Resource Title",
-                "description": "For an attachment event, the first line of the attachment's text, else its file name."
+                "description": "For an attachment event, the first line of the attachment's text, else its file name; for a\nremoved attachment, its label."
               },
               "language": {
                 "type": "string",

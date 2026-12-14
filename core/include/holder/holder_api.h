@@ -2060,7 +2060,7 @@ typedef struct holder_card_history_entry {
   holder_history_author author; /* The author's name and email. */
   int64_t started_at; /* When the first commit was authored. */
   int64_t ended_at; /* When the last commit was committed. */
-  const char* kind; /* The kind of change shown: attached, attachment_text and
+  const char* kind; /* The kind of change shown: attached, detached, attachment_text and
                        attachment_translation are events of the card's attachments. */
   const char* summary; /* A short description of the change. */
   int32_t commit_count; /* The number of commits grouped in this entry. */
@@ -2069,8 +2069,9 @@ typedef struct holder_card_history_entry {
   const char* resource_id; /* For an attachment event, the attached resource. NULL when absent. */
   const char* linked_resource_id; /* For a text or translation event, the saved text or translation
                                      to open. NULL when absent. */
-  const char* resource_title; /* For an attachment event, the first line of the attachment's text,
-                                 else its file name. NULL when absent. */
+  const char*
+      resource_title; /* For an attachment event, the first line of the attachment's text, else its
+                         file name; for a removed attachment, its label. NULL when absent. */
   const char*
       language; /* For a translation event, the language translated into. NULL when absent. */
 } holder_card_history_entry;

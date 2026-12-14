@@ -3,6 +3,7 @@
 #include "git/RevisionReferenceResolver.h"
 #include "model/Project.h"
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -36,7 +37,7 @@ struct CardHistoryEntry {
   bool is_merge = false;
   // Ordered from the first save in an editing session to its final save.
   std::vector<CardHistorySave> saves;
-  // Set for the attached, attachment_text and attachment_translation kinds.
+  // Set for the attached, detached, attachment_text and attachment_translation kinds.
   std::optional<std::string> resource_id;
   std::optional<std::string> linked_resource_id;
   std::optional<std::string> resource_title;
@@ -58,6 +59,22 @@ struct AttachmentPath {
 
 // Keyed by the path relative to the project root.
 using AttachmentPaths = std::map<std::string, AttachmentPath>;
+
+// One of the card's current attachments.
+struct CardAttachment {
+  std::string title;
+  std::vector<std::string> asset_ids;
+};
+
+struct CardAttachments {
+  // The current files of the card's attachments.
+  AttachmentPaths paths;
+  // Keyed by the attachment's resource ID.
+  std::map<std::string, CardAttachment> resources;
+  // Whether a resource still exists. History reads the old files of removed resources to find
+  // texts and translations of the card's attachments that were deleted.
+  std::function<bool(const std::string& resource_id)> resource_exists;
+};
 
 struct CardHistoryPage {
   std::optional<std::string> head_oid;
@@ -104,14 +121,14 @@ class CardHistoryService {
   explicit CardHistoryService(std::size_t max_scanned_commits = 10'000)
       : max_scanned_commits_(max_scanned_commits) {}
 
-  // Commits that change the text or translations in attachments are listed alongside the card's
-  // own changes.
+  // Attaching or removing files, and commits that change their text or translations, are listed
+  // alongside the card's own changes.
   CardHistoryPage list(
       const holder::model::Project& project,
       const std::string& card_id,
       std::size_t limit = 50,
       const std::optional<std::string>& cursor = std::nullopt,
-      const AttachmentPaths& attachments = {}
+      const CardAttachments& attachments = {}
   ) const;
 
   CardHistoryComparison compare(

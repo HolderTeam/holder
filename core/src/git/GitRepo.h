@@ -25,7 +25,7 @@ struct GitHistoryCommit {
   // Paths changed against the first parent (or an empty tree for the initial
   // commit). A rename contributes both paths so consumers can retain both
   // affected Holder objects. history_for_paths() lists only the requested
-  // paths that the commit changed.
+  // paths that the commit changed, and for a requested folder the files under it.
   std::vector<std::string> changed_paths;
 };
 
@@ -213,9 +213,10 @@ class GitRepo {
   );
 
   // Return commits reachable from HEAD, newest first, whose tree changes at least one of the
-  // supplied paths. cursor_oid is the last examined commit from a previous page; when supplied,
-  // results begin after it. One extra matching commit is read to determine has_more. The walk
-  // examines at most max_scanned_commits revisions and reports a continuation when it stops.
+  // supplied paths, which may be files or folders. cursor_oid is the last examined commit from a
+  // previous page; when supplied, results begin after it. One extra matching commit is read to
+  // determine has_more. The walk examines at most max_scanned_commits revisions and reports a
+  // continuation when it stops.
   GitHistoryPage history_for_paths(
       const std::vector<std::filesystem::path>& relative_paths,
       std::size_t limit,

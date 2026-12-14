@@ -329,49 +329,57 @@ std::string single(const holder::model::Resource& resource, const char* key) {
                                                                        : found->second.front();
 }
 
-// The files of the card's current attachments: each attachment, its saved text and its
-// translations, so their history appears with the card's.
-holder::history::AttachmentPaths card_attachment_paths(
+// The card's current attachments and their files: each attachment, the saved text of each of
+// its files and their translations, so their history appears with the card's.
+holder::history::CardAttachments card_attachments(
     holder::platform::Db& db,
     const std::string& project_id,
     const std::string& card_id
 ) {
-  holder::history::AttachmentPaths paths;
+  holder::history::CardAttachments attachments;
+  attachments.resource_exists = [&db](const std::string& resource_id) {
+    return holder::resource::ResourceRepo(db).contains(resource_id);
+  };
+  auto& paths = attachments.paths;
   holder::resource::ResourceRepo resources(db);
   for (const auto& attachment : resources.list_for_card(project_id, card_id, 1000)) {
     const auto bundle = resources.get_bundle(attachment.resource_id);
     if (!bundle || bundle->assets.empty()) continue;
-    const auto& asset = bundle->assets.front();
-    std::string title;
+    const auto& id = attachment.resource_id;
+    auto& card_attachment = attachments.resources[id];
+    std::string& title = card_attachment.title;
     std::vector<std::string> text_ids;
-    for (const auto& extraction :
-         resources.list_for_extraction_source(project_id, asset.asset_id)) {
-      if (single(extraction, "extraction.source.resource_id") != attachment.resource_id) continue;
-      text_ids.push_back(extraction.resource_id);
-      if (title.empty()) {
-        const auto pages = extraction.metadata.find("extraction.pages");
-        if (pages != extraction.metadata.end()) title = first_line(pages->second);
+    std::vector<std::pair<std::string, std::string>> translations;
+    for (const auto& asset : bundle->assets) {
+      card_attachment.asset_ids.push_back(asset.asset_id);
+      for (const auto& extraction :
+           resources.list_for_extraction_source(project_id, asset.asset_id)) {
+        if (single(extraction, "extraction.source.resource_id") != id) continue;
+        text_ids.push_back(extraction.resource_id);
+        if (title.empty()) {
+          const auto pages = extraction.metadata.find("extraction.pages");
+          if (pages != extraction.metadata.end()) title = first_line(pages->second);
+        }
+      }
+      for (const auto& translation :
+           resources.translation_sources_for_asset(project_id, asset.asset_id)) {
+        const auto saved = resources.get(translation.translation_id);
+        translations.emplace_back(
+            translation.translation_id,
+            saved ? single(*saved, "translation.target_language") : std::string()
+        );
       }
     }
-    if (title.empty()) title = asset.original_filename;
-    const auto& id = attachment.resource_id;
+    if (title.empty()) title = bundle->assets.front().original_filename;
     paths[holder::resource::resource_rel_path(id)] = {"attached", id, {}, title, {}};
     for (const auto& text_id : text_ids)
       paths[holder::resource::resource_rel_path(text_id)] =
           {"attachment_text", id, text_id, title, {}};
-    for (const auto& translation :
-         resources.translation_sources_for_asset(project_id, asset.asset_id)) {
-      const auto saved = resources.get(translation.translation_id);
-      paths[holder::resource::resource_rel_path(translation.translation_id)] = {
-          "attachment_translation",
-          id,
-          translation.translation_id,
-          title,
-          saved ? single(*saved, "translation.target_language") : std::string()
-      };
-    }
+    for (const auto& [translation_id, language] : translations)
+      paths[holder::resource::resource_rel_path(translation_id)] =
+          {"attachment_translation", id, translation_id, title, language};
   }
-  return paths;
+  return attachments;
 }
 
 } // namespace
@@ -391,7 +399,7 @@ CardHistoryPage list_card_history(
         card_id,
         static_cast<std::size_t>(limit),
         cursor && !cursor->empty() ? cursor : std::nullopt,
-        card_attachment_paths(context.db, project_id, card_id)
+        card_attachments(context.db, project_id, card_id)
     );
     CardHistoryPage out{page.head_oid, {}, page.next_cursor, page.scan_limited};
     nlohmann::json entries = nlohmann::json::array();

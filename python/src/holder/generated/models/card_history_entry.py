@@ -29,8 +29,8 @@ class CardHistoryEntry:
         author (HistoryAuthor): The author recorded on a Git commit.
         started_at (int): When the first commit was authored.
         ended_at (int): When the last commit was committed.
-        kind (str): The kind of change shown: attached, attachment_text and attachment_translation are events of
-            the card's attachments.
+        kind (str): The kind of change shown: attached, detached, attachment_text and attachment_translation are
+            events of the card's attachments.
         summary (str): A short description of the change.
         commit_count (int): The number of commits grouped in this entry.
         is_merge (bool): Whether this entry includes a merge commit.
@@ -38,7 +38,8 @@ class CardHistoryEntry:
         resource_id (str | Unset):
         linked_resource_id (str | Unset):
         resource_title (str | Unset): For an attachment event, the first line of the attachment's text, else its file
-            name.
+            name; for a
+            removed attachment, its label.
         language (str | Unset): For a translation event, the language translated into.
     """
 

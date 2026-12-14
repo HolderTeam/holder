@@ -86,7 +86,12 @@ static bool commit_changes_path(
   return changed;
 }
 
-static std::vector<std::string> commit_changed_paths(git_repository* repo, git_commit* commit) {
+// Every changed path, or with a pathspec only those at or under it.
+static std::vector<std::string> commit_changed_paths(
+    git_repository* repo,
+    git_commit* commit,
+    const std::string& pathspec = {}
+) {
   git_tree* tree = nullptr;
   int rc = git_commit_tree(&tree, commit);
   if (rc != 0) throw git_err("git_commit_tree failed", rc);
@@ -105,6 +110,11 @@ static std::vector<std::string> commit_changed_paths(git_repository* repo, git_c
 
   git_diff_options options{};
   rc = git_diff_options_init(&options, GIT_DIFF_OPTIONS_VERSION);
+  char* spec = const_cast<char*>(pathspec.c_str());
+  if (!pathspec.empty()) {
+    options.pathspec = {&spec, 1};
+    options.flags |= GIT_DIFF_DISABLE_PATHSPEC_MATCH;
+  }
   git_diff* diff = nullptr;
   if (rc == 0) rc = git_diff_tree_to_tree(&diff, repo, parent_tree, tree, &options);
   git_tree_free(parent_tree);
@@ -126,6 +136,10 @@ static std::vector<std::string> commit_changed_paths(git_repository* repo, git_c
     }
   }
   git_diff_free(diff);
+  if (!pathspec.empty())
+    std::erase_if(paths, [&](const std::string& path) {
+      return path != pathspec && !path.starts_with(pathspec + "/");
+    });
   std::sort(paths.begin(), paths.end());
   paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
   return paths;
@@ -1852,7 +1866,9 @@ GitHistoryPage GitRepo::history_for_paths(
     std::vector<std::string> touched;
     try {
       for (const auto& path : relative_paths) {
-        if (commit_changes_path(repo, commit, path)) touched.push_back(path.generic_string());
+        if (!commit_changes_path(repo, commit, path)) continue;
+        for (auto& changed : commit_changed_paths(repo, commit, path.generic_string()))
+          touched.push_back(std::move(changed));
       }
     } catch (...) {
       git_commit_free(commit);

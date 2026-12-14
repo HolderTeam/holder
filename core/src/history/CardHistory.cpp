@@ -5,10 +5,13 @@
 #include "git/GitRepo.h"
 #include "git/RevisionReferenceResolver.h"
 #include "privacy/ProjectPrivacy.h"
+#include "resource/ResourceManifest.h"
+#include "resource/ResourcePaths.h"
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <set>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
@@ -288,36 +291,109 @@ CardHistoryComparison compare_snapshots(
   return result;
 }
 
-// Marks an entry as an attachment event when its commit attached a file or changed an
-// attachment's text or translation without touching the card itself.
-void apply_attachment(
-    CardHistoryEntry& entry,
+std::string single(const holder::model::Resource& resource, const char* key) {
+  const auto found = resource.metadata.find(key);
+  return found == resource.metadata.end() || found->second.size() != 1 ? std::string()
+                                                                       : found->second.front();
+}
+
+// A resource file as it was at the commit, or just before it when the commit removed it.
+std::optional<holder::model::Resource> resource_at(
+    holder::git::GitRepo& repo,
+    const holder::model::Project& project,
     const holder::git::GitHistoryCommit& commit,
-    const std::unordered_set<std::string>& card_paths,
-    const AttachmentPaths& attachments
+    const std::string& path
 ) {
-  if (attachments.empty() || entry.is_merge) return;
-  const bool touches_card = std::ranges::any_of(commit.changed_paths, [&](const auto& path) {
-    return card_paths.contains(path);
-  });
-  for (const auto& path : commit.changed_paths) {
-    const auto found = attachments.find(path);
-    if (found == attachments.end()) continue;
-    const auto& attachment = found->second;
-    if (touches_card) {
-      if (attachment.kind != "attached" || commit.message.rfind("Attach ", 0) != 0) continue;
-    } else if (attachment.kind == "attached") {
-      continue;
-    }
-    entry.kind = attachment.kind;
-    entry.attachment_path = path;
-    entry.resource_id = attachment.resource_id;
-    entry.resource_title = attachment.title;
-    if (!attachment.linked_resource_id.empty())
-      entry.linked_resource_id = attachment.linked_resource_id;
-    if (!attachment.language.empty()) entry.language = attachment.language;
+  try {
+    auto raw = repo.read_blob_at(commit.oid, path);
+    if (!raw && !commit.parent_oids.empty())
+      raw = repo.read_blob_at(commit.parent_oids.front(), path);
+    if (!raw) return std::nullopt;
+    return holder::resource::parse_resource_manifest_metadata(decode(project, *raw));
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
+// The attachment file a commit changed: one of the current files, or a text or translation of a
+// current attachment that has since been deleted.
+std::optional<AttachmentPath> attachment_file(
+    holder::git::GitRepo& repo,
+    const holder::model::Project& project,
+    const holder::git::GitHistoryCommit& commit,
+    const std::string& path,
+    const CardAttachments& attachments
+) {
+  if (const auto found = attachments.paths.find(path); found != attachments.paths.end())
+    return found->second;
+  if (!path.starts_with("resources/") || !path.ends_with(".json")) return std::nullopt;
+  const auto id = std::filesystem::path(path).stem().string();
+  if (!attachments.resource_exists || attachments.resource_exists(id)) return std::nullopt;
+  const auto resource = resource_at(repo, project, commit, path);
+  if (!resource) return std::nullopt;
+  const auto source = single(*resource, "extraction.source.resource_id");
+  if (const auto found = attachments.resources.find(source);
+      !source.empty() && found != attachments.resources.end())
+    return AttachmentPath{"attachment_text", source, id, found->second.title, {}};
+  const auto asset = single(*resource, "translation.source.asset_id");
+  if (asset.empty()) return std::nullopt;
+  for (const auto& [resource_id, attachment] : attachments.resources) {
+    if (std::ranges::find(attachment.asset_ids, asset) == attachment.asset_ids.end()) continue;
+    return AttachmentPath{
+        "attachment_translation",
+        resource_id,
+        id,
+        attachment.title,
+        single(*resource, "translation.target_language")
+    };
+  }
+  return std::nullopt;
+}
+
+std::set<std::string> attached_resources(const Snapshot& snapshot) {
+  std::set<std::string> ids;
+  if (!snapshot.exists) return ids;
+  for (const auto& link : snapshot.card.links)
+    if (link.to_type == "resource" && link.kind == "attachment") ids.insert(link.to_card_id);
+  return ids;
+}
+
+// Marks a change to the card's links as attaching or removing a file, when it did.
+void apply_link_change(
+    CardHistoryEntry& entry,
+    holder::git::GitRepo& repo,
+    const holder::model::Project& project,
+    const std::string& card_id,
+    const holder::git::GitHistoryCommit& commit,
+    const CardAttachments& attachments
+) {
+  std::set<std::string> before;
+  std::set<std::string> after;
+  try {
+    if (!commit.parent_oids.empty())
+      before = attached_resources(snapshot_at(repo, project, card_id, commit.parent_oids.front()));
+    after = attached_resources(snapshot_at(repo, project, card_id, commit.oid));
+  } catch (const std::exception&) {
     return;
   }
+  const auto added = std::ranges::find_if(after, [&](const auto& id) {
+    return !before.contains(id);
+  });
+  const auto removed = std::ranges::find_if(before, [&](const auto& id) {
+    return !after.contains(id);
+  });
+  if (added == after.end() && removed == before.end()) return;
+  const auto& resource_id = added != after.end() ? *added : *removed;
+  entry.kind = added != after.end() ? "attached" : "detached";
+  entry.resource_id = resource_id;
+  if (const auto found = attachments.resources.find(resource_id);
+      found != attachments.resources.end()) {
+    entry.resource_title = found->second.title;
+    return;
+  }
+  const auto resource =
+      resource_at(repo, project, commit, holder::resource::resource_rel_path(resource_id));
+  if (resource && !resource->label.empty()) entry.resource_title = resource->label;
 }
 
 bool exists_at(holder::git::GitRepo& repo, const std::string& oid, const std::string& path) {
@@ -331,6 +407,7 @@ bool exists_at(holder::git::GitRepo& repo, const std::string& oid, const std::st
 std::string describe_attachment(holder::git::GitRepo& repo, const CardHistoryEntry& entry) {
   const auto title = "“" + entry.resource_title.value_or("attachment") + "”";
   if (entry.kind == "attached") return "Attached " + title;
+  if (entry.kind == "detached") return "Removed " + title;
   const bool before = !entry.parent_oids.empty() &&
                       exists_at(repo, entry.parent_oids.front(), entry.attachment_path);
   const bool after = exists_at(repo, entry.last_oid, entry.attachment_path);
@@ -358,7 +435,7 @@ CardHistoryPage CardHistoryService::list(
     const std::string& card_id,
     std::size_t limit,
     const std::optional<std::string>& cursor,
-    const AttachmentPaths& attachments
+    const CardAttachments& attachments
 ) const {
   if (card_id.size() < 4) throw std::invalid_argument("card_id is invalid");
   if (limit == 0 || limit > 200)
@@ -377,8 +454,8 @@ CardHistoryPage CardHistoryService::list(
       paths[0].generic_string(),
       paths[1].generic_string()
   };
-  for (const auto& [path, attachment] : attachments)
-    paths.emplace_back(path);
+  // Texts and translations are resources of their own; watching them all also finds deleted ones.
+  if (!attachments.resources.empty()) paths.emplace_back("resources");
   auto raw_cursor = cursor;
   std::optional<std::string> last_consumed_oid;
   bool source_has_more = true;
@@ -399,19 +476,25 @@ CardHistoryPage CardHistoryService::list(
     }
 
     for (const auto& commit : commits) {
-      // Only the card's own edits group; attachment events always stand alone.
-      const bool card_commit = attachments.empty() ||
-                               std::ranges::any_of(commit.changed_paths, [&](const auto& path) {
-                                 return card_paths.contains(path);
-                               });
-      // An attachment's own file also changes when it is uploaded or moved; that isn't an event.
-      if (!card_commit && std::ranges::all_of(commit.changed_paths, [&](const auto& path) {
-            const auto found = attachments.find(path);
-            return found == attachments.end() || found->second.kind == "attached";
-          })) {
-        last_consumed_oid = commit.oid;
-        continue;
+      const bool card_commit = std::ranges::any_of(commit.changed_paths, [&](const auto& path) {
+        return card_paths.contains(path);
+      });
+      // A text or translation of an attachment. An attachment's own file also changes when it is
+      // uploaded or moved; that isn't an event.
+      std::optional<std::pair<std::string, AttachmentPath>> event;
+      if (!card_commit) {
+        for (const auto& path : commit.changed_paths) {
+          auto file = attachment_file(repo, project, commit, path, attachments);
+          if (!file || file->kind == "attached") continue;
+          event.emplace(path, std::move(*file));
+          break;
+        }
+        if (!event) {
+          last_consumed_oid = commit.oid;
+          continue;
+        }
       }
+      // Only the card's own edits group; attachment events always stand alone.
       if (!page.entries.empty() && card_commit && !page.entries.back().resource_id &&
           may_group(page.entries.back(), commit)) {
         auto& entry = page.entries.back();
@@ -444,9 +527,19 @@ CardHistoryPage CardHistoryService::list(
       entry.started_at = commit.committed_at;
       entry.ended_at = commit.committed_at;
       entry.kind = kind_for(commit);
-      apply_attachment(entry, commit, card_paths, attachments);
       entry.commit_count = 1;
       entry.is_merge = commit.parent_oids.size() > 1;
+      if (event && !entry.is_merge) {
+        const auto& [path, file] = *event;
+        entry.kind = file.kind;
+        entry.attachment_path = path;
+        entry.resource_id = file.resource_id;
+        entry.resource_title = file.title;
+        entry.linked_resource_id = file.linked_resource_id;
+        if (!file.language.empty()) entry.language = file.language;
+      } else if (entry.kind == "links" && !entry.is_merge) {
+        apply_link_change(entry, repo, project, card_id, commit, attachments);
+      }
       entry.saves.push_back(
           {.oid = commit.oid,
            .parent_oids = commit.parent_oids,
