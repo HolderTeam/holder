@@ -33,10 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import team.holder.android.OnDeviceMlKit
 import team.holder.android.language.LanguageDownloadPrompt
 import team.holder.android.language.PrimaryLanguage
+import team.holder.android.language.choosePrimaryLanguage
 import team.holder.android.language.TranslationModels
 import team.holder.android.language.languageDisplayName
 import team.holder.android.language.rememberLanguageDownload
@@ -54,6 +56,7 @@ fun LanguagesSettingsScreen(onBack: () -> Unit, onTranslationClick: () -> Unit) 
     var choosing by rememberSaveable { mutableStateOf(false) }
     val downloadLanguage = rememberLanguageDownload()
     val scope = rememberCoroutineScope()
+    var offer by remember { mutableStateOf<Job?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -94,13 +97,20 @@ fun LanguagesSettingsScreen(onBack: () -> Unit, onTranslationClick: () -> Unit) 
             selected = current,
             onSelect = { language ->
                 choosing = false
-                scope.launch {
-                    PrimaryLanguage.set(context, language)
-                    // The language is needed to translate into it; ask for it now, as Settings would.
-                    if (allowed == true) {
-                        TranslationModels.refresh(context)
-                        if (language !in TranslationModels.downloaded.value.orEmpty()) downloadLanguage.request(language)
-                    }
+                // A later choice replaces this one, so an earlier language is never offered.
+                offer?.cancel()
+                offer = scope.launch {
+                    choosePrimaryLanguage(
+                        language,
+                        offerDownload = allowed == true,
+                        save = { PrimaryLanguage.set(context, it) },
+                        current = { PrimaryLanguage.get(context) },
+                        installed = {
+                            TranslationModels.refresh(context)
+                            TranslationModels.downloaded.value.orEmpty()
+                        },
+                        request = downloadLanguage::request,
+                    )
                 }
             },
             onDismiss = { choosing = false },

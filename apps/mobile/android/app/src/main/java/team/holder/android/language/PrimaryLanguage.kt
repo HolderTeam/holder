@@ -1,6 +1,7 @@
 package team.holder.android.language
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -24,3 +25,28 @@ internal object PrimaryLanguage {
 /** A stored language ML Kit can translate into, or English. */
 internal fun primaryLanguageOrDefault(stored: String?): String =
     stored?.let(::translatableLanguage) ?: TranslationModels.BUILT_IN
+
+/**
+ * Saves [language] as the Primary language and, when [offerDownload], offers to download it if
+ * it isn't on the device. Nothing is offered if reading the downloaded languages fails (Holder
+ * asks again when it needs the language) or if the user has chosen another language meanwhile.
+ */
+internal suspend fun choosePrimaryLanguage(
+    language: String,
+    offerDownload: Boolean,
+    save: suspend (String) -> Unit,
+    current: suspend () -> String,
+    installed: suspend () -> Set<String>,
+    request: (String) -> Unit,
+) {
+    save(language)
+    if (!offerDownload) return
+    val downloaded = try {
+        installed()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        return
+    }
+    if (language !in downloaded && current() == language) request(language)
+}
