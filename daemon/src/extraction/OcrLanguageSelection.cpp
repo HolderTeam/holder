@@ -1,7 +1,6 @@
 #include "extraction/OcrLanguageSelection.h"
 
 #include "translation/LanguageAction.h"
-#include "translation/LanguageDetection.h"
 
 #include <algorithm>
 #include <array>
@@ -112,9 +111,13 @@ ExtractedText extract_with_automatic_ocr(
          return planning::Observation{{LanguageSample{.value = sample_id}}, std::move(detail)};
        }}
   );
-  actions.push_back(translation::detect_language_action(sample_id, [&] {
-    return std::span{sample};
-  }));
+  actions.push_back(translation::detect_language_action(
+      sample_id,
+      [&] {
+        return std::span{sample};
+      },
+      translation::InconclusiveWindows::Skip
+  ));
 
   std::string selected;
   actions.push_back(

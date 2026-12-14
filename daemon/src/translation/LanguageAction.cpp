@@ -1,12 +1,11 @@
 #include "translation/LanguageAction.h"
 
-#include "translation/LanguageDetection.h"
-
 namespace holder::translation {
 
 planning::AvailableAction detect_language_action(
     std::string sample_id,
-    std::function<std::span<const contract::ExtractionPage>()> pages
+    std::function<std::span<const contract::ExtractionPage>()> pages,
+    InconclusiveWindows inconclusive
 ) {
   using namespace contract;
   Action action{
@@ -17,27 +16,33 @@ planning::AvailableAction detect_language_action(
   };
   return {
       std::move(action),
-      [sample_id = std::move(sample_id), pages = std::move(pages)](const State&) {
-        std::vector<int> classified_pages;
-        auto evidence = [&] {
-          if (classified_pages.empty()) return std::string{};
+      [sample_id = std::move(sample_id), pages = std::move(pages), inconclusive](const State&) {
+        LanguageDetectionEvidence evidence;
+        auto describe_evidence = [&] {
+          if (evidence.examined_pages.empty()) return std::string{};
           std::string numbers;
-          for (const int page : classified_pages) {
+          for (const int page : evidence.examined_pages) {
             if (!numbers.empty()) numbers += ", ";
             numbers += std::to_string(page);
           }
-          return " libexttextcat examined pages " + numbers + " of " + sample_id + ".";
+          auto detail = " libexttextcat examined pages " + numbers + " of " + sample_id + ".";
+          if (evidence.inconclusive_windows == 1)
+            detail += " One window was inconclusive.";
+          else if (evidence.inconclusive_windows > 1)
+            detail += " " + std::to_string(evidence.inconclusive_windows) +
+                      " windows were inconclusive.";
+          return detail;
         };
         try {
-          auto value = detect_source_language(pages(), &classified_pages);
+          auto value = detect_source_language(pages(), inconclusive, evidence);
           return planning::Observation{
               {SourceLanguage{.value = value}},
-              "libexttextcat identified " + value + "." + evidence()
+              "libexttextcat identified " + value + "." + describe_evidence()
           };
         } catch (const ConflictingSourceLanguage& error) {
-          return planning::Observation{{}, error.what() + evidence(), true};
+          return planning::Observation{{}, error.what() + describe_evidence(), true};
         } catch (const SourceLanguageError& error) {
-          return planning::Observation{{}, error.what() + evidence()};
+          return planning::Observation{{}, error.what() + describe_evidence()};
         }
       }
   };
@@ -57,7 +62,8 @@ std::string resolve_source_language(
           sample_id,
           [pages] {
             return pages;
-          }
+          },
+          InconclusiveWindows::Reject
       )},
       stop
   );

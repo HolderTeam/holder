@@ -229,12 +229,13 @@ and German findings to their corresponding installed Tesseract settings.
 
 The preview records the Actions that actually ran, including sample pages,
 the recognizer, the detected language, and the configuration selected.
-A PDF that needs no OCR reports that result directly. If automatic selection
-is inconclusive, a sample contains conflicting evidence, or the detected
-language has no usable configuration, the preview asks for an explicit
-choice. Automatic selection uses installed capabilities and never downloads
-a pack. Omitting the preview language continues to use the configured
-default, as does background OCR.
+A PDF that needs no OCR reports that result directly. Automatic selection
+skips inconclusive text windows and requires at least one conclusive language
+finding. If findings disagree, there is no conclusive finding, or the detected
+language has no usable configuration, the preview asks for an explicit choice.
+Automatic selection uses installed capabilities and never downloads a pack.
+Omitting the preview language continues to use the configured default, as
+does background OCR.
 
 Translation previews use the same language detection Action on saved text
 when the source language is omitted. The translation job exposes the Action

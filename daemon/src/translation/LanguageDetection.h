@@ -2,9 +2,11 @@
 
 #include "api/Contract.h"
 
+#include <cstddef>
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace holder::translation {
 
@@ -16,13 +18,21 @@ struct ConflictingSourceLanguage : SourceLanguageError {
   using SourceLanguageError::SourceLanguageError;
 };
 
+enum class InconclusiveWindows { Reject, Skip };
+
+struct LanguageDetectionEvidence {
+  std::vector<int> examined_pages;
+  std::size_t inconclusive_windows = 0;
+};
+
 bool source_language_detection_enabled();
 
-// Suggest a language for saved text, using local fingerprints independently of installed
-// translation models. Throws SourceLanguageError if evidence or fingerprints are unavailable.
+// Detect a language with local fingerprints. Conclusive windows must agree.
+// Throws SourceLanguageError if the evidence is insufficient or fingerprints are unavailable.
 std::string detect_source_language(
     std::span<const holder::contract::ExtractionPage> pages,
-    std::vector<int>* classified_pages = nullptr
+    InconclusiveWindows inconclusive,
+    LanguageDetectionEvidence& evidence
 );
 
 } // namespace holder::translation

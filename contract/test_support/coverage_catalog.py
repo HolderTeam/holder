@@ -304,7 +304,10 @@ SCENARIOS = (
     *(("test_extractions", f"test_automatic_ocr_and_translation_reuse_language_detection[{case}]",
        "Automatic OCR samples French scan pages and returns an observed selection trace",
        ("HTTP",), ("preview_pdf_extraction", "save_pdf_extraction_preview", "get_extraction_ocr"))
-      for case in ("scan", "embedded-cover", "french-only")),
+      for case in ("scan", "embedded-cover", "french-only", "catalog-cover")),
+    ("test_extractions", "test_automatic_ocr_and_translation_reuse_language_detection[conflicting-scans]",
+     "Ask for an explicit OCR language when sampled scans give conflicting findings",
+     ("HTTP",), ("preview_pdf_extraction",)),
     ("test_extractions", "test_automatic_ocr_and_translation_reuse_language_detection[no-recognizers]",
      "Explain unavailable OCR recognizers when automatic selection cannot obtain a sample",
      ("HTTP",), ("preview_pdf_extraction",)),
