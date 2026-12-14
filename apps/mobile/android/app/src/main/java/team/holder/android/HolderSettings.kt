@@ -48,6 +48,7 @@ object HolderSettings {
     private val EDITOR_SESSION_PROJECT_ID = stringPreferencesKey("editor_session_project_id")
     private val EDITOR_SESSION_CARD_ID = stringPreferencesKey("editor_session_card_id")
     private val EDITOR_SESSION_RECOVERY_KEY = stringPreferencesKey("editor_session_recovery_key")
+    private val PRIMARY_LANGUAGE = stringPreferencesKey("primary_language")
 
     const val DEFAULT_BACKGROUND_SYNC_INTERVAL_MINUTES = 15
 
@@ -80,6 +81,14 @@ object HolderSettings {
             it[AUTOMATIC_RECOGNITION] = enabled == false
             it.remove(ATTACHMENT_CHOICE_PENDING)
         }
+    }
+
+    // Storage for the Primary language. Use PrimaryLanguage, which checks the value.
+    internal fun primaryLanguageTag(context: Context): Flow<String?> =
+        context.settingsDataStore.data.map { it[PRIMARY_LANGUAGE] }
+
+    internal suspend fun setPrimaryLanguageTag(context: Context, language: String) {
+        context.settingsDataStore.edit { it[PRIMARY_LANGUAGE] = language }
     }
 
     /** When true, cards are edited with a distinct Title field (today's behavior). When
