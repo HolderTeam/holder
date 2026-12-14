@@ -35,4 +35,24 @@ class StagedImportFileTest {
     fun aBlankNameFallsBackToFile() {
         assertEquals("file", stagedImportFile(staging, "").name)
     }
+
+    @Test
+    fun aNameThatIsOnlyAnExtensionKeepsItsType() {
+        // Core reads ".pdf" as a name with no extension, which would skip PDF indexing.
+        assertEquals("file.pdf", stagedImportFile(staging, ".pdf", "pdf").name)
+        assertEquals("file.PDF", stagedImportFile(staging, ".PDF", "pdf").name)
+    }
+
+    @Test
+    fun aNameWithoutAnExtensionTakesThePickersType() {
+        assertEquals("Scan 2026.pdf", stagedImportFile(staging, "Scan 2026", "pdf").name)
+        assertEquals(".notes.pdf", stagedImportFile(staging, ".notes", "pdf").name)
+        assertEquals("report..pdf", stagedImportFile(staging, "report.", "pdf").name)
+    }
+
+    @Test
+    fun anExistingExtensionIsKept() {
+        assertEquals("notes.txt", stagedImportFile(staging, "notes.txt", "pdf").name)
+        assertEquals("Scan 2026", stagedImportFile(staging, "Scan 2026", null).name)
+    }
 }

@@ -3,6 +3,7 @@ package team.holder.android.resource
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +34,9 @@ suspend fun attachPickedFile(
     withContext(Dispatchers.IO) {
         val location = ConnectedStorageProviders.ensureLocationForProject(context, projectId, providerId)
         val displayName = queryDisplayName(context, uri) ?: "file"
-        val stagedFile = stagedImportFile(File(context.cacheDir, "attach-staging"), displayName)
+        val extension = context.contentResolver.getType(uri)
+            ?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+        val stagedFile = stagedImportFile(File(context.cacheDir, "attach-staging"), displayName, extension)
         try {
             val opened = context.contentResolver.openInputStream(uri)
                 ?: error("could not open the picked file")
@@ -53,9 +56,15 @@ suspend fun attachPickedFile(
 /**
  * Where to copy a picked file before import. Core names the resource after the file, so the file
  * keeps its real name; a fresh folder for each import keeps two files of the same name apart.
+ * Core decides the file's type from its extension, so a name without one (such as ".pdf" or
+ * "Scan") takes [extension], the one the picker's type implies.
  */
-internal fun stagedImportFile(staging: File, displayName: String): File {
-    val name = File(displayName).name.ifBlank { "file" }
+internal fun stagedImportFile(staging: File, displayName: String, extension: String? = null): File {
+    var name = File(displayName).name.ifBlank { "file" }
+    val dot = name.lastIndexOf('.')
+    if (!extension.isNullOrBlank() && (dot <= 0 || dot == name.lastIndex)) {
+        name = if (name.equals(".$extension", ignoreCase = true)) "file$name" else "$name.$extension"
+    }
     val folder = File(staging, UUID.randomUUID().toString()).apply { mkdirs() }
     return File(folder, name)
 }
