@@ -2480,6 +2480,10 @@ holder_card_history_entry to_c(holder_arena* arena, const contract::CardHistoryE
   out.commit_count = value.commit_count;
   out.is_merge = value.is_merge;
   out.saves = to_c_list(arena, value.saves);
+  out.resource_id = copy_text(arena, value.resource_id);
+  out.linked_resource_id = copy_text(arena, value.linked_resource_id);
+  out.resource_title = copy_text(arena, value.resource_title);
+  out.language = copy_text(arena, value.language);
   return out;
 }
 

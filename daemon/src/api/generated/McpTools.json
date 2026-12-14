@@ -5087,7 +5087,7 @@
               "kind": {
                 "type": "string",
                 "title": "Kind",
-                "description": "The kind of change shown."
+                "description": "The kind of change shown: attached, attachment_text and attachment_translation are events of\nthe card's attachments."
               },
               "summary": {
                 "type": "string",
@@ -5114,6 +5114,24 @@
                 "type": "array",
                 "title": "Saves",
                 "description": "Exact saved commits in chronological order."
+              },
+              "resource_id": {
+                "$ref": "#/$defs/ResourceId",
+                "description": "For an attachment event, the attached resource."
+              },
+              "linked_resource_id": {
+                "$ref": "#/$defs/ResourceId",
+                "description": "For a text or translation event, the saved text or translation to open."
+              },
+              "resource_title": {
+                "type": "string",
+                "title": "Resource Title",
+                "description": "For an attachment event, the first line of the attachment's text, else its file name."
+              },
+              "language": {
+                "type": "string",
+                "title": "Language",
+                "description": "For a translation event, the language translated into."
               }
             },
             "additionalProperties": false,
@@ -5205,6 +5223,10 @@
             ],
             "title": "CardHistorySave",
             "description": "One exact commit saved for a card."
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
           }
         }
       }

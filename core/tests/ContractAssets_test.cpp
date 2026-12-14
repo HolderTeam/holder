@@ -949,3 +949,62 @@ TEST_CASE("Every file of an attached resource is summarised", "[asset-translatio
   CHECK(summaries.at(1).asset_id == "second-asset");
   CHECK(summaries.at(1).resource_id == pdf.resource_id);
 }
+
+TEST_CASE(
+    "A card's history includes attaching a file, reading its text and translating it",
+    "[asset-translation][history]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("bibliotheque.pdf", "%PDF-1.4\nhistory fixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  contract::NewResource extraction;
+  extraction.type = "extraction";
+  extraction.label = "Bibliothèque";
+  extraction.metadata = holder::model::ResourceMetadata{
+      {"extraction.source.resource_id", {pdf.resource_id}},
+      {"extraction.source.asset_id", {pdf.asset_id}},
+      {"extraction.source.plaintext_sha256", {asset.plaintext_sha256}},
+      {"extraction.operation", {"pdf_embedded_text"}},
+      {"extraction.processor", {"test"}},
+      {"extraction.processor_version", {"1"}},
+      {"extraction.text_layout", {"reading_order"}},
+      {"extraction.pages", {"Horaires de la bibliothèque"}},
+  };
+  const auto text = contract::create_resource(host.context, host.project_id, extraction);
+  contract::ResourceUpdate correction;
+  correction.metadata = holder::model::ResourceMetadata{
+      {"extraction.pages", {"Horaires de la bibliothèque\nLundi"}}
+  };
+  contract::update_resource(host.context, host.project_id, text.resource_id, correction);
+  const auto pinned = contract::pin_extraction(host.context, host.project_id, text.resource_id);
+  const auto translation = contract::create_translation(
+      host.context,
+      host.project_id,
+      {pinned.source,
+       "en",
+       {{1, "Library opening hours\nMonday"}},
+       {"test", "1", std::nullopt, std::nullopt, "fr"}}
+  );
+
+  const auto history =
+      contract::list_card_history(host.context, host.project_id, host.card_id, 50, std::nullopt);
+  std::vector<contract::CardHistoryEntry> events;
+  for (const auto& entry : history.entries)
+    if (entry.resource_id) events.push_back(entry);
+  REQUIRE(events.size() == 4);
+  // Newest first.
+  CHECK(events[0].kind == "attachment_translation");
+  CHECK(events[0].linked_resource_id == translation.resource_id);
+  CHECK(events[0].language == "en");
+  CHECK(events[0].summary == "Translated “Horaires de la bibliothèque” (en)");
+  CHECK(events[1].kind == "attachment_text");
+  CHECK(events[1].summary == "Corrected the text of “Horaires de la bibliothèque”");
+  CHECK(events[2].kind == "attachment_text");
+  CHECK(events[2].linked_resource_id == text.resource_id);
+  CHECK(events[2].summary == "Read the text of “Horaires de la bibliothèque”");
+  CHECK(events[3].kind == "attached");
+  CHECK(events[3].summary == "Attached “Horaires de la bibliothèque”");
+  for (const auto& event : events)
+    CHECK(event.resource_id == pdf.resource_id);
+}

@@ -3,6 +3,7 @@
 #include "git/RevisionReferenceResolver.h"
 #include "model/Project.h"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -35,7 +36,28 @@ struct CardHistoryEntry {
   bool is_merge = false;
   // Ordered from the first save in an editing session to its final save.
   std::vector<CardHistorySave> saves;
+  // Set for the attached, attachment_text and attachment_translation kinds.
+  std::optional<std::string> resource_id;
+  std::optional<std::string> linked_resource_id;
+  std::optional<std::string> resource_title;
+  std::optional<std::string> language;
+  // The attachment file the commit changed; internal to History.
+  std::string attachment_path;
 };
+
+// A file belonging to one of the card's attachments: the attachment's own resource file
+// (kind "attached"), or its saved text ("attachment_text") or a translation
+// ("attachment_translation").
+struct AttachmentPath {
+  std::string kind;
+  std::string resource_id;
+  std::string linked_resource_id;
+  std::string title;
+  std::string language;
+};
+
+// Keyed by the path relative to the project root.
+using AttachmentPaths = std::map<std::string, AttachmentPath>;
 
 struct CardHistoryPage {
   std::optional<std::string> head_oid;
@@ -82,11 +104,14 @@ class CardHistoryService {
   explicit CardHistoryService(std::size_t max_scanned_commits = 10'000)
       : max_scanned_commits_(max_scanned_commits) {}
 
+  // Commits that change the text or translations in attachments are listed alongside the card's
+  // own changes.
   CardHistoryPage list(
       const holder::model::Project& project,
       const std::string& card_id,
       std::size_t limit = 50,
-      const std::optional<std::string>& cursor = std::nullopt
+      const std::optional<std::string>& cursor = std::nullopt,
+      const AttachmentPaths& attachments = {}
   ) const;
 
   CardHistoryComparison compare(

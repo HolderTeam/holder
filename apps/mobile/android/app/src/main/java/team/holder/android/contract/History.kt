@@ -115,7 +115,7 @@ data class CardHistoryEntry(
     val startedAt: Long,
     /** When the last commit was committed. */
     val endedAt: Long,
-    /** The kind of change shown. */
+    /** The kind of change shown: attached, attachment_text and attachment_translation are events of the card's attachments. */
     val kind: String,
     /** A short description of the change. */
     val summary: String,
@@ -125,6 +125,14 @@ data class CardHistoryEntry(
     val isMerge: Boolean,
     /** Exact saved commits in chronological order. */
     val saves: List<CardHistorySave>,
+    /** For an attachment event, the attached resource. */
+    val resourceId: String? = null,
+    /** For a text or translation event, the saved text or translation to open. */
+    val linkedResourceId: String? = null,
+    /** For an attachment event, the first line of the attachment's text, else its file name. */
+    val resourceTitle: String? = null,
+    /** For a translation event, the language translated into. */
+    val language: String? = null,
 )
 
 /** One bounded page of saved card changes, newest first. */

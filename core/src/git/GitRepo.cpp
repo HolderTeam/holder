@@ -1849,20 +1849,17 @@ GitHistoryPage GitRepo::history_for_paths(
       throw git_err("git_commit_lookup failed", lookup_rc); // LCOV_EXCL_LINE
     }
 
-    bool touches = false;
+    std::vector<std::string> touched;
     try {
       for (const auto& path : relative_paths) {
-        if (commit_changes_path(repo, commit, path)) {
-          touches = true;
-          break;
-        }
+        if (commit_changes_path(repo, commit, path)) touched.push_back(path.generic_string());
       }
     } catch (...) {
       git_commit_free(commit);
       git_revwalk_free(walk);
       throw;
     }
-    if (!touches) {
+    if (touched.empty()) {
       git_commit_free(commit);
       continue;
     }
@@ -1875,6 +1872,7 @@ GitHistoryPage GitRepo::history_for_paths(
 
     GitHistoryCommit item;
     item.oid = oid_text;
+    item.changed_paths = std::move(touched);
     const auto parent_count = git_commit_parentcount(commit);
     item.parent_oids.reserve(parent_count);
     for (unsigned int i = 0; i < parent_count; ++i) {

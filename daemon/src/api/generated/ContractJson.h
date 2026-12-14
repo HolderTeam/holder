@@ -7459,6 +7459,12 @@ inline json codec<holder::contract::CardHistoryEntry>::encode(
   result["commit_count"] = codec<std::int32_t>::encode(value.commit_count);
   result["is_merge"] = codec<bool>::encode(value.is_merge);
   result["saves"] = codec<std::vector<holder::contract::CardHistorySave>>::encode(value.saves);
+  if (value.resource_id) result["resource_id"] = codec<std::string>::encode(*value.resource_id);
+  if (value.linked_resource_id)
+    result["linked_resource_id"] = codec<std::string>::encode(*value.linked_resource_id);
+  if (value.resource_title)
+    result["resource_title"] = codec<std::string>::encode(*value.resource_title);
+  if (value.language) result["language"] = codec<std::string>::encode(*value.language);
   return result;
 }
 inline holder::contract::CardHistoryEntry codec<holder::contract::CardHistoryEntry>::decode(
@@ -7469,7 +7475,9 @@ inline holder::contract::CardHistoryEntry codec<holder::contract::CardHistoryEnt
     if (it.key() != "first_oid" && it.key() != "last_oid" && it.key() != "parent_oids" &&
         it.key() != "visible_parent_oids" && it.key() != "author" && it.key() != "started_at" &&
         it.key() != "ended_at" && it.key() != "kind" && it.key() != "summary" &&
-        it.key() != "commit_count" && it.key() != "is_merge" && it.key() != "saves")
+        it.key() != "commit_count" && it.key() != "is_merge" && it.key() != "saves" &&
+        it.key() != "resource_id" && it.key() != "linked_resource_id" &&
+        it.key() != "resource_title" && it.key() != "language")
       throw std::invalid_argument("CardHistoryEntry has no field " + it.key());
   holder::contract::CardHistoryEntry out;
   if (value.contains("first_oid") && !value.at("first_oid").is_null()) {
@@ -7574,6 +7582,50 @@ inline holder::contract::CardHistoryEntry codec<holder::contract::CardHistoryEnt
     out.saves = decode_field<std::vector<holder::contract::CardHistorySave>>(item, "saves");
   } else {
     throw std::invalid_argument("saves is required and must not be null");
+  }
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (value.contains("resource_id")) {
+    throw std::invalid_argument("resource_id must not be null");
+  }
+  if (value.contains("linked_resource_id") && !value.at("linked_resource_id").is_null()) {
+    const auto& item = value.at("linked_resource_id");
+    out.linked_resource_id = check_text(
+        decode_field<std::string>(item, "linked_resource_id"),
+        "linked_resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (value.contains("linked_resource_id")) {
+    throw std::invalid_argument("linked_resource_id must not be null");
+  }
+  if (value.contains("resource_title") && !value.at("resource_title").is_null()) {
+    const auto& item = value.at("resource_title");
+    out.resource_title = check_text(
+        decode_field<std::string>(item, "resource_title"),
+        "resource_title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (value.contains("resource_title")) {
+    throw std::invalid_argument("resource_title must not be null");
+  }
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (value.contains("language")) {
+    throw std::invalid_argument("language must not be null");
   }
   return out;
 }

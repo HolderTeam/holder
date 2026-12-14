@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast
 from attrs import define as _attrs_define
 from typing_extensions import Self
 
+from ..types import UNSET, Unset
+
 if TYPE_CHECKING:
     from ..models.card_history_save import CardHistorySave
     from ..models.history_author import HistoryAuthor
@@ -27,11 +29,17 @@ class CardHistoryEntry:
         author (HistoryAuthor): The author recorded on a Git commit.
         started_at (int): When the first commit was authored.
         ended_at (int): When the last commit was committed.
-        kind (str): The kind of change shown.
+        kind (str): The kind of change shown: attached, attachment_text and attachment_translation are events of
+            the card's attachments.
         summary (str): A short description of the change.
         commit_count (int): The number of commits grouped in this entry.
         is_merge (bool): Whether this entry includes a merge commit.
         saves (list[CardHistorySave]): Exact saved commits in chronological order.
+        resource_id (str | Unset):
+        linked_resource_id (str | Unset):
+        resource_title (str | Unset): For an attachment event, the first line of the attachment's text, else its file
+            name.
+        language (str | Unset): For a translation event, the language translated into.
     """
 
     first_oid: str
@@ -46,6 +54,10 @@ class CardHistoryEntry:
     commit_count: int
     is_merge: bool
     saves: list[CardHistorySave]
+    resource_id: str | Unset = UNSET
+    linked_resource_id: str | Unset = UNSET
+    resource_title: str | Unset = UNSET
+    language: str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         first_oid = self.first_oid
@@ -75,6 +87,14 @@ class CardHistoryEntry:
             saves_item = saves_item_data.to_dict()
             saves.append(saves_item)
 
+        resource_id = self.resource_id
+
+        linked_resource_id = self.linked_resource_id
+
+        resource_title = self.resource_title
+
+        language = self.language
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -93,6 +113,14 @@ class CardHistoryEntry:
                 "saves": saves,
             }
         )
+        if resource_id is not UNSET:
+            field_dict["resource_id"] = resource_id
+        if linked_resource_id is not UNSET:
+            field_dict["linked_resource_id"] = linked_resource_id
+        if resource_title is not UNSET:
+            field_dict["resource_title"] = resource_title
+        if language is not UNSET:
+            field_dict["language"] = language
 
         return field_dict
 
@@ -131,6 +159,14 @@ class CardHistoryEntry:
 
             saves.append(saves_item)
 
+        resource_id = d.pop("resource_id", UNSET)
+
+        linked_resource_id = d.pop("linked_resource_id", UNSET)
+
+        resource_title = d.pop("resource_title", UNSET)
+
+        language = d.pop("language", UNSET)
+
         card_history_entry = cls(
             first_oid=first_oid,
             last_oid=last_oid,
@@ -144,6 +180,10 @@ class CardHistoryEntry:
             commit_count=commit_count,
             is_merge=is_merge,
             saves=saves,
+            resource_id=resource_id,
+            linked_resource_id=linked_resource_id,
+            resource_title=resource_title,
+            language=language,
         )
 
         return card_history_entry

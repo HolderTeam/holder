@@ -305,6 +305,77 @@ void bound_object_history(const nlohmann::json& data) {
 
 } // namespace
 
+namespace {
+
+std::string first_line(const std::vector<std::string>& pages) {
+  constexpr std::string_view blank = " \t\r\f\v";
+  for (const auto& page : pages) {
+    std::size_t start = 0;
+    while (start <= page.size()) {
+      const auto end = std::min(page.find_first_of("\r\n", start), page.size());
+      const auto line = std::string_view(page).substr(start, end - start);
+      const auto first = line.find_first_not_of(blank);
+      if (first != std::string_view::npos)
+        return std::string(line.substr(first, line.find_last_not_of(blank) - first + 1));
+      start = end + 1;
+    }
+  }
+  return {};
+}
+
+std::string single(const holder::model::Resource& resource, const char* key) {
+  const auto found = resource.metadata.find(key);
+  return found == resource.metadata.end() || found->second.size() != 1 ? std::string()
+                                                                       : found->second.front();
+}
+
+// The files of the card's current attachments: each attachment, its saved text and its
+// translations, so their history appears with the card's.
+holder::history::AttachmentPaths card_attachment_paths(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& card_id
+) {
+  holder::history::AttachmentPaths paths;
+  holder::resource::ResourceRepo resources(db);
+  for (const auto& attachment : resources.list_for_card(project_id, card_id, 1000)) {
+    const auto bundle = resources.get_bundle(attachment.resource_id);
+    if (!bundle || bundle->assets.empty()) continue;
+    const auto& asset = bundle->assets.front();
+    std::string title;
+    std::vector<std::string> text_ids;
+    for (const auto& extraction :
+         resources.list_for_extraction_source(project_id, asset.asset_id)) {
+      if (single(extraction, "extraction.source.resource_id") != attachment.resource_id) continue;
+      text_ids.push_back(extraction.resource_id);
+      if (title.empty()) {
+        const auto pages = extraction.metadata.find("extraction.pages");
+        if (pages != extraction.metadata.end()) title = first_line(pages->second);
+      }
+    }
+    if (title.empty()) title = asset.original_filename;
+    const auto& id = attachment.resource_id;
+    paths[holder::resource::resource_rel_path(id)] = {"attached", id, {}, title, {}};
+    for (const auto& text_id : text_ids)
+      paths[holder::resource::resource_rel_path(text_id)] =
+          {"attachment_text", id, text_id, title, {}};
+    for (const auto& translation :
+         resources.translation_sources_for_asset(project_id, asset.asset_id)) {
+      const auto saved = resources.get(translation.translation_id);
+      paths[holder::resource::resource_rel_path(translation.translation_id)] = {
+          "attachment_translation",
+          id,
+          translation.translation_id,
+          title,
+          saved ? single(*saved, "translation.target_language") : std::string()
+      };
+    }
+  }
+  return paths;
+}
+
+} // namespace
+
 CardHistoryPage list_card_history(
     holder_context& context,
     std::string project_id,
@@ -319,7 +390,8 @@ CardHistoryPage list_card_history(
         project,
         card_id,
         static_cast<std::size_t>(limit),
-        cursor && !cursor->empty() ? cursor : std::nullopt
+        cursor && !cursor->empty() ? cursor : std::nullopt,
+        card_attachment_paths(context.db, project_id, card_id)
     );
     CardHistoryPage out{page.head_oid, {}, page.next_cursor, page.scan_limited};
     nlohmann::json entries = nlohmann::json::array();
@@ -336,7 +408,11 @@ CardHistoryPage list_card_history(
           entry.summary,
           static_cast<std::int32_t>(entry.commit_count),
           entry.is_merge,
-          {}
+          {},
+          entry.resource_id,
+          entry.linked_resource_id,
+          entry.resource_title,
+          entry.language
       };
       nlohmann::json saves = nlohmann::json::array();
       for (const auto& save : entry.saves) {
@@ -365,6 +441,12 @@ CardHistoryPage list_card_history(
            {"is_merge", item.is_merge},
            {"saves", std::move(saves)}}
       );
+      for (const auto& [key, value] :
+           {std::pair{"resource_id", item.resource_id},
+            std::pair{"linked_resource_id", item.linked_resource_id},
+            std::pair{"resource_title", item.resource_title},
+            std::pair{"language", item.language}})
+        if (value) entries.back()[key] = *value;
       out.entries.push_back(std::move(item));
     }
     bound_object_history(
