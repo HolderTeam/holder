@@ -6,6 +6,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -101,7 +102,7 @@ internal suspend fun translateAttachmentText(
     )
     if (missing.isNotEmpty()) {
         retryIfTargetChanged(target, current = { PrimaryLanguage.get(context) }) {
-            AttachmentTranslationNeeds.retry(context)
+            AttachmentTranslationNeeds.retry(context, everything = true)
         }
         return AttachmentTranslationOutcome.NeedsLanguages(missing)
     }
@@ -242,29 +243,47 @@ internal object AttachmentTranslationNeeds {
      * when no callback is left to queue the retry. Only waits that can go ahead now are retried.
      */
     suspend fun resume(context: Context) {
-        val waiting = all(context).map { (project, extraction) -> languages(context, project, extraction) }
-        if (waiting.isEmpty() || OnDeviceMlKit.allowed(context).first() != true) return
-        TranslationModels.refresh(context)
-        if (readyToResume(waiting, TranslationModels.downloaded.value.orEmpty())) retry(context)
+        if (ready(context).isNotEmpty()) retry(context)
     }
 
-    /** Tries the waiting translations again, such as after a language download. */
-    fun retry(context: Context) {
+    /**
+     * The waits that can go ahead with the languages on this device. Empty when ML Kit isn't
+     * allowed.
+     */
+    suspend fun ready(context: Context): List<Pair<String, String>> {
+        val waits = all(context)
+        if (waits.isEmpty() || OnDeviceMlKit.allowed(context).first() != true) return emptyList()
+        TranslationModels.refresh(context)
+        val installed = TranslationModels.downloaded.value.orEmpty()
+        return waitsToRun(waits.map { it to languages(context, it.first, it.second) }, installed, everything = false)
+    }
+
+    /**
+     * Tries the waiting translations again: those that can go ahead now, such as after a language
+     * download, or with [everything], every wait, as after a Primary language change, which
+     * changes which languages each needs.
+     */
+    fun retry(context: Context, everything: Boolean = false) {
         if (all(context).isEmpty()) return
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             "attachment-translation-retry",
             ExistingWorkPolicy.APPEND_OR_REPLACE,
-            OneTimeWorkRequestBuilder<AttachmentTranslationRetryWorker>().build(),
+            OneTimeWorkRequestBuilder<AttachmentTranslationRetryWorker>()
+                .setInputData(workDataOf(EVERYTHING to everything))
+                .build(),
         )
     }
+
+    internal const val EVERYTHING = "everything"
 }
 
 /**
- * Whether any wait can go ahead with the [installed] languages: all of its languages are
- * there, or it has none because its translation failed and waits only for a retry.
+ * The waits to run: with [everything], all of them; otherwise those that can go ahead with the
+ * [installed] languages, because all of their languages are there, or they have none because
+ * their translation failed and waits only for a retry.
  */
-internal fun readyToResume(waiting: List<List<String>>, installed: Set<String>): Boolean =
-    waiting.any { languages -> languages.all { it in installed } }
+internal fun <T> waitsToRun(waits: List<Pair<T, List<String>>>, installed: Set<String>, everything: Boolean): List<T> =
+    waits.filter { (_, languages) -> everything || languages.all { it in installed } }.map { it.first }
 
 /** What the retry worker does with a waiting translation that failed. */
 internal enum class AfterTranslationError {
@@ -294,8 +313,14 @@ class AttachmentTranslationRetryWorker(context: Context, params: WorkerParameter
                 context, java.io.File(context.filesDir, "holder"),
                 context.assets.open("schema.sql").bufferedReader().use { it.readText() },
             )
+            val waits = if (inputData.getBoolean(AttachmentTranslationNeeds.EVERYTHING, false)) {
+                AttachmentTranslationNeeds.all(context)
+            } else {
+                // The rest are still missing a language: identifying theirs again would change nothing.
+                AttachmentTranslationNeeds.ready(context)
+            }
             var retry = false
-            for ((project, extraction) in AttachmentTranslationNeeds.all(context)) {
+            for ((project, extraction) in waits) {
                 try {
                     translateAttachmentText(context, project, extraction)
                 } catch (cancelled: CancellationException) {

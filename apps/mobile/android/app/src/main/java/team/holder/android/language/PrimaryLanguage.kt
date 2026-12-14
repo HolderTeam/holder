@@ -20,7 +20,8 @@ internal object PrimaryLanguage {
 
     suspend fun set(context: Context, language: String) {
         HolderSettings.setPrimaryLanguageTag(context, primaryLanguageOrDefault(language))
-        AttachmentTranslationNeeds.retry(context)
+        // Every wait needs working out again for the new language.
+        AttachmentTranslationNeeds.retry(context, everything = true)
     }
 }
 

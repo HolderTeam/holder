@@ -3,10 +3,12 @@ package team.holder.android.language
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,7 +46,9 @@ class TranslationModelCatalogueTest {
         store: TranslationModelStore,
         allowed: MutableStateFlow<Boolean?> = MutableStateFlow(true),
         unmetered: MutableStateFlow<Boolean> = MutableStateFlow(true),
-    ) = TranslationModelCatalogue(this, store, allowed, unmetered, builtIn = "en")
+        requests: DownloadRequests = MemoryDownloadRequests(),
+        onDownloaded: (String) -> Unit = {},
+    ) = TranslationModelCatalogue(this, store, allowed, unmetered, builtIn = "en", onDownloaded, requests)
 
     @Test
     fun refreshThatOverlapsAFinishedDownloadDoesNotUndoIt() = runBlocking {
@@ -150,5 +154,71 @@ class TranslationModelCatalogueTest {
         withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
 
         assertEquals(listOf("fr" to true), store.downloads)
+    }
+
+    @Test
+    fun aFinishedDownloadIsNoLongerSaved() = runBlocking {
+        val requests = MemoryDownloadRequests()
+        val catalogue = catalogue(FakeStore(), requests = requests)
+        catalogue.download("fr", allowMeteredNetwork = true, meteredNow = false)
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+        assertTrue(requests.all().isEmpty())
+    }
+
+    @Test
+    fun aDownloadWaitingForWifiStaysSavedWhenHoldersProcessStops() = runBlocking {
+        val requests = MemoryDownloadRequests()
+        val catalogue = catalogue(FakeStore(), unmetered = MutableStateFlow(false), requests = requests)
+        catalogue.download("fr", allowMeteredNetwork = false, meteredNow = true)
+        coroutineContext.cancelChildren()
+        yield()
+        assertEquals(mapOf("fr" to false), requests.all())
+    }
+
+    @Test
+    fun deletingALanguageForgetsItsDownload() = runBlocking {
+        val requests = MemoryDownloadRequests().apply { save("fr", true) }
+        val catalogue = catalogue(FakeStore().apply { models += "fr" }, requests = requests)
+        catalogue.delete("fr")
+        assertTrue(requests.all().isEmpty())
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+        Unit
+    }
+
+    @Test
+    fun aFailedDownloadIsNoLongerSaved() = runBlocking {
+        val requests = MemoryDownloadRequests()
+        val store = object : TranslationModelStore {
+            override suspend fun downloaded() = emptySet<String>()
+            override suspend fun download(language: String, wifiOnly: Boolean): Unit = throw IllegalStateException("offline")
+            override suspend fun delete(language: String) = Unit
+        }
+        val catalogue = catalogue(store, requests = requests)
+        catalogue.download("fr", allowMeteredNetwork = true, meteredNow = false)
+        withTimeout(5_000) { catalogue.changes.first { it["fr"] is LanguageModelState.Failed } }
+        assertTrue(requests.all().isEmpty())
+    }
+
+    @Test
+    fun aDownloadSavedBeforeARestartIsAskedForAgain() = runBlocking {
+        val store = FakeStore().apply { models += "fr" }
+        val requests = MemoryDownloadRequests().apply { save("fr", true) }
+        val finished = mutableListOf<String>()
+        val catalogue = catalogue(store, requests = requests, onDownloaded = { finished += it })
+        catalogue.resumeDownloads(meteredNow = false)
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+        assertEquals(listOf("fr" to false), store.downloads)
+        assertEquals(listOf("fr"), finished)
+        assertTrue(requests.all().isEmpty())
+    }
+
+    @Test
+    fun savedDownloadsAreDroppedUnderStrictPrivacy() = runBlocking {
+        val store = FakeStore()
+        val requests = MemoryDownloadRequests().apply { save("fr", true) }
+        val catalogue = catalogue(store, allowed = MutableStateFlow(false), requests = requests)
+        catalogue.resumeDownloads(meteredNow = false)
+        assertTrue(store.downloads.isEmpty())
+        assertTrue(requests.all().isEmpty())
     }
 }

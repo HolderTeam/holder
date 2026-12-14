@@ -155,22 +155,30 @@ class AttachmentTranslationTest {
     }
 
     @Test
-    fun aWaitWhoseLanguagesAreNowInstalledResumes() {
-        assertTrue(readyToResume(listOf(listOf("fr")), setOf("en", "fr")))
+    fun aWaitWhoseLanguagesAreNowInstalledRuns() {
+        assertEquals(listOf("a"), waitsToRun(listOf("a" to listOf("fr")), setOf("en", "fr"), everything = false))
     }
 
     @Test
-    fun aWaitStillMissingALanguageStays() {
-        assertEquals(false, readyToResume(listOf(listOf("fr", "de")), setOf("en", "fr")))
+    fun aWaitStillMissingALanguageIsSkipped() {
+        val waits = listOf("a" to listOf("fr", "de"), "b" to listOf("fr"))
+        assertEquals(listOf("b"), waitsToRun(waits, setOf("en", "fr"), everything = false))
     }
 
     @Test
-    fun aFailedTranslationWaitingForARetryResumes() {
-        assertTrue(readyToResume(listOf(listOf("de"), emptyList()), setOf("en")))
+    fun aFailedTranslationWaitingForARetryRuns() {
+        val waits = listOf("a" to listOf("de"), "b" to emptyList())
+        assertEquals(listOf("b"), waitsToRun(waits, setOf("en"), everything = false))
     }
 
     @Test
-    fun nothingWaitingMeansNoRetry() {
-        assertEquals(false, readyToResume(emptyList(), setOf("en")))
+    fun aPrimaryLanguageChangeRunsEveryWait() {
+        val waits = listOf("a" to listOf("de"), "b" to listOf("fr"))
+        assertEquals(listOf("a", "b"), waitsToRun(waits, setOf("en"), everything = true))
+    }
+
+    @Test
+    fun nothingWaitingRunsNothing() {
+        assertTrue(waitsToRun(emptyList<Pair<String, List<String>>>(), setOf("en"), everything = false).isEmpty())
     }
 }

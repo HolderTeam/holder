@@ -47,6 +47,24 @@ internal interface TranslationModelStore {
 }
 
 /**
+ * Downloads Holder asked for and hasn't seen finish, kept across restarts: Android can finish a
+ * download, or Wi-Fi can arrive, after Holder's process is gone. The value is whether the
+ * download may use mobile data.
+ */
+internal interface DownloadRequests {
+    fun save(language: String, allowMeteredNetwork: Boolean)
+    fun remove(language: String)
+    fun all(): Map<String, Boolean>
+}
+
+internal class MemoryDownloadRequests : DownloadRequests {
+    private val requests = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    override fun save(language: String, allowMeteredNetwork: Boolean) { requests[language] = allowMeteredNetwork }
+    override fun remove(language: String) { requests.remove(language) }
+    override fun all(): Map<String, Boolean> = requests.toMap()
+}
+
+/**
  * Downloads, deletes and lists translation models, and publishes their state.
  *
  * A download that waits for Wi-Fi waits here, not in Android's download queue, so the privacy
@@ -60,6 +78,7 @@ internal class TranslationModelCatalogue(
     private val unmetered: Flow<Boolean>,
     private val builtIn: String,
     private val onDownloaded: (String) -> Unit = {},
+    private val requests: DownloadRequests = MemoryDownloadRequests(),
 ) {
     private val installed = MutableStateFlow<Set<String>?>(null)
     private val active = MutableStateFlow<Map<String, LanguageModelState>>(emptyMap())
@@ -87,24 +106,48 @@ internal class TranslationModelCatalogue(
     fun download(language: String, allowMeteredNetwork: Boolean, meteredNow: Boolean) {
         val wifiOnly = !allowMeteredNetwork
         val initial = if (wifiOnly && meteredNow) LanguageModelState.WaitingForWifi else LanguageModelState.Downloading
-        change(language, initial) {
-            // Checked again here, not only at the tap: Wi-Fi may have gone in between.
-            if (wifiOnly) {
-                val (stillAllowed, _) = combine(allowed, unmetered) { allowed, unmetered -> allowed to unmetered }
-                    .first { (allowed, unmetered) -> allowed != true || unmetered }
-                // Strict Privacy, or no choice at all, drops the wait without an error.
-                if (stillAllowed != true) return@change
-                active.update { it + (language to LanguageModelState.Downloading) }
+        change(language, initial, starting = { requests.save(language, allowMeteredNetwork) }) {
+            // Kept only when Holder's process stops first, so the next start can pick it up.
+            var stopped = false
+            try {
+                // Checked again here, not only at the tap: Wi-Fi may have gone in between.
+                if (wifiOnly) {
+                    val (stillAllowed, _) = combine(allowed, unmetered) { allowed, unmetered -> allowed to unmetered }
+                        .first { (allowed, unmetered) -> allowed != true || unmetered }
+                    // Strict Privacy, or no choice at all, drops the wait without an error.
+                    if (stillAllowed != true) return@change
+                    active.update { it + (language to LanguageModelState.Downloading) }
+                }
+                store.download(language, wifiOnly)
+                finish { (it ?: setOf(builtIn)) + language }
+            } catch (cancelled: CancellationException) {
+                stopped = true
+                throw cancelled
+            } finally {
+                if (!stopped) requests.remove(language)
             }
-            store.download(language, wifiOnly)
-            finish { (it ?: setOf(builtIn)) + language }
             onDownloaded(language)
         }
     }
 
+    /**
+     * Asks again for the downloads Holder didn't see finish. One that finished meanwhile completes
+     * at once; one still running or waiting for Wi-Fi carries on. Under Strict Privacy they are
+     * dropped.
+     */
+    suspend fun resumeDownloads(meteredNow: Boolean) {
+        val pending = requests.all()
+        if (pending.isEmpty()) return
+        if (allowed.first() != true) {
+            pending.keys.forEach(requests::remove)
+            return
+        }
+        for ((language, allowMeteredNetwork) in pending) download(language, allowMeteredNetwork, meteredNow)
+    }
+
     fun delete(language: String) {
         if (language == builtIn) return
-        change(language, LanguageModelState.Deleting) {
+        change(language, LanguageModelState.Deleting, starting = { requests.remove(language) }) {
             store.delete(language)
             finish { it?.minus(language) }
         }
@@ -121,14 +164,20 @@ internal class TranslationModelCatalogue(
         }
     }
 
-    /** Runs [work] unless [language] is already waiting or changing. */
-    private fun change(language: String, state: LanguageModelState, work: suspend () -> Unit) {
+    /** Runs [work] unless [language] is already waiting or changing, after [starting]. */
+    private fun change(
+        language: String,
+        state: LanguageModelState,
+        starting: () -> Unit = {},
+        work: suspend () -> Unit,
+    ) {
         var started = false
         active.update { states ->
             val busy = states[language].let { it != null && it !is LanguageModelState.Failed }
             if (busy) states else states + (language to state).also { started = true }
         }
         if (!started) return
+        starting()
         scope.launch {
             val failure = try {
                 work()
@@ -180,6 +229,7 @@ internal object TranslationModels {
         builtIn = BUILT_IN,
         // Attachments waiting for a language can be translated now.
         onDownloaded = { AttachmentTranslationNeeds.retry(requireApp()) },
+        requests = SavedDownloadRequests(::requireApp),
     )
 
     /** Downloaded languages, English included. Null until [refresh] first succeeds. */
@@ -204,6 +254,10 @@ internal object TranslationModels {
      */
     fun download(context: Context, language: String, allowMeteredNetwork: Boolean) =
         catalogue.download(language, allowMeteredNetwork, onMeteredNetwork(app(context)))
+
+    /** Run when Holder opens: picks up downloads requested before Holder's process last stopped. */
+    suspend fun resumeDownloads(context: Context) =
+        catalogue.resumeDownloads(onMeteredNetwork(app(context)))
 
     /** Deletes [language]'s model. Translations already saved are unaffected. */
     fun delete(context: Context, language: String) {
@@ -235,6 +289,22 @@ internal object TranslationModels {
         connectivity.registerDefaultNetworkCallback(callback)
         awaitClose { connectivity.unregisterNetworkCallback(callback) }
     }.distinctUntilChanged()
+}
+
+private class SavedDownloadRequests(private val context: () -> Context) : DownloadRequests {
+    private fun prefs() =
+        context().getSharedPreferences("translation_model_downloads", Context.MODE_PRIVATE)
+
+    override fun save(language: String, allowMeteredNetwork: Boolean) {
+        prefs().edit().putBoolean(language, allowMeteredNetwork).apply()
+    }
+
+    override fun remove(language: String) {
+        prefs().edit().remove(language).apply()
+    }
+
+    override fun all(): Map<String, Boolean> =
+        prefs().all.mapNotNull { (language, value) -> (value as? Boolean)?.let { language to it } }.toMap()
 }
 
 private class MlKitTranslationModelStore(private val context: () -> Context) : TranslationModelStore {
