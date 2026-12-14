@@ -113,7 +113,17 @@ class Values:
                                 | st.dictionaries(st.text(CHARACTERS, max_size=10), inner, max_size=3),
                                 max_leaves=10)
         if kind == "union":
-            return st.one_of([self.valid(a) for a in t["alternatives"]])
+            discriminator = t.get("discriminator")
+            if discriminator is None:
+                return st.one_of([self.valid(a) for a in t["alternatives"]])
+
+            def tagged(alternative):
+                return st.builds(
+                    lambda record, tag: {**record, discriminator: tag},
+                    self.valid(alternative), self.valid(self.discriminator_type(alternative, discriminator)),
+                )
+
+            return st.one_of([tagged(a) for a in t["alternatives"]])
         if kind == "named" and t["name"] in self.enums:
             return st.sampled_from([v["value"] for v in self.enums[t["name"]]["values"]])
         if kind == "named":

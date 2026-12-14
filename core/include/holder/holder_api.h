@@ -1,8 +1,8 @@
 /*
  * Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
- * git, history, links, locations, maintenance, messages, milestones, pagination, projects,
- * recovery, resources, runtime, search, trash) by compiler. Do not edit; change the contract, then
- * run make -C contract update.
+ * git, history, language, links, locations, maintenance, messages, milestones, pagination,
+ * planning, projects, recovery, resources, runtime, search, trash) by compiler. Do not edit; change
+ * the contract, then run make -C contract update.
  *
  * The standalone C declarations for the contract's operations. Results live in the holder_arena the
  * caller passes, until holder_arena_free.
@@ -238,6 +238,151 @@ typedef struct holder_string_change {
   holder_change change;
   const char* value; /* Read when change is HOLDER_SET. */
 } holder_string_change;
+
+typedef enum holder_fact_tag {
+  HOLDER_FACT_LANGUAGE_SAMPLE = 1,
+  HOLDER_FACT_SOURCE_LANGUAGE = 2,
+  HOLDER_FACT_OCR_CONFIGURATION = 3,
+  HOLDER_FACT_MAX_ENUM = 0x7FFFFFFF
+} holder_fact_tag;
+typedef struct holder_fact {
+  holder_fact_tag tag;
+  union {
+    const struct holder_language_sample* language_sample;
+    const struct holder_source_language* source_language;
+    const struct holder_ocr_configuration* ocr_configuration;
+  } value;
+} holder_fact;
+typedef struct holder_fact_list {
+  const holder_fact* items;
+  size_t count;
+} holder_fact_list;
+
+/* Stable fact identity. */
+typedef enum holder_language_sample_kind {
+  HOLDER_LANGUAGE_SAMPLE_KIND_DEFAULT = 0, /* document.language_sample */
+  HOLDER_LANGUAGE_SAMPLE_KIND_DOCUMENT_LANGUAGE_SAMPLE = 1,
+  HOLDER_LANGUAGE_SAMPLE_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_language_sample_kind;
+
+/* Reference to text evidence available for a language detection attempt. */
+typedef struct holder_language_sample {
+  holder_language_sample_kind
+      kind; /* Stable fact identity. Zero for the default, document.language_sample. */
+  const char* value; /* The run-local evidence reference. */
+} holder_language_sample;
+
+/* Stable fact identity. */
+typedef enum holder_source_language_kind {
+  HOLDER_SOURCE_LANGUAGE_KIND_DEFAULT = 0, /* document.source_language */
+  HOLDER_SOURCE_LANGUAGE_KIND_DOCUMENT_SOURCE_LANGUAGE = 1,
+  HOLDER_SOURCE_LANGUAGE_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_source_language_kind;
+
+/* The accepted source language of the input. */
+typedef struct holder_source_language {
+  holder_source_language_kind
+      kind; /* Stable fact identity. Zero for the default, document.source_language. */
+  const char* value; /* Canonical language tag, such as fr. */
+} holder_source_language;
+
+/* Stable fact identity. */
+typedef enum holder_ocr_configuration_kind {
+  HOLDER_OCR_CONFIGURATION_KIND_DEFAULT = 0, /* ocr.configuration */
+  HOLDER_OCR_CONFIGURATION_KIND_OCR_CONFIGURATION = 1,
+  HOLDER_OCR_CONFIGURATION_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_ocr_configuration_kind;
+
+/* A usable OCR configuration selected for the input. */
+typedef struct holder_ocr_configuration {
+  holder_ocr_configuration_kind
+      kind; /* Stable fact identity. Zero for the default, ocr.configuration. */
+  const char* value; /* Engine-qualified recognizer configuration, such as tesseract:fra. */
+} holder_ocr_configuration;
+
+/* Observed facts for one input and run. */
+typedef struct holder_state {
+  holder_fact_list facts; /* At most one observed value per fact kind. Absence means unknown. */
+} holder_state;
+
+/* The fact that must have a value. */
+typedef enum holder_known_fact_kind {
+  HOLDER_KNOWN_FACT_KIND_DOCUMENT_LANGUAGE_SAMPLE = 1,
+  HOLDER_KNOWN_FACT_KIND_DOCUMENT_SOURCE_LANGUAGE = 2,
+  HOLDER_KNOWN_FACT_KIND_OCR_CONFIGURATION = 3,
+  HOLDER_KNOWN_FACT_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_known_fact_kind;
+
+/* A condition requiring a value of the specified fact kind. */
+typedef struct holder_known {
+  holder_known_fact_kind fact_kind; /* The fact that must have a value. */
+} holder_known;
+
+/* Require an exact fact or any value of a fact kind. */
+typedef struct holder_condition {
+  const holder_fact* exact; /* The required value, when matching by equality. May be NULL. */
+  const holder_known* known; /* The required fact kind, when matching by presence. May be NULL. */
+} holder_condition;
+
+typedef struct holder_condition_list {
+  const holder_condition* items;
+  size_t count;
+} holder_condition_list;
+
+/* Conditions to satisfy together. */
+typedef struct holder_goal {
+  holder_condition_list conditions; /* Every condition must hold. */
+} holder_goal;
+
+/* The fact that successful execution may establish. */
+typedef enum holder_observe_fact_kind {
+  HOLDER_OBSERVE_FACT_KIND_DOCUMENT_LANGUAGE_SAMPLE = 1,
+  HOLDER_OBSERVE_FACT_KIND_DOCUMENT_SOURCE_LANGUAGE = 2,
+  HOLDER_OBSERVE_FACT_KIND_OCR_CONFIGURATION = 3,
+  HOLDER_OBSERVE_FACT_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_observe_fact_kind;
+
+/* An effect whose value can only be supplied by execution. */
+typedef struct holder_observe {
+  holder_observe_fact_kind fact_kind; /* The fact that successful execution may establish. */
+} holder_observe;
+
+/* Project one assignment or one observation. */
+typedef struct holder_effect {
+  const holder_fact* assign; /* The exact value projected by this Action. May be NULL. */
+  const holder_observe* observe; /* The fact whose value this Action may learn. May be NULL. */
+} holder_effect;
+
+typedef struct holder_effect_list {
+  const holder_effect* items;
+  size_t count;
+} holder_effect_list;
+
+/* An available step offered by the host. */
+typedef struct holder_action {
+  const char* action_id; /* Identifies the Action with its inputs bound for this request. */
+  holder_condition_list preconditions; /* Conditions that must hold before the step. */
+  holder_effect_list effects; /* Projected assignments and observations if the step succeeds. */
+  int32_t cost; /* Relative cost of the step. */
+} holder_action;
+
+typedef struct holder_action_list {
+  const holder_action* items;
+  size_t count;
+} holder_action_list;
+
+/* Inputs to a bounded, context-free planning call. */
+typedef struct holder_planning_request {
+  holder_state state; /* The observed State. */
+  holder_goal goal; /* The Goal to satisfy. */
+  holder_action_list actions; /* Available Actions in stable order, with unique IDs. */
+  int32_t max_expansions; /* Maximum number of projected States expanded. */
+} holder_planning_request;
 
 /* Storage provider kind. */
 typedef enum holder_new_storage_location_provider {
@@ -824,6 +969,22 @@ typedef struct holder_database_rebuild_report {
   const char* backup_path; /* Where the old database was kept; null when there was none to keep, or
                               on a dry run. May be NULL. */
 } holder_database_rebuild_report;
+
+/* Outcome of the bounded search. */
+typedef enum holder_plan_status {
+  HOLDER_PLAN_STATUS_FOUND = 1,
+  HOLDER_PLAN_STATUS_UNREACHABLE = 2,
+  HOLDER_PLAN_STATUS_BUDGET_EXHAUSTED = 3,
+  HOLDER_PLAN_STATUS_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_plan_status;
+
+/* The result of searching from the supplied State. */
+typedef struct holder_plan {
+  holder_plan_status status; /* Outcome of the bounded search. */
+  holder_string_list
+      action_ids; /* Ordered steps. Empty when the Goal already holds or no plan was found. */
+} holder_plan;
 
 /* Storage provider kind. */
 typedef enum holder_project_storage_location_provider {
@@ -2421,6 +2582,20 @@ const char* holder_error_message(const holder_error* error);
 
 /* Release an error core returned. Releasing null does nothing; an error must not be used again. */
 void holder_error_destroy(holder_error* error);
+
+/* Find a lowest-cost sequence of Actions that projects the Goal.
+ * Equal-cost choices follow discovery order using the supplied Action order.
+ * Exactly one form is required per condition and effect. An observation
+ * can support a presence condition during search, but cannot establish
+ * equality to a concrete value. Projected facts are never observations.
+ * The operation does not execute Actions or mutate the input State.
+ */
+int holder_plan_actions(
+    const holder_planning_request* request,
+    holder_arena* arena,
+    const holder_plan** out_plan,
+    holder_error** out_error
+);
 
 /* List a project's storage declarations, with this device's binding status and preferred location.
  * Locations are most recently updated first. A project with none, or one this device does not have,

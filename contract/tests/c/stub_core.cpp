@@ -507,6 +507,8 @@ AssetFile retrieve_asset_file(holder_context& context, std::string resource_id, 
 }
 
 // The runtime: the stand-in's contexts hold everything in memory, so there is nothing to rebuild.
+Plan plan_actions(const PlanningRequest&) { return {PlanStatus::Unreachable, {}}; }
+
 CoreVersion version() { return {"0.0.0-stub", 0, 0, 0}; }
 
 void configure_git_home(std::string) {}

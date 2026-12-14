@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, history, links, locations, maintenance, messages, milestones, pagination, projects,
-// recovery, resources, runtime, search, trash) by compiler. Do not edit; change the contract, then
-// run make -C contract update.
+// git, history, language, links, locations, maintenance, messages, milestones, pagination,
+// planning, projects, recovery, resources, runtime, search, trash) by compiler. Do not edit; change
+// the contract, then run make -C contract update.
 //
 // Complete daemon boundary records and handler signatures.
 #pragma once
@@ -781,11 +781,24 @@ struct TranslationPreviewRequest {
   std::optional<std::string> source_language{};
 };
 
+struct PlanningStep {
+  std::string action_id{};
+  std::int32_t cost{};
+  std::string outcome{};
+  std::string detail{};
+};
+
+struct PlanningTrace {
+  std::string status{};
+  std::vector<holder::api::PlanningStep> steps{};
+};
+
 struct TranslationPreviewJob {
   std::string job_id{};
   std::string status{};
   std::optional<holder::contract::NewTranslation> result{};
   std::optional<std::string> error{};
+  std::optional<holder::api::PlanningTrace> planning_trace{};
 };
 
 struct TranslationPreviewDiscard {
@@ -796,6 +809,7 @@ struct ExtractionPreview {
   std::string preview_id{};
   holder::contract::Extraction result{};
   std::optional<std::string> base_revision{};
+  std::optional<holder::api::PlanningTrace> planning_trace{};
 };
 
 struct ExtractionDecision {

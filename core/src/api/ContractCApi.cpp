@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, history, links, locations, maintenance, messages, milestones, pagination, projects,
-// recovery, resources, runtime, search, trash) by compiler. Do not edit; change the contract, then
-// run make -C contract update.
+// git, history, language, links, locations, maintenance, messages, milestones, pagination,
+// planning, projects, recovery, resources, runtime, search, trash) by compiler. Do not edit; change
+// the contract, then run make -C contract update.
 //
 // The C entry points: argument checks, conversions and error codes.
 #include "Contract.h"
@@ -308,6 +308,20 @@ std::map<std::string, std::vector<std::string>> from_c_resource_metadata(
     );
   }
   return out;
+}
+
+holder_plan_status to_c_enum(contract::PlanStatus value) {
+  switch (value) {
+  case contract::PlanStatus::Found:
+    return HOLDER_PLAN_STATUS_FOUND;
+  case contract::PlanStatus::Unreachable:
+    return HOLDER_PLAN_STATUS_UNREACHABLE;
+  case contract::PlanStatus::BudgetExhausted:
+    return HOLDER_PLAN_STATUS_BUDGET_EXHAUSTED;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::PlanStatus value");
+  // LCOV_EXCL_STOP
 }
 
 holder_project_storage_location_provider to_c_enum(contract::ProjectStorageLocationProvider value) {
@@ -644,11 +658,72 @@ holder_trash_item_type to_c_enum(contract::TrashItemType value) {
   // LCOV_EXCL_STOP
 }
 
+contract::LanguageSample from_c(const holder_language_sample& value);
+contract::SourceLanguage from_c(const holder_source_language& value);
+contract::OcrConfiguration from_c(const holder_ocr_configuration& value);
+contract::State from_c(const holder_state& value);
+contract::Known from_c(const holder_known& value);
+contract::Condition from_c(const holder_condition& value);
+contract::Goal from_c(const holder_goal& value);
+contract::Observe from_c(const holder_observe& value);
+contract::Effect from_c(const holder_effect& value);
+contract::Action from_c(const holder_action& value);
+contract::PlanningRequest from_c(const holder_planning_request& value);
+contract::NewStorageLocation from_c(const holder_new_storage_location& value);
+contract::StorageLocationUpdate from_c(const holder_storage_location_update& value);
+contract::CardReferenceResolveRequest from_c(const holder_card_reference_resolve_request& value);
+contract::CardReferenceCandidatesRequest from_c(
+    const holder_card_reference_candidates_request& value
+);
+contract::NewCard from_c(const holder_new_card& value);
+contract::CardUpdate from_c(const holder_card_update& value);
+contract::CardMove from_c(const holder_card_move& value);
+contract::NewLink from_c(const holder_new_link& value);
+contract::MilestoneDate from_c(const holder_milestone_date& value);
+contract::NewMilestone from_c(const holder_new_milestone& value);
+contract::MilestoneUpdate from_c(const holder_milestone_update& value);
+contract::AssetImportRequest from_c(const holder_asset_import_request& value);
+contract::NewResource from_c(const holder_new_resource& value);
+contract::ResourceUpdate from_c(const holder_resource_update& value);
+contract::DocumentRevision from_c(const holder_document_revision& value);
+contract::TranslationPage from_c(const holder_translation_page& value);
+contract::TranslationProvenance from_c(const holder_translation_provenance& value);
+contract::NewTranslation from_c(const holder_new_translation& value);
+contract::ExtractionSource from_c(const holder_extraction_source& value);
+contract::ExtractionProvenance from_c(const holder_extraction_provenance& value);
+contract::ExtractionPage from_c(const holder_extraction_page& value);
+contract::OcrPage from_c(const holder_ocr_page& value);
+contract::OcrProvenance from_c(const holder_ocr_provenance& value);
+contract::AutomaticExtraction from_c(const holder_automatic_extraction& value);
+contract::NewProject from_c(const holder_new_project& value);
+contract::ProjectUpdate from_c(const holder_project_update& value);
+contract::ProjectDevice from_c(const holder_project_device& value);
+contract::HierarchyRepairRequest from_c(const holder_hierarchy_repair_request& value);
+contract::RebuildRequest from_c(const holder_rebuild_request& value);
+contract::RecoverySnapshotRestore from_c(const holder_recovery_snapshot_restore& value);
+contract::RecoveryTokenExportRequest from_c(const holder_recovery_token_export_request& value);
+contract::RecoveryTokenImportRequest from_c(const holder_recovery_token_import_request& value);
+contract::HolderMessageRead from_c(const holder_holder_message_read& value);
+contract::DeviceRequest from_c(const holder_device_request& value);
+contract::DeviceRequestMessageRequest from_c(const holder_device_request_message_request& value);
+contract::ConflictResolution from_c(const holder_conflict_resolution& value);
+contract::SeparateConflictCopyRequest from_c(const holder_separate_conflict_copy_request& value);
+contract::ConflictCopyLinkTarget from_c(const holder_conflict_copy_link_target& value);
+contract::ConflictCopyMilestoneChoice from_c(const holder_conflict_copy_milestone_choice& value);
+contract::ConflictCopyTagChoice from_c(const holder_conflict_copy_tag_choice& value);
+contract::ConflictCopyChildChoice from_c(const holder_conflict_copy_child_choice& value);
+contract::ConflictCopyBacklinkSource from_c(const holder_conflict_copy_backlink_source& value);
+contract::TrashConflictCopyRequest from_c(const holder_trash_conflict_copy_request& value);
+contract::PushOptions from_c(const holder_push_options& value);
+contract::RemoteTest from_c(const holder_remote_test& value);
+contract::Fact from_c(const holder_fact& value);
+std::vector<contract::Fact> from_c_list(const holder_fact_list& values, const char* label);
 holder_core_version to_c(holder_arena* arena, const contract::CoreVersion& value);
 holder_database_rebuild_report to_c(
     holder_arena* arena,
     const contract::DatabaseRebuildReport& value
 );
+holder_plan to_c(holder_arena* arena, const contract::Plan& value);
 holder_project_storage_location to_c(
     holder_arena* arena,
     const contract::ProjectStorageLocation& value
@@ -1071,6 +1146,13 @@ holder_database_rebuild_report to_c(
   out.locations = value.locations;
   out.quarantined_cards = value.quarantined_cards;
   out.backup_path = copy_text(arena, value.backup_path);
+  return out;
+}
+
+holder_plan to_c(holder_arena* arena, const contract::Plan& value) {
+  holder_plan out{};
+  out.status = to_c_enum(value.status);
+  out.action_ids = copy_strings(arena, value.action_ids);
   return out;
 }
 
@@ -2786,6 +2868,206 @@ holder_search_pdf_match_list to_c_list(
   return {items, values.size()};
 }
 
+contract::Fact from_c(const holder_fact& value) {
+  switch (value.tag) {
+  case HOLDER_FACT_LANGUAGE_SAMPLE:
+    require(value.value.language_sample != nullptr, "Fact payload is required");
+    return from_c(*value.value.language_sample);
+  case HOLDER_FACT_SOURCE_LANGUAGE:
+    require(value.value.source_language != nullptr, "Fact payload is required");
+    return from_c(*value.value.source_language);
+  case HOLDER_FACT_OCR_CONFIGURATION:
+    require(value.value.ocr_configuration != nullptr, "Fact payload is required");
+    return from_c(*value.value.ocr_configuration);
+  default:
+    throw ArgumentError("unknown Fact tag");
+  }
+}
+
+std::vector<contract::Fact> from_c_list(const holder_fact_list& values, const char* label) {
+  require(values.count == 0 || values.items != nullptr, std::string(label) + " has no items");
+  std::vector<contract::Fact> result;
+  result.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    result.push_back(from_c(values.items[i]));
+  return result;
+}
+
+contract::LanguageSample from_c(const holder_language_sample& value) {
+  contract::LanguageSample out;
+  switch (value.kind) {
+  case HOLDER_LANGUAGE_SAMPLE_KIND_DEFAULT:
+    break;
+  case HOLDER_LANGUAGE_SAMPLE_KIND_DOCUMENT_LANGUAGE_SAMPLE:
+    out.kind = contract::LanguageSampleKind::DocumentLanguageSample;
+    break;
+  default:
+    throw ArgumentError("language_sample.kind is not a holder_language_sample_kind value");
+  }
+  out.value = text(value.value, "language_sample.value", 1, SIZE_MAX);
+  return out;
+}
+
+contract::SourceLanguage from_c(const holder_source_language& value) {
+  contract::SourceLanguage out;
+  switch (value.kind) {
+  case HOLDER_SOURCE_LANGUAGE_KIND_DEFAULT:
+    break;
+  case HOLDER_SOURCE_LANGUAGE_KIND_DOCUMENT_SOURCE_LANGUAGE:
+    out.kind = contract::SourceLanguageKind::DocumentSourceLanguage;
+    break;
+  default:
+    throw ArgumentError("source_language.kind is not a holder_source_language_kind value");
+  }
+  out.value = text(value.value, "source_language.value", 1, SIZE_MAX);
+  return out;
+}
+
+contract::OcrConfiguration from_c(const holder_ocr_configuration& value) {
+  contract::OcrConfiguration out;
+  switch (value.kind) {
+  case HOLDER_OCR_CONFIGURATION_KIND_DEFAULT:
+    break;
+  case HOLDER_OCR_CONFIGURATION_KIND_OCR_CONFIGURATION:
+    out.kind = contract::OcrConfigurationKind::OcrConfiguration;
+    break;
+  default:
+    throw ArgumentError("ocr_configuration.kind is not a holder_ocr_configuration_kind value");
+  }
+  out.value = text(value.value, "ocr_configuration.value", 1, SIZE_MAX);
+  return out;
+}
+
+contract::State from_c(const holder_state& value) {
+  contract::State out;
+  out.facts = from_c_list(value.facts, "state.facts");
+  return out;
+}
+
+contract::Known from_c(const holder_known& value) {
+  contract::Known out;
+  switch (value.fact_kind) {
+  case HOLDER_KNOWN_FACT_KIND_DOCUMENT_LANGUAGE_SAMPLE:
+    out.fact_kind = contract::KnownFactKind::DocumentLanguageSample;
+    break;
+  case HOLDER_KNOWN_FACT_KIND_DOCUMENT_SOURCE_LANGUAGE:
+    out.fact_kind = contract::KnownFactKind::DocumentSourceLanguage;
+    break;
+  case HOLDER_KNOWN_FACT_KIND_OCR_CONFIGURATION:
+    out.fact_kind = contract::KnownFactKind::OcrConfiguration;
+    break;
+  default:
+    throw ArgumentError("known.fact_kind is not a holder_known_fact_kind value");
+  }
+  return out;
+}
+
+contract::Condition from_c(const holder_condition& value) {
+  contract::Condition out;
+  out.exact = (value.exact ? std::optional<contract::Fact>(from_c(*value.exact)) : std::nullopt);
+  out.known = (value.known ? std::optional<contract::Known>(from_c(*value.known)) : std::nullopt);
+  return out;
+}
+
+std::vector<contract::Condition> from_c_list(
+    const holder_condition_list& values,
+    const char* name
+) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::Condition> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
+contract::Goal from_c(const holder_goal& value) {
+  contract::Goal out;
+  out.conditions = from_c_list(value.conditions, "goal.conditions");
+  return out;
+}
+
+contract::Observe from_c(const holder_observe& value) {
+  contract::Observe out;
+  switch (value.fact_kind) {
+  case HOLDER_OBSERVE_FACT_KIND_DOCUMENT_LANGUAGE_SAMPLE:
+    out.fact_kind = contract::ObserveFactKind::DocumentLanguageSample;
+    break;
+  case HOLDER_OBSERVE_FACT_KIND_DOCUMENT_SOURCE_LANGUAGE:
+    out.fact_kind = contract::ObserveFactKind::DocumentSourceLanguage;
+    break;
+  case HOLDER_OBSERVE_FACT_KIND_OCR_CONFIGURATION:
+    out.fact_kind = contract::ObserveFactKind::OcrConfiguration;
+    break;
+  default:
+    throw ArgumentError("observe.fact_kind is not a holder_observe_fact_kind value");
+  }
+  return out;
+}
+
+contract::Effect from_c(const holder_effect& value) {
+  contract::Effect out;
+  out.assign = (value.assign ? std::optional<contract::Fact>(from_c(*value.assign)) : std::nullopt);
+  out.observe =
+      (value.observe ? std::optional<contract::Observe>(from_c(*value.observe)) : std::nullopt);
+  return out;
+}
+
+std::vector<contract::Effect> from_c_list(const holder_effect_list& values, const char* name) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::Effect> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
+contract::Action from_c(const holder_action& value) {
+  contract::Action out;
+  out.action_id = text(value.action_id, "action.action_id", 1, SIZE_MAX);
+  out.preconditions = from_c_list(value.preconditions, "action.preconditions");
+  out.effects = from_c_list(value.effects, "action.effects");
+  out.cost = in_range<std::int32_t>(
+      value.cost,
+      "action.cost",
+      1,
+      std::numeric_limits<std::int32_t>::max()
+  );
+  return out;
+}
+
+std::vector<contract::Action> from_c_list(const holder_action_list& values, const char* name) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::Action> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
+contract::PlanningRequest from_c(const holder_planning_request& value) {
+  contract::PlanningRequest out;
+  out.state = from_c(value.state);
+  out.goal = from_c(value.goal);
+  out.actions = from_c_list(value.actions, "planning_request.actions");
+  out.max_expansions = in_range<std::int32_t>(
+      value.max_expansions,
+      "planning_request.max_expansions",
+      1,
+      std::numeric_limits<std::int32_t>::max()
+  );
+  return out;
+}
+
 contract::NewStorageLocation from_c(const holder_new_storage_location& value) {
   contract::NewStorageLocation out;
   out.location_id =
@@ -3623,6 +3905,23 @@ const char* holder_error_message(const holder_error* error) {
 }
 
 void holder_error_destroy(holder_error* error) { contract::error_destroy(error); }
+
+int holder_plan_actions(
+    const holder_planning_request* request,
+    holder_arena* arena,
+    const holder_plan** out_plan,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_plan != nullptr, "out_plan must not be null");
+    *out_plan = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_plan>(arena);
+    *out = to_c(arena, contract::plan_actions(request_value));
+    *out_plan = out;
+  });
+}
 
 int holder_list_storage_locations(
     holder_context* context,

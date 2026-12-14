@@ -98,6 +98,8 @@ def generate_cpp_header(types: CoreTypes) -> str:
             chain.insert(0, name)
             name = types.records[name].base
         names += [n for n in chain if n not in names]
+    emitted = set()
+    unions = set()
     for name in names:
         record = types.records[name]
         for slot in types.own_enums(name):
@@ -111,6 +113,11 @@ def generate_cpp_header(types: CoreTypes) -> str:
             out.append(f"  {cpp_type(types, slot)} {slot.name}{cpp_initializer(types, slot)};"
                        + (f"  ///< {slot.doc}" if slot.doc else ""))
         out += ["};", ""]
+        emitted.add(name)
+        for alias, variants in types.tagged.items():
+            if alias not in unions and all(member.record in emitted for member in variants):
+                out += [f"using {alias} = std::variant<{', '.join(member.record for member in variants)}>;", ""]
+                unions.add(alias)
     for op in types.host_operations:
         interface = types.contract.interface(op.host)
         if interface.error_codes:

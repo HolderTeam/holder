@@ -1767,3 +1767,75 @@ def test_managed_translation_pack_download_and_preview(monkeypatch, tmp_path):
         assert_translation_works()
     finally:
         daemon.close()
+
+
+def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkeypatch):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary or not os.environ.get("HOLDER_TEST_FRENCH_OCR") \
+            or not os.environ.get("HOLDER_TEST_TRANSLATION_LANGUAGE_DETECTION"):
+        pytest.skip("requires a daemon with local detection and installed French OCR")
+    model = os.environ.get("HOLDER_TEST_GOAP_FRENCH_TRANSLATION_MODEL")
+    if model:
+        monkeypatch.setenv("HOLDER_TRANSLATION_MODEL_DIR", model)
+    monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "eng")
+    scan = CONTRACT.parent / "apps/desktop/gtk/integration/holder_frontend_tests/fixtures/bibliotheque.pdf"
+
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("Automatic OCR language")
+        card = api.call("create_card", project_id=project, card={"title": "Scans"})
+        location = api.expect(*daemon.request(
+            "POST", "/locations",
+            b'{"project_id":"%s","name":"Scans","provider":"local_directory","configuration":{}}'
+            % project.encode(),
+        ))["location_id"]
+        api.call("put_location_binding", location_id=location, request={
+            "values": {"root_path": str(tmp_path / "objects")}, "preview": "Local files",
+        })
+        job = api.call("start_asset_import", request={
+            "project_id": project, "card_id": card["card_id"],
+            "location_id": location, "source_path": str(scan),
+        })
+        imported = eventually(
+            lambda: api.call("get_asset_import_job", job_id=job["job_id"]),
+            lambda state: state["status"] in ("completed", "failed"),
+        )
+        assert imported["status"] == "completed", imported
+        saved = eventually(lambda: api.call("list_asset_extractions", project_id=project,
+                                            asset_id=imported["asset_id"]), bool)
+        arguments = {
+            "project_id": project, "resource_id": imported["resource_id"],
+            "asset_id": imported["asset_id"], "extraction_id": saved[0]["extraction_id"],
+        }
+        preview = api.call("preview_pdf_extraction", **arguments, ocr_language="auto")
+        trace = preview["planning_trace"]
+        assert trace["status"] == "satisfied", trace
+        steps = {step["action_id"]: step for step in trace["steps"]}
+        assert steps["detect-language:first-page"]["outcome"] == "inconclusive"
+        assert "pages 2" in steps["sample-language:interior-pages"]["detail"]
+        assert "(eng)" in steps["sample-language:interior-pages"]["detail"]
+        assert "identified fr" in steps["detect-language:interior-pages"]["detail"]
+        assert "Tesseract fra" in steps["select-ocr-configuration"]["detail"]
+        assert api.call("preview_pdf_extraction", **arguments, ocr_language="fra").get("planning_trace") is None
+
+        extraction = api.call("save_pdf_extraction_preview", project_id=project,
+                              preview_id=preview["preview_id"], decision={"mode": "replace"})
+        ocr = api.call("get_extraction_ocr", project_id=project, resource_id=extraction["extraction_id"])
+        assert ocr["language"] == "fra"
+        if model:
+            job = api.call("start_translation_preview", project_id=project, request={
+                "extraction_id": extraction["extraction_id"], "target_language": "en",
+            })
+            translated = eventually(
+                lambda: api.call("get_translation_preview_job", project_id=project, job_id=job["job_id"]),
+                lambda state: state["status"] in ("completed", "failed"),
+            )
+            assert translated["status"] == "completed", translated
+            assert translated["result"]["provenance"]["source_language"] == "fr"
+            assert translated["planning_trace"]["status"] == "satisfied"
+            assert [step["action_id"] for step in translated["planning_trace"]["steps"]] == [
+                "detect-language:saved-extraction",
+            ]
+    finally:
+        daemon.close()

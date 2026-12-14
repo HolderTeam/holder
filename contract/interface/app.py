@@ -23,6 +23,7 @@ from .maintenance import operations as maintenance_operations
 from .maintenance.errors import RebuildFailed
 from .messages import operations as message_operations
 from .milestones import operations as milestone_operations
+from .planning import operations as planning_operations
 from .projects import operations as project_operations
 from .recovery import operations as recovery_operations
 from .recovery.errors import RecoveryTokenInvalid
@@ -56,6 +57,7 @@ contract = Contract(errors={
 })
 
 runtime_operations.register(contract)
+planning_operations.register(contract)
 location_operations.register(contract)
 card_operations.register(contract)
 link_operations.register(contract)

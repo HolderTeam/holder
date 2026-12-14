@@ -11,6 +11,10 @@
 #include <string_view>
 #include <vector>
 
+namespace holder::api {
+struct PlanningTrace;
+}
+
 namespace holder::platform {
 class Db;
 }
@@ -66,7 +70,8 @@ PinnedTranslationSource pin_translation_source(
 holder::contract::NewTranslation prepare_translation(
     PinnedTranslationSource source,
     const TranslateSegments& translate,
-    const std::atomic<bool>& stop = std::atomic<bool>{false}
+    const std::atomic<bool>& stop = std::atomic<bool>{false},
+    api::PlanningTrace* trace = nullptr
 );
 
 } // namespace holder::translation

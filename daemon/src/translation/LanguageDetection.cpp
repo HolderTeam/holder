@@ -100,9 +100,17 @@ bool source_language_detection_enabled() {
 #endif
 }
 
-std::string detect_source_language(std::span<const holder::contract::ExtractionPage> pages) {
+std::string detect_source_language(
+    std::span<const holder::contract::ExtractionPage> pages,
+    std::vector<int>* classified_pages
+) {
+  if (classified_pages) classified_pages->clear();
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
-  std::vector<std::array<std::string_view, 3>> samples;
+  struct Sample {
+    int page;
+    std::array<std::string_view, 3> windows;
+  };
+  std::vector<Sample> samples;
   for (const auto& page : pages) {
     std::array<std::string_view, 3> windows{sample(page.text, 0), {}, {}};
     if (page.text.size() > sample_bytes) {
@@ -115,7 +123,7 @@ std::string detect_source_language(std::span<const holder::contract::ExtractionP
     if (std::ranges::any_of(windows, [](auto window) {
           return !window.empty();
         }))
-      samples.push_back(windows);
+      samples.push_back({page.page_number, windows});
   }
   if (samples.empty()) throw SourceLanguageError(undetermined);
 
@@ -140,13 +148,16 @@ std::string detect_source_language(std::span<const holder::contract::ExtractionP
   std::size_t previous = samples.size();
   for (const auto position : positions) {
     if (position == previous) continue;
-    for (const auto window : samples[position]) {
+    if (classified_pages) classified_pages->push_back(samples[position].page);
+    for (const auto window : samples[position].windows) {
       if (window.empty()) continue;
       auto guess = classify(classifier.get(), window);
       if (language.empty())
         language = std::move(guess);
       else if (guess != language)
-        throw SourceLanguageError(undetermined);
+        throw ConflictingSourceLanguage(
+            "Could not determine the source language because samples disagree. Choose it explicitly."
+        );
     }
     previous = position;
   }

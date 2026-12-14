@@ -50,6 +50,9 @@ The generator tests compile and run generated code against a stand-in for core i
   - A defaulted string is `NULL` for the default.
 - **Choices:**
   - A choice of literals is an enum. Its zero member is `…_DEFAULT` when the parameter has a default, and the other members start at 1.
+  - A named discriminated union of records used in a field or list is a tag and a union of pointers
+    to its typed payloads. Input callers supply the pointer belonging to the selected tag. A
+    returned payload lives in the result arena. Each alternative has one distinct string discriminator.
   - A choice between literals and a string, such as `"roots"` or a card ID, is a `{kind, value}` struct whose zero kind means null.
   - A required choice of strings in an input record is an enum named for the record and the field, such as `holder_card_move_intent`, whose members start at 1; the glue rejects zero. In C++ it is an `enum class` (`CardMoveIntent`).
   - Every enum ends with `…_MAX_ENUM = 0x7FFFFFFF`, so any `int` is a valid value of the type and the glue can reject a bad one without undefined behaviour.

@@ -25,12 +25,20 @@ struct OcrLanguageUnavailable : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+enum class PdfTextMode { RecognizeBlankPages, EmbeddedOnly };
+
 holder::contract::ExtractionProvenance pdf_provenance();
 bool ocr_language_available(std::string_view language);
 ExtractedText extract_pdf_text(
     const std::filesystem::path& file,
     const std::atomic<bool>& stop,
-    std::optional<std::string_view> language = std::nullopt
+    std::optional<std::string_view> language = std::nullopt,
+    PdfTextMode mode = PdfTextMode::RecognizeBlankPages
+);
+ExtractedText sample_pdf_ocr(
+    const std::filesystem::path& file,
+    const std::atomic<bool>& stop,
+    bool interior
 );
 ExtractedText extract_image_text(
     const std::filesystem::path& file,

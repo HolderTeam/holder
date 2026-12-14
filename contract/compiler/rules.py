@@ -206,8 +206,8 @@ def _check_operation_file(tree: ast.Module, display: str, package: str) -> list[
 def _check_class(node: ast.ClassDef, found: Declarations, problem, *, resource: bool = False) -> None:
     decorators = [_decorator_name(d) for d in node.decorator_list]
     interface = decorators == ["host_interface"]
-    if decorators and not interface:
-        problem(node, f"{node.name}: the only class decorator allowed is @host_interface")
+    if decorators and not interface and decorators != ["planning_fact"]:
+        problem(node, f"{node.name}: expected @host_interface or @planning_fact")
     if node.keywords and (not resource or any(keyword.arg not in {"collection", "parent", "identity", "identity_type", "project_authority"}
                                             for keyword in node.keywords)):
         problem(node, f"{node.name}: class keywords such as settings are not allowed; Record sets them")

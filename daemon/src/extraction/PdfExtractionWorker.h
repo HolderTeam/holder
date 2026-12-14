@@ -1,6 +1,7 @@
 #pragma once
 
 #include "api/Contract.h"
+#include "api/generated/DaemonTypes.h"
 #include "resource/ResourceRepo.h"
 
 #include <atomic>
@@ -23,6 +24,7 @@ struct PreparedExtraction {
   holder::contract::Extraction extraction;
   std::optional<holder::contract::OcrProvenance> ocr;
   std::vector<int> deferred_ocr_pages;
+  std::optional<holder::api::PlanningTrace> planning_trace;
 };
 
 std::optional<PreparedExtraction> prepare_asset_extraction(

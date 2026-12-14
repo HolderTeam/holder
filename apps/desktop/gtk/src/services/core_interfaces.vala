@@ -55,11 +55,14 @@ public class PdfOcrPreview : Object {
     public string preview_id { get; private set; }
     public PdfExtractionText result { get; private set; }
     public bool replaces_saved { get; private set; }
+    public string? planning_explanation { get; private set; }
 
-    public PdfOcrPreview(string preview_id, PdfExtractionText result, bool replaces_saved) {
+    public PdfOcrPreview(string preview_id, PdfExtractionText result, bool replaces_saved,
+                         string? planning_explanation = null) {
         this.preview_id = preview_id;
         this.result = result;
         this.replaces_saved = replaces_saved;
+        this.planning_explanation = planning_explanation;
     }
 }
 

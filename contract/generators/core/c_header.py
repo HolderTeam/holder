@@ -8,7 +8,7 @@ from compiler.status import BASE_ERROR_CODES
 from ..common import Unsupported, contract_sources, header_lines
 from .abi import SCALARS_C, format_default, literal_member, snake
 from .render import c_param, c_signature, comment, host_c_params
-from .types import CoreTypes, Slot, c_enum_name, list_c_name, map_c_name, unique
+from .types import CoreTypes, Instance, Slot, c_enum_name, list_c_name, map_c_name, unique
 
 
 def c_field(types: CoreTypes, slot: Slot) -> str:
@@ -24,6 +24,9 @@ def c_field(types: CoreTypes, slot: Slot) -> str:
             else f"{SCALARS_C[t.kind]} {slot.name};"
     if isinstance(t, ListType):
         name = list_c_name(types, t.items)
+        return f"const {name}* {slot.name};" if slot.nullable or slot.optional else f"{name} {slot.name};"
+    if slot.alias in types.tagged:
+        name = Instance(slot.alias).c_name
         return f"const {name}* {slot.name};" if slot.nullable or slot.optional else f"{name} {slot.name};"
     if isinstance(t, MapType):
         name = map_c_name(slot.alias)
@@ -133,6 +136,17 @@ def generate_c_header(types: CoreTypes) -> str:
                 "} holder_change;", "",
                 "typedef struct holder_string_change {", "    holder_change change;",
                 "    const char* value; /* Read when change is HOLDER_SET. */", "} holder_string_change;", ""]
+    for alias, variants in types.tagged.items():
+        name = Instance(alias).c_name
+        out += [f"typedef enum {name}_tag {{"]
+        out += [f"    {name.upper()}_{snake(member.record).upper()} = {index},"
+                for index, member in enumerate(variants, 1)]
+        out += [f"    {name.upper()}_MAX_ENUM = 0x7FFFFFFF", f"}} {name}_tag;",
+                f"typedef struct {name} {{", f"    {name}_tag tag;", "    union {"]
+        out += [f"        const struct {member.c_name}* {snake(member.record)};" for member in variants]
+        out += ["    } value;", f"}} {name};",
+                f"typedef struct {name}_list {{",
+                f"    const {name}* items;", "    size_t count;", f"}} {name}_list;", ""]
     declared: set[str] = set()
     for instance in unique(types.inputs + types.outputs):
         record = types.records[instance.record]

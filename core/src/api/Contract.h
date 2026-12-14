@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, history, links, locations, maintenance, messages, milestones, pagination, projects,
-// recovery, resources, runtime, search, trash) by compiler. Do not edit; change the contract, then
-// run make -C contract update.
+// git, history, language, links, locations, maintenance, messages, milestones, pagination,
+// planning, projects, recovery, resources, runtime, search, trash) by compiler. Do not edit; change
+// the contract, then run make -C contract update.
 //
 // The C++ declarations core implements: one function per operation. A missing implementation fails
 // to link.
@@ -140,6 +140,89 @@ template <class T> struct Page {
   std::vector<T> items; ///< The page's items.
   std::optional<std::string>
       next_cursor; ///< Pass back to get the next page; null on the last page.
+};
+
+/// Stable fact identity.
+enum class LanguageSampleKind { DocumentLanguageSample };
+
+/// Reference to text evidence available for a language detection attempt.
+struct LanguageSample {
+  LanguageSampleKind kind = LanguageSampleKind::DocumentLanguageSample; ///< Stable fact identity.
+  std::string value; ///< The run-local evidence reference.
+};
+
+/// Stable fact identity.
+enum class SourceLanguageKind { DocumentSourceLanguage };
+
+/// The accepted source language of the input.
+struct SourceLanguage {
+  SourceLanguageKind kind = SourceLanguageKind::DocumentSourceLanguage; ///< Stable fact identity.
+  std::string value; ///< Canonical language tag, such as fr.
+};
+
+/// Stable fact identity.
+enum class OcrConfigurationKind { OcrConfiguration };
+
+/// A usable OCR configuration selected for the input.
+struct OcrConfiguration {
+  OcrConfigurationKind kind = OcrConfigurationKind::OcrConfiguration; ///< Stable fact identity.
+  std::string value; ///< Engine-qualified recognizer configuration, such as tesseract:fra.
+};
+
+using Fact = std::variant<LanguageSample, SourceLanguage, OcrConfiguration>;
+
+/// Observed facts for one input and run.
+struct State {
+  std::vector<Fact> facts; ///< At most one observed value per fact kind. Absence means unknown.
+};
+
+/// The fact that must have a value.
+enum class KnownFactKind { DocumentLanguageSample, DocumentSourceLanguage, OcrConfiguration };
+
+/// A condition requiring a value of the specified fact kind.
+struct Known {
+  KnownFactKind fact_kind; ///< The fact that must have a value.
+};
+
+/// Require an exact fact or any value of a fact kind.
+struct Condition {
+  std::optional<Fact> exact; ///< The required value, when matching by equality.
+  std::optional<Known> known; ///< The required fact kind, when matching by presence.
+};
+
+/// Conditions to satisfy together.
+struct Goal {
+  std::vector<Condition> conditions; ///< Every condition must hold.
+};
+
+/// The fact that successful execution may establish.
+enum class ObserveFactKind { DocumentLanguageSample, DocumentSourceLanguage, OcrConfiguration };
+
+/// An effect whose value can only be supplied by execution.
+struct Observe {
+  ObserveFactKind fact_kind; ///< The fact that successful execution may establish.
+};
+
+/// Project one assignment or one observation.
+struct Effect {
+  std::optional<Fact> assign; ///< The exact value projected by this Action.
+  std::optional<Observe> observe; ///< The fact whose value this Action may learn.
+};
+
+/// An available step offered by the host.
+struct Action {
+  std::string action_id; ///< Identifies the Action with its inputs bound for this request.
+  std::vector<Condition> preconditions; ///< Conditions that must hold before the step.
+  std::vector<Effect> effects; ///< Projected assignments and observations if the step succeeds.
+  std::int32_t cost{}; ///< Relative cost of the step.
+};
+
+/// Inputs to a bounded, context-free planning call.
+struct PlanningRequest {
+  State state; ///< The observed State.
+  Goal goal; ///< The Goal to satisfy.
+  std::vector<Action> actions; ///< Available Actions in stable order, with unique IDs.
+  std::int32_t max_expansions{}; ///< Maximum number of projected States expanded.
 };
 
 /// Storage provider kind.
@@ -603,6 +686,16 @@ struct DatabaseRebuildReport {
   }; ///< Cards left out because their file is missing; each is logged beside the database.
   std::optional<std::string> backup_path; ///< Where the old database was kept; null when there was
                                           ///< none to keep, or on a dry run.
+};
+
+/// Outcome of the bounded search.
+enum class PlanStatus { Found, Unreachable, BudgetExhausted };
+
+/// The result of searching from the supplied State.
+struct Plan {
+  PlanStatus status; ///< Outcome of the bounded search.
+  std::vector<std::string>
+      action_ids; ///< Ordered steps. Empty when the Goal already holds or no plan was found.
 };
 
 /// Storage provider kind.
@@ -1807,6 +1900,14 @@ const char* error_message(const holder_error* error) noexcept;
 
 /// Release an error core returned. Releasing null does nothing; an error must not be used again.
 void error_destroy(holder_error* error) noexcept;
+
+/// Find a lowest-cost sequence of Actions that projects the Goal.
+/// Equal-cost choices follow discovery order using the supplied Action order.
+/// Exactly one form is required per condition and effect. An observation
+/// can support a presence condition during search, but cannot establish
+/// equality to a concrete value. Projected facts are never observations.
+/// The operation does not execute Actions or mutate the input State.
+Plan plan_actions(const PlanningRequest& request);
 
 /// List a project's storage declarations, with this device's binding status and preferred location.
 /// Locations are most recently updated first. A project with none, or one this device does not

@@ -1,5 +1,7 @@
 #include "extraction/PdfExtractionWorker.h"
 
+#include "extraction/OcrLanguageSelection.h"
+
 #include "api/AssetContent.h"
 #include "api/support/Time.h"
 #include "core/ActivityTracker.h"
@@ -74,9 +76,12 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
   }
   if (!recovered || recovered->asset.plaintext_sha256 != source.plaintext_sha256)
     return std::nullopt;
-  auto text = source.media_type == "application/pdf"
-                  ? extract_pdf_text(recovered->path, stop, language)
-                  : extract_image_text(recovered->path, stop, language);
+  const bool pdf = source.media_type == "application/pdf";
+  std::optional<holder::api::PlanningTrace> trace;
+  auto text = language == "auto"
+                  ? extract_with_automatic_ocr(recovered->path, pdf, stop, trace.emplace())
+              : pdf ? extract_pdf_text(recovered->path, stop, language)
+                    : extract_image_text(recovered->path, stop, language);
   if (text.pages.empty() || stop.load()) return std::nullopt;
   return PreparedExtraction{
       {holder::resource::extraction_id(source, text.provenance.operation),
@@ -86,7 +91,8 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
        std::move(text.pages),
        holder::api::support::now_epoch_seconds()},
       std::move(text.ocr),
-      std::move(text.deferred_ocr_pages)
+      std::move(text.deferred_ocr_pages),
+      std::move(trace)
   };
 }
 

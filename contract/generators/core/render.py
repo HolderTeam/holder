@@ -5,7 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from compiler.ir import ListType, LiteralType, MapType, NamedType, OperationView, ParameterType, ParameterView, TypeRef
+from compiler.ir import (
+    ListType,
+    LiteralType,
+    MapType,
+    NamedType,
+    OperationView,
+    ParameterType,
+    ParameterView,
+    TypeRef,
+    UnionType,
+)
 
 from ..common import Unsupported
 from .abi import SCALARS_CPP, CAbiError, snake
@@ -33,7 +43,10 @@ def cpp_literal(value: Any) -> str:
 
 def cpp_base(types: CoreTypes, ref: TypeRef, generic: dict[str, str], enum: str | None = None) -> str:
     """The C++ type of a value in holder::contract; enum names a record's choice of literals."""
-    ref = types.resolve(ref).type
+    resolved = types.resolve(ref)
+    ref = resolved.type
+    if isinstance(ref, UnionType) and resolved.alias in types.tagged:
+        return resolved.alias
     if isinstance(ref, LiteralType) and enum is not None:
         return enum
     if ref.kind == "string":
@@ -52,7 +65,7 @@ def cpp_base(types: CoreTypes, ref: TypeRef, generic: dict[str, str], enum: str 
 
 
 def cpp_type(types: CoreTypes, slot: Slot, generic: dict[str, str] | None = None) -> str:
-    base = cpp_base(types, slot.type, generic or {}, slot.enum)
+    base = slot.alias if slot.alias in types.tagged else cpp_base(types, slot.type, generic or {}, slot.enum)
     if slot.change:
         return f"Change<{base}>"
     return f"std::optional<{base}>" if slot.nullable or (slot.optional and not slot.has_default) else base

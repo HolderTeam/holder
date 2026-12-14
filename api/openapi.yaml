@@ -4871,9 +4871,11 @@ paths:
         up to ten minutes. Restarting the daemon discards its previews.
 
 
-        Optionally select one installed OCR language code, such as deu. This applies only to
+        Select one installed OCR language code, such as deu, or use auto to infer a language
 
-        the preview. If recognition is needed and that language is unavailable, the preview fails.'
+        from local samples. Omitting the language uses the device default. If OCR is needed
+
+        and the requested language is unavailable or auto is inconclusive, the preview fails.'
       parameters:
       - name: project_id
         in: path
@@ -10485,6 +10487,11 @@ components:
           - {type: 'null'}
           title: Base Revision
           description: The Git commit containing the saved extraction reviewed for replacement, if selected.
+        planning_trace:
+          anyOf:
+          - {$ref: '#/components/schemas/PlanningTrace'}
+          - {type: 'null'}
+          description: The Actions that ran when automatic OCR language selection was requested.
       additionalProperties: false
       type: object
       required: [preview_id, result, base_revision]
@@ -11321,6 +11328,36 @@ components:
       type: object
       required: [ok, data]
       title: OcrProvenanceResponse
+    PlanningStep:
+      properties:
+        action_id: {type: string, title: Action Id, description: The executed Action and its bound inputs.}
+        cost: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Cost, description: The
+            cost supplied to the Planner for this Action.}
+        outcome: {type: string, title: Outcome, description: 'Whether the Action established an observation,
+            was inconclusive, blocked further execution, or was cancelled.'}
+        detail: {type: string, title: Detail, description: Domain evidence for the outcome without sampled
+            document text.}
+      additionalProperties: false
+      type: object
+      required: [action_id, cost, outcome, detail]
+      title: PlanningStep
+      description: One Action that actually ran.
+    PlanningTrace:
+      properties:
+        status: {type: string, title: Status, description: 'Execution status. May report success, exhausted
+            alternatives or budget, blocking evidence, cancellation,
+
+            or that the Goal was unavailable or unnecessary.'}
+        steps:
+          items: {$ref: '#/components/schemas/PlanningStep'}
+          type: array
+          title: Steps
+          description: Actions that ran in execution order.
+      additionalProperties: false
+      type: object
+      required: [status, steps]
+      title: PlanningTrace
+      description: Observed execution of a Goal against one input.
     PostAiRunnerPullRequest:
       properties:
         model: {type: string, title: Model, description: The model.}
@@ -12669,6 +12706,11 @@ components:
           - {type: 'null'}
           title: Error
           description: The failure message, when the job failed.
+        planning_trace:
+          anyOf:
+          - {$ref: '#/components/schemas/PlanningTrace'}
+          - {type: 'null'}
+          description: The Actions that ran to resolve an omitted source language.
       additionalProperties: false
       type: object
       required: [job_id, status, result, error]

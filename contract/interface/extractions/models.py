@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from authoring import Field, Int32, Record, Timestamp
 
+from ..planning.trace import PlanningTrace
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
 
@@ -145,6 +146,8 @@ class ExtractionPreview(Record):
     """The proposed page text and provenance."""
     base_revision: str | None
     """The Git commit containing the saved extraction reviewed for replacement, if selected."""
+    planning_trace: PlanningTrace | None = None
+    """The Actions that ran when automatic OCR language selection was requested."""
 
 
 class ExtractionDecision(Record):

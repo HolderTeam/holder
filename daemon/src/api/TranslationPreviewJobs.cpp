@@ -5,6 +5,7 @@
 #include "api/support/HttpBodyLimits.h"
 #include "core/ActivityTracker.h"
 #include "identity/Uuid.h"
+#include "translation/LanguageAction.h"
 #include "translation/LanguageDetection.h"
 
 #include <algorithm>
@@ -90,7 +91,7 @@ std::optional<holder::contract::NewTranslation> TranslationPreviewJobs::translat
 ) {
   if (stop_.load() || !automatic_translation_enabled() || !text_fits(source.pages))
     return std::nullopt;
-  source.source_language = holder::translation::detect_source_language(source.pages);
+  source.source_language = holder::translation::resolve_source_language(source.pages, stop_);
   if (!std::ranges::any_of(packs_->catalog().packs, [&](const auto& pack) {
         return pack.status == "installed" &&
                matches_pair(pack, source.source_language, source.target_language);
@@ -169,7 +170,9 @@ void TranslationPreviewJobs::run(const std::string& id) {
   }
   TranslationPreviewJob outcome{id, "failed", std::nullopt, std::nullopt};
   try {
-    auto preview = holder::translation::prepare_translation(std::move(source), engine_, *cancelled);
+    auto* trace = source.source_language ? nullptr : &outcome.planning_trace.emplace();
+    auto preview =
+        holder::translation::prepare_translation(std::move(source), engine_, *cancelled, trace);
     if (cancelled->load()) return;
     if (!text_fits(preview.pages)) {
       outcome.error = "The translated text is too large for a preview";

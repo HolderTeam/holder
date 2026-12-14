@@ -200,6 +200,7 @@ add_executable(holder_daemon_tests
   ../src/api/ExtractionPreview.cpp
   ../src/api/TranslationPreviewJobs.cpp
   ../src/extraction/PdfText.cpp
+  ../src/extraction/OcrLanguageSelection.cpp
   ../src/extraction/PdfExtractionWorker.cpp
   ../src/api/OcrPacks.cpp
   ../src/api/support/VerifiedDownload.cpp

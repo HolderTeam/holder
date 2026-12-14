@@ -626,7 +626,7 @@ public class AssetPreviewPane : Object {
 
     public void show_ocr_review_result(PdfOcrPreview preview) {
         ocr_preview = preview;
-        ocr_status.set_text("Unsaved OCR preview");
+        ocr_status.set_text(preview.planning_explanation ?? "Unsaved OCR preview");
         save_ocr_button.set_label(preview.replaces_saved ? "Replace Saved Text" : "Save Extracted Text");
         save_ocr_button.set_visible(true);
         save_ocr_button.set_sensitive(true);
@@ -683,7 +683,7 @@ public class AssetPreviewPane : Object {
 
         review_ocr_button.clicked.connect(() => {
             review_ocr_button.set_sensitive(false);
-            ocr_language_names.splice(0, ocr_language_names.get_n_items(), {"English", "French"});
+            ocr_language_names.splice(0, ocr_language_names.get_n_items(), {"English", "French", "Automatic"});
             ocr_language.set_selected(0);
             ocr_language.set_sensitive(true);
             preview_ocr_button.set_sensitive(true);
@@ -698,8 +698,13 @@ public class AssetPreviewPane : Object {
             ocr_status.set_text("Preparing OCR preview…");
             preview_ocr_button.set_sensitive(false);
             ocr_language.set_sensitive(false);
-            var selected = ocr_language.get_selected();
-            ocr_preview_requested(selected == 1 ? "fra" : selected == 2 ? "deu" : "eng");
+            var selected = ocr_language_names.get_string(ocr_language.get_selected());
+            switch (selected) {
+                case "French": ocr_preview_requested("fra"); break;
+                case "German": ocr_preview_requested("deu"); break;
+                case "Automatic": ocr_preview_requested("auto"); break;
+                default: ocr_preview_requested("eng"); break;
+            }
         });
         save_ocr_button.clicked.connect(() => {
             if (ocr_preview == null) return;

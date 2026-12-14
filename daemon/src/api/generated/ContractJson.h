@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, history, links, locations, maintenance, messages, milestones, pagination, projects,
-// recovery, resources, runtime, search, trash) by compiler. Do not edit; change the contract, then
-// run make -C contract update.
+// git, history, language, links, locations, maintenance, messages, milestones, pagination,
+// planning, projects, recovery, resources, runtime, search, trash) by compiler. Do not edit; change
+// the contract, then run make -C contract update.
 //
 // The JSON codec for the contract's types, for the daemon's generated routes.
 #pragma once
@@ -16,6 +16,8 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <variant>
 #include <vector>
 
 namespace contract_json {
@@ -230,6 +232,28 @@ template <typename T> struct codec<std::map<std::string, T>> {
       }
     }
     return result;
+  }
+};
+
+template <> struct codec<holder::contract::PlanStatus> {
+  static json encode(holder::contract::PlanStatus value) {
+    switch (value) {
+    case holder::contract::PlanStatus::Found:
+      return "found";
+    case holder::contract::PlanStatus::Unreachable:
+      return "unreachable";
+    case holder::contract::PlanStatus::BudgetExhausted:
+      return "budget_exhausted";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::PlanStatus decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "found") return holder::contract::PlanStatus::Found;
+    if (text == "unreachable") return holder::contract::PlanStatus::Unreachable;
+    if (text == "budget_exhausted") return holder::contract::PlanStatus::BudgetExhausted;
+    throw std::invalid_argument("must be one of found, unreachable, budget_exhausted");
   }
 };
 
@@ -758,6 +782,109 @@ template <> struct codec<holder::contract::TrashItemType> {
   }
 };
 
+template <> struct codec<holder::contract::LanguageSampleKind> {
+  static json encode(holder::contract::LanguageSampleKind value) {
+    switch (value) {
+    case holder::contract::LanguageSampleKind::DocumentLanguageSample:
+      return "document.language_sample";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::LanguageSampleKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "document.language_sample")
+      return holder::contract::LanguageSampleKind::DocumentLanguageSample;
+    throw std::invalid_argument("must be one of document.language_sample");
+  }
+};
+
+template <> struct codec<holder::contract::SourceLanguageKind> {
+  static json encode(holder::contract::SourceLanguageKind value) {
+    switch (value) {
+    case holder::contract::SourceLanguageKind::DocumentSourceLanguage:
+      return "document.source_language";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::SourceLanguageKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "document.source_language")
+      return holder::contract::SourceLanguageKind::DocumentSourceLanguage;
+    throw std::invalid_argument("must be one of document.source_language");
+  }
+};
+
+template <> struct codec<holder::contract::OcrConfigurationKind> {
+  static json encode(holder::contract::OcrConfigurationKind value) {
+    switch (value) {
+    case holder::contract::OcrConfigurationKind::OcrConfiguration:
+      return "ocr.configuration";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::OcrConfigurationKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "ocr.configuration")
+      return holder::contract::OcrConfigurationKind::OcrConfiguration;
+    throw std::invalid_argument("must be one of ocr.configuration");
+  }
+};
+
+template <> struct codec<holder::contract::KnownFactKind> {
+  static json encode(holder::contract::KnownFactKind value) {
+    switch (value) {
+    case holder::contract::KnownFactKind::DocumentLanguageSample:
+      return "document.language_sample";
+    case holder::contract::KnownFactKind::DocumentSourceLanguage:
+      return "document.source_language";
+    case holder::contract::KnownFactKind::OcrConfiguration:
+      return "ocr.configuration";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::KnownFactKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "document.language_sample")
+      return holder::contract::KnownFactKind::DocumentLanguageSample;
+    if (text == "document.source_language")
+      return holder::contract::KnownFactKind::DocumentSourceLanguage;
+    if (text == "ocr.configuration") return holder::contract::KnownFactKind::OcrConfiguration;
+    throw std::invalid_argument(
+        "must be one of document.language_sample, document.source_language, ocr.configuration"
+    );
+  }
+};
+
+template <> struct codec<holder::contract::ObserveFactKind> {
+  static json encode(holder::contract::ObserveFactKind value) {
+    switch (value) {
+    case holder::contract::ObserveFactKind::DocumentLanguageSample:
+      return "document.language_sample";
+    case holder::contract::ObserveFactKind::DocumentSourceLanguage:
+      return "document.source_language";
+    case holder::contract::ObserveFactKind::OcrConfiguration:
+      return "ocr.configuration";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ObserveFactKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "document.language_sample")
+      return holder::contract::ObserveFactKind::DocumentLanguageSample;
+    if (text == "document.source_language")
+      return holder::contract::ObserveFactKind::DocumentSourceLanguage;
+    if (text == "ocr.configuration") return holder::contract::ObserveFactKind::OcrConfiguration;
+    throw std::invalid_argument(
+        "must be one of document.language_sample, document.source_language, ocr.configuration"
+    );
+  }
+};
+
 template <> struct codec<holder::contract::NewStorageLocationProvider> {
   static json encode(holder::contract::NewStorageLocationProvider value) {
     switch (value) {
@@ -982,6 +1109,10 @@ template <> struct codec<holder::contract::CoreVersion> {
 template <> struct codec<holder::contract::DatabaseRebuildReport> {
   static json encode(const holder::contract::DatabaseRebuildReport& value);
   static holder::contract::DatabaseRebuildReport decode(const json& value);
+};
+template <> struct codec<holder::contract::Plan> {
+  static json encode(const holder::contract::Plan& value);
+  static holder::contract::Plan decode(const json& value);
 };
 template <> struct codec<holder::contract::ProjectStorageLocation> {
   static json encode(const holder::contract::ProjectStorageLocation& value);
@@ -1419,6 +1550,50 @@ template <> struct codec<holder::contract::SearchPdfMatch> {
   static json encode(const holder::contract::SearchPdfMatch& value);
   static holder::contract::SearchPdfMatch decode(const json& value);
 };
+template <> struct codec<holder::contract::LanguageSample> {
+  static json encode(const holder::contract::LanguageSample& value);
+  static holder::contract::LanguageSample decode(const json& value);
+};
+template <> struct codec<holder::contract::SourceLanguage> {
+  static json encode(const holder::contract::SourceLanguage& value);
+  static holder::contract::SourceLanguage decode(const json& value);
+};
+template <> struct codec<holder::contract::OcrConfiguration> {
+  static json encode(const holder::contract::OcrConfiguration& value);
+  static holder::contract::OcrConfiguration decode(const json& value);
+};
+template <> struct codec<holder::contract::State> {
+  static json encode(const holder::contract::State& value);
+  static holder::contract::State decode(const json& value);
+};
+template <> struct codec<holder::contract::Known> {
+  static json encode(const holder::contract::Known& value);
+  static holder::contract::Known decode(const json& value);
+};
+template <> struct codec<holder::contract::Condition> {
+  static json encode(const holder::contract::Condition& value);
+  static holder::contract::Condition decode(const json& value);
+};
+template <> struct codec<holder::contract::Goal> {
+  static json encode(const holder::contract::Goal& value);
+  static holder::contract::Goal decode(const json& value);
+};
+template <> struct codec<holder::contract::Observe> {
+  static json encode(const holder::contract::Observe& value);
+  static holder::contract::Observe decode(const json& value);
+};
+template <> struct codec<holder::contract::Effect> {
+  static json encode(const holder::contract::Effect& value);
+  static holder::contract::Effect decode(const json& value);
+};
+template <> struct codec<holder::contract::Action> {
+  static json encode(const holder::contract::Action& value);
+  static holder::contract::Action decode(const json& value);
+};
+template <> struct codec<holder::contract::PlanningRequest> {
+  static json encode(const holder::contract::PlanningRequest& value);
+  static holder::contract::PlanningRequest decode(const json& value);
+};
 template <> struct codec<holder::contract::NewStorageLocation> {
   static json encode(const holder::contract::NewStorageLocation& value);
   static holder::contract::NewStorageLocation decode(const json& value);
@@ -1554,6 +1729,28 @@ template <> struct codec<holder::contract::PushOptions> {
 template <> struct codec<holder::contract::RemoteTest> {
   static json encode(const holder::contract::RemoteTest& value);
   static holder::contract::RemoteTest decode(const json& value);
+};
+
+template <> struct codec<holder::contract::Fact> {
+  static json encode(const holder::contract::Fact& value) {
+    return std::visit(
+        [](const auto& item) {
+          return codec<std::decay_t<decltype(item)>>::encode(item);
+        },
+        value
+    );
+  }
+  static holder::contract::Fact decode(const json& value) {
+    if (!value.is_object() || !value.contains("kind"))
+      throw std::invalid_argument("union discriminator is required");
+    if (value.at("kind") == "document.language_sample")
+      return codec<holder::contract::LanguageSample>::decode(value);
+    if (value.at("kind") == "document.source_language")
+      return codec<holder::contract::SourceLanguage>::decode(value);
+    if (value.at("kind") == "ocr.configuration")
+      return codec<holder::contract::OcrConfiguration>::decode(value);
+    throw std::invalid_argument("unknown union discriminator");
+  }
 };
 
 inline json codec<holder::contract::CoreVersion>::encode(const holder::contract::CoreVersion& value
@@ -1757,6 +1954,34 @@ inline holder::contract::DatabaseRebuildReport codec<
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Plan>::encode(const holder::contract::Plan& value) {
+  json result = json::object();
+  result["status"] = codec<holder::contract::PlanStatus>::encode(value.status);
+  result["action_ids"] = codec<std::vector<std::string>>::encode(value.action_ids);
+  return result;
+}
+inline holder::contract::Plan codec<holder::contract::Plan>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Plan object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "status" && it.key() != "action_ids")
+      throw std::invalid_argument("Plan has no field " + it.key());
+  holder::contract::Plan out;
+  if (value.contains("status") && !value.at("status").is_null()) {
+    const auto& item = value.at("status");
+    out.status = decode_field<holder::contract::PlanStatus>(item, "status");
+  } else {
+    throw std::invalid_argument("status is required and must not be null");
+  }
+  if (value.contains("action_ids") && !value.at("action_ids").is_null()) {
+    const auto& item = value.at("action_ids");
+    out.action_ids =
+        check_text_items(decode_field<std::vector<std::string>>(item, "action_ids"), "action_ids");
+  } else {
+    throw std::invalid_argument("action_ids is required and must not be null");
   }
   return out;
 }
@@ -8819,6 +9044,346 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
         decode_field<std::vector<holder::contract::SearchTextRange>>(item, "page_match_ranges");
   } else {
     throw std::invalid_argument("page_match_ranges is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::LanguageSample>::encode(
+    const holder::contract::LanguageSample& value
+) {
+  json result = json::object();
+  result["kind"] = codec<holder::contract::LanguageSampleKind>::encode(value.kind);
+  result["value"] = codec<std::string>::encode(value.value);
+  return result;
+}
+inline holder::contract::LanguageSample codec<holder::contract::LanguageSample>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a LanguageSample object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "value")
+      throw std::invalid_argument("LanguageSample has no field " + it.key());
+  holder::contract::LanguageSample out;
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::LanguageSampleKind>(item, "kind");
+  } else if (value.contains("kind")) {
+    throw std::invalid_argument("kind must not be null");
+  }
+  if (value.contains("value") && !value.at("value").is_null()) {
+    const auto& item = value.at("value");
+    out.value = check_text(
+        decode_field<std::string>(item, "value"),
+        "value",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("value is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::SourceLanguage>::encode(
+    const holder::contract::SourceLanguage& value
+) {
+  json result = json::object();
+  result["kind"] = codec<holder::contract::SourceLanguageKind>::encode(value.kind);
+  result["value"] = codec<std::string>::encode(value.value);
+  return result;
+}
+inline holder::contract::SourceLanguage codec<holder::contract::SourceLanguage>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a SourceLanguage object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "value")
+      throw std::invalid_argument("SourceLanguage has no field " + it.key());
+  holder::contract::SourceLanguage out;
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::SourceLanguageKind>(item, "kind");
+  } else if (value.contains("kind")) {
+    throw std::invalid_argument("kind must not be null");
+  }
+  if (value.contains("value") && !value.at("value").is_null()) {
+    const auto& item = value.at("value");
+    out.value = check_text(
+        decode_field<std::string>(item, "value"),
+        "value",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("value is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::OcrConfiguration>::encode(
+    const holder::contract::OcrConfiguration& value
+) {
+  json result = json::object();
+  result["kind"] = codec<holder::contract::OcrConfigurationKind>::encode(value.kind);
+  result["value"] = codec<std::string>::encode(value.value);
+  return result;
+}
+inline holder::contract::OcrConfiguration codec<holder::contract::OcrConfiguration>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a OcrConfiguration object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "value")
+      throw std::invalid_argument("OcrConfiguration has no field " + it.key());
+  holder::contract::OcrConfiguration out;
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::OcrConfigurationKind>(item, "kind");
+  } else if (value.contains("kind")) {
+    throw std::invalid_argument("kind must not be null");
+  }
+  if (value.contains("value") && !value.at("value").is_null()) {
+    const auto& item = value.at("value");
+    out.value = check_text(
+        decode_field<std::string>(item, "value"),
+        "value",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("value is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::State>::encode(const holder::contract::State& value) {
+  json result = json::object();
+  result["facts"] = codec<std::vector<holder::contract::Fact>>::encode(value.facts);
+  return result;
+}
+inline holder::contract::State codec<holder::contract::State>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a State object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "facts") throw std::invalid_argument("State has no field " + it.key());
+  holder::contract::State out;
+  if (value.contains("facts") && !value.at("facts").is_null()) {
+    const auto& item = value.at("facts");
+    out.facts = decode_field<std::vector<holder::contract::Fact>>(item, "facts");
+  } else {
+    throw std::invalid_argument("facts is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Known>::encode(const holder::contract::Known& value) {
+  json result = json::object();
+  result["fact_kind"] = codec<holder::contract::KnownFactKind>::encode(value.fact_kind);
+  return result;
+}
+inline holder::contract::Known codec<holder::contract::Known>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Known object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "fact_kind") throw std::invalid_argument("Known has no field " + it.key());
+  holder::contract::Known out;
+  if (value.contains("fact_kind") && !value.at("fact_kind").is_null()) {
+    const auto& item = value.at("fact_kind");
+    out.fact_kind = decode_field<holder::contract::KnownFactKind>(item, "fact_kind");
+  } else {
+    throw std::invalid_argument("fact_kind is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Condition>::encode(const holder::contract::Condition& value) {
+  json result = json::object();
+  result["exact"] = value.exact ? codec<holder::contract::Fact>::encode(*value.exact)
+                                : json(nullptr);
+  result["known"] = value.known ? codec<holder::contract::Known>::encode(*value.known)
+                                : json(nullptr);
+  return result;
+}
+inline holder::contract::Condition codec<holder::contract::Condition>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Condition object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "exact" && it.key() != "known")
+      throw std::invalid_argument("Condition has no field " + it.key());
+  holder::contract::Condition out;
+  if (value.contains("exact") && !value.at("exact").is_null()) {
+    const auto& item = value.at("exact");
+    out.exact = decode_field<holder::contract::Fact>(item, "exact");
+  }
+  if (value.contains("known") && !value.at("known").is_null()) {
+    const auto& item = value.at("known");
+    out.known = codec<holder::contract::Known>::decode(item);
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Goal>::encode(const holder::contract::Goal& value) {
+  json result = json::object();
+  result["conditions"] = codec<std::vector<holder::contract::Condition>>::encode(value.conditions);
+  return result;
+}
+inline holder::contract::Goal codec<holder::contract::Goal>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Goal object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "conditions") throw std::invalid_argument("Goal has no field " + it.key());
+  holder::contract::Goal out;
+  if (value.contains("conditions") && !value.at("conditions").is_null()) {
+    const auto& item = value.at("conditions");
+    out.conditions = decode_field<std::vector<holder::contract::Condition>>(item, "conditions");
+  } else {
+    throw std::invalid_argument("conditions is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Observe>::encode(const holder::contract::Observe& value) {
+  json result = json::object();
+  result["fact_kind"] = codec<holder::contract::ObserveFactKind>::encode(value.fact_kind);
+  return result;
+}
+inline holder::contract::Observe codec<holder::contract::Observe>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Observe object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "fact_kind") throw std::invalid_argument("Observe has no field " + it.key());
+  holder::contract::Observe out;
+  if (value.contains("fact_kind") && !value.at("fact_kind").is_null()) {
+    const auto& item = value.at("fact_kind");
+    out.fact_kind = decode_field<holder::contract::ObserveFactKind>(item, "fact_kind");
+  } else {
+    throw std::invalid_argument("fact_kind is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Effect>::encode(const holder::contract::Effect& value) {
+  json result = json::object();
+  result["assign"] = value.assign ? codec<holder::contract::Fact>::encode(*value.assign)
+                                  : json(nullptr);
+  result["observe"] = value.observe ? codec<holder::contract::Observe>::encode(*value.observe)
+                                    : json(nullptr);
+  return result;
+}
+inline holder::contract::Effect codec<holder::contract::Effect>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Effect object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "assign" && it.key() != "observe")
+      throw std::invalid_argument("Effect has no field " + it.key());
+  holder::contract::Effect out;
+  if (value.contains("assign") && !value.at("assign").is_null()) {
+    const auto& item = value.at("assign");
+    out.assign = decode_field<holder::contract::Fact>(item, "assign");
+  }
+  if (value.contains("observe") && !value.at("observe").is_null()) {
+    const auto& item = value.at("observe");
+    out.observe = codec<holder::contract::Observe>::decode(item);
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Action>::encode(const holder::contract::Action& value) {
+  json result = json::object();
+  result["action_id"] = codec<std::string>::encode(value.action_id);
+  result["preconditions"] = codec<std::vector<holder::contract::Condition>>::encode(
+      value.preconditions
+  );
+  result["effects"] = codec<std::vector<holder::contract::Effect>>::encode(value.effects);
+  result["cost"] = codec<std::int32_t>::encode(value.cost);
+  return result;
+}
+inline holder::contract::Action codec<holder::contract::Action>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Action object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "action_id" && it.key() != "preconditions" && it.key() != "effects" &&
+        it.key() != "cost")
+      throw std::invalid_argument("Action has no field " + it.key());
+  holder::contract::Action out;
+  if (value.contains("action_id") && !value.at("action_id").is_null()) {
+    const auto& item = value.at("action_id");
+    out.action_id = check_text(
+        decode_field<std::string>(item, "action_id"),
+        "action_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("action_id is required and must not be null");
+  }
+  if (value.contains("preconditions") && !value.at("preconditions").is_null()) {
+    const auto& item = value.at("preconditions");
+    out.preconditions =
+        decode_field<std::vector<holder::contract::Condition>>(item, "preconditions");
+  } else {
+    throw std::invalid_argument("preconditions is required and must not be null");
+  }
+  if (value.contains("effects") && !value.at("effects").is_null()) {
+    const auto& item = value.at("effects");
+    out.effects = decode_field<std::vector<holder::contract::Effect>>(item, "effects");
+  } else {
+    throw std::invalid_argument("effects is required and must not be null");
+  }
+  if (value.contains("cost") && !value.at("cost").is_null()) {
+    const auto& item = value.at("cost");
+    out.cost = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "cost"),
+        "cost",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("cost is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::PlanningRequest>::encode(
+    const holder::contract::PlanningRequest& value
+) {
+  json result = json::object();
+  result["state"] = codec<holder::contract::State>::encode(value.state);
+  result["goal"] = codec<holder::contract::Goal>::encode(value.goal);
+  result["actions"] = codec<std::vector<holder::contract::Action>>::encode(value.actions);
+  result["max_expansions"] = codec<std::int32_t>::encode(value.max_expansions);
+  return result;
+}
+inline holder::contract::PlanningRequest codec<holder::contract::PlanningRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a PlanningRequest object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "state" && it.key() != "goal" && it.key() != "actions" &&
+        it.key() != "max_expansions")
+      throw std::invalid_argument("PlanningRequest has no field " + it.key());
+  holder::contract::PlanningRequest out;
+  if (value.contains("state") && !value.at("state").is_null()) {
+    const auto& item = value.at("state");
+    out.state = codec<holder::contract::State>::decode(item);
+  } else {
+    throw std::invalid_argument("state is required and must not be null");
+  }
+  if (value.contains("goal") && !value.at("goal").is_null()) {
+    const auto& item = value.at("goal");
+    out.goal = codec<holder::contract::Goal>::decode(item);
+  } else {
+    throw std::invalid_argument("goal is required and must not be null");
+  }
+  if (value.contains("actions") && !value.at("actions").is_null()) {
+    const auto& item = value.at("actions");
+    out.actions = decode_field<std::vector<holder::contract::Action>>(item, "actions");
+  } else {
+    throw std::invalid_argument("actions is required and must not be null");
+  }
+  if (value.contains("max_expansions") && !value.at("max_expansions").is_null()) {
+    const auto& item = value.at("max_expansions");
+    out.max_expansions = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "max_expansions"),
+        "max_expansions",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("max_expansions is required and must not be null");
   }
   return out;
 }

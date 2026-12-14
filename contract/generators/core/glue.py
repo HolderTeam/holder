@@ -15,7 +15,18 @@ from compiler.ir import ListType, LiteralType, MapType, NamedType, OperationView
 from ..common import Unsupported, contract_sources, header_lines
 from .abi import SCALARS_C, SCALARS_CPP, literal_member, snake
 from .render import Param, c_out, c_param, c_signature, cpp_base, cpp_literal
-from .types import CoreTypes, Slot, c_enum_name, camel, constrained, constraint, list_c_name, map_c_name, unique
+from .types import (
+    CoreTypes,
+    Instance,
+    Slot,
+    c_enum_name,
+    camel,
+    constrained,
+    constraint,
+    list_c_name,
+    map_c_name,
+    unique,
+)
 
 TEMPLATES = Environment(
     loader=FileSystemLoader(Path(__file__).with_name("templates")),
@@ -79,6 +90,12 @@ def to_c_value(types: CoreTypes, slot: Slot, source: str) -> str:
             return (f"copy_optional<{name}>(arena, {source}, "
                     "[&](const auto& item) { return to_c(arena, item); })")
         return f"to_c(arena, {source})"
+    if slot.alias in types.tagged:
+        convert = f"to_c(arena, {source})"
+        if optional:
+            c_type = Instance(slot.alias).c_name
+            return f"copy_optional<{c_type}>(arena, {source}, [&](const auto& item) {{ return to_c(arena, item); }})"
+        return convert
     if isinstance(t, MapType):
         if optional:
             raise Unsupported(f"{slot.name}: optional maps")
@@ -109,13 +126,19 @@ def from_c_value(types: CoreTypes, slot: Slot, source: str, label: str) -> str:
                 return f"({source} ? {inner} : {cpp}{{{cpp_literal(slot.default)}}})"
             return f"({source} ? std::optional<{cpp}>({inner}) : std::nullopt)"
         return check.format(source)
+    if slot.alias in types.tagged:
+        return (f"({source} ? std::optional<contract::{slot.alias}>(from_c(*{source})) : std::nullopt)"
+                if optional else f"from_c({source})")
     if isinstance(t, MapType):
         convert = f"from_c_{snake(slot.alias)}"
         if optional:
             return f'({source} ? std::optional<{cpp_base(types, t, {})}>({convert}(*{source}, "{label}")) : std::nullopt)'
         return f'{convert}({source}, "{label}")'
     if isinstance(t, ListType):
-        items = types.resolve(t.items).type
+        resolved = types.resolve(t.items)
+        items = resolved.type
+        if resolved.alias in types.tagged:
+            return f'from_c_list({source}, "{label}")'
         if not isinstance(items, NamedType):
             raise Unsupported(f"{label}: lists of {items.kind} as inputs")
         if optional:
@@ -295,6 +318,17 @@ def generate_glue(types: CoreTypes) -> str:
             out += ["  }", "  // LCOV_EXCL_START - internal output enum: all declared values handled above.",
                     f'  throw std::logic_error("not a contract::{slot.enum} value");', "  // LCOV_EXCL_STOP",
                     "}", ""]
+    if types.tagged_inputs:
+        for instance in unique(types.inputs):
+            out.append(f"{instance.qualified('contract::')} from_c(const {instance.c_name}& value);")
+    for alias in (name for name in types.tagged if name in types.tagged_outputs):
+        c_type = Instance(alias).c_name
+        out += [f"{c_type} to_c(holder_arena* arena, const contract::{alias}& value);",
+                f"{c_type}_list to_c_list(holder_arena* arena, const std::vector<contract::{alias}>& values);"]
+    for alias in (name for name in types.tagged if name in types.tagged_inputs):
+        c_type = Instance(alias).c_name
+        out += [f"contract::{alias} from_c(const {c_type}& value);",
+                f"std::vector<contract::{alias}> from_c_list(const {c_type}_list& values, const char* label);"]
     for instance in outputs:
         out.append(f"{instance.c_name} to_c(holder_arena* arena, const {instance.qualified('contract::')}& value);")
         if instance in types.listed_outputs:
@@ -317,6 +351,37 @@ def generate_glue(types: CoreTypes) -> str:
                     f"  auto* items = make<{instance.c_name}>(arena, values.size());",
                     "  for (std::size_t i = 0; i < values.size(); ++i) items[i] = to_c(arena, values[i]);",
                     "  return {items, values.size()};", "}", ""]
+    for alias, variants in types.tagged.items():
+        c_type = Instance(alias).c_name
+        if alias in types.tagged_outputs:
+            out += [f"{c_type} to_c(holder_arena* arena, const contract::{alias}& value) {{",
+                    f"  {c_type} out{{}};"]
+            for member in variants:
+                field = snake(member.record)
+                out += [f"  if (const auto* item = std::get_if<contract::{member.record}>(&value)) {{",
+                        f"    auto* payload = make<{member.c_name}>(arena);",
+                        "    *payload = to_c(arena, *item);",
+                        f"    out.tag = {c_type.upper()}_{field.upper()};",
+                        f"    out.value.{field} = payload;", "    return out;", "  }"]
+            out += ['  throw std::logic_error("invalid discriminated union result");', "}", "",
+                    f"{c_type}_list to_c_list(holder_arena* arena, const std::vector<contract::{alias}>& values) {{",
+                    f"  auto* items = make<{c_type}>(arena, values.size());",
+                    "  for (std::size_t i = 0; i < values.size(); ++i) items[i] = to_c(arena, values[i]);",
+                    "  return {items, values.size()};", "}", ""]
+        if alias in types.tagged_inputs:
+            out += [f"contract::{alias} from_c(const {c_type}& value) {{", "  switch (value.tag) {"]
+            for member in variants:
+                field = snake(member.record)
+                out += [f"  case {c_type.upper()}_{field.upper()}:",
+                        f'    require(value.value.{field} != nullptr, "{alias} payload is required");',
+                        f"    return from_c(*value.value.{field});"]
+            out += [f'  default: throw ArgumentError("unknown {alias} tag");', "  }", "}", "",
+                    f"std::vector<contract::{alias}> from_c_list(const {c_type}_list& values, const char* label) {{",
+                    '  require(values.count == 0 || values.items != nullptr, std::string(label) + " has no items");',
+                    f"  std::vector<contract::{alias}> result;",
+                    "  result.reserve(values.count);",
+                    "  for (std::size_t i = 0; i < values.count; ++i) result.push_back(from_c(values.items[i]));",
+                    "  return result;", "}", ""]
     for instance in unique(types.inputs):
         out.append(f"{instance.qualified('contract::')} from_c(const {instance.c_name}& value) {{")
         out.append(f"  {instance.qualified('contract::')} out;")

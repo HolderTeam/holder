@@ -60,6 +60,7 @@ To exercise real implementations, set `HOLDER_LIBRARY` to a shared `libholder` a
 
 ## Further reading
 
+- [Goal-Oriented Action Planning](PLANNING.md) describes the shared Planner and domain-owned fact declarations.
 - [Writing the contract](AUTHORING.md): declaration examples and vocabulary.
 - [C API conventions](C_API.md) and [HTTP conventions](HTTP.md): how the contract is expressed to callers.
 - [Compiler representation](IR.md) and [generator responsibilities](generators/README.md): working on the tooling.
