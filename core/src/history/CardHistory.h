@@ -2,7 +2,10 @@
 
 #include "git/RevisionReferenceResolver.h"
 #include "model/Project.h"
+#include "model/Resource.h"
 
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -35,6 +38,23 @@ struct CardHistoryEntry {
   bool is_merge = false;
   // Ordered from the first save in an editing session to its final save.
   std::vector<CardHistorySave> saves;
+  // Set for the attached, detached, attachment_text and attachment_translation kinds.
+  std::optional<std::string> resource_id;
+  std::optional<std::string> linked_resource_id;
+  std::optional<std::string> resource_title;
+  std::optional<std::string> language;
+  // The attachment file the commit changed; internal to History.
+  std::string attachment_path;
+};
+
+// How history looks up a card's attachments. Attachment events are left out when these are
+// unset.
+struct CardAttachments {
+  // A resource as it is now, if it still exists. History reads removed resources from Git.
+  std::function<std::optional<holder::model::Resource>(const std::string& resource_id)> resource;
+  // The title of one file of an attachment, or of the attachment when asset_id is empty: the
+  // first line of its text, else its file name. Empty when unknown.
+  std::function<std::string(const std::string& attachment_id, const std::string& asset_id)> title;
 };
 
 struct CardHistoryPage {
@@ -82,11 +102,14 @@ class CardHistoryService {
   explicit CardHistoryService(std::size_t max_scanned_commits = 10'000)
       : max_scanned_commits_(max_scanned_commits) {}
 
+  // Attaching or removing files, and commits that change their text or translations, are listed
+  // alongside the card's own changes.
   CardHistoryPage list(
       const holder::model::Project& project,
       const std::string& card_id,
       std::size_t limit = 50,
-      const std::optional<std::string>& cursor = std::nullopt
+      const std::optional<std::string>& cursor = std::nullopt,
+      const CardAttachments& attachments = {}
   ) const;
 
   CardHistoryComparison compare(

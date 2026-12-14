@@ -24,7 +24,8 @@ struct GitHistoryCommit {
   std::string message;
   // Paths changed against the first parent (or an empty tree for the initial
   // commit). A rename contributes both paths so consumers can retain both
-  // affected Holder objects.
+  // affected Holder objects. history_for_paths() lists only the requested
+  // paths that the commit changed, and for a requested folder the files under it.
   std::vector<std::string> changed_paths;
 };
 
@@ -36,6 +37,8 @@ struct GitHistoryPage {
   // absence of a matching card commit is a complete history result.
   bool scan_limited = false;
   std::optional<std::string> scan_cursor;
+  // How many commits the walk examined, so a caller reading several pages can keep one budget.
+  std::size_t scanned_commits = 0;
 };
 
 // Thrown by pull_remote_ff_only when local and remote have diverged (neither is an ancestor of
@@ -212,9 +215,10 @@ class GitRepo {
   );
 
   // Return commits reachable from HEAD, newest first, whose tree changes at least one of the
-  // supplied paths. cursor_oid is the last examined commit from a previous page; when supplied,
-  // results begin after it. One extra matching commit is read to determine has_more. The walk
-  // examines at most max_scanned_commits revisions and reports a continuation when it stops.
+  // supplied paths, which may be files or folders. cursor_oid is the last examined commit from a
+  // previous page; when supplied, results begin after it. One extra matching commit is read to
+  // determine has_more. The walk examines at most max_scanned_commits revisions and reports a
+  // continuation when it stops.
   GitHistoryPage history_for_paths(
       const std::vector<std::filesystem::path>& relative_paths,
       std::size_t limit,

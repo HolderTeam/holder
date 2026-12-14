@@ -86,7 +86,12 @@ static bool commit_changes_path(
   return changed;
 }
 
-static std::vector<std::string> commit_changed_paths(git_repository* repo, git_commit* commit) {
+// Every changed path, or with a pathspec only those at or under it.
+static std::vector<std::string> commit_changed_paths(
+    git_repository* repo,
+    git_commit* commit,
+    const std::string& pathspec = {}
+) {
   git_tree* tree = nullptr;
   int rc = git_commit_tree(&tree, commit);
   if (rc != 0) throw git_err("git_commit_tree failed", rc);
@@ -105,6 +110,11 @@ static std::vector<std::string> commit_changed_paths(git_repository* repo, git_c
 
   git_diff_options options{};
   rc = git_diff_options_init(&options, GIT_DIFF_OPTIONS_VERSION);
+  char* spec = const_cast<char*>(pathspec.c_str());
+  if (!pathspec.empty()) {
+    options.pathspec = {&spec, 1};
+    options.flags |= GIT_DIFF_DISABLE_PATHSPEC_MATCH;
+  }
   git_diff* diff = nullptr;
   if (rc == 0) rc = git_diff_tree_to_tree(&diff, repo, parent_tree, tree, &options);
   git_tree_free(parent_tree);
@@ -126,6 +136,10 @@ static std::vector<std::string> commit_changed_paths(git_repository* repo, git_c
     }
   }
   git_diff_free(diff);
+  if (!pathspec.empty())
+    std::erase_if(paths, [&](const std::string& path) {
+      return path != pathspec && !path.starts_with(pathspec + "/");
+    });
   std::sort(paths.begin(), paths.end());
   paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
   return paths;
@@ -1837,7 +1851,7 @@ GitHistoryPage GitRepo::history_for_paths(
       page.scan_limited = true;
       break;
     }
-    ++scanned_commits;
+    page.scanned_commits = ++scanned_commits;
     page.scan_cursor = oid_text;
 
     git_commit* commit = nullptr;
@@ -1849,20 +1863,19 @@ GitHistoryPage GitRepo::history_for_paths(
       throw git_err("git_commit_lookup failed", lookup_rc); // LCOV_EXCL_LINE
     }
 
-    bool touches = false;
+    std::vector<std::string> touched;
     try {
       for (const auto& path : relative_paths) {
-        if (commit_changes_path(repo, commit, path)) {
-          touches = true;
-          break;
-        }
+        if (!commit_changes_path(repo, commit, path)) continue;
+        for (auto& changed : commit_changed_paths(repo, commit, path.generic_string()))
+          touched.push_back(std::move(changed));
       }
     } catch (...) {
       git_commit_free(commit);
       git_revwalk_free(walk);
       throw;
     }
-    if (!touches) {
+    if (touched.empty()) {
       git_commit_free(commit);
       continue;
     }
@@ -1875,6 +1888,7 @@ GitHistoryPage GitRepo::history_for_paths(
 
     GitHistoryCommit item;
     item.oid = oid_text;
+    item.changed_paths = std::move(touched);
     const auto parent_count = git_commit_parentcount(commit);
     item.parent_oids.reserve(parent_count);
     for (unsigned int i = 0; i < parent_count; ++i) {
@@ -1937,7 +1951,7 @@ GitHistoryPage GitRepo::history_all(
       page.scan_limited = true;
       break;
     }
-    ++scanned_commits;
+    page.scanned_commits = ++scanned_commits;
     page.scan_cursor = oid_text;
 
     git_commit* commit = nullptr;

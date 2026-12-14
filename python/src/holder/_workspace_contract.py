@@ -444,6 +444,10 @@ class CardHistoryEntry(TypedDict):
     commit_count: int
     is_merge: bool
     saves: list[CardHistorySave]
+    resource_id: NotRequired[ResourceId]
+    linked_resource_id: NotRequired[ResourceId]
+    resource_title: NotRequired[str]
+    language: NotRequired[str]
 
 
 class CardHistoryPage(TypedDict):

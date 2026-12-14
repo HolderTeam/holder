@@ -9439,7 +9439,10 @@ components:
           title: Started At, description: When the first commit was authored.}
         ended_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Ended At, description: When the last commit was committed.}
-        kind: {type: string, title: Kind, description: The kind of change shown.}
+        kind: {type: string, title: Kind, description: 'The kind of change shown: attached, detached,
+            attachment_text and attachment_translation are
+
+            events of the card''s attachments.'}
         summary: {type: string, title: Summary, description: A short description of the change.}
         commit_count: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Commit Count,
           description: The number of commits grouped in this entry.}
@@ -9449,6 +9452,16 @@ components:
           type: array
           title: Saves
           description: Exact saved commits in chronological order.
+        resource_id: {$ref: '#/components/schemas/ResourceId', description: 'For an attachment event,
+            the attached resource.'}
+        linked_resource_id: {$ref: '#/components/schemas/ResourceId', description: 'For a text or translation
+            event, the saved text or translation to open.'}
+        resource_title: {type: string, title: Resource Title, description: 'For an attachment event, the
+            first line of the file''s text, else its file name; for an
+
+            attachment that no longer exists, its label.'}
+        language: {type: string, title: Language, description: 'For a translation event, the language
+            translated into.'}
       additionalProperties: false
       type: object
       required: [first_oid, last_oid, parent_oids, visible_parent_oids, author, started_at, ended_at,

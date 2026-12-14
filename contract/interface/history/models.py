@@ -111,7 +111,8 @@ class CardHistoryEntry(Record):
     ended_at: Timestamp
     """When the last commit was committed."""
     kind: str
-    """The kind of change shown."""
+    """The kind of change shown: attached, detached, attachment_text and attachment_translation are
+    events of the card's attachments."""
     summary: str
     """A short description of the change."""
     commit_count: Annotated[Int32, Field(ge=1)]
@@ -120,6 +121,15 @@ class CardHistoryEntry(Record):
     """Whether this entry includes a merge commit."""
     saves: list[CardHistorySave]
     """Exact saved commits in chronological order."""
+    resource_id: ResourceId | MISSING = MISSING
+    """For an attachment event, the attached resource."""
+    linked_resource_id: ResourceId | MISSING = MISSING
+    """For a text or translation event, the saved text or translation to open."""
+    resource_title: str | MISSING = MISSING
+    """For an attachment event, the first line of the file's text, else its file name; for an
+    attachment that no longer exists, its label."""
+    language: str | MISSING = MISSING
+    """For a translation event, the language translated into."""
 
 
 class CardHistoryPage(Record):

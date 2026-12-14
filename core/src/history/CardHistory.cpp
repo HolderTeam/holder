@@ -5,10 +5,14 @@
 #include "git/GitRepo.h"
 #include "git/RevisionReferenceResolver.h"
 #include "privacy/ProjectPrivacy.h"
+#include "resource/ResourceManifest.h"
+#include "resource/ResourcePaths.h"
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <map>
+#include <set>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
@@ -288,6 +292,220 @@ CardHistoryComparison compare_snapshots(
   return result;
 }
 
+std::string single(const holder::model::Resource& resource, const char* key) {
+  const auto found = resource.metadata.find(key);
+  return found == resource.metadata.end() || found->second.size() != 1 ? std::string()
+                                                                       : found->second.front();
+}
+
+// A resource as it is now, or for a removed one, as it was at the commit or just before it.
+std::optional<holder::model::Resource> resource_at(
+    holder::git::GitRepo& repo,
+    const holder::model::Project& project,
+    const holder::git::GitHistoryCommit& commit,
+    const std::string& resource_id,
+    const CardAttachments& attachments
+) {
+  if (attachments.resource) {
+    if (auto current = attachments.resource(resource_id)) return current;
+  }
+  const auto path = holder::resource::resource_rel_path(resource_id);
+  try {
+    auto raw = repo.read_blob_at(commit.oid, path);
+    if (!raw && !commit.parent_oids.empty())
+      raw = repo.read_blob_at(commit.parent_oids.front(), path);
+    if (!raw) return std::nullopt;
+    return holder::resource::parse_resource_manifest_metadata(decode(project, *raw));
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
+// A text or translation of one file of an attachment.
+struct AttachmentFile {
+  std::string kind;
+  std::string attachment_id;
+  std::string asset_id;
+  std::string language;
+};
+
+std::optional<AttachmentFile> attachment_file(
+    holder::git::GitRepo& repo,
+    const holder::model::Project& project,
+    const holder::git::GitHistoryCommit& commit,
+    const holder::model::Resource& resource,
+    const CardAttachments& attachments
+) {
+  if (const auto source = single(resource, "extraction.source.resource_id"); !source.empty())
+    return AttachmentFile{
+        "attachment_text",
+        source,
+        single(resource, "extraction.source.asset_id"),
+        {}
+    };
+  const auto asset = single(resource, "translation.source.asset_id");
+  if (asset.empty()) return std::nullopt;
+  auto attachment = single(resource, "translation.attachment.resource_id");
+  if (attachment.empty()) {
+    // Only PDF translations name their attachment; others name the text they translate.
+    const auto text = resource_at(
+        repo,
+        project,
+        commit,
+        single(resource, "translation.source.resource_id"),
+        attachments
+    );
+    if (!text) return std::nullopt;
+    attachment = single(*text, "extraction.source.resource_id");
+    if (attachment.empty()) return std::nullopt;
+  }
+  return AttachmentFile{
+      "attachment_translation",
+      attachment,
+      asset,
+      single(resource, "translation.target_language")
+  };
+}
+
+std::set<std::string> attached_resources(const Snapshot& snapshot) {
+  std::set<std::string> ids;
+  if (!snapshot.exists) return ids;
+  for (const auto& link : snapshot.card.links)
+    if (link.to_type == "resource" && link.kind == "attachment") ids.insert(link.to_card_id);
+  return ids;
+}
+
+// The files attached to the card at each commit, read once for each version of the card.
+class AttachedAt {
+ public:
+  AttachedAt(
+      holder::git::GitRepo& repo,
+      const holder::model::Project& project,
+      const std::string& card_id
+  )
+      : repo_(repo),
+        project_(project),
+        card_id_(card_id) {}
+
+  const std::set<std::string>& at(const std::string& oid) {
+    std::optional<std::string> blob;
+    try {
+      blob = repo_.blob_oid_at(oid, holder::core::card_rel_path(card_id_));
+      if (!blob) blob = repo_.blob_oid_at(oid, holder::core::card_trash_rel_path(card_id_));
+    } catch (const std::runtime_error&) {
+      blob.reset();
+    }
+    if (!blob) return none_;
+    auto found = by_blob_.find(*blob);
+    if (found != by_blob_.end()) return found->second;
+    std::set<std::string> ids;
+    try {
+      ids = attached_resources(snapshot_at(repo_, project_, card_id_, oid));
+    } catch (const std::exception&) {
+    }
+    return by_blob_.emplace(*blob, std::move(ids)).first->second;
+  }
+
+ private:
+  holder::git::GitRepo& repo_;
+  const holder::model::Project& project_;
+  const std::string& card_id_;
+  std::map<std::string, std::set<std::string>> by_blob_;
+  const std::set<std::string> none_;
+};
+
+// A text or translation that a commit changed, of a file attached to the card at the time.
+struct AttachmentEvent {
+  std::string path;
+  std::string resource_id;
+  AttachmentFile file;
+};
+
+std::optional<AttachmentEvent> attachment_event(
+    holder::git::GitRepo& repo,
+    const holder::model::Project& project,
+    const holder::git::GitHistoryCommit& commit,
+    const std::set<std::string>& attached,
+    const CardAttachments& attachments
+) {
+  if (attached.empty()) return std::nullopt;
+  for (const auto& path : commit.changed_paths) {
+    if (!path.starts_with("resources/") || !path.ends_with(".json")) continue;
+    const auto id = std::filesystem::path(path).stem().string();
+    // An attachment's own file also changes when it is uploaded or moved; that isn't an event.
+    if (attached.contains(id)) continue;
+    const auto resource = resource_at(repo, project, commit, id, attachments);
+    if (!resource) continue;
+    auto file = attachment_file(repo, project, commit, *resource, attachments);
+    if (!file || !attached.contains(file->attachment_id)) continue;
+    return AttachmentEvent{path, id, std::move(*file)};
+  }
+  return std::nullopt;
+}
+
+// Marks a change to the card's links as attaching or removing a file, when it did.
+void apply_link_change(
+    CardHistoryEntry& entry,
+    holder::git::GitRepo& repo,
+    const holder::model::Project& project,
+    const std::string& card_id,
+    const holder::git::GitHistoryCommit& commit,
+    const CardAttachments& attachments
+) {
+  std::set<std::string> before;
+  std::set<std::string> after;
+  try {
+    if (!commit.parent_oids.empty())
+      before = attached_resources(snapshot_at(repo, project, card_id, commit.parent_oids.front()));
+    after = attached_resources(snapshot_at(repo, project, card_id, commit.oid));
+  } catch (const std::exception&) {
+    return;
+  }
+  const auto added = std::ranges::find_if(after, [&](const auto& id) {
+    return !before.contains(id);
+  });
+  const auto removed = std::ranges::find_if(before, [&](const auto& id) {
+    return !after.contains(id);
+  });
+  if (added == after.end() && removed == before.end()) return;
+  const auto& resource_id = added != after.end() ? *added : *removed;
+  entry.kind = added != after.end() ? "attached" : "detached";
+  entry.resource_id = resource_id;
+  if (attachments.title) {
+    auto title = attachments.title(resource_id, {});
+    if (!title.empty()) {
+      entry.resource_title = std::move(title);
+      return;
+    }
+  }
+  const auto resource = resource_at(repo, project, commit, resource_id, attachments);
+  if (resource && !resource->label.empty()) entry.resource_title = resource->label;
+}
+
+bool exists_at(holder::git::GitRepo& repo, const std::string& oid, const std::string& path) {
+  try {
+    return repo.blob_oid_at(oid, path).has_value();
+  } catch (const std::runtime_error&) {
+    return false;
+  }
+}
+
+std::string describe_attachment(holder::git::GitRepo& repo, const CardHistoryEntry& entry) {
+  const auto title = "“" + entry.resource_title.value_or("attachment") + "”";
+  if (entry.kind == "attached") return "Attached " + title;
+  if (entry.kind == "detached") return "Removed " + title;
+  const bool before = !entry.parent_oids.empty() &&
+                      exists_at(repo, entry.parent_oids.front(), entry.attachment_path);
+  const bool after = exists_at(repo, entry.last_oid, entry.attachment_path);
+  if (entry.kind == "attachment_text") {
+    if (!after) return "Deleted the text of " + title;
+    return before ? "Corrected the text of " + title : "Read the text of " + title;
+  }
+  const auto language = entry.language ? " (" + *entry.language + ")" : std::string();
+  if (!after) return "Deleted a translation of " + title + language;
+  return before ? "Edited a translation of " + title + language : "Translated " + title + language;
+}
+
 } // namespace
 
 std::vector<CardDiffLine> compare_card_text(
@@ -302,7 +520,8 @@ CardHistoryPage CardHistoryService::list(
     const holder::model::Project& project,
     const std::string& card_id,
     std::size_t limit,
-    const std::optional<std::string>& cursor
+    const std::optional<std::string>& cursor,
+    const CardAttachments& attachments
 ) const {
   if (card_id.size() < 4) throw std::invalid_argument("card_id is invalid");
   if (limit == 0 || limit > 200)
@@ -313,20 +532,30 @@ CardHistoryPage CardHistoryService::list(
   CardHistoryPage page;
   page.head_oid = repo.head_oid();
   // GCC misses this initializer counter; the live/Trash history test asserts both paths.
-  const std::vector<std::filesystem::path> paths{
+  std::vector<std::filesystem::path> paths{
       holder::core::card_rel_path(card_id), // LCOV_EXCL_LINE
       holder::core::card_trash_rel_path(card_id)
   };
+  const std::string card_paths_list[] = {paths[0].generic_string(), paths[1].generic_string()};
+  const std::unordered_set<std::string> card_paths{card_paths_list[0], card_paths_list[1]};
+  // Texts and translations are resources of their own. Watch them all: what counts is which files
+  // the card had attached at each commit, not today.
+  if (attachments.resource) paths.emplace_back("resources");
+  AttachedAt attached_at(repo, project, card_id);
   auto raw_cursor = cursor;
   std::optional<std::string> last_consumed_oid;
   bool source_has_more = true;
+  // One budget for the whole request: skipped commits about other resources count too.
+  auto budget = max_scanned_commits_;
   while (source_has_more) {
-    const auto batch = repo.history_for_paths(
-        paths,
-        std::max(kHistoryBatchSize, limit),
-        raw_cursor,
-        max_scanned_commits_
-    );
+    if (budget == 0) {
+      page.scan_limited = true;
+      page.next_cursor = raw_cursor;
+      break;
+    }
+    const auto batch =
+        repo.history_for_paths(paths, std::max(kHistoryBatchSize, limit), raw_cursor, budget);
+    budget -= std::min(budget, batch.scanned_commits);
     const auto& commits = batch.commits;
     if (commits.empty()) {
       if (batch.scan_limited) {
@@ -337,7 +566,20 @@ CardHistoryPage CardHistoryService::list(
     }
 
     for (const auto& commit : commits) {
-      if (!page.entries.empty() && may_group(page.entries.back(), commit)) {
+      const bool card_commit = std::ranges::any_of(commit.changed_paths, [&](const auto& path) {
+        return card_paths.contains(path);
+      });
+      std::optional<AttachmentEvent> event;
+      if (!card_commit) {
+        event = attachment_event(repo, project, commit, attached_at.at(commit.oid), attachments);
+        if (!event) {
+          last_consumed_oid = commit.oid;
+          continue;
+        }
+      }
+      // Only the card's own edits group; attachment events always stand alone.
+      if (!page.entries.empty() && card_commit && !page.entries.back().resource_id &&
+          may_group(page.entries.back(), commit)) {
         auto& entry = page.entries.back();
         entry.first_oid = commit.oid;
         entry.started_at = commit.committed_at;
@@ -370,6 +612,20 @@ CardHistoryPage CardHistoryService::list(
       entry.kind = kind_for(commit);
       entry.commit_count = 1;
       entry.is_merge = commit.parent_oids.size() > 1;
+      if (event && !entry.is_merge) {
+        const auto& file = event->file;
+        entry.kind = file.kind;
+        entry.attachment_path = event->path;
+        entry.resource_id = file.attachment_id;
+        entry.linked_resource_id = event->resource_id;
+        if (attachments.title) {
+          auto title = attachments.title(file.attachment_id, file.asset_id);
+          if (!title.empty()) entry.resource_title = std::move(title);
+        }
+        if (!file.language.empty()) entry.language = file.language;
+      } else if (entry.kind == "links" && !entry.is_merge) {
+        apply_link_change(entry, repo, project, card_id, commit, attachments);
+      }
       entry.saves.push_back(
           {.oid = commit.oid,
            .parent_oids = commit.parent_oids,
@@ -377,8 +633,17 @@ CardHistoryPage CardHistoryService::list(
            .committed_at = commit.committed_at,
            .message = commit.message}
       );
+      // Nothing older can concern a card that didn't exist yet.
+      const bool creation = entry.kind == "created" && !entry.is_merge &&
+                            (commit.parent_oids.empty() ||
+                             (!exists_at(repo, commit.parent_oids.front(), card_paths_list[0]) &&
+                              !exists_at(repo, commit.parent_oids.front(), card_paths_list[1])));
       page.entries.push_back(std::move(entry));
       last_consumed_oid = commit.oid;
+      if (creation) {
+        source_has_more = false;
+        break;
+      }
     }
     if (!source_has_more) break;
     if (batch.scan_limited) {
@@ -400,6 +665,10 @@ CardHistoryPage CardHistoryService::list(
       if (visible_entry_oids.contains(parent_oid)) {
         entry.visible_parent_oids.push_back(parent_oid);
       }
+    }
+    if (entry.resource_id) {
+      entry.summary = describe_attachment(repo, entry);
+      continue;
     }
     const auto before_oid = entry.parent_oids.empty()
                                 ? std::optional<std::string>{}

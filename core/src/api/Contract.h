@@ -1470,11 +1470,19 @@ struct CardHistoryEntry {
   HistoryAuthor author; ///< The author's name and email.
   long long started_at{}; ///< When the first commit was authored.
   long long ended_at{}; ///< When the last commit was committed.
-  std::string kind; ///< The kind of change shown.
+  std::string kind; ///< The kind of change shown: attached, detached, attachment_text and
+                    ///< attachment_translation are events of the card's attachments.
   std::string summary; ///< A short description of the change.
   std::int32_t commit_count{}; ///< The number of commits grouped in this entry.
   bool is_merge{}; ///< Whether this entry includes a merge commit.
   std::vector<CardHistorySave> saves; ///< Exact saved commits in chronological order.
+  std::optional<std::string> resource_id; ///< For an attachment event, the attached resource.
+  std::optional<std::string> linked_resource_id; ///< For a text or translation event, the saved
+                                                 ///< text or translation to open.
+  std::optional<std::string>
+      resource_title; ///< For an attachment event, the first line of the file's text, else its file
+                      ///< name; for an attachment that no longer exists, its label.
+  std::optional<std::string> language; ///< For a translation event, the language translated into.
 };
 
 /// One bounded page of saved card changes, newest first.

@@ -949,3 +949,258 @@ TEST_CASE("Every file of an attached resource is summarised", "[asset-translatio
   CHECK(summaries.at(1).asset_id == "second-asset");
   CHECK(summaries.at(1).resource_id == pdf.resource_id);
 }
+
+TEST_CASE(
+    "A card's history includes attaching a file, reading its text and translating it",
+    "[asset-translation][history]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("bibliotheque.pdf", "%PDF-1.4\nhistory fixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  contract::NewResource extraction;
+  extraction.type = "extraction";
+  extraction.label = "Bibliothèque";
+  extraction.metadata = holder::model::ResourceMetadata{
+      {"extraction.source.resource_id", {pdf.resource_id}},
+      {"extraction.source.asset_id", {pdf.asset_id}},
+      {"extraction.source.plaintext_sha256", {asset.plaintext_sha256}},
+      {"extraction.operation", {"pdf_embedded_text"}},
+      {"extraction.processor", {"test"}},
+      {"extraction.processor_version", {"1"}},
+      {"extraction.text_layout", {"reading_order"}},
+      {"extraction.pages", {"Horaires de la bibliothèque"}},
+  };
+  const auto text = contract::create_resource(host.context, host.project_id, extraction);
+  contract::ResourceUpdate correction;
+  correction.metadata = holder::model::ResourceMetadata{
+      {"extraction.pages", {"Horaires de la bibliothèque\nLundi"}}
+  };
+  contract::update_resource(host.context, host.project_id, text.resource_id, correction);
+  const auto pinned = contract::pin_extraction(host.context, host.project_id, text.resource_id);
+  const auto translation = contract::create_translation(
+      host.context,
+      host.project_id,
+      {pinned.source,
+       "en",
+       {{1, "Library opening hours\nMonday"}},
+       {"test", "1", std::nullopt, std::nullopt, "fr"}}
+  );
+
+  const auto history =
+      contract::list_card_history(host.context, host.project_id, host.card_id, 50, std::nullopt);
+  std::vector<contract::CardHistoryEntry> events;
+  for (const auto& entry : history.entries)
+    if (entry.resource_id) events.push_back(entry);
+  REQUIRE(events.size() == 4);
+  // Newest first.
+  CHECK(events[0].kind == "attachment_translation");
+  CHECK(events[0].linked_resource_id == translation.resource_id);
+  CHECK(events[0].language == "en");
+  CHECK(events[0].summary == "Translated “Horaires de la bibliothèque” (en)");
+  CHECK(events[1].kind == "attachment_text");
+  CHECK(events[1].summary == "Corrected the text of “Horaires de la bibliothèque”");
+  CHECK(events[2].kind == "attachment_text");
+  CHECK(events[2].linked_resource_id == text.resource_id);
+  CHECK(events[2].summary == "Read the text of “Horaires de la bibliothèque”");
+  CHECK(events[3].kind == "attached");
+  CHECK(events[3].summary == "Attached “Horaires de la bibliothèque”");
+  for (const auto& event : events)
+    CHECK(event.resource_id == pdf.resource_id);
+}
+
+static contract::Resource save_history_text(
+    Host& host,
+    const std::string& resource_id,
+    const std::string& asset_id,
+    const std::string& sha256,
+    const std::string& page
+) {
+  contract::NewResource extraction;
+  extraction.type = "extraction";
+  extraction.label = page;
+  extraction.metadata = holder::model::ResourceMetadata{
+      {"extraction.source.resource_id", {resource_id}},
+      {"extraction.source.asset_id", {asset_id}},
+      {"extraction.source.plaintext_sha256", {sha256}},
+      {"extraction.operation", {"pdf_embedded_text"}},
+      {"extraction.processor", {"test"}},
+      {"extraction.processor_version", {"1"}},
+      {"extraction.text_layout", {"reading_order"}},
+      {"extraction.pages", {page}},
+  };
+  return contract::create_resource(host.context, host.project_id, extraction);
+}
+
+static contract::Translation translate_history_text(
+    Host& host,
+    const contract::Resource& text,
+    const std::string& language
+) {
+  const auto pinned = contract::pin_extraction(host.context, host.project_id, text.resource_id);
+  return contract::create_translation(
+      host.context,
+      host.project_id,
+      {pinned.source, language, {{1, "Translated"}}, {"test", "1", std::nullopt, std::nullopt, "fr"}
+      }
+  );
+}
+
+static std::vector<contract::CardHistoryEntry> attachment_events(
+    Host& host,
+    const std::string& card_id
+) {
+  std::vector<contract::CardHistoryEntry> events;
+  for (const auto& entry :
+       contract::list_card_history(host.context, host.project_id, card_id, 50, std::nullopt)
+           .entries)
+    if (entry.resource_id) events.push_back(entry);
+  return events;
+}
+
+TEST_CASE("A card's history keeps a deleted translation", "[asset-translation][history]") {
+  Host host;
+  const auto pdf = host.import(host.file("avis.pdf", "%PDF-1.4\ndeleted fixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  const auto text =
+      save_history_text(host, pdf.resource_id, pdf.asset_id, asset.plaintext_sha256, "Avis");
+  const auto translation = translate_history_text(host, text, "en");
+  contract::delete_resource(host.context, host.project_id, translation.resource_id);
+
+  const auto events = attachment_events(host, host.card_id);
+  REQUIRE(events.size() == 4);
+  CHECK(events[0].kind == "attachment_translation");
+  CHECK(events[0].summary == "Deleted a translation of “Avis” (en)");
+  CHECK(events[0].linked_resource_id == translation.resource_id);
+  CHECK(events[1].summary == "Translated “Avis” (en)");
+  CHECK(events[2].summary == "Read the text of “Avis”");
+  CHECK(events[3].summary == "Attached “Avis”");
+  for (const auto& event : events)
+    CHECK(event.resource_id == pdf.resource_id);
+}
+
+TEST_CASE(
+    "Attaching a file to a second card, and removing it, shows in that card's history",
+    "[asset-translation][history]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("avis.pdf", "%PDF-1.4\nshared fixture\n"));
+  contract::NewCard card;
+  card.title = "Second";
+  const auto second = contract::create_card(host.context, host.project_id, card).card_id;
+  contract::attach_card_resource(host.context, host.project_id, second, pdf.resource_id);
+
+  auto events = attachment_events(host, second);
+  REQUIRE(events.size() == 1);
+  CHECK(events[0].kind == "attached");
+  CHECK(events[0].resource_id == pdf.resource_id);
+  CHECK(events[0].summary == "Attached “avis.pdf”");
+
+  contract::detach_card_resource(host.context, host.project_id, second, pdf.resource_id);
+  const auto label = contract::get_resource(host.context, host.project_id, pdf.resource_id).label;
+  events = attachment_events(host, second);
+  REQUIRE(events.size() == 2);
+  CHECK(events[0].kind == "detached");
+  CHECK(events[0].resource_id == pdf.resource_id);
+  CHECK(events[0].summary == "Removed “" + label + "”");
+  CHECK(events[1].kind == "attached");
+  REQUIRE(attachment_events(host, host.card_id).size() == 1);
+}
+
+TEST_CASE(
+    "A card's history includes the text and translations of every file of an attachment",
+    "[asset-translation][history]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("first.pdf", "%PDF-1.4\nfirst history fixture\n"));
+  holder::resource::ResourceRepo resources(host.context.db);
+  auto bundle = resources.get_bundle(pdf.resource_id).value();
+  auto second = bundle.assets.at(0);
+  second.asset_id = "second-asset";
+  second.original_filename = "second.pdf";
+  second.plaintext_sha256 = std::string(64, 'c');
+  second.placements.clear();
+  bundle.assets.push_back(second);
+  resources.put_bundle(bundle);
+
+  const auto first_text = save_history_text(
+      host,
+      pdf.resource_id,
+      pdf.asset_id,
+      bundle.assets.at(0).plaintext_sha256,
+      "Premier"
+  );
+  translate_history_text(host, first_text, "en");
+  const auto second_text =
+      save_history_text(host, pdf.resource_id, second.asset_id, second.plaintext_sha256, "Second");
+  const auto second_translation = translate_history_text(host, second_text, "de");
+
+  const auto events = attachment_events(host, host.card_id);
+  REQUIRE(events.size() == 5);
+  CHECK(events[0].kind == "attachment_translation");
+  CHECK(events[0].linked_resource_id == second_translation.resource_id);
+  CHECK(events[0].language == "de");
+  // Each event is named after its own file.
+  CHECK(events[0].summary == "Translated “Second” (de)");
+  CHECK(events[1].kind == "attachment_text");
+  CHECK(events[1].linked_resource_id == second_text.resource_id);
+  CHECK(events[1].summary == "Read the text of “Second”");
+  CHECK(events[2].kind == "attachment_translation");
+  CHECK(events[2].summary == "Translated “Premier” (en)");
+  CHECK(events[3].kind == "attachment_text");
+  CHECK(events[3].linked_resource_id == first_text.resource_id);
+  CHECK(events[3].summary == "Read the text of “Premier”");
+  CHECK(events[4].kind == "attached");
+  CHECK(events[4].summary == "Attached “Premier”");
+}
+
+TEST_CASE(
+    "A card's history keeps work on an attachment after it is removed",
+    "[asset-translation][history]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("avis.pdf", "%PDF-1.4\ndetached fixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  const auto text =
+      save_history_text(host, pdf.resource_id, pdf.asset_id, asset.plaintext_sha256, "Avis");
+  translate_history_text(host, text, "en");
+  contract::detach_card_resource(host.context, host.project_id, host.card_id, pdf.resource_id);
+
+  const auto events = attachment_events(host, host.card_id);
+  REQUIRE(events.size() == 4);
+  CHECK(events[0].kind == "detached");
+  CHECK(events[0].summary == "Removed “Avis”");
+  CHECK(events[1].summary == "Translated “Avis” (en)");
+  CHECK(events[2].summary == "Read the text of “Avis”");
+  CHECK(events[3].summary == "Attached “Avis”");
+}
+
+TEST_CASE(
+    "A card's history starts with attaching a file that was already read",
+    "[asset-translation][history]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("avis.pdf", "%PDF-1.4\nread fixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  const auto text =
+      save_history_text(host, pdf.resource_id, pdf.asset_id, asset.plaintext_sha256, "Avis");
+  translate_history_text(host, text, "en");
+  contract::NewCard card;
+  card.title = "Later";
+  const auto later = contract::create_card(host.context, host.project_id, card).card_id;
+  contract::attach_card_resource(host.context, host.project_id, later, pdf.resource_id);
+
+  auto events = attachment_events(host, later);
+  REQUIRE(events.size() == 1);
+  CHECK(events[0].summary == "Attached “Avis”");
+
+  // Work done once it is attached shows on both cards.
+  translate_history_text(host, text, "de");
+  events = attachment_events(host, later);
+  REQUIRE(events.size() == 2);
+  CHECK(events[0].summary == "Translated “Avis” (de)");
+  CHECK(attachment_events(host, host.card_id).size() == 4);
+}
