@@ -2,6 +2,8 @@ package team.holder.android.language
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.Flow
@@ -274,5 +276,49 @@ class TranslationModelCatalogueTest {
 
         // Wi-Fi only now.
         assertEquals(listOf("fr" to true), store.downloads)
+    }
+
+    @Test
+    fun aDeletionDuringTheResumedClaimIsNeverUndone() = runBlocking {
+        val deleted = mutableListOf<String>()
+        val store = object : TranslationModelStore {
+            val models = java.util.Collections.synchronizedSet(mutableSetOf("fr"))
+            val downloads = java.util.Collections.synchronizedList(mutableListOf<String>())
+            override suspend fun downloaded() = models.toSet()
+            override suspend fun download(language: String, wifiOnly: Boolean) {
+                downloads += language
+                models += language
+            }
+            override suspend fun delete(language: String) {
+                synchronized(deleted) { deleted += language }
+                models -= language
+            }
+        }
+        lateinit var catalogue: TranslationModelCatalogue
+        val saved = MemoryDownloadRequests().apply { save("fr", true) }
+        var reads = 0
+        val requests = object : DownloadRequests by saved {
+            override fun all(): Map<String, Boolean> {
+                val now = saved.all()
+                // The second read is the resumed download's claim: delete French meanwhile, and give
+                // the deletion time to finish if nothing holds it back.
+                if (++reads == 2) {
+                    Thread { catalogue.delete("fr") }.apply { start() }
+                    Thread.sleep(1_000)
+                }
+                return now
+            }
+        }
+        val scope = CoroutineScope(Dispatchers.Default)
+        catalogue = scope.catalogue(store, requests = requests)
+        catalogue.refresh()
+
+        catalogue.resumeDownloads(meteredNow = false)
+        withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
+        scope.cancel()
+
+        // Deleted and then reinstalled would undo the user's deletion.
+        val undone = synchronized(deleted) { "fr" in deleted } && "fr" in store.downloads
+        assertEquals(false, undone)
     }
 }

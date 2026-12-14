@@ -85,6 +85,9 @@ internal class TranslationModelCatalogue(
 
     // Counts finished downloads and deletions, so a refresh that overlaps one can't undo it.
     private val lock = Any()
+
+    // Held while a language is claimed for a download or deletion, with its saved request.
+    private val claims = Any()
     private var completed = 0L
 
     val downloaded: StateFlow<Set<String>?> = installed.asStateFlow()
@@ -189,17 +192,20 @@ internal class TranslationModelCatalogue(
         starting: () -> Unit = {},
         work: suspend () -> Unit,
     ) {
-        var started: LanguageModelState? = null
-        active.update { states ->
-            started = null
-            val busy = states[language].let { it != null && it !is LanguageModelState.Failed }
-            if (busy) return@update states
-            val next = state() ?: return@update states
-            started = next
-            states + (language to next)
-        }
-        val chosen = started ?: return
-        starting()
+        // A lock, not only update: update can succeed after a whole deletion has come and gone,
+        // and act on a saved request read before it.
+        val chosen = synchronized(claims) {
+            var started: LanguageModelState? = null
+            active.update { states ->
+                started = null
+                val busy = states[language].let { it != null && it !is LanguageModelState.Failed }
+                if (busy) return@update states
+                val next = state() ?: return@update states
+                started = next
+                states + (language to next)
+            }
+            started?.also { starting() }
+        } ?: return
         scope.launch {
             val failure = try {
                 work()
