@@ -99,6 +99,14 @@ NATIVE = {
         "C", "core/tests/ContractAssets_test.cpp",
         "Pin the current extraction pages, translate them and save against the pinned commit",
     ),
+    "pending_automatic_translation": (
+        "C", "core/tests/ContractAssets_test.cpp",
+        "Pin text that needs an automatic translation, once per text and language",
+    ),
+    "save_automatic_translation": (
+        "C", "core/tests/ContractAssets_test.cpp",
+        "Save an automatic translation once, and drop saves of superseded text",
+    ),
     "list_asset_translations": (
         "C", "core/tests/ContractAssets_test.cpp",
         "Match pinned asset identity across languages and legacy records, including large and deleted extractions",

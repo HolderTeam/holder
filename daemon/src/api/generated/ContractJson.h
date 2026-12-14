@@ -1127,6 +1127,14 @@ template <> struct codec<holder::contract::PinnedExtraction> {
   static json encode(const holder::contract::PinnedExtraction& value);
   static holder::contract::PinnedExtraction decode(const json& value);
 };
+template <> struct codec<holder::contract::AutomaticTranslationSource> {
+  static json encode(const holder::contract::AutomaticTranslationSource& value);
+  static holder::contract::AutomaticTranslationSource decode(const json& value);
+};
+template <> struct codec<holder::contract::AutomaticTranslationSave> {
+  static json encode(const holder::contract::AutomaticTranslationSave& value);
+  static holder::contract::AutomaticTranslationSave decode(const json& value);
+};
 template <> struct codec<holder::contract::ExtractionSource> {
   static json encode(const holder::contract::ExtractionSource& value);
   static holder::contract::ExtractionSource decode(const json& value);
@@ -3937,6 +3945,51 @@ inline holder::contract::PinnedExtraction codec<holder::contract::PinnedExtracti
     out.pages = decode_field<std::vector<holder::contract::ExtractionPage>>(item, "pages");
   } else {
     throw std::invalid_argument("pages is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::AutomaticTranslationSource>::encode(
+    const holder::contract::AutomaticTranslationSource& value
+) {
+  json result = json::object();
+  result["pinned"] = value.pinned ? codec<holder::contract::PinnedExtraction>::encode(*value.pinned)
+                                  : json(nullptr);
+  return result;
+}
+inline holder::contract::AutomaticTranslationSource codec<
+    holder::contract::AutomaticTranslationSource>::decode(const json& value) {
+  if (!value.is_object())
+    throw std::invalid_argument("expected a AutomaticTranslationSource object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "pinned")
+      throw std::invalid_argument("AutomaticTranslationSource has no field " + it.key());
+  holder::contract::AutomaticTranslationSource out;
+  if (value.contains("pinned") && !value.at("pinned").is_null()) {
+    const auto& item = value.at("pinned");
+    out.pinned = codec<holder::contract::PinnedExtraction>::decode(item);
+  }
+  return out;
+}
+
+inline json codec<holder::contract::AutomaticTranslationSave>::encode(
+    const holder::contract::AutomaticTranslationSave& value
+) {
+  json result = json::object();
+  result["saved"] = value.saved ? codec<holder::contract::Translation>::encode(*value.saved)
+                                : json(nullptr);
+  return result;
+}
+inline holder::contract::AutomaticTranslationSave codec<
+    holder::contract::AutomaticTranslationSave>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a AutomaticTranslationSave object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "saved")
+      throw std::invalid_argument("AutomaticTranslationSave has no field " + it.key());
+  holder::contract::AutomaticTranslationSave out;
+  if (value.contains("saved") && !value.at("saved").is_null()) {
+    const auto& item = value.at("saved");
+    out.saved = codec<holder::contract::Translation>::decode(item);
   }
   return out;
 }

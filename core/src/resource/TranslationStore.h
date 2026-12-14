@@ -13,10 +13,14 @@ std::optional<holder::contract::ExtractionSource> pdf_translation_attachment(
     const holder::model::Resource& translation
 );
 
+/// Whether text from this extraction operation can be translated automatically.
+bool translatable_operation(const std::string& operation);
+
 std::optional<holder::contract::DocumentRevision> automatic_translation_source(
     holder::platform::Db& db,
     const std::string& project_id,
-    const std::string& extraction_id
+    const std::string& extraction_id,
+    const std::string& target_language = "en"
 );
 
 void save_automatic_translation(

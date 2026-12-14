@@ -692,6 +692,8 @@ jobject to_java_holder_deferred_pdf_ocr(JNIEnv* env, const holder_deferred_pdf_o
 jobject to_java_holder_extraction_page(JNIEnv* env, const holder_extraction_page& value);
 bool from_java_holder_extraction_page(JNIEnv* env, jobject object, holder_extraction_page& out, Keep& keep);
 jobject to_java_holder_pinned_extraction(JNIEnv* env, const holder_pinned_extraction& value);
+jobject to_java_holder_automatic_translation_source(JNIEnv* env, const holder_automatic_translation_source& value);
+jobject to_java_holder_automatic_translation_save(JNIEnv* env, const holder_automatic_translation_save& value);
 jobject to_java_holder_extraction_source(JNIEnv* env, const holder_extraction_source& value);
 bool from_java_holder_extraction_source(JNIEnv* env, jobject object, holder_extraction_source& out, Keep& keep);
 jobject to_java_holder_extraction_provenance(JNIEnv* env, const holder_extraction_provenance& value);
@@ -1487,6 +1489,30 @@ jobject to_java_holder_pinned_extraction(JNIEnv* env, const holder_pinned_extrac
   args[0].l = locals.add(to_java_holder_document_revision(env, value.source));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_list(env, (value.pages).items, (value.pages).count, [&](const auto& item) -> jobject { return to_java_holder_extraction_page(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_automatic_translation_source(JNIEnv* env, const holder_automatic_translation_source& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/AutomaticTranslationSource");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/PinnedExtraction;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].l = locals.add((value.pinned ? to_java_holder_pinned_extraction(env, *value.pinned) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_automatic_translation_save(JNIEnv* env, const holder_automatic_translation_save& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/AutomaticTranslationSave");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/Translation;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].l = locals.add((value.saved ? to_java_holder_translation(env, *value.saved) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -5517,6 +5543,50 @@ Java_team_holder_android_contract_Extractions_pinExtraction(JNIEnv* env, jobject
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_pinned_extraction(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Extractions_pendingAutomaticTranslation(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_extraction_id, jstring a_target_language) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_extraction_id = nullptr;
+  if (!c_text(env, a_extraction_id, keep, p_extraction_id)) return nullptr;
+  const char* p_target_language = nullptr;
+  if (!c_text(env, a_target_language, keep, p_target_language)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_automatic_translation_source* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_pending_automatic_translation(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_extraction_id,
+      p_target_language,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_automatic_translation_source(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Extractions_saveAutomaticTranslation(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_translation) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  if (!a_translation) { fail(env, "translation is required"); return nullptr; }
+  auto* p_translation = keep.make<holder_new_translation>();
+  if (!from_java_holder_new_translation(env, a_translation, *p_translation, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_automatic_translation_save* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_save_automatic_translation(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_translation,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_automatic_translation_save(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

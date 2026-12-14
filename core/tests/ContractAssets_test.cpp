@@ -581,3 +581,196 @@ TEST_CASE(
       contract::DataCorrupted
   );
 }
+
+static std::string save_pdf_extraction(
+    Host& host,
+    const std::string& operation,
+    std::vector<std::string> pages
+) {
+  const auto pdf = host.import(host.file("avis.pdf", "%PDF-1.4\navis fixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  contract::NewResource extraction;
+  extraction.type = "extraction";
+  extraction.label = "Avis";
+  extraction.metadata = holder::model::ResourceMetadata{
+      {"extraction.source.resource_id", {pdf.resource_id}},
+      {"extraction.source.asset_id", {pdf.asset_id}},
+      {"extraction.source.plaintext_sha256", {asset.plaintext_sha256}},
+      {"extraction.operation", {operation}},
+      {"extraction.processor", {"test"}},
+      {"extraction.processor_version", {"1"}},
+      {"extraction.text_layout", {"reading_order"}},
+      {"extraction.pages", std::move(pages)},
+  };
+  return contract::create_resource(host.context, host.project_id, extraction).resource_id;
+}
+
+static contract::NewTranslation translated(
+    const contract::PinnedExtraction& pinned,
+    std::string target
+) {
+  contract::NewTranslation translation{
+      pinned.source,
+      std::move(target),
+      {},
+      {"test", "1", std::nullopt, std::nullopt, "fr"}
+  };
+  for (const auto& page : pinned.pages)
+    translation.pages.push_back({page.page_number, page.text.empty() ? "" : "translated"});
+  return translation;
+}
+
+TEST_CASE("An automatic translation is made once per text and language", "[asset-translation]") {
+  Host host;
+  const auto id = save_pdf_extraction(host, "pdf_embedded_text", {"Bonjour", "", "Au revoir"});
+
+  const auto pending =
+      contract::pending_automatic_translation(host.context, host.project_id, id, "en");
+  REQUIRE(pending.pinned);
+  CHECK(pending.pinned->pages.size() == 3);
+  const auto saved = contract::save_automatic_translation(
+      host.context,
+      host.project_id,
+      translated(*pending.pinned, "en")
+  );
+  REQUIRE(saved.saved);
+  CHECK(saved.saved->target_language == "en");
+
+  // Done for English, so nothing more to do; another device's save of the same text is a no-op.
+  CHECK_FALSE(
+      contract::pending_automatic_translation(host.context, host.project_id, id, "en").pinned
+  );
+  CHECK_FALSE(contract::save_automatic_translation(
+                  host.context,
+                  host.project_id,
+                  translated(*pending.pinned, "en")
+  )
+                  .saved);
+
+  // Another language is separate, with its own ID.
+  const auto german =
+      contract::pending_automatic_translation(host.context, host.project_id, id, "de");
+  REQUIRE(german.pinned);
+  const auto saved_german = contract::save_automatic_translation(
+      host.context,
+      host.project_id,
+      translated(*german.pinned, "de")
+  );
+  REQUIRE(saved_german.saved);
+  CHECK(saved_german.saved->resource_id != saved.saved->resource_id);
+}
+
+TEST_CASE(
+    "Any translation of the current text means no automatic one is needed",
+    "[asset-translation]"
+) {
+  Host host;
+  const auto id = save_pdf_extraction(host, "pdf_embedded_text", {"Bonjour"});
+  const auto pinned = contract::pin_extraction(host.context, host.project_id, id);
+  contract::create_translation(host.context, host.project_id, translated(pinned, "en"));
+
+  CHECK_FALSE(
+      contract::pending_automatic_translation(host.context, host.project_id, id, "en").pinned
+  );
+  CHECK_FALSE(
+      contract::save_automatic_translation(host.context, host.project_id, translated(pinned, "en"))
+          .saved
+  );
+}
+
+TEST_CASE(
+    "Corrected text is translated again, and a save of the old text is dropped",
+    "[asset-translation]"
+) {
+  Host host;
+  const auto id = save_pdf_extraction(host, "pdf_embedded_text", {"Bonjour"});
+  const auto first =
+      contract::pending_automatic_translation(host.context, host.project_id, id, "en");
+  REQUIRE(first.pinned);
+  REQUIRE(contract::save_automatic_translation(
+              host.context,
+              host.project_id,
+              translated(*first.pinned, "en")
+  )
+              .saved);
+
+  contract::ResourceUpdate change;
+  change.metadata = holder::model::ResourceMetadata{{"extraction.pages", {"Bonjour !"}}};
+  contract::update_resource(host.context, host.project_id, id, change);
+
+  const auto second =
+      contract::pending_automatic_translation(host.context, host.project_id, id, "en");
+  REQUIRE(second.pinned);
+  CHECK(second.pinned->source.revision_oid != first.pinned->source.revision_oid);
+  CHECK(second.pinned->pages.at(0).text == "Bonjour !");
+  CHECK_FALSE(contract::save_automatic_translation(
+                  host.context,
+                  host.project_id,
+                  translated(*first.pinned, "en")
+  )
+                  .saved);
+  REQUIRE(contract::save_automatic_translation(
+              host.context,
+              host.project_id,
+              translated(*second.pinned, "en")
+  )
+              .saved);
+}
+
+TEST_CASE("A deleted automatic translation is not made again", "[asset-translation]") {
+  Host host;
+  const auto id = save_pdf_extraction(host, "pdf_embedded_text", {"Bonjour"});
+  const auto pending =
+      contract::pending_automatic_translation(host.context, host.project_id, id, "fr");
+  REQUIRE(pending.pinned);
+  const auto saved = contract::save_automatic_translation(
+      host.context,
+      host.project_id,
+      translated(*pending.pinned, "fr")
+  );
+  REQUIRE(saved.saved);
+
+  contract::delete_resource(host.context, host.project_id, saved.saved->resource_id);
+  CHECK_FALSE(
+      contract::pending_automatic_translation(host.context, host.project_id, id, "fr").pinned
+  );
+}
+
+TEST_CASE(
+    "Text read from a scanned PDF is translated automatically and listed with the PDF",
+    "[asset-translation]"
+) {
+  Host host;
+  const auto id = save_pdf_extraction(host, "image_ocr", {"Bonjour"});
+  const auto pending =
+      contract::pending_automatic_translation(host.context, host.project_id, id, "en");
+  REQUIRE(pending.pinned);
+  const auto saved = contract::save_automatic_translation(
+      host.context,
+      host.project_id,
+      translated(*pending.pinned, "en")
+  );
+  REQUIRE(saved.saved);
+
+  const auto source = contract::get_resource(host.context, host.project_id, id).metadata;
+  const contract::ExtractionSource asset{
+      source.at("extraction.source.resource_id").at(0),
+      source.at("extraction.source.asset_id").at(0),
+      source.at("extraction.source.plaintext_sha256").at(0),
+  };
+  const auto listed = contract::list_asset_translations(host.context, host.project_id, asset);
+  REQUIRE(listed.size() == 1);
+  CHECK(listed.at(0).resource_id == saved.saved->resource_id);
+}
+
+TEST_CASE("Pending automatic translation needs a known project", "[asset-translation]") {
+  Host host;
+  CHECK_THROWS_AS(
+      contract::pending_automatic_translation(host.context, "missing-project", "x", "en"),
+      contract::NotFound
+  );
+  CHECK_FALSE(
+      contract::pending_automatic_translation(host.context, host.project_id, "missing", "en").pinned
+  );
+}

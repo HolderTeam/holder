@@ -50,6 +50,13 @@ class PinnedExtraction(Record):
     """All pages in source order, including pages with empty text."""
 
 
+class AutomaticTranslationSource(Record):
+    """Whether an extraction needs an automatic translation, and the text to translate."""
+
+    pinned: PinnedExtraction | None
+    """The current text to translate, or none when no automatic translation is needed."""
+
+
 class TranslationPage(Record):
     """Text translated from one page of the pinned extraction."""
 
@@ -97,6 +104,13 @@ class Translation(NewTranslation):
     created_at: Timestamp
     """When the translation was first saved."""
 
+
+
+class AutomaticTranslationSave(Record):
+    """The result of saving an automatic translation."""
+
+    saved: Translation | None
+    """The saved translation, or none when the text changed or a translation already covers it."""
 
 class TranslationReference(Record):
     """A saved translation linked to an extraction."""
