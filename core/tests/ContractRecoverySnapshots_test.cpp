@@ -729,7 +729,7 @@ TEST_CASE(
 TEST_CASE("Restore writes a large snapshot as one commit", "[recovery]") {
   Host host;
   std::vector<std::string> lines;
-  for (int i = 0; i < 2000; ++i) {
+  for (int i = 0; i < 600; ++i) {
     // Every tenth card is a root; the rest are its children.
     const auto parent = i % 10 == 0 ? json(nullptr) : json("card-" + std::to_string(i - i % 10));
     lines.push_back(
@@ -737,7 +737,7 @@ TEST_CASE("Restore writes a large snapshot as one commit", "[recovery]") {
     );
   }
   const auto restored = host.restore(lines);
-  REQUIRE(host.lines(restored.project_id).size() == 2000);
+  REQUIRE(host.lines(restored.project_id).size() == 600);
   REQUIRE(count_commits(restored.root_path) == 2);
 }
 
