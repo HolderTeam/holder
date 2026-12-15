@@ -157,6 +157,7 @@ fun StartScreen(
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val editorFocus = remember { FocusRequester() }
+    var editorFocused by remember { mutableStateOf(false) }
     // Heights of everything on the page but the editor, by item key, for sizing the editor.
     val otherHeights = remember { mutableStateMapOf<Any, Int>() }
     val editorOutOfSight by remember {
@@ -391,6 +392,9 @@ fun StartScreen(
                 state = listState,
                 // Room at the end so the Write button never covers the last card.
                 contentPadding = PaddingValues(bottom = 88.dp),
+                // While writing, the editor stays put: the page can't be scrolled out from under it.
+                // Once the keyboard is closed, the list scrolls again.
+                userScrollEnabled = !(editorFocused && imeProgress > 0f),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 if (milestones.isNotEmpty()) {
@@ -423,8 +427,11 @@ fun StartScreen(
                             scope.launch { HolderSettings.setStartDraftProjectId(context, project.projectId) }
                         },
                         focusRequester = editorFocus,
-                        // Starting to write scrolls the editor back to the top, if it's partly off it.
-                        onFocused = { scope.launch { listState.animateScrollToItem(0) } },
+                        onFocusChange = { focused ->
+                            editorFocused = focused
+                            // Starting to write scrolls the editor back to the top, if it's partly off it.
+                            if (focused) scope.launch { listState.animateScrollToItem(0) }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(editorHeight)
@@ -623,7 +630,7 @@ private fun QuickEntry(
     showProjectPicker: Boolean,
     onProjectChange: (HolderProject) -> Unit,
     focusRequester: FocusRequester,
-    onFocused: () -> Unit,
+    onFocusChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     OutlinedCard(modifier = modifier) {
@@ -643,7 +650,7 @@ private fun QuickEntry(
                     .fillMaxWidth()
                     .weight(1f)
                     .focusRequester(focusRequester)
-                    .onFocusChanged { if (it.isFocused) onFocused() },
+                    .onFocusChanged { onFocusChange(it.isFocused) },
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
