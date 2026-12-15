@@ -9,7 +9,9 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 
 private const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 // Requested purely so the result can carry back which account was authorized, for Settings'
@@ -25,6 +27,20 @@ private const val EMAIL_SCOPE = "https://www.googleapis.com/auth/userinfo.email"
 data class DriveAuthorization(val accessToken: String, val accountEmail: String?)
 
 class GoogleDriveAuthException(message: String) : Exception(message)
+
+/** How long Play Services may take to answer before Holder gives up. Not Google's consent screen. */
+internal const val DRIVE_AUTHORIZATION_TIMEOUT_MS = 30_000L
+
+/**
+ * Runs [call], a Play Services request, giving up after [timeoutMs]. Play Services can leave a
+ * request unanswered, which would otherwise leave Holder waiting forever.
+ */
+internal suspend fun <T> withinDriveTimeout(timeoutMs: Long = DRIVE_AUTHORIZATION_TIMEOUT_MS, call: suspend () -> T): T =
+    try {
+        withTimeout(timeoutMs) { call() }
+    } catch (_: TimeoutCancellationException) {
+        throw GoogleDriveAuthException("Google Drive didn't respond. Try again later.")
+    }
 
 /**
  * Google Drive OAuth for the narrow `drive.file` scope, via Play Services' Authorization
@@ -62,7 +78,7 @@ object GoogleDriveAuth {
             .setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE), Scope(EMAIL_SCOPE)))
         if (accountEmail != null) requestBuilder.setAccount(Account(accountEmail, "com.google"))
 
-        val initial = client.authorize(requestBuilder.build()).await()
+        val initial = withinDriveTimeout { client.authorize(requestBuilder.build()).await() }
         val resolved: AuthorizationResult = if (initial.hasResolution()) {
             val pendingIntent = initial.pendingIntent
                 ?: throw GoogleDriveAuthException("Drive authorization needs a resolution but has no pending intent")

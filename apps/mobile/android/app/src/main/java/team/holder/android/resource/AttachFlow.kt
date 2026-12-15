@@ -20,7 +20,9 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import team.holder.android.resource.drive.GoogleDriveAuthException
 import team.holder.android.resource.drive.GoogleDriveConnection
@@ -61,6 +63,10 @@ class AttachFlowState internal constructor(
         private set
     var pendingConnectUri by mutableStateOf<Uri?>(null)
         private set
+    /** True while waiting for Google: Cancel and Back stop it. */
+    var connecting by mutableStateOf(false)
+        private set
+    private var connection: Job? = null
 
     private suspend fun performAttach(uri: Uri) {
         attachError = null
@@ -91,17 +97,37 @@ class AttachFlowState internal constructor(
     fun connectAndRetry() {
         val uri = pendingConnectUri ?: return
         attaching = true
-        scope.launch {
-            runCatching { GoogleDriveConnection.connect(context, requestConsent) }.fold(
-                onSuccess = { performAttach(uri) },
-                onFailure = { failure -> attachError = failure.message ?: "Could not connect to Google Drive" },
-            )
-            attaching = false
+        connecting = true
+        connection = scope.launch {
+            try {
+                val connected = try {
+                    GoogleDriveConnection.connect(context, requestConsent)
+                    true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    attachError = failure.message ?: "Could not connect to Google Drive"
+                    false
+                } finally {
+                    connecting = false
+                }
+                if (connected) performAttach(uri)
+            } finally {
+                attaching = false
+                connection = null
+            }
         }
     }
 
+    /** Closes the prompt. While waiting for Google, this stops waiting; once the file is being
+     * attached, it can't be stopped. */
     fun dismissConnectPrompt() {
-        if (!attaching) pendingConnectUri = null
+        if (connecting) {
+            connection?.cancel()
+            pendingConnectUri = null
+        } else if (!attaching) {
+            pendingConnectUri = null
+        }
     }
 }
 
@@ -148,7 +174,7 @@ fun AttachFlowConnectDialog(state: AttachFlowState) {
                 TextButton(enabled = !state.attaching, onClick = state::connectAndRetry) { Text("Connect") }
             },
             dismissButton = {
-                TextButton(enabled = !state.attaching, onClick = state::dismissConnectPrompt) { Text("Cancel") }
+                TextButton(enabled = state.connecting || !state.attaching, onClick = state::dismissConnectPrompt) { Text("Cancel") }
             },
         )
     }
