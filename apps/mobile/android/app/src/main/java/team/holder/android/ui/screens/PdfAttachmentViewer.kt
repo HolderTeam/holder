@@ -325,7 +325,11 @@ internal fun PdfAttachmentViewer(
                     when {
                         textView != null -> key(page, textView.id) {
                             SelectionContainer(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                                Text(textView.pages[page].orEmpty().ifBlank { "No saved text on this page" })
+                                Text(
+                                    textView.pages[page].orEmpty().ifBlank { "No saved text on this page" },
+                                    // Room for the last line to scroll clear of the floating badge.
+                                    Modifier.padding(bottom = if (fullScreen && textView.byGoogle) FLOATING_BADGE_SPACE else 0.dp),
+                                )
                             }
                         }
                         file?.isFailure == true -> Text("PDF file is unavailable")
@@ -422,6 +426,9 @@ internal fun selectedPdfView(picked: PickedView?, default: String?): String? = i
 
 private fun pdfPageWindow(page: Int, count: Int): List<Int> =
     listOf(page, page + 1, page - 1).filter { it in 1..count }
+
+/** The full-screen badge's height and a gap above it. */
+private val FLOATING_BADGE_SPACE = 24.dp
 
 private const val PDF_TAP_ZOOM = 2f
 private const val PDF_MAX_ZOOM = 4f
