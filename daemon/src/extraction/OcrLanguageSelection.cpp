@@ -58,7 +58,8 @@ ExtractedText extract_with_automatic_ocr(
     const std::filesystem::path& file,
     bool pdf,
     const std::atomic<bool>& stop,
-    api::PlanningTrace& trace
+    api::PlanningTrace& trace,
+    AutomaticOcrFallback fallback
 ) {
   using namespace contract;
   std::vector<int> pages{1};
@@ -80,7 +81,8 @@ ExtractedText extract_with_automatic_ocr(
   }
 
   std::vector<planning::AvailableAction> actions;
-  std::vector<ExtractionPage> sample;
+  ExtractedText sample;
+  std::string_view sampled_with;
   const std::string sample_id = pdf ? "pdf-ocr-pages" : "image";
   actions.push_back(
       {{"sample-language:" + sample_id,
@@ -106,15 +108,16 @@ ExtractedText extract_with_automatic_ocr(
          if (recognizer != preferred)
            detail = "Configured OCR recognizer (" + std::string(preferred) + ") is unavailable. " +
                     detail;
-         sample = std::move(result.pages);
-         if (sample.empty()) return planning::Observation{{}, std::move(detail)};
+         sample = std::move(result);
+         sampled_with = recognizer;
+         if (sample.pages.empty()) return planning::Observation{{}, std::move(detail)};
          return planning::Observation{{LanguageSample{.value = sample_id}}, std::move(detail)};
        }}
   );
   actions.push_back(translation::detect_language_action(
       sample_id,
       [&] {
-        return std::span{sample};
+        return std::span{sample.pages};
       },
       translation::InconclusiveWindows::Skip
   ));
@@ -145,13 +148,17 @@ ExtractedText extract_with_automatic_ocr(
   );
   trace = std::move(result.trace);
   if (stop.load()) return {};
-  if (selected.empty()) {
+  if (selected.empty() && fallback == AutomaticOcrFallback::AskForLanguage) {
     std::string message = "Could not select an OCR language. Choose it explicitly.";
     for (const auto& step : trace.steps)
       message += " " + step.detail;
     throw OcrLanguageUnavailable(message);
   }
-  return pdf ? extract_pdf_text(file, stop, selected) : extract_image_text(file, stop, selected);
+  const auto language = selected.empty() ? std::nullopt : std::optional<std::string_view>(selected);
+  if (!pdf) return extract_image_text(file, stop, language);
+  const auto* reusable = sampled_with == language.value_or(default_ocr_language()) ? &sample
+                                                                                   : nullptr;
+  return extract_pdf_text(file, stop, language, PdfTextMode::RecognizeBlankPages, reusable);
 }
 
 } // namespace holder::extraction

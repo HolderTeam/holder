@@ -87,9 +87,15 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
         holder::translation::source_language_detection_enabled()) {
       holder::api::PlanningTrace background_trace;
       try {
-        return extract_with_automatic_ocr(recovered->path, pdf, stop, background_trace);
+        return extract_with_automatic_ocr(
+            recovered->path,
+            pdf,
+            stop,
+            background_trace,
+            AutomaticOcrFallback::UseDefault
+        );
       } catch (const OcrLanguageUnavailable&) {
-        // Keep extracting with the default recognizer when the plan cannot select one.
+        // A recognizer that was available during planning may fail to load.
       }
     }
     return pdf ? extract_pdf_text(recovered->path, stop, language)

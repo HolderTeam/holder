@@ -97,6 +97,43 @@ TEST_CASE("PDF extraction preserves the page order and Unicode", "[extraction]")
   CHECK_THROWS(holder::extraction::extract_pdf_text(invalid, no_stop));
 }
 
+TEST_CASE("PDF extraction reuses OCR samples for the matching recognizer", "[extraction]") {
+  using namespace holder::extraction;
+  if (!ocr_language_available("eng")) SKIP("requires English Tesseract data");
+  const auto source = std::filesystem::path(__FILE__).parent_path() /
+                      "fixtures/ocr/fiche-par-idee.pdf";
+  const std::atomic<bool> stop{false};
+  const int page_numbers[]{2};
+  auto sample = sample_pdf_ocr(source, stop, page_numbers, "eng");
+  REQUIRE(sample.ocr);
+  REQUIRE(sample.pages.size() == 1);
+  const auto original = sample.pages.front().text;
+  sample.pages.front().text = "Recognized during sampling";
+
+  const auto embedded = extract_pdf_text(source, stop, std::nullopt, PdfTextMode::EmbeddedOnly);
+  REQUIRE(embedded.pages.size() == 2);
+  REQUIRE_FALSE(embedded.pages[0].text.empty());
+  sample.pages.push_back({1, "Preserve embedded text"});
+
+  auto expected = original;
+  SECTION("Matching sample") { expected = sample.pages.front().text; }
+  SECTION("Different model") { sample.ocr->language = "fra"; }
+  SECTION("Different processor version") { sample.ocr->processor_version = "0"; }
+  SECTION("Empty sample") { sample.pages[0].text.clear(); }
+
+  const auto result =
+      extract_pdf_text(source, stop, "eng", PdfTextMode::RecognizeBlankPages, &sample);
+  REQUIRE(result.pages.size() == 2);
+  CHECK(result.pages[0].text == embedded.pages[0].text);
+  CHECK(result.pages[1].page_number == 2);
+  REQUIRE(result.ocr);
+  CHECK(result.ocr->language == "eng");
+  REQUIRE(result.ocr->pages.size() == 1);
+  CHECK(result.ocr->pages.front().page_number == 2);
+  CHECK(result.deferred_ocr_pages.empty());
+  CHECK(result.pages[1].text == expected);
+}
+
 TEST_CASE("Core reads OCR provenance through its public C API", "[extraction]") {
   const auto dir = holder::test::make_temp_dir();
   auto db = holder::test::open_db_with_schema(dir / "holder.db");
