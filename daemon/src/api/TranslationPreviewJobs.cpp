@@ -179,8 +179,11 @@ PrimaryTranslationSettings set_primary_translation_language(
       settings.supported_languages.end())
     throw std::invalid_argument("Unsupported Primary translation language");
   if (holder::core::set_primary_translation_language(
-          db, std::move(request.language), request.seed_if_unset
-      ) && jobs)
+          db,
+          std::move(request.language),
+          request.seed_if_unset
+      ) &&
+      jobs)
     jobs->primary_language_changed();
   settings.language = holder::core::primary_translation_language();
   return settings;

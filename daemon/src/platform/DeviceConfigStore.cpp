@@ -224,7 +224,9 @@ std::string primary_translation_language() {
 }
 
 bool set_primary_translation_language(
-    holder::platform::Db& db, std::string language, bool seed_if_unset
+    holder::platform::Db& db,
+    std::string language,
+    bool seed_if_unset
 ) {
   std::lock_guard lock(config_mutex);
   if ((seed_if_unset && primary_language) || primary_language == language) return false;
