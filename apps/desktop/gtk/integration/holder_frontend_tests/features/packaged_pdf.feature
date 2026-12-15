@@ -11,13 +11,13 @@ Feature: Search and translate a scanned PDF with the installed daemon
     When I open the English PDF result for "library" from project search
     Then the PDF preview should show "bibliotheque.pdf"
     And the PDF preview should show "Page 2 of 2"
-    And the PDF preview should show "Saved English translation"
+    And the PDF preview should show the saved English translation and its review notice
     And the saved translation should highlight "library"
     When I reopen Holder after rebuilding the PDF project
     And I open the English PDF result for "library" from project search
     Then the PDF preview should show "bibliotheque.pdf"
     And the PDF preview should show "Page 2 of 2"
-    And the PDF preview should show "Saved English translation"
+    And the PDF preview should show the saved English translation and its review notice
     And the saved translation should highlight "library"
 
   @isolated @packaged_pdf

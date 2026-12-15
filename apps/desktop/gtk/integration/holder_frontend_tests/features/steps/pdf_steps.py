@@ -236,6 +236,17 @@ def wait_for_automatic_translation(context):
     raise AssertionError(f"No automatic English translation for extraction {extraction_id}")
 
 
+@then("the PDF preview should show the saved English translation and its review notice")
+def check_automatic_translation_label(context):
+    pages = [str(page["source_page_number"]) for page in context.automatic_translation["pages"]
+             if page.get("language_unclassified")]
+    label = "Saved English translation"
+    if pages:
+        name = "page" if len(pages) == 1 else "pages"
+        label += f" · Review unchanged {name} {', '.join(pages)}"
+    context.driver.wait_for_pdf_label(label)
+
+
 @then('the saved translation should highlight "{word}"')
 def check_translation_highlight(context, word):
     page = context.automatic_translation["pages"][1]
