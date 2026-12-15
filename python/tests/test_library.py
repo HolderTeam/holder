@@ -114,13 +114,15 @@ def test_primary_translation_language_uses_device_settings():
         assert request.url.path == "/translation/primary-language"
         assert request.headers["Authorization"] == "Bearer secret-token"
         if request.method == "PUT":
-            requested = json.loads(request.content)["language"]
+            body = json.loads(request.content)
+            requested = body["language"]
             if requested not in supported:
                 return httpx.Response(400, json={
                     "ok": False,
                     "error": {"code": "invalid_argument", "message": "Unsupported Primary translation language"},
                 })
-            language = requested
+            if not body.get("seed_if_unset", False):
+                language = requested
         else:
             assert request.method == "GET"
         return httpx.Response(200, json={"language": language, "supported_languages": supported})
@@ -128,6 +130,7 @@ def test_primary_translation_language_uses_device_settings():
     with holder_for(respond) as holder:
         assert holder.get_primary_translation_language() == {"language": "en", "supported_languages": supported}
         assert holder.set_primary_translation_language("fr") == {"language": "fr", "supported_languages": supported}
+        assert holder.set_primary_translation_language("en", seed_if_unset=True)["language"] == "fr"
         with pytest.raises(APIError) as error:
             holder.set_primary_translation_language("00")
         assert (error.value.status, error.value.code) == (400, "invalid_argument")

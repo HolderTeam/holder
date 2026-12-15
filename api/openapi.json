@@ -22716,6 +22716,12 @@
             "minLength": 1,
             "title": "Language",
             "description": "The target language tag. The default is English (en)."
+          },
+          "seed_if_unset": {
+            "type": "boolean",
+            "title": "Seed If Unset",
+            "description": "Use this target only when the daemon has no saved Primary language.",
+            "default": false
           }
         },
         "additionalProperties": false,

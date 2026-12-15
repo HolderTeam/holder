@@ -107,15 +107,20 @@ int command_translation(const holder::core::Paths& paths, int argc, char* argv[]
   if (args.empty() || args.front() != "primary-language")
     return command_packs(paths, args, json, "translation", http::status::accepted);
 
-  if (args.size() > 2 || (args.size() == 2 && args[1].starts_with("-")))
-    throw std::invalid_argument("Usage: holderctl translation primary-language [language] [--json]"
+  const bool set_language = args.size() >= 2;
+  const bool seed_if_unset = args.size() == 3 && args[2] == "--if-unset";
+  if ((args.size() > 2 && !seed_if_unset) || (set_language && args[1].starts_with("-")))
+    throw std::invalid_argument(
+        "Usage: holderctl translation primary-language [language [--if-unset]] [--json]"
     );
-  const bool set_language = args.size() == 2;
+  auto body = nlohmann::json::object();
+  if (set_language) body["language"] = args[1];
+  if (seed_if_unset) body["seed_if_unset"] = true;
   const auto settings = card_api_request(
       paths,
       set_language ? http::verb::put : http::verb::get,
       "/translation/primary-language",
-      set_language ? nlohmann::json{{"language", args[1]}} : nlohmann::json::object(),
+      body,
       http::status::ok,
       /* require_envelope = */ false
   );

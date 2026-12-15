@@ -40,6 +40,8 @@ holderctl translation primary-language fr
 The first command prints the daemon's current target and the supported language tags.
 The second saves French as the target for automatic PDF translation. Add `--json` to either
 command for machine-readable output.
+Use `holderctl translation primary-language fr --if-unset` to seed a new daemon while
+preserving any saved choice.
 
 ## Layout
 

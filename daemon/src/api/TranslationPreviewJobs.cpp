@@ -166,7 +166,7 @@ PrimaryTranslationSettings get_primary_translation_language(TranslationPreviewJo
     for (const auto& pack : jobs->packs()->catalog().packs)
       languages.insert(pack.target_language);
   }
-  return {{holder::core::primary_translation_language()}, {languages.begin(), languages.end()}};
+  return {holder::core::primary_translation_language(), {languages.begin(), languages.end()}};
 }
 
 PrimaryTranslationSettings set_primary_translation_language(
@@ -178,11 +178,11 @@ PrimaryTranslationSettings set_primary_translation_language(
   if (std::ranges::find(settings.supported_languages, request.language) ==
       settings.supported_languages.end())
     throw std::invalid_argument("Unsupported Primary translation language");
-  if (request.language != settings.language) {
-    holder::core::set_primary_translation_language(db, request.language);
-    if (jobs) jobs->primary_language_changed();
-  }
-  settings.language = std::move(request.language);
+  if (holder::core::set_primary_translation_language(
+          db, std::move(request.language), request.seed_if_unset
+      ) && jobs)
+    jobs->primary_language_changed();
+  settings.language = holder::core::primary_translation_language();
   return settings;
 }
 

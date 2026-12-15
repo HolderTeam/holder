@@ -53,7 +53,8 @@ with Holder() as holder:
 ```
 
 This saves the daemon's target for automatic PDF translation. The setting also appears
-in the desktop Languages panel.
+in the desktop Languages panel. Pass `seed_if_unset=True` to save a default only when
+the daemon has no saved choice.
 
 ## Create knowledge
 

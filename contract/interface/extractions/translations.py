@@ -199,9 +199,15 @@ class PrimaryTranslationLanguage(Record):
     language: Annotated[str, Field(min_length=1)]
     """The target language tag. The default is English (en)."""
 
+    seed_if_unset: bool = False
+    """Use this target only when the daemon has no saved Primary language."""
 
-class PrimaryTranslationSettings(PrimaryTranslationLanguage):
+
+class PrimaryTranslationSettings(Record):
     """The current target and the daemon's available target language choices."""
+
+    language: Annotated[str, Field(min_length=1)]
+    """The target language tag. The default is English (en)."""
 
     supported_languages: list[str]
     """Target language tags supported by the daemon's model catalog."""

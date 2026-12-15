@@ -754,13 +754,13 @@ template <> struct codec<holder::api::TranslationPackCatalog> {
   static json encode(const holder::api::TranslationPackCatalog& value);
   static holder::api::TranslationPackCatalog decode(const json& value);
 };
-template <> struct codec<holder::api::PrimaryTranslationLanguage> {
-  static json encode(const holder::api::PrimaryTranslationLanguage& value);
-  static holder::api::PrimaryTranslationLanguage decode(const json& value);
-};
 template <> struct codec<holder::api::PrimaryTranslationSettings> {
   static json encode(const holder::api::PrimaryTranslationSettings& value);
   static holder::api::PrimaryTranslationSettings decode(const json& value);
+};
+template <> struct codec<holder::api::PrimaryTranslationLanguage> {
+  static json encode(const holder::api::PrimaryTranslationLanguage& value);
+  static holder::api::PrimaryTranslationLanguage decode(const json& value);
 };
 template <> struct codec<holder::api::AutomaticPdfTranslationNeeds> {
   static json encode(const holder::api::AutomaticPdfTranslationNeeds& value);
@@ -5519,31 +5519,6 @@ inline holder::api::TranslationPackCatalog codec<holder::api::TranslationPackCat
   return result;
 }
 
-inline json codec<holder::api::PrimaryTranslationLanguage>::encode(
-    const holder::api::PrimaryTranslationLanguage& value
-) {
-  json result = json::object();
-  result["language"] = codec<std::string>::encode(value.language);
-  return result;
-}
-inline holder::api::PrimaryTranslationLanguage codec<
-    holder::api::PrimaryTranslationLanguage>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
-  for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "language") throw std::invalid_argument("there is no field " + it.key());
-  holder::api::PrimaryTranslationLanguage result{};
-  if (!value.contains("language")) throw std::invalid_argument("language must be a string");
-  if (value.contains("language")) {
-    result.language = check_text(
-        decode_field<std::string>(value.at("language"), "language"),
-        "language",
-        1,
-        std::numeric_limits<std::size_t>::max()
-    );
-  }
-  return result;
-}
-
 inline json codec<holder::api::PrimaryTranslationSettings>::encode(
     const holder::api::PrimaryTranslationSettings& value
 ) {
@@ -5576,6 +5551,36 @@ inline holder::api::PrimaryTranslationSettings codec<
         value.at("supported_languages"),
         "supported_languages"
     );
+  }
+  return result;
+}
+
+inline json codec<holder::api::PrimaryTranslationLanguage>::encode(
+    const holder::api::PrimaryTranslationLanguage& value
+) {
+  json result = json::object();
+  result["language"] = codec<std::string>::encode(value.language);
+  result["seed_if_unset"] = codec<bool>::encode(value.seed_if_unset);
+  return result;
+}
+inline holder::api::PrimaryTranslationLanguage codec<
+    holder::api::PrimaryTranslationLanguage>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "language" && it.key() != "seed_if_unset")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::PrimaryTranslationLanguage result{};
+  if (!value.contains("language")) throw std::invalid_argument("language must be a string");
+  if (value.contains("language")) {
+    result.language = check_text(
+        decode_field<std::string>(value.at("language"), "language"),
+        "language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("seed_if_unset")) {
+    result.seed_if_unset = decode_field<bool>(value.at("seed_if_unset"), "seed_if_unset");
   }
   return result;
 }

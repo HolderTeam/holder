@@ -176,6 +176,22 @@ public interface ILanguagePackApi : Object {
     public abstract async LanguagePackState install_language_pack(LanguagePackKind kind, string id) throws Error;
 }
 
+public interface IPrimaryLanguageSeeder : Object {
+    public abstract async void seed_primary_translation_language(owned string[] locales);
+}
+
+internal string? primary_language_from_locales(string[] locales, string[] supported) {
+    foreach (var locale in locales) {
+        var tag = locale.split_set(".@", 2)[0].replace("_", "-").ascii_down();
+        foreach (var target in supported) {
+            if (target.ascii_down() == tag) return target;
+        }
+        var language = tag.split("-", 2)[0];
+        if (language in supported) return language;
+    }
+    return null;
+}
+
 public class PrimaryTranslationSettings : Object {
     public string language { get; private set; }
     public string[] supported_languages { get; private set; }
