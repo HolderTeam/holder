@@ -176,9 +176,23 @@ std::optional<std::string> recognize_page(
     const poppler::page& page,
     Ocr& ocr,
     int number,
-    const std::atomic<bool>& stop
+    const std::atomic<bool>& stop,
+    const ExtractedText* reusable_sample = nullptr
 ) {
   if (!ocr.available) return {};
+  if (reusable_sample && reusable_sample->ocr &&
+      reusable_sample->ocr->language == ocr.provenance.language &&
+      reusable_sample->ocr->processor_version == ocr.provenance.processor_version) {
+    const auto cached = std::ranges::find(
+        reusable_sample->pages,
+        number,
+        &holder::contract::ExtractionPage::page_number
+    );
+    if (cached != reusable_sample->pages.end() && !blank(cached->text)) {
+      ocr.provenance.pages.push_back({number});
+      return cached->text;
+    }
+  }
   const auto bounds = page.page_rect();
   if (bounds.width() <= 0 || bounds.height() <= 0) return {};
   const auto extent = std::max(bounds.width(), bounds.height());
@@ -233,7 +247,8 @@ ExtractedText extract_pdf_text(
     const std::filesystem::path& file,
     const std::atomic<bool>& stop,
     std::optional<std::string_view> language,
-    PdfTextMode mode
+    PdfTextMode mode,
+    const ExtractedText* reusable_sample
 ) {
   if (stop.load()) return {};
   // Read with a native filesystem path. The byte buffer also avoids Poppler's narrow file
@@ -258,7 +273,7 @@ ExtractedText extract_pdf_text(
       if (!ocr || !ocr->available) {
         result.deferred_ocr_pages.push_back(index + 1);
       } else {
-        auto fallback = recognize_page(*page, *ocr, index + 1, stop);
+        auto fallback = recognize_page(*page, *ocr, index + 1, stop, reusable_sample);
         if (fallback && !fallback->empty()) recognized = std::move(*fallback);
       }
     }
