@@ -108,15 +108,20 @@ class DriveFailuresTest {
                         bound.newCall(Request.Builder().url("${url}lookup").build()).execute().close()
                         lookedUp.countDown()
                         // The user presses Cancel between the lookup and the creation.
-                        cancelled.await()
+                        cancelled.await(10, TimeUnit.SECONDS)
                         bound.newCall(Request.Builder().url("${url}create").build()).execute().close()
                         created = true
                     }
                 }
-                lookedUp.await()
-                connect.cancel()
-                cancelled.countDown()
-                connect.join()
+                try {
+                    // Bounded, so a failed lookup fails the test rather than hanging it.
+                    assertTrue("the lookup didn't finish", lookedUp.await(10, TimeUnit.SECONDS))
+                    connect.cancel()
+                } finally {
+                    cancelled.countDown()
+                    connect.cancel()
+                    connect.join()
+                }
             }
             assertFalse(created)
             assertEquals(1, requests.get())
