@@ -81,6 +81,7 @@ import team.holder.android.resource.attachmentRowText
 import team.holder.android.resource.currentTranslation
 import team.holder.android.resource.languageToOffer
 import team.holder.android.resource.offerStillNeeded
+import team.holder.android.resource.untranslatedExtractions
 import team.holder.android.resource.waitKeys
 import team.holder.android.resource.AttachmentTranslationNeeds
 import team.holder.android.resource.attachmentIndexStage
@@ -206,20 +207,22 @@ fun ResourcesScreen(
         }
     }
 
-    LaunchedEffect(savedWaits, summaries, downloaded, modelChanges, mlKitAllowed) {
+    LaunchedEffect(savedWaits, summaries, primaryLanguage, downloaded, modelChanges, mlKitAllowed) {
         val current = savedWaits ?: return@LaunchedEffect
         val seen = seenWaits ?: waitKeys(current).also { seenWaits = it }
         if (mlKitAllowed != true) return@LaunchedEffect
+        // As in the rows: a current translation, such as one synced from the desktop, ends the wait.
+        val extractions = untranslatedExtractions(summaries.values, primaryLanguage)
         offer?.let { key ->
             // Answered elsewhere meanwhile, such as by the row's button or another device.
-            if (!offerStillNeeded(key, current, downloaded.orEmpty(), modelChanges.keys)) offer = null
+            if (!offerStillNeeded(key, current, extractions, downloaded.orEmpty(), modelChanges.keys)) offer = null
             return@LaunchedEffect
         }
         val (key, _) = languageToOffer(
             waits = current,
             seen = seen,
             asked = askedWaits,
-            extractions = summaries.values.mapNotNull { it.extractionId }.toSet(),
+            extractions = extractions,
             installed = downloaded.orEmpty(),
             changing = modelChanges.keys,
         ) ?: return@LaunchedEffect

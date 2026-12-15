@@ -114,18 +114,29 @@ internal fun languageToOffer(
 }
 
 /**
- * Whether the offered "extraction/language" [key] is still worth asking about: the wait still
- * needs the language, and it isn't installed or downloading.
+ * Whether the offered "extraction/language" [key] is still worth asking about: the extraction is
+ * still among [extractions], the wait still needs the language, and it isn't installed or
+ * downloading.
  */
 internal fun offerStillNeeded(
     key: String,
     waits: Map<String, List<String>>,
+    extractions: Set<String>,
     installed: Set<String>,
     changing: Set<String>,
 ): Boolean {
+    val extraction = key.substringBeforeLast('/')
     val language = key.substringAfterLast('/')
-    return language in waits[key.substringBeforeLast('/')].orEmpty() && language !in installed && language !in changing
+    return extraction in extractions && language in waits[extraction].orEmpty() &&
+        language !in installed && language !in changing
 }
+
+/**
+ * The texts that still lack a current translation into [primaryLanguage]: the ones whose rows
+ * show a wait. One synced from another device settles the rest.
+ */
+internal fun untranslatedExtractions(summaries: Collection<AttachmentSummary>, primaryLanguage: String): Set<String> =
+    summaries.filter { currentTranslation(it, primaryLanguage) == null }.mapNotNull { it.extractionId }.toSet()
 
 /** Every "extraction/language" in [waits]. */
 internal fun waitKeys(waits: Map<String, List<String>>): Set<String> =

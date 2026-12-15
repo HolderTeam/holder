@@ -137,11 +137,34 @@ class AttachmentStatusTest {
 
     @Test
     fun anOfferClosesOnceItIsNoLongerNeeded() {
-        val waits = mapOf("x" to listOf("de"))
-        assertTrue(offerStillNeeded("x/de", waits, installed = setOf("en"), changing = emptySet()))
-        assertFalse(offerStillNeeded("x/de", emptyMap(), installed = setOf("en"), changing = emptySet()))
-        assertFalse(offerStillNeeded("x/de", mapOf("x" to listOf("fr")), installed = setOf("en"), changing = emptySet()))
-        assertFalse(offerStillNeeded("x/de", waits, installed = setOf("de"), changing = emptySet()))
-        assertFalse(offerStillNeeded("x/de", waits, installed = setOf("en"), changing = setOf("de")))
+        fun stillNeeded(
+            waits: Map<String, List<String>> = mapOf("x" to listOf("de")),
+            extractions: Set<String> = setOf("x"),
+            installed: Set<String> = setOf("en"),
+            changing: Set<String> = emptySet(),
+        ) = offerStillNeeded("x/de", waits, extractions, installed, changing)
+        assertTrue(stillNeeded())
+        assertFalse(stillNeeded(waits = emptyMap()))
+        assertFalse(stillNeeded(waits = mapOf("x" to listOf("fr"))))
+        assertFalse(stillNeeded(installed = setOf("de")))
+        assertFalse(stillNeeded(changing = setOf("de")))
+        assertFalse(stillNeeded(extractions = emptySet()))
+    }
+
+    @Test
+    fun aSyncedTranslationSettlesTheOffer() {
+        val waiting = summary()
+        val synced = summary(translations = arrayOf(translation("t", "en", "Opening hours")))
+        val stale = summary(translations = arrayOf(translation("t", "en", "Old", current = false)))
+        assertEquals(setOf("x"), untranslatedExtractions(listOf(waiting), "en"))
+        assertEquals(setOf("x"), untranslatedExtractions(listOf(stale), "en"))
+        assertEquals(emptySet<String>(), untranslatedExtractions(listOf(synced), "en"))
+        // Another Primary language still needs its own translation.
+        assertEquals(setOf("x"), untranslatedExtractions(listOf(synced), "de"))
+
+        val waits = mapOf("x" to listOf("fr"))
+        val extractions = untranslatedExtractions(listOf(synced), "en")
+        assertFalse(offerStillNeeded("x/fr", waits, extractions, installed = setOf("en"), changing = emptySet()))
+        assertNull(languageToOffer(waits, emptySet(), emptySet(), extractions, installed = setOf("en"), changing = emptySet()))
     }
 }
