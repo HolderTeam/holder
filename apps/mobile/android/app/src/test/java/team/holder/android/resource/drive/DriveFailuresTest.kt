@@ -4,9 +4,13 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Status
 import java.io.IOException
 import java.net.ServerSocket
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
@@ -62,13 +66,60 @@ class DriveFailuresTest {
             assertThrows(TimeoutCancellationException::class.java) {
                 runBlocking(Dispatchers.Default) {
                     withTimeout(500) {
-                        cancellableDriveCalls(client) { client.newCall(request).execute().close() }
+                        cancellableDriveCalls(client) { bound -> bound.newCall(request).execute().close() }
                         finished = true
                     }
                 }
             }
             assertFalse(finished)
             assertTrue("took ${(System.nanoTime() - started) / 1_000_000} ms", System.nanoTime() - started < TimeUnit.SECONDS.toNanos(10))
+        }
+    }
+
+    @Test
+    fun aCancelBetweenRequestsStopsTheNextOne() {
+        ServerSocket(0).use { server ->
+            val requests = AtomicInteger()
+            // Answers each request it reads, counting them, over one kept-alive connection.
+            thread(isDaemon = true) {
+                runCatching {
+                    server.accept().use { socket ->
+                        val input = socket.getInputStream().bufferedReader()
+                        val output = socket.getOutputStream()
+                        while (true) {
+                            val line = input.readLine() ?: break
+                            if (line.isEmpty()) {
+                                requests.incrementAndGet()
+                                output.write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".toByteArray())
+                                output.flush()
+                            }
+                        }
+                    }
+                }
+            }
+            val client = OkHttpClient()
+            val url = "http://127.0.0.1:${server.localPort}/"
+            val lookedUp = CountDownLatch(1)
+            val cancelled = CountDownLatch(1)
+            var created = false
+            runBlocking(Dispatchers.Default) {
+                val connect = launch {
+                    cancellableDriveCalls(client) { bound ->
+                        bound.newCall(Request.Builder().url("${url}lookup").build()).execute().close()
+                        lookedUp.countDown()
+                        // The user presses Cancel between the lookup and the creation.
+                        cancelled.await()
+                        bound.newCall(Request.Builder().url("${url}create").build()).execute().close()
+                        created = true
+                    }
+                }
+                lookedUp.await()
+                connect.cancel()
+                cancelled.countDown()
+                connect.join()
+            }
+            assertFalse(created)
+            assertEquals(1, requests.get())
         }
     }
 }

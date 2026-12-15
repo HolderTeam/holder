@@ -73,11 +73,9 @@ object GoogleDriveConnection {
         val authorization = GoogleDriveAuth.authorize(appContext, accountEmail = null, resolveConsent = resolveConsent)
         // Cancel stops here too: the calls in flight are cancelled, and the next doesn't start.
         val client = OkHttpClient()
-        val holderFolderId = cancellableDriveCalls(client) {
-            DriveApi.findOrCreateFolder(client, authorization.accessToken, HOLDER_FOLDER_NAME, null)
-        }
-        val folderId = cancellableDriveCalls(client) {
-            DriveApi.findOrCreateFolder(client, authorization.accessToken, RESOURCES_FOLDER_NAME, holderFolderId)
+        val folderId = cancellableDriveCalls(client) { bound ->
+            val holderFolderId = DriveApi.findOrCreateFolder(bound, authorization.accessToken, HOLDER_FOLDER_NAME, null)
+            DriveApi.findOrCreateFolder(bound, authorization.accessToken, RESOURCES_FOLDER_NAME, holderFolderId)
         }
         // Not connected after a Cancel, even if the folders were made.
         currentCoroutineContext().ensureActive()

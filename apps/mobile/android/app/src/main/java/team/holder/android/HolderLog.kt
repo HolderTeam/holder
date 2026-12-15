@@ -10,8 +10,9 @@ import kotlinx.coroutines.flow.callbackFlow
 /**
  * Holder's logging rule. Logs always say which step failed and its status codes, never content.
  * Error messages, response bodies and stack traces can hold names, accounts and document text,
- * so they go through [detail], which logs only when the user has turned on Detailed logs in
- * Privacy. Debug builds start with it on. Logs stay on the device: nothing is sent.
+ * so they go through [detail], which logs only when Detailed logs is on in Privacy. Release builds
+ * start with it off, so users opt in. Debug builds, which only developers install, start with it
+ * on. Logs stay on the device: nothing is sent.
  */
 object HolderLog {
     private const val DETAILED = "detailed"

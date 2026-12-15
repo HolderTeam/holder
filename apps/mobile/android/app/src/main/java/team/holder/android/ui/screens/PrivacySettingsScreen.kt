@@ -100,7 +100,12 @@ fun PrivacySettingsScreen(onBack: () -> Unit) {
                 .collectAsState(initial = HolderLog.detailed(context))
             ListItem(
                 content = { Text("Detailed logs") },
-                supportingContent = { Text("Keep fuller diagnostics on this phone for troubleshooting. Nothing is sent.") },
+                supportingContent = {
+                    Text(
+                        "Record error details on this phone for developing and troubleshooting. They can include " +
+                            "account and file names. Nothing is sent to Google, Holder or anywhere else.",
+                    )
+                },
                 trailingContent = {
                     Switch(checked = detailedLogs, onCheckedChange = null)
                 },
