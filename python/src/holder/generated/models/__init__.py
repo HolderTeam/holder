@@ -86,6 +86,10 @@ from .asset_import_job_status import AssetImportJobStatus
 from .asset_import_request import AssetImportRequest
 from .asset_placement import AssetPlacement
 from .asset_placement_encoding import AssetPlacementEncoding
+from .automatic_pdf_translation_needs import AutomaticPdfTranslationNeeds
+from .automatic_pdf_translation_needs_response import (
+    AutomaticPdfTranslationNeedsResponse,
+)
 from .bye_response import ByeResponse
 from .calendar import Calendar
 from .calendar_milestone import CalendarMilestone
@@ -265,6 +269,8 @@ from .planning_step import PlanningStep
 from .planning_trace import PlanningTrace
 from .post_ai_runner_pull_request import PostAiRunnerPullRequest
 from .preferred_location_request import PreferredLocationRequest
+from .primary_translation_language import PrimaryTranslationLanguage
+from .primary_translation_settings import PrimaryTranslationSettings
 from .privacy_mode import PrivacyMode
 from .project import Project
 from .project_activity import ProjectActivity
@@ -466,6 +472,8 @@ __all__ = (
     "AssetImportRequest",
     "AssetPlacement",
     "AssetPlacementEncoding",
+    "AutomaticPdfTranslationNeeds",
+    "AutomaticPdfTranslationNeedsResponse",
     "ByeResponse",
     "Calendar",
     "CalendarMilestone",
@@ -633,6 +641,8 @@ __all__ = (
     "PlanningTrace",
     "PostAiRunnerPullRequest",
     "PreferredLocationRequest",
+    "PrimaryTranslationLanguage",
+    "PrimaryTranslationSettings",
     "PrivacyMode",
     "Project",
     "ProjectActivity",

@@ -516,6 +516,13 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.saved_translation_requested.connect(choice => reopen_pdf_translation.begin(choice));
         asset_preview.translation_save_requested.connect((preview) => save_pdf_translation.begin(preview));
         asset_preview.translation_languages_requested.connect(workspace.show_ai_languages);
+        workspace.automatic_translation_settings_changed.connect(() => {
+            var ticket = preview_load_ticket;
+            var extraction_id = saved_pdf_extraction_id;
+            var api = controller.get_api_client() as IPdfTranslationApi;
+            if (ticket != null && extraction_id != null && api != null)
+                find_pdf_translation.begin(ticket, api, extraction_id, ++pdf_translation_lookup_generation);
+        });
         asset_preview.attach_requested.connect(() => pick_attachment.begin());
         asset_preview.linked_cards_requested.connect((resource) => controller.show_resource_references(resource));
         asset_preview.open_external_requested.connect(() => {
@@ -1476,8 +1483,28 @@ public class MainWindow : Adw.ApplicationWindow {
 
     private async void find_pdf_translation(AttachmentLoadTicket ticket, IPdfTranslationApi api,
                                             string extraction_id, uint generation) {
+        var project_id = ticket.attachment.resource.project_id;
+        var primary_api = api as IPrimaryTranslationApi;
         try {
-            var results = yield api.list_pdf_translations(ticket.attachment.resource.project_id, extraction_id);
+            PrimaryTranslationSettings? settings = null;
+            if (primary_api != null) {
+                try {
+                    settings = yield primary_api.get_primary_translation_settings();
+                } catch (Error e) {
+                    debug("Could not read the PDF's Primary language: %s", e.message);
+                }
+            }
+            Gee.ArrayList<SavedPdfTranslation> results;
+            if (settings == null || primary_api == null) {
+                results = yield api.list_pdf_translations(project_id, extraction_id);
+            } else {
+                results = yield primary_api.list_pdf_translations_in_language(project_id, extraction_id, settings.language);
+                foreach (var other in settings.supported_languages) {
+                    if (other == settings.language) continue;
+                    var more = yield primary_api.list_pdf_translations_in_language(project_id, extraction_id, other);
+                    results.add_all(more);
+                }
+            }
             if (generation == pdf_translation_lookup_generation &&
                 is_translation_source_current(ticket, api, extraction_id)) {
                 preferred_pdf_translation = results.size > 0 ? results[0] : null;
@@ -1486,6 +1513,16 @@ public class MainWindow : Adw.ApplicationWindow {
             }
         } catch (Error e) {
             debug("Could not list saved PDF translations: %s", e.message);
+        }
+        if (generation != pdf_translation_lookup_generation ||
+            !is_translation_source_current(ticket, api, extraction_id) || primary_api == null) return;
+        try {
+            var needs = yield primary_api.get_automatic_pdf_translation_needs(project_id, extraction_id);
+            if (generation == pdf_translation_lookup_generation &&
+                is_translation_source_current(ticket, api, extraction_id))
+                asset_preview.show_automatic_translation_needs(needs);
+        } catch (Error e) {
+            debug("Could not check automatic translation model requirements: %s", e.message);
         }
     }
 

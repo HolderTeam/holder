@@ -37,6 +37,11 @@ class TranslationPreviewJobs {
   std::optional<holder::contract::NewTranslation> translate_in_background(
       holder::translation::PinnedTranslationSource source
   );
+  AutomaticPdfTranslationNeeds translation_needs(
+      const holder::translation::PinnedTranslationSource& source
+  ) const;
+  void on_primary_language_changed(std::function<void()> notify);
+  void primary_language_changed();
   TranslationPackService* packs() const { return packs_.get(); }
   bool automatic_translation_enabled() const { return packs_ && !manual_model_; }
   TranslationPreviewJob enqueue(
@@ -65,6 +70,7 @@ class TranslationPreviewJobs {
   bool manual_model_;
   std::atomic<bool> stop_{false};
   std::mutex mutex_;
+  std::function<void()> primary_language_changed_;
   std::unordered_map<std::string, Job> jobs_;
   // Join active work before destroying the engine and job states.
   holder::core::SerialExecutor worker_{"translation-previews"};

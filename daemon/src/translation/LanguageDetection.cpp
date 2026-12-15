@@ -45,11 +45,21 @@ bool worth_classifying(std::string_view text) {
          }) >= minimum_letters;
 }
 
-std::optional<std::string> classify(void* classifier, std::string_view sample_text) {
+std::optional<std::string> classify(
+    void* classifier,
+    std::string_view sample_text,
+    InconclusiveWindows inconclusive
+) {
   // Older libexttextcat builds expect a NUL-terminated input even when given a length.
   const std::string input(sample_text);
   const auto* output = textcat_Classify(classifier, input.c_str(), input.size());
   const std::string_view guess(output ? output : "");
+  // The catalog commonly ranks English first with Scots as its only alternate.
+  // Preserve those English pages in automatic translation instead of guessing the
+  // rest of the document's language for them.
+  if (inconclusive == InconclusiveWindows::SkipWithEnglishPreference &&
+      guess == "[en--utf8][sco--utf8]")
+    return "en";
   if (!guess.starts_with('[') || !guess.ends_with(']') ||
       guess.find('[', 1) != std::string_view::npos)
     return std::nullopt;
@@ -153,7 +163,7 @@ std::string detect_source_language(
     evidence.examined_pages.push_back(samples[position].page);
     for (const auto window : samples[position].windows) {
       if (window.empty()) continue;
-      auto guess = classify(classifier.get(), window);
+      auto guess = classify(classifier.get(), window, inconclusive);
       if (!guess) {
         ++evidence.inconclusive_windows;
         if (inconclusive == InconclusiveWindows::Reject) throw SourceLanguageError(undetermined);

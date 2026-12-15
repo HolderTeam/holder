@@ -5042,6 +5042,45 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/extractions/{extraction_id}/translation-needs:
+    get:
+      summary: Report missing or unsupported models for automatic PDF translation.
+      description: Report missing or unsupported models for automatic PDF translation.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      - name: extraction_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ResourceId'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AutomaticPdfTranslationNeedsResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Saved extraction not found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/extractions/{resource_id}/ocr:
     get:
       summary: Read the saved recognition settings and OCR page numbers for an extraction.
@@ -7692,6 +7731,60 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /translation/primary-language:
+    get:
+      summary: Get the daemon's Primary language for automatic translation.
+      description: Get the daemon's Primary language for automatic translation.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrimaryTranslationSettings'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    put:
+      summary: Set the daemon's Primary language to a supported target.
+      description: Set the daemon's Primary language to a supported target.
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrimaryTranslationLanguage'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrimaryTranslationSettings'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /trash:
     get:
       summary: List a project's trashed cards and AI messages.
@@ -9227,6 +9320,32 @@ components:
       required: [placement_id, location_id, encoding, stored_byte_size, created_at]
       title: AssetPlacement
       description: One stored copy of an asset.
+    AutomaticPdfTranslationNeeds:
+      properties:
+        target_language: {type: string, title: Target Language, description: The daemon's current Primary
+            language.}
+        missing_packs:
+          items: {type: string}
+          type: array
+          title: Missing Packs
+          description: Catalog IDs for required models that are not installed.
+        unsupported_languages:
+          items: {type: string}
+          type: array
+          title: Unsupported Languages
+          description: Identified source languages with no model for the target.
+      additionalProperties: false
+      type: object
+      required: [target_language, missing_packs, unsupported_languages]
+      title: AutomaticPdfTranslationNeeds
+      description: Model requirements for the current PDF text and Primary language.
+    AutomaticPdfTranslationNeedsResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/AutomaticPdfTranslationNeeds'}
+      type: object
+      required: [ok, data]
+      title: AutomaticPdfTranslationNeedsResponse
     ByeResponse:
       properties:
         ok: {type: boolean, title: Ok, description: The hint was received.}
@@ -11380,6 +11499,29 @@ components:
       required: [project_id, location_id]
       title: PreferredLocationRequest
       description: Set this device's preferred location for a project.
+    PrimaryTranslationLanguage:
+      properties:
+        language: {type: string, minLength: 1, title: Language, description: The target language tag.
+            The default is English (en).}
+      additionalProperties: false
+      type: object
+      required: [language]
+      title: PrimaryTranslationLanguage
+      description: The daemon's device-local target for automatic translation.
+    PrimaryTranslationSettings:
+      properties:
+        language: {type: string, minLength: 1, title: Language, description: The target language tag.
+            The default is English (en).}
+        supported_languages:
+          items: {type: string}
+          type: array
+          title: Supported Languages
+          description: Target language tags supported by the daemon's model catalog.
+      additionalProperties: false
+      type: object
+      required: [language, supported_languages]
+      title: PrimaryTranslationSettings
+      description: The current target and the daemon's available target language choices.
     PrivacyMode:
       type: string
       enum: [encrypted_git, plain]

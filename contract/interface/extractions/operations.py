@@ -27,10 +27,13 @@ from .models import (
     OcrProvenance,
 )
 from .translations import (
+    AutomaticPdfTranslationNeeds,
     AutomaticTranslationSave,
     AutomaticTranslationSource,
     NewTranslation,
     PinnedExtraction,
+    PrimaryTranslationLanguage,
+    PrimaryTranslationSettings,
     Translation,
     TranslationPack,
     TranslationPackCatalog,
@@ -64,6 +67,23 @@ def register(contract: Contract) -> None:
     })
     def install_translation_pack(pack_id: Annotated[str, Path(min_length=1)]) -> TranslationPack:
         """Start installing an approved model. Repeating a request returns the current install state."""
+
+    contract.device_setting(
+        "/translation/primary-language",
+        read_name="get_primary_translation_language", read_response=PrimaryTranslationSettings,
+        read_doc="Get the daemon's Primary language for automatic translation.",
+        write_name="set_primary_translation_language", write_request=PrimaryTranslationLanguage,
+        write_response=PrimaryTranslationSettings,
+        write_doc="Set the daemon's Primary language to a supported target.",
+    )
+
+    @contract.route("GET", "/projects/{project_id}/extractions/{extraction_id}/translation-needs", core=False,
+                    responses={404: {"model": ErrorResponse, "description": "Saved extraction not found."}})
+    def get_automatic_pdf_translation_needs(
+        project_id: Annotated[ProjectId, Path()],
+        extraction_id: Annotated[ResourceId, Path()],
+    ) -> AutomaticPdfTranslationNeeds:
+        """Report missing or unsupported models for automatic PDF translation."""
 
     @contract.route("POST", "/projects/{project_id}/translation-previews", core=False, status=202, responses={
         404: {"model": ErrorResponse, "description": "Project or saved extraction not found."},

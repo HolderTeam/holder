@@ -150,10 +150,10 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
     }
 
     public static async Gee.ArrayList<SavedPdfTranslation> list_pdf_translations(ApiClient client, string project_id,
-                                                      string extraction_id) throws Error {
+                                                      string extraction_id, string target_language = "en") throws Error {
         var query = new HashTable<string, string>(str_hash, str_equal);
         query.insert("extraction_id", extraction_id);
-        query.insert("target_language", "en");
+        query.insert("target_language", target_language);
         var root = yield client.request_json("GET", project_path(project_id) + "/translations", null, query);
         var data = root.get_member("data");
         if (data == null || data.get_node_type() != Json.NodeType.ARRAY) {

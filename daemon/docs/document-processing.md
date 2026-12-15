@@ -52,6 +52,16 @@ recognized text.
 
 ## Local translation previews
 
+The daemon uses its **Primary language** for background PDF translation. Set
+it in the desktop Languages panel. English is the default. French can use
+the downloadable English-to-French pack. The daemon checks the language of
+each page, keeps blank pages and pages already in the target language, and
+saves a complete translation against the exact extraction revision. Short
+pages can use the language found elsewhere in the same document. When a
+required model is missing, the PDF text view points to Languages. Installing
+the pack or changing the Primary language wakes the worker. Previously
+saved translations remain available in the viewer.
+
 The experimental native engine translates saved extraction pages through the
 existing preview API. It runs on the daemon's translation worker. Holder
 keeps page numbers and blank pages, pins the source revision, and saves the

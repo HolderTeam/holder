@@ -320,6 +320,9 @@ void Listener::run(const holder::core::SignalHandler& signals) {
     translation_jobs_->packs()->on_installed([worker = std::weak_ptr(pdf_translations)] {
       if (const auto active = worker.lock()) active->extraction_changed(std::nullopt);
     });
+    translation_jobs_->on_primary_language_changed([worker = std::weak_ptr(pdf_translations)] {
+      if (const auto active = worker.lock()) active->extraction_changed(std::nullopt);
+    });
     pdf_translations->extraction_changed(std::nullopt);
   }
 

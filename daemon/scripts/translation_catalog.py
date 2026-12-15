@@ -1,4 +1,4 @@
-"""Generate the daemon's pinned English-bound translation catalog from Argos archives."""
+"""Generate the daemon's pinned translation catalog from Argos archives."""
 
 import argparse
 import hashlib
@@ -66,18 +66,19 @@ def digest(stream):
 
 def entry(item, cache):
     code = item["from_code"]
+    target = item["to_code"]
     url = item["links"][0]
     if not re.fullmatch(r"https://argos-net\.com/v1/[a-z0-9_-]+\.argosmodel", url):
         raise ValueError(url)
     url += "?download=1"
-    archive = cache / f"{code}.argosmodel"
+    archive = cache / (f"{code}.argosmodel" if target == "en" else f"{code}-{target}.argosmodel")
     if not archive.exists():
         temporary = archive.with_suffix(".part")
         urllib.request.urlretrieve(url, temporary)
         temporary.replace(archive)
     with archive.open("rb") as stream:
         sha = digest(stream)
-    if code == "fr":
+    if (code, target) == ("fr", "en"):
         packaging = (DAEMON / "packaging/french-translation-model.cmake").read_text()
         if f'HOLDER_FRENCH_MODEL_SHA256 "{sha}"' not in packaging:
             raise ValueError(
@@ -107,10 +108,10 @@ def entry(item, cache):
         if prefix + "README.md" in model.namelist():
             required.append("README.md")
         pack = [
-            f"{code}-en",
+            f"{code}-{target}",
             TAGS.get(code, code),
             NAMES.get(code, item["from_name"]),
-            "en",
+            target,
             item["package_version"],
             sha,
             archive.stat().st_size,
@@ -148,6 +149,11 @@ def generate(catalog, cache, codes):
             lines.append(spec)
     if "pb" in runtime and runtime["pb"] != runtime["pt"]:
         raise ValueError("Brazilian Portuguese now needs a separate pack")
+    if codes == SENTENCEPIECE:
+        (reverse_french,) = [
+            item for item in catalog if (item["from_code"], item["to_code"]) == ("en", "fr")
+        ]
+        lines.append(entry(reverse_french, cache)[0])
     return "\n".join(lines) + "\n// clang-format on\n"
 
 

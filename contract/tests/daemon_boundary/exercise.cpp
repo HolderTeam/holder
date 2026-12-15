@@ -449,6 +449,23 @@ TranslationPack install_translation_pack(TranslationPreviewJobs*, std::string) {
   throw TranslationPreviewUnavailable("Translation pack installation is unavailable");
 }
 
+PrimaryTranslationSettings get_primary_translation_language(TranslationPreviewJobs*) {
+  return {{"en"}, {"en", "fr"}};
+}
+
+PrimaryTranslationSettings set_primary_translation_language(
+    holder::platform::Db&, TranslationPreviewJobs*, PrimaryTranslationLanguage request
+) {
+  return {{std::move(request.language)}, {"en", "fr"}};
+}
+
+AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
+    holder::platform::Db&, TranslationPreviewJobs*, std::string project_id, std::string extraction_id
+) {
+  assert(project_id == "project" && extraction_id == "example");
+  return {"fr", {"en-fr"}, {}};
+}
+
 TranslationPreviewJob start_translation_preview(
     holder::platform::Db&, TranslationPreviewJobs*, std::string project_id,
     TranslationPreviewRequest request
@@ -593,6 +610,16 @@ int main() {
     holder::api::support::RequestSocket* socket = nullptr;
     holder::api::TranslationPreviewJobs* translation_jobs = nullptr;
   } context;
+  const auto primary = daemon_http::dispatch("GET", "/translation/primary-language", "", context);
+  assert(primary && primary->status == 200 && primary->body["language"] == "en");
+  const auto set_primary = daemon_http::dispatch(
+      "PUT", "/translation/primary-language", R"({"language":"fr"})", context
+  );
+  assert(set_primary && set_primary->status == 200 && set_primary->body["language"] == "fr");
+  const auto needs = daemon_http::dispatch(
+      "GET", "/projects/project/extractions/example/translation-needs", "", context
+  );
+  assert(needs && needs->status == 200 && needs->body["data"]["missing_packs"][0] == "en-fr");
   const auto queued_preview = daemon_http::dispatch(
       "POST", "/projects/project/translation-previews",
       R"({"extraction_id":"example","source_language":"fi","target_language":"en"})", context

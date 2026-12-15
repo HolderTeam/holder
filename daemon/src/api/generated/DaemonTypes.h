@@ -775,6 +775,20 @@ struct TranslationPackCatalog {
   std::vector<holder::api::TranslationPack> packs{};
 };
 
+struct PrimaryTranslationLanguage {
+  std::string language{};
+};
+
+struct PrimaryTranslationSettings : PrimaryTranslationLanguage {
+  std::vector<std::string> supported_languages{};
+};
+
+struct AutomaticPdfTranslationNeeds {
+  std::string target_language{};
+  std::vector<std::string> missing_packs{};
+  std::vector<std::string> unsupported_languages{};
+};
+
 struct TranslationPreviewRequest {
   std::string extraction_id{};
   std::string target_language{};
@@ -1188,6 +1202,23 @@ holder::api::TranslationPackCatalog list_translation_packs(
 holder::api::TranslationPack install_translation_pack(
     holder::api::TranslationPreviewJobs* translation_jobs,
     std::string pack_id
+);
+
+holder::api::PrimaryTranslationSettings get_primary_translation_language(
+    holder::api::TranslationPreviewJobs* translation_jobs
+);
+
+holder::api::PrimaryTranslationSettings set_primary_translation_language(
+    holder::platform::Db& db,
+    holder::api::TranslationPreviewJobs* translation_jobs,
+    holder::api::PrimaryTranslationLanguage request
+);
+
+holder::api::AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
+    holder::platform::Db& db,
+    holder::api::TranslationPreviewJobs* translation_jobs,
+    std::string project_id,
+    std::string extraction_id
 );
 
 holder::api::TranslationPreviewJob start_translation_preview(

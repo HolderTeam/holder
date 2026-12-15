@@ -40,6 +40,7 @@ std::string unique_temp_suffix() {
 
 std::mutex config_mutex;
 std::optional<std::filesystem::path> configured_path;
+std::string primary_language = "en";
 
 nlohmann::json optional_string_json(const std::optional<std::string>& value) {
   return value.has_value() ? nlohmann::json(*value) : nlohmann::json(nullptr);
@@ -57,13 +58,14 @@ void restrict_file(const std::filesystem::path& path) {
 #endif
 }
 
-nlohmann::json snapshot(holder::platform::Db& db) {
+nlohmann::json snapshot(holder::platform::Db& db, const std::string& language) {
   // LCOV_EXCL_START: GCC reports initializer-list exception cleanup as an unexecuted duplicate.
   nlohmann::json body = {
       {"version", 1},
       {"local_model", nullptr},
       {"manual_runners", nlohmann::json::array()},
       {"provider_settings", nlohmann::json::array()},
+      {"primary_translation_language", language},
   };
   // LCOV_EXCL_STOP
   if (const auto config = holder::ai::AiLocalModelConfigRepo(db).get(); config.has_value()) {
@@ -97,8 +99,12 @@ nlohmann::json snapshot(holder::platform::Db& db) {
   return body;
 }
 
-void write_snapshot(holder::platform::Db& db, const std::filesystem::path& path) {
-  const auto body = snapshot(db);
+void write_snapshot(
+    holder::platform::Db& db,
+    const std::filesystem::path& path,
+    const std::string& language
+) {
+  const auto body = snapshot(db, language);
   std::filesystem::create_directories(path.parent_path());
   auto temporary = path;
   temporary += ".tmp" + unique_temp_suffix();
@@ -139,6 +145,7 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
   if (body.value("version", 0) != 1) {
     throw std::runtime_error("unsupported device config version: " + path.string());
   }
+  auto language = body.value("primary_translation_language", std::string("en"));
 
   holder::platform::Tx tx(db);
   holder::ai::AiLocalModelConfigRepo local(db);
@@ -182,6 +189,7 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
     );
   }
   tx.commit();
+  primary_language = std::move(language);
 }
 
 } // namespace
@@ -191,7 +199,8 @@ void initialize_device_config(holder::platform::Db& db, const std::filesystem::p
   if (std::filesystem::exists(path)) {
     restore_unlocked(db, path);
   } else {
-    write_snapshot(db, path);
+    write_snapshot(db, path, "en");
+    primary_language = "en";
   }
   configured_path = path;
 }
@@ -199,12 +208,23 @@ void initialize_device_config(holder::platform::Db& db, const std::filesystem::p
 void persist_device_config(holder::platform::Db& db) {
   std::lock_guard lock(config_mutex);
   if (!configured_path.has_value()) return;
-  write_snapshot(db, *configured_path);
+  write_snapshot(db, *configured_path, primary_language);
 }
 
 void restore_device_config(holder::platform::Db& db, const std::filesystem::path& path) {
   std::lock_guard lock(config_mutex);
   restore_unlocked(db, path);
+}
+
+std::string primary_translation_language() {
+  std::lock_guard lock(config_mutex);
+  return primary_language;
+}
+
+void set_primary_translation_language(holder::platform::Db& db, std::string language) {
+  std::lock_guard lock(config_mutex);
+  if (configured_path) write_snapshot(db, *configured_path, language);
+  primary_language = std::move(language);
 }
 
 } // namespace holder::core

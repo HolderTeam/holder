@@ -18,7 +18,7 @@ struct ConflictingSourceLanguage : SourceLanguageError {
   using SourceLanguageError::SourceLanguageError;
 };
 
-enum class InconclusiveWindows { Reject, Skip };
+enum class InconclusiveWindows { Reject, Skip, SkipWithEnglishPreference };
 
 struct LanguageDetectionEvidence {
   std::vector<int> examined_pages;

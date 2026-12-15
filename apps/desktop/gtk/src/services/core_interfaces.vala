@@ -176,6 +176,35 @@ public interface ILanguagePackApi : Object {
     public abstract async LanguagePackState install_language_pack(LanguagePackKind kind, string id) throws Error;
 }
 
+public class PrimaryTranslationSettings : Object {
+    public string language { get; private set; }
+    public string[] supported_languages { get; private set; }
+
+    public PrimaryTranslationSettings(string language, string[] supported_languages) {
+        this.language = language;
+        this.supported_languages = supported_languages;
+    }
+}
+
+public class AutomaticPdfTranslationNeeds : Object {
+    public string[] missing_packs { get; private set; }
+    public string[] unsupported_languages { get; private set; }
+
+    public AutomaticPdfTranslationNeeds(string[] missing_packs, string[] unsupported_languages) {
+        this.missing_packs = missing_packs;
+        this.unsupported_languages = unsupported_languages;
+    }
+}
+
+public interface IPrimaryTranslationApi : Object {
+    public abstract async PrimaryTranslationSettings get_primary_translation_settings() throws Error;
+    public abstract async PrimaryTranslationSettings set_primary_translation_language(string language) throws Error;
+    public abstract async AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
+        string project_id, string extraction_id) throws Error;
+    public abstract async Gee.ArrayList<SavedPdfTranslation> list_pdf_translations_in_language(
+        string project_id, string extraction_id, string language) throws Error;
+}
+
 public interface IHolderApi : Object {
     public abstract async void health_check() throws Error;
     public abstract async HealthInfo get_health_info() throws Error;

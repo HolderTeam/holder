@@ -59,6 +59,7 @@ public class WorkspacePane : Object {
     public signal void replace_requested();
     public signal void replace_all_requested();
     public signal void file_dropped(File file, Gtk.TextMark insertion_mark);
+    internal signal void automatic_translation_settings_changed();
 
     public WorkspacePane(GLib.ListModel search_model) {
         markdown_editing_controller = new MarkdownEditingController();
@@ -705,6 +706,9 @@ public class WorkspacePane : Object {
 
         ai_panel = new AiPanel();
         ai_panel.languages.translations_updated.connect(asset_preview.update_translation_languages);
+        ai_panel.languages.automatic_translation_settings_changed.connect(() => {
+            automatic_translation_settings_changed();
+        });
         asset_preview.translation_picker_visible.connect(ai_panel.languages.set_preview_visible);
         ai_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
         ai_split.set_start_child(asset_split);

@@ -4,6 +4,7 @@
 #include "capi/Context.h"
 #include "core/ActivityTracker.h"
 #include "index/FtsIndexer.h"
+#include "platform/DeviceConfigStore.h"
 #include "privacy/ProjectKeyScope.h"
 #include "resource/ResourceRepo.h"
 #include "resource/TranslationStore.h"
@@ -69,14 +70,20 @@ void BackgroundPdfTranslation::run(
         try {
           const auto extraction = resources.get(id);
           if (!extraction) continue;
-          const auto candidate =
-              holder::resource::automatic_translation_source(db, extraction->project_id, id);
+          const auto target = holder::core::primary_translation_language();
+          const auto candidate = holder::resource::automatic_translation_source(
+              db,
+              extraction->project_id,
+              id,
+              target
+          );
           if (!candidate) continue;
           const holder::privacy::ProjectKeyScope keys;
-          auto source = pin_translation_source(db, extraction->project_id, id, std::nullopt, "en");
+          auto source =
+              pin_translation_source(db, extraction->project_id, id, std::nullopt, target);
           if (source.revision.revision_oid != candidate->revision_oid) continue;
           if (auto result = jobs.translate_in_background(std::move(source));
-              result && !stop_.load())
+              result && !stop_.load() && target == holder::core::primary_translation_language())
             holder::resource::save_automatic_translation(context, extraction->project_id, *result);
         } catch (const SourceLanguageError&) {
           // Short, mixed-language or unsupported text remains available for reviewed translation.
