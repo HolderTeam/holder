@@ -2,6 +2,23 @@ package team.holder.android.ui.screens
 
 import android.content.res.Configuration
 import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -116,8 +133,10 @@ import team.holder.android.titleFromFirstLine
  *  - While the keyboard is up, the strip and Recent collapse (and, in landscape, the app bar) so
  *    the editor gets the whole screen. All of it is driven by the keyboard's own inset progress,
  *    not by separate timed animations, which made the editor visibly bounce.
- *  - Recent gets at most half the height in portrait and 30% in landscape, and only as much as
- *    its rows need; the editor takes everything else.
+ *  - The page is one list: the strip, the editor, then every card from the most recently edited
+ *    to the oldest, loaded a page at a time as it scrolls. At rest the editor fills what the cards
+ *    leave on screen, but at least half the height. Once it scrolls away, a Write button brings
+ *    it back.
  */
 private val STRIP_MAX_HEIGHT = 112.dp
 
@@ -137,6 +156,12 @@ fun StartScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
+    val editorFocus = remember { FocusRequester() }
+    // Heights of everything on the page but the editor, by item key, for sizing the editor.
+    val otherHeights = remember { mutableStateMapOf<Any, Int>() }
+    val editorOutOfSight by remember {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.none { it.key == EDITOR_KEY } }
+    }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     var data by remember { mutableStateOf<StartScreenData?>(null) }
@@ -172,24 +197,57 @@ fun StartScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    // Recent grows as it scrolls. How far it had got is saved, so coming back from a card reloads
+    // as many as before and the list can put you back where you were.
+    var recentCards by remember { mutableStateOf<List<StartRecentCard>?>(null) }
+    var recentSources by remember { mutableStateOf<List<RecentSource>>(emptyList()) }
+    var recentWanted by rememberSaveable { mutableIntStateOf(START_RECENT_PAGE) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var loadMoreFailed by remember { mutableStateOf(false) }
+    // Bumped by every full load, so a page that was still loading when one landed is dropped.
+    var loadGeneration by remember { mutableIntStateOf(0) }
+
     LaunchedEffect(refreshKey, reloadKey) {
-        runCatching { withContext(Dispatchers.IO) { loadStartScreenData() } }
-            .onSuccess { data = it; loadError = null }
+        val count = maxOf(START_RECENT_PAGE, recentWanted, recentCards?.size ?: 0)
+        runCatching { withContext(Dispatchers.IO) { loadStartScreenData(recentCount = count) } }
+            .onSuccess {
+                data = it
+                recentCards = it.recentCards
+                recentSources = it.recentSources
+                loadError = null
+                loadMoreFailed = false
+                loadGeneration++
+            }
             .onFailure { loadError = it.message ?: it::class.java.simpleName }
+    }
+
+    fun loadMore() {
+        if (loadingMore || loadMoreFailed || recentCards == null || recentSources.allShown()) return
+        loadingMore = true
+        val generation = loadGeneration
+        val sources = recentSources
+        scope.launch(Dispatchers.Main.immediate) {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { takeRecent(sources, START_RECENT_PAGE, ::fetchRecentPage) }
+            }
+            if (generation == loadGeneration) {
+                result.onSuccess { (cards, next) ->
+                    val shown = recentCards.orEmpty()
+                    val keys = shown.mapTo(HashSet()) { it.key }
+                    // A card edited since the last page can turn up in the next one as well.
+                    recentCards = shown + cards.filter { it.key !in keys }
+                    recentSources = next
+                    recentWanted = recentCards.orEmpty().size
+                }.onFailure { loadMoreFailed = true }
+            }
+            loadingMore = false
+        }
     }
     // Cards a pull kept both devices' versions of, waiting for a choice.
     var conflictCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(refreshKey, reloadKey) {
         conflictCount = runCatching { withContext(Dispatchers.IO) { HolderNative.listAllConflictCopies().size } }
             .getOrDefault(conflictCount)
-    }
-
-    // Bring a just-saved card into view once the reload has actually delivered it. Scrolling
-    // any earlier does nothing useful: when the new row then arrives at index 0, the lazy list
-    // keeps the previous first row anchored in place, leaving the new card just off-screen above.
-    LaunchedEffect(data) {
-        val id = highlightedCardId ?: return@LaunchedEffect
-        if (data?.recentCards?.firstOrNull()?.cardId == id) listState.animateScrollToItem(0)
     }
 
     val projects = data?.projects.orEmpty()
@@ -278,6 +336,21 @@ fun StartScreen(
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            // Back to the top to write, once the editor has scrolled out of sight.
+            AnimatedVisibility(visible = editorOutOfSight, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                FloatingActionButton(onClick = {
+                    scope.launch {
+                        // From far down, jump rather than animate through every row on the way.
+                        if (listState.firstVisibleItemIndex > 20) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+                        editorFocus.requestFocus()
+                        keyboard?.show()
+                    }
+                }) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Write")
+                }
+            }
+        },
     ) { padding ->
         BoxWithConstraints(
             modifier = Modifier
@@ -288,79 +361,124 @@ fun StartScreen(
                 .imePadding()
                 .fillMaxSize(),
         ) {
-            val recentCap = maxHeight * (if (landscape) 0.3f else 0.5f) * visibleFraction
             // Expanded in landscape, a fixed cap left the editor only a sliver (seen on a Pixel 6
             // emulator with 3-button navigation), so there it's a quarter of the height instead.
             val stripCap = if (landscape) minOf(STRIP_MAX_HEIGHT, maxHeight * 0.25f) else STRIP_MAX_HEIGHT
-            Column(Modifier.fillMaxSize()) {
-                val milestones = data?.milestones.orEmpty()
+            val milestones = data?.milestones.orEmpty()
+            val recent = recentCards
+            val listKeys = buildList {
+                if (milestones.isNotEmpty()) add(STRIP_KEY)
+                if (conflictCount > 0) add(CONFLICTS_KEY)
+                add(RECENT_HEADER_KEY)
+                recent?.forEach { add(it.key) }
+            }
+            // At rest the editor takes whatever the rest of the page leaves on screen, so with only
+            // a few cards it fills the gap, but never less than half the height (70% in landscape)
+            // less the strip. As the keyboard comes up it grows to the whole screen.
+            val viewport = constraints.maxHeight
+            val minimum = viewport * (if (landscape) 0.7f else 0.5f) - (otherHeights[STRIP_KEY] ?: 0)
+            // Rows the editor pushes off screen are never laid out, so they're never measured:
+            // until they are, each counts as a typical row.
+            val typicalRow = with(density) { TYPICAL_ROW_HEIGHT.roundToPx() }
+            val others = listKeys.sumOf { otherHeights[it] ?: typicalRow }
+            val resting = (viewport - others).toFloat().coerceIn(minimum.coerceAtLeast(0f), viewport.toFloat())
+            val editorHeight = with(density) { (resting + (viewport - resting) * imeProgress).toDp() }
+            fun Modifier.measured(key: Any) = onSizeChanged { otherHeights[key] = it.height }
+
+            // Shown once the first load is in, so a list coming back from a card can be put back
+            // where it was rather than clamped to the few items that exist before then.
+            if (data != null || loadError != null) LazyColumn(
+                state = listState,
+                // Room at the end so the Write button never covers the last card.
+                contentPadding = PaddingValues(bottom = 88.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
                 if (milestones.isNotEmpty()) {
-                    Box(Modifier.collapseVertically(visibleFraction)) {
-                        MilestoneStrip(
-                            milestones = milestones,
-                            compact = landscape,
-                            showProject = multipleProjects,
-                            hiddenByKeyboard = imeProgress >= 1f,
-                            maxHeight = stripCap,
-                            onOpen = { onOpenCard(it.projectId, it.cardId, it.cardTitle) },
-                        )
+                    item(key = STRIP_KEY) {
+                        Box(Modifier.measured(STRIP_KEY).collapseVertically(visibleFraction)) {
+                            MilestoneStrip(
+                                milestones = milestones,
+                                compact = landscape,
+                                showProject = multipleProjects,
+                                hiddenByKeyboard = imeProgress >= 1f,
+                                maxHeight = stripCap,
+                                onOpen = { onOpenCard(it.projectId, it.cardId, it.cardTitle) },
+                            )
+                        }
                     }
                 }
 
-                QuickEntry(
-                    draft = draft.orEmpty(),
-                    onDraftChange = { draft = it },
-                    onSave = ::save,
-                    saving = saving,
-                    showDraftHint = imeProgress == 0f && !draft.isNullOrBlank(),
-                    selectedProject = selectedProject,
-                    projects = projects,
-                    showProjectPicker = multipleProjects,
-                    onProjectChange = { project ->
-                        draftProjectId = project.projectId
-                        scope.launch { HolderSettings.setStartDraftProjectId(context, project.projectId) }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        // A cap, not a fixed height: with only a few recent cards the section
-                        // shrinks to fit them and the editor (weight 1f) takes the spare space.
-                        .heightIn(max = recentCap)
-                        .graphicsLayer { alpha = visibleFraction }
-                        .clipToBounds(),
-                ) {
-                    if (conflictCount > 0) {
-                        ConflictBanner(conflictCount, onReviewConflicts)
-                    }
-                    Text(
-                        "Recent",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                item(key = EDITOR_KEY) {
+                    QuickEntry(
+                        draft = draft.orEmpty(),
+                        onDraftChange = { draft = it },
+                        onSave = ::save,
+                        saving = saving,
+                        showDraftHint = imeProgress == 0f && !draft.isNullOrBlank(),
+                        selectedProject = selectedProject,
+                        projects = projects,
+                        showProjectPicker = multipleProjects,
+                        onProjectChange = { project ->
+                            draftProjectId = project.projectId
+                            scope.launch { HolderSettings.setStartDraftProjectId(context, project.projectId) }
+                        },
+                        focusRequester = editorFocus,
+                        // Starting to write scrolls the editor back to the top, if it's partly off it.
+                        onFocused = { scope.launch { listState.animateScrollToItem(0) } },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(editorHeight)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
-                    val recent = data?.recentCards
-                    when {
-                        loadError != null && recent == null -> RecentMessage("Couldn't load recent cards: $loadError")
-                        recent == null -> Unit
-                        recent.isEmpty() -> RecentMessage("Cards you write or edit will show up here.")
-                        else -> LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
-                            items(recent, key = { it.projectId + "/" + it.cardId }) { card ->
-                                Column(Modifier.animateItem()) {
-                                    RecentCardRow(
-                                        card = card,
-                                        showProject = multipleProjects,
-                                        highlighted = card.cardId == highlightedCardId,
-                                        onHighlightDone = { if (highlightedCardId == card.cardId) highlightedCardId = null },
-                                        onClick = { onOpenCard(card.projectId, card.cardId, card.title) },
+                }
+
+                // Everything below the editor fades as the keyboard comes up.
+                val fade = Modifier.graphicsLayer { alpha = visibleFraction }
+                if (conflictCount > 0) {
+                    item(key = CONFLICTS_KEY) {
+                        Box(fade.measured(CONFLICTS_KEY)) { ConflictBanner(conflictCount, onReviewConflicts) }
+                    }
+                }
+                item(key = RECENT_HEADER_KEY) {
+                    Column(fade.measured(RECENT_HEADER_KEY)) {
+                        Text(
+                            "Recent",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                        )
+                        when {
+                            loadError != null && recent == null -> RecentMessage("Couldn't load recent cards: $loadError")
+                            recent?.isEmpty() == true -> RecentMessage("Cards you write or edit will show up here.")
+                        }
+                    }
+                }
+                items(recent.orEmpty(), key = { it.key }) { card ->
+                    Column(fade.measured(card.key).animateItem()) {
+                        RecentCardRow(
+                            card = card,
+                            showProject = multipleProjects,
+                            highlighted = card.cardId == highlightedCardId,
+                            onHighlightDone = { if (highlightedCardId == card.cardId) highlightedCardId = null },
+                            onClick = { onOpenCard(card.projectId, card.cardId, card.title) },
+                        )
+                        HorizontalDivider()
+                    }
+                }
+                if (loadingMore || loadMoreFailed) {
+                    item(key = MORE_KEY) {
+                        Box(fade.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            if (loadMoreFailed) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "Couldn't load more cards",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    HorizontalDivider()
+                                    TextButton(onClick = { loadMoreFailed = false; loadMore() }) { Text("Try again") }
                                 }
+                            } else {
+                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                             }
                         }
                     }
@@ -368,7 +486,32 @@ fun StartScreen(
             }
         }
     }
+
+    // Near the end of what's loaded, fetch the next cards. Keyed on the sources too, so a page
+    // that still leaves the end in sight is followed by another.
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            last >= info.totalItemsCount - LOAD_MORE_WITHIN
+        }
+    }
+    LaunchedEffect(nearEnd, recentSources, loadMoreFailed) { if (nearEnd) loadMore() }
 }
+
+private const val STRIP_KEY = "start:strip"
+private const val EDITOR_KEY = "start:editor"
+private const val CONFLICTS_KEY = "start:conflicts"
+private const val RECENT_HEADER_KEY = "start:recent"
+private const val MORE_KEY = "start:more"
+
+/** A two-line card row and its divider, for sizing the editor before the rows are measured. */
+private val TYPICAL_ROW_HEIGHT = 73.dp
+
+/** How close to the end of the loaded cards (in rows) the next page is fetched. */
+private const val LOAD_MORE_WITHIN = 8
+
+private val StartRecentCard.key: String get() = "$projectId/$cardId"
 
 @Composable
 private fun RecentMessage(text: String) {
@@ -479,6 +622,8 @@ private fun QuickEntry(
     projects: List<HolderProject>,
     showProjectPicker: Boolean,
     onProjectChange: (HolderProject) -> Unit,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     OutlinedCard(modifier = modifier) {
@@ -496,7 +641,9 @@ private fun QuickEntry(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { if (it.isFocused) onFocused() },
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
