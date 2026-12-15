@@ -77,11 +77,11 @@ class CardListOrderTest {
         awaitText("Cherry $run")
         assertNotEquals(listOf("Apple", "Banana", "Cherry"), shownOrder())
 
-        composeRule.onAllNodesWithContentDescription("Order: Last modified").onFirst().performClick()
+        composeRule.onAllNodesWithContentDescription("View: List, Last modified").onFirst().performClick()
         awaitText("Title")
         composeRule.onNodeWithText("Title").performClick()
 
-        awaitContentDescription("Order: Title")
+        awaitContentDescription("View: List, Title")
         composeRule.waitUntil(timeoutMs) { shownOrder() == listOf("Apple", "Banana", "Cherry") }
         assertEquals(CardListOrder.TITLE, runBlocking { HolderSettings.cardListOrder(composeRule.activity).first() })
     }

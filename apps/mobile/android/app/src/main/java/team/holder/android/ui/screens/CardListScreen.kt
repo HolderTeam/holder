@@ -98,6 +98,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import team.holder.android.HolderProject
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.runtime.produceState
 
 private const val SEARCH_DEBOUNCE_MS = 300L
 
@@ -138,6 +140,7 @@ fun CardListScreen(
     val listOrderSetting by HolderSettings.cardListOrder(context).collectAsState(initial = null)
     val listOrder = listOrderSetting ?: CardListOrder.LAST_MODIFIED
     var orderMenuOpen by remember { mutableStateOf(false) }
+    var overflowOpen by remember { mutableStateOf(false) }
     var currentParentId by remember(projectId) { mutableStateOf<String?>(null) }
     // (cardId, title) trail from the project root down to the folder currently open; root excluded.
     var breadcrumbs by remember(projectId) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -322,36 +325,39 @@ fun CardListScreen(
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = { scope.launch { HolderSettings.setBoardViewEnabled(context, !boardViewEnabled) } },
-                    ) {
-                        if (boardViewEnabled) {
-                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Switch to List view")
-                        } else {
-                            Icon(painterResource(R.drawable.ic_folder), contentDescription = "Switch to Board view")
-                        }
-                    }
-                    // Board view keeps each folder's own order, so the choice is the plain list's only.
-                    if (!boardViewEnabled) {
-                        Box {
-                            IconButton(onClick = { orderMenuOpen = true }) {
-                                Icon(painterResource(R.drawable.ic_sort), contentDescription = "Order: ${listOrder.label}")
+                    // One View menu: Board or List, then (for List) its order. The icon is the view
+                    // you're in, not the one you'd switch to.
+                    Box {
+                        IconButton(onClick = { orderMenuOpen = true }) {
+                            if (boardViewEnabled) {
+                                Icon(painterResource(R.drawable.ic_folder), contentDescription = "View: Board")
+                            } else {
+                                Icon(Icons.AutoMirrored.Filled.List, contentDescription = "View: List, ${listOrder.label}")
                             }
-                            DropdownMenu(expanded = orderMenuOpen, onDismissRequest = { orderMenuOpen = false }) {
+                        }
+                        DropdownMenu(expanded = orderMenuOpen, onDismissRequest = { orderMenuOpen = false }) {
+                            ViewMenuItem("Board", "Folders, in your own order", boardViewEnabled) {
+                                orderMenuOpen = false
+                                scope.launch { HolderSettings.setBoardViewEnabled(context, true) }
+                            }
+                            ViewMenuItem("List", "Every card", !boardViewEnabled) {
+                                orderMenuOpen = false
+                                scope.launch { HolderSettings.setBoardViewEnabled(context, false) }
+                            }
+                            // Board keeps each folder's own order, so the choice is the plain list's only.
+                            if (!boardViewEnabled) {
+                                HorizontalDivider()
+                                Text(
+                                    "Order",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
                                 CardListOrder.entries.forEach { order ->
-                                    DropdownMenuItem(
-                                        text = { Text(order.label) },
-                                        onClick = {
-                                            orderMenuOpen = false
-                                            scope.launch { HolderSettings.setCardListOrder(context, order) }
-                                        },
-                                        trailingIcon = if (order == listOrder) {
-                                            { Icon(Icons.Filled.Check, contentDescription = null) }
-                                        } else {
-                                            null
-                                        },
-                                        modifier = Modifier.semantics { selected = order == listOrder },
-                                    )
+                                    ViewMenuItem(order.label, null, order == listOrder) {
+                                        orderMenuOpen = false
+                                        scope.launch { HolderSettings.setCardListOrder(context, order) }
+                                    }
                                 }
                             }
                         }
@@ -359,8 +365,20 @@ fun CardListScreen(
                     IconButton(onClick = onCalendarClick) {
                         Icon(Icons.Filled.DateRange, contentDescription = "Calendar")
                     }
-                    IconButton(onClick = onTrashClick) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Trash")
+                    Box {
+                        IconButton(onClick = { overflowOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More options")
+                        }
+                        DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Trash") },
+                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                onClick = {
+                                    overflowOpen = false
+                                    onTrashClick()
+                                },
+                            )
+                        }
                     }
                 },
             )
@@ -610,6 +628,9 @@ private fun CardListBody(
                 // the row currently under the pointer are two different composable instances, so
                 // both need to read the same state to render (dim the dragged row, highlight the
                 // hovered one).
+                // Each card's one-line preview, by ID and edit time, read only for rows that are
+                // shown: a long project isn't read in full just to list it.
+                val snippets = remember { mutableMapOf<String, String>() }
                 val dragStateHolder = remember { mutableStateOf<DragState?>(null) }
                 val dropTargetHolder = remember { mutableStateOf<DropTarget?>(null) }
                 val dragState by dragStateHolder
@@ -664,7 +685,7 @@ private fun CardListBody(
                                 if (childCount > 0) {
                                     ListItem(
                                         leadingContent = { Icon(painterResource(R.drawable.ic_folder), contentDescription = null) },
-                                        content = { Text(card.title) },
+                                        content = { Text(card.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                         supportingContent = {
                                             Text("$childCount ${if (childCount == 1) "item" else "items"}")
                                         },
@@ -681,9 +702,28 @@ private fun CardListBody(
                                             },
                                     )
                                 } else {
+                                    val snippetKey = "${card.cardId}@${card.updatedAt}"
+                                    val snippet by produceState(snippets[snippetKey], snippetKey) {
+                                        if (value == null) {
+                                            value = withContext(Dispatchers.IO) {
+                                                runCatching { cardSnippet(HolderNative.getCardContent(card.projectId, card.cardId), card.title) }
+                                                    .getOrDefault("")
+                                            }.also { snippets[snippetKey] = it }
+                                        }
+                                    }
                                     ListItem(
-                                        content = { Text(card.title) },
-                                        trailingContent = trailing,
+                                        content = { Text(card.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        // Always a second line, blank until the preview is read (or
+                                        // when there's none), so rows don't change height as it arrives.
+                                        supportingContent = {
+                                            Text(snippet.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        },
+                                        trailingContent = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(editedLabel(card.updatedAt), style = MaterialTheme.typography.labelSmall)
+                                                trailing?.invoke()
+                                            }
+                                        },
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.combinedClickable(
                                             onClick = { onCardClick(card.cardId, card.title) },
@@ -943,4 +983,25 @@ private fun ProjectSwitcherTitle(
             )
         }
     }
+}
+
+
+/** A choice in the View menu, ticked when it's the current one. */
+@Composable
+private fun ViewMenuItem(label: String, detail: String?, chosen: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(label)
+                if (detail != null) {
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        onClick = onClick,
+        leadingIcon = {
+            if (chosen) Icon(Icons.Filled.Check, contentDescription = null) else Spacer(Modifier.width(24.dp))
+        },
+        modifier = Modifier.semantics { selected = chosen },
+    )
 }

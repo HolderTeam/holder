@@ -720,17 +720,7 @@ private fun RecentCardRow(
             onHighlightDone()
         }
     }
-    val now = System.currentTimeMillis()
-    val edited = if (now - card.updatedAt * 1000 < DateUtils.MINUTE_IN_MILLIS) {
-        "Just now"
-    } else {
-        DateUtils.getRelativeTimeSpanString(
-            card.updatedAt * 1000,
-            now,
-            DateUtils.MINUTE_IN_MILLIS,
-            DateUtils.FORMAT_ABBREV_RELATIVE,
-        ).toString()
-    }
+    val edited = editedLabel(card.updatedAt)
     ListItem(
         content = { Text(card.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = card.snippet.takeIf { it.isNotEmpty() }?.let { snippet ->
@@ -759,6 +749,19 @@ private fun RecentCardRow(
         modifier = Modifier.clickable(onClick = onClick),
     )
 }
+
+/** When a card was last edited, short: "Just now", "12 min ago", "Yesterday". */
+internal fun editedLabel(updatedAtSeconds: Long, now: Long = System.currentTimeMillis()): String =
+    if (now - updatedAtSeconds * 1000 < DateUtils.MINUTE_IN_MILLIS) {
+        "Just now"
+    } else {
+        DateUtils.getRelativeTimeSpanString(
+            updatedAtSeconds * 1000,
+            now,
+            DateUtils.MINUTE_IN_MILLIS,
+            DateUtils.FORMAT_ABBREV_RELATIVE,
+        ).toString()
+    }
 
 /**
  * Shows [fraction] (0..1) of the content's height, sliding it up under whatever is above it and
