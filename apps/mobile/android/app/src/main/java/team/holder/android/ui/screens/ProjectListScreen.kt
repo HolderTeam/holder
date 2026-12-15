@@ -74,6 +74,17 @@ import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
 import team.holder.android.ui.TextInputDialog
 import team.holder.android.ui.githubErrorMessage
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.flow.first
+import team.holder.android.HolderSettings
+import team.holder.android.contract.ListCardsOrder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,6 +120,15 @@ fun ProjectListScreen(
     // Each synced project's status, read after the list so the list never waits for it.
     var syncStatuses by remember { mutableStateOf<Map<String, GitSyncStatus>>(emptyMap()) }
     var activityByProject by remember { mutableStateOf<Map<String, ProjectCardActivity>>(emptyMap()) }
+    // Each project's most recently edited card titles, so it can be recognised by what's in it.
+    var recentTitles by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+    // "What is a Project?" starts open the first few times, then folds down to a link. Null until read.
+    var helpOpen by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) {
+        val views = HolderSettings.projectHelpViews(context).first()
+        helpOpen = views < PROJECT_HELP_OPEN_VIEWS
+        if (views < PROJECT_HELP_OPEN_VIEWS) HolderSettings.setProjectHelpViews(context, views + 1)
+    }
     var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     var syncing by remember { mutableStateOf(false) }
     val localNetwork = rememberLocalNetworkPermission()
@@ -132,6 +152,10 @@ fun ProjectListScreen(
         // What's shown under each name, read after the list itself, so the list never waits for it.
         runCatching { withContext(Dispatchers.IO) { HolderNative.listProjectActivity() } }
             .onSuccess { activityByProject = it }
+        (state as? LoadState.Success)?.value?.let { projects ->
+            runCatching { withContext(Dispatchers.IO) { projectRecentTitles(projects) } }
+                .onSuccess { recentTitles = it }
+        }
         (state as? LoadState.Success)?.value?.let { refreshSyncStatuses(it) }
     }
 
@@ -236,7 +260,8 @@ fun ProjectListScreen(
                                 }
                             }
                         } else {
-                            LazyColumn {
+                            // Room at the end so the New project button never covers the help.
+                            LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp)) {
                                 items(current.value, key = { it.projectId }) { project ->
                                     val cards = activityByProject[project.projectId]
                                     val activity = projectActivity(
@@ -245,10 +270,32 @@ fun ProjectListScreen(
                                         syncStatuses[project.projectId].takeUnless { project.gitRemoteUrl.isNullOrBlank() },
                                         nowSeconds,
                                     )
+                                    val titles = recentTitles[project.projectId].orEmpty()
+                                    OutlinedCard(
+                                        onClick = { onProjectClick(project) },
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
                                     ListItem(
+                                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                         content = {
                                             Column {
-                                                Text(project.name)
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        project.name,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
+                                                    )
+                                                    if (project.privacyMode == "encrypted_git") {
+                                                        Icon(
+                                                            Icons.Filled.Lock,
+                                                            contentDescription = "Encrypted",
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.padding(start = 6.dp).size(16.dp),
+                                                        )
+                                                    }
+                                                }
                                                 Text(
                                                     // Blank until something is known, keeping the row's height.
                                                     buildAnnotatedString {
@@ -269,7 +316,6 @@ fun ProjectListScreen(
                                                 )
                                             }
                                         },
-                                        modifier = Modifier.clickable { onProjectClick(project) },
                                         trailingContent = {
                                             // The Box, not just the IconButton, is what DropdownMenu
                                             // anchors to -- keeping it scoped to just the button
@@ -314,6 +360,36 @@ fun ProjectListScreen(
                                             }
                                         },
                                     )
+                                    if (titles.isNotEmpty()) {
+                                        Column(
+                                            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            titles.forEach { title ->
+                                                Text(
+                                                    title.ifBlank { "Untitled" },
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    }
+                                }
+                                item(key = "project-help") {
+                                    helpOpen?.let { open ->
+                                        ProjectHelp(
+                                            open = open,
+                                            onOpenChange = { nowOpen ->
+                                                helpOpen = nowOpen
+                                                // Hidden by hand: don't open it by itself again.
+                                                if (!nowOpen) scope.launch { HolderSettings.setProjectHelpViews(context, PROJECT_HELP_OPEN_VIEWS) }
+                                            },
+                                            onImport = onRecoverProjectClick,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -496,5 +572,68 @@ fun ProjectListScreen(
                 else -> null
             },
         )
+    }
+}
+
+
+/** How many visits to the project list open "What is a Project?" by itself. */
+private const val PROJECT_HELP_OPEN_VIEWS = 3
+
+/** How many of each project's most recently edited cards its tile names. */
+private const val PROJECT_RECENT_TITLES = 3
+
+/** Each project's most recently edited card titles. Blocking: call from Dispatchers.IO. A project
+ * that can't be read is left out, so the rest still show theirs. */
+private fun projectRecentTitles(projects: List<HolderProject>): Map<String, List<String>> =
+    projects.mapNotNull { project ->
+        runCatching {
+            project.projectId to HolderNative.listCardsPage(
+                project.projectId,
+                order = ListCardsOrder.UPDATED_DESC,
+                limit = PROJECT_RECENT_TITLES,
+            ).items.filter { it.deletedAt == null }.map { it.title }
+        }.getOrNull()
+    }.toMap()
+
+/** "What is a Project?", open as a box or folded down to a link, and the way to import one. */
+@Composable
+private fun ProjectHelp(open: Boolean, onOpenChange: (Boolean) -> Unit, onImport: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        if (open) {
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("What is a Project?", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "A Holder Project is a collection of cards, like a card index box or a filing cabinet, " +
+                            "but because it's digital, you don't have to worry about running out of space.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "You start with one Project called Home. Don't rush to create more Projects before you " +
+                            "need them. Feel free to put everything in Home, whatever the subject. Holder has " +
+                            "powerful tools for tagging and organising your cards into hierarchies and groups.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "Projects are particularly useful when you want to control who can access and contribute " +
+                            "to your knowledge. You might end up with a personal Project just for yourself, another " +
+                            "shared with your family, and a third for a group of friends with a shared hobby.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    TextButton(onClick = { onOpenChange(false) }, modifier = Modifier.align(Alignment.End)) {
+                        Text("Hide")
+                    }
+                }
+            }
+        } else {
+            TextButton(onClick = { onOpenChange(true) }) {
+                Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                Text("What is a Project?")
+            }
+        }
+        TextButton(onClick = onImport) {
+            Icon(painterResource(R.drawable.ic_restore), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+            Text("Import a project")
+        }
     }
 }

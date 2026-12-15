@@ -910,7 +910,15 @@ private fun HolderNavHost(
             StartScreen(
                 refreshKey = cardListRefreshKey,
                 onOpenCard = ::openCard,
-                onProjectsClick = { navController.navigate("projects") },
+                onProjectsClick = { only ->
+                    // With just one project, the list would be one row: go straight to its cards.
+                    if (only != null) {
+                        selectedProjectName = only.name
+                        navController.navigate("projects/${only.projectId}/cards")
+                    } else {
+                        navController.navigate("projects")
+                    }
+                },
                 onSearchClick = { navController.navigate("search") },
                 onSettingsClick = { navController.navigate("settings") },
                 onReviewConflicts = { navController.navigate("conflicts") },
@@ -1099,6 +1107,14 @@ private fun HolderNavHost(
                 onTrashClick = { navController.navigate("projects/$projectId/trash") },
                 onCalendarClick = { navController.navigate("projects/$projectId/calendar") },
                 onBack = { navController.popBackStack() },
+                onSwitchProject = { project ->
+                    selectedProjectName = project.name
+                    // In place of this project, so Back still goes to wherever it was opened from.
+                    navController.navigate("projects/${project.projectId}/cards") {
+                        popUpTo("projects/{projectId}/cards") { inclusive = true }
+                    }
+                },
+                onAllProjects = { navController.navigate("projects") },
             )
         }
         composable("projects/{projectId}/calendar") { backStackEntry ->

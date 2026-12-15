@@ -93,6 +93,11 @@ import team.holder.android.ui.LoadState
 import team.holder.android.ui.boardPathAfterReload
 import team.holder.android.ui.coreOrder
 import team.holder.android.ui.sortKeyOrderedSiblings
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.ui.text.style.TextOverflow
+import team.holder.android.HolderProject
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 
 private const val SEARCH_DEBOUNCE_MS = 300L
 
@@ -108,6 +113,8 @@ fun CardListScreen(
     onTrashClick: () -> Unit,
     onCalendarClick: () -> Unit,
     onBack: () -> Unit,
+    onSwitchProject: (HolderProject) -> Unit = {},
+    onAllProjects: () -> Unit = {},
 ) {
     val projectTitle = projectName.ifEmpty { "Cards" }
     var cardsState by remember(projectId) { mutableStateOf<LoadState<List<HolderCard>>>(LoadState.Loading) }
@@ -308,7 +315,7 @@ fun CardListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(projectTitle) },
+                title = { ProjectSwitcherTitle(projectId, projectTitle, onSwitchProject, onAllProjects) },
                 navigationIcon = {
                     IconButton(onClick = { navigateUpOrBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -881,6 +888,59 @@ private fun PullableMessage(content: @Composable () -> Unit) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
             Box(modifier = Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) { content() }
+        }
+    }
+}
+
+
+/**
+ * The project's name in the top bar, which opens a list of projects to switch to, with All
+ * projects at the bottom. With only one project, the start screen comes straight here rather than
+ * through the project list, so this is also the way to the list from here.
+ */
+@Composable
+private fun ProjectSwitcherTitle(
+    projectId: String,
+    title: String,
+    onSwitchProject: (HolderProject) -> Unit,
+    onAllProjects: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    var projects by remember { mutableStateOf<List<HolderProject>>(emptyList()) }
+    LaunchedEffect(open) {
+        if (open) projects = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrDefault(projects)
+    }
+    Box {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable(onClickLabel = "Switch project") { open = true },
+        ) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            projects.forEach { project ->
+                val current = project.projectId == projectId
+                DropdownMenuItem(
+                    text = { Text(project.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = {
+                        if (current) Icon(Icons.Filled.Check, contentDescription = "Current project")
+                        else Spacer(Modifier.width(24.dp))
+                    },
+                    onClick = {
+                        open = false
+                        if (!current) onSwitchProject(project)
+                    },
+                )
+            }
+            if (projects.isNotEmpty()) HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("All projects") },
+                onClick = {
+                    open = false
+                    onAllProjects()
+                },
+            )
         }
     }
 }

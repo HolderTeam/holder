@@ -356,6 +356,16 @@ object HolderSettings {
     private val GITHUB_BACKFILL_OFFER_SHOWN = booleanPreferencesKey("github_backfill_offer_shown")
     private val LAST_SNAPSHOT_MAX_UPDATED_AT = longPreferencesKey("last_snapshot_max_updated_at")
 
+    private val PROJECT_HELP_VIEWS = intPreferencesKey("project_help_views")
+
+    /** How many times the Projects list has been opened with "What is a Project?" shown open. */
+    fun projectHelpViews(context: Context): Flow<Int> =
+        context.settingsDataStore.data.map { it[PROJECT_HELP_VIEWS] ?: 0 }
+
+    suspend fun setProjectHelpViews(context: Context, views: Int) {
+        context.settingsDataStore.edit { it[PROJECT_HELP_VIEWS] = views }
+    }
+
     /** The start screen's unsaved quick-entry text, kept across app restarts. Device-local and
      * transient on purpose: it becomes a real card (in the project files) only when saved. */
     fun startDraft(context: Context): Flow<String> =

@@ -145,7 +145,8 @@ private val STRIP_MAX_HEIGHT = 112.dp
 fun StartScreen(
     refreshKey: Int,
     onOpenCard: (projectId: String, cardId: String, title: String) -> Unit,
-    onProjectsClick: () -> Unit,
+    /** Given the only project when there's just one, to open its cards rather than the list. */
+    onProjectsClick: (onlyProject: HolderProject?) -> Unit,
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onReviewConflicts: () -> Unit = {},
@@ -326,7 +327,7 @@ fun StartScreen(
                             IconButton(onClick = onSearchClick) {
                                 Icon(Icons.Filled.Search, contentDescription = "Search")
                             }
-                            IconButton(onClick = onProjectsClick) {
+                            IconButton(onClick = { onProjectsClick(projects.singleOrNull()) }) {
                                 Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Projects")
                             }
                             IconButton(onClick = onSettingsClick) {
