@@ -548,7 +548,8 @@ private fun AttachmentRow(
         )
         if (pdfOpen && pdf != null) {
             PdfAttachmentViewer(
-                projectId, pdf.asset, pdf.displayName,
+                // A readable title where there is one: an older file name can be a UUID.
+                projectId, pdf.asset, primary?.title ?: summary?.title ?: pdf.displayName,
                 initialTranslationId = primary?.resourceId,
                 showLayers = true,
                 onDismiss = { pdfOpen = false },
