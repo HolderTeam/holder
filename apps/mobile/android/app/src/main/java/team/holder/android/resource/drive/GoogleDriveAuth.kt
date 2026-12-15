@@ -3,11 +3,13 @@ package team.holder.android.resource.drive
 import android.accounts.Account
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.tasks.await
@@ -39,8 +41,12 @@ internal suspend fun <T> withinDriveTimeout(timeoutMs: Long = DRIVE_AUTHORIZATIO
     try {
         withTimeout(timeoutMs) { call() }
     } catch (_: TimeoutCancellationException) {
+        Log.w(DRIVE_AUTH_LOG, "Play Services didn't answer the authorization request within ${timeoutMs}ms")
         throw GoogleDriveAuthException("Google Drive didn't respond. Try again later.")
     }
+
+/** Logs what Google said, never a token or an account. Kept on the device: nothing is sent. */
+internal const val DRIVE_AUTH_LOG = "GoogleDriveAuth"
 
 /**
  * Google Drive OAuth for the narrow `drive.file` scope, via Play Services' Authorization
@@ -78,23 +84,42 @@ object GoogleDriveAuth {
             .setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE), Scope(EMAIL_SCOPE)))
         if (accountEmail != null) requestBuilder.setAccount(Account(accountEmail, "com.google"))
 
-        val initial = withinDriveTimeout { client.authorize(requestBuilder.build()).await() }
+        val initial = try {
+            withinDriveTimeout { client.authorize(requestBuilder.build()).await() }
+        } catch (failure: ApiException) {
+            Log.w(DRIVE_AUTH_LOG, "Authorization request failed: status ${failure.statusCode} (${failure.message})")
+            throw failure
+        }
         val resolved: AuthorizationResult = if (initial.hasResolution()) {
             val pendingIntent = initial.pendingIntent
                 ?: throw GoogleDriveAuthException("Drive authorization needs a resolution but has no pending intent")
+            Log.i(DRIVE_AUTH_LOG, "Asking for consent")
             val activityResult = resolveConsent(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
-            if (activityResult.resultCode != Activity.RESULT_OK) {
-                throw GoogleDriveAuthException("Drive authorization was cancelled")
-            }
             val data = activityResult.data
-                ?: throw GoogleDriveAuthException("Drive authorization's resolution returned no data")
-            client.getAuthorizationResultFromIntent(data)
+            // Google's status, where the result carries one, says why a consent didn't succeed.
+            val outcome = try {
+                data?.let(client::getAuthorizationResultFromIntent)
+            } catch (failure: ApiException) {
+                Log.w(
+                    DRIVE_AUTH_LOG,
+                    "Consent returned result ${activityResult.resultCode}: status ${failure.statusCode} (${failure.message})",
+                )
+                throw GoogleDriveAuthException("Google Drive didn't connect (status ${failure.statusCode}). Try again.")
+            }
+            if (activityResult.resultCode != Activity.RESULT_OK || outcome == null) {
+                Log.w(DRIVE_AUTH_LOG, "Consent returned result ${activityResult.resultCode}, data ${data != null}")
+                throw GoogleDriveAuthException("Google Drive didn't connect. Try again.")
+            }
+            Log.i(DRIVE_AUTH_LOG, "Consent granted")
+            outcome
         } else {
             initial
         }
 
-        val accessToken = resolved.accessToken
-            ?: throw GoogleDriveAuthException("Drive authorization did not return an access token")
+        val accessToken = resolved.accessToken ?: run {
+            Log.w(DRIVE_AUTH_LOG, "Authorization succeeded without an access token")
+            throw GoogleDriveAuthException("Drive authorization did not return an access token")
+        }
         // toGoogleSignInAccount() is deprecated, but AuthorizationResult has no non-deprecated
         // way to read back which account was authorized -- it's used here purely for display
         // (Settings' "Connected as <email>"), never for anything security-relevant.

@@ -6,7 +6,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import android.util.Log
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,7 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.UUID
@@ -24,6 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import team.holder.android.resource.drive.DRIVE_AUTH_LOG
 import team.holder.android.resource.drive.GoogleDriveAuthException
 import team.holder.android.resource.drive.GoogleDriveConnection
 
@@ -60,6 +67,9 @@ class AttachFlowState internal constructor(
     var attaching by mutableStateOf(false)
         private set
     var attachError by mutableStateOf<String?>(null)
+        private set
+    /** Why the last connect failed, shown in the prompt so asking again makes sense. */
+    var connectError by mutableStateOf<String?>(null)
         private set
     var pendingConnectUri by mutableStateOf<Uri?>(null)
         private set
@@ -98,6 +108,7 @@ class AttachFlowState internal constructor(
         val uri = pendingConnectUri ?: return
         attaching = true
         connecting = true
+        connectError = null
         connection = scope.launch {
             try {
                 val connected = try {
@@ -106,12 +117,17 @@ class AttachFlowState internal constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    attachError = failure.message ?: "Could not connect to Google Drive"
+                    Log.w(DRIVE_AUTH_LOG, "Connecting Google Drive failed", failure)
+                    connectError = failure.message ?: "Could not connect to Google Drive"
                     false
                 } finally {
                     connecting = false
                 }
-                if (connected) performAttach(uri)
+                if (connected) {
+                    // Connected: the attach button's spinner shows the upload from here.
+                    pendingConnectUri = null
+                    performAttach(uri)
+                }
             } finally {
                 attaching = false
                 connection = null
@@ -128,6 +144,7 @@ class AttachFlowState internal constructor(
         } else if (!attaching) {
             pendingConnectUri = null
         }
+        connectError = null
     }
 }
 
@@ -169,9 +186,18 @@ fun AttachFlowConnectDialog(state: AttachFlowState) {
         AlertDialog(
             onDismissRequest = { state.dismissConnectPrompt() },
             title = { Text("Connect Google Drive?") },
-            text = { Text("Attaching a file stores it in your own Google Drive.") },
+            text = {
+                Column {
+                    Text("Attaching a file stores it in your own Google Drive.")
+                    state.connectError?.let { error ->
+                        Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(enabled = !state.attaching, onClick = state::connectAndRetry) { Text("Connect") }
+                TextButton(enabled = !state.attaching, onClick = state::connectAndRetry) {
+                    Text(if (state.connectError != null) "Try again" else "Connect")
+                }
             },
             dismissButton = {
                 TextButton(enabled = state.connecting || !state.attaching, onClick = state::dismissConnectPrompt) { Text("Cancel") }
