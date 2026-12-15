@@ -79,6 +79,13 @@ class StartScreenDataTest {
     }
 
     @Test
+    fun startReloadCount_restoresWhatWasShowingWithinBounds() {
+        assertEquals(START_RECENT_PAGE, startReloadCount(0))
+        assertEquals(120, startReloadCount(120))
+        assertEquals(START_RELOAD_MAX, startReloadCount(3000))
+    }
+
+    @Test
     fun takeRecent_mergesProjectsNewestFirstAcrossPages() {
         // Home's newest cards are older than all of Work's first page and newer than its second,
         // so the order is only right if Work's second page is fetched before Home's cards are taken.

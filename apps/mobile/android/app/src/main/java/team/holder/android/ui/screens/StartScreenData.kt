@@ -19,6 +19,14 @@ import team.holder.android.contract.ListCardsOrder
 /** How many cards Recent adds at a time as it scrolls, and asks each project for per fetch. */
 internal const val START_RECENT_PAGE = 30
 
+/** The most cards a reload (after a sync, or coming back from a card) fetches in one go. Far
+ * enough to put someone back where they were in ordinary use, without reading thousands of
+ * cards because they had scrolled a long way down. */
+internal const val START_RELOAD_MAX = 200
+
+/** How many recent cards a reload fetches, given how many were showing. */
+internal fun startReloadCount(shown: Int): Int = shown.coerceIn(START_RECENT_PAGE, START_RELOAD_MAX)
+
 /** How far back an unfinished deadline-like milestone still counts as overdue. */
 internal const val START_OVERDUE_DAYS = 7L
 

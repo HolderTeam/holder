@@ -199,7 +199,7 @@ fun StartScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // Recent grows as it scrolls. How far it had got is saved, so coming back from a card reloads
-    // as many as before and the list can put you back where you were.
+    // as many as before (up to START_RELOAD_MAX) and the list can put you back where you were.
     var recentCards by remember { mutableStateOf<List<StartRecentCard>?>(null) }
     var recentSources by remember { mutableStateOf<List<RecentSource>>(emptyList()) }
     var recentWanted by rememberSaveable { mutableIntStateOf(START_RECENT_PAGE) }
@@ -209,7 +209,7 @@ fun StartScreen(
     var loadGeneration by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(refreshKey, reloadKey) {
-        val count = maxOf(START_RECENT_PAGE, recentWanted, recentCards?.size ?: 0)
+        val count = startReloadCount(maxOf(recentWanted, recentCards?.size ?: 0))
         runCatching { withContext(Dispatchers.IO) { loadStartScreenData(recentCount = count) } }
             .onSuccess {
                 data = it
@@ -235,7 +235,8 @@ fun StartScreen(
                 result.onSuccess { (cards, next) ->
                     val shown = recentCards.orEmpty()
                     val keys = shown.mapTo(HashSet()) { it.key }
-                    // A card edited since the last page can turn up in the next one as well.
+                    // Pages follow on from the last card's date and ID, so a card shouldn't come
+                    // round twice; this is only a safeguard against a duplicate key crashing the list.
                     recentCards = shown + cards.filter { it.key !in keys }
                     recentSources = next
                     recentWanted = recentCards.orEmpty().size
