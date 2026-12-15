@@ -308,6 +308,34 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
     }
 }
 
+private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.IPrimaryTranslationApi {
+    public int primary_lookups;
+    public int needs_lookups;
+
+    public async HolderLinux.PrimaryTranslationSettings get_primary_translation_settings() throws Error {
+        return new HolderLinux.PrimaryTranslationSettings("en", { "en" });
+    }
+
+    public async HolderLinux.PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
+        assert_not_reached();
+    }
+
+    public async HolderLinux.AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
+        string project_id, string extraction_id
+    ) throws Error {
+        needs_lookups++;
+        return new HolderLinux.AutomaticPdfTranslationNeeds({}, {});
+    }
+
+    public async Gee.ArrayList<HolderLinux.SavedPdfTranslation> list_pdf_translations_in_language(
+        string project_id, string extraction_id, string language
+    ) throws Error {
+        assert(language == "en");
+        primary_lookups++;
+        return yield list_pdf_translations(project_id, extraction_id);
+    }
+}
+
 // Answers file choosers the way a test sets: a chosen file, nothing (cancelled), or an error.
 private class ScriptedFilePicker : Object, HolderLinux.IFilePicker {
     public File? chosen = null;
@@ -1396,6 +1424,44 @@ private void test_translate_saved_pdf_text() {
     assert(wait_for_condition(() => api.translation_reads == 3 && reader.buffer.text == "Alternative page 2"));
     assert(f.shows_label("Page 2 of 2"));
     assert(f.shows_label("Saved translation · Earlier source revision"));
+    f.destroy();
+}
+
+private void test_open_pdf_waits_for_automatic_translation() {
+    var f = new WindowFixture();
+    var api = new WindowAutomaticTranslationApi();
+    prepare_pdf_search(api);
+    api.current_pdf_pages = { "Texte français", "Pain and fatigue" };
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var w = f.window;
+    var workspace = w.workspace_for_tests;
+    var pane = workspace.asset_preview;
+    var resource = api.picked_resource;
+    var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
+    attachments.add(new HolderLinux.CardAttachment("c1", resource, resource.assets[1]));
+    w.apply_card_attachments(attachments);
+    workspace.asset_preview_toggled(true);
+    assert(wait_for_condition(() => f.preview_state() == "pdf"));
+    ((Gtk.ToggleButton) preview_button(pane, "Show saved PDF text")).set_active(true);
+    assert(wait_for_condition(() => api.needs_lookups == 1));
+
+    workspace.automatic_translation_settings_changed();
+    var read = preview_button(pane, "Open Saved Translation");
+    assert(wait_for_condition(() => api.primary_lookups >= 3));
+    assert(!read.get_visible());
+    var provenance = new Json.Object();
+    var review = "Review unchanged page 2. Language detection was inconclusive.";
+    provenance.set_string_member("instructions", review);
+    var payload = new Json.Object();
+    payload.set_object_member("provenance", provenance);
+    api.stored_translation = new HolderLinux.PdfTranslation("stored", { "French text", "Pain and fatigue" }, payload);
+
+    assert(wait_for_condition(() => read.get_visible(), 3000));
+    assert(api.needs_lookups == 2);
+    read.clicked();
+    assert(wait_for_condition(() => f.shows_label(review)));
     f.destroy();
 }
 
@@ -3326,6 +3392,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/review_pdf_ocr_replace", () => test_review_pdf_ocr(true));
     av_add_test("/app_views/window/review_pdf_ocr_create", () => test_review_pdf_ocr(false));
     av_add_test("/app_views/window/translate_saved_pdf_text", test_translate_saved_pdf_text);
+    av_add_test("/app_views/window/automatic_translation_refresh", test_open_pdf_waits_for_automatic_translation);
     av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
     av_add_test("/app_views/window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
     av_add_test("/app_views/window/pdf_refresh_during_download",

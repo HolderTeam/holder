@@ -124,39 +124,21 @@ PageTranslationPlan plan_page_translation(
     const PinnedTranslationSource& source,
     const std::atomic<bool>& stop
 ) {
-  std::vector<std::optional<std::string>> languages(source.pages.size());
-  std::map<std::string, std::size_t> characters;
-  std::string dominant;
+  SourceLanguageDetector detector;
+  PageTranslationPlan plan;
   for (std::size_t i = 0; i < source.pages.size(); ++i) {
     if (stop.load()) return {};
     const auto& page = source.pages[i];
     if (blank(page.text)) continue;
     LanguageDetectionEvidence evidence;
     try {
-      auto language = detect_source_language(
-          {&page, 1},
-          InconclusiveWindows::SkipWithEnglishPreference,
-          evidence
-      );
-      auto& count = characters[language];
-      count += page.text.size();
-      if (dominant.empty() || count > characters.at(dominant)) dominant = language;
-      languages[i] = std::move(language);
-    } catch (const ConflictingSourceLanguage&) {
-      // Leave a page with conflicting windows for a reviewed translation.
-      throw;
-    } catch (const SourceLanguageError&) {
-      // Short pages use the dominant language when another page supplies evidence.
+      auto language =
+          detector.detect({&page, 1}, InconclusiveWindows::SkipWithEnglishPreference, evidence);
+      if (model_language(language) != model_language(source.target_language))
+        plan.batches[std::move(language)].push_back(i);
+    } catch (const InconclusiveSourceLanguage&) {
+      plan.unclassified_pages.push_back(page.page_number);
     }
-  }
-  if (dominant.empty()) throw SourceLanguageError("Could not determine the PDF's language.");
-
-  PageTranslationPlan plan;
-  for (std::size_t i = 0; i < source.pages.size(); ++i) {
-    if (blank(source.pages[i].text)) continue;
-    const auto& language = languages[i] ? *languages[i] : dominant;
-    if (model_language(language) != model_language(source.target_language))
-      plan[language].push_back(i);
   }
   return plan;
 }
@@ -173,7 +155,7 @@ holder::contract::NewTranslation translate_planned_pages(
     result.pages.push_back({page.page_number, std::move(page.text)});
 
   std::string models;
-  for (const auto& [language, indices] : plan) {
+  for (const auto& [language, indices] : plan.batches) {
     PinnedTranslationSource batch{source.revision, {}, language, source.target_language};
     batch.pages.reserve(indices.size());
     for (const auto index : indices)
@@ -189,9 +171,23 @@ holder::contract::NewTranslation translate_planned_pages(
     }
     result.provenance = std::move(translated.provenance);
   }
-  if (plan.size() > 1) {
+  if (plan.batches.size() > 1) {
     result.provenance.source_language.reset();
     if (!models.empty()) result.provenance.model = std::move(models);
+  }
+  if (!plan.unclassified_pages.empty()) {
+    std::string note = plan.unclassified_pages.size() == 1 ? "Review unchanged page "
+                                                           : "Review unchanged pages ";
+    constexpr std::size_t displayed_pages = 10;
+    for (std::size_t i = 0; i < std::min(plan.unclassified_pages.size(), displayed_pages); ++i) {
+      if (i != 0) note += ", ";
+      note += std::to_string(plan.unclassified_pages[i]);
+    }
+    if (plan.unclassified_pages.size() > displayed_pages)
+      note += " and " + std::to_string(plan.unclassified_pages.size() - displayed_pages) + " more";
+    note += ". Language detection was inconclusive.";
+    if (result.provenance.instructions) note += "\n" + *result.provenance.instructions;
+    result.provenance.instructions = std::move(note);
   }
   return result;
 }

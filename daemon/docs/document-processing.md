@@ -59,9 +59,10 @@ locale. A headless daemon defaults to English until a client saves a choice.
 Run the command without a language tag to see the available targets. French can
 use the downloadable English-to-French pack. The daemon checks the language of
 each page, keeps blank pages and pages already in the target language, and
-saves a complete translation against the exact extraction revision. Short
-pages can use the language found elsewhere in the same document. When a
-required model is missing, the PDF text view points to Languages. Installing
+saves the result against the exact extraction revision. Pages whose language
+is inconclusive stay unchanged and are flagged for review in the saved
+translation. When a required model is missing, the PDF text view points to
+Languages. Installing
 the pack or changing the Primary language wakes the worker. Previously
 saved translations remain available in the viewer.
 

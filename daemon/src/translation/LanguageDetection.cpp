@@ -116,6 +116,24 @@ std::string detect_source_language(
     InconclusiveWindows inconclusive,
     LanguageDetectionEvidence& evidence
 ) {
+  return SourceLanguageDetector{}.detect(pages, inconclusive, evidence);
+}
+
+SourceLanguageDetector::SourceLanguageDetector()
+    : classifier_(nullptr, [](void* classifier) {
+#ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
+        textcat_Done(classifier);
+#else
+        (void)classifier;
+#endif
+      }) {
+}
+
+std::string SourceLanguageDetector::detect(
+    std::span<const holder::contract::ExtractionPage> pages,
+    InconclusiveWindows inconclusive,
+    LanguageDetectionEvidence& evidence
+) {
   evidence = {};
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
   struct Sample {
@@ -137,22 +155,22 @@ std::string detect_source_language(
         }))
       samples.push_back({page.page_number, windows});
   }
-  if (samples.empty()) throw SourceLanguageError(undetermined);
+  if (samples.empty()) throw InconclusiveSourceLanguage(undetermined);
 
-  const auto directory = fingerprint_directory();
-  if (directory.empty())
-    throw SourceLanguageError("Language detection data is unavailable. Choose a source language.");
-  const auto config = (directory / "fpdb.conf").u8string();
-  const auto prefix = (directory / "").u8string();
-  const std::unique_ptr<void, decltype(&textcat_Done)> classifier(
-      special_textcat_Init(
+  if (!classifier_) {
+    const auto directory = fingerprint_directory();
+    if (!directory.empty()) {
+      const auto config = (directory / "fpdb.conf").u8string();
+      const auto prefix = (directory / "").u8string();
+      classifier_.reset(special_textcat_Init(
           reinterpret_cast<const char*>(config.c_str()),
           reinterpret_cast<const char*>(prefix.c_str())
-      ),
-      textcat_Done
-  );
-  if (!classifier)
-    throw SourceLanguageError("Language detection data is unavailable. Choose a source language.");
+      ));
+    }
+    if (!classifier_)
+      throw SourceLanguageError("Language detection data is unavailable. Choose a source language."
+      );
+  }
 
   // Check all windows on up to three representative pages.
   std::string language;
@@ -163,10 +181,11 @@ std::string detect_source_language(
     evidence.examined_pages.push_back(samples[position].page);
     for (const auto window : samples[position].windows) {
       if (window.empty()) continue;
-      auto guess = classify(classifier.get(), window, inconclusive);
+      auto guess = classify(classifier_.get(), window, inconclusive);
       if (!guess) {
         ++evidence.inconclusive_windows;
-        if (inconclusive == InconclusiveWindows::Reject) throw SourceLanguageError(undetermined);
+        if (inconclusive == InconclusiveWindows::Reject)
+          throw InconclusiveSourceLanguage(undetermined);
         continue;
       }
       if (language.empty())
@@ -178,7 +197,7 @@ std::string detect_source_language(
     }
     previous = position;
   }
-  if (language.empty()) throw SourceLanguageError(undetermined);
+  if (language.empty()) throw InconclusiveSourceLanguage(undetermined);
   return language;
 #else
   (void)pages;

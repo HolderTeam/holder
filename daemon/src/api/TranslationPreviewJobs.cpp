@@ -48,7 +48,7 @@ AutomaticPdfTranslationNeeds model_needs(
     const TranslationPackCatalog& catalog
 ) {
   AutomaticPdfTranslationNeeds needs{target, {}, {}};
-  for (const auto& [language, indices] : plan) {
+  for (const auto& [language, indices] : plan.batches) {
     const auto pack = std::ranges::find_if(catalog.packs, [&](const auto& candidate) {
       return matches_pair(candidate, language, target);
     });
@@ -117,7 +117,7 @@ std::optional<holder::contract::NewTranslation> TranslationPreviewJobs::translat
   if (stop_.load() || !automatic_translation_enabled() || !text_fits(source.pages))
     return std::nullopt;
   auto plan = holder::translation::plan_page_translation(source, stop_);
-  if (plan.empty()) return std::nullopt;
+  if (plan.batches.empty()) return std::nullopt;
   auto needs = model_needs(plan, source.target_language, packs_->catalog());
   if (!needs.missing_packs.empty() || !needs.unsupported_languages.empty()) return std::nullopt;
   return worker_.call(

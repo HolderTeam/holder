@@ -61,7 +61,10 @@ struct PinnedTranslationSource {
 
 // Page indices grouped by the language they need translating from. Pages outside the
 // plan are copied unchanged.
-using PageTranslationPlan = std::map<std::string, std::vector<std::size_t>>;
+struct PageTranslationPlan {
+  std::map<std::string, std::vector<std::size_t>> batches;
+  std::vector<int> unclassified_pages;
+};
 
 PageTranslationPlan plan_page_translation(
     const PinnedTranslationSource& source,

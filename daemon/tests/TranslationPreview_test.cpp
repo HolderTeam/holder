@@ -89,7 +89,7 @@ TEST_CASE("Automatic translation restores ordered pages and records each model",
       std::nullopt,
       "en"
   };
-  const PageTranslationPlan plan{{"de", {3}}, {"fr", {0, 4}}};
+  const PageTranslationPlan plan{{{"de", {3}}, {"fr", {0, 4}}}, {2}};
   const auto result = translate_planned_pages(
       source,
       plan,
@@ -111,6 +111,10 @@ TEST_CASE("Automatic translation restores ordered pages and records each model",
   CHECK(result.pages[4].text == "fr 5");
   CHECK(result.provenance.model == "de; fr");
   CHECK_FALSE(result.provenance.source_language);
+  CHECK(
+      result.provenance.instructions ==
+      "Review unchanged page 2. Language detection was inconclusive."
+  );
 }
 
 TEST_CASE("Translation respects structural breaks and Unicode in prose", "[translation]") {
