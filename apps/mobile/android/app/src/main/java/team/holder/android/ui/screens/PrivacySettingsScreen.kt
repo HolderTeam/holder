@@ -40,6 +40,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import team.holder.android.OnDeviceMlKit
+import team.holder.android.HolderLog
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.material3.HorizontalDivider
 import team.holder.android.ui.openUrlExternally
 
 private const val PRIVACY_POLICY_URL = "https://www.holder.team/privacy/"
@@ -91,6 +95,21 @@ fun PrivacySettingsScreen(onBack: () -> Unit) {
                     Button(onClick = { scope.launch { OnDeviceMlKit.setAllowed(context, draft) } }) { Text("Save") }
                 }
             }
+            HorizontalDivider()
+            val detailedLogs by remember(context) { HolderLog.observeDetailed(context) }
+                .collectAsState(initial = HolderLog.detailed(context))
+            ListItem(
+                content = { Text("Detailed logs") },
+                supportingContent = { Text("Keep fuller diagnostics on this phone for troubleshooting. Nothing is sent.") },
+                trailingContent = {
+                    Switch(checked = detailedLogs, onCheckedChange = null)
+                },
+                modifier = Modifier.toggleable(
+                    value = detailedLogs,
+                    role = Role.Switch,
+                    onValueChange = { HolderLog.setDetailed(context, it) },
+                ),
+            )
         }
     }
 }

@@ -11,6 +11,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
+import team.holder.android.HolderLog
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -87,7 +88,8 @@ object GoogleDriveAuth {
         val initial = try {
             withinDriveTimeout { client.authorize(requestBuilder.build()).await() }
         } catch (failure: ApiException) {
-            Log.w(DRIVE_AUTH_LOG, "Authorization request failed: status ${failure.statusCode} (${failure.message})")
+            Log.w(DRIVE_AUTH_LOG, "Authorization request failed: status ${failure.statusCode}")
+            HolderLog.detail(context, DRIVE_AUTH_LOG, { "Authorization request failed" }, failure)
             throw failure
         }
         val resolved: AuthorizationResult = if (initial.hasResolution()) {
@@ -100,10 +102,8 @@ object GoogleDriveAuth {
             val outcome = try {
                 data?.let(client::getAuthorizationResultFromIntent)
             } catch (failure: ApiException) {
-                Log.w(
-                    DRIVE_AUTH_LOG,
-                    "Consent returned result ${activityResult.resultCode}: status ${failure.statusCode} (${failure.message})",
-                )
+                Log.w(DRIVE_AUTH_LOG, "Consent returned result ${activityResult.resultCode}: status ${failure.statusCode}")
+                HolderLog.detail(context, DRIVE_AUTH_LOG, { "Consent failed" }, failure)
                 throw GoogleDriveAuthException("Google Drive didn't connect (status ${failure.statusCode}). Try again.")
             }
             if (activityResult.resultCode != Activity.RESULT_OK || outcome == null) {

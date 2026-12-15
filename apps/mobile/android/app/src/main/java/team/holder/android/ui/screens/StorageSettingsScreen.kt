@@ -1,5 +1,6 @@
 package team.holder.android.ui.screens
 
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,7 +41,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import team.holder.android.network.LocalNetworkAccess
+import team.holder.android.HolderLog
+import team.holder.android.resource.drive.DRIVE_AUTH_LOG
 import team.holder.android.resource.drive.GoogleDriveConnection
+import team.holder.android.resource.drive.driveConnectFailureText
+import team.holder.android.resource.drive.driveFailureSummary
 import team.holder.android.resource.s3.S3Connection
 import team.holder.android.ui.openUrlExternally
 import team.holder.android.ui.LocalNetworkPermissionDialog
@@ -119,7 +124,9 @@ fun StorageSettingsScreen(onBack: () -> Unit) {
                                 deferred.await()
                             }
                         }.onFailure { failure ->
-                            driveError = failure.message ?: "Could not connect to Google Drive"
+                            Log.w(DRIVE_AUTH_LOG, "Connecting Google Drive failed: ${driveFailureSummary(failure)}")
+                            HolderLog.detail(context, DRIVE_AUTH_LOG, { "Connecting Google Drive failed" }, failure)
+                            driveError = driveConnectFailureText(failure)
                         }
                         driveConnecting = false
                     }

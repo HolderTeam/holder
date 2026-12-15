@@ -30,7 +30,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import team.holder.android.HolderLog
 import team.holder.android.resource.drive.DRIVE_AUTH_LOG
+import team.holder.android.resource.drive.driveConnectFailureText
+import team.holder.android.resource.drive.driveFailureSummary
 import team.holder.android.resource.drive.GoogleDriveAuthException
 import team.holder.android.resource.drive.GoogleDriveConnection
 
@@ -117,8 +120,9 @@ class AttachFlowState internal constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    Log.w(DRIVE_AUTH_LOG, "Connecting Google Drive failed", failure)
-                    connectError = failure.message ?: "Could not connect to Google Drive"
+                    Log.w(DRIVE_AUTH_LOG, "Connecting Google Drive failed: ${driveFailureSummary(failure)}")
+                    HolderLog.detail(context, DRIVE_AUTH_LOG, { "Connecting Google Drive failed" }, failure)
+                    connectError = driveConnectFailureText(failure)
                     false
                 } finally {
                     connecting = false
