@@ -717,6 +717,7 @@ class ResourceAttachmentViewerTest {
             AttachmentTranslationNeeds.record(context, fixture.projectId, extraction.extractionId, listOf("sw"))
             // Identified while Resources is open: asked once, then left to the row.
             awaitText("Download Swahili?")
+            awaitText("Holder needs Swahili to translate this document (about 30 MB).")
             composeRule.onNodeWithText("Not now").performClick()
             awaitText("Download Swahili (about 30 MB)")
             composeRule.onNodeWithText("Download Swahili?").assertDoesNotExist()

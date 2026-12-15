@@ -46,8 +46,12 @@ internal fun attachmentRowText(
     return AttachmentRowText(headline, details, layers)
 }
 
-/** What the attachment translation retry worker is doing. */
-internal enum class RetryWork { Queued, Running }
+/** What the attachment translation retry worker is doing. It serves every project. */
+internal sealed interface RetryWork {
+    data object Queued : RetryWork
+    /** [translating] is the "project/extraction" in hand, if any. */
+    data class Running(val translating: String?) : RetryWork
+}
 
 /** What a PDF's row says about work still to do. */
 internal sealed interface AttachmentProgress {
@@ -60,9 +64,9 @@ internal sealed interface AttachmentProgress {
 }
 
 /**
- * The row's progress. [waiting] is the attachment's saved wait, if any. [changing] are the
- * languages being downloaded: one that has just finished keeps the wait queued until the retry
- * worker it starts shows up.
+ * The row's progress. [waiting] is the attachment's saved wait, if any, and [self] its
+ * "project/extraction". [changing] are the languages being downloaded: one that has just
+ * finished keeps the wait queued until the retry worker it starts shows up.
  */
 internal fun attachmentProgress(
     stage: AttachmentIndexStage?,
@@ -70,6 +74,7 @@ internal fun attachmentProgress(
     installed: Set<String>,
     changing: Set<String>,
     retry: RetryWork?,
+    self: String,
 ): AttachmentProgress? {
     val missing = waiting.orEmpty().filterNot { it in installed }
     return when {
@@ -77,8 +82,8 @@ internal fun attachmentProgress(
         stage == AttachmentIndexStage.Reading -> AttachmentProgress.Reading
         stage == AttachmentIndexStage.Translating -> AttachmentProgress.Translating
         waiting == null -> null
-        retry == RetryWork.Running -> AttachmentProgress.Translating
-        retry == RetryWork.Queued -> AttachmentProgress.Queued
+        retry is RetryWork.Running && retry.translating == self -> AttachmentProgress.Translating
+        retry != null -> AttachmentProgress.Queued
         waiting.any { it in changing } -> AttachmentProgress.Queued
         else -> AttachmentProgress.Stopped
     }
@@ -106,6 +111,20 @@ internal fun languageToOffer(
         }
     }
     return null
+}
+
+/**
+ * Whether the offered "extraction/language" [key] is still worth asking about: the wait still
+ * needs the language, and it isn't installed or downloading.
+ */
+internal fun offerStillNeeded(
+    key: String,
+    waits: Map<String, List<String>>,
+    installed: Set<String>,
+    changing: Set<String>,
+): Boolean {
+    val language = key.substringAfterLast('/')
+    return language in waits[key.substringBeforeLast('/')].orEmpty() && language !in installed && language !in changing
 }
 
 /** Every "extraction/language" in [waits]. */

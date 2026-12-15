@@ -1,12 +1,18 @@
 package team.holder.android.resource
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import team.holder.android.contract.AttachmentSummary
 import team.holder.android.contract.AttachmentTranslation
 
 class AttachmentStatusTest {
+    private companion object {
+        const val SELF = "p/x"
+    }
+
     private val names = mapOf("fr" to "French", "en" to "English", "de" to "German")
     private fun name(tag: String) = names.getValue(tag)
 
@@ -61,7 +67,7 @@ class AttachmentStatusTest {
     fun aMissingLanguageComesFirst() {
         assertEquals(
             AttachmentProgress.NeedsLanguages(listOf("fr")),
-            attachmentProgress(AttachmentIndexStage.Translating, listOf("fr"), setOf("en"), emptySet(), RetryWork.Running),
+            attachmentProgress(AttachmentIndexStage.Translating, listOf("fr"), setOf("en"), emptySet(), RetryWork.Running(SELF), SELF),
         )
     }
 
@@ -69,31 +75,44 @@ class AttachmentStatusTest {
     fun theRetryWorkerShowsAsTranslatingOrQueued() {
         assertEquals(
             AttachmentProgress.Translating,
-            attachmentProgress(null, listOf("fr"), setOf("fr", "en"), emptySet(), RetryWork.Running),
+            attachmentProgress(null, listOf("fr"), setOf("fr", "en"), emptySet(), RetryWork.Running(SELF), SELF),
         )
         assertEquals(
             AttachmentProgress.Queued,
-            attachmentProgress(null, emptyList(), setOf("en"), emptySet(), RetryWork.Queued),
+            attachmentProgress(null, emptyList(), setOf("en"), emptySet(), RetryWork.Queued, SELF),
         )
     }
 
     @Test
+    fun anotherAttachmentsTranslationLeavesThisOneQueued() {
+        for (other in listOf("p/other", "q/x", null)) {
+            assertEquals(
+                AttachmentProgress.Queued,
+                attachmentProgress(null, listOf("fr"), setOf("fr", "en"), emptySet(), RetryWork.Running(other), SELF),
+            )
+        }
+    }
+
+    @Test
     fun aWaitNothingWillRunHasStopped() {
-        assertEquals(AttachmentProgress.Stopped, attachmentProgress(null, emptyList(), setOf("en"), emptySet(), null))
+        assertEquals(AttachmentProgress.Stopped, attachmentProgress(null, emptyList(), setOf("en"), emptySet(), null, SELF))
     }
 
     @Test
     fun aJustFinishedDownloadStaysQueuedUntilItsRetryShowsUp() {
         assertEquals(
             AttachmentProgress.Queued,
-            attachmentProgress(null, listOf("fr"), setOf("fr", "en"), setOf("fr"), null),
+            attachmentProgress(null, listOf("fr"), setOf("fr", "en"), setOf("fr"), null, SELF),
         )
     }
 
     @Test
     fun noWaitMeansNoProgress() {
-        assertNull(attachmentProgress(null, null, setOf("en"), emptySet(), null))
-        assertEquals(AttachmentProgress.Reading, attachmentProgress(AttachmentIndexStage.Reading, null, setOf("en"), emptySet(), null))
+        assertNull(attachmentProgress(null, null, setOf("en"), emptySet(), null, SELF))
+        assertEquals(
+            AttachmentProgress.Reading,
+            attachmentProgress(AttachmentIndexStage.Reading, null, setOf("en"), emptySet(), null, SELF),
+        )
     }
 
     @Test
@@ -114,5 +133,15 @@ class AttachmentStatusTest {
         assertNull(offer(asked = setOf("x/fr")))
         assertNull(offer(installed = setOf("fr")))
         assertNull(offer(changing = setOf("fr")))
+    }
+
+    @Test
+    fun anOfferClosesOnceItIsNoLongerNeeded() {
+        val waits = mapOf("x" to listOf("de"))
+        assertTrue(offerStillNeeded("x/de", waits, installed = setOf("en"), changing = emptySet()))
+        assertFalse(offerStillNeeded("x/de", emptyMap(), installed = setOf("en"), changing = emptySet()))
+        assertFalse(offerStillNeeded("x/de", mapOf("x" to listOf("fr")), installed = setOf("en"), changing = emptySet()))
+        assertFalse(offerStillNeeded("x/de", waits, installed = setOf("de"), changing = emptySet()))
+        assertFalse(offerStillNeeded("x/de", waits, installed = setOf("en"), changing = setOf("de")))
     }
 }

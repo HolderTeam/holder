@@ -80,6 +80,7 @@ import team.holder.android.resource.attachmentProgress
 import team.holder.android.resource.attachmentRowText
 import team.holder.android.resource.currentTranslation
 import team.holder.android.resource.languageToOffer
+import team.holder.android.resource.offerStillNeeded
 import team.holder.android.resource.waitKeys
 import team.holder.android.resource.AttachmentTranslationNeeds
 import team.holder.android.resource.attachmentIndexStage
@@ -135,7 +136,8 @@ fun ResourcesScreen(
     val downloaded by TranslationModels.downloaded.collectAsState()
     val modelChanges by TranslationModels.changes.collectAsState()
     val languageDownload = rememberLanguageDownload()
-    // The language to ask about once, when one of this card's attachments turns out to need it.
+    // The "extraction/language" to ask about once, when one of this card's attachments turns out
+    // to need it.
     var offer by rememberSaveable(projectId, cardId) { mutableStateOf<String?>(null) }
     var seenWaits by remember(projectId, cardId) { mutableStateOf<Set<String>?>(null) }
     var askedWaits by remember(projectId, cardId) { mutableStateOf(emptySet<String>()) }
@@ -207,8 +209,13 @@ fun ResourcesScreen(
     LaunchedEffect(savedWaits, summaries, downloaded, modelChanges, mlKitAllowed) {
         val current = savedWaits ?: return@LaunchedEffect
         val seen = seenWaits ?: waitKeys(current).also { seenWaits = it }
-        if (mlKitAllowed != true || offer != null) return@LaunchedEffect
-        val (key, language) = languageToOffer(
+        if (mlKitAllowed != true) return@LaunchedEffect
+        offer?.let { key ->
+            // Answered elsewhere meanwhile, such as by the row's button or another device.
+            if (!offerStillNeeded(key, current, downloaded.orEmpty(), modelChanges.keys)) offer = null
+            return@LaunchedEffect
+        }
+        val (key, _) = languageToOffer(
             waits = current,
             seen = seen,
             asked = askedWaits,
@@ -217,7 +224,7 @@ fun ResourcesScreen(
             changing = modelChanges.keys,
         ) ?: return@LaunchedEffect
         askedWaits = askedWaits + key
-        offer = language
+        offer = key
     }
 
     Scaffold(
@@ -298,12 +305,14 @@ fun ResourcesScreen(
     }
 
     if (allowOcr && review.open) AttachmentTextDialog(review, onInsertText)
-    offer?.let { language ->
+    offer?.let { key ->
+        val language = key.substringAfterLast('/')
         val name = languageDisplayName(language)
         AlertDialog(
             onDismissRequest = { offer = null },
             title = { Text("Download $name?") },
-            text = { Text("This document is in $name. Holder needs $name to translate it (about 30 MB).") },
+            // The wait doesn't say whether the language is the document's or the Primary language.
+            text = { Text("Holder needs $name to translate this document (about 30 MB).") },
             confirmButton = {
                 TextButton(onClick = {
                     offer = null
@@ -504,6 +513,7 @@ private fun AttachmentRow(
                             installed = downloaded,
                             changing = modelChanges.keys,
                             retry = retryWork,
+                            self = "$projectId/${summary?.extractionId}",
                         ),
                         modelChanges = modelChanges,
                         onDownload = onDownload,

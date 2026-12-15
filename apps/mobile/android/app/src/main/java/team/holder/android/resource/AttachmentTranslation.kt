@@ -304,7 +304,9 @@ internal object AttachmentTranslationNeeds {
     fun retryWork(context: Context): Flow<RetryWork?> =
         WorkManager.getInstance(context.applicationContext).getWorkInfosForUniqueWorkFlow(RETRY_WORK).map { work ->
             when {
-                work.any { it.state == WorkInfo.State.RUNNING } -> RetryWork.Running
+                work.any { it.state == WorkInfo.State.RUNNING } -> RetryWork.Running(
+                    work.first { it.state == WorkInfo.State.RUNNING }.progress.getString(TRANSLATING_NOW),
+                )
                 work.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED } -> RetryWork.Queued
                 else -> null
             }
@@ -312,6 +314,9 @@ internal object AttachmentTranslationNeeds {
 
     internal const val EVERYTHING = "everything"
     private const val RETRY_WORK = "attachment-translation-retry"
+
+    /** The retry worker's progress: the "project/extraction" it is translating. */
+    internal const val TRANSLATING_NOW = "translating-attachment"
 }
 
 /**
@@ -393,7 +398,10 @@ class AttachmentTranslationRetryWorker(context: Context, params: WorkerParameter
                     // would change nothing.
                     if (everything) AttachmentTranslationNeeds.all(context) else AttachmentTranslationNeeds.ready(context)
                 },
-                translate = { project, extraction -> translateAttachmentText(context, project, extraction) },
+                translate = { project, extraction ->
+                    setProgress(workDataOf(AttachmentTranslationNeeds.TRANSLATING_NOW to "$project/$extraction"))
+                    translateAttachmentText(context, project, extraction)
+                },
                 forget = { project, extraction -> AttachmentTranslationNeeds.clear(context, project, extraction) },
             )
             if (retry) Result.retry() else Result.success()
