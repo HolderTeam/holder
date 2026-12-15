@@ -64,6 +64,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -93,6 +94,7 @@ import team.holder.android.language.TranslatedByGoogleBadge
 import team.holder.android.language.TRANSLATE_WITH_GOOGLE
 import team.holder.android.R
 import team.holder.android.contract.Extraction
+import team.holder.android.contract.ExtractionPage
 import team.holder.android.contract.Translation
 import team.holder.android.resource.PdfDocumentSession
 import team.holder.android.resource.PdfRendererDisconnectedException
@@ -121,6 +123,8 @@ internal fun PdfAttachmentViewer(
     renderPage: suspend (PdfDocumentSession, Int) -> Bitmap = PdfDocumentSession::render,
     initialTranslationId: String? = null,
     showLayers: Boolean = false,
+    /** The header's title. Without one, the first line of the saved text, then [displayName]. */
+    title: String? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -277,7 +281,13 @@ internal fun PdfAttachmentViewer(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(displayName, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val heading = pdfViewerTitle(title, savedExtraction?.getOrNull()?.pages, displayName)
+                        Text(
+                            heading,
+                            modifier = Modifier.weight(1f).testTag(PDF_VIEWER_TITLE_TAG),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         if (!showLayers && textViews.isNotEmpty()) {
                             PdfViewSelector(textView?.label ?: "PDF", textViews, selectView)
                         }
@@ -417,6 +427,21 @@ internal fun PdfAttachmentViewer(
         }
     }
 }
+
+internal const val PDF_VIEWER_TITLE_TAG = "pdf-viewer-title"
+
+/**
+ * The viewer's header: [title], else the first line of the saved text, else [fileName]. An older
+ * file name can be a UUID, so it comes last.
+ */
+internal fun pdfViewerTitle(title: String?, savedPages: List<ExtractionPage>?, fileName: String): String =
+    title ?: savedPages?.let { pages -> firstLine(pages.map { it.text }) } ?: fileName
+
+/** The first line of [pages] with any text, trimmed, as core titles a saved text. */
+internal fun firstLine(pages: List<String>): String? =
+    pages.asSequence().flatMap { it.split('\r', '\n').asSequence() }
+        .map { it.trim(' ', '\t', '\r', '\u000C', '\u000B') }
+        .firstOrNull { it.isNotEmpty() }
 
 /** A view the user picked: null [id] is the original PDF. */
 internal data class PickedView(val id: String?) : java.io.Serializable
