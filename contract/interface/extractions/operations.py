@@ -74,7 +74,7 @@ def register(contract: Contract) -> None:
         read_doc="Get the daemon's Primary language for automatic translation.",
         write_name="set_primary_translation_language", write_request=PrimaryTranslationLanguage,
         write_response=PrimaryTranslationSettings,
-        write_doc="Set the daemon's Primary language to a supported target.",
+        write_doc="Set the daemon's Primary language to one of the supported_languages returned by GET.",
     )
 
     @contract.route("GET", "/projects/{project_id}/extractions/{extraction_id}/translation-needs", core=False,

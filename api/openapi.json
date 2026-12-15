@@ -14331,8 +14331,8 @@
         }
       },
       "put": {
-        "summary": "Set the daemon's Primary language to a supported target.",
-        "description": "Set the daemon's Primary language to a supported target.",
+        "summary": "Set the daemon's Primary language to one of the supported_languages returned by GET.",
+        "description": "Set the daemon's Primary language to one of the supported_languages returned by GET.",
         "requestBody": {
           "content": {
             "application/json": {

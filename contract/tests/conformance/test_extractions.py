@@ -1280,6 +1280,10 @@ def test_automatic_pdf_translation_preserves_target_pages_and_changes_primary(tm
             return api.conforming(operation, *daemon.exchange(method, "/translation/primary-language", body))
 
         assert settings() == {"language": "en", "supported_languages": ["en", "fr"]}
+        unsupported = daemon.exchange("PUT", "/translation/primary-language", b'{"language":"00"}')
+        assert unsupported[0] == 400
+        assert api.conforming("set_primary_translation_language", *unsupported)["error"]["code"] == "invalid_argument"
+        assert settings()["language"] == "en"
         project = api.create_project("Bilingual automatic translation")
         extraction = pdf_attachment_importer(api, daemon, project, tmp_path)(source)
         original = api.call("get_resource", project_id=project, resource_id=extraction)["metadata"]["extraction.pages"]

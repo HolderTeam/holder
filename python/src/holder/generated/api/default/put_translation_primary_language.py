@@ -75,9 +75,9 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: PrimaryTranslationLanguage,
 ) -> Response[ErrorResponse | PrimaryTranslationSettings]:
-    """Set the daemon's Primary language to a supported target.
+    """Set the daemon's Primary language to one of the supported_languages returned by GET.
 
-     Set the daemon's Primary language to a supported target.
+     Set the daemon's Primary language to one of the supported_languages returned by GET.
 
     Args:
         body (PrimaryTranslationLanguage): The daemon's device-local target for automatic
@@ -107,9 +107,9 @@ def sync(
     client: AuthenticatedClient | Client,
     body: PrimaryTranslationLanguage,
 ) -> ErrorResponse | PrimaryTranslationSettings | None:
-    """Set the daemon's Primary language to a supported target.
+    """Set the daemon's Primary language to one of the supported_languages returned by GET.
 
-     Set the daemon's Primary language to a supported target.
+     Set the daemon's Primary language to one of the supported_languages returned by GET.
 
     Args:
         body (PrimaryTranslationLanguage): The daemon's device-local target for automatic
@@ -134,9 +134,9 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: PrimaryTranslationLanguage,
 ) -> Response[ErrorResponse | PrimaryTranslationSettings]:
-    """Set the daemon's Primary language to a supported target.
+    """Set the daemon's Primary language to one of the supported_languages returned by GET.
 
-     Set the daemon's Primary language to a supported target.
+     Set the daemon's Primary language to one of the supported_languages returned by GET.
 
     Args:
         body (PrimaryTranslationLanguage): The daemon's device-local target for automatic
@@ -164,9 +164,9 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: PrimaryTranslationLanguage,
 ) -> ErrorResponse | PrimaryTranslationSettings | None:
-    """Set the daemon's Primary language to a supported target.
+    """Set the daemon's Primary language to one of the supported_languages returned by GET.
 
-     Set the daemon's Primary language to a supported target.
+     Set the daemon's Primary language to one of the supported_languages returned by GET.
 
     Args:
         body (PrimaryTranslationLanguage): The daemon's device-local target for automatic
