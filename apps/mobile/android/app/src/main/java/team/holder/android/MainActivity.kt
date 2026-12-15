@@ -912,6 +912,7 @@ private fun HolderNavHost(
                 onOpenCard = ::openCard,
                 onProjectsClick = { navController.navigate("projects") },
                 onSearchClick = { navController.navigate("search") },
+                onSettingsClick = { navController.navigate("settings") },
                 onReviewConflicts = { navController.navigate("conflicts") },
             )
         }

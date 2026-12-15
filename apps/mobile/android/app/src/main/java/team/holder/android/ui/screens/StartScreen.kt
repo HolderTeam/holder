@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
@@ -127,6 +128,7 @@ fun StartScreen(
     onOpenCard: (projectId: String, cardId: String, title: String) -> Unit,
     onProjectsClick: () -> Unit,
     onSearchClick: () -> Unit,
+    onSettingsClick: () -> Unit,
     onReviewConflicts: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -266,6 +268,9 @@ fun StartScreen(
                             }
                             IconButton(onClick = onProjectsClick) {
                                 Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Projects")
+                            }
+                            IconButton(onClick = onSettingsClick) {
+                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
                             }
                         },
                     )
