@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -69,11 +71,14 @@ object GoogleDriveConnection {
     suspend fun connect(context: Context, resolveConsent: suspend (IntentSenderRequest) -> ActivityResult) {
         val appContext = context.applicationContext
         val authorization = GoogleDriveAuth.authorize(appContext, accountEmail = null, resolveConsent = resolveConsent)
-        val folderId = withContext(Dispatchers.IO) {
-            val client = OkHttpClient()
-            val holderFolderId = DriveApi.findOrCreateFolder(client, authorization.accessToken, HOLDER_FOLDER_NAME, null)
-            DriveApi.findOrCreateFolder(client, authorization.accessToken, RESOURCES_FOLDER_NAME, holderFolderId)
+        // Cancel stops here too: the calls in flight are cancelled, and the next doesn't start.
+        val client = OkHttpClient()
+        val folderId = cancellableDriveCalls(client) { bound ->
+            val holderFolderId = DriveApi.findOrCreateFolder(bound, authorization.accessToken, HOLDER_FOLDER_NAME, null)
+            DriveApi.findOrCreateFolder(bound, authorization.accessToken, RESOURCES_FOLDER_NAME, holderFolderId)
         }
+        // Not connected after a Cancel, even if the folders were made.
+        currentCoroutineContext().ensureActive()
         HolderSettings.setConnectedProviderConfig(
             appContext,
             PROVIDER_ID,
