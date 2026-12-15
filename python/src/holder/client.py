@@ -256,11 +256,15 @@ class Holder:
         )
         return cast("PrimaryTranslationSettings", settings.to_dict())
 
-    def set_primary_translation_language(self, language: str) -> PrimaryTranslationSettings:
+    def set_primary_translation_language(
+        self, language: str, *, seed_if_unset: bool = False
+    ) -> PrimaryTranslationSettings:
         """Save one of the daemon's supported targets for automatic translation."""
         settings = self._call(
             put_translation_primary_language,
-            body=HTTPPrimaryTranslationLanguage(language=language),
+            body=HTTPPrimaryTranslationLanguage(
+                language=language, seed_if_unset=True if seed_if_unset else UNSET
+            ),
             raw_response_type=HTTPPrimaryTranslationSettings,
             write=True,
         )

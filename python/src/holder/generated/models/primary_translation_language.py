@@ -6,6 +6,8 @@ from typing import Any, TypeVar
 from attrs import define as _attrs_define
 from typing_extensions import Self
 
+from ..types import UNSET, Unset
+
 T = TypeVar("T", bound="PrimaryTranslationLanguage")
 
 
@@ -15,12 +17,17 @@ class PrimaryTranslationLanguage:
 
     Attributes:
         language (str): The target language tag. The default is English (en).
+        seed_if_unset (bool | Unset): Use this target only when the daemon has no saved Primary language. Default:
+            False.
     """
 
     language: str
+    seed_if_unset: bool | Unset = False
 
     def to_dict(self) -> dict[str, Any]:
         language = self.language
+
+        seed_if_unset = self.seed_if_unset
 
         field_dict: dict[str, Any] = {}
 
@@ -29,6 +36,8 @@ class PrimaryTranslationLanguage:
                 "language": language,
             }
         )
+        if seed_if_unset is not UNSET:
+            field_dict["seed_if_unset"] = seed_if_unset
 
         return field_dict
 
@@ -37,8 +46,11 @@ class PrimaryTranslationLanguage:
         d = dict(src_dict)
         language = d.pop("language")
 
+        seed_if_unset = d.pop("seed_if_unset", UNSET)
+
         primary_translation_language = cls(
             language=language,
+            seed_if_unset=seed_if_unset,
         )
 
         return primary_translation_language

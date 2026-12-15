@@ -6,8 +6,15 @@ import org.junit.Test
 
 class PrimaryLanguageTest {
     @Test
-    fun englishUntilTheUserChoosesAnother() {
+    fun englishWhenThereIsNoSupportedLanguage() {
         assertEquals("en", primaryLanguageOrDefault(null))
+    }
+
+    @Test
+    fun usesTheFirstSupportedSystemLanguage() {
+        assertEquals("fr", primaryLanguageFromLocales(listOf("tlh", "fr-CA", "en-GB")))
+        assertEquals("en", primaryLanguageFromLocales(listOf("en-GB", "fr-CA")))
+        assertEquals(null, primaryLanguageFromLocales(listOf("tlh")))
     }
 
     @Test
