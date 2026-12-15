@@ -240,6 +240,10 @@ if(HOLDER_CORE_CATCH_DISCOVER_TESTS AND COMMAND catch_discover_tests)
     PROPERTIES
       ENVIRONMENT "${HOLDER_CORE_TEST_ENVIRONMENT}"
   )
+  if(HOLDER_CORE_SANITIZE MATCHES "(^|,)(address|undefined)(,|$)")
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+      "${CMAKE_CURRENT_SOURCE_DIR}/core-sanitizer-test-timeouts.cmake")
+  endif()
 elseif(HOLDER_CORE_TSAN_USE_SETARCH AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_program(SETARCH_EXECUTABLE setarch REQUIRED)
   add_test(NAME holder_core_tests
