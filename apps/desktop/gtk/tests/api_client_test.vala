@@ -6,6 +6,23 @@ private HolderLinux.ApiClient make_client(FakeApiHttpTransport transport) {
     return new HolderLinux.ApiClient("http://127.0.0.1:8080", "token-123", transport);
 }
 
+private void test_seed_primary_translation_language_accepts_raw_settings() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, "{\"language\":\"en\",\"supported_languages\":[\"en\",\"fr\"]}");
+    transport.enqueue_read(200, "{\"language\":\"fr\",\"supported_languages\":[\"en\",\"fr\"]}");
+    var client = make_client(transport);
+
+    bool done = false;
+    client.seed_primary_translation_language.begin({ "fr_CA.UTF-8", "en" }, (obj, res) => {
+        client.seed_primary_translation_language.end(res);
+        done = true;
+    });
+
+    assert(wait_for_condition(() => done));
+    assert(transport.last_method == "PUT");
+    assert(transport.last_uri.has_suffix("/translation/primary-language"));
+}
+
 private void test_health_check_success() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, "{\"ok\":true,\"data\":{}}");
@@ -3124,6 +3141,8 @@ int main(string[] args) {
     Test.add_func("/api_client/run_ai_stream_transport_error", test_run_ai_stream_transport_error);
     Test.add_func("/api_client/run_ai_stream_sse_read_error_maps_to_transport_error",
                   test_run_ai_stream_sse_read_error_maps_to_transport_error);
+    Test.add_func("/api_client/seed_primary_translation_language",
+                  test_seed_primary_translation_language_accepts_raw_settings);
     Test.add_func("/api_client/default_api_factory_create_returns_api_client",
                   test_default_api_factory_create_returns_api_client);
 

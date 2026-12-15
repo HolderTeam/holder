@@ -24,18 +24,21 @@ namespace {
 
 namespace http = boost::beast::http;
 
+std::vector<std::string> pack_command_arguments(int argc, char* argv[]) {
+  std::vector<std::string> args;
+  for (int index = 2; index < argc; ++index)
+    if (std::string_view(argv[index]) != "--json") args.emplace_back(argv[index]);
+  return args;
+}
+
 int command_packs(
     const holder::core::Paths& paths,
-    int argc,
-    char* argv[],
+    const std::vector<std::string>& args,
+    bool json,
     const std::string& kind,
     http::status install_status
 ) {
   const std::string endpoint = "/" + kind + "-packs";
-  const bool json = json_output_requested(argc, argv);
-  std::vector<std::string> args;
-  for (int index = 2; index < argc; ++index)
-    if (std::string_view(argv[index]) != "--json") args.emplace_back(argv[index]);
   const auto catalog = [&] {
     return card_api_request(paths, http::verb::get, endpoint).at("data").at("packs");
   };
@@ -47,8 +50,11 @@ int command_packs(
       for (const auto& pack : packs) {
         std::cout << json_string(pack, "pack_id") << "  " << json_string(pack, "status") << "  "
                   << pack.at("download_bytes").get<long long>() << " bytes";
-        if (kind == "translation")
-          std::cout << "  " << json_string(pack, "source_name") << " to English";
+        if (kind == "translation") {
+          const auto target = json_string(pack, "target_language");
+          const auto target_name = target == "en" ? "English" : target == "fr" ? "French" : target;
+          std::cout << "  " << json_string(pack, "source_name") << " to " << target_name;
+        }
         if (json_string(pack, "status") == "installing")
           std::cout << " (" << pack.at("received_bytes").get<long long>() << " downloaded)";
         std::cout << '\n';
@@ -96,11 +102,48 @@ int command_packs(
 } // namespace
 
 int command_translation(const holder::core::Paths& paths, int argc, char* argv[]) {
-  return command_packs(paths, argc, argv, "translation", http::status::accepted);
+  const auto args = pack_command_arguments(argc, argv);
+  const bool json = json_output_requested(argc, argv);
+  if (args.empty() || args.front() != "primary-language")
+    return command_packs(paths, args, json, "translation", http::status::accepted);
+
+  const bool set_language = args.size() >= 2;
+  const bool seed_if_unset = args.size() == 3 && args[2] == "--if-unset";
+  if ((args.size() > 2 && !seed_if_unset) || (set_language && args[1].starts_with("-")))
+    throw std::invalid_argument(
+        "Usage: holderctl translation primary-language [language [--if-unset]] [--json]"
+    );
+  auto body = nlohmann::json::object();
+  if (set_language) body["language"] = args[1];
+  if (seed_if_unset) body["seed_if_unset"] = true;
+  const auto settings = card_api_request(
+      paths,
+      set_language ? http::verb::put : http::verb::get,
+      "/translation/primary-language",
+      body,
+      http::status::ok,
+      /* require_envelope = */ false
+  );
+  if (json) {
+    std::cout << settings.dump(2) << '\n';
+  } else {
+    std::cout << "Primary language: " << settings.at("language").get<std::string>() << '\n'
+              << "Supported languages:";
+    for (const auto& language : settings.at("supported_languages"))
+      std::cout << ' ' << language.get<std::string>();
+    std::cout << '\n';
+  }
+  return 0;
 }
 
 int command_ocr(const holder::core::Paths& paths, int argc, char* argv[]) {
-  return command_packs(paths, argc, argv, "ocr", http::status::ok);
+  return command_packs(
+      paths,
+      pack_command_arguments(argc, argv),
+      json_output_requested(argc, argv),
+      "ocr",
+      http::status::ok
+  );
 }
 
 std::string openapi_url(const holder::core::Paths& paths) {

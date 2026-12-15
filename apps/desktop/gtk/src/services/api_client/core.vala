@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -603,16 +603,33 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
     }
 
     public async PrimaryTranslationSettings get_primary_translation_settings() throws Error {
-        var root = yield request_json("GET", "/translation/primary-language", null, null);
+        var root = yield request_json_unwrapped("GET", "/translation/primary-language", null, null);
         return parse_primary_translation_settings(root);
     }
 
     public async PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
+        return yield write_primary_translation_language(language, false);
+    }
+
+    public async void seed_primary_translation_language(owned string[] locales) {
+        try {
+            var settings = yield get_primary_translation_settings();
+            var candidate = primary_language_from_locales(locales, settings.supported_languages);
+            if (candidate != null) yield write_primary_translation_language(candidate, true);
+        } catch (Error error) {
+            debug("Could not seed the Primary language: %s", error.message);
+        }
+    }
+
+    private async PrimaryTranslationSettings write_primary_translation_language(
+        string language, bool seed_if_unset
+    ) throws Error {
         var object = new Json.Object();
         object.set_string_member("language", language);
+        if (seed_if_unset) object.set_boolean_member("seed_if_unset", true);
         var body = new Json.Node(Json.NodeType.OBJECT);
         body.set_object(object);
-        var root = yield request_json("PUT", "/translation/primary-language", Json.to_string(body, false), null);
+        var root = yield request_json_unwrapped("PUT", "/translation/primary-language", Json.to_string(body, false), null);
         return parse_primary_translation_settings(root);
     }
 

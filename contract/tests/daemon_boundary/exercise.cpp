@@ -450,13 +450,13 @@ TranslationPack install_translation_pack(TranslationPreviewJobs*, std::string) {
 }
 
 PrimaryTranslationSettings get_primary_translation_language(TranslationPreviewJobs*) {
-  return {{"en"}, {"en", "fr"}};
+  return {"en", {"en", "fr"}};
 }
 
 PrimaryTranslationSettings set_primary_translation_language(
     holder::platform::Db&, TranslationPreviewJobs*, PrimaryTranslationLanguage request
 ) {
-  return {{std::move(request.language)}, {"en", "fr"}};
+  return {std::move(request.language), {"en", "fr"}};
 }
 
 AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(

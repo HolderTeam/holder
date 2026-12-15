@@ -556,7 +556,8 @@ nlohmann::json card_api_request(
     boost::beast::http::verb method,
     const std::string& target,
     const nlohmann::json& body,
-    boost::beast::http::status success
+    boost::beast::http::status success,
+    bool require_envelope
 ) {
   const auto connection = read_secure_daemon_connection(paths);
   const auto response = method == boost::beast::http::verb::get
@@ -574,7 +575,7 @@ nlohmann::json card_api_request(
                                   std::optional<nlohmann::json>{body}
                               );
 
-  if (response.status != success || !response.payload.value("ok", false)) {
+  if (response.status != success || (require_envelope && !response.payload.value("ok", false))) {
     const auto fallback = "HTTP " +
                           std::to_string(static_cast<unsigned>(response.status)
                           ); // LCOV_EXCL_LINE: covered failures carry structured messages.

@@ -775,12 +775,14 @@ struct TranslationPackCatalog {
   std::vector<holder::api::TranslationPack> packs{};
 };
 
-struct PrimaryTranslationLanguage {
+struct PrimaryTranslationSettings {
   std::string language{};
+  std::vector<std::string> supported_languages{};
 };
 
-struct PrimaryTranslationSettings : PrimaryTranslationLanguage {
-  std::vector<std::string> supported_languages{};
+struct PrimaryTranslationLanguage {
+  std::string language{};
+  bool seed_if_unset{false};
 };
 
 struct AutomaticPdfTranslationNeeds {

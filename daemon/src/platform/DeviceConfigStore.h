@@ -16,6 +16,8 @@ void initialize_device_config(holder::platform::Db& db, const std::filesystem::p
 void persist_device_config(holder::platform::Db& db);
 void restore_device_config(holder::platform::Db& db, const std::filesystem::path& path);
 std::string primary_translation_language();
-void set_primary_translation_language(holder::platform::Db& db, std::string language);
+bool set_primary_translation_language(
+    holder::platform::Db& db, std::string language, bool seed_if_unset = false
+);
 
 } // namespace holder::core

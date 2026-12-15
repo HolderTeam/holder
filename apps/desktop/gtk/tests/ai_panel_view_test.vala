@@ -938,6 +938,12 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
     Test.add_func("/holder/ai-panel/translation-only", test_translation_only_language);
     Test.add_func("/holder/ai-panel/primary-translation-language", test_primary_translation_language_loads_and_saves);
+    Test.add_func("/holder/ai-panel/locale-primary-language", () => {
+        string[] supported = { "en", "fr" };
+        assert(HolderLinux.primary_language_from_locales({ "de_DE.UTF-8", "fr_CA.UTF-8", "en" }, supported) == "fr");
+        assert(HolderLinux.primary_language_from_locales({ "en_GB", "fr_CA" }, supported) == "en");
+        assert(HolderLinux.primary_language_from_locales({ "de_DE", "C" }, supported) == null);
+    });
     Test.add_func("/holder/ai-panel/add-during-poll", test_add_language_during_progress_poll);
     Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
     Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);
