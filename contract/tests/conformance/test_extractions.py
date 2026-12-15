@@ -1358,7 +1358,8 @@ def test_automatic_pdf_translation_preserves_target_pages_and_changes_primary(tm
         assert "library" in in_english["pages"][2]["text"].lower()
         assert [page["text"] for page in in_english["pages"][3:]] == original[3:] == ["Pain and fatigue", "Coin"]
         assert in_english["provenance"]["source_language"] == "fr"
-        assert "4, 5" in in_english["provenance"]["instructions"]
+        assert [page["source_page_number"] for page in in_english["pages"] if page.get("language_unclassified")] == [4, 5]
+        assert in_english["provenance"].get("instructions") is None
 
         assert settings("fr")["language"] == "fr"
         assert needs() == {"target_language": "fr", "missing_packs": ["en-fr"], "unsupported_languages": []}
@@ -1377,6 +1378,8 @@ def test_automatic_pdf_translation_preserves_target_pages_and_changes_primary(tm
             assert in_french["pages"][1]["text"] == ""
             assert in_french["pages"][2]["text"] == original[2]
             assert [page["text"] for page in in_french["pages"][3:]] == original[3:]
+            assert [page["source_page_number"] for page in in_french["pages"]
+                    if page.get("language_unclassified")] == [4, 5]
             assert in_french["provenance"]["source_language"] == "en"
             assert in_french["source"]["resource_id"] == in_english["source"]["resource_id"]
             assert needs()["missing_packs"] == []

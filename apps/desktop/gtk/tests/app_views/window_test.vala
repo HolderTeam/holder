@@ -1452,16 +1452,22 @@ private void test_open_pdf_waits_for_automatic_translation() {
     assert(wait_for_condition(() => api.primary_lookups >= 3));
     assert(!read.get_visible());
     var provenance = new Json.Object();
-    var review = "Review unchanged page 2. Language detection was inconclusive.";
-    provenance.set_string_member("instructions", review);
+    provenance.set_string_member("instructions", "Preserve headings in the English translation");
+    var page = new Json.Object();
+    page.set_int_member("source_page_number", 2);
+    page.set_boolean_member("language_unclassified", true);
+    var pages = new Json.Array();
+    pages.add_object_element(page);
     var payload = new Json.Object();
     payload.set_object_member("provenance", provenance);
+    payload.set_array_member("pages", pages);
     api.stored_translation = new HolderLinux.PdfTranslation("stored", { "French text", "Pain and fatigue" }, payload);
 
     assert(wait_for_condition(() => read.get_visible(), 3000));
     assert(api.needs_lookups == 2);
     read.clicked();
-    assert(wait_for_condition(() => f.shows_label(review)));
+    assert(wait_for_condition(() => f.shows_label("Saved English translation · Review unchanged page 2")));
+    assert(!f.shows_label("Preserve headings in the English translation"));
     f.destroy();
 }
 

@@ -25,7 +25,7 @@ encryption and sync rules.
 
 from typing import Annotated, Literal
 
-from authoring import Field, Int32, Int64, Record, Timestamp
+from authoring import MISSING, Field, Int32, Int64, Record, Timestamp
 
 from ..planning.trace import PlanningTrace
 from ..projects.ids import ProjectId
@@ -65,6 +65,8 @@ class TranslationPage(Record):
     """The one-based page number in the pinned extraction."""
     text: str
     """The translated text for this page. It may be empty."""
+    language_unclassified: bool | MISSING = MISSING
+    """True when automatic translation kept this page verbatim because its language was inconclusive."""
 
 
 class TranslationProvenance(Record):

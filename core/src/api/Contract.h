@@ -400,6 +400,8 @@ struct DocumentRevision {
 struct TranslationPage {
   std::int32_t source_page_number{}; ///< The one-based page number in the pinned extraction.
   std::string text; ///< The translated text for this page. It may be empty.
+  std::optional<bool> language_unclassified; ///< True when automatic translation kept this page
+                                             ///< verbatim because its language was inconclusive.
 };
 
 /// How the translation was generated, with commit history recording later edits.

@@ -111,7 +111,6 @@ public class AssetPreviewPane : Object {
     private Gtk.Button translation_languages_button;
     private Gtk.Box automatic_translation_notice;
     private Gtk.Label automatic_translation_status;
-    private Gtk.Label translation_instructions;
     private Gtk.Button automatic_translation_languages;
     private string? automatic_translation_pack_source;
     private Gtk.Button close_translation_button;
@@ -485,7 +484,9 @@ public class AssetPreviewPane : Object {
 
     internal void set_translation_progress(string message, bool saving = false) {
         translation_status.set_text(message);
-        translation_instructions.set_visible(false);
+        translation_status.set_wrap(true);
+        translation_status.set_ellipsize(Pango.EllipsizeMode.NONE);
+        translation_status.set_tooltip_text(null);
         translation_language.set_visible(false);
         preview_translation_button.set_visible(false);
         save_translation_button.set_visible(false);
@@ -504,13 +505,25 @@ public class AssetPreviewPane : Object {
                 ? "Unsaved %s translation".printf(target)
                 : "Saved %s translation".printf(target));
         }
-        var provenance = result.payload.get_member("provenance");
-        var instructions = provenance != null && provenance.get_node_type() == Json.NodeType.OBJECT
-            ? provenance.get_object().get_member("instructions") : null;
-        if (instructions != null && instructions.get_value_type() == typeof(string)) {
-            var note = instructions.get_string();
-            translation_instructions.set_text(note ?? "");
-            translation_instructions.set_visible(note != null && note != "");
+        var pages = result.payload.get_member("pages");
+        if (pages != null && pages.get_node_type() == Json.NodeType.ARRAY) {
+            var unclassified = new Gee.ArrayList<string>();
+            foreach (unowned var node in pages.get_array().get_elements()) {
+                if (node.get_node_type() != Json.NodeType.OBJECT) continue;
+                var page = node.get_object();
+                if (page.get_boolean_member_with_default("language_unclassified", false))
+                    unclassified.add(page.get_int_member("source_page_number").to_string());
+            }
+            if (unclassified.size > 0) {
+                var numbers = string.joinv(", ", unclassified.to_array());
+                var notice = unclassified.size == 1 ? "Review unchanged page %s".printf(numbers)
+                                                    : "Review unchanged pages %s".printf(numbers);
+                var status = "%s · %s".printf(translation_status.get_text(), notice);
+                translation_status.set_wrap(false);
+                translation_status.set_ellipsize(Pango.EllipsizeMode.END);
+                translation_status.set_text(status);
+                translation_status.set_tooltip_text("%s. Language detection was inconclusive.".printf(status));
+            }
         }
         save_translation_button.set_visible(result.resource_id == null);
         if (result.resource_id != null) saved_translation_available = true;
@@ -622,7 +635,6 @@ public class AssetPreviewPane : Object {
             visible = false, margin_start = 12, margin_end = 12
         };
         translation_status = new Gtk.Label("") { wrap = true, xalign = 0 };
-        translation_instructions = new Gtk.Label("") { wrap = true, xalign = 0, visible = false };
         translation_language = new Gtk.DropDown(null, new Gtk.PropertyExpression(typeof(Gtk.StringObject), null, "string")) {
             enable_search = true
         };
@@ -633,7 +645,6 @@ public class AssetPreviewPane : Object {
         save_translation_button.add_css_class("suggested-action");
         close_translation_button = new Gtk.Button.with_label("Back to PDF Text");
         translation_controls.append(translation_status);
-        translation_controls.append(translation_instructions);
         translation_controls.append(translation_language);
         translation_controls.append(preview_translation_button);
         translation_controls.append(translation_languages_button);

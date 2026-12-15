@@ -111,10 +111,9 @@ TEST_CASE("Automatic translation restores ordered pages and records each model",
   CHECK(result.pages[4].text == "fr 5");
   CHECK(result.provenance.model == "de; fr");
   CHECK_FALSE(result.provenance.source_language);
-  CHECK(
-      result.provenance.instructions ==
-      "Review unchanged page 2. Language detection was inconclusive."
-  );
+  CHECK(result.pages[1].language_unclassified.value_or(false));
+  CHECK_FALSE(result.pages[0].language_unclassified.value_or(false));
+  CHECK_FALSE(result.provenance.instructions);
 }
 
 TEST_CASE("Translation respects structural breaks and Unicode in prose", "[translation]") {

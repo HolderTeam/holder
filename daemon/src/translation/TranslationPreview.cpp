@@ -115,7 +115,7 @@ holder::contract::NewTranslation prepare_translation(
   std::size_t segment = 0;
   for (auto& page : source.pages) {
     auto text = blank(page.text) ? std::move(page.text) : std::move(result.text[segment++]);
-    preview.pages.push_back({page.page_number, std::move(text)});
+    preview.pages.push_back({page.page_number, std::move(text), std::nullopt});
   }
   return preview;
 }
@@ -152,7 +152,7 @@ holder::contract::NewTranslation translate_planned_pages(
   holder::contract::NewTranslation result{source.revision, source.target_language, {}, {}};
   result.pages.reserve(source.pages.size());
   for (auto& page : source.pages)
-    result.pages.push_back({page.page_number, std::move(page.text)});
+    result.pages.push_back({page.page_number, std::move(page.text), std::nullopt});
 
   std::string models;
   for (const auto& [language, indices] : plan.batches) {
@@ -175,19 +175,12 @@ holder::contract::NewTranslation translate_planned_pages(
     result.provenance.source_language.reset();
     if (!models.empty()) result.provenance.model = std::move(models);
   }
-  if (!plan.unclassified_pages.empty()) {
-    std::string note = plan.unclassified_pages.size() == 1 ? "Review unchanged page "
-                                                           : "Review unchanged pages ";
-    constexpr std::size_t displayed_pages = 10;
-    for (std::size_t i = 0; i < std::min(plan.unclassified_pages.size(), displayed_pages); ++i) {
-      if (i != 0) note += ", ";
-      note += std::to_string(plan.unclassified_pages[i]);
+  auto unclassified = plan.unclassified_pages.begin();
+  for (auto& page : result.pages) {
+    if (unclassified != plan.unclassified_pages.end() && *unclassified == page.source_page_number) {
+      page.language_unclassified = true;
+      ++unclassified;
     }
-    if (plan.unclassified_pages.size() > displayed_pages)
-      note += " and " + std::to_string(plan.unclassified_pages.size() - displayed_pages) + " more";
-    note += ". Language detection was inconclusive.";
-    if (result.provenance.instructions) note += "\n" + *result.provenance.instructions;
-    result.provenance.instructions = std::move(note);
   }
   return result;
 }

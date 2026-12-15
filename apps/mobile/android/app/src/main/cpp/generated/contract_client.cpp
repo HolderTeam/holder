@@ -1430,12 +1430,14 @@ jobject to_java_holder_document_revision(JNIEnv* env, const holder_document_revi
 jobject to_java_holder_translation_page(JNIEnv* env, const holder_translation_page& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/TranslationPage");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(ILjava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(ILjava/lang/String;Ljava/lang/Boolean;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[2] = {};
+  jvalue args[3] = {};
   args[0].i = static_cast<jint>(value.source_page_number);
   args[1].l = locals.add(string(env, value.text));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add((value.language_unclassified ? box_bool(env, *value.language_unclassified) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -3001,6 +3003,7 @@ bool from_java_holder_translation_page(JNIEnv* env, jobject object, holder_trans
   if (!type) return false;
   static const jfieldID field_source_page_number = env->GetFieldID(type, "sourcePageNumber", "I");
   static const jfieldID field_text = env->GetFieldID(type, "text", "Ljava/lang/String;");
+  static const jfieldID field_language_unclassified = env->GetFieldID(type, "languageUnclassified", "Ljava/lang/Boolean;");
   out = holder_translation_page{};
   out.source_page_number = static_cast<decltype(out.source_page_number)>(env->GetIntField(object, field_source_page_number));
   {
@@ -3008,6 +3011,18 @@ bool from_java_holder_translation_page(JNIEnv* env, jobject object, holder_trans
     jobject item = locals.add(env->GetObjectField(object, field_text));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.text)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_language_unclassified));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<std::remove_cv_t<decltype(out.language_unclassified)>>>>();
+      *held = unbox_bool(env, item);
+      out.language_unclassified = held;
+    } else {
+      out.language_unclassified = nullptr;
+    }
   }
   return !env->ExceptionCheck();
 }

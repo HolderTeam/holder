@@ -20,6 +20,8 @@ data class TranslationPage(
     val sourcePageNumber: Int,
     /** The translated text for this page. It may be empty. */
     val text: String,
+    /** True when automatic translation kept this page verbatim because its language was inconclusive. */
+    val languageUnclassified: Boolean? = null,
 )
 
 /** How the translation was generated, with commit history recording later edits. */
