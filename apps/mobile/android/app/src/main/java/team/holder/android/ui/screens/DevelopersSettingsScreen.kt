@@ -88,18 +88,15 @@ private fun HelpImproveHolder(modifier: Modifier, onOpenIssue: () -> Unit) {
     OutlinedCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Help us improve Holder", style = MaterialTheme.typography.titleMedium)
+            Text("Congratulations, you've found the developer settings!", style = MaterialTheme.typography.bodyMedium)
             Text(
-                "Holder is an open-source project, and we'd love your help making it better.",
+                "Holder is an open-source project, and we want you to be part of it. We need testers, curious " +
+                    "users and people with good ideas.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                "Congratulations, you've found the developer settings! We want you to be part of the project. " +
-                    "We're looking for testers, curious users and people with good ideas.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                "If something went wrong, something could work better, or you have an idea for a new feature, " +
-                    "please open an issue on GitHub. That's a valuable contribution to the project.",
+                "Found a bug? Think something could work better? Have an idea for a new feature? Please open an " +
+                    "issue on GitHub. Your feedback is a valuable contribution to the project.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             TextButton(onClick = onOpenIssue, modifier = Modifier.align(Alignment.End)) { Text("Open an issue") }
