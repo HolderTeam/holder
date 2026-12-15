@@ -547,10 +547,10 @@ private fun AttachmentRow(
             ),
         )
         if (pdfOpen && pdf != null) {
-            // A readable title where there is one: an older file name can be a UUID.
+            // A readable title where there is one: an older file name can be a UUID. Without one,
+            // the viewer falls back to its saved text, then the file name.
             val title = primary?.title
                 ?: summary?.title
-                ?: pdf.displayName
             PdfAttachmentViewer(
                 projectId, pdf.asset, pdf.displayName,
                 title = title,

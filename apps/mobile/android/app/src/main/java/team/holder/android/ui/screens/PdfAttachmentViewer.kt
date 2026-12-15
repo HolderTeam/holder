@@ -64,6 +64,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -280,11 +281,13 @@ internal fun PdfAttachmentViewer(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // An older file name can be a UUID, so the saved text's title comes first.
-                        val heading = title
-                            ?: savedExtraction?.getOrNull()?.let { firstLine(it.pages.map(ExtractionPage::text)) }
-                            ?: displayName
-                        Text(heading, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val heading = pdfViewerTitle(title, savedExtraction?.getOrNull()?.pages, displayName)
+                        Text(
+                            heading,
+                            modifier = Modifier.weight(1f).testTag(PDF_VIEWER_TITLE_TAG),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         if (!showLayers && textViews.isNotEmpty()) {
                             PdfViewSelector(textView?.label ?: "PDF", textViews, selectView)
                         }
@@ -424,6 +427,15 @@ internal fun PdfAttachmentViewer(
         }
     }
 }
+
+internal const val PDF_VIEWER_TITLE_TAG = "pdf-viewer-title"
+
+/**
+ * The viewer's header: [title], else the first line of the saved text, else [fileName]. An older
+ * file name can be a UUID, so it comes last.
+ */
+internal fun pdfViewerTitle(title: String?, savedPages: List<ExtractionPage>?, fileName: String): String =
+    title ?: savedPages?.let { pages -> firstLine(pages.map { it.text }) } ?: fileName
 
 /** The first line of [pages] with any text, trimmed, as core titles a saved text. */
 internal fun firstLine(pages: List<String>): String? =

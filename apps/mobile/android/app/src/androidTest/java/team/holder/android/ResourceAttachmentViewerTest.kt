@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.isNotSelected
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -88,6 +90,7 @@ import team.holder.android.resource.recognizeImageAttachment
 import team.holder.android.ui.screens.OnDeviceMlKitPrompt
 import team.holder.android.ui.markdown.HolderMarkdownViewer
 import team.holder.android.ui.screens.CardEditScreen
+import team.holder.android.ui.screens.PDF_VIEWER_TITLE_TAG
 import team.holder.android.ui.screens.PdfAttachmentViewer
 import team.holder.android.ui.screens.PrivacySettingsScreen
 import team.holder.android.ui.screens.ResourcesScreen
@@ -447,7 +450,11 @@ class ResourceAttachmentViewerTest {
         openPdf(fixture)
         awaitPdfPage(1)
         awaitText("PDF")
-        val title = composeRule.onNode(hasText("sample.pdf") and hasAnyAncestor(isDialog()))
+        // The header titles the PDF from its saved text, not its file name.
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            composeRule.onNode(hasTestTag(PDF_VIEWER_TITLE_TAG) and hasText("First extracted page")).isDisplayed()
+        }
+        val title = composeRule.onNodeWithTag(PDF_VIEWER_TITLE_TAG)
         val titleCenter = title.fetchSemanticsNode().boundsInRoot.center.y
         val menuCenter = composeRule.onNodeWithText("PDF").fetchSemanticsNode().boundsInRoot.center.y
         val closeCenter = composeRule.onNodeWithText("Close").fetchSemanticsNode().boundsInRoot.center.y
@@ -598,7 +605,10 @@ class ResourceAttachmentViewerTest {
         openPdf(fixture)
         awaitText("PDF file is unavailable")
         selectPdfView("PDF", "Extracted text")
-        awaitText("First extracted page")
+        // The header shows the same line, as the PDF's title.
+        composeRule.waitUntil(backgroundWorkTimeoutMs) {
+            composeRule.onNode(hasText("First extracted page") and !hasTestTag(PDF_VIEWER_TITLE_TAG)).isDisplayed()
+        }
         selectPdfView("Extracted text", "fr")
         awaitText("Première page")
         composeRule.onNodeWithText("Next").performClick()
@@ -735,9 +745,11 @@ class ResourceAttachmentViewerTest {
             composeRule.onNodeWithText("Download Swahili (about 30 MB)").assertDoesNotExist()
             composeRule.onNodeWithText("Current English title (First extracted page)").performClick()
             val dialog = hasAnyAncestor(isDialog())
+            val header = hasTestTag(PDF_VIEWER_TITLE_TAG)
             composeRule.waitUntil(backgroundWorkTimeoutMs) {
-                composeRule.onNode(hasText("Current English title") and dialog).isDisplayed()
+                composeRule.onNode(hasText("Current English title") and dialog and !header).isDisplayed()
             }
+            composeRule.onNode(header and hasText("Current English title")).assertIsDisplayed()
             composeRule.onNode(hasText("English") and dialog).assertIsSelected()
             composeRule.onNode(hasText("Text") and dialog).performClick()
             composeRule.waitUntil(backgroundWorkTimeoutMs) {
