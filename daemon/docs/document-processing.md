@@ -10,9 +10,12 @@ The Ubuntu daemon package recommends English and French Tesseract data,
 which standard APT installs include. The Windows, macOS, and Linux AppImage
 bundles include pinned English and French Tesseract data and its Apache-2.0
 license. The daemon locates the bundled data relative to its executable.
-Automatic recognition defaults to `eng`. Set `HOLDER_OCR_LANGUAGE` to
-an installed language such as `fra` or a Tesseract language combination
-such as `eng+fra`. Set `TESSDATA_PREFIX` to use a specific directory
+Background PDF extraction can select an installed OCR language when local
+language detection is enabled. It falls back to English (`eng`) when it
+cannot select one. Set `HOLDER_OCR_LANGUAGE` to override automatic selection
+with an installed language such as `fra` or a combination such as `eng+fra`.
+Automatic image OCR uses the same setting and defaults to English.
+Set `TESSDATA_PREFIX` to use a specific directory
 of `.traineddata` files in place of bundled OCR data. Attachment import and
 PDF embedded-text extraction continue if any requested language data is
 unavailable. The daemon retries those skipped PDF pages at startup and
@@ -40,7 +43,7 @@ conformance tests to exercise the real download.
 An existing saved PDF extraction can pick up OCR through a reviewed rerun.
 The extraction preview API accepts an optional `ocr_language` query
 parameter with one installed language code such as `deu`. It applies to
-that preview and leaves automatic OCR on the daemon's configured language.
+that preview.
 If recognition is needed and the selected language data is unavailable,
 the preview returns an error. Accept a preview to save its recognized text.
 After saving, `GET /projects/{project_id}/extractions/{resource_id}/ocr`
@@ -234,8 +237,7 @@ skips inconclusive text windows and requires at least one conclusive language
 finding. If findings disagree, there is no conclusive finding, or the detected
 language has no usable configuration, the preview asks for an explicit choice.
 Automatic selection uses installed capabilities and never downloads a pack.
-Omitting the preview language continues to use the configured default, as
-does background OCR.
+Omitting the preview language uses the configured default.
 
 Translation previews use the same language detection Action on saved text
 when the source language is omitted. The translation job exposes the Action
