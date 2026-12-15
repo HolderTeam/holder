@@ -138,7 +138,7 @@ class CardListBoardMoveTest {
                 .fetchSemanticsNodes().isEmpty()
         ) {
             composeRule.onAllNodesWithContentDescription("View: Board").onFirst().performClick()
-            composeRule.onAllNodesWithText("Reorder").onFirst().performClick()
+            composeRule.onNodeWithText("Reorder board").performClick()
             composeRule.waitUntil(backgroundWorkTimeoutMs) {
                 composeRule.onAllNodesWithContentDescription("Reorder $draggedTitle", useUnmergedTree = true)
                     .fetchSemanticsNodes().isNotEmpty()

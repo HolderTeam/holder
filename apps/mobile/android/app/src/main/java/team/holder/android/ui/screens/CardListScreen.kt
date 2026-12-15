@@ -372,7 +372,7 @@ fun CardListScreen(
                             if (boardViewEnabled) {
                                 HorizontalDivider()
                                 DropdownMenuItem(
-                                    text = { Text("Reorder") },
+                                    text = { Text("Reorder board") },
                                     leadingIcon = { Icon(painterResource(R.drawable.ic_drag_handle), contentDescription = null) },
                                     onClick = {
                                         orderMenuOpen = false
