@@ -95,6 +95,7 @@ ExtractionPreview preview_pdf_extraction(
         *git_ops,
         source,
         stop,
+        holder::extraction::ExtractionMode::Reviewed,
         ocr_language
     );
   } catch (const holder::privacy::PrivacyError&) {

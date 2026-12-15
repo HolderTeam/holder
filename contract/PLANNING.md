@@ -40,8 +40,12 @@ engine access. Adding an alternative Action means supplying another
 candidate to the same Planner.
 
 The daemon's [execution loop](../daemon/src/planning/Execution.h) retires
-each candidate after it runs, then plans again. The OCR review flow and
+each candidate after it runs, then plans again. PDF extraction and
 translation both register [Detect Language](../daemon/src/translation/LanguageAction.cpp).
+Background PDF extraction uses the planner when no OCR language override
+is configured and falls back to the default recognizer if the plan cannot
+select an installed language. The reviewed Automatic option asks the user
+to choose a language in that case.
 Android can call the generated context-free Planner through JNI with its
 own process-local capabilities. Its current Latin OCR recognizer does not
 select a language pack.
