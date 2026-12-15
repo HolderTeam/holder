@@ -90,6 +90,7 @@ import team.holder.android.ui.screens.ConnectionsScreen
 import team.holder.android.ui.screens.CardListScreen
 import team.holder.android.ui.screens.CardViewPagerScreen
 import team.holder.android.ui.screens.CardViewScreen
+import team.holder.android.ui.screens.DevelopersSettingsScreen
 import team.holder.android.ui.screens.DiagnosticsSettingsScreen
 import team.holder.android.ui.screens.LanguagesSettingsScreen
 import team.holder.android.ui.screens.PrivacySettingsScreen
@@ -803,7 +804,7 @@ private fun HolderNavHost(
         )
     }
 
-    // Jumps straight to Settings > Diagnostics when opened via a background-reliability
+    // Jumps straight to Settings > Developers > Diagnostics when opened via a background-reliability
     // notification's tap target (see team.holder.android.diagnostics.ReliabilityNotifier) --
     // same onCreate/onNewIntent shape as pendingNewCardShortcut above, just without a
     // project-choice step to defer to.
@@ -953,7 +954,7 @@ private fun HolderNavHost(
                 onStorageClick = { navController.navigate("settings/storage") },
                 onPrivacyClick = { navController.navigate("settings/privacy") },
                 onLanguagesClick = { navController.navigate("settings/languages") },
-                onDiagnosticsClick = { navController.navigate("settings/diagnostics") },
+                onDevelopersClick = { navController.navigate("settings/developers") },
                 onAboutClick = { navController.navigate("settings/about") },
                 onRecoverProjectClick = {
                     openedRecoveryToken = null
@@ -990,6 +991,12 @@ private fun HolderNavHost(
         }
         composable("settings/languages/translation") {
             TranslationLanguagesScreen(onBack = { navController.popBackStack() })
+        }
+        composable("settings/developers") {
+            DevelopersSettingsScreen(
+                onBack = { navController.popBackStack() },
+                onDiagnosticsClick = { navController.navigate("settings/diagnostics") },
+            )
         }
         composable("settings/diagnostics") {
             DiagnosticsSettingsScreen(onBack = { navController.popBackStack() })

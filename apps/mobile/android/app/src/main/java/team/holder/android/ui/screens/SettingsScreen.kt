@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 /**
  * The Settings index -- one row per subpage, each its own screen/back-stack entry
  * (AppearanceSettingsScreen, EditorSettingsScreen, BackupSettingsScreen, SyncSettingsScreen,
- * StorageSettingsScreen, PrivacySettingsScreen, LanguagesSettingsScreen, DiagnosticsSettingsScreen, AboutSettingsScreen). Split out of what used to be one long scrolling
+ * StorageSettingsScreen, PrivacySettingsScreen, LanguagesSettingsScreen, DevelopersSettingsScreen, AboutSettingsScreen). Split out of what used to be one long scrolling
  * screen once it grew too long to navigate comfortably -- Theme, Font, Editor prefs, Backup,
  * GitHub, Google Drive and S3 all stacked in a single Column. Each subpage now owns its own
  * scroll position and remembered dialog/menu state instead of all of it living together
@@ -39,7 +39,7 @@ fun SettingsScreen(
     onStorageClick: () -> Unit,
     onPrivacyClick: () -> Unit,
     onLanguagesClick: () -> Unit,
-    onDiagnosticsClick: () -> Unit,
+    onDevelopersClick: () -> Unit,
     onAboutClick: () -> Unit,
     onRecoverProjectClick: () -> Unit,
 ) {
@@ -64,7 +64,7 @@ fun SettingsScreen(
             SettingsIndexRow("Import Project", "Import an existing project", onRecoverProjectClick)
             SettingsIndexRow("Privacy", "Text and language features", onPrivacyClick)
             SettingsIndexRow("Languages", "Translation", onLanguagesClick)
-            SettingsIndexRow("Diagnostics", "Activity log", onDiagnosticsClick)
+            SettingsIndexRow("Developers", "Detailed logs, diagnostics", onDevelopersClick)
             SettingsIndexRow("About", "Version", onAboutClick)
         }
     }
