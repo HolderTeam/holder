@@ -951,6 +951,7 @@ private fun HolderNavHost(
                     navController.navigate("recover-project")
                 },
                 onSettingsClick = { navController.navigate("settings") },
+                onSearchClick = { navController.navigate("search") },
             )
         }
         composable("settings") {

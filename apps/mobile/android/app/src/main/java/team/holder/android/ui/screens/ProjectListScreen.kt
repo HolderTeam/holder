@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -95,6 +96,8 @@ fun ProjectListScreen(
     onProjectSettingsClick: (HolderProject) -> Unit,
     onRecoverProjectClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    /** Search across every project, as from the start screen. */
+    onSearchClick: () -> Unit = {},
     /** Back to the start screen; null hides the arrow (the list is then the root). */
     onBack: (() -> Unit)? = null,
 ) {
@@ -186,6 +189,9 @@ fun ProjectListScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onSearchClick) {
+                        Icon(Icons.Filled.Search, contentDescription = "Search")
+                    }
                     IconButton(onClick = onSettingsClick) {
                         Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
