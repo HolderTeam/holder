@@ -106,6 +106,7 @@ import team.holder.android.ui.HelpState
 import team.holder.android.ui.rememberHelpState
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.filled.Close
 
 private const val SEARCH_DEBOUNCE_MS = 300L
 
@@ -147,6 +148,10 @@ fun CardListScreen(
     val listOrder = listOrderSetting ?: CardListOrder.LAST_MODIFIED
     var orderMenuOpen by remember { mutableStateOf(false) }
     var overflowOpen by remember { mutableStateOf(false) }
+    // Board's Reorder mode: drag handles show, and long-press menus are off so a press on a
+    // handle drags rather than opening the menu. Only meaningful on Board.
+    var reorderingSetting by remember(projectId) { mutableStateOf(false) }
+    val reordering = reorderingSetting && boardViewEnabled
     // "What is a Card?" starts open the first few times, then folds down to a link.
     val help = rememberHelpState("card")
     var currentParentId by remember(projectId) { mutableStateOf<String?>(null) }
@@ -164,7 +169,9 @@ fun CardListScreen(
     fun wanted() = CardsLoad(boardViewEnabled, currentParentId, if (boardViewEnabled) null else listOrder)
 
     fun navigateUpOrBack() {
-        if (boardViewEnabled && currentParentId != null) {
+        if (reordering) {
+            reorderingSetting = false
+        } else if (boardViewEnabled && currentParentId != null) {
             val popped = breadcrumbs.dropLast(1)
             breadcrumbs = popped
             currentParentId = popped.lastOrNull()?.first
@@ -325,7 +332,17 @@ fun CardListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (reordering) {
+                TopAppBar(
+                    title = { Text("Reorder") },
+                    navigationIcon = {
+                        IconButton(onClick = { reorderingSetting = false }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Stop reordering")
+                        }
+                    },
+                    actions = { TextButton(onClick = { reorderingSetting = false }) { Text("Done") } },
+                )
+            } else TopAppBar(
                 title = { ProjectSwitcherTitle(projectId, projectTitle, onSwitchProject, onAllProjects) },
                 navigationIcon = {
                     IconButton(onClick = { navigateUpOrBack() }) {
@@ -351,6 +368,17 @@ fun CardListScreen(
                             ViewMenuItem("List", "Every card", !boardViewEnabled) {
                                 orderMenuOpen = false
                                 scope.launch { HolderSettings.setBoardViewEnabled(context, false) }
+                            }
+                            if (boardViewEnabled) {
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Reorder") },
+                                    leadingIcon = { Icon(painterResource(R.drawable.ic_drag_handle), contentDescription = null) },
+                                    onClick = {
+                                        orderMenuOpen = false
+                                        reorderingSetting = true
+                                    },
+                                )
                             }
                             // Board keeps each folder's own order, so the choice is the plain list's only.
                             if (!boardViewEnabled) {
@@ -392,8 +420,10 @@ fun CardListScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onCreateCard) {
-                Icon(Icons.Filled.Add, contentDescription = "New card")
+            if (!reordering) {
+                FloatingActionButton(onClick = onCreateCard) {
+                    Icon(Icons.Filled.Add, contentDescription = "New card")
+                }
             }
         },
     ) { innerPadding ->
@@ -445,6 +475,14 @@ fun CardListScreen(
                 }
             }
 
+            if (reordering) {
+                Text(
+                    "Drag ≡ to move a card. Drop it on a folder to put it inside.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
             // Pulling the list down syncs this project now.
             PullToRefreshBox(
                 isRefreshing = syncing,
@@ -494,6 +532,11 @@ fun CardListScreen(
                             cardPendingMoveInto = it
                         },
                         boardViewEnabled = boardViewEnabled,
+                        reordering = reordering,
+                        onReorderRequested = {
+                            menuOpenFor = null
+                            reorderingSetting = true
+                        },
                         help = help,
                         // At the top level only: a new card goes there, not into the open folder.
                         onWriteFirstCard = onCreateCard.takeIf { breadcrumbs.isEmpty() },
@@ -605,6 +648,8 @@ private fun CardListBody(
     onCreateChildCardRequested: (HolderCard) -> Unit,
     onMoveIntoRequested: (HolderCard) -> Unit,
     boardViewEnabled: Boolean,
+    reordering: Boolean,
+    onReorderRequested: () -> Unit,
     help: HelpState,
     onWriteFirstCard: (() -> Unit)?,
     listOrder: CardListOrder,
@@ -694,7 +739,7 @@ private fun CardListBody(
                                 // The rows keep their content vertically centred, as before Material 3
                                 // 1.5 (whose default tops it on taller rows): DragHandle takes the
                                 // finger to be at the middle of its row when it works out the drop.
-                                val trailing: (@Composable () -> Unit)? = if (boardViewEnabled) {
+                                val trailing: (@Composable () -> Unit)? = if (reordering) {
                                     {
                                         DragHandle(
                                             card = card,
@@ -720,7 +765,7 @@ private fun CardListBody(
                                         modifier = Modifier
                                             .combinedClickable(
                                                 onClick = { onDrillIn(card) },
-                                                onLongClick = { onLongClick(card.cardId) },
+                                                onLongClick = { if (!reordering) onLongClick(card.cardId) },
                                             )
                                             .semantics {
                                                 contentDescription = "${card.title}, folder, " +
@@ -753,7 +798,7 @@ private fun CardListBody(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.combinedClickable(
                                             onClick = { onCardClick(card.cardId, card.title) },
-                                            onLongClick = { onLongClick(card.cardId) },
+                                            onLongClick = { if (!reordering) onLongClick(card.cardId) },
                                         ),
                                     )
                                 }
@@ -772,6 +817,11 @@ private fun CardListBody(
                                 onDismissRequest = onDismissMenu,
                             ) {
                                 if (boardViewEnabled) {
+                                    DropdownMenuItem(
+                                        text = { Text("Reorder") },
+                                        onClick = onReorderRequested,
+                                    )
+                                    HorizontalDivider()
                                     DropdownMenuItem(
                                         text = { Text("Create Child Card") },
                                         onClick = { onCreateChildCardRequested(card) },
