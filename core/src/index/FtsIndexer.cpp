@@ -97,7 +97,7 @@ void insert_translation_pages(holder::platform::Db& db, const std::string& id) {
   if (language == translation->metadata.end() || language->second.size() != 1 ||
       language->second.front() != "en")
     return;
-  const auto source = holder::resource::pdf_translation_attachment(db, *translation);
+  const auto source = holder::resource::pdf_translation_attachment(*translation);
   if (!source) return;
   constexpr auto sql = R"sql(
 INSERT INTO pdf_pages_fts(resource_id, project_id, metadata, source_resource_id,

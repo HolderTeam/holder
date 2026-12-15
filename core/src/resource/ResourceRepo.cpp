@@ -435,17 +435,8 @@ std::vector<ResourceRepo::TranslationSource> ResourceRepo::translation_sources_f
 ) const {
   Statement stmt(
       db_.handle(),
-      "WITH candidates AS ("
-      " SELECT resource_id FROM resource_metadata "
-      " WHERE property = 'translation.source.asset_id' AND value_index = 0 AND value = ? "
-      " UNION ALL "
-      " SELECT r.resource_id FROM resources r "
-      " WHERE r.project_id = ? AND r.type = 'holder.translation' AND NOT EXISTS ("
-      "   SELECT 1 FROM resource_metadata a WHERE a.resource_id = r.resource_id "
-      "   AND a.property = 'translation.source.asset_id' AND a.value_index = 0"
-      " )) "
       "SELECT r.resource_id, s.value, rev.value, r.label, r.created_at, automatic.value = 'true' "
-      "FROM candidates c "
+      "FROM resource_metadata c "
       "JOIN resources r ON r.resource_id = c.resource_id "
       "JOIN resource_metadata s ON s.resource_id = r.resource_id "
       "AND s.property = 'translation.source.resource_id' AND s.value_index = 0 "
@@ -455,13 +446,13 @@ std::vector<ResourceRepo::TranslationSource> ResourceRepo::translation_sources_f
       "AND o.property = 'translation.save_order' AND o.value_index = 0 "
       "LEFT JOIN resource_metadata automatic ON automatic.resource_id = r.resource_id "
       "AND automatic.property = 'translation.automatic' AND automatic.value_index = 0 "
-      "WHERE r.project_id = ? AND r.type = 'holder.translation' "
+      "WHERE c.property = 'translation.source.asset_id' AND c.value_index = 0 AND c.value = ? "
+      "AND r.project_id = ? AND r.type = 'holder.translation' "
       "ORDER BY COALESCE(CAST(o.value AS INTEGER), r.created_at * 1000000) DESC, r.resource_id;",
       "prepare list asset translation sources failed"
   );
   bind_text(stmt.get(), 1, asset_id);
   bind_text(stmt.get(), 2, project_id);
-  bind_text(stmt.get(), 3, project_id);
   std::vector<TranslationSource> result;
   int rc;
   while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW)

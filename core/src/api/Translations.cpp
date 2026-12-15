@@ -476,7 +476,6 @@ std::vector<TranslationReference> list_asset_translations(
 namespace holder::resource {
 
 std::optional<holder::contract::ExtractionSource> pdf_translation_attachment(
-    holder::platform::Db& db,
     const holder::model::Resource& translation
 ) {
   if (translation.type != translation_resource_type) return std::nullopt;
@@ -486,23 +485,8 @@ std::optional<holder::contract::ExtractionSource> pdf_translation_attachment(
     const auto asset = field(translation.metadata, source_asset);
     const auto hash = field(translation.metadata, attachment_hash);
     if (resource && asset && hash) return ExtractionSource{*resource, *asset, *hash};
-
-    // Older translations only keep the pinned extraction. Resolve that revision so a
-    // changed or reused extraction ID cannot point search at a different attachment.
-    const auto project = holder::project::ProjectRepo(db).get(translation.project_id);
-    if (!project) return std::nullopt;
-    const auto reference = DocumentRevision{
-        required(translation.metadata, source_id),
-        required(translation.metadata, source_commit)
-    };
-    const holder::privacy::ProjectKeyScope keys;
-    holder::git::GitRepo repo;
-    repo.open_existing(project->root_path);
-    auto extraction = read_extraction_revision(repo, *project, reference);
-    if (translatable_operation(extraction.provenance.operation))
-      return std::move(extraction.source);
-  } catch (const std::exception&) {
-    // Rebuildable search can omit a source whose history or key is unavailable.
+  } catch (const DataCorrupted&) {
+    // Rebuildable search can omit a translation whose metadata is malformed.
   }
   return std::nullopt;
 }

@@ -923,20 +923,6 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         assert [
             page[span["start_byte"]:span["end_byte"]].decode() for span in english_hit["page_match_ranges"]
         ] == ["Cobalt", "sapphire"]
-        # Translations saved before indexing only carry the pinned extraction revision.
-        path, = Path(root).glob(f"resources/**/{english_id}.json")
-        manifest = json.loads(path.read_text())
-        metadata = manifest["resource"]["metadata"]
-        for key in ("resource_id", "plaintext_sha256"):
-            del metadata[f"translation.attachment.{key}"]
-        path.write_text(json.dumps(manifest))
-        subprocess.run(
-            ["git", "-C", root, "-c", "user.name=Holder Test", "-c", "user.email=test@example.invalid",
-             "commit", "-m", "Recreate translation without attachment metadata", "--", str(path)],
-            check=True, capture_output=True,
-        )
-        api.call("rebuild_project", request={"project_id": project})
-        assert english_hits() == [english_hit]
         api.call("delete_resource", project_id=project, resource_id=english_id)
         assert english_hits() == []
         correction = ["First page", "Corrected page two"]

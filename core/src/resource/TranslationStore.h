@@ -8,8 +8,8 @@ namespace holder::resource {
 
 inline constexpr auto translation_suppression_type = "translation_suppression";
 
+// The PDF a translation was made from, for search; nullopt for other translations.
 std::optional<holder::contract::ExtractionSource> pdf_translation_attachment(
-    holder::platform::Db& db,
     const holder::model::Resource& translation
 );
 
