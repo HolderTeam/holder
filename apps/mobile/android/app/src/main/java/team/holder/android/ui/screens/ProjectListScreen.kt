@@ -86,6 +86,8 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.first
 import team.holder.android.HolderSettings
 import team.holder.android.contract.ListCardsOrder
+import team.holder.android.ui.HelpBox
+import team.holder.android.ui.rememberHelpState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,13 +127,8 @@ fun ProjectListScreen(
     var activityByProject by remember { mutableStateOf<Map<String, ProjectCardActivity>>(emptyMap()) }
     // Each project's most recently edited card titles, so it can be recognised by what's in it.
     var recentTitles by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
-    // "What is a Project?" starts open the first few times, then folds down to a link. Null until read.
-    var helpOpen by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(Unit) {
-        val views = HolderSettings.projectHelpViews(context).first()
-        helpOpen = views < PROJECT_HELP_OPEN_VIEWS
-        if (views < PROJECT_HELP_OPEN_VIEWS) HolderSettings.setProjectHelpViews(context, views + 1)
-    }
+    // "What is a Project?" starts open the first few times, then folds down to a link.
+    val help = rememberHelpState("project")
     var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     var syncing by remember { mutableStateOf(false) }
     val localNetwork = rememberLocalNetworkPermission()
@@ -385,16 +382,16 @@ fun ProjectListScreen(
                                     }
                                 }
                                 item(key = "project-help") {
-                                    helpOpen?.let { open ->
-                                        ProjectHelp(
-                                            open = open,
-                                            onOpenChange = { nowOpen ->
-                                                helpOpen = nowOpen
-                                                // Hidden by hand: don't open it by itself again.
-                                                if (!nowOpen) scope.launch { HolderSettings.setProjectHelpViews(context, PROJECT_HELP_OPEN_VIEWS) }
-                                            },
-                                            onImport = onRecoverProjectClick,
-                                        )
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                        HelpBox(help, "What is a Project?", PROJECT_HELP)
+                                        TextButton(onClick = onRecoverProjectClick) {
+                                            Icon(
+                                                painterResource(R.drawable.ic_restore),
+                                                contentDescription = null,
+                                                modifier = Modifier.padding(end = 8.dp),
+                                            )
+                                            Text("Import a project")
+                                        }
                                     }
                                 }
                             }
@@ -582,9 +579,6 @@ fun ProjectListScreen(
 }
 
 
-/** How many visits to the project list open "What is a Project?" by itself. */
-private const val PROJECT_HELP_OPEN_VIEWS = 3
-
 /** How many of each project's most recently edited cards its tile names. */
 private const val PROJECT_RECENT_TITLES = 3
 
@@ -601,45 +595,14 @@ private fun projectRecentTitles(projects: List<HolderProject>): Map<String, List
         }.getOrNull()
     }.toMap()
 
-/** "What is a Project?", open as a box or folded down to a link, and the way to import one. */
-@Composable
-private fun ProjectHelp(open: Boolean, onOpenChange: (Boolean) -> Unit, onImport: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        if (open) {
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("What is a Project?", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "A Holder Project is a collection of cards, like a card index box or a filing cabinet, " +
-                            "but because it's digital, you don't have to worry about running out of space.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        "You start with one Project called Home. Don't rush to create more Projects before you " +
-                            "need them. Feel free to put everything in Home, whatever the subject. Holder has " +
-                            "powerful tools for tagging and organising your cards into hierarchies and groups.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        "Projects are particularly useful when you want to control who can access and contribute " +
-                            "to your knowledge. You might end up with a personal Project just for yourself, another " +
-                            "shared with your family, and a third for a group of friends with a shared hobby.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    TextButton(onClick = { onOpenChange(false) }, modifier = Modifier.align(Alignment.End)) {
-                        Text("Hide")
-                    }
-                }
-            }
-        } else {
-            TextButton(onClick = { onOpenChange(true) }) {
-                Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                Text("What is a Project?")
-            }
-        }
-        TextButton(onClick = onImport) {
-            Icon(painterResource(R.drawable.ic_restore), contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-            Text("Import a project")
-        }
-    }
-}
+/** "What is a Project?" */
+private val PROJECT_HELP = listOf(
+    "A Holder Project is a collection of cards, like a card index box or a filing cabinet, " +
+        "but because it's digital, you don't have to worry about running out of space.",
+    "You start with one Project called Home. Don't rush to create more Projects before you " +
+        "need them. Feel free to put everything in Home, whatever the subject. Holder has " +
+        "powerful tools for tagging and organising your cards into hierarchies and groups.",
+    "Projects are particularly useful when you want to control who can access and contribute " +
+        "to your knowledge. You might end up with a personal Project just for yourself, another " +
+        "shared with your family, and a third for a group of friends with a shared hobby.",
+)

@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -100,6 +101,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.produceState
+import team.holder.android.ui.HelpBox
+import team.holder.android.ui.HelpState
+import team.holder.android.ui.rememberHelpState
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.Arrangement
 
 private const val SEARCH_DEBOUNCE_MS = 300L
 
@@ -141,6 +147,8 @@ fun CardListScreen(
     val listOrder = listOrderSetting ?: CardListOrder.LAST_MODIFIED
     var orderMenuOpen by remember { mutableStateOf(false) }
     var overflowOpen by remember { mutableStateOf(false) }
+    // "What is a Card?" starts open the first few times, then folds down to a link.
+    val help = rememberHelpState("card")
     var currentParentId by remember(projectId) { mutableStateOf<String?>(null) }
     // (cardId, title) trail from the project root down to the folder currently open; root excluded.
     var breadcrumbs by remember(projectId) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -486,6 +494,9 @@ fun CardListScreen(
                             cardPendingMoveInto = it
                         },
                         boardViewEnabled = boardViewEnabled,
+                        help = help,
+                        // At the top level only: a new card goes there, not into the open folder.
+                        onWriteFirstCard = onCreateCard.takeIf { breadcrumbs.isEmpty() },
                         listOrder = listOrder,
                         projectTitle = projectTitle,
                         breadcrumbs = breadcrumbs,
@@ -594,6 +605,8 @@ private fun CardListBody(
     onCreateChildCardRequested: (HolderCard) -> Unit,
     onMoveIntoRequested: (HolderCard) -> Unit,
     boardViewEnabled: Boolean,
+    help: HelpState,
+    onWriteFirstCard: (() -> Unit)?,
     listOrder: CardListOrder,
     onNearEnd: () -> Unit,
     canLoadMore: Boolean,
@@ -614,7 +627,19 @@ private fun CardListBody(
             val parent = breadcrumbs.lastOrNull()
             val cards = if (boardViewEnabled) sortKeyOrderedSiblings(parent?.first, loaded) else loaded
             if (cards.isEmpty()) {
-                PullableMessage { Text("No cards yet") }
+                PullableMessage {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                        Text("No cards yet")
+                        if (onWriteFirstCard != null) {
+                            Button(onClick = onWriteFirstCard) { Text("Write your first card") }
+                        }
+                        HelpBox(help, "What is a Card?", CARD_HELP)
+                    }
+                }
             } else {
                 val lazyListState = rememberLazyListState()
                 // The next page loads as the end comes into view.
@@ -636,7 +661,8 @@ private fun CardListBody(
                 val dragState by dragStateHolder
                 val dropTarget by dropTargetHolder
 
-                LazyColumn(state = lazyListState) {
+                // Room at the end so the New card button never covers the last row or the help.
+                LazyColumn(state = lazyListState, contentPadding = PaddingValues(bottom = 88.dp)) {
                     items(cards, key = { it.cardId }) { card ->
                         val childCount = if (boardViewEnabled) card.childCount ?: 0 else 0
                         val isDragging = dragState?.cardId == card.cardId
@@ -806,7 +832,10 @@ private fun CardListBody(
                                 TextButton(onClick = onRetryMore) { Text("Retry") }
                             }
                         }
-                        ListEnd.None -> Unit
+                        // Once every card is shown, "What is a Card?" at the end, out of their way.
+                        ListEnd.None -> item(key = "card-help") {
+                            HelpBox(help, "What is a Card?", CARD_HELP, Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
+                        }
                     }
                 }
             }
@@ -1005,3 +1034,14 @@ private fun ViewMenuItem(label: String, detail: String?, chosen: Boolean, onClic
         modifier = Modifier.semantics { selected = chosen },
     )
 }
+
+
+/** "What is a Card?" */
+private val CARD_HELP = listOf(
+    "A card holds one thing worth keeping: a note, an idea, a recipe, a document or a photo. Write as " +
+        "much or as little as you like. The first line becomes its title.",
+    "Cards can hold other cards, like folders, so related things stay together. Board shows them that " +
+        "way, in your own order. List shows every card at once.",
+    "Don't worry about organising everything up front. Tags, links between cards and dates help you " +
+        "find things later, and search looks inside every card.",
+)
