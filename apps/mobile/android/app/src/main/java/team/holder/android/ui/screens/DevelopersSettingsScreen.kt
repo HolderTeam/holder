@@ -93,7 +93,7 @@ private fun HelpImproveHolder(modifier: Modifier, onOpenIssue: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                "If you've found your way to the developer settings, you're probably our kind of person. " +
+                "Congratulations, you've found the developer settings! We want you to be part of the project. " +
                     "We're looking for testers, curious users and people with good ideas.",
                 style = MaterialTheme.typography.bodyMedium,
             )
