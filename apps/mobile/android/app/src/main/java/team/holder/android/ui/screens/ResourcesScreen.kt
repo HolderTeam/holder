@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.onSubscription
@@ -72,6 +73,14 @@ import team.holder.android.language.languageDisplayName
 import team.holder.android.language.rememberLanguageDownload
 import team.holder.android.resource.AttachFlowConnectDialog
 import team.holder.android.resource.AttachmentIndexStage
+import team.holder.android.resource.AttachmentProgress
+import team.holder.android.resource.AttachmentRowText
+import team.holder.android.resource.RetryWork
+import team.holder.android.resource.attachmentProgress
+import team.holder.android.resource.attachmentRowText
+import team.holder.android.resource.currentTranslation
+import team.holder.android.resource.languageToOffer
+import team.holder.android.resource.waitKeys
 import team.holder.android.resource.AttachmentTranslationNeeds
 import team.holder.android.resource.attachmentIndexStage
 import team.holder.android.resource.createCameraCaptureUri
@@ -118,15 +127,23 @@ fun ResourcesScreen(
     val allowOcr = mlKitAllowed != false
     val primaryLanguage by remember(context) { PrimaryLanguage.flow(context) }
         .collectAsState(initial = TranslationModels.BUILT_IN)
-    val waits by remember(context, projectId) { AttachmentTranslationNeeds.observe(context, projectId) }
-        .collectAsState(initial = emptyMap())
+    // Null until the saved waits are read, so the waits already there can be told from new ones.
+    val savedWaits by remember(context, projectId) { AttachmentTranslationNeeds.observe(context, projectId) }
+        .collectAsState(initial = null)
+    val waits = if (mlKitAllowed == true) savedWaits.orEmpty() else emptyMap()
+    val retryWork by remember(context) { AttachmentTranslationNeeds.retryWork(context) }.collectAsState(initial = null)
     val downloaded by TranslationModels.downloaded.collectAsState()
     val modelChanges by TranslationModels.changes.collectAsState()
     val languageDownload = rememberLanguageDownload()
+    // The language to ask about once, when one of this card's attachments turns out to need it.
+    var offer by rememberSaveable(projectId, cardId) { mutableStateOf<String?>(null) }
+    var seenWaits by remember(projectId, cardId) { mutableStateOf<Set<String>?>(null) }
+    var askedWaits by remember(projectId, cardId) { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(mlKitAllowed) {
         if (mlKitAllowed == false) {
             review.dismiss()
             languageDownload.dismiss()
+            offer = null
         }
     }
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
@@ -185,6 +202,22 @@ fun ResourcesScreen(
                 summaries = emptyMap()
             }
         }
+    }
+
+    LaunchedEffect(savedWaits, summaries, downloaded, modelChanges, mlKitAllowed) {
+        val current = savedWaits ?: return@LaunchedEffect
+        val seen = seenWaits ?: waitKeys(current).also { seenWaits = it }
+        if (mlKitAllowed != true || offer != null) return@LaunchedEffect
+        val (key, language) = languageToOffer(
+            waits = current,
+            seen = seen,
+            asked = askedWaits,
+            extractions = summaries.values.mapNotNull { it.extractionId }.toSet(),
+            installed = downloaded.orEmpty(),
+            changing = modelChanges.keys,
+        ) ?: return@LaunchedEffect
+        askedWaits = askedWaits + key
+        offer = language
     }
 
     Scaffold(
@@ -249,10 +282,12 @@ fun ResourcesScreen(
                                     summaries = summaries,
                                     primaryLanguage = primaryLanguage,
                                     allowTranslation = mlKitAllowed == true,
-                                    waits = if (mlKitAllowed == true) waits else emptyMap(),
+                                    waits = waits,
                                     downloaded = downloaded.orEmpty(),
                                     modelChanges = modelChanges,
+                                    retryWork = retryWork,
                                     onDownload = languageDownload::request,
+                                    onRetry = { AttachmentTranslationNeeds.retry(context) },
                                 )
                             }
                         }
@@ -263,6 +298,21 @@ fun ResourcesScreen(
     }
 
     if (allowOcr && review.open) AttachmentTextDialog(review, onInsertText)
+    offer?.let { language ->
+        val name = languageDisplayName(language)
+        AlertDialog(
+            onDismissRequest = { offer = null },
+            title = { Text("Download $name?") },
+            text = { Text("This document is in $name. Holder needs $name to translate it (about 30 MB).") },
+            confirmButton = {
+                TextButton(onClick = {
+                    offer = null
+                    languageDownload.request(language)
+                }) { Text("Download") }
+            },
+            dismissButton = { TextButton(onClick = { offer = null }) { Text("Not now") } },
+        )
+    }
     if (mlKitAllowed == true) LanguageDownloadPrompt(languageDownload)
 
     viewerAttachment?.let { link ->
@@ -404,7 +454,9 @@ private fun AttachmentRow(
     waits: Map<String, List<String>>,
     downloaded: Set<String>,
     modelChanges: Map<String, LanguageModelState>,
+    retryWork: RetryWork?,
     onDownload: (String) -> Unit,
+    onRetry: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -413,10 +465,9 @@ private fun AttachmentRow(
     val kind = rememberResourceAttachmentKind(projectId, link.toCardId, displayName)
     val pdf = kind as? ResourceAttachmentKind.Pdf
     val summary = pdf?.let { summaries[it.asset.assetId] }
-    val primary = summary?.translations?.firstOrNull {
-        it.sourceIsCurrent == true && it.targetLanguage == primaryLanguage
-    }
-    val title = primary?.title ?: summary?.title ?: pdf?.displayName ?: displayName
+    val primary = currentTranslation(summary, primaryLanguage)
+    val text = pdf?.let { attachmentRowText(summary, it.displayName, primaryLanguage, ::languageDisplayName) }
+    val title = text?.headline ?: displayName
     var pdfOpen by rememberSaveable(projectId, link.toCardId) { mutableStateOf(false) }
 
     Column {
@@ -437,23 +488,26 @@ private fun AttachmentRow(
                     )
                 }
             },
-            content = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            content = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             supportingContent = when {
-                pdf != null -> ({
+                pdf != null && text != null -> ({
                     val stage by remember(context, projectId, pdf.asset) {
                         attachmentIndexStage(context, projectId, pdf.asset)
                     }.collectAsState(initial = null)
                     PdfAttachmentDetails(
-                        fileName = pdf.displayName,
-                        title = title,
-                        summary = summary,
-                        stage = stage.takeUnless {
-                            it == AttachmentIndexStage.Translating && (!allowTranslation || primary != null)
-                        },
-                        waiting = if (primary == null) summary?.extractionId?.let(waits::get) else null,
-                        downloaded = downloaded,
+                        text = text,
+                        progress = attachmentProgress(
+                            stage = stage.takeUnless {
+                                it == AttachmentIndexStage.Translating && (!allowTranslation || primary != null)
+                            },
+                            waiting = if (primary == null) summary?.extractionId?.let(waits::get) else null,
+                            installed = downloaded,
+                            changing = modelChanges.keys,
+                            retry = retryWork,
+                        ),
                         modelChanges = modelChanges,
                         onDownload = onDownload,
+                        onRetry = onRetry,
                     )
                 })
                 allowOcr && kind is ResourceAttachmentKind.Image && supportsAttachmentTextRecognition(kind.mediaType) ->
@@ -499,34 +553,17 @@ private fun AttachmentRow(
 
 @Composable
 private fun PdfAttachmentDetails(
-    fileName: String,
-    title: String,
-    summary: AttachmentSummary?,
-    stage: AttachmentIndexStage?,
-    waiting: List<String>?,
-    downloaded: Set<String>,
+    text: AttachmentRowText,
+    progress: AttachmentProgress?,
     modelChanges: Map<String, LanguageModelState>,
     onDownload: (String) -> Unit,
+    onRetry: () -> Unit,
 ) {
     Column {
-        summary?.title?.takeUnless { it == title }?.let {
-            Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        val fileDetails = listOfNotNull(
-            fileName.takeUnless { it == title },
-            summary?.pageCount?.let { if (it == 1) "1 page" else "$it pages" },
-        )
-        if (fileDetails.isNotEmpty()) Text(fileDetails.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val translations = summary?.translations.orEmpty()
-        val source = translations.firstOrNull { it.sourceIsCurrent == true }?.sourceLanguage
-        val layers = listOfNotNull(
-            summary?.title?.let { if (source == null) "Text" else "Text (${languageDisplayName(source)})" },
-        ) + translations.map { it.targetLanguage }.distinct().map { languageDisplayName(it) }
-        if (layers.isNotEmpty()) Text(layers.joinToString(" · "))
-
-        val missing = waiting.orEmpty().filterNot { it in downloaded }
-        when {
-            missing.isNotEmpty() -> missing.forEach { language ->
+        text.details?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        text.layers?.let { Text(it) }
+        when (progress) {
+            is AttachmentProgress.NeedsLanguages -> progress.languages.forEach { language ->
                 val name = languageDisplayName(language)
                 when (modelChanges[language]) {
                     LanguageModelState.WaitingForWifi -> Text("$name download waiting for Wi-Fi")
@@ -534,9 +571,21 @@ private fun PdfAttachmentDetails(
                     else -> TextButton(onClick = { onDownload(language) }) { Text("Download $name (about 30 MB)") }
                 }
             }
-            stage == AttachmentIndexStage.Reading -> Text("Reading text…")
-            stage == AttachmentIndexStage.Translating -> Text("Translating…")
-            waiting != null -> Text("Translation queued")
+            AttachmentProgress.Reading -> Text("Reading text…")
+            AttachmentProgress.Translating -> Text("Translating…")
+            AttachmentProgress.Queued -> Text("Translation queued")
+            AttachmentProgress.Stopped -> {
+                // A download that has just finished starts the retry worker a moment later.
+                var settled by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    delay(STOPPED_SETTLE_MS)
+                    settled = true
+                }
+                if (settled) TextButton(onClick = onRetry) { Text("Couldn't translate · Try again") }
+            }
+            null -> Unit
         }
     }
 }
+
+private const val STOPPED_SETTLE_MS = 2_000L

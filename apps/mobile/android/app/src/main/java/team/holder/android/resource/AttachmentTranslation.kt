@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -13,7 +14,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderAsset
@@ -289,7 +292,7 @@ internal object AttachmentTranslationNeeds {
     fun retry(context: Context, everything: Boolean = false) {
         if (all(context).isEmpty()) return
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            "attachment-translation-retry",
+            RETRY_WORK,
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             OneTimeWorkRequestBuilder<AttachmentTranslationRetryWorker>()
                 .setInputData(workDataOf(EVERYTHING to everything))
@@ -297,7 +300,18 @@ internal object AttachmentTranslationNeeds {
         )
     }
 
+    /** What the retry worker is doing, or null when it isn't queued or running. */
+    fun retryWork(context: Context): Flow<RetryWork?> =
+        WorkManager.getInstance(context.applicationContext).getWorkInfosForUniqueWorkFlow(RETRY_WORK).map { work ->
+            when {
+                work.any { it.state == WorkInfo.State.RUNNING } -> RetryWork.Running
+                work.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED } -> RetryWork.Queued
+                else -> null
+            }
+        }
+
     internal const val EVERYTHING = "everything"
+    private const val RETRY_WORK = "attachment-translation-retry"
 }
 
 /**

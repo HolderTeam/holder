@@ -715,7 +715,11 @@ class ResourceAttachmentViewerTest {
             awaitText("First extracted page")
             awaitText("sample.pdf · 2 pages")
             AttachmentTranslationNeeds.record(context, fixture.projectId, extraction.extractionId, listOf("sw"))
+            // Identified while Resources is open: asked once, then left to the row.
+            awaitText("Download Swahili?")
+            composeRule.onNodeWithText("Not now").performClick()
             awaitText("Download Swahili (about 30 MB)")
+            composeRule.onNodeWithText("Download Swahili?").assertDoesNotExist()
 
             HolderNative.createTranslation(
                 fixture.projectId,
@@ -726,9 +730,9 @@ class ResourceAttachmentViewerTest {
                     provenance = TranslationProvenance("desktop test translator", "1", sourceLanguage = "fr"),
                 ),
             )
-            awaitText("Current English title")
+            awaitText("Current English title (First extracted page)")
             composeRule.onNodeWithText("Download Swahili (about 30 MB)").assertDoesNotExist()
-            composeRule.onNodeWithText("Current English title").performClick()
+            composeRule.onNodeWithText("Current English title (First extracted page)").performClick()
             val dialog = hasAnyAncestor(isDialog())
             composeRule.waitUntil(backgroundWorkTimeoutMs) {
                 composeRule.onNode(hasText("Current English title") and dialog).isDisplayed()

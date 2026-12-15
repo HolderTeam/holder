@@ -1,0 +1,118 @@
+package team.holder.android.resource
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import team.holder.android.contract.AttachmentSummary
+import team.holder.android.contract.AttachmentTranslation
+
+class AttachmentStatusTest {
+    private val names = mapOf("fr" to "French", "en" to "English", "de" to "German")
+    private fun name(tag: String) = names.getValue(tag)
+
+    private fun translation(id: String, target: String, title: String?, current: Boolean? = true) =
+        AttachmentTranslation(
+            resourceId = id, targetLanguage = target, sourceLanguage = "fr", title = title,
+            processor = "mlkit", automatic = true, sourceIsCurrent = current,
+        )
+
+    private fun summary(title: String? = "Horaires", vararg translations: AttachmentTranslation) = AttachmentSummary(
+        resourceId = "r", assetId = "a", fileName = "bibliotheque.pdf", mediaType = "application/pdf",
+        title = title, pageCount = 12, extractionId = "x", translations = translations.toList(),
+    )
+
+    @Test
+    fun theRowShowsTheTranslatedTitleWithTheOriginalInBrackets() {
+        val text = attachmentRowText(
+            summary(translations = arrayOf(translation("t", "en", "Opening hours"))), "bibliotheque.pdf", "en", ::name,
+        )
+        assertEquals(
+            AttachmentRowText("Opening hours (Horaires)", "bibliotheque.pdf · 12 pages", "Text (French) · English"),
+            text,
+        )
+    }
+
+    @Test
+    fun textWithoutATitleIsStillListed() {
+        val text = attachmentRowText(summary(title = null), "bibliotheque.pdf", "en", ::name)
+        assertEquals(AttachmentRowText("bibliotheque.pdf", "12 pages", "Text"), text)
+    }
+
+    @Test
+    fun translationsOfOlderTextAreLeftOut() {
+        val text = attachmentRowText(
+            summary(translations = arrayOf(translation("old", "en", "Old hours", current = false))),
+            "bibliotheque.pdf", "en", ::name,
+        )
+        assertEquals(AttachmentRowText("Horaires", "bibliotheque.pdf · 12 pages", "Text"), text)
+        assertNull(currentTranslation(summary(translations = arrayOf(translation("old", "en", "Old", current = false))), "en"))
+    }
+
+    @Test
+    fun thePrimaryLanguageIsListedFirst() {
+        val text = attachmentRowText(
+            summary(translations = arrayOf(translation("d", "de", "Öffnungszeiten"), translation("e", "en", "Opening hours"))),
+            "bibliotheque.pdf", "en", ::name,
+        )
+        assertEquals("Text (French) · English · German", text.layers)
+    }
+
+    @Test
+    fun aMissingLanguageComesFirst() {
+        assertEquals(
+            AttachmentProgress.NeedsLanguages(listOf("fr")),
+            attachmentProgress(AttachmentIndexStage.Translating, listOf("fr"), setOf("en"), emptySet(), RetryWork.Running),
+        )
+    }
+
+    @Test
+    fun theRetryWorkerShowsAsTranslatingOrQueued() {
+        assertEquals(
+            AttachmentProgress.Translating,
+            attachmentProgress(null, listOf("fr"), setOf("fr", "en"), emptySet(), RetryWork.Running),
+        )
+        assertEquals(
+            AttachmentProgress.Queued,
+            attachmentProgress(null, emptyList(), setOf("en"), emptySet(), RetryWork.Queued),
+        )
+    }
+
+    @Test
+    fun aWaitNothingWillRunHasStopped() {
+        assertEquals(AttachmentProgress.Stopped, attachmentProgress(null, emptyList(), setOf("en"), emptySet(), null))
+    }
+
+    @Test
+    fun aJustFinishedDownloadStaysQueuedUntilItsRetryShowsUp() {
+        assertEquals(
+            AttachmentProgress.Queued,
+            attachmentProgress(null, listOf("fr"), setOf("fr", "en"), setOf("fr"), null),
+        )
+    }
+
+    @Test
+    fun noWaitMeansNoProgress() {
+        assertNull(attachmentProgress(null, null, setOf("en"), emptySet(), null))
+        assertEquals(AttachmentProgress.Reading, attachmentProgress(AttachmentIndexStage.Reading, null, setOf("en"), emptySet(), null))
+    }
+
+    @Test
+    fun onlyANewlyNeededLanguageOnThisCardIsOffered() {
+        val waits = mapOf("x" to listOf("fr"), "other" to listOf("de"))
+        assertEquals(
+            "x/fr" to "fr",
+            languageToOffer(waits, seen = emptySet(), asked = emptySet(), extractions = setOf("x"), installed = setOf("en"), changing = emptySet()),
+        )
+    }
+
+    @Test
+    fun aLanguageIsOfferedOnce() {
+        val waits = mapOf("x" to listOf("fr"))
+        fun offer(seen: Set<String> = emptySet(), asked: Set<String> = emptySet(), installed: Set<String> = emptySet(), changing: Set<String> = emptySet()) =
+            languageToOffer(waits, seen, asked, setOf("x"), installed, changing)
+        assertNull(offer(seen = waitKeys(waits)))
+        assertNull(offer(asked = setOf("x/fr")))
+        assertNull(offer(installed = setOf("fr")))
+        assertNull(offer(changing = setOf("fr")))
+    }
+}

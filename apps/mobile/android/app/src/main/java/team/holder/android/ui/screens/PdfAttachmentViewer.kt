@@ -128,7 +128,9 @@ internal fun PdfAttachmentViewer(
     var savedExtraction by remember(projectId, asset) { mutableStateOf<Result<Extraction?>?>(null) }
     var savedTranslations by remember(projectId, asset) { mutableStateOf<Result<List<Translation>>?>(null) }
     var page by rememberSaveable { mutableIntStateOf(1) }
-    var selectedView by rememberSaveable { mutableStateOf(initialTranslationId) }
+    // Until the user picks a view, follow initialTranslationId: it can arrive after the viewer opens.
+    var pickedView by rememberSaveable { mutableStateOf<PickedView?>(null) }
+    val selectedView = selectedPdfView(pickedView, initialTranslationId)
     var fullScreen by rememberSaveable { mutableStateOf(false) }
     var document by remember(asset) { mutableStateOf<Result<PdfDocumentSession>?>(null) }
     var documentAttempt by remember(asset) { mutableIntStateOf(0) }
@@ -256,7 +258,7 @@ internal fun PdfAttachmentViewer(
                 onDismiss = { translating = false },
                 onSaved = { saved ->
                     translating = false
-                    selectedView = saved.resourceId
+                    pickedView = PickedView(saved.resourceId)
                     textRevision++
                 },
             )
@@ -269,7 +271,7 @@ internal fun PdfAttachmentViewer(
                             pager.requestScrollToPage((page - 1).coerceIn(0, pdfPageCount - 1))
                         }
                         swipeBlockedPage = null
-                        selectedView = view
+                        pickedView = PickedView(view)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -322,12 +324,8 @@ internal fun PdfAttachmentViewer(
                 ) {
                     when {
                         textView != null -> key(page, textView.id) {
-                            Column(Modifier.fillMaxSize()) {
-                                // Google requires its badge beside unedited results, full screen included.
-                                if (textView.byGoogle) TranslatedByGoogleBadge(Modifier.padding(bottom = 8.dp))
-                                SelectionContainer(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                                    Text(textView.pages[page].orEmpty().ifBlank { "No saved text on this page" })
-                                }
+                            SelectionContainer(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                                Text(textView.pages[page].orEmpty().ifBlank { "No saved text on this page" })
                             }
                         }
                         file?.isFailure == true -> Text("PDF file is unavailable")
@@ -376,6 +374,11 @@ internal fun PdfAttachmentViewer(
                             }
                         }
                     }
+                    // Google asks for its badge beside translated text, full screen included: once,
+                    // at the foot of the text, not on every page.
+                    if (fullScreen && textView?.byGoogle == true) {
+                        TranslatedByGoogleBadge(Modifier.align(Alignment.BottomCenter).padding(top = 8.dp))
+                    }
                     if (fullScreen) {
                         FilledTonalIconButton(
                             onClick = { fullScreen = false },
@@ -386,6 +389,9 @@ internal fun PdfAttachmentViewer(
                     }
                 }
                 if (!fullScreen) {
+                    if (textView?.byGoogle == true) {
+                        TranslatedByGoogleBadge(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -407,6 +413,12 @@ internal fun PdfAttachmentViewer(
         }
     }
 }
+
+/** A view the user picked: null [id] is the original PDF. */
+internal data class PickedView(val id: String?) : java.io.Serializable
+
+/** The view to show: the one the user picked, or else [default]. */
+internal fun selectedPdfView(picked: PickedView?, default: String?): String? = if (picked != null) picked.id else default
 
 private fun pdfPageWindow(page: Int, count: Int): List<Int> =
     listOf(page, page + 1, page - 1).filter { it in 1..count }
