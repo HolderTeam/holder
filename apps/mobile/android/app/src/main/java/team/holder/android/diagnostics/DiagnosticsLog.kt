@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** A rolling window of what this device's own background work has done -- sync results today,
- * more later -- for Settings > Diagnostics. A product-facing activity history, not a durable
+ * more later -- for Settings > Developers > Diagnostics. A product-facing activity history, not a durable
  * audit trail or a programmer's console: entries are capped at [MAX_ENTRIES], oldest dropped
  * first, and nothing here is more important than the Git history it's describing. */
 data class DiagnosticsEntry(val timestampSeconds: Long, val message: String)

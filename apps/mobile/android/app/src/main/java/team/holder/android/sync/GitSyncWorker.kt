@@ -36,7 +36,7 @@ private const val SUCCESSFUL_PULL_STATUS = "succeeded"
  * first, e.g. after the process was killed), so it initializes HolderNative itself; that call
  * is a cheap no-op if the app already opened it.
  *
- * Records a Settings > Diagnostics line per project per direction actually attempted (see
+ * Records a Settings > Developers > Diagnostics line per project per direction actually attempted (see
  * [syncLogMessages]), and one for any failure -- either one project's own sync call throwing
  * outright (rare: the C ABI converts most real sync failures into a structured failed status,
  * not an exception, so [syncLogMessages] already covers those) or this whole run never reaching
@@ -47,7 +47,7 @@ private const val SUCCESSFUL_PULL_STATUS = "succeeded"
  * reset on the next tick where everything attempted succeeds -- see sync_reliability.md. That
  * streak is computed from each project's structured push/pull status strings, not from whether
  * anything here threw: a single project's sync failing is otherwise a silent structured result,
- * with nothing in the UI to notice it happened until Settings > Diagnostics is opened by hand.
+ * with nothing in the UI to notice it happened until Settings > Developers > Diagnostics is opened by hand.
  */
 class GitSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result = HolderNative.asWorker { work() }

@@ -229,7 +229,7 @@ class ComposeUiTest {
                 onStorageClick = {},
                 onPrivacyClick = {},
                 onLanguagesClick = {},
-                onDiagnosticsClick = {},
+                onDevelopersClick = {},
                 onAboutClick = {},
                 onRecoverProjectClick = {},
             )
@@ -242,7 +242,7 @@ class ComposeUiTest {
         composeRule.onNodeWithText("Storage").assertIsDisplayed()
         composeRule.onNodeWithText("Privacy").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Languages").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Diagnostics").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Developers").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("About").performScrollTo().assertIsDisplayed()
     }
 

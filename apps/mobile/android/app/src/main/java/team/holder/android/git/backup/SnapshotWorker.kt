@@ -35,7 +35,7 @@ import java.io.File
  * since WorkManager may start it without any Activity having run first (e.g. after the process
  * was killed).
  *
- * Records a Settings > Diagnostics line for every regeneration this runs, and for any failure
+ * Records a Settings > Developers > Diagnostics line for every regeneration this runs, and for any failure
  * that stops one from completing -- this is arguably the single most important thing
  * Diagnostics logs at all: a broken backup safety net that fails silently is only ever
  * discovered at restore time, when it's too late to do anything about it.
