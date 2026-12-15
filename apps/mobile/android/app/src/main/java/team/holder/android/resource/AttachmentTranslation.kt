@@ -1,17 +1,23 @@
 package team.holder.android.resource
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
@@ -229,7 +235,27 @@ internal object AttachmentTranslationNeeds {
 
     /** The languages [extractionId]'s translation is waiting for, if any. */
     fun languages(context: Context, project: String, extractionId: String): List<String> =
-        prefs(context).getString(key(project, extractionId), null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+        parseLanguages(prefs(context).getString(key(project, extractionId), null))
+
+    fun observe(context: Context, project: String) = callbackFlow {
+        val preferences = prefs(context)
+        val prefix = "$project/"
+        fun publish() {
+            val waits = preferences.all.filterKeys { it.startsWith(prefix) }
+                .mapKeys { it.key.removePrefix(prefix) }
+                .mapValues { parseLanguages(it.value as? String) }
+            trySend(waits)
+        }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
+            if (changed == null || changed.startsWith(prefix)) publish()
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        publish()
+        awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    private fun parseLanguages(value: String?): List<String> =
+        value?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
 
     /** Every waiting attachment, as project and extraction ID. */
     fun all(context: Context): List<Pair<String, String>> =
@@ -266,7 +292,7 @@ internal object AttachmentTranslationNeeds {
     fun retry(context: Context, everything: Boolean = false) {
         if (all(context).isEmpty()) return
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            "attachment-translation-retry",
+            RETRY_WORK,
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             OneTimeWorkRequestBuilder<AttachmentTranslationRetryWorker>()
                 .setInputData(workDataOf(EVERYTHING to everything))
@@ -274,7 +300,23 @@ internal object AttachmentTranslationNeeds {
         )
     }
 
+    /** What the retry worker is doing, or null when it isn't queued or running. */
+    fun retryWork(context: Context): Flow<RetryWork?> =
+        WorkManager.getInstance(context.applicationContext).getWorkInfosForUniqueWorkFlow(RETRY_WORK).map { work ->
+            when {
+                work.any { it.state == WorkInfo.State.RUNNING } -> RetryWork.Running(
+                    work.first { it.state == WorkInfo.State.RUNNING }.progress.getString(TRANSLATING_NOW),
+                )
+                work.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED } -> RetryWork.Queued
+                else -> null
+            }
+        }
+
     internal const val EVERYTHING = "everything"
+    private const val RETRY_WORK = "attachment-translation-retry"
+
+    /** The retry worker's progress: the "project/extraction" it is translating. */
+    internal const val TRANSLATING_NOW = "translating-attachment"
 }
 
 /**
@@ -356,7 +398,10 @@ class AttachmentTranslationRetryWorker(context: Context, params: WorkerParameter
                     // would change nothing.
                     if (everything) AttachmentTranslationNeeds.all(context) else AttachmentTranslationNeeds.ready(context)
                 },
-                translate = { project, extraction -> translateAttachmentText(context, project, extraction) },
+                translate = { project, extraction ->
+                    setProgress(workDataOf(AttachmentTranslationNeeds.TRANSLATING_NOW to "$project/$extraction"))
+                    translateAttachmentText(context, project, extraction)
+                },
                 forget = { project, extraction -> AttachmentTranslationNeeds.clear(context, project, extraction) },
             )
             if (retry) Result.retry() else Result.success()

@@ -36,7 +36,7 @@ internal const val GOOGLE_TRANSLATION_DISCLAIMER =
 
 /**
  * Google's "translated by Google" badge, shown beside unedited ML Kit output. Google's images are
- * used unaltered: the colour one on light surfaces, the white one on dark. Tapping it shows the
+ * used unaltered: the greyscale one on light surfaces, the white one on dark. Tapping it shows the
  * disclaimer.
  */
 @Composable
@@ -44,7 +44,7 @@ internal fun TranslatedByGoogleBadge(modifier: Modifier = Modifier) {
     var showDisclaimer by rememberSaveable { mutableStateOf(false) }
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     Image(
-        painterResource(if (dark) R.drawable.translated_by_google_white else R.drawable.translated_by_google_color),
+        painterResource(if (dark) R.drawable.translated_by_google_white else R.drawable.translated_by_google_greyscale),
         contentDescription = TRANSLATED_BY_GOOGLE,
         modifier = modifier
             .clickable(onClickLabel = "Show Google’s disclaimer", role = Role.Button) { showDisclaimer = true }

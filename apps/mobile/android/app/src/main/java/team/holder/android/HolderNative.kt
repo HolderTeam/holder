@@ -93,6 +93,7 @@ import team.holder.android.resource.drive.GoogleDriveConnection
 import team.holder.android.resource.s3.S3Connection
 import team.holder.android.contract.AutomaticExtraction
 import team.holder.android.contract.Extraction
+import team.holder.android.contract.AttachmentSummary
 import team.holder.android.contract.Extractions
 import team.holder.android.contract.InvalidArgumentException
 import team.holder.android.contract.NewTranslation
@@ -1911,6 +1912,9 @@ object HolderNative {
 
     internal fun readPdfTranslations(projectId: String, asset: HolderAsset): List<Translation> =
         documentLane.call { readSavedPdfTranslations(it, projectId, asset) }
+
+    internal fun listCardAttachments(projectId: String, cardId: String): List<AttachmentSummary> =
+        documentLane.call { Extractions.listCardAttachments(it, projectId, cardId) }
 
     /** The extraction's current pages and the commit holding them, to translate and then save. */
     internal fun pinExtraction(projectId: String, extractionId: String): PinnedExtraction =
