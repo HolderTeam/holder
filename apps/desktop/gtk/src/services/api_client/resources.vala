@@ -180,7 +180,8 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
                                                             string extraction_id, string resource_id) throws Error {
         var path = project_path(project_id) + "/translations/" + Uri.escape_string(resource_id);
         var root = yield client.request_json("GET", path, null, null);
-        var result = parse_translation(ApiParsersCommon.object_member_or_null(root, "data"), extraction_id, true);
+        var result = parse_translation(ApiParsersCommon.object_member_or_null(root, "data"),
+                                       extraction_id, true, null);
         if (result.resource_id != resource_id) throw new ApiError.PARSE("Holder received an unexpected translation.");
         return result;
     }
@@ -207,14 +208,16 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
     }
 
     private static PdfTranslation parse_translation(Json.Object? data, string extraction_id,
-                                                     bool saved) throws Error {
+                                                     bool saved, string? expected_target_language = "en") throws Error {
         var source = data == null ? null : ApiParsersCommon.object_member_or_null(data, "source");
         var pages = data?.get_member("pages");
         var resource_id = saved ? data?.get_string_member_with_default("resource_id", "") : null;
+        var target_language = data?.get_string_member_with_default("target_language", "") ?? "";
         if (data == null || source == null ||
             source.get_string_member_with_default("resource_id", "") != extraction_id ||
             source.get_string_member_with_default("revision_oid", "").length != 40 ||
-            data.get_string_member_with_default("target_language", "") != "en" ||
+            target_language.strip() == "" ||
+            (expected_target_language != null && target_language != expected_target_language) ||
             (saved && (resource_id == null || resource_id == "")) ||
             pages == null || pages.get_node_type() != Json.NodeType.ARRAY || pages.get_array().get_length() == 0) {
             throw new ApiError.PARSE("Holder received a translation for an unexpected PDF extraction.");
