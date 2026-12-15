@@ -2,6 +2,7 @@ package team.holder.android.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -75,31 +76,46 @@ fun DevelopersSettingsScreen(onBack: () -> Unit, onDiagnosticsClick: () -> Unit)
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onDiagnosticsClick),
             )
-            HelpImproveHolder(Modifier.padding(16.dp)) { openUrlExternally(context, NEW_ISSUE_URL) }
+            HelpImproveHolder(
+                Modifier.padding(16.dp),
+                onBrowseIssues = { openUrlExternally(context, ISSUES_URL) },
+                onOpenIssue = { openUrlExternally(context, NEW_ISSUE_URL) },
+            )
         }
     }
 }
 
-private const val NEW_ISSUE_URL = "https://github.com/HolderTeam/holder/issues/new"
+private const val ISSUES_URL = "https://github.com/HolderTeam/holder/issues"
+private const val NEW_ISSUE_URL = "$ISSUES_URL/new"
 
 /** An invitation to testers and contributors, for those who find their way here. */
 @Composable
-private fun HelpImproveHolder(modifier: Modifier, onOpenIssue: () -> Unit) {
+private fun HelpImproveHolder(modifier: Modifier, onBrowseIssues: () -> Unit, onOpenIssue: () -> Unit) {
     OutlinedCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Help us improve Holder", style = MaterialTheme.typography.titleMedium)
-            Text("Congratulations, you've found the developer settings!", style = MaterialTheme.typography.bodyMedium)
             Text(
-                "Holder is an open-source project, and we want you to be part of it. We need testers, curious " +
-                    "users and people with good ideas.",
+                "Congratulations, you've found the developer settings! Consider yourself part of the Holder Team.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                "Found a bug? Think something could work better? Have an idea for a new feature? Please open an " +
-                    "issue on GitHub. Your feedback is a valuable contribution to the project.",
+                "Holder is open source. We plan its development in GitHub issues, and we need you to take part!",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            TextButton(onClick = onOpenIssue, modifier = Modifier.align(Alignment.End)) { Text("Open an issue") }
+            Text(
+                "Report bugs and sharp edges, tell us what felt too complicated or didn't work the way you wanted, " +
+                    "suggest improvements, or join the discussion on existing issues.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                "Your experience helps make Holder better for everyone. Together, we're taking back control of our " +
+                    "own knowledge, our own data and our own technology.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onBrowseIssues) { Text("Browse issues") }
+                TextButton(onClick = onOpenIssue) { Text("Open an issue") }
+            }
         }
     }
 }
