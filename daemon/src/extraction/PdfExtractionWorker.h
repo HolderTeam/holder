@@ -27,12 +27,15 @@ struct PreparedExtraction {
   std::optional<holder::api::PlanningTrace> planning_trace;
 };
 
+enum class ExtractionMode { Background, Reviewed };
+
 std::optional<PreparedExtraction> prepare_asset_extraction(
     holder::platform::Db& db,
     holder::privacy::SecretStore& secrets,
     holder::git::GitOps& git,
     const holder::resource::ResourceRepo::AssetSource& source,
     const std::atomic<bool>& stop,
+    ExtractionMode mode,
     std::optional<std::string_view> language = std::nullopt
 );
 

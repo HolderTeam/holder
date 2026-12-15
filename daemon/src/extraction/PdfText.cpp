@@ -213,10 +213,13 @@ holder::contract::ExtractionProvenance pdf_provenance() {
   return {pdf_extraction_operation, "poppler-cpp", poppler::version_string(), "reading_order"};
 }
 
-std::string_view default_ocr_language() {
-  const char* configured = std::getenv("HOLDER_OCR_LANGUAGE");
-  return configured && *configured ? configured : "eng";
+std::optional<std::string_view> configured_ocr_language() {
+  if (const char* configured = std::getenv("HOLDER_OCR_LANGUAGE"); configured && *configured)
+    return configured;
+  return std::nullopt;
 }
+
+std::string_view default_ocr_language() { return configured_ocr_language().value_or("eng"); }
 
 bool ocr_language_available(std::string_view language) {
   try {

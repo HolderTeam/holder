@@ -12,6 +12,7 @@
 #include "privacy/ProjectKeyScope.h"
 #include "resource/AssetLookup.h"
 #include "resource/ExtractionStore.h"
+#include "translation/LanguageDetection.h"
 
 #include <spdlog/spdlog.h>
 
@@ -34,6 +35,7 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
     holder::git::GitOps& git,
     const ResourceRepo::AssetSource& source,
     const std::atomic<bool>& stop,
+    ExtractionMode mode,
     std::optional<std::string_view> language
 ) {
   const holder::privacy::ProjectKeyScope keys;
@@ -78,10 +80,21 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
     return std::nullopt;
   const bool pdf = source.media_type == "application/pdf";
   std::optional<holder::api::PlanningTrace> trace;
-  auto text = language == "auto"
-                  ? extract_with_automatic_ocr(recovered->path, pdf, stop, trace.emplace())
-              : pdf ? extract_pdf_text(recovered->path, stop, language)
-                    : extract_image_text(recovered->path, stop, language);
+  auto text = [&] {
+    if (language == "auto")
+      return extract_with_automatic_ocr(recovered->path, pdf, stop, trace.emplace());
+    if (pdf && mode == ExtractionMode::Background && !language && !configured_ocr_language() &&
+        holder::translation::source_language_detection_enabled()) {
+      holder::api::PlanningTrace background_trace;
+      try {
+        return extract_with_automatic_ocr(recovered->path, pdf, stop, background_trace);
+      } catch (const OcrLanguageUnavailable&) {
+        // Keep extracting with the default recognizer when the plan cannot select one.
+      }
+    }
+    return pdf ? extract_pdf_text(recovered->path, stop, language)
+               : extract_image_text(recovered->path, stop, language);
+  }();
   if (text.pages.empty() || stop.load()) return std::nullopt;
   return PreparedExtraction{
       {holder::resource::extraction_id(source, text.provenance.operation),
@@ -158,8 +171,9 @@ void PdfExtractionWorker::run(
                                      : holder::resource::image_ocr_operation;
           const auto deferred = holder::resource::deferred_ocr_revision(db, source, operation);
           if (!deferred && !holder::resource::needs_extraction(repo, source, operation)) return;
-          if (const auto result = prepare_asset_extraction(db, secrets, git, source, stop_);
-              result && !stop_.load()) {
+          const auto result =
+              prepare_asset_extraction(db, secrets, git, source, stop_, ExtractionMode::Background);
+          if (result && !stop_.load()) {
             const holder::privacy::ProjectKeyScope keys;
             if (deferred) {
               if (result->deferred_ocr_pages.empty() && holder::resource::complete_deferred_ocr(

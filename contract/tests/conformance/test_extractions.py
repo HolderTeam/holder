@@ -1218,7 +1218,7 @@ def test_packaged_french_scan_is_searchable_in_english(tmp_path, monkeypatch):
         pytest.skip("requires packaged language detection and bundled French translation")
     monkeypatch.delenv("HOLDER_LANGUAGE_FINGERPRINTS_DIR", raising=False)
     monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR", raising=False)
-    monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "fra")
+    monkeypatch.delenv("HOLDER_OCR_LANGUAGE", raising=False)
 
     fixture = (
         CONTRACT.parent / "apps/desktop/gtk/integration/holder_frontend_tests/fixtures/bibliotheque.pdf"
@@ -1253,6 +1253,51 @@ def test_packaged_french_scan_is_searchable_in_english(tmp_path, monkeypatch):
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=translation_id) == saved
         assert translated_hits() == [hit]
+    finally:
+        daemon.close()
+
+
+@pytest.mark.parametrize("case", ["english", "missing-french", "explicit-english"])
+def test_background_pdf_ocr_keeps_usable_english(tmp_path, monkeypatch, case):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary or not (
+        os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION")
+        or os.environ.get("HOLDER_TEST_TRANSLATION_LANGUAGE_DETECTION")
+    ):
+        pytest.skip("requires daemon language detection and installed English OCR")
+    monkeypatch.delenv("HOLDER_OCR_LANGUAGE", raising=False)
+    if case == "english":
+        fixture = tmp_path / "english.pdf"
+        jpeg = CONTRACT.parent / "daemon/tests/fixtures/ocr/walnut-market.jpg"
+        write_pdf(fixture, jpeg.read_bytes())
+        query = '"WALNUT MARKET 742"'
+    else:
+        fixture = CONTRACT.parent / "apps/desktop/gtk/integration/holder_frontend_tests/fixtures/bibliotheque.pdf"
+        query = '"une fiche par"'
+        if case == "missing-french":
+            installed = os.environ.get("HOLDER_TEST_BUNDLED_OCR_DATA") or os.environ.get("TESSDATA_PREFIX")
+            if not installed or not (Path(installed) / "eng.traineddata").is_file():
+                pytest.skip("set TESSDATA_PREFIX to the directory containing eng.traineddata")
+            models = tmp_path / "tessdata"
+            models.mkdir()
+            shutil.copyfile(Path(installed) / "eng.traineddata", models / "eng.traineddata")
+            monkeypatch.setenv("TESSDATA_PREFIX", str(models))
+        elif os.environ.get("HOLDER_TEST_FRENCH_OCR"):
+            monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "eng")
+        else:
+            pytest.skip("requires installed French OCR to verify that the explicit choice wins")
+
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("Background OCR fallback")
+        attach = pdf_attachment_importer(api, daemon, project, tmp_path)
+        extraction = attach(fixture)
+        ocr = api.call("get_extraction_ocr", project_id=project, resource_id=extraction)
+        assert ocr["language"] == "eng"
+        assert {"page_number": 2} in ocr["pages"]
+        hits = api.call("search_pdf_pages", project_id=project, q=query)
+        assert any(hit["pdf_page"]["page_number"] == 2 for hit in hits)
     finally:
         daemon.close()
 
@@ -1795,7 +1840,7 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
     model = os.environ.get("HOLDER_TEST_GOAP_FRENCH_TRANSLATION_MODEL")
     if model:
         monkeypatch.setenv("HOLDER_TRANSLATION_MODEL_DIR", model)
-    monkeypatch.setenv("HOLDER_OCR_LANGUAGE", "eng")
+    monkeypatch.delenv("HOLDER_OCR_LANGUAGE", raising=False)
     scan = CONTRACT.parent / "apps/desktop/gtk/integration/holder_frontend_tests/fixtures/bibliotheque.pdf"
 
     if case != "scan":
@@ -1892,6 +1937,8 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
             if case == "no-recognizers":
                 assert "Could not load the configured OCR recognizer (eng)" in message
             else:
+                ocr = api.call("get_extraction_ocr", project_id=project, resource_id=saved[0]["extraction_id"])
+                assert ocr["language"] == "eng"
                 assert "samples disagree" in message
                 assert "examined pages 1, 3" in message
             return
@@ -1920,6 +1967,10 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
             assert "inconclusive" in detection["detail"]
         elif case != "scan":
             assert "This book describes" in preview["result"]["pages"][0]["text"]
+
+        ocr = api.call("get_extraction_ocr", project_id=project, resource_id=saved[0]["extraction_id"])
+        assert ocr["language"] == "fra"
+        assert saved[0]["pages"] == preview["result"]["pages"]
 
         assert api.call("preview_pdf_extraction", **arguments, ocr_language="fra").get("planning_trace") is None
 

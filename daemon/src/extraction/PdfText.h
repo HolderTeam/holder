@@ -29,6 +29,7 @@ struct OcrLanguageUnavailable : std::runtime_error {
 enum class PdfTextMode { RecognizeBlankPages, EmbeddedOnly };
 
 holder::contract::ExtractionProvenance pdf_provenance();
+std::optional<std::string_view> configured_ocr_language();
 std::string_view default_ocr_language();
 bool ocr_language_available(std::string_view language);
 ExtractedText extract_pdf_text(
