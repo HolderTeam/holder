@@ -246,6 +246,53 @@ def test_ocr_pack_catalog_and_unknown_id(tmp_path, monkeypatch):
         daemon.close()
 
 
+def test_holderctl_primary_translation_language():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary or not (cli := Path(binary).resolve().with_stem("holderctl")).is_file():
+        pytest.skip("set HOLDER_DAEMON to run with its sibling holderctl")
+    daemon = Daemon(binary)
+    try:
+        cli_env = {
+            **os.environ,
+            "XDG_DATA_HOME": str(daemon.directory / "data"),
+            "XDG_CONFIG_HOME": str(daemon.directory / "config"),
+        }
+        if library_path := cli_env.get("HOLDER_DAEMON_LIBRARY_PATH"):
+            cli_env["LD_LIBRARY_PATH"] = library_path
+
+        def run(*args):
+            return subprocess.run(
+                [str(cli), "translation", *args], env=cli_env, capture_output=True,
+                text=True, timeout=10, check=False,
+            )
+
+        read = run("primary-language")
+        assert read.returncode == 0, read.stderr
+        assert read.stdout.startswith("Primary language: en\nSupported languages: en")
+        initial = json.loads(run("primary-language", "--json").stdout)
+        assert initial["language"] == "en"
+        supported = initial["supported_languages"]
+        target = "fr" if "fr" in supported else "en"
+        written = run("primary-language", "--json", target)
+        assert written.returncode == 0, written.stderr
+        expected = {"language": target, "supported_languages": supported}
+        assert json.loads(written.stdout) == expected
+        assert daemon.request("GET", "/translation/primary-language") == (200, expected)
+
+        invalid = run("primary-language", "00", "--json")
+        assert invalid.returncode != 0
+        assert json.loads(invalid.stderr)["error"]["code"] == "invalid_argument"
+        daemon.restart()
+        assert json.loads(run("primary-language", "--json").stdout) == expected
+
+        if "fr" in supported:
+            packs = run("packs", "list")
+            assert packs.returncode == 0, packs.stderr
+            assert any(line.startswith("en-fr ") and "English to French" in line for line in packs.stdout.splitlines())
+    finally:
+        daemon.close()
+
+
 def write_pdf(
     path: Path, scan: bytes | None = None, texts=(b"First page", b"Phrase on page two"),
     *, scan_page=1, scan_size=(800, 180), scan_rgb=False, scan_render_width=230,

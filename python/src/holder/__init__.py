@@ -27,7 +27,7 @@ from ._workspace_contract import TrashItem as TrashItemRecord
 from .analysis import ProjectDataFrames, to_dataframes, to_networkx
 from .cards import EmbeddedUnavailableError, open_workspace
 from .changes import ChangeCheckpoint, ChangeReady, EntityChange, ResyncRequired
-from .client import Holder, open_session
+from .client import Holder, PrimaryTranslationSettings, open_session
 from .exports import (
     ProjectRecords,
     TagMembership,
@@ -148,6 +148,7 @@ __all__ = [
     "ModelPreferences",
     "ModelPullJob",
     "NewResource",
+    "PrimaryTranslationSettings",
     "Project",
     "ProjectActivity",
     "ProjectActivityRecord",

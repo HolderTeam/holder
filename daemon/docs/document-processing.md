@@ -53,8 +53,9 @@ recognized text.
 ## Local translation previews
 
 The daemon uses its **Primary language** for background PDF translation. Set
-it in the desktop Languages panel. English is the default. French can use
-the downloadable English-to-French pack. The daemon checks the language of
+it in the desktop Languages panel or run `holderctl translation primary-language fr`.
+Run the command without a language tag to see the available targets. English is
+the default. French can use the downloadable English-to-French pack. The daemon checks the language of
 each page, keeps blank pages and pages already in the target language, and
 saves a complete translation against the exact extraction revision. Short
 pages can use the language found elsewhere in the same document. When a

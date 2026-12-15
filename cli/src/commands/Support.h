@@ -65,7 +65,8 @@ nlohmann::json card_api_request(
     boost::beast::http::verb method,
     const std::string& target,
     const nlohmann::json& body = nlohmann::json::object(),
-    boost::beast::http::status success = boost::beast::http::status::ok
+    boost::beast::http::status success = boost::beast::http::status::ok,
+    bool require_envelope = true
 );
 // Collect a contract card listing, preserving the CLI's array-shaped data output.
 nlohmann::json list_project_cards_payload(

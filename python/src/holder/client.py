@@ -9,7 +9,7 @@ from contextlib import ExitStack, contextmanager
 from os import PathLike, fspath
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, BinaryIO, Self, cast
+from typing import Any, BinaryIO, Self, TypedDict, cast
 
 import httpx
 
@@ -91,11 +91,13 @@ from .generated.api.default import (
     get_projects_project_id_recovery_snapshot,
     get_resources_resource_id_assets_asset_id_content,
     get_search_pdf_pages,
+    get_translation_primary_language,
     get_trash,
     patch_projects_project_id,
     post_imports,
     post_projects,
     put_locations_location_id_binding,
+    put_translation_primary_language,
 )
 from .generated.models import (
     AssetImportRequest,
@@ -107,6 +109,12 @@ from .generated.models import (
     NewProject,
     PrivacyMode,
 )
+from .generated.models import (
+    PrimaryTranslationLanguage as HTTPPrimaryTranslationLanguage,
+)
+from .generated.models import (
+    PrimaryTranslationSettings as HTTPPrimaryTranslationSettings,
+)
 from .generated.models import ProjectUpdate as HTTPProjectUpdate
 from .generated.models import TrashItemType as HTTPTrashItemType
 from .generated.streams import StreamError
@@ -116,6 +124,13 @@ from .models.import_job import _select_asset_location, _source_path, _wait_for_i
 from .models.intelligence_device import HolderIntelligence
 from .models.project import Project, ProjectCollection
 from .recovery_bundle import _download_recovery_bundle
+
+
+class PrimaryTranslationSettings(TypedDict):
+    """The daemon's automatic translation target and the available target tags."""
+
+    language: str
+    supported_languages: list[str]
 
 
 class Holder:
@@ -233,6 +248,23 @@ class Holder:
 
     def __iter__(self) -> Iterator[Project]:
         return iter(self.projects)
+
+    def get_primary_translation_language(self) -> PrimaryTranslationSettings:
+        """Read the daemon's target language and supported targets."""
+        settings = self._call(
+            get_translation_primary_language, raw_response_type=HTTPPrimaryTranslationSettings
+        )
+        return cast("PrimaryTranslationSettings", settings.to_dict())
+
+    def set_primary_translation_language(self, language: str) -> PrimaryTranslationSettings:
+        """Save one of the daemon's supported targets for automatic translation."""
+        settings = self._call(
+            put_translation_primary_language,
+            body=HTTPPrimaryTranslationLanguage(language=language),
+            raw_response_type=HTTPPrimaryTranslationSettings,
+            write=True,
+        )
+        return cast("PrimaryTranslationSettings", settings.to_dict())
 
     def list_projects(
         self,
@@ -754,6 +786,7 @@ class Holder:
         *args: Any,
         write: bool = False,
         return_envelope: bool = False,
+        raw_response_type: type | None = None,
         response_media_type: str | None = None,
         **kwargs: Any,
     ) -> Any:
@@ -802,6 +835,10 @@ class Holder:
                 if response.status_code != 200 or media_type.strip().lower() != response_media_type:
                     raise ProtocolError("Invalid daemon download response")
                 return response.content
+            if raw_response_type is not None:
+                if not isinstance(response.parsed, raw_response_type):
+                    raise ProtocolError("Invalid daemon success response")
+                return response.parsed
             if (
                 response.parsed is None
                 or getattr(response.parsed, "ok", None) is not True

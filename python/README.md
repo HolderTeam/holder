@@ -41,6 +41,20 @@ with Holder() as holder:
             print(f"  {card.title}")
 ```
 
+## Choose a language for PDF translation
+
+```python
+from holder import Holder
+
+with Holder() as holder:
+    settings = holder.get_primary_translation_language()
+    if "fr" in settings["supported_languages"]:
+        holder.set_primary_translation_language("fr")
+```
+
+This saves the daemon's target for automatic PDF translation. The setting also appears
+in the desktop Languages panel.
+
 ## Create knowledge
 
 Projects contain cards. Cards hold text, can contain other cards, and can have
