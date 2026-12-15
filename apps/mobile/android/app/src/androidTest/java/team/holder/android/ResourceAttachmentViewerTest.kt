@@ -54,6 +54,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import team.holder.android.language.GOOGLE_TRANSLATION_DISCLAIMER
 import team.holder.android.language.ML_KIT_TRANSLATION
+import team.holder.android.language.PrimaryLanguage
 import team.holder.android.language.TRANSLATED_BY_GOOGLE
 import team.holder.android.language.TRANSLATE_WITH_GOOGLE
 import team.holder.android.language.TranslationModels
@@ -80,6 +81,7 @@ import team.holder.android.contract.Runtime
 import team.holder.android.contract.TranslationPage
 import team.holder.android.contract.TranslationProvenance
 import team.holder.android.resource.PdfDocumentSession
+import team.holder.android.resource.AttachmentTranslationNeeds
 import team.holder.android.resource.PdfRendererDisconnectedException
 import team.holder.android.resource.indexAttachment
 import team.holder.android.resource.recognizeImageAttachment
@@ -699,6 +701,50 @@ class ResourceAttachmentViewerTest {
     }
 
     private data class PdfFixture(val projectId: String, val cardId: String, val asset: HolderAsset)
+
+    @Test
+    fun resourcesPdf_showsPendingLanguageAndOpensCurrentPrimaryTranslation() {
+        val originalLanguage = runBlocking { PrimaryLanguage.get(context) }
+        runBlocking { HolderSettings.setPrimaryLanguageTag(context, "en") }
+        val fixture = createPdfWithSavedText()
+        val extraction = HolderNative.readAttachmentExtraction(fixture.projectId, fixture.asset)!!
+        try {
+            composeRule.setContent {
+                ResourcesScreen(fixture.projectId, fixture.cardId, "Notes", Unit, onBack = {}, onInsertText = {})
+            }
+            awaitText("First extracted page")
+            awaitText("sample.pdf · 2 pages")
+            AttachmentTranslationNeeds.record(context, fixture.projectId, extraction.extractionId, listOf("sw"))
+            awaitText("Download Swahili (about 30 MB)")
+
+            HolderNative.createTranslation(
+                fixture.projectId,
+                NewTranslation(
+                    source = HolderNative.pinExtraction(fixture.projectId, extraction.extractionId).source,
+                    targetLanguage = "en",
+                    pages = listOf(TranslationPage(1, "Current English title"), TranslationPage(2, "English page two")),
+                    provenance = TranslationProvenance("desktop test translator", "1", sourceLanguage = "fr"),
+                ),
+            )
+            awaitText("Current English title")
+            composeRule.onNodeWithText("Download Swahili (about 30 MB)").assertDoesNotExist()
+            composeRule.onNodeWithText("Current English title").performClick()
+            val dialog = hasAnyAncestor(isDialog())
+            composeRule.waitUntil(backgroundWorkTimeoutMs) {
+                composeRule.onNode(hasText("Current English title") and dialog).isDisplayed()
+            }
+            composeRule.onNode(hasText("English") and dialog).assertIsSelected()
+            composeRule.onNode(hasText("Text") and dialog).performClick()
+            composeRule.waitUntil(backgroundWorkTimeoutMs) {
+                composeRule.onNode(hasText("First extracted page") and dialog).isDisplayed()
+            }
+            composeRule.onNode(hasText("Original") and dialog).performClick()
+            awaitPdfPage(1)
+        } finally {
+            AttachmentTranslationNeeds.clear(context, fixture.projectId, extraction.extractionId)
+            runBlocking { HolderSettings.setPrimaryLanguageTag(context, originalLanguage) }
+        }
+    }
 
     @Test
     fun cardPdf_translatesFrenchTextWithGoogleAndSavesItAgainstThePinnedText() {

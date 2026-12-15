@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -15,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,10 +34,25 @@ import team.holder.android.contract.OcrProvenance
 
 private const val PDF = "application/pdf"
 private const val RECOGNIZER = "ML Kit Latin 16.0.1"
+private const val TRANSLATING = "translating"
 private val indexing = Mutex()
 
 private fun indexKey(project: String, resource: String, id: String, hash: String) =
     "index:$project:$resource:$id:$hash"
+
+internal enum class AttachmentIndexStage { Reading, Translating }
+
+internal fun attachmentIndexStage(context: Context, projectId: String, asset: HolderAsset) =
+    WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkFlow(indexKey(projectId, asset.resourceId, asset.assetId, asset.plaintextSha256))
+        .map { work ->
+            work.firstOrNull {
+                it.state == WorkInfo.State.RUNNING && AttachmentIndexWorker::class.java.name in it.tags
+            }?.let {
+                if (it.progress.getBoolean(TRANSLATING, false)) AttachmentIndexStage.Translating
+                else AttachmentIndexStage.Reading
+            }
+        }
 
 private fun stagingFile(context: Context, key: String) =
     File(context.cacheDir, "attachment-index-${UUID.nameUUIDFromBytes(key.toByteArray())}")
@@ -123,6 +140,7 @@ class AttachmentIndexWorker(context: Context, params: WorkerParameters) : Corout
                     asset
                 }?.let { asset ->
                     // Translating needs no page images, so it runs outside the lock.
+                    if (asset.mediaType == PDF) setProgress(workDataOf(TRANSLATING to true))
                     translateAttachment(context, project, asset)
                 }
                 Result.success()

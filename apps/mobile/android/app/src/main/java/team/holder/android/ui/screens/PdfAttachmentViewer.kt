@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -116,6 +119,8 @@ internal fun PdfAttachmentViewer(
     asset: HolderAsset,
     displayName: String,
     renderPage: suspend (PdfDocumentSession, Int) -> Bitmap = PdfDocumentSession::render,
+    initialTranslationId: String? = null,
+    showLayers: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -123,7 +128,7 @@ internal fun PdfAttachmentViewer(
     var savedExtraction by remember(projectId, asset) { mutableStateOf<Result<Extraction?>?>(null) }
     var savedTranslations by remember(projectId, asset) { mutableStateOf<Result<List<Translation>>?>(null) }
     var page by rememberSaveable { mutableIntStateOf(1) }
-    var selectedView by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedView by rememberSaveable { mutableStateOf(initialTranslationId) }
     var fullScreen by rememberSaveable { mutableStateOf(false) }
     var document by remember(asset) { mutableStateOf<Result<PdfDocumentSession>?>(null) }
     var documentAttempt by remember(asset) { mutableIntStateOf(0) }
@@ -259,25 +264,31 @@ internal fun PdfAttachmentViewer(
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.safeDrawingPadding()) {
                 if (!fullScreen) {
+                    val selectView: (String?) -> Unit = { view ->
+                        if (view == null && pdfPageCount > 0) {
+                            pager.requestScrollToPage((page - 1).coerceIn(0, pdfPageCount - 1))
+                        }
+                        swipeBlockedPage = null
+                        selectedView = view
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(displayName, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (textViews.isNotEmpty()) {
-                            PdfViewSelector(textView?.label ?: "PDF", textViews) { view ->
-                                if (view == null && pdfPageCount > 0) {
-                                    pager.requestScrollToPage((page - 1).coerceIn(0, pdfPageCount - 1))
-                                }
-                                swipeBlockedPage = null
-                                selectedView = view
-                            }
+                        if (!showLayers && textViews.isNotEmpty()) {
+                            PdfViewSelector(textView?.label ?: "PDF", textViews, selectView)
                         }
                         val extraction = savedExtraction?.getOrNull()
                         if (mlKitAllowed != false && extraction != null && extraction.pages.any { it.text.isNotBlank() }) {
                             PdfMoreMenu(onTranslate = { translate(extraction.extractionId) })
                         }
                         TextButton(onClick = onDismiss) { Text("Close") }
+                    }
+                    if (showLayers && textViews.isNotEmpty()) {
+                        PdfLayers(
+                            textView?.id, extractionId, initialTranslationId, textViews, selectView,
+                        )
                     }
                     if (savedExtraction?.isFailure == true) {
                         Text("Couldn't read saved PDF text", modifier = Modifier.padding(horizontal = 16.dp))
@@ -526,6 +537,38 @@ private fun PdfMoreMenu(onTranslate: () -> Unit) {
                 expanded = false
                 onTranslate()
             })
+        }
+    }
+}
+
+@Composable
+private fun PdfLayers(
+    selectedId: String?,
+    extractionId: String?,
+    primaryTranslationId: String?,
+    views: List<PdfTextView>,
+    onSelect: (String?) -> Unit,
+) {
+    val orderedViews = remember(views, extractionId, primaryTranslationId) {
+        views.sortedBy { view ->
+            when (view.id) {
+                extractionId -> 0
+                primaryTranslationId -> 1
+                else -> 2
+            }
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(selected = selectedId == null, onClick = { onSelect(null) }, label = { Text("Original") })
+        for (view in orderedViews) {
+            FilterChip(
+                selected = view.id == selectedId,
+                onClick = { onSelect(view.id) },
+                label = { Text(if (view.id == extractionId) "Text" else view.label) },
+            )
         }
     }
 }

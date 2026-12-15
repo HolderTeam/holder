@@ -1,6 +1,7 @@
 package team.holder.android.resource
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -9,9 +10,11 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
@@ -229,7 +232,27 @@ internal object AttachmentTranslationNeeds {
 
     /** The languages [extractionId]'s translation is waiting for, if any. */
     fun languages(context: Context, project: String, extractionId: String): List<String> =
-        prefs(context).getString(key(project, extractionId), null)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+        parseLanguages(prefs(context).getString(key(project, extractionId), null))
+
+    fun observe(context: Context, project: String) = callbackFlow {
+        val preferences = prefs(context)
+        val prefix = "$project/"
+        fun publish() {
+            val waits = preferences.all.filterKeys { it.startsWith(prefix) }
+                .mapKeys { it.key.removePrefix(prefix) }
+                .mapValues { parseLanguages(it.value as? String) }
+            trySend(waits)
+        }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
+            if (changed == null || changed.startsWith(prefix)) publish()
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        publish()
+        awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    private fun parseLanguages(value: String?): List<String> =
+        value?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
 
     /** Every waiting attachment, as project and extraction ID. */
     fun all(context: Context): List<Pair<String, String>> =
