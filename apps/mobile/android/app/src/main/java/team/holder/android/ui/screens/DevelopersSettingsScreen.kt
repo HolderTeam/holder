@@ -26,6 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import team.holder.android.HolderLog
+import team.holder.android.ui.openUrlExternally
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Arrangement
 
 /** Tools for developing Holder and troubleshooting it: Detailed logs and the activity log. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,6 +75,34 @@ fun DevelopersSettingsScreen(onBack: () -> Unit, onDiagnosticsClick: () -> Unit)
                 trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onDiagnosticsClick),
             )
+            HelpImproveHolder(Modifier.padding(16.dp)) { openUrlExternally(context, NEW_ISSUE_URL) }
+        }
+    }
+}
+
+private const val NEW_ISSUE_URL = "https://github.com/HolderTeam/holder/issues/new"
+
+/** An invitation to testers and contributors, for those who find their way here. */
+@Composable
+private fun HelpImproveHolder(modifier: Modifier, onOpenIssue: () -> Unit) {
+    OutlinedCard(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Help us improve Holder", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Holder is an open-source project, and we'd love your help making it better.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                "If you've found your way to the developer settings, you're probably our kind of person. " +
+                    "We're looking for testers, curious users and people with good ideas.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                "If something went wrong, something could work better, or you have an idea for a new feature, " +
+                    "please open an issue on GitHub. That's a valuable contribution to the project.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onClick = onOpenIssue, modifier = Modifier.align(Alignment.End)) { Text("Open an issue") }
         }
     }
 }
