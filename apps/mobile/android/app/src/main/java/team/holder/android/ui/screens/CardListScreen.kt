@@ -477,7 +477,7 @@ fun CardListScreen(
 
             if (reordering) {
                 Text(
-                    "Drag ≡ to move a card. Drop it on a folder to put it inside.",
+                    "Drag ≡ to move a card. Drop it on another card to put it inside.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
