@@ -180,12 +180,18 @@ private class HolderMarkdownHighlighter(
     }
 }
 
-private data class ListMarker(val markerText: String, val content: String)
+internal data class ListMarker(val markerText: String, val content: String)
 
+private val TODO_LINE = Regex("^(\\s*)([-*+]) \\[[ xX]\\] (.*)$")
 private val BULLET_LINE = Regex("^(\\s*)([-*+]) (.*)$")
 private val ORDERED_LINE = Regex("^(\\s*)(\\d+)\\. (.*)$")
 
-private fun detectListMarker(line: String): ListMarker? {
+/** The marker a new line after [line] should start with: a to-do continues as an unticked one. */
+internal fun detectListMarker(line: String): ListMarker? {
+    TODO_LINE.matchEntire(line)?.let { m ->
+        val (indent, bullet, content) = m.destructured
+        return ListMarker("$indent$bullet [ ] ", content)
+    }
     BULLET_LINE.matchEntire(line)?.let { m ->
         val (indent, bullet, content) = m.destructured
         return ListMarker("$indent$bullet ", content)
@@ -254,6 +260,14 @@ private fun TextFieldState.wrapSelection(prefix: String, suffix: String = prefix
 /** Adds a leading `# ` to the current line, or removes an existing heading marker if there's
  * already one -- a simple toggle rather than cycling through heading levels. */
 @OptIn(ExperimentalFoundationApi::class)
+private fun TextFieldState.toggleList(kind: ListKind) {
+    edit {
+        val change = toggleListLines(asCharSequence(), selection, kind)
+        replace(change.start, change.end, change.replacement)
+        selection = change.selection
+    }
+}
+
 private fun TextFieldState.toggleHeading() {
     edit {
         val text = asCharSequence()
@@ -424,6 +438,12 @@ fun MarkdownFormattingToolbar(
         }
         IconButton(onClick = { state.toggleHeading() }, modifier = slot) {
             Text("H", fontWeight = FontWeight.Bold)
+        }
+        IconButton(onClick = { state.toggleList(ListKind.Bullet) }, modifier = slot) {
+            Icon(painterResource(R.drawable.ic_list_bulleted), contentDescription = "Bullet list")
+        }
+        IconButton(onClick = { state.toggleList(ListKind.Todo) }, modifier = slot) {
+            Icon(painterResource(R.drawable.ic_checklist), contentDescription = "To-do list")
         }
         IconButton(onClick = { state.wrapSelection("[[", "]]") }, modifier = slot) {
             Text("[[ ]]")
