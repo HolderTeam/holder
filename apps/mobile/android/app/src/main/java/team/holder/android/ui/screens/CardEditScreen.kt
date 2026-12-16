@@ -1,34 +1,20 @@
 package team.holder.android.ui.screens
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -61,15 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -93,8 +73,10 @@ import team.holder.android.resource.createCameraCaptureUri
 import team.holder.android.resource.rememberAttachMenu
 import team.holder.android.splitTitleLine
 import team.holder.android.titleFromFirstLine
+import team.holder.android.ui.markdown.CompactWritingBar
 import team.holder.android.ui.markdown.HolderMarkdownEditor
 import team.holder.android.ui.markdown.MarkdownFormattingToolbar
+import team.holder.android.ui.markdown.compactWritingRoom
 import team.holder.android.ui.markdown.sentenceCapitals
 import team.holder.android.ui.markdown.trimTrailingWhitespaceForSave
 
@@ -109,7 +91,7 @@ import team.holder.android.ui.markdown.trimTrailingWhitespaceForSave
  * goes into the background or the screen goes away, and records itself as the open editor so
  * a cold start can reopen it.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun CardEditScreen(
     screenTitle: String,
@@ -381,24 +363,9 @@ fun CardEditScreen(
 
     BackHandler(onBack = ::done)
 
-    // Short of height with the keyboard up (a phone on its side): one bar, no status bar, and
-    // the text gets whatever is left. Decided by the room left, not by rotation, so a tablet or a
-    // phone with a hardware keyboard keeps the full layout. The keyboard's target, not its current
-    // height, so the layout changes once as it starts to move rather than partway.
-    val density = LocalDensity.current
-    val windowHeight = LocalWindowInfo.current.containerSize.height
-    val keyboardTarget = WindowInsets.imeAnimationTarget.getBottom(density)
-    val compact = keyboardTarget > 0 && with(density) { (windowHeight - keyboardTarget).toDp() } < COMPACT_WRITING_ROOM
-    val view = LocalView.current
-    DisposableEffect(compact) {
-        val window = view.context.findActivity()?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        if (compact && controller != null) {
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.statusBars())
-        }
-        onDispose { if (compact) controller?.show(WindowInsetsCompat.Type.statusBars()) }
-    }
+    // Short of height with the keyboard up (a phone on its side): one bar, and the text gets
+    // whatever is left.
+    val compact = compactWritingRoom()
 
     // Undo, redo, attach and Done: in the top bar, or at the end of the one bar when compact.
     val editActions: @Composable RowScope.() -> Unit = {
@@ -434,28 +401,17 @@ fun CardEditScreen(
     Scaffold(
         topBar = {
             if (compact) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .height(48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = ::done) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                    if (formattingShown) {
-                        MarkdownFormattingToolbar(
-                            state = activeBodyState,
-                            modifier = Modifier.weight(1f),
-                            attaching = attachMenu.attaching,
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    editActions()
-                }
+                CompactWritingBar(
+                    state = activeBodyState,
+                    formattingShown = formattingShown,
+                    attaching = attachMenu.attaching,
+                    leading = {
+                        IconButton(onClick = ::done) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    trailing = editActions,
+                )
             } else TopAppBar(
                 title = {
                     Column {
@@ -624,13 +580,4 @@ private fun insertOwnLine(state: TextFieldState, text: String) {
         replace(cursor, cursor, insertion)
         placeCursorBeforeCharAt(cursor + insertion.length)
     }
-}
-
-// Below this much room above the keyboard, the editor goes down to one bar.
-private val COMPACT_WRITING_ROOM = 250.dp
-
-private fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

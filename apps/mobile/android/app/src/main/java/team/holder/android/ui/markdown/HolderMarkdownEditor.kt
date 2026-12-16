@@ -531,11 +531,12 @@ fun HolderMarkdownEditor(
     autoFocus: Boolean = false,
     // HolderSettings.capitalizeSentences: whether the keyboard starts each sentence with a capital.
     capitalizeSentences: Boolean = true,
+    // For a caller that focuses the field itself (the start page's writing box).
+    focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     val density = LocalDensity.current
-    val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(autoFocus) {
         if (autoFocus) {

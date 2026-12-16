@@ -133,8 +133,11 @@ import team.holder.android.HolderNative
 import team.holder.android.HolderProject
 import team.holder.android.HolderSettings
 import team.holder.android.titleFromFirstLine
+import team.holder.android.ui.markdown.CompactWritingBar
+import team.holder.android.ui.markdown.HolderMarkdownEditor
 import team.holder.android.ui.markdown.ListContinuation
 import team.holder.android.ui.markdown.MarkdownFormattingToolbar
+import team.holder.android.ui.markdown.compactWritingRoom
 
 /**
  * Holder's start screen: what needs attention (a milestone strip, only when something is due),
@@ -300,6 +303,10 @@ fun StartScreen(
     // can be cut short as the keyboard opens (the text field scrolls itself to show the cursor),
     // leaving the editor's top under the app bar.
     val keyboardUp = imeProgress >= 1f
+    // Short of room with the keyboard up (a phone on its side): one bar at the top, as in the
+    // card editor, and the box takes everything below it.
+    val compact = compactWritingRoom() && editorFocused
+    val capitalizeSentences = !HolderSettings.manualCapitalization(context).collectAsState(initial = false).value
     // Back to the top to write, with the keyboard up.
     suspend fun startWriting() {
         // From far down, jump rather than animate through every row on the way.
@@ -377,6 +384,19 @@ fun StartScreen(
 
     Scaffold(
         topBar = {
+            if (compact) {
+                CompactWritingBar(
+                    state = draftState,
+                    trailing = {
+                        IconButton(
+                            onClick = ::save,
+                            enabled = draftState.text.isNotBlank() && !saving && selectedProject != null,
+                        ) {
+                            Icon(Icons.Filled.Check, contentDescription = "Save card")
+                        }
+                    },
+                )
+            } else {
             // Status-bar padding sits outside the collapsing part, so the editor never slides
             // under the status bar once the app bar has collapsed (landscape, keyboard up).
             Box(Modifier.windowInsetsPadding(TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top))) {
@@ -397,6 +417,7 @@ fun StartScreen(
                         },
                     )
                 }
+            }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -460,8 +481,10 @@ fun StartScreen(
             }
             // The formatting bar sits over the bottom of the page while writing, so the editor
             // makes room for it in step with the keyboard: one movement, not a jump at the end.
-            val barReserve = if (editorFocused) barHeight else 0
-            val editorHeight = with(density) { (resting + (openViewport - barReserve - resting) * imeProgress).toDp() }
+            val barReserve = if (editorFocused && !compact) barHeight else 0
+            val editorHeight = with(density) {
+                if (compact) viewport.toDp() else (resting + (openViewport - barReserve - resting) * imeProgress).toDp()
+            }
             fun Modifier.measured(key: Any) = onSizeChanged { otherHeights[key] = it.height }
 
             // Shown once the first load is in, so a list coming back from a card can be put back
@@ -504,6 +527,8 @@ fun StartScreen(
                             scope.launch { HolderSettings.setStartDraftProjectId(context, project.projectId) }
                         },
                         focusRequester = editorFocus,
+                        compact = compact,
+                        capitalizeSentences = capitalizeSentences,
                         onFocusChange = { focused ->
                             editorFocused = focused
                             // Starting to write scrolls the editor back to the top, if it's partly off it.
@@ -580,7 +605,7 @@ fun StartScreen(
             }
         }
             // The editor's formatting bar, above the keyboard while writing here too.
-            if (editorFocused && imeProgress > 0f) {
+            if (editorFocused && imeProgress > 0f && !compact) {
                 MarkdownFormattingToolbar(
                     state = draftState,
                     modifier = Modifier
@@ -729,28 +754,26 @@ private fun QuickEntry(
     focusRequester: FocusRequester,
     onFocusChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    // Writing with little room (a phone on its side): just the text; Save is in the one bar.
+    compact: Boolean = false,
+    capitalizeSentences: Boolean = true,
 ) {
     OutlinedCard(modifier = modifier) {
         Column(Modifier.fillMaxSize()) {
-            TextField(
+            // The card editor's own text field: Markdown colours, spelling suggestions and list
+            // continuation, the same here as there.
+            HolderMarkdownEditor(
                 state = state,
-                // Enter carries a bullet or to-do on to the next line, as in the editor.
-                inputTransformation = ListContinuation,
-                placeholder = { Text("What are you thinking about?") },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
+                placeholder = "What are you thinking about?",
+                capitalizeSentences = capitalizeSentences,
+                focusRequester = focusRequester,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { onFocusChange(it.isFocused) },
+                    .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 16.dp)
+                    .onFocusChanged { onFocusChange(it.hasFocus) },
             )
-            Row(
+            if (!compact) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
