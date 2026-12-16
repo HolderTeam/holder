@@ -1,37 +1,25 @@
 package team.holder.android.ui.screens
 
-import team.holder.android.ui.LocalNetworkPermissionDialog
-
-import team.holder.android.ui.rememberLocalNetworkPermission
 
 import android.widget.Toast
-
-import team.holder.android.sync.syncNow
-
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import kotlinx.coroutines.delay
-import team.holder.android.GitSyncStatus
-import team.holder.android.contract.ProjectCardActivity
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -39,55 +27,63 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import team.holder.android.GitSyncStatus
 import team.holder.android.HolderNative
 import team.holder.android.HolderProject
+import team.holder.android.HolderSettings
 import team.holder.android.R
+import team.holder.android.contract.ListCardsOrder
+import team.holder.android.contract.ProjectCardActivity
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.sync.syncNow
 import team.holder.android.ui.CenteredMessage
+import team.holder.android.ui.HelpBox
 import team.holder.android.ui.LoadState
+import team.holder.android.ui.LocalNetworkPermissionDialog
 import team.holder.android.ui.TextInputDialog
 import team.holder.android.ui.githubErrorMessage
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.ui.graphics.Color
-import kotlinx.coroutines.flow.first
-import team.holder.android.HolderSettings
-import team.holder.android.contract.ListCardsOrder
-import team.holder.android.ui.HelpBox
 import team.holder.android.ui.rememberHelpState
+import team.holder.android.ui.rememberLocalNetworkPermission
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,10 +98,12 @@ fun ProjectListScreen(
     onSearchClick: () -> Unit = {},
     /** Back to the start screen; null hides the arrow (the list is then the root). */
     onBack: (() -> Unit)? = null,
+    startCreating: Boolean = false,
 ) {
     val context = LocalContext.current
     var state by remember { mutableStateOf<LoadState<List<HolderProject>>>(LoadState.Loading) }
-    var showCreateDialog by remember { mutableStateOf(false) }
+    // Saveable, so turning the phone doesn't reopen the dialog once it's been closed.
+    var showCreateDialog by rememberSaveable { mutableStateOf(startCreating) }
     var menuOpenFor by remember { mutableStateOf<String?>(null) }
     // Guards project creation against double-tap: a second tap can reach the
     // same dialog button before recomposition dismisses it, re-running onConfirm.
@@ -195,11 +193,6 @@ fun ProjectListScreen(
                 },
             )
         },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showCreateDialog = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "New project")
-            }
-        },
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
             githubSyncNotice?.let { notice ->
@@ -252,7 +245,8 @@ fun ProjectListScreen(
                             CenteredMessage {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text("No projects yet")
-                                    TextButton(onClick = onRecoverProjectClick, modifier = Modifier.padding(top = 8.dp)) {
+                                    NewProjectButton(onClick = { showCreateDialog = true }, modifier = Modifier.padding(top = 8.dp))
+                                    TextButton(onClick = onRecoverProjectClick) {
                                         Icon(
                                             painterResource(R.drawable.ic_restore),
                                             contentDescription = null,
@@ -263,8 +257,7 @@ fun ProjectListScreen(
                                 }
                             }
                         } else {
-                            // Room at the end so the New project button never covers the help.
-                            LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp)) {
+                            LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)) {
                                 items(current.value, key = { it.projectId }) { project ->
                                     val cards = activityByProject[project.projectId]
                                     val activity = projectActivity(
@@ -380,6 +373,15 @@ fun ProjectListScreen(
                                         }
                                     }
                                     }
+                                }
+                                // New project is the row after the last project, where the new one
+                                // will appear: not a round + in the corner, which everywhere else
+                                // means New card and would make projects by accident.
+                                item(key = "new-project") {
+                                    NewProjectButton(
+                                        onClick = { showCreateDialog = true },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                                    )
                                 }
                                 item(key = "project-help") {
                                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -606,3 +608,11 @@ private val PROJECT_HELP = listOf(
         "to your knowledge. You might end up with a personal Project just for yourself, another " +
         "shared with your family, and a third for a group of friends with a shared hobby.",
 )
+
+@Composable
+private fun NewProjectButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    TextButton(onClick = onClick, modifier = modifier) {
+        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+        Text("New project")
+    }
+}

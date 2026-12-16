@@ -42,9 +42,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.os.BundleCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.SupervisorJob
@@ -930,8 +932,13 @@ private fun HolderNavHost(
                 onBack = { navController.popBackStack() },
             )
         }
-        composable("projects") {
+        // ?create=true opens the New project dialog straight away, from the project switcher.
+        composable(
+            "projects?create={create}",
+            arguments = listOf(navArgument("create") { type = NavType.BoolType; defaultValue = false }),
+        ) { backStackEntry ->
             ProjectListScreen(
+                startCreating = backStackEntry.arguments?.getBoolean("create") == true,
                 onBack = { navController.popBackStack() },
                 onProjectClick = { project ->
                     selectedProjectName = project.name
@@ -1116,6 +1123,7 @@ private fun HolderNavHost(
                     }
                 },
                 onAllProjects = { navController.navigate("projects") },
+                onNewProject = { navController.navigate("projects?create=true") },
             )
         }
         composable("projects/{projectId}/calendar") { backStackEntry ->

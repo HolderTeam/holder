@@ -124,6 +124,7 @@ fun CardListScreen(
     onBack: () -> Unit,
     onSwitchProject: (HolderProject) -> Unit = {},
     onAllProjects: () -> Unit = {},
+    onNewProject: () -> Unit = {},
 ) {
     val projectTitle = projectName.ifEmpty { "Cards" }
     var cardsState by remember(projectId) { mutableStateOf<LoadState<List<HolderCard>>>(LoadState.Loading) }
@@ -343,7 +344,7 @@ fun CardListScreen(
                     actions = { TextButton(onClick = { reorderingSetting = false }) { Text("Done") } },
                 )
             } else TopAppBar(
-                title = { ProjectSwitcherTitle(projectId, projectTitle, onSwitchProject, onAllProjects) },
+                title = { ProjectSwitcherTitle(projectId, projectTitle, onSwitchProject, onAllProjects, onNewProject) },
                 navigationIcon = {
                     IconButton(onClick = { navigateUpOrBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -1014,7 +1015,7 @@ private fun PullableMessage(content: @Composable () -> Unit) {
 
 /**
  * The project's name in the top bar, which opens a list of projects to switch to, with All
- * projects at the bottom. With only one project, the start screen comes straight here rather than
+ * projects and New project at the bottom. With only one project, the start screen comes straight here rather than
  * through the project list, so this is also the way to the list from here.
  */
 @Composable
@@ -1023,6 +1024,7 @@ private fun ProjectSwitcherTitle(
     title: String,
     onSwitchProject: (HolderProject) -> Unit,
     onAllProjects: () -> Unit,
+    onNewProject: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     var projects by remember { mutableStateOf<List<HolderProject>>(emptyList()) }
@@ -1058,6 +1060,13 @@ private fun ProjectSwitcherTitle(
                 onClick = {
                     open = false
                     onAllProjects()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("New project…") },
+                onClick = {
+                    open = false
+                    onNewProject()
                 },
             )
         }
