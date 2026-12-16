@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.UndoState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -175,6 +176,9 @@ private class HolderMarkdownHighlighter(
         // Plain colored underline, not a true squiggle -- SpanStyle has no wavy-underline
         // decoration; a real one needs custom canvas drawing per flagged word, not worth it yet.
         for (range in misspelledRanges) {
+            // The checker runs a moment behind the text; after a sudden shortening (undo, a quick
+            // delete) its last answer can run past the end until it catches up.
+            if (range.last >= length) continue
             addStyle(SpanStyle(color = misspelledColor, textDecoration = TextDecoration.Underline), range.first, range.last + 1)
         }
     }
@@ -620,5 +624,16 @@ fun HolderMarkdownEditor(
                 }
             }
         }
+    }
+}
+
+/** Undo and redo for a field, shared by the card editor and the start page's writing box. */
+@Composable
+fun UndoRedoButtons(undoState: UndoState) {
+    IconButton(onClick = { undoState.undo() }, enabled = undoState.canUndo) {
+        Icon(painterResource(R.drawable.ic_undo), contentDescription = "Undo")
+    }
+    IconButton(onClick = { undoState.redo() }, enabled = undoState.canRedo) {
+        Icon(painterResource(R.drawable.ic_redo), contentDescription = "Redo")
     }
 }

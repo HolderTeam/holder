@@ -76,6 +76,7 @@ import team.holder.android.titleFromFirstLine
 import team.holder.android.ui.markdown.CompactWritingBar
 import team.holder.android.ui.markdown.HolderMarkdownEditor
 import team.holder.android.ui.markdown.MarkdownFormattingToolbar
+import team.holder.android.ui.markdown.UndoRedoButtons
 import team.holder.android.ui.markdown.compactWritingRoom
 import team.holder.android.ui.markdown.sentenceCapitals
 import team.holder.android.ui.markdown.trimTrailingWhitespaceForSave
@@ -369,12 +370,7 @@ fun CardEditScreen(
 
     // Undo, redo, attach and Done: in the top bar, or at the end of the one bar when compact.
     val editActions: @Composable RowScope.() -> Unit = {
-        IconButton(onClick = { activeUndo.undo() }, enabled = activeUndo.canUndo) {
-            Icon(painterResource(R.drawable.ic_undo), contentDescription = "Undo")
-        }
-        IconButton(onClick = { activeUndo.redo() }, enabled = activeUndo.canRedo) {
-            Icon(painterResource(R.drawable.ic_redo), contentDescription = "Redo")
-        }
+        UndoRedoButtons(activeUndo)
         // Always offered, even on a still-uncreated "new card" screen: attaching
         // itself creates the card if there isn't one yet.
         if (attachMenu.attaching) {

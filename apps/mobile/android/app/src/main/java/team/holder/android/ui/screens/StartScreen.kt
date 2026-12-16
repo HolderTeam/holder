@@ -132,6 +132,7 @@ import team.holder.android.titleFromFirstLine
 import team.holder.android.ui.markdown.CompactWritingBar
 import team.holder.android.ui.markdown.HolderMarkdownEditor
 import team.holder.android.ui.markdown.MarkdownFormattingToolbar
+import team.holder.android.ui.markdown.UndoRedoButtons
 import team.holder.android.ui.markdown.compactWritingRoom
 
 /**
@@ -192,6 +193,9 @@ fun StartScreen(
     val draftState = rememberTextFieldState()
     fun setDraft(text: String) {
         draftState.setTextAndPlaceCursorAtEnd(text)
+        // A fresh start each time: undo shouldn't bring back a card that has just been saved
+        // (the snackbar's Undo is for that).
+        draftState.undoState.clearHistory()
         draft = text
     }
     LaunchedEffect(Unit) {
@@ -383,6 +387,7 @@ fun StartScreen(
                 CompactWritingBar(
                     state = draftState,
                     trailing = {
+                        UndoRedoButtons(draftState.undoState)
                         IconButton(
                             onClick = ::save,
                             enabled = draftState.text.isNotBlank() && !saving && selectedProject != null,
@@ -524,6 +529,7 @@ fun StartScreen(
                         focusRequester = editorFocus,
                         compact = compact,
                         capitalizeSentences = capitalizeSentences,
+                        showUndo = editorFocused,
                         onFocusChange = { focused ->
                             editorFocused = focused
                             // Starting to write scrolls the editor back to the top, if it's partly off it.
@@ -752,6 +758,8 @@ private fun QuickEntry(
     // Writing with little room (a phone on its side): just the text; Save is in the one bar.
     compact: Boolean = false,
     capitalizeSentences: Boolean = true,
+    // While writing: undo and redo beside Save.
+    showUndo: Boolean = false,
 ) {
     OutlinedCard(modifier = modifier) {
         Column(Modifier.fillMaxSize()) {
@@ -806,6 +814,7 @@ private fun QuickEntry(
                     )
                 }
                 Spacer(Modifier.weight(1f))
+                if (showUndo) UndoRedoButtons(state.undoState)
                 TextButton(onClick = onSave, enabled = state.text.isNotBlank() && !saving && selectedProject != null) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
