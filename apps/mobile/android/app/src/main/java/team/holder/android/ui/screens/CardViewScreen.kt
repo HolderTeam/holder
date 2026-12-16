@@ -293,6 +293,7 @@ fun CardViewScreen(
                                 onTagClick = onNavigateToTag,
                                 onMessage = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
                                 modifier = Modifier.padding(bottom = 8.dp),
+                                compact = true,
                             )
                         }
                         // A blank card says how to start: tapping anywhere already edits it.

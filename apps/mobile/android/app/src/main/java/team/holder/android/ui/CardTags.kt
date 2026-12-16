@@ -17,6 +17,11 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +51,8 @@ fun CardTags(
     onTagClick: (String) -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
+    // A small "+ Tag" in place of the Add tag chip: on the card itself, where most cards have none.
+    compact: Boolean = false,
 ) {
     var tags by remember(cardId) { mutableStateOf<List<String>>(emptyList()) }
     // The ones removeCardTag would take off the card: only these get a remove ("x") control,
@@ -97,6 +104,7 @@ fun CardTags(
         },
         onTagClick = onTagClick,
         modifier = modifier,
+        compact = compact,
     )
 }
 
@@ -126,6 +134,7 @@ internal fun TagsRow(
     onRemove: (String) -> Unit,
     onTagClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     var adding by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
@@ -174,11 +183,19 @@ internal fun TagsRow(
                 modifier = Modifier.focusRequester(focusRequester),
             )
         } else {
-            AssistChip(
-                onClick = { adding = true },
-                label = { Text("Add tag") },
-                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            )
+            if (compact) {
+                TextButton(
+                    onClick = { adding = true },
+                    contentPadding = PaddingValues(end = 8.dp),
+                    modifier = Modifier.heightIn(min = 32.dp).semantics { contentDescription = "Add tag" },
+                ) { Text("+ Tag", style = MaterialTheme.typography.labelLarge) }
+            } else {
+                AssistChip(
+                    onClick = { adding = true },
+                    label = { Text("Add tag") },
+                    leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                )
+            }
         }
     }
 
