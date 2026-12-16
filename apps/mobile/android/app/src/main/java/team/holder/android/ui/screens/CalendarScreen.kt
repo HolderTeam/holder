@@ -5,19 +5,16 @@ import android.content.Intent
 import android.provider.CalendarContract
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,12 +23,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -47,6 +47,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +69,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
@@ -75,10 +77,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import team.holder.android.HolderCalendarCards
 import team.holder.android.HolderCard
 import team.holder.android.HolderMilestone
 import team.holder.android.HolderNative
-import team.holder.android.HolderCalendarCards
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
 
@@ -151,6 +153,8 @@ fun CalendarScreen(
     // card to attach a new milestone to, so it leaves this null and gets no FAB.
     onAddMilestone: (() -> Unit)? = null,
     onEditMilestone: (HolderMilestone) -> Unit = {},
+    // The pencil: write a card dated the selected day, or today.
+    onWriteCard: (LocalDate) -> Unit = {},
 ) {
     val today = LocalDate.now(CALENDAR_ZONE)
     val context = LocalContext.current
@@ -231,13 +235,23 @@ fun CalendarScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
+                // + adds one of these (a milestone on this card); the corner is the pencil.
+                actions = {
+                    onAddMilestone?.let { addMilestone ->
+                        IconButton(onClick = addMilestone) {
+                            Icon(Icons.Filled.Add, contentDescription = "Add milestone")
+                        }
+                    }
+                },
             )
         },
         floatingActionButton = {
-            onAddMilestone?.let { addMilestone ->
-                FloatingActionButton(onClick = addMilestone) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add milestone")
-                }
+            val day = selectedDay ?: today
+            FloatingActionButton(onClick = { onWriteCard(day) }) {
+                Icon(
+                    Icons.Filled.Edit,
+                    contentDescription = "Write a card for ${day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))}",
+                )
             }
         },
     ) { innerPadding ->

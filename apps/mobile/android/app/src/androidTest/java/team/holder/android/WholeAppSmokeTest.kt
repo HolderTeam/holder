@@ -75,8 +75,8 @@ class WholeAppSmokeTest {
         awaitText("Home")
         composeRule.onNodeWithText("Home").performClick()
 
-        awaitContentDescription("New card")
-        composeRule.onNodeWithContentDescription("New card").performClick()
+        awaitContentDescription("Write a card")
+        composeRule.onNodeWithContentDescription("Write a card").performClick()
         awaitTextFields()
 
         val fields = composeRule.onAllNodes(hasSetTextAction())
@@ -88,8 +88,8 @@ class WholeAppSmokeTest {
         awaitCardListRow(title)
         composeRule.onNodeWithText(title).performClick()
         awaitText(initialBody)
-        awaitContentDescription("Edit")
-        composeRule.onNodeWithContentDescription("Edit").performClick()
+        awaitText("Edit")
+        composeRule.onNodeWithText("Edit").performClick()
         awaitTextFields()
 
         composeRule
@@ -197,8 +197,8 @@ class WholeAppSmokeTest {
         composeRule.onNodeWithContentDescription("Projects").performClick()
         awaitText("Home")
         composeRule.onNodeWithText("Home").performClick()
-        awaitContentDescription("New card")
-        composeRule.onNodeWithContentDescription("New card").performClick()
+        awaitContentDescription("Write a card")
+        composeRule.onNodeWithContentDescription("Write a card").performClick()
         awaitTextFields()
 
         val fields = composeRule.onAllNodes(hasSetTextAction())
@@ -242,9 +242,9 @@ class WholeAppSmokeTest {
      * editor (or card view) stays on screen until the save and the navigation finish, showing
      * the same title. On a slow phone (Android 9, moto g6 plus) the save outlasts Compose's idle
      * wait, and a tap on "the title" landed on the editor's title field instead of the row.
-     * "New card" is only on the list; one match for the title means the other screen is gone. */
+     * The pencil is on the list, not the editor; one match for the title means the other screen is gone. */
     private fun awaitCardListRow(title: String) = composeRule.waitUntil(timeoutMillis = settleTimeoutMs) {
-        composeRule.onAllNodesWithContentDescription("New card").fetchSemanticsNodes().isNotEmpty() &&
+        composeRule.onAllNodesWithContentDescription("Write a card").fetchSemanticsNodes().isNotEmpty() &&
             composeRule.onAllNodesWithText(title).fetchSemanticsNodes().size == 1
     }
 

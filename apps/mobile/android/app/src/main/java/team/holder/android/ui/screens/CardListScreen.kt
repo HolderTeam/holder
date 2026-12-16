@@ -1,12 +1,5 @@
 package team.holder.android.ui.screens
 
-import team.holder.android.ui.LocalNetworkPermissionDialog
-
-import team.holder.android.ui.rememberLocalNetworkPermission
-
-import team.holder.android.sync.syncNow
-
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -16,15 +9,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -34,12 +30,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,17 +56,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -76,6 +79,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,28 +89,22 @@ import kotlinx.coroutines.withContext
 import team.holder.android.CardPlacementIntent
 import team.holder.android.HolderCard
 import team.holder.android.HolderNative
+import team.holder.android.HolderProject
 import team.holder.android.HolderSearchResult
 import team.holder.android.HolderSettings
 import team.holder.android.R
+import team.holder.android.sync.syncNow
 import team.holder.android.ui.CardListOrder
 import team.holder.android.ui.CenteredMessage
-import team.holder.android.ui.LoadState
-import team.holder.android.ui.boardPathAfterReload
-import team.holder.android.ui.coreOrder
-import team.holder.android.ui.sortKeyOrderedSiblings
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.ui.text.style.TextOverflow
-import team.holder.android.HolderProject
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.runtime.produceState
 import team.holder.android.ui.HelpBox
 import team.holder.android.ui.HelpState
+import team.holder.android.ui.LoadState
+import team.holder.android.ui.LocalNetworkPermissionDialog
+import team.holder.android.ui.boardPathAfterReload
+import team.holder.android.ui.coreOrder
 import team.holder.android.ui.rememberHelpState
-import androidx.compose.material3.Button
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material.icons.filled.Close
+import team.holder.android.ui.rememberLocalNetworkPermission
+import team.holder.android.ui.sortKeyOrderedSiblings
 
 private const val SEARCH_DEBOUNCE_MS = 300L
 
@@ -423,7 +421,7 @@ fun CardListScreen(
         floatingActionButton = {
             if (!reordering) {
                 FloatingActionButton(onClick = onCreateCard) {
-                    Icon(Icons.Filled.Add, contentDescription = "New card")
+                    Icon(Icons.Filled.Edit, contentDescription = "Write a card")
                 }
             }
         },

@@ -162,6 +162,9 @@ fun StartScreen(
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onReviewConflicts: () -> Unit = {},
+    // A pencil elsewhere (All Projects) sent us here to write: open the box once, then report it.
+    writeRequested: Boolean = false,
+    onWriteRequestHandled: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -297,6 +300,23 @@ fun StartScreen(
     // can be cut short as the keyboard opens (the text field scrolls itself to show the cursor),
     // leaving the editor's top under the app bar.
     val keyboardUp = imeProgress >= 1f
+    // Back to the top to write, with the keyboard up.
+    suspend fun startWriting() {
+        // From far down, jump rather than animate through every row on the way.
+        if (listState.firstVisibleItemIndex > 20) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+        editorFocus.requestFocus()
+        keyboard?.show()
+    }
+    // Once the page has finished arriving: focus asked for mid-transition is dropped.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(writeRequested, data != null) {
+        if (writeRequested && data != null) {
+            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+            // Not in this effect: clearing the request restarts it, which would cancel the writing.
+            scope.launch { startWriting() }
+            onWriteRequestHandled()
+        }
+    }
     // The keyboard's full height, remembered from the last time it was up here, so the editor can
     // rest at the size it will have when writing and the keyboard slides in under it. Portrait
     // only for now: landscape keeps its own rules.
@@ -383,15 +403,8 @@ fun StartScreen(
         floatingActionButton = {
             // Back to the top to write, once the editor has scrolled out of sight.
             AnimatedVisibility(visible = editorOutOfSight, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-                FloatingActionButton(onClick = {
-                    scope.launch {
-                        // From far down, jump rather than animate through every row on the way.
-                        if (listState.firstVisibleItemIndex > 20) listState.scrollToItem(0) else listState.animateScrollToItem(0)
-                        editorFocus.requestFocus()
-                        keyboard?.show()
-                    }
-                }) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Write")
+                FloatingActionButton(onClick = { scope.launch { startWriting() } }) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Write a card")
                 }
             }
         },

@@ -2,17 +2,24 @@ package team.holder.android.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +68,8 @@ private data class GlobalSearchHit(
 fun SearchScreen(
     onOpenCard: (projectId: String, cardId: String, title: String) -> Unit,
     onBack: () -> Unit,
+    // The pencil: write a card, titled with what was searched for if anything was.
+    onWriteCard: (query: String) -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var state by remember { mutableStateOf<LoadState<List<GlobalSearchHit>>?>(null) }
@@ -96,6 +105,15 @@ fun SearchScreen(
     }
 
     Scaffold(
+        floatingActionButton = {
+            // Above the keyboard: "no cards match" is the moment to write it.
+            FloatingActionButton(onClick = { onWriteCard(query.trim()) }, modifier = Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))) {
+                Icon(
+                    Icons.Filled.Edit,
+                    contentDescription = if (query.isBlank()) "Write a card" else "Write a card called ${query.trim()}",
+                )
+            }
+        },
         topBar = {
             TopAppBar(
                 navigationIcon = {

@@ -462,10 +462,10 @@ fun CardViewPagerScreen(
         },
         floatingActionButton = {
             if (!focusMode) {
-                FloatingActionButton(
-                    onClick = { currentCardContent?.let { onEdit(currentCard.cardId, currentCard.title, it, null) } },
-                ) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Edit")
+                // The pencil always means write a new card; here, a child of this one. Edit is the
+                // word in the top bar, or a tap on the text.
+                FloatingActionButton(onClick = { onCreateChildCard(currentCard.cardId) }) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Write a child card")
                 }
             }
         },
@@ -632,7 +632,6 @@ fun CardViewPagerScreen(
                         onDetails = { if (isFront) onConnectionsClick(card.cardId) },
                         onHistory = { if (isFront) onHistoryClick(card.cardId) },
                         onFocus = { if (isFront) focusMode = true },
-                        onCreateChild = { if (isFront) onCreateChildCard(card.cardId) },
                         onMoveInto = { meta -> if (isFront) movingCard = meta },
                     )
                 }

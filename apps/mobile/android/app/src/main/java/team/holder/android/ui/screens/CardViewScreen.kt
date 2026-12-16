@@ -2,14 +2,15 @@ package team.holder.android.ui.screens
 
 import android.content.Intent
 import android.text.format.DateUtils
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -29,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,22 +58,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderCard
 import team.holder.android.HolderCardLinks
-import team.holder.android.HolderNative
 import team.holder.android.HolderCardNeighbours
+import team.holder.android.HolderNative
 import team.holder.android.HolderSettings
 import team.holder.android.OnDeviceMlKit
 import team.holder.android.language.LanguageIdentificationDialog
 import team.holder.android.language.cardProse
 import team.holder.android.rememberOnDeviceMlKitLauncher
 import team.holder.android.splitTitleLine
+import team.holder.android.ui.CardTags
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
 import team.holder.android.ui.cardSequenceLinks
 import team.holder.android.ui.markdown.HolderMarkdownViewer
 import team.holder.android.ui.markdown.toggleTaskAt
-import team.holder.android.ui.CardTags
-import android.widget.Toast
-import androidx.compose.material.icons.outlined.Info
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,7 +98,6 @@ fun CardViewScreen(
     onDetails: () -> Unit = {},
     onHistory: () -> Unit = {},
     onFocus: () -> Unit = {},
-    onCreateChild: () -> Unit = {},
     onMoveInto: (HolderCard) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -170,6 +170,9 @@ fun CardViewScreen(
                     },
                     actions = {
                         val loaded = state as? LoadState.Success
+                        // A word, not a pencil: the pencil means write a new card. Pairs with the
+                        // editor's Done.
+                        TextButton(onClick = { onEditRequested(null) }, enabled = loaded != null) { Text("Edit") }
                         IconButton(onClick = onDetails) {
                             Icon(Icons.Outlined.Info, contentDescription = "Details")
                         }
@@ -181,13 +184,6 @@ fun CardViewScreen(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false },
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("New child card") },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onCreateChild()
-                                    },
-                                )
                                 cardMeta?.let { meta ->
                                     DropdownMenuItem(
                                         text = { Text("Move into…") },

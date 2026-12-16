@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -27,6 +28,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,6 +101,8 @@ fun ProjectListScreen(
     /** Back to the start screen; null hides the arrow (the list is then the root). */
     onBack: (() -> Unit)? = null,
     startCreating: Boolean = false,
+    // The pencil: write a card where the start page writes, with its project picker to change it.
+    onWriteCard: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var state by remember { mutableStateOf<LoadState<List<HolderProject>>>(LoadState.Loading) }
@@ -173,6 +177,11 @@ fun ProjectListScreen(
     }
 
     Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(onClick = onWriteCard) {
+                Icon(Icons.Filled.Edit, contentDescription = "Write a card")
+            }
+        },
         topBar = {
             TopAppBar(
                 title = { Text(if (onBack != null) "Projects" else "Holder") },
@@ -257,7 +266,8 @@ fun ProjectListScreen(
                                 }
                             }
                         } else {
-                            LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)) {
+                            // Room at the end so the pencil never covers the help.
+                            LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = 88.dp)) {
                                 items(current.value, key = { it.projectId }) { project ->
                                     val cards = activityByProject[project.projectId]
                                     val activity = projectActivity(
@@ -375,8 +385,8 @@ fun ProjectListScreen(
                                     }
                                 }
                                 // New project is the row after the last project, where the new one
-                                // will appear: not a round + in the corner, which everywhere else
-                                // means New card and would make projects by accident.
+                                // will appear: the round button in the corner is the pencil, which
+                                // everywhere means write a card.
                                 item(key = "new-project") {
                                     NewProjectButton(
                                         onClick = { showCreateDialog = true },

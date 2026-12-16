@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -48,8 +49,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderCardLinks
-import team.holder.android.HolderNative
 import team.holder.android.HolderCardNeighbours
+import team.holder.android.HolderNative
 import team.holder.android.HolderOutgoingLink
 import team.holder.android.R
 import team.holder.android.ui.CenteredMessage
@@ -73,6 +74,8 @@ fun ConnectionsScreen(
     cardTitle: String,
     refreshKey: Any,
     onAddConnection: () -> Unit,
+    // The pencil: write a new card connected to this one.
+    onWriteCard: () -> Unit = {},
     onNavigateToCard: (cardId: String, title: String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -156,6 +159,10 @@ fun ConnectionsScreen(
                     }
                 },
                 actions = {
+                    // + adds a connection to a card that exists; the corner is the pencil.
+                    IconButton(onClick = onAddConnection) {
+                        Icon(Icons.Filled.Add, contentDescription = "Add connection")
+                    }
                     IconButton(onClick = { showMap = !showMap }) {
                         if (showMap) {
                             Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Switch to List view")
@@ -167,8 +174,8 @@ fun ConnectionsScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAddConnection) {
-                Icon(Icons.Filled.Add, contentDescription = "Add connection")
+            FloatingActionButton(onClick = onWriteCard) {
+                Icon(Icons.Filled.Edit, contentDescription = "Write a connected card")
             }
         },
     ) { innerPadding ->
