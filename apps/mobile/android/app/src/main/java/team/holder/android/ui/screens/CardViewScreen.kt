@@ -65,6 +65,9 @@ import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
 import team.holder.android.ui.cardSequenceLinks
 import team.holder.android.ui.markdown.HolderMarkdownViewer
+import team.holder.android.ui.CardTags
+import android.widget.Toast
+import androidx.compose.material.icons.outlined.Info
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,6 +89,13 @@ fun CardViewScreen(
     onCardCreated: (cardId: String, title: String, content: String) -> Unit,
     onDeleted: () -> Unit,
     onBack: () -> Unit,
+    // The rest of the card's actions, from the top bar and its menu. Defaults keep tests that
+    // only look at the card itself short.
+    onDetails: () -> Unit = {},
+    onHistory: () -> Unit = {},
+    onFocus: () -> Unit = {},
+    onCreateChild: () -> Unit = {},
+    onMoveInto: (HolderCard) -> Unit = {},
 ) {
     val context = LocalContext.current
     val separateTitle by HolderSettings.separateTitleEnabled(context).collectAsState(initial = true)
@@ -93,11 +103,18 @@ fun CardViewScreen(
     var showDeleteDialog by remember(projectId, cardId) { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var cardMeta by remember(cardId, refreshKey) { mutableStateOf<HolderCard?>(null) }
-    val mlKitAllowed by remember(context) { OnDeviceMlKit.allowed(context) }.collectAsState(initial = null)
-    // Saveable so rotation keeps the result dialog open; identifying again is quick.
-    var identifying by rememberSaveable(cardId) { mutableStateOf(false) }
-    val identifyLanguage = rememberOnDeviceMlKitLauncher { identifying = true }
-    LaunchedEffect(mlKitAllowed) { if (mlKitAllowed == false) identifying = false }
+    // Where the card is: the project's name, then any cards it sits inside.
+    var location by remember(cardId, refreshKey) { mutableStateOf<String?>(null) }
+    LaunchedEffect(cardId, projectId, refreshKey) {
+        location = runCatching {
+            withContext(Dispatchers.IO) {
+                cardLocation(
+                    HolderNative.getProject(projectId).name,
+                    HolderNative.cardPath(projectId, cardId).orEmpty().map { it.second },
+                )
+            }
+        }.getOrNull()
+    }
 
     // Back exits focus mode instead of leaving the card, mirroring a video player's fullscreen.
     // Entering focus mode -- and the rest of the bottom action bar -- now lives in
@@ -127,12 +144,17 @@ fun CardViewScreen(
                 TopAppBar(
                     title = {
                         Column {
-                            Text(cardTitle.ifEmpty { "Card" })
+                            // Two lines at most: a long first line shouldn't fill the screen.
+                            Text(cardTitle.ifEmpty { "Card" }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            // "Home › Recipes · Edited 3 days ago"; opens the card's history.
                             cardMeta?.let { meta ->
                                 Text(
-                                    lastEditedSummary(meta),
+                                    listOfNotNull(location, lastEditedSummary(meta)).joinToString(" · "),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable(onClick = onHistory),
                                 )
                             }
                         }
@@ -144,6 +166,9 @@ fun CardViewScreen(
                     },
                     actions = {
                         val loaded = state as? LoadState.Success
+                        IconButton(onClick = onDetails) {
+                            Icon(Icons.Outlined.Info, contentDescription = "Details")
+                        }
                         Box {
                             IconButton(onClick = { showOverflowMenu = true }, enabled = loaded != null) {
                                 Icon(Icons.Filled.MoreVert, contentDescription = "More options")
@@ -152,6 +177,36 @@ fun CardViewScreen(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false },
                             ) {
+                                DropdownMenuItem(
+                                    text = { Text("New child card") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onCreateChild()
+                                    },
+                                )
+                                cardMeta?.let { meta ->
+                                    DropdownMenuItem(
+                                        text = { Text("Move into…") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onMoveInto(meta)
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("History") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onHistory()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Focus mode") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onFocus()
+                                    },
+                                )
                                 DropdownMenuItem(
                                     text = { Text("Share") },
                                     onClick = {
@@ -165,16 +220,6 @@ fun CardViewScreen(
                                         context.startActivity(Intent.createChooser(intent, null))
                                     },
                                 )
-                                // Strict Privacy Mode hides it rather than asking again.
-                                if (mlKitAllowed != false) {
-                                    DropdownMenuItem(
-                                        text = { Text("Identify language") },
-                                        onClick = {
-                                            showOverflowMenu = false
-                                            identifyLanguage(cardId)
-                                        },
-                                    )
-                                }
                                 DropdownMenuItem(
                                     text = { Text("Delete") },
                                     onClick = {
@@ -239,6 +284,25 @@ fun CardViewScreen(
                             ),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
+                      Column {
+                        if (!focusMode) {
+                            CardTags(
+                                projectId = projectId,
+                                cardId = cardId,
+                                refreshKey = refreshKey,
+                                onTagClick = onNavigateToTag,
+                                onMessage = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
+                        // A blank card says how to start: tapping anywhere already edits it.
+                        if (displayed.isBlank()) {
+                            Text(
+                                "Tap to write",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         HolderMarkdownViewer(
                             markdown = displayed,
                             projectId = projectId,
@@ -259,6 +323,7 @@ fun CardViewScreen(
                                 onEditRequested(offsetInDisplayed + prefixLength)
                             },
                         )
+                      }
                         // Hidden in focus mode along with the rest of the chrome -- focus mode
                         // means just the card content, nothing else.
                         if (!focusMode) {
@@ -273,11 +338,6 @@ fun CardViewScreen(
                 }
             }
         }
-    }
-
-    val loadedContent = (state as? LoadState.Success)?.value
-    if (identifying && mlKitAllowed == true && loadedContent != null) {
-        LanguageIdentificationDialog(cardProse(loadedContent)) { identifying = false }
     }
 
     if (showDeleteDialog) {
@@ -314,17 +374,22 @@ fun CardViewActionButton(icon: @Composable () -> Unit, label: String, onClick: (
     }
 }
 
-/** "Last edited: 9 days ago", or "Created 9 days ago" for a card that's never been touched
- * since -- otherwise a never-edited card would misleadingly claim an edit that didn't happen. */
+/** "Edited 9 days ago", as the card lists say it, or "Created 9 days ago" for a card that's
+ * never been touched since: otherwise a never-edited card would claim an edit that didn't happen. */
 private fun lastEditedSummary(card: HolderCard): String {
     val neverEdited = card.updatedAt == card.createdAt
-    val relative = DateUtils.getRelativeTimeSpanString(
-        (if (neverEdited) card.createdAt else card.updatedAt) * 1000,
-        System.currentTimeMillis(),
-        DateUtils.MINUTE_IN_MILLIS,
-    )
-    return if (neverEdited) "Created $relative" else "Last edited: $relative"
+    val label = editedLabel(if (neverEdited) card.createdAt else card.updatedAt)
+    return (if (neverEdited) "Created " else "Edited ") + sentenceTail(label)
 }
+
+/** "Yesterday" reads "yesterday" after a word; a date such as "12 Dec" keeps its capital. */
+internal fun sentenceTail(label: String): String =
+    if (label in setOf("Just now", "Yesterday", "Today", "Tomorrow")) label.lowercase() else label
+
+/** "Home › Recipes": the project's name, then the cards [path] runs through, leaving out the
+ * card itself (the last of [path]). */
+internal fun cardLocation(projectName: String, path: List<String>): String =
+    (listOf(projectName) + path.dropLast(1)).joinToString(" › ")
 
 /**
  * A concise, read-only glance at cardId's connections, appended below the card content -- the
@@ -338,8 +403,6 @@ private fun ConnectionsSummary(
     onNavigateToCard: (cardId: String, title: String) -> Unit,
 ) {
     var state by remember(cardId, refreshKey) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
-    // Null until loaded, or when it couldn't be: then the links section shows no sequence links.
-    var neighbours by remember(cardId, refreshKey) { mutableStateOf<HolderCardNeighbours?>(null) }
 
     LaunchedEffect(cardId, refreshKey) {
         state = runCatching {
@@ -350,49 +413,19 @@ private fun ConnectionsSummary(
         )
     }
 
-    LaunchedEffect(cardId, projectId, refreshKey) {
-        // Only the four cards around this one, not the whole project (issue #720).
-        val result = runCatching { withContext(Dispatchers.IO) { HolderNative.cardNeighbours(projectId, cardId) } }
-        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-        neighbours = result.getOrNull()
-    }
-
     val links = (state as? LoadState.Success)?.value
 
     if (links == null) return
-    val sequence = cardSequenceLinks(neighbours)
     // Excludes "resource" links (a photo attached via the toolbar's structural attachment
     // record) -- there's no card to navigate to, and the image is already visible inline in
     // the body via its holder://resource/ reference.
     val navigableOutgoing = links.outgoing.filter { it.toType != "resource" }
     val isEmpty = links.parent == null && links.children.isEmpty() &&
-        navigableOutgoing.isEmpty() && links.backlinks.isEmpty() &&
-        sequence.next == null && sequence.previous == null &&
-        sequence.follows == null && sequence.precedes == null
+        navigableOutgoing.isEmpty() && links.backlinks.isEmpty()
     if (isEmpty) return
 
     Column(modifier = Modifier.padding(top = 24.dp)) {
         HorizontalDivider()
-        sequence.next?.let { next ->
-            ConnectionSummaryLinkRow(label = "Next", title = next.title) {
-                onNavigateToCard(next.cardId, next.title)
-            }
-        }
-        sequence.previous?.let { previous ->
-            ConnectionSummaryLinkRow(label = "Previous", title = previous.title) {
-                onNavigateToCard(previous.cardId, previous.title)
-            }
-        }
-        sequence.follows?.let { follows ->
-            ConnectionSummaryLinkRow(label = "Follows", title = follows.title) {
-                onNavigateToCard(follows.cardId, follows.title)
-            }
-        }
-        sequence.precedes?.let { precedes ->
-            ConnectionSummaryLinkRow(label = "Precedes", title = precedes.title) {
-                onNavigateToCard(precedes.cardId, precedes.title)
-            }
-        }
         links.parent?.let { parent ->
             ConnectionSummaryLinkRow(label = "Child of", title = parent.title) {
                 onNavigateToCard(parent.cardId, parent.title)

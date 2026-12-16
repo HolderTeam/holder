@@ -1223,6 +1223,8 @@ private fun HolderNavHost(
                 // card was last explicitly navigated to -- stale the moment Edit/Tools/Connections
                 // is tapped on a swiped-to card instead.
                 onPageChanged = { _, title -> selectedCardTitle = title },
+                onHistoryClick = { activeCardId -> navController.navigate("projects/$projectId/cards/$activeCardId/history") },
+                onMoved = { cardListRefreshKey++ },
             )
         }
         composable("projects/{projectId}/tags/{tag}") { backStackEntry ->
