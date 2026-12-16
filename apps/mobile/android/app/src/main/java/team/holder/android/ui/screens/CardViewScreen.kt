@@ -33,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +64,7 @@ import team.holder.android.HolderCardNeighbours
 import team.holder.android.HolderNative
 import team.holder.android.HolderSettings
 import team.holder.android.OnDeviceMlKit
+import team.holder.android.R
 import team.holder.android.language.LanguageIdentificationDialog
 import team.holder.android.language.cardProse
 import team.holder.android.rememberOnDeviceMlKitLauncher
@@ -172,9 +173,10 @@ fun CardViewScreen(
                     },
                     actions = {
                         val loaded = state as? LoadState.Success
-                        // A word, not a pencil: the pencil means write a new card. Pairs with the
-                        // editor's Done.
-                        TextButton(onClick = { onEditRequested(null) }, enabled = loaded != null) { Text("Edit") }
+                        // Edit note, not a pencil: the pencil means write a new card.
+                        IconButton(onClick = { onEditRequested(null) }, enabled = loaded != null) {
+                            Icon(painterResource(R.drawable.ic_edit_note), contentDescription = "Edit")
+                        }
                         IconButton(onClick = onDetails) {
                             Icon(Icons.Outlined.Info, contentDescription = "Details")
                         }

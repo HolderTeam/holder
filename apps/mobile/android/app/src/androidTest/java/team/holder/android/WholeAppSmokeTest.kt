@@ -89,7 +89,7 @@ class WholeAppSmokeTest {
         composeRule.onNodeWithText(title).performClick()
         awaitText(initialBody)
         awaitText("Edit")
-        composeRule.onNodeWithText("Edit").performClick()
+        composeRule.onNodeWithContentDescription("Edit").performClick()
         awaitTextFields()
 
         composeRule
