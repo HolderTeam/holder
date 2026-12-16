@@ -231,7 +231,10 @@ fun rememberCardEditor(
             titleFromFirstLine(firstLineBody).ifBlank { defaultTitle }
         }
         val raw = if (separateTitle) {
-            combineTitleAndBody(derivedTitle, separateBody, titleAsHeading)
+            // No title typed: the body's own first line is the title, so the body is saved
+            // as it is rather than with that line repeated above it as a heading.
+            if (title.isBlank() && separateBody.isNotBlank()) separateBody
+            else combineTitleAndBody(derivedTitle, separateBody, titleAsHeading)
         } else {
             firstLineBody.ifBlank { "# $derivedTitle\n\n" }
         }
