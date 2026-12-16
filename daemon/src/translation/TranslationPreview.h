@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -57,6 +58,25 @@ struct PinnedTranslationSource {
   std::optional<std::string> source_language;
   std::string target_language;
 };
+
+// Page indices grouped by the language they need translating from. Pages outside the
+// plan are copied unchanged.
+struct PageTranslationPlan {
+  std::map<std::string, std::vector<std::size_t>> batches;
+  std::vector<int> unclassified_pages;
+};
+
+PageTranslationPlan plan_page_translation(
+    const PinnedTranslationSource& source,
+    const std::atomic<bool>& stop
+);
+
+holder::contract::NewTranslation translate_planned_pages(
+    PinnedTranslationSource source,
+    const PageTranslationPlan& plan,
+    const TranslateSegments& translate,
+    const std::atomic<bool>& stop
+);
 
 PinnedTranslationSource pin_translation_source(
     holder::platform::Db& db,

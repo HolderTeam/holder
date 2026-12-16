@@ -705,6 +705,53 @@ private class GermanLanguageApi : MainControllerFakeApi, HolderLinux.ILanguagePa
     }
 }
 
+private class PrimaryLanguageApi : GermanLanguageApi, HolderLinux.IPrimaryTranslationApi {
+    public string primary = "en";
+    public int writes;
+
+    public async HolderLinux.PrimaryTranslationSettings get_primary_translation_settings() throws Error {
+        return new HolderLinux.PrimaryTranslationSettings(primary, {"en", "fr"});
+    }
+
+    public async HolderLinux.PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
+        primary = language;
+        writes++;
+        return new HolderLinux.PrimaryTranslationSettings(primary, {"en", "fr"});
+    }
+
+    public async HolderLinux.AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
+        string project_id, string extraction_id
+    ) throws Error {
+        return new HolderLinux.AutomaticPdfTranslationNeeds({}, {});
+    }
+
+    public async Gee.ArrayList<HolderLinux.SavedPdfTranslation> list_pdf_translations_in_language(
+        string project_id, string extraction_id, string language
+    ) throws Error {
+        return new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
+    }
+}
+
+private void test_primary_translation_language_loads_and_saves() {
+    var api = new PrimaryLanguageApi();
+    var view = new HolderLinux.IntelligenceLanguagesView();
+    view.set_api_client(api);
+    view.set_active(true);
+    assert(wait_for_condition(() => view.widget.get_first_child().get_next_sibling() is Gtk.Box));
+    var row = (Gtk.Box) view.widget.get_first_child().get_next_sibling();
+    var chooser = (Gtk.DropDown) row.get_last_child();
+    assert(wait_for_condition(() => row.get_visible() && chooser.get_selected() == 0));
+    assert(api.writes == 0);
+    chooser.set_selected(1);
+    assert(wait_for_condition(() => api.primary == "fr" && chooser.get_sensitive()));
+    assert(api.writes == 1);
+    view.refresh();
+    settle();
+    assert(chooser.get_selected() == 1);
+    assert(api.writes == 1);
+    view.set_active(false);
+}
+
 private Gtk.Stack? find_languages_stack(Gtk.Widget root) {
     var stack = root as Gtk.Stack;
     if (stack != null && stack.get_child_by_name("languages") != null) {
@@ -890,6 +937,13 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/dismiss-failure", test_a_failed_dismissal_is_reported_and_can_be_retried);
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
     Test.add_func("/holder/ai-panel/translation-only", test_translation_only_language);
+    Test.add_func("/holder/ai-panel/primary-translation-language", test_primary_translation_language_loads_and_saves);
+    Test.add_func("/holder/ai-panel/locale-primary-language", () => {
+        string[] supported = { "en", "fr" };
+        assert(HolderLinux.primary_language_from_locales({ "de_DE.UTF-8", "fr_CA.UTF-8", "en" }, supported) == "fr");
+        assert(HolderLinux.primary_language_from_locales({ "en_GB", "fr_CA" }, supported) == "en");
+        assert(HolderLinux.primary_language_from_locales({ "de_DE", "C" }, supported) == null);
+    });
     Test.add_func("/holder/ai-panel/add-during-poll", test_add_language_during_progress_poll);
     Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
     Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);

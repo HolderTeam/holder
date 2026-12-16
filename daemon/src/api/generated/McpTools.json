@@ -1949,6 +1949,11 @@
                 "type": "string",
                 "title": "Text",
                 "description": "The translated text for this page. It may be empty."
+              },
+              "language_unclassified": {
+                "type": "boolean",
+                "title": "Language Unclassified",
+                "description": "True when automatic translation kept this page verbatim because its language was inconclusive."
               }
             },
             "additionalProperties": false,
@@ -2130,6 +2135,11 @@
                 "type": "string",
                 "title": "Text",
                 "description": "The translated text for this page. It may be empty."
+              },
+              "language_unclassified": {
+                "type": "boolean",
+                "title": "Language Unclassified",
+                "description": "True when automatic translation kept this page verbatim because its language was inconclusive."
               }
             },
             "additionalProperties": false,
@@ -4495,6 +4505,11 @@
                 "type": "string",
                 "title": "Text",
                 "description": "The translated text for this page. It may be empty."
+              },
+              "language_unclassified": {
+                "type": "boolean",
+                "title": "Language Unclassified",
+                "description": "True when automatic translation kept this page verbatim because its language was inconclusive."
               }
             },
             "additionalProperties": false,

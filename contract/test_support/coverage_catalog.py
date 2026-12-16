@@ -200,6 +200,9 @@ list_ocr_packs install_ocr_pack
     "A native-enabled build exercises the pinned upstream pack in an opt-in live HTTP test.": """
 list_translation_packs install_translation_pack
 """,
+    "Exercise target persistence and model requirements with the daemon's native PDF pipeline.": """
+get_primary_translation_language set_primary_translation_language get_automatic_pdf_translation_needs
+""",
     "Exercise PDF rerun and review decisions through the running daemon.": """
 preview_pdf_extraction save_pdf_extraction_preview discard_pdf_extraction_preview
 """,
@@ -320,6 +323,10 @@ SCENARIOS = (
     ("test_extractions", "test_background_french_pdf_translation_survives_restart_and_respects_deletion",
      "Find a saved English translation on its original PDF page after restart and rebuild",
      ("HTTP",), ("search_pdf_pages",)),
+    ("test_extractions", "test_automatic_pdf_translation_preserves_target_pages_and_changes_primary",
+     "Preserve target-language pages and report the models needed by the new Primary language after restart",
+     ("HTTP",), ("get_primary_translation_language", "set_primary_translation_language",
+                 "get_automatic_pdf_translation_needs")),
     ("test_extractions", "test_ocr_pack_catalog_and_unknown_id",
      "Read the OCR catalog and reject an unlisted pack", ("HTTP",),
      ("list_ocr_packs", "install_ocr_pack")),

@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -594,6 +594,76 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
 
     public async Gee.ArrayList<SavedPdfTranslation> list_pdf_translations(string project_id, string extraction_id) throws Error {
         return yield ApiClientResourcesEndpoints.list_pdf_translations(this, project_id, extraction_id);
+    }
+
+    public async Gee.ArrayList<SavedPdfTranslation> list_pdf_translations_in_language(
+        string project_id, string extraction_id, string language
+    ) throws Error {
+        return yield ApiClientResourcesEndpoints.list_pdf_translations(this, project_id, extraction_id, language);
+    }
+
+    public async PrimaryTranslationSettings get_primary_translation_settings() throws Error {
+        var root = yield request_json_unwrapped("GET", "/translation/primary-language", null, null);
+        return parse_primary_translation_settings(root);
+    }
+
+    public async PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
+        return yield write_primary_translation_language(language, false);
+    }
+
+    public async void seed_primary_translation_language(owned string[] locales) {
+        try {
+            var settings = yield get_primary_translation_settings();
+            var candidate = primary_language_from_locales(locales, settings.supported_languages);
+            if (candidate != null) yield write_primary_translation_language(candidate, true);
+        } catch (Error error) {
+            debug("Could not seed the Primary language: %s", error.message);
+        }
+    }
+
+    private async PrimaryTranslationSettings write_primary_translation_language(
+        string language, bool seed_if_unset
+    ) throws Error {
+        var object = new Json.Object();
+        object.set_string_member("language", language);
+        if (seed_if_unset) object.set_boolean_member("seed_if_unset", true);
+        var body = new Json.Node(Json.NodeType.OBJECT);
+        body.set_object(object);
+        var root = yield request_json_unwrapped("PUT", "/translation/primary-language", Json.to_string(body, false), null);
+        return parse_primary_translation_settings(root);
+    }
+
+    public async AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
+        string project_id, string extraction_id
+    ) throws Error {
+        var path = "/projects/%s/extractions/%s/translation-needs".printf(
+            Uri.escape_string(project_id), Uri.escape_string(extraction_id));
+        var root = yield request_json("GET", path, null, null);
+        var data = ApiParsersCommon.object_member_or_null(root, "data");
+        if (data == null) throw new ApiError.PARSE("Holder received unreadable translation requirements.");
+        return new AutomaticPdfTranslationNeeds(translation_strings(data, "missing_packs"),
+                                               translation_strings(data, "unsupported_languages"));
+    }
+
+    private static PrimaryTranslationSettings parse_primary_translation_settings(Json.Object root) throws Error {
+        var language = root.get_string_member_with_default("language", "");
+        var supported = translation_strings(root, "supported_languages");
+        if (language == "" || !(language in supported))
+            throw new ApiError.PARSE("Holder received an unreadable Primary language setting.");
+        return new PrimaryTranslationSettings(language, supported);
+    }
+
+    private static string[] translation_strings(Json.Object object, string field) throws Error {
+        var list = object.get_member(field);
+        if (list == null || list.get_node_type() != Json.NodeType.ARRAY)
+            throw new ApiError.PARSE("Holder received an unreadable translation language list.");
+        var values = new Gee.ArrayList<string>();
+        foreach (unowned var item in list.get_array().get_elements()) {
+            if (item.get_value_type() != typeof(string))
+                throw new ApiError.PARSE("Holder received an invalid translation language.");
+            values.add(item.get_string());
+        }
+        return values.to_array();
     }
 
     public async PdfTranslation read_pdf_translation(string project_id, string extraction_id,

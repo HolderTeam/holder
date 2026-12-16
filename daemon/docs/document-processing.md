@@ -52,6 +52,20 @@ recognized text.
 
 ## Local translation previews
 
+The daemon uses its **Primary language** for background PDF translation. Set
+it in the desktop Languages panel or run `holderctl translation primary-language fr`.
+On first connection, GTK seeds an unset target with the first supported desktop
+locale. A headless daemon defaults to English until a client saves a choice.
+Run the command without a language tag to see the available targets. French can
+use the downloadable English-to-French pack. The daemon checks the language of
+each page, keeps blank pages and pages already in the target language, and
+saves the result against the exact extraction revision. Pages whose language
+is inconclusive stay unchanged and are flagged for review in the saved
+translation. When a required model is missing, the PDF text view points to
+Languages. Installing
+the pack or changing the Primary language wakes the worker. Previously
+saved translations remain available in the viewer.
+
 The experimental native engine translates saved extraction pages through the
 existing preview API. It runs on the daemon's translation worker. Holder
 keeps page numbers and blank pages, pins the source revision, and saves the

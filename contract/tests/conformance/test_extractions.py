@@ -215,9 +215,11 @@ def test_translation_pack_catalog_and_unknown_id():
         ids = [pack["pack_id"] for pack in packs]
         assert ids == sorted(ids)
         languages = BOOK_SAMPLES.keys() - {"pt-BR", "pt-PT"}
-        assert len(packs) == len(languages) == len({item["pack_id"] for item in packs})
-        assert {item["source_language"] for item in packs} == languages
-        assert all(item["target_language"] == "en" and item["source_name"] for item in packs)
+        assert len(packs) == len(set(ids))
+        assert {item["source_language"] for item in packs if item["target_language"] == "en"} == languages
+        reverse, = (item for item in packs if item["target_language"] != "en")
+        assert (reverse["pack_id"], reverse["source_language"], reverse["target_language"]) == ("en-fr", "en", "fr")
+        assert all(item["source_name"] for item in packs)
         pack, = (pack for pack in packs if pack["pack_id"] == "de-en")
         assert (pack["source_language"], pack["target_language"]) == ("de", "en")
         assert pack["download_bytes"] > 0
@@ -240,6 +242,58 @@ def test_ocr_pack_catalog_and_unknown_id(tmp_path, monkeypatch):
         assert pack["download_bytes"] > 0
         assert pack["status"] == "available"
         assert daemon.request("POST", "/ocr-packs/unknown/install")[0] == 404
+    finally:
+        daemon.close()
+
+
+def test_holderctl_primary_translation_language():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary or not (cli := Path(binary).resolve().with_stem("holderctl")).is_file():
+        pytest.skip("set HOLDER_DAEMON to run with its sibling holderctl")
+    daemon = Daemon(binary)
+    try:
+        cli_env = {
+            **os.environ,
+            "XDG_DATA_HOME": str(daemon.directory / "data"),
+            "XDG_CONFIG_HOME": str(daemon.directory / "config"),
+        }
+        if library_path := cli_env.get("HOLDER_DAEMON_LIBRARY_PATH"):
+            cli_env["LD_LIBRARY_PATH"] = library_path
+
+        def run(*args):
+            return subprocess.run(
+                [str(cli), "translation", *args], env=cli_env, capture_output=True,
+                text=True, timeout=10, check=False,
+            )
+
+        read = run("primary-language")
+        assert read.returncode == 0, read.stderr
+        assert read.stdout.startswith("Primary language: en\nSupported languages: en")
+        initial = json.loads(run("primary-language", "--json").stdout)
+        assert initial["language"] == "en"
+        supported = initial["supported_languages"]
+        target = "fr" if "fr" in supported else "en"
+        written = run("primary-language", "--json", target, "--if-unset")
+        assert written.returncode == 0, written.stderr
+        expected = {"language": target, "supported_languages": supported}
+        assert json.loads(written.stdout) == expected
+        assert daemon.request("GET", "/translation/primary-language") == (200, expected)
+
+        invalid = run("primary-language", "00", "--json")
+        assert invalid.returncode != 0
+        assert json.loads(invalid.stderr)["error"]["code"] == "invalid_argument"
+        daemon.restart()
+        assert json.loads(run("primary-language", "--json").stdout) == expected
+
+        english = {"language": "en", "supported_languages": supported}
+        assert json.loads(run("primary-language", "en", "--json").stdout) == english
+        daemon.restart()
+        assert json.loads(run("primary-language", target, "--if-unset", "--json").stdout) == english
+
+        if "fr" in supported:
+            packs = run("packs", "list")
+            assert packs.returncode == 0, packs.stderr
+            assert any(line.startswith("en-fr ") and "English to French" in line for line in packs.stdout.splitlines())
     finally:
         daemon.close()
 
@@ -1239,6 +1293,98 @@ def test_packaged_french_scan_is_searchable_in_english(tmp_path, monkeypatch):
         daemon.restart()
         assert api.call("get_translation", project_id=project, resource_id=translation_id) == saved
         assert translated_hits() == [hit]
+    finally:
+        daemon.close()
+
+
+def test_automatic_pdf_translation_preserves_target_pages_and_changes_primary(tmp_path, monkeypatch):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary or os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION") != "1":
+        pytest.skip("requires language detection and bundled French translation")
+    monkeypatch.delenv("HOLDER_TRANSLATION_MODEL_DIR", raising=False)
+    source = tmp_path / "bilingual.pdf"
+    english = (
+        b"The public library is open every morning.\n"
+        b"Readers can borrow books for two weeks.\n"
+        b"The staff help children find stories.\n"
+        b"Please bring your library card with you.\n"
+        b"There is a reading room upstairs.\n"
+        b"We keep the newspapers on a wooden table.\n"
+        b"You can sit there until the doors close.\n"
+        b"Ask us if you need help finding something."
+    )
+    french = (
+        b"La bibliotheque ouvre chaque matin.\n"
+        b"Les lecteurs empruntent des livres.\n"
+        b"Les enfants choisissent leurs histoires.\n"
+        b"Les visiteurs lisent les journaux.\n"
+        b"Les bibliothecaires aident les familles."
+    )
+    write_pdf(source, texts=(english, b"", french, b"Pain and fatigue", b"Coin"))
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+
+        def settings(language=None):
+            method = "GET" if language is None else "PUT"
+            operation = "get_primary_translation_language" if language is None else "set_primary_translation_language"
+            body = None if language is None else json.dumps({"language": language}).encode()
+            return api.conforming(operation, *daemon.exchange(method, "/translation/primary-language", body))
+
+        assert settings() == {"language": "en", "supported_languages": ["en", "fr"]}
+        unsupported = daemon.exchange("PUT", "/translation/primary-language", b'{"language":"00"}')
+        assert unsupported[0] == 400
+        assert api.conforming("set_primary_translation_language", *unsupported)["error"]["code"] == "invalid_argument"
+        assert settings()["language"] == "en"
+        project = api.create_project("Bilingual automatic translation")
+        extraction = pdf_attachment_importer(api, daemon, project, tmp_path)(source)
+        original = api.call("get_resource", project_id=project, resource_id=extraction)["metadata"]["extraction.pages"]
+
+        def saved(target):
+            return api.call("list_extraction_translations", project_id=project, extraction_id=extraction,
+                            target_language=target)
+
+        def needs():
+            return api.call("get_automatic_pdf_translation_needs", project_id=project, extraction_id=extraction)
+
+        def read(resource):
+            return api.call("get_translation", project_id=project, resource_id=resource["resource_id"])
+
+        reference, = eventually(lambda: saved("en"), bool, timeout=60)
+        in_english = read(reference)
+        assert [page["source_page_number"] for page in in_english["pages"]] == [1, 2, 3, 4, 5]
+        assert in_english["pages"][0]["text"] == original[0]
+        assert in_english["pages"][1]["text"] == ""
+        assert "library" in in_english["pages"][2]["text"].lower()
+        assert [page["text"] for page in in_english["pages"][3:]] == original[3:] == ["Pain and fatigue", "Coin"]
+        assert in_english["provenance"]["source_language"] == "fr"
+        assert [page["source_page_number"] for page in in_english["pages"] if page.get("language_unclassified")] == [4, 5]
+        assert in_english["provenance"].get("instructions") is None
+
+        assert settings("fr")["language"] == "fr"
+        assert needs() == {"target_language": "fr", "missing_packs": ["en-fr"], "unsupported_languages": []}
+        assert saved("fr") == []
+        daemon.restart()
+        assert settings()["language"] == "fr"
+        assert needs()["missing_packs"] == ["en-fr"]
+        assert read(reference) == in_english
+
+        if os.environ.get("HOLDER_TEST_INSTALL_REVERSE_FRENCH_TRANSLATION") == "1":
+            api.call("install_translation_pack", pack_id="en-fr")
+            translated, = eventually(lambda: saved("fr"), bool, timeout=180)
+            in_french = read(translated)
+            assert [page["source_page_number"] for page in in_french["pages"]] == [1, 2, 3, 4, 5]
+            assert "biblioth" in in_french["pages"][0]["text"].lower()
+            assert in_french["pages"][1]["text"] == ""
+            assert in_french["pages"][2]["text"] == original[2]
+            assert [page["text"] for page in in_french["pages"][3:]] == original[3:]
+            assert [page["source_page_number"] for page in in_french["pages"]
+                    if page.get("language_unclassified")] == [4, 5]
+            assert in_french["provenance"]["source_language"] == "en"
+            assert in_french["source"]["resource_id"] == in_english["source"]["resource_id"]
+            assert needs()["missing_packs"] == []
+            daemon.restart()
+            assert read(translated) == in_french
     finally:
         daemon.close()
 

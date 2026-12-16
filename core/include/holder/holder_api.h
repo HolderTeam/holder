@@ -605,6 +605,8 @@ typedef struct holder_document_revision {
 typedef struct holder_translation_page {
   int32_t source_page_number; /* The one-based page number in the pinned extraction. */
   const char* text; /* The translated text for this page. It may be empty. */
+  const bool* language_unclassified; /* True when automatic translation kept this page verbatim
+                                        because its language was inconclusive. NULL when absent. */
 } holder_translation_page;
 
 typedef struct holder_translation_page_list {

@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-78 complete daemon-only HTTP boundaries.
+81 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -83,6 +83,9 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `install_ocr_pack` | `POST /ocr-packs/{pack_id}/install` | `holder::api::install_ocr_pack` |  |
 | `list_translation_packs` | `GET /translation-packs` | `holder::api::list_translation_packs` | translation_jobs |
 | `install_translation_pack` | `POST /translation-packs/{pack_id}/install` | `holder::api::install_translation_pack` | translation_jobs |
+| `get_primary_translation_language` | `GET /translation/primary-language` | `holder::api::get_primary_translation_language` | translation_jobs |
+| `set_primary_translation_language` | `PUT /translation/primary-language` | `holder::api::set_primary_translation_language` | db, translation_jobs |
+| `get_automatic_pdf_translation_needs` | `GET /projects/{project_id}/extractions/{extraction_id}/translation-needs` | `holder::api::get_automatic_pdf_translation_needs` | db, translation_jobs |
 | `start_translation_preview` | `POST /projects/{project_id}/translation-previews` | `holder::api::start_translation_preview` | db, translation_jobs |
 | `get_translation_preview_job` | `GET /projects/{project_id}/translation-previews/{job_id}` | `holder::api::get_translation_preview_job` | translation_jobs |
 | `discard_translation_preview` | `DELETE /projects/{project_id}/translation-previews/{job_id}` | `holder::api::discard_translation_preview` | translation_jobs |

@@ -18,6 +18,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <limits>
 #include <map>
@@ -33,6 +34,7 @@ constexpr auto source_commit = "translation.source.revision_oid";
 constexpr auto source_asset = "translation.source.asset_id";
 constexpr auto language = "translation.target_language";
 constexpr auto pages = "translation.pages";
+constexpr auto unclassified_pages = "translation.unclassified_pages";
 constexpr auto processor = "translation.processor";
 constexpr auto processor_version = "translation.processor_version";
 constexpr auto model = "translation.model";
@@ -67,6 +69,10 @@ Extraction validate_source(
   for (std::size_t index = 0; index < translation.pages.size(); ++index) {
     if (translation.pages[index].source_page_number != extraction.pages[index].page_number)
       throw InvalidArgument("Translated pages must match the source pages in order");
+    if (translation.pages[index].language_unclassified.value_or(false) &&
+        translation.pages[index].text != extraction.pages[index].text)
+      throw InvalidArgument("A page with inconclusive language detection must keep its source text"
+      );
   }
   return extraction;
 }
@@ -165,7 +171,10 @@ std::optional<Translation> save_translation(
     const NewTranslation& requested,
     bool automatic
 ) {
-  const auto translation = with_canonical_tags(requested);
+  auto translation = with_canonical_tags(requested);
+  for (auto& page : translation.pages) {
+    if (page.language_unclassified == false) page.language_unclassified.reset();
+  }
   return with_contract_errors([&]() -> std::optional<Translation> {
     holder::project::ProjectRepo projects(context.db);
     const auto project = projects.get(project_id);
@@ -231,8 +240,11 @@ std::optional<Translation> save_translation(
       metadata[instructions] = {*translation.provenance.instructions};
     if (translation.provenance.source_language)
       metadata[source_language] = {*translation.provenance.source_language};
-    for (const auto& page : translation.pages)
+    for (const auto& page : translation.pages) {
       metadata[pages].push_back(page.text);
+      if (page.language_unclassified.value_or(false))
+        metadata[unclassified_pages].push_back(std::to_string(page.source_page_number));
+    }
 
     auto encoded = holder::resource::render_resource_manifest(bundle);
     if (current->privacy_mode == "encrypted_git") {
@@ -300,7 +312,17 @@ Translation get_translation(
     throw DataCorrupted("Invalid saved translation source language");
   std::int32_t page_number = 0;
   for (const auto& page : text->second)
-    value.pages.push_back({++page_number, page});
+    value.pages.push_back({++page_number, page, std::nullopt});
+  if (const auto unclassified = metadata.find(unclassified_pages); unclassified != metadata.end()) {
+    for (const auto& entry : unclassified->second) {
+      const auto end = entry.data() + entry.size();
+      std::int32_t number = 0;
+      const auto parsed = std::from_chars(entry.data(), end, number);
+      if (parsed.ec != std::errc{} || parsed.ptr != end || number < 1 || number > page_number)
+        throw DataCorrupted("Invalid unclassified translation page number");
+      value.pages[static_cast<std::size_t>(number - 1)].language_unclassified = true;
+    }
+  }
   return Translation{std::move(value), resource_id, project_id, saved->created_at};
 }
 

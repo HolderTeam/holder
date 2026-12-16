@@ -5,11 +5,16 @@
 #include "api/support/HttpBodyLimits.h"
 #include "core/ActivityTracker.h"
 #include "identity/Uuid.h"
+#include "platform/DeviceConfigStore.h"
+#include "privacy/ProjectKeyScope.h"
+#include "resource/ResourceRepo.h"
+#include "resource/TranslationStore.h"
 #include "translation/LanguageAction.h"
 #include "translation/LanguageDetection.h"
 
 #include <algorithm>
 #include <memory>
+#include <set>
 #include <utility>
 
 namespace holder::api {
@@ -35,6 +40,26 @@ bool text_fits(const auto& pages) {
     remaining -= page.text.size();
   }
   return true;
+}
+
+AutomaticPdfTranslationNeeds model_needs(
+    const holder::translation::PageTranslationPlan& plan,
+    const std::string& target,
+    const TranslationPackCatalog& catalog
+) {
+  AutomaticPdfTranslationNeeds needs{target, {}, {}};
+  for (const auto& [language, indices] : plan.batches) {
+    const auto pack = std::ranges::find_if(catalog.packs, [&](const auto& candidate) {
+      return matches_pair(candidate, language, target);
+    });
+    if (pack == catalog.packs.end()) {
+      needs.unsupported_languages.push_back(language);
+    } else if (pack->status != "installed" &&
+               std::ranges::find(needs.missing_packs, pack->pack_id) == needs.missing_packs.end()) {
+      needs.missing_packs.push_back(pack->pack_id);
+    }
+  }
+  return needs;
 }
 
 } // namespace
@@ -91,23 +116,112 @@ std::optional<holder::contract::NewTranslation> TranslationPreviewJobs::translat
 ) {
   if (stop_.load() || !automatic_translation_enabled() || !text_fits(source.pages))
     return std::nullopt;
-  source.source_language = holder::translation::resolve_source_language(source.pages, stop_);
-  if (!std::ranges::any_of(packs_->catalog().packs, [&](const auto& pack) {
-        return pack.status == "installed" &&
-               matches_pair(pack, source.source_language, source.target_language);
-      }))
-    return std::nullopt;
+  auto plan = holder::translation::plan_page_translation(source, stop_);
+  if (plan.batches.empty()) return std::nullopt;
+  auto needs = model_needs(plan, source.target_language, packs_->catalog());
+  if (!needs.missing_packs.empty() || !needs.unsupported_languages.empty()) return std::nullopt;
   return worker_.call(
-      [this,
-       source = std::move(source)]() mutable -> std::optional<holder::contract::NewTranslation> {
+      [this, source = std::move(source), plan = std::move(plan)](
+      ) mutable -> std::optional<holder::contract::NewTranslation> {
         if (stop_.load()) return std::nullopt;
-        auto result = holder::translation::prepare_translation(std::move(source), engine_, stop_);
+        auto result =
+            holder::translation::translate_planned_pages(std::move(source), plan, engine_, stop_);
         if (stop_.load() || !text_fits(result.pages) ||
             contract_json::encode(result).dump().size() > support::translation_save_body_limit)
           return std::nullopt;
         return result;
       }
   );
+}
+
+AutomaticPdfTranslationNeeds TranslationPreviewJobs::translation_needs(
+    const holder::translation::PinnedTranslationSource& source
+) const {
+  if (!automatic_translation_enabled() || !text_fits(source.pages))
+    return {source.target_language, {}, {}};
+  return model_needs(
+      holder::translation::plan_page_translation(source, stop_),
+      source.target_language,
+      packs_->catalog()
+  );
+}
+
+void TranslationPreviewJobs::on_primary_language_changed(std::function<void()> notify) {
+  const std::lock_guard lock(mutex_);
+  primary_language_changed_ = std::move(notify);
+}
+
+void TranslationPreviewJobs::primary_language_changed() {
+  std::function<void()> notify;
+  {
+    const std::lock_guard lock(mutex_);
+    notify = primary_language_changed_;
+  }
+  if (notify) notify();
+}
+
+PrimaryTranslationSettings get_primary_translation_language(TranslationPreviewJobs* jobs) {
+  std::set<std::string> languages{"en"};
+  if (jobs && jobs->packs()) {
+    for (const auto& pack : jobs->packs()->catalog().packs)
+      languages.insert(pack.target_language);
+  }
+  return {holder::core::primary_translation_language(), {languages.begin(), languages.end()}};
+}
+
+PrimaryTranslationSettings set_primary_translation_language(
+    holder::platform::Db& db,
+    TranslationPreviewJobs* jobs,
+    PrimaryTranslationLanguage request
+) {
+  auto settings = get_primary_translation_language(jobs);
+  if (std::ranges::find(settings.supported_languages, request.language) ==
+      settings.supported_languages.end())
+    throw std::invalid_argument("Unsupported Primary translation language");
+  if (holder::core::set_primary_translation_language(
+          db,
+          std::move(request.language),
+          request.seed_if_unset
+      ) &&
+      jobs)
+    jobs->primary_language_changed();
+  settings.language = holder::core::primary_translation_language();
+  return settings;
+}
+
+AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
+    holder::platform::Db& db,
+    TranslationPreviewJobs* jobs,
+    std::string project_id,
+    std::string extraction_id
+) {
+  const auto target = holder::core::primary_translation_language();
+  const auto extraction = holder::resource::ResourceRepo(db).get(extraction_id);
+  if (!extraction || extraction->project_id != project_id || extraction->type != "extraction")
+    throw TranslationPreviewNotFound("Saved extraction not found in this project");
+  try {
+    if (jobs && jobs->automatic_translation_enabled() &&
+        holder::translation::source_language_detection_enabled()) {
+      const holder::privacy::ProjectKeyScope keys;
+      if (holder::resource::automatic_translation_source(db, project_id, extraction_id, target)) {
+        auto source = holder::translation::pin_translation_source(
+            db,
+            project_id,
+            extraction_id,
+            std::nullopt,
+            target
+        );
+        return jobs->translation_needs(source);
+      }
+    }
+  } catch (const holder::contract::NotFound& error) {
+    throw TranslationPreviewNotFound(error.what());
+  } catch (const holder::contract::InvalidArgument&) {
+    // Blank extractions need no model.
+  } catch (const holder::translation::SourceLanguageError&) {
+    // An inconclusive scan can still be translated manually.
+  }
+  return {target, {}, {}};
 }
 
 TranslationPackCatalog list_translation_packs(TranslationPreviewJobs* jobs) {

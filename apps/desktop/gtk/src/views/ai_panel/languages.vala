@@ -31,6 +31,7 @@ internal class IntelligenceLanguagesView : Object {
     private bool active;
     private bool preview_visible;
     internal signal void translations_updated(Gee.Map<string, LanguagePackState> packs);
+    internal signal void automatic_translation_settings_changed();
     private Gtk.MenuButton chooser;
     private Gtk.DropDown language;
     private Gtk.Button add;
@@ -40,6 +41,13 @@ internal class IntelligenceLanguagesView : Object {
     private Gee.ArrayList<string> codes = new Gee.ArrayList<string>();
     private string? selected;
     private string? requested;
+    private Gtk.Box primary_row;
+    private Gtk.DropDown primary_choice;
+    private Gtk.Label primary_error;
+    private PrimaryTranslationSettings? primary_settings;
+    private bool setting_primary;
+    private bool loading_primary;
+    private bool rebuilding_primary;
 
     public Gtk.Box widget { get; private set; }
 
@@ -47,6 +55,24 @@ internal class IntelligenceLanguagesView : Object {
         widget = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         widget.map.connect(() => set_active(true));
         widget.unmap.connect(() => set_active(false));
+
+        primary_row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8) { visible = false };
+        var primary_label = label("Primary language");
+        primary_choice = new Gtk.DropDown(null, null) { tooltip_text = "Primary language" };
+        primary_choice.update_property(Gtk.AccessibleProperty.LABEL, "Primary language", -1);
+        primary_choice.notify["selected"].connect(() => {
+            var settings = primary_settings;
+            var index = primary_choice.get_selected();
+            if (!rebuilding_primary && !setting_primary && settings != null &&
+                index < settings.supported_languages.length &&
+                settings.supported_languages[index] != settings.language) {
+                save_primary.begin(settings.supported_languages[index]);
+            }
+        });
+        primary_row.append(primary_label);
+        primary_row.append(primary_choice);
+        primary_error = label("");
+        primary_error.set_visible(false);
 
         chooser = new Gtk.MenuButton() { label = "Add languages", halign = Gtk.Align.START };
         var popover = new Gtk.Popover();
@@ -94,6 +120,14 @@ internal class IntelligenceLanguagesView : Object {
         translations = new Catalog(LanguagePackKind.TRANSLATION);
         selected = null;
         requested = null;
+        primary_settings = null;
+        setting_primary = false;
+        loading_primary = false;
+        if (primary_row.get_parent() != null) {
+            widget.remove(primary_row);
+            widget.remove(primary_error);
+        }
+        primary_error.set_visible(false);
         rebuild_choices();
         refresh();
     }
@@ -117,6 +151,7 @@ internal class IntelligenceLanguagesView : Object {
 
     public void refresh() {
         if (api == null || !active) return;
+        if (!setting_primary && !loading_primary) load_primary.begin();
         stop_polling();
         update.begin(scans);
         update.begin(translations);
@@ -128,6 +163,7 @@ internal class IntelligenceLanguagesView : Object {
         // A user install supersedes a pending progress poll. Its older snapshot
         // must never put the newly requested language back in Available.
         var generation = ++catalog.generation;
+        var was_installing = catalog.installing();
         catalog.requesting = true;
         catalog.installing_id = install?.id;
         render();
@@ -142,7 +178,7 @@ internal class IntelligenceLanguagesView : Object {
                 foreach (var pack in entries) {
                     if (catalog.kind == LanguagePackKind.OCR) {
                         if (pack.id == "deu") catalog.packs["de"] = pack;
-                    } else if (pack.target_language == "en") {
+                    } else {
                         catalog.packs[pack.source_language] = pack;
                     }
                 }
@@ -156,12 +192,87 @@ internal class IntelligenceLanguagesView : Object {
         catalog.installing_id = null;
         if (catalog != scans && catalog != translations) return;
         if (catalog == translations) {
-            if (catalog.error == null) translations_updated(catalog.packs);
+            if (catalog.error == null) {
+                var english = new Gee.HashMap<string, LanguagePackState>();
+                foreach (var pack in catalog.packs.values) {
+                    if (pack.target_language == "en") english[pack.source_language] = pack;
+                }
+                translations_updated(english);
+                if ((was_installing || install != null) && !catalog.installing())
+                    automatic_translation_settings_changed();
+            }
             poll_seconds = translations.installing() && catalog.error != null
                 ? uint.min(2 * poll_seconds, MAX_POLL_SECONDS) : 1;
             schedule_poll();
         }
         rebuild_choices();
+    }
+
+    private async void load_primary() {
+        var backend = api as IPrimaryTranslationApi;
+        if (backend == null) return;
+        loading_primary = true;
+        try {
+            var settings = yield backend.get_primary_translation_settings();
+            if (backend == (api as IPrimaryTranslationApi)) show_primary(settings);
+        } catch (Error e) {
+            // Older daemons can still manage their language packs.
+            debug("Could not load the Primary language: %s", e.message);
+        }
+        if (backend == (api as IPrimaryTranslationApi)) loading_primary = false;
+    }
+
+    private async void save_primary(string language) {
+        var backend = api as IPrimaryTranslationApi;
+        if (backend == null) return;
+        setting_primary = true;
+        primary_choice.set_sensitive(false);
+        primary_error.set_visible(false);
+        try {
+            var saved = yield backend.set_primary_translation_language(language);
+            if (backend == (api as IPrimaryTranslationApi)) {
+                show_primary(saved);
+                automatic_translation_settings_changed();
+            }
+        } catch (Error e) {
+            if (backend == (api as IPrimaryTranslationApi)) {
+                if (primary_settings != null) show_primary(primary_settings);
+                primary_error.set_text("Could not save the Primary language. " + e.message);
+                primary_error.set_visible(true);
+            }
+        }
+        if (backend == (api as IPrimaryTranslationApi)) {
+            setting_primary = false;
+            primary_choice.set_sensitive(true);
+        }
+    }
+
+    private void show_primary(PrimaryTranslationSettings settings) {
+        primary_settings = settings;
+        rebuilding_primary = true;
+        var names = new Gtk.StringList(null);
+        uint selected_index = 0;
+        for (int i = 0; i < settings.supported_languages.length; i++) {
+            var code = settings.supported_languages[i];
+            names.append(target_name(code));
+            if (code == settings.language) selected_index = i;
+        }
+        primary_choice.set_model(names);
+        primary_choice.set_selected(selected_index);
+        if (primary_row.get_parent() == null) {
+            widget.insert_child_after(primary_row, chooser);
+            widget.insert_child_after(primary_error, primary_row);
+        }
+        primary_row.set_visible(true);
+        rebuilding_primary = false;
+    }
+
+    private string target_name(string code) {
+        switch (code) {
+        case "en": return "English";
+        case "fr": return "French";
+        default: return translations.packs[code]?.source_name ?? code;
+        }
     }
 
     private void schedule_poll() {
@@ -232,9 +343,10 @@ internal class IntelligenceLanguagesView : Object {
         if (downloading) {
             offer.set_text("Downloading language support…");
         } else if (bytes > 0) {
+            var target = target_name(translation?.target_language ?? "en");
             var features = pending_bytes(scan) > 0 && pending_bytes(translation) > 0
-                ? "Read scans and translate to English"
-                : (pending_bytes(scan) > 0 ? "Read text in scans" : "Translate to English");
+                ? "Read scans and translate to %s".printf(target)
+                : (pending_bytes(scan) > 0 ? "Read text in scans" : "Translate to %s".printf(target));
             offer.set_text("%s\n%s download".printf(features, GLib.format_size((uint64) bytes)));
         } else {
             offer.set_text(checking ? "Checking language support…" : "Available support is installed.");
@@ -255,7 +367,8 @@ internal class IntelligenceLanguagesView : Object {
             title.add_css_class("heading");
             support.append(title);
             if (ocr != null) support.append(label("Read text in scans — " + status(scans, ocr)));
-            support.append(label("Translate to English — " + status(translations, model)));
+            support.append(label("Translate to %s — %s".printf(
+                target_name(model?.target_language ?? "en"), status(translations, model))));
         }
     }
 

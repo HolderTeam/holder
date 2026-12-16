@@ -109,6 +109,10 @@ public class AssetPreviewPane : Object {
     private Gtk.Button preview_translation_button;
     private Gtk.Button save_translation_button;
     private Gtk.Button translation_languages_button;
+    private Gtk.Box automatic_translation_notice;
+    private Gtk.Label automatic_translation_status;
+    private Gtk.Button automatic_translation_languages;
+    private string? automatic_translation_pack_source;
     private Gtk.Button close_translation_button;
     private PdfTranslation? translation;
     private bool translation_source_available;
@@ -401,6 +405,26 @@ public class AssetPreviewPane : Object {
         close_translation();
         translate_button.set_visible(available);
         read_translation_button.set_visible(false);
+        show_automatic_translation_needs(null);
+    }
+
+    internal void show_automatic_translation_needs(AutomaticPdfTranslationNeeds? needs) {
+        var messages = new Gee.ArrayList<string>();
+        var missing = needs?.missing_packs ?? new string[0];
+        if (missing.length > 0)
+            messages.add("Automatic translation needs %s.".printf(string.joinv(", ", missing)));
+        var unsupported = needs?.unsupported_languages ?? new string[0];
+        if (unsupported.length > 0)
+            messages.add("No translation pack for %s into the Primary language.".printf(
+                string.joinv(", ", unsupported)));
+        automatic_translation_pack_source = null;
+        if (missing.length > 0) {
+            var separator = missing[0].last_index_of("-");
+            if (separator > 0) automatic_translation_pack_source = missing[0].substring(0, separator);
+        }
+        automatic_translation_status.set_text(string.joinv("\n", messages.to_array()));
+        automatic_translation_languages.set_visible(missing.length > 0);
+        automatic_translation_notice.set_visible(!messages.is_empty);
     }
 
     private string describe_saved_translation(SavedPdfTranslation result) {
@@ -460,6 +484,9 @@ public class AssetPreviewPane : Object {
 
     internal void set_translation_progress(string message, bool saving = false) {
         translation_status.set_text(message);
+        translation_status.set_wrap(true);
+        translation_status.set_ellipsize(Pango.EllipsizeMode.NONE);
+        translation_status.set_tooltip_text(null);
         translation_language.set_visible(false);
         preview_translation_button.set_visible(false);
         save_translation_button.set_visible(false);
@@ -472,7 +499,31 @@ public class AssetPreviewPane : Object {
         if (choice != null) {
             set_translation_progress(describe_saved_translation(choice));
         } else {
-            set_translation_progress(result.resource_id == null ? "Unsaved English translation" : "Saved English translation");
+            var code = result.payload.get_string_member_with_default("target_language", "en");
+            var target = code == "en" ? "English" : code == "fr" ? "French" : code;
+            set_translation_progress(result.resource_id == null
+                ? "Unsaved %s translation".printf(target)
+                : "Saved %s translation".printf(target));
+        }
+        var pages = result.payload.get_member("pages");
+        if (pages != null && pages.get_node_type() == Json.NodeType.ARRAY) {
+            var unclassified = new Gee.ArrayList<string>();
+            foreach (unowned var node in pages.get_array().get_elements()) {
+                if (node.get_node_type() != Json.NodeType.OBJECT) continue;
+                var page = node.get_object();
+                if (page.get_boolean_member_with_default("language_unclassified", false))
+                    unclassified.add(page.get_int_member("source_page_number").to_string());
+            }
+            if (unclassified.size > 0) {
+                var numbers = string.joinv(", ", unclassified.to_array());
+                var notice = unclassified.size == 1 ? "Review unchanged page %s".printf(numbers)
+                                                    : "Review unchanged pages %s".printf(numbers);
+                var status = "%s · %s".printf(translation_status.get_text(), notice);
+                translation_status.set_wrap(false);
+                translation_status.set_ellipsize(Pango.EllipsizeMode.END);
+                translation_status.set_text(status);
+                translation_status.set_tooltip_text("%s. Language detection was inconclusive.".printf(status));
+            }
         }
         save_translation_button.set_visible(result.resource_id == null);
         if (result.resource_id != null) saved_translation_available = true;
@@ -568,6 +619,17 @@ public class AssetPreviewPane : Object {
         choices.set_child(choices_scroll);
         saved_translations_menu.set_popover(choices);
         text_box.append(saved_translations_menu);
+        automatic_translation_notice = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8) {
+            visible = false, margin_start = 12, margin_end = 12
+        };
+        automatic_translation_status = new Gtk.Label("") { xalign = 0, hexpand = true, wrap = true };
+        automatic_translation_languages = new Gtk.Button.with_label("Install translation packs");
+        automatic_translation_languages.clicked.connect(() => {
+            translation_languages_requested(automatic_translation_pack_source);
+        });
+        automatic_translation_notice.append(automatic_translation_status);
+        automatic_translation_notice.append(automatic_translation_languages);
+        text_box.append(automatic_translation_notice);
 
         translation_controls = new Gtk.Box(Gtk.Orientation.VERTICAL, 6) {
             visible = false, margin_start = 12, margin_end = 12

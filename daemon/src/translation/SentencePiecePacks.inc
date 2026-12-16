@@ -338,4 +338,13 @@
         {"model/shared_vocabulary.json", 1368422, "c980413009e8041fc42c81730ad4b72ab6cb1313b3b89b1ced261fe5e177b024"},
         {"README.md", 407, "c2de73306c1da80003b251a6542d33b3cbc9cec8656732b01f0c25f6fa1b846a"},
      }},
+    {{"en-fr", "en", "English", "fr", "1.9", "3a65ed83364f4e7b06e30f9dd823db1934899ed3ce839e63f46dc7b09dc797b4", 65472327, "available"},
+     "https://argos-net.com/v1/translate-en_fr-1_9.argosmodel?download=1", "translate-en_fr-1_9/", {
+        {"metadata.json", 134, "6faa7ac3fc7f8ba6de3a7e798bc3ae5e7286081daf8008632221a542df80796b"},
+        {"sentencepiece.model", 778395, "173e9f493a668fe396d599e28d414a201193094e6ffd7a4678e5aab0f6d3d838"},
+        {"model/model.bin", 79860078, "870d2b37c7059c3e5df9cf3aeb8af4afe1840f208af776567f9f98ebb605c1c3"},
+        {"model/config.json", 196, "b28e3136fc7a103e29585c10c8124849fb01d649531f58e00cbe240111560cd7"},
+        {"model/shared_vocabulary.json", 1112211, "528a527b3504bda364600f8bd7a2db1b0d7f82ef97a33ba0e80c289c4ae63c24"},
+        {"README.md", 400, "c89aed74175841b0842c03c08282d19b6088d8ec69b7c285b167a01140f0744a"},
+     }},
 // clang-format on

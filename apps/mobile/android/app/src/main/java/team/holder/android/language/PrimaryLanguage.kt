@@ -1,20 +1,29 @@
 package team.holder.android.language
 
 import android.content.Context
+import androidx.core.app.LocaleManagerCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import team.holder.android.HolderSettings
 import team.holder.android.resource.AttachmentTranslationNeeds
 
 /**
- * The language Holder translates into: Settings → Languages → Primary language. English until
- * the user chooses another.
+ * The language Holder translates into: Settings → Languages → Primary language.
  */
 internal object PrimaryLanguage {
     fun flow(context: Context): Flow<String> =
-        HolderSettings.primaryLanguageTag(context).map(::primaryLanguageOrDefault)
+        HolderSettings.primaryLanguageTag(context)
+            .onStart {
+                if (HolderSettings.primaryLanguageTag(context).first() == null) {
+                    val locales = LocaleManagerCompat.getSystemLocales(context)
+                    val candidate = primaryLanguageFromLocales(locales.toLanguageTags().split(','))
+                    if (candidate != null) HolderSettings.seedPrimaryLanguageTag(context, candidate)
+                }
+            }
+            .map(::primaryLanguageOrDefault)
 
     suspend fun get(context: Context): String = flow(context).first()
 
@@ -28,6 +37,11 @@ internal object PrimaryLanguage {
 /** A stored language ML Kit can translate into, or English. */
 internal fun primaryLanguageOrDefault(stored: String?): String =
     stored?.let(::translatableLanguage) ?: TranslationModels.BUILT_IN
+
+internal fun primaryLanguageFromLocales(tags: List<String>): String? =
+    tags.firstNotNullOfOrNull { tag ->
+        translatableLanguage(tag) ?: translatableLanguage(tag.substringBefore('-'))
+    }
 
 /**
  * Saves [language] as the Primary language and, when [offerDownload], offers to download it if

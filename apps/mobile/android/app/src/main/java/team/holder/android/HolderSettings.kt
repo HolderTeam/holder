@@ -91,6 +91,12 @@ object HolderSettings {
         context.settingsDataStore.edit { it[PRIMARY_LANGUAGE] = language }
     }
 
+    internal suspend fun seedPrimaryLanguageTag(context: Context, language: String) {
+        context.settingsDataStore.edit {
+            if (it[PRIMARY_LANGUAGE] == null) it[PRIMARY_LANGUAGE] = language
+        }
+    }
+
     /** When true, cards are edited with a distinct Title field (today's behavior). When
      * false, there's no Title field -- the first non-blank line of the body is the title. */
     fun separateTitleEnabled(context: Context): Flow<Boolean> =

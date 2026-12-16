@@ -239,6 +239,12 @@ private async void exercise_pdf_translation(FakeApiHttpTransport transport) thro
         {"resource_id":"id-only"}
     ]}""");
     transport.enqueue_read(200, """{"ok":true,"data":%s}""".printf(saved));
+    transport.enqueue_read(200, """{"ok":true,"data":{
+        "resource_id":"saved-fr","project_id":"project",
+        "source":{"resource_id":"extraction","revision_oid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+        "target_language":"fr","pages":[{"source_page_number":1,"text":"Texte traduit"}],
+        "provenance":{"processor":"ctranslate2","processor_version":"1","source_language":"en"}
+    }}""");
     var client = make_client(transport);
 
     var queued = yield client.start_pdf_translation("project", "extraction", null);
@@ -263,6 +269,10 @@ private async void exercise_pdf_translation(FakeApiHttpTransport transport) thro
     assert(transport.last_uri.contains("target_language=en"));
     var reopened = yield client.read_pdf_translation("project", "extraction", references[0].resource_id);
     assert(reopened.pages[1] == "The text" && transport.last_uri.has_suffix("/translations/saved"));
+    var french = yield client.read_pdf_translation("project", "extraction", "saved-fr");
+    assert(french.resource_id == "saved-fr" && french.pages[0] == "Texte traduit");
+    assert(french.payload.get_string_member("target_language") == "fr");
+    assert(transport.last_uri.has_suffix("/translations/saved-fr"));
 }
 
 private void test_pdf_translation_transport() {

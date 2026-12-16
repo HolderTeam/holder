@@ -429,7 +429,7 @@ TEST_CASE(
   contract::NewTranslation translation{
       {saved.resource_id, revision},
       "fr",
-      {{1, "Le texte"}},
+      {{1, "Le texte", std::nullopt}},
       {"test", "1", std::nullopt, std::nullopt, std::nullopt},
   };
   // A translation that doesn't name its file isn't listed.
@@ -617,7 +617,9 @@ static contract::NewTranslation translated(
       {"test", "1", std::nullopt, std::nullopt, "fr"}
   };
   for (const auto& page : pinned.pages)
-    translation.pages.push_back({page.page_number, page.text.empty() ? "" : "translated"});
+    translation.pages.push_back(
+        {page.page_number, page.text.empty() ? "" : "translated", std::nullopt}
+    );
   return translation;
 }
 

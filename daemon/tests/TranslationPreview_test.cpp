@@ -81,6 +81,41 @@ TEST_CASE("Translation joins physical wraps in the historical French PDF", "[tra
   CHECK(prose->find("CHAPITRE IV") != std::string::npos);
 }
 
+TEST_CASE("Automatic translation restores ordered pages and records each model", "[translation]") {
+  using namespace holder::translation;
+  const PinnedTranslationSource source{
+      {"extraction", "revision"},
+      {{1, "Bonjour"}, {2, "Already English"}, {3, " \n"}, {4, "Guten Morgen"}, {5, "Bonsoir"}},
+      std::nullopt,
+      "en"
+  };
+  const PageTranslationPlan plan{{{"de", {3}}, {"fr", {0, 4}}}, {2}};
+  const auto result = translate_planned_pages(
+      source,
+      plan,
+      [](auto segments, auto language, auto target, const auto&) {
+        CHECK(target == "en");
+        std::vector<std::string> text;
+        for (const auto& segment : segments)
+          text.push_back(std::string(language) + " " + std::to_string(segment.source_page_number));
+        return EngineResult{std::move(text), {"test", "1", std::string(language), {}, {}}};
+      },
+      std::atomic<bool>{false}
+  );
+  REQUIRE(result.pages.size() == source.pages.size());
+  CHECK(result.source.revision_oid == source.revision.revision_oid);
+  CHECK(result.pages[0].text == "fr 1");
+  CHECK(result.pages[1].text == source.pages[1].text);
+  CHECK(result.pages[2].text == source.pages[2].text);
+  CHECK(result.pages[3].text == "de 4");
+  CHECK(result.pages[4].text == "fr 5");
+  CHECK(result.provenance.model == "de; fr");
+  CHECK_FALSE(result.provenance.source_language);
+  CHECK(result.pages[1].language_unclassified.value_or(false));
+  CHECK_FALSE(result.pages[0].language_unclassified.value_or(false));
+  CHECK_FALSE(result.provenance.instructions);
+}
+
 TEST_CASE("Translation respects structural breaks and Unicode in prose", "[translation]") {
   using holder::translation::reflow_prose;
   const std::string line = "Cette collection contient plusieurs centaines de documents";

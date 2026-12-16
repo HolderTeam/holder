@@ -3780,6 +3780,8 @@ inline json codec<holder::contract::TranslationPage>::encode(
   json result = json::object();
   result["source_page_number"] = codec<std::int32_t>::encode(value.source_page_number);
   result["text"] = codec<std::string>::encode(value.text);
+  if (value.language_unclassified)
+    result["language_unclassified"] = codec<bool>::encode(*value.language_unclassified);
   return result;
 }
 inline holder::contract::TranslationPage codec<holder::contract::TranslationPage>::decode(
@@ -3787,7 +3789,8 @@ inline holder::contract::TranslationPage codec<holder::contract::TranslationPage
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a TranslationPage object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "source_page_number" && it.key() != "text")
+    if (it.key() != "source_page_number" && it.key() != "text" &&
+        it.key() != "language_unclassified")
       throw std::invalid_argument("TranslationPage has no field " + it.key());
   holder::contract::TranslationPage out;
   if (value.contains("source_page_number") && !value.at("source_page_number").is_null()) {
@@ -3811,6 +3814,12 @@ inline holder::contract::TranslationPage codec<holder::contract::TranslationPage
     );
   } else {
     throw std::invalid_argument("text is required and must not be null");
+  }
+  if (value.contains("language_unclassified") && !value.at("language_unclassified").is_null()) {
+    const auto& item = value.at("language_unclassified");
+    out.language_unclassified = decode_field<bool>(item, "language_unclassified");
+  } else if (value.contains("language_unclassified")) {
+    throw std::invalid_argument("language_unclassified must not be null");
   }
   return out;
 }

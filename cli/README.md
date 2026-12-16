@@ -30,6 +30,19 @@ holderctl repair                       # make them reachable again
 Cards are named by ID, an unambiguous ID prefix or an exact title. Placement, trash and repair rules live in
 Holder Core; holderctl sends the request and reports the result.
 
+## Primary language for PDF translation
+
+```sh
+holderctl translation primary-language
+holderctl translation primary-language fr
+```
+
+The first command prints the daemon's current target and the supported language tags.
+The second saves French as the target for automatic PDF translation. Add `--json` to either
+command for machine-readable output.
+Use `holderctl translation primary-language fr --if-unset` to seed a new daemon while
+preserving any saved choice.
+
 ## Layout
 
 - `src/holderctl.cpp` - the entry point and command dispatch.

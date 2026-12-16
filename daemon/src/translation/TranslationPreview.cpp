@@ -115,9 +115,74 @@ holder::contract::NewTranslation prepare_translation(
   std::size_t segment = 0;
   for (auto& page : source.pages) {
     auto text = blank(page.text) ? std::move(page.text) : std::move(result.text[segment++]);
-    preview.pages.push_back({page.page_number, std::move(text)});
+    preview.pages.push_back({page.page_number, std::move(text), std::nullopt});
   }
   return preview;
+}
+
+PageTranslationPlan plan_page_translation(
+    const PinnedTranslationSource& source,
+    const std::atomic<bool>& stop
+) {
+  SourceLanguageDetector detector;
+  PageTranslationPlan plan;
+  for (std::size_t i = 0; i < source.pages.size(); ++i) {
+    if (stop.load()) return {};
+    const auto& page = source.pages[i];
+    if (blank(page.text)) continue;
+    LanguageDetectionEvidence evidence;
+    try {
+      auto language =
+          detector.detect({&page, 1}, InconclusiveWindows::SkipWithEnglishPreference, evidence);
+      if (model_language(language) != model_language(source.target_language))
+        plan.batches[std::move(language)].push_back(i);
+    } catch (const InconclusiveSourceLanguage&) {
+      plan.unclassified_pages.push_back(page.page_number);
+    }
+  }
+  return plan;
+}
+
+holder::contract::NewTranslation translate_planned_pages(
+    PinnedTranslationSource source,
+    const PageTranslationPlan& plan,
+    const TranslateSegments& translate,
+    const std::atomic<bool>& stop
+) {
+  holder::contract::NewTranslation result{source.revision, source.target_language, {}, {}};
+  result.pages.reserve(source.pages.size());
+  for (auto& page : source.pages)
+    result.pages.push_back({page.page_number, std::move(page.text), std::nullopt});
+
+  std::string models;
+  for (const auto& [language, indices] : plan.batches) {
+    PinnedTranslationSource batch{source.revision, {}, language, source.target_language};
+    batch.pages.reserve(indices.size());
+    for (const auto index : indices)
+      batch.pages.push_back(
+          {result.pages[index].source_page_number, std::move(result.pages[index].text)}
+      );
+    auto translated = prepare_translation(std::move(batch), translate, stop);
+    for (std::size_t i = 0; i < indices.size(); ++i)
+      result.pages[indices[i]] = std::move(translated.pages[i]);
+    if (translated.provenance.model) {
+      if (!models.empty()) models += "; ";
+      models += *translated.provenance.model;
+    }
+    result.provenance = std::move(translated.provenance);
+  }
+  if (plan.batches.size() > 1) {
+    result.provenance.source_language.reset();
+    if (!models.empty()) result.provenance.model = std::move(models);
+  }
+  auto unclassified = plan.unclassified_pages.begin();
+  for (auto& page : result.pages) {
+    if (unclassified != plan.unclassified_pages.end() && *unclassified == page.source_page_number) {
+      page.language_unclassified = true;
+      ++unclassified;
+    }
+  }
+  return result;
 }
 
 } // namespace holder::translation

@@ -3,6 +3,7 @@
 #include "api/Contract.h"
 
 #include <cstddef>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -18,7 +19,11 @@ struct ConflictingSourceLanguage : SourceLanguageError {
   using SourceLanguageError::SourceLanguageError;
 };
 
-enum class InconclusiveWindows { Reject, Skip };
+struct InconclusiveSourceLanguage : SourceLanguageError {
+  using SourceLanguageError::SourceLanguageError;
+};
+
+enum class InconclusiveWindows { Reject, Skip, SkipWithEnglishPreference };
 
 struct LanguageDetectionEvidence {
   std::vector<int> examined_pages;
@@ -26,6 +31,20 @@ struct LanguageDetectionEvidence {
 };
 
 bool source_language_detection_enabled();
+
+// Owns one fingerprint classifier for a scan. Each detect call considers only its own pages.
+class SourceLanguageDetector {
+ public:
+  SourceLanguageDetector();
+  std::string detect(
+      std::span<const holder::contract::ExtractionPage> pages,
+      InconclusiveWindows inconclusive,
+      LanguageDetectionEvidence& evidence
+  );
+
+ private:
+  std::unique_ptr<void, void (*)(void*)> classifier_;
+};
 
 // Detect a language with local fingerprints. Conclusive windows must agree.
 // Throws SourceLanguageError if the evidence is insufficient or fingerprints are unavailable.

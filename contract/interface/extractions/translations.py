@@ -25,7 +25,7 @@ encryption and sync rules.
 
 from typing import Annotated, Literal
 
-from authoring import Field, Int32, Int64, Record, Timestamp
+from authoring import MISSING, Field, Int32, Int64, Record, Timestamp
 
 from ..planning.trace import PlanningTrace
 from ..projects.ids import ProjectId
@@ -65,6 +65,8 @@ class TranslationPage(Record):
     """The one-based page number in the pinned extraction."""
     text: str
     """The translated text for this page. It may be empty."""
+    language_unclassified: bool | MISSING = MISSING
+    """True when automatic translation kept this page verbatim because its language was inconclusive."""
 
 
 class TranslationProvenance(Record):
@@ -191,3 +193,34 @@ class TranslationPackCatalog(Record):
 
     packs: list[TranslationPack]
     """The supported packages and their local installation state."""
+
+
+class PrimaryTranslationLanguage(Record):
+    """The daemon's device-local target for automatic translation."""
+
+    language: Annotated[str, Field(min_length=1)]
+    """The target language tag. The default is English (en)."""
+
+    seed_if_unset: bool = False
+    """Use this target only when the daemon has no saved Primary language."""
+
+
+class PrimaryTranslationSettings(Record):
+    """The current target and the daemon's available target language choices."""
+
+    language: Annotated[str, Field(min_length=1)]
+    """The target language tag. The default is English (en)."""
+
+    supported_languages: list[str]
+    """Target language tags supported by the daemon's model catalog."""
+
+
+class AutomaticPdfTranslationNeeds(Record):
+    """Model requirements for the current PDF text and Primary language."""
+
+    target_language: str
+    """The daemon's current Primary language."""
+    missing_packs: list[str]
+    """Catalog IDs for required models that are not installed."""
+    unsupported_languages: list[str]
+    """Identified source languages with no model for the target."""

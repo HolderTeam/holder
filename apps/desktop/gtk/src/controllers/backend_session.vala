@@ -15,9 +15,12 @@ internal class BackendSessionController : Object {
 
     public async void connect_from_discovery() throws Error {
         var info = owner.server_discovery.discover_server();
+        var api = owner.api_factory.create(info.base_url(), info.auth_token);
+        var seeder = api as IPrimaryLanguageSeeder;
+        if (seeder != null) yield seeder.seed_primary_translation_language(Intl.get_language_names());
         active_server_info = info;
-        owner.api = owner.api_factory.create(info.base_url(), info.auth_token);
-        owner.api_client_ready((!) owner.api);
+        owner.api = api;
+        owner.api_client_ready(api);
     }
 
     public async void health_check() throws Error {

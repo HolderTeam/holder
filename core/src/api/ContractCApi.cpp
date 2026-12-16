@@ -1623,6 +1623,7 @@ holder_translation_page to_c(holder_arena* arena, const contract::TranslationPag
   holder_translation_page out{};
   out.source_page_number = value.source_page_number;
   out.text = copy(arena, value.text);
+  out.language_unclassified = copy_value<bool>(arena, value.language_unclassified);
   return out;
 }
 
@@ -3358,6 +3359,9 @@ contract::TranslationPage from_c(const holder_translation_page& value) {
       std::numeric_limits<std::int32_t>::max()
   );
   out.text = text(value.text, "translation_page.text", 0, SIZE_MAX);
+  out.language_unclassified =
+      (value.language_unclassified ? std::optional<bool>(*value.language_unclassified)
+                                   : std::nullopt);
   return out;
 }
 
