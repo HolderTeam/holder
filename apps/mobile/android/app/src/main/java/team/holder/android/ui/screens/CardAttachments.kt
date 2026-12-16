@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -23,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,55 +53,67 @@ import team.holder.android.ui.markdown.ResourceImage
 import team.holder.android.ui.markdown.ResourceImageViewerDialog
 import team.holder.android.ui.markdown.rememberResourceAttachmentKind
 
+/** The card's attachments, shared by the strip under its text and the paperclip in the top bar. */
+@Stable
+internal class CardAttachmentsState {
+    var list by mutableStateOf<List<HolderOutgoingLink>>(emptyList())
+        internal set
+    internal var reloadKey by mutableIntStateOf(0)
+    fun reload() { reloadKey++ }
+}
+
+@Composable
+internal fun rememberCardAttachments(projectId: String, cardId: String, refreshKey: Any): CardAttachmentsState {
+    val state = remember(cardId) { CardAttachmentsState() }
+    LaunchedEffect(projectId, cardId, refreshKey, state.reloadKey) {
+        runCatching { withContext(Dispatchers.IO) { HolderNative.listCardLinks(projectId, cardId) } }
+            .onSuccess { links -> state.list = links.outgoing.filter { it.toType == "resource" && it.kind == "attachment" } }
+    }
+    return state
+}
+
 /**
- * The card's attachments at the end of the card: a thumbnail for a photo, a name for anything
- * else, then a paperclip. Tapping one opens it; a long press offers Remove. Attaching from here
- * leaves the card's text alone: the strip is where the attachment shows.
+ * The editor's paperclip, for the card page's top bar. Attaching from here leaves the card's
+ * text alone: the strip is where the attachment shows.
  */
 @Composable
-internal fun CardAttachmentStrip(projectId: String, cardId: String, refreshKey: Any, modifier: Modifier = Modifier) {
+internal fun CardAttachButton(projectId: String, cardId: String, attachments: CardAttachmentsState, enabled: Boolean) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var localKey by remember(cardId) { mutableIntStateOf(0) }
-    var attachments by remember(cardId) { mutableStateOf<List<HolderOutgoingLink>>(emptyList()) }
-    var removing by remember { mutableStateOf<HolderOutgoingLink?>(null) }
-    val toast = { message: String -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
-
-    LaunchedEffect(projectId, cardId, refreshKey, localKey) {
-        runCatching { withContext(Dispatchers.IO) { HolderNative.listCardLinks(projectId, cardId) } }
-            .onSuccess { links -> attachments = links.outgoing.filter { it.toType == "resource" && it.kind == "attachment" } }
-    }
-
     val menu = rememberAttachMenu(
         projectId = projectId,
         cardId = cardId,
-        attachedIds = { attachments.map { it.toCardId }.toSet() },
-        onError = toast,
-    ) { localKey++ }
+        attachedIds = { attachments.list.map { it.toCardId }.toSet() },
+        onError = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
+    ) { attachments.reload() }
+    if (menu.attaching) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        }
+    } else {
+        IconButton(onClick = { menu.show() }, enabled = enabled) {
+            Icon(painterResource(R.drawable.ic_attach_file), contentDescription = "Attach")
+        }
+    }
+}
 
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        attachments.forEach { link -> AttachmentTile(projectId, link, onRemove = { removing = link }) }
-        Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
-            if (menu.attaching) {
-                CircularProgressIndicator(Modifier.padding(8.dp).size(20.dp), strokeWidth = 2.dp)
-            } else {
-                // The editor's paperclip, quieter than a word on a short card. On its own it lines
-                // up with the text above instead of its touch area's edge.
-                IconButton(
-                    onClick = { menu.show() },
-                    modifier = if (attachments.isEmpty()) Modifier.offset(x = (-12).dp) else Modifier,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_attach_file),
-                        contentDescription = "Attach",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+/**
+ * The card's attachments at the end of the card: a thumbnail for a photo, a name for anything
+ * else. Tapping one opens it; a long press offers Remove.
+ */
+@Composable
+internal fun CardAttachmentStrip(projectId: String, cardId: String, attachments: CardAttachmentsState, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var removing by remember { mutableStateOf<HolderOutgoingLink?>(null) }
+    val toast = { message: String -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+
+    if (attachments.list.isNotEmpty()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            attachments.list.forEach { link -> AttachmentTile(projectId, link, onRemove = { removing = link }) }
         }
     }
 
@@ -115,7 +127,7 @@ internal fun CardAttachmentStrip(projectId: String, cardId: String, refreshKey: 
                     removing = null
                     scope.launch {
                         runCatching { withContext(Dispatchers.IO) { HolderNative.detachResource(projectId, cardId, link.toCardId) } }
-                            .onSuccess { localKey++ }
+                            .onSuccess { attachments.reload() }
                             .onFailure { toast("Couldn't remove: ${it.message}") }
                     }
                 }) { Text("Remove") }

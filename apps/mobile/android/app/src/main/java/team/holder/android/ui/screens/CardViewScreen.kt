@@ -104,6 +104,7 @@ fun CardViewScreen(
     onMoveInto: (HolderCard) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val attachments = rememberCardAttachments(projectId, cardId, refreshKey)
     val scope = rememberCoroutineScope()
     val separateTitle by HolderSettings.separateTitleEnabled(context).collectAsState(initial = true)
     var state by remember(cardId, refreshKey) { mutableStateOf<LoadState<String>>(LoadState.Loading) }
@@ -177,6 +178,7 @@ fun CardViewScreen(
                         IconButton(onClick = { onEditRequested(null) }, enabled = loaded != null) {
                             Icon(painterResource(R.drawable.ic_edit_note), contentDescription = "Edit")
                         }
+                        CardAttachButton(projectId, cardId, attachments, enabled = loaded != null)
                         IconButton(onClick = onDetails) {
                             Icon(Icons.Outlined.Info, contentDescription = "Details")
                         }
@@ -351,7 +353,7 @@ fun CardViewScreen(
                             CardAttachmentStrip(
                                 projectId = projectId,
                                 cardId = cardId,
-                                refreshKey = refreshKey,
+                                attachments = attachments,
                                 modifier = Modifier.padding(top = 16.dp),
                             )
                         }
