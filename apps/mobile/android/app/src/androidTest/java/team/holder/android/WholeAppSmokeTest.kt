@@ -225,7 +225,8 @@ class WholeAppSmokeTest {
             composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("$title\nCaptured from the start screen.")
-        composeRule.onNodeWithText("Save card").performClick()
+        // The box saves as it goes, like the editor; Done finishes the card.
+        composeRule.onNodeWithContentDescription("Done").performClick()
 
         // The new card lands at the top of Recent, and opens in the ordinary card view.
         awaitText(title)

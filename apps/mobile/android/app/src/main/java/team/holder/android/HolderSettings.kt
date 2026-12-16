@@ -47,6 +47,8 @@ object HolderSettings {
     private val SNAPSHOT_CONSECUTIVE_FAILURES = intPreferencesKey("snapshot_consecutive_failures")
     private val START_DRAFT = stringPreferencesKey("start_draft")
     private val START_DRAFT_PROJECT_ID = stringPreferencesKey("start_draft_project_id")
+    private val START_CARD_PROJECT_ID = stringPreferencesKey("start_card_project_id")
+    private val START_CARD_ID = stringPreferencesKey("start_card_id")
     private val EDITOR_SESSION_PROJECT_ID = stringPreferencesKey("editor_session_project_id")
     private val EDITOR_SESSION_CARD_ID = stringPreferencesKey("editor_session_card_id")
     private val EDITOR_SESSION_RECOVERY_KEY = stringPreferencesKey("editor_session_recovery_key")
@@ -369,6 +371,28 @@ object HolderSettings {
 
     /** The start screen's unsaved quick-entry text, kept across app restarts. Device-local and
      * transient on purpose: it becomes a real card (in the project files) only when saved. */
+    /** The card being written in the start page's box (project, card), until its Done. */
+    fun startCard(context: Context): Flow<Pair<String, String>?> =
+        context.settingsDataStore.data.map { prefs ->
+            val projectId = prefs[START_CARD_PROJECT_ID]
+            val cardId = prefs[START_CARD_ID]
+            if (projectId != null && cardId != null) projectId to cardId else null
+        }
+
+    suspend fun setStartCard(context: Context, projectId: String?, cardId: String?) {
+        context.settingsDataStore.edit {
+            if (projectId == null || cardId == null) {
+                it.remove(START_CARD_PROJECT_ID)
+                it.remove(START_CARD_ID)
+            } else {
+                it[START_CARD_PROJECT_ID] = projectId
+                it[START_CARD_ID] = cardId
+            }
+        }
+    }
+
+    /** Text left in the start page's box by a version that kept it as a draft rather than a
+     * card; read once, to turn it into a card. */
     fun startDraft(context: Context): Flow<String> =
         context.settingsDataStore.data.map { it[START_DRAFT] ?: "" }
 

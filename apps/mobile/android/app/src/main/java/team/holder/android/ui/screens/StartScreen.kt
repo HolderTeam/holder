@@ -1,5 +1,6 @@
 package team.holder.android.ui.screens
 
+import android.content.Context
 import android.content.res.Configuration
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
@@ -43,9 +44,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -70,30 +68,26 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -117,7 +111,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -128,9 +121,10 @@ import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
 import team.holder.android.HolderProject
 import team.holder.android.HolderSettings
+import team.holder.android.editor.EditorRecoveryStore
+import team.holder.android.editor.HolderCardWriter
 import team.holder.android.titleFromFirstLine
 import team.holder.android.ui.markdown.CompactWritingBar
-import team.holder.android.ui.markdown.HolderMarkdownEditor
 import team.holder.android.ui.markdown.MarkdownFormattingToolbar
 import team.holder.android.ui.markdown.UndoRedoButtons
 import team.holder.android.ui.markdown.compactWritingRoom
@@ -185,46 +179,15 @@ fun StartScreen(
     var reloadKey by remember { mutableStateOf(0) }
     var highlightedCardId by remember { mutableStateOf<String?>(null) }
 
-    // Null until the persisted draft has been read, so an empty initial value never overwrites it.
-    var draft by remember { mutableStateOf<String?>(null) }
     var draftProjectId by remember { mutableStateOf<String?>(null) }
-    // The text field's own state, which typing and the formatting bar edit. draft only follows
-    // it (for saving and restoring), so anything that sets the text goes through setDraft.
-    val draftState = rememberTextFieldState()
-    fun setDraft(text: String) {
-        draftState.setTextAndPlaceCursorAtEnd(text)
-        // A fresh start each time: undo shouldn't bring back a card that has just been saved
-        // (the snackbar's Undo is for that).
-        draftState.undoState.clearHistory()
-        draft = text
-    }
-    LaunchedEffect(Unit) {
-        snapshotFlow { draftState.text.toString() }.collect { if (draft != null) draft = it }
-    }
-    var saving by remember { mutableStateOf(false) }
-
+    // The card in the box: the one being written, read afresh on every visit (so whatever was
+    // done to it elsewhere is what it shows), or a new one. Null until known.
+    var boxCard by remember { mutableStateOf<BoxCard?>(null) }
+    // A fresh editor after each Done.
+    var boxGeneration by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         draftProjectId = HolderSettings.startDraftProjectId(context).first()
-        val stored = HolderSettings.startDraft(context).first()
-        if (draft == null) setDraft(stored)
-    }
-    LaunchedEffect(draft) {
-        val text = draft ?: return@LaunchedEffect
-        delay(300)
-        HolderSettings.setStartDraft(context, text)
-    }
-    // Going into the background: write the draft now rather than after the debounce, in case
-    // Android ends the process before it fires (issue #447: every keypress is kept).
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val latestDraft by rememberUpdatedState(draft)
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                latestDraft?.let { text -> EditorSaveScope.launch { HolderSettings.setStartDraft(context, text) } }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        boxCard = withContext(Dispatchers.IO) { loadBoxCard(context, draftProjectId) }
     }
     // Recent grows as it scrolls. How far it had got is saved, so coming back from a card reloads
     // as many as before (up to START_RELOAD_MAX) and the list can put you back where you were.
@@ -285,6 +248,45 @@ fun StartScreen(
     val homeProject = projects.firstOrNull { it.name == HolderNative.DEFAULT_PROJECT_NAME } ?: projects.firstOrNull()
     val selectedProject = projects.firstOrNull { it.projectId == draftProjectId } ?: homeProject
 
+    // The box is the card editor: it saves as you write, and Done finishes the card and leaves
+    // an empty box for the next.
+    val card = boxCard
+    val boxProjectId = card?.projectId ?: selectedProject?.projectId
+    fun boxDone(savedCardId: String?) {
+        val project = projects.firstOrNull { it.projectId == boxProjectId }
+        scope.launch(Dispatchers.Main.immediate) { HolderSettings.setStartCard(context, null, null) }
+        focusManager.clearFocus()
+        keyboard?.hide()
+        boxCard = BoxCard.NEW
+        boxGeneration++
+        reloadKey++
+        if (savedCardId != null) {
+            highlightedCardId = savedCardId
+            scope.launch { snackbar.showSnackbar(if (multipleProjects && project != null) "Saved to ${project.name}" else "Card saved") }
+        }
+    }
+    val editor = if (card != null && boxProjectId != null) {
+        // A new card's project can still change before anything is written in it.
+        key(boxGeneration, card.cardId ?: boxProjectId) {
+            rememberCardEditor(
+                initialTitle = card.title,
+                initialContent = card.content,
+                onDone = ::boxDone,
+                projectId = boxProjectId,
+                cardId = card.cardId,
+                onDeleted = { boxDone(null) },
+                onCardCreated = { id ->
+                    scope.launch(Dispatchers.Main.immediate) { HolderSettings.setStartCard(context, boxProjectId, id) }
+                    reloadKey++
+                },
+                keepsSession = false,
+                blankStart = true,
+            )
+        }
+    } else {
+        null
+    }
+
     // Keyboard progress, 0 (down) to 1 (up), read from the IME insets every frame. Everything
     // that makes room for the editor is driven from this one value so it moves with the keyboard.
     val density = LocalDensity.current
@@ -304,10 +306,10 @@ fun StartScreen(
     val keyboardUp = imeProgress >= 1f
     // Short of room with the keyboard up (a phone on its side): one bar at the top, as in the
     // card editor, and the box takes everything below it.
-    val compact = compactWritingRoom() && editorFocused
-    val capitalizeSentences = !HolderSettings.manualCapitalization(context).collectAsState(initial = false).value
+    val compact = compactWritingRoom() && editorFocused && editor != null
     // Back to the top to write, with the keyboard up.
     suspend fun startWriting() {
+        if (editor == null) return
         // From far down, jump rather than animate through every row on the way.
         if (listState.firstVisibleItemIndex > 20) listState.scrollToItem(0) else listState.animateScrollToItem(0)
         editorFocus.requestFocus()
@@ -315,8 +317,8 @@ fun StartScreen(
     }
     // Once the page has finished arriving: focus asked for mid-transition is dropped.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(writeRequested, data != null) {
-        if (writeRequested && data != null) {
+    LaunchedEffect(writeRequested, data != null && editor != null) {
+        if (writeRequested && data != null && editor != null) {
             lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
             // Not in this effect: clearing the request restarts it, which would cancel the writing.
             scope.launch { startWriting() }
@@ -337,64 +339,13 @@ fun StartScreen(
         if (editorFocused && keyboardUp) listState.animateScrollToItem(0)
     }
 
-    fun save() {
-        val text = draft?.takeIf { it.isNotBlank() } ?: return
-        val project = selectedProject ?: return
-        if (saving) return
-        saving = true
-        // Explicitly Main: under the Compose test harness the scope's dispatcher doesn't bring
-        // us back to the main thread after withContext(IO), and clearFocus/hide touch Views.
-        // Same reason the new-card route wraps its post-save work in Main.immediate.
-        scope.launch(Dispatchers.Main.immediate) {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    HolderNative.createCard(project.projectId, titleFromFirstLine(text).ifBlank { "Untitled" }, text)
-                }
-            }
-            saving = false
-            result.onSuccess { card ->
-                setDraft("")
-                focusManager.clearFocus()
-                keyboard?.hide()
-                highlightedCardId = card.cardId
-                reloadKey++
-                val choice = snackbar.showSnackbar(
-                    message = if (multipleProjects) "Saved to ${project.name}" else "Card saved",
-                    actionLabel = "Undo",
-                    // Long: Undo is the only way back from an accidental save here.
-                    duration = SnackbarDuration.Long,
-                )
-                if (choice == SnackbarResult.ActionPerformed) {
-                    val undone = runCatching {
-                        withContext(Dispatchers.IO) { HolderNative.deleteCard(project.projectId, card.cardId) }
-                    }
-                    if (undone.isSuccess) {
-                        if (draft.isNullOrEmpty()) setDraft(text)
-                        reloadKey++
-                    } else {
-                        snackbar.showSnackbar("Couldn't undo: ${undone.exceptionOrNull()?.message.orEmpty()}")
-                    }
-                }
-            }.onFailure {
-                snackbar.showSnackbar("Couldn't save card: ${it.message ?: it::class.java.simpleName}")
-            }
-        }
-    }
-
     Scaffold(
         topBar = {
-            if (compact) {
+            if (compact && editor != null) {
                 CompactWritingBar(
-                    state = draftState,
-                    trailing = {
-                        UndoRedoButtons(draftState.undoState)
-                        IconButton(
-                            onClick = ::save,
-                            enabled = draftState.text.isNotBlank() && !saving && selectedProject != null,
-                        ) {
-                            Icon(Icons.Filled.Check, contentDescription = "Save card")
-                        }
-                    },
+                    state = editor.bodyState,
+                    formattingShown = editor.formattingShown,
+                    trailing = { BoxActions(editor) },
                 )
             } else {
             // Status-bar padding sits outside the collapsing part, so the editor never slides
@@ -405,14 +356,19 @@ fun StartScreen(
                         windowInsets = TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal),
                         title = { Text("Holder") },
                         actions = {
-                            IconButton(onClick = onSearchClick) {
-                                Icon(Icons.Filled.Search, contentDescription = "Search")
-                            }
-                            IconButton(onClick = { onProjectsClick(projects.singleOrNull()) }) {
-                                Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Projects")
-                            }
-                            IconButton(onClick = onSettingsClick) {
-                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                            // While writing, the editor's own: undo, redo and Done.
+                            if (editorFocused && editor != null) {
+                                BoxActions(editor)
+                            } else {
+                                IconButton(onClick = onSearchClick) {
+                                    Icon(Icons.Filled.Search, contentDescription = "Search")
+                                }
+                                IconButton(onClick = { onProjectsClick(projects.singleOrNull()) }) {
+                                    Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Projects")
+                                }
+                                IconButton(onClick = onSettingsClick) {
+                                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                }
                             }
                         },
                     )
@@ -515,21 +471,19 @@ fun StartScreen(
 
                 item(key = EDITOR_KEY) {
                     QuickEntry(
-                        state = draftState,
-                        onSave = ::save,
-                        saving = saving,
-                        showDraftHint = imeProgress == 0f && !draft.isNullOrBlank(),
-                        selectedProject = selectedProject,
+                        editor = editor,
+                        project = projects.firstOrNull { it.projectId == boxProjectId },
                         projects = projects,
                         showProjectPicker = multipleProjects,
+                        // Only for a card not yet written: once there is one, it stays where it is.
+                        projectChangeable = editor != null && editor.cardId == null && editor.isBlank(),
                         onProjectChange = { project ->
                             draftProjectId = project.projectId
                             scope.launch { HolderSettings.setStartDraftProjectId(context, project.projectId) }
                         },
+                        writing = editorFocused,
                         focusRequester = editorFocus,
                         compact = compact,
-                        capitalizeSentences = capitalizeSentences,
-                        showUndo = editorFocused,
                         onFocusChange = { focused ->
                             editorFocused = focused
                             // Starting to write scrolls the editor back to the top, if it's partly off it.
@@ -606,9 +560,9 @@ fun StartScreen(
             }
         }
             // The editor's formatting bar, above the keyboard while writing here too.
-            if (editorFocused && imeProgress > 0f && !compact) {
+            if (editor != null && editorFocused && imeProgress > 0f && !compact && editor.formattingShown) {
                 MarkdownFormattingToolbar(
-                    state = draftState,
+                    state = editor.bodyState,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -628,6 +582,67 @@ fun StartScreen(
         }
     }
     LaunchedEffect(nearEnd, recentSources, loadMoreFailed) { if (nearEnd) loadMore() }
+
+    editor?.let { CardEditorDialogs(it) }
+}
+
+/** Undo, redo and Done, in the top bar (or the one bar) while writing in the box. */
+@Composable
+private fun BoxActions(editor: CardEditor) {
+    UndoRedoButtons(editor.undoState)
+    if (editor.leaving) {
+        CircularProgressIndicator(modifier = Modifier.padding(12.dp).size(24.dp))
+    } else {
+        IconButton(onClick = editor.done) {
+            Icon(Icons.Filled.Check, contentDescription = "Done")
+        }
+    }
+}
+
+/** What the box opens with: the card being written, or nothing yet ([NEW]). */
+private data class BoxCard(val projectId: String?, val cardId: String?, val title: String, val content: String) {
+    companion object {
+        val NEW = BoxCard(null, null, "", "")
+    }
+}
+
+private suspend fun loadBoxCard(context: Context, draftProjectId: String?): BoxCard {
+    // Text left by a version that kept the box as a draft: a card now, so nothing is lost.
+    val oldDraft = HolderSettings.startDraft(context).first()
+    if (oldDraft.isNotBlank()) {
+        val created = runCatching {
+            val projects = HolderNative.listProjects()
+            val project = projects.firstOrNull { it.projectId == draftProjectId }
+                ?: projects.firstOrNull { it.name == HolderNative.DEFAULT_PROJECT_NAME }
+                ?: projects.firstOrNull()
+            project?.let {
+                it.projectId to HolderCardWriter.create(it.projectId, titleFromFirstLine(oldDraft).ifBlank { "Untitled" }, oldDraft, null)
+            }
+        }.getOrNull()
+        if (created != null) {
+            HolderSettings.setStartCard(context, created.first, created.second)
+            HolderSettings.setStartDraft(context, "")
+        }
+    }
+    val (projectId, cardId) = HolderSettings.startCard(context).first() ?: return BoxCard.NEW
+    val card = runCatching { HolderNative.getCard(projectId, cardId) }.getOrNull()
+    if (card == null || card.deletedAt != null) {
+        HolderSettings.setStartCard(context, null, null)
+        return BoxCard.NEW
+    }
+    var title = card.title
+    var content = runCatching { HolderNative.getCardContent(projectId, cardId) }.getOrElse { return BoxCard.NEW }
+    // Typing the last save didn't get to (the process ended first) goes in now, as the
+    // cold-start replay would, so the box never opens on older text and saves over it.
+    EditorRecoveryStore.forContext(context).read(EditorRecoveryStore.keyFor(projectId, cardId))?.let { copy ->
+        if (copy.content != content) {
+            runCatching { HolderCardWriter.update(projectId, cardId, copy.title, copy.content) }.onSuccess {
+                title = copy.title
+                content = copy.content
+            }
+        }
+    }
+    return BoxCard(projectId, cardId, title, content)
 }
 
 private const val STRIP_KEY = "start:strip"
@@ -744,50 +759,55 @@ private fun MilestoneStrip(
 
 @Composable
 private fun QuickEntry(
-    state: TextFieldState,
-    onSave: () -> Unit,
-    saving: Boolean,
-    showDraftHint: Boolean,
-    selectedProject: HolderProject?,
+    editor: CardEditor?,
+    project: HolderProject?,
     projects: List<HolderProject>,
     showProjectPicker: Boolean,
+    projectChangeable: Boolean,
     onProjectChange: (HolderProject) -> Unit,
+    // Focus is in the box.
+    writing: Boolean,
     focusRequester: FocusRequester,
     onFocusChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    // Writing with little room (a phone on its side): just the text; Save is in the one bar.
+    // Writing with little room (a phone on its side): just the text; Done is in the one bar.
     compact: Boolean = false,
-    capitalizeSentences: Boolean = true,
-    // While writing: undo and redo beside Save.
-    showUndo: Boolean = false,
 ) {
     OutlinedCard(modifier = modifier) {
-        Column(Modifier.fillMaxSize()) {
-            // The card editor's own text field: Markdown colours, spelling suggestions and list
-            // continuation, the same here as there.
-            HolderMarkdownEditor(
-                state = state,
-                placeholder = "What are you thinking about?",
-                capitalizeSentences = capitalizeSentences,
-                focusRequester = focusRequester,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 16.dp)
-                    .onFocusChanged { onFocusChange(it.hasFocus) },
-            )
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 16.dp)
+                .onFocusChanged { onFocusChange(it.hasFocus) },
+        ) {
+            if (editor != null) {
+                // The card editor's own fields. With the separate-title setting, the title shows
+                // while writing, and at rest once there is one.
+                CardEditorFields(
+                    editor,
+                    compact = compact,
+                    autoFocus = false,
+                    bodyPlaceholder = "What are you thinking about?",
+                    showTitle = writing || editor.titleState.text.isNotEmpty(),
+                    bodyFocusRequester = focusRequester,
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             if (!compact) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(top = 8.dp)
+                    .heightIn(min = 32.dp),
             ) {
-                if (showProjectPicker && selectedProject != null) {
+                if (showProjectPicker && project != null) {
                     var open by remember { mutableStateOf(false) }
                     Box {
                         AssistChip(
                             onClick = { open = true },
-                            label = { Text(selectedProject.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            enabled = projectChangeable,
+                            label = { Text(project.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
                         )
                         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -805,21 +825,7 @@ private fun QuickEntry(
                         }
                     }
                 }
-                if (showDraftHint) {
-                    Text(
-                        "Unsaved draft",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                if (showUndo) UndoRedoButtons(state.undoState)
-                TextButton(onClick = onSave, enabled = state.text.isNotBlank() && !saving && selectedProject != null) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Save card")
-                }
+                editor?.status?.let { SaveStatusLine(it, Modifier.padding(start = 8.dp)) }
             }
         }
     }
