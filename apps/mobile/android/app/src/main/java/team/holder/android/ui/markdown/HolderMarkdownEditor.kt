@@ -15,13 +15,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -403,41 +403,41 @@ fun MarkdownFormattingToolbar(
     Row(
         modifier = modifier
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .horizontalScroll(rememberScrollState())
+            .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // An explicit width on each button (rather than leaning on IconButton's own container
-        // sizing, which reserves more space than these glyphs need) is what actually controls
-        // the gap between them -- IconButton fills whatever box its modifier gives it, so a
-        // narrower box here means the buttons sit closer together on every device, not just
-        // this one. Narrower still for the five plain-text glyphs than for the pictographic ones.
-        IconButton(onClick = { state.wrapSelection("**") }, modifier = Modifier.size(28.dp, 40.dp)) {
+        // Every button gets the same share of the row, so the glyphs sit evenly spaced
+        // whatever their own width (as in Google Docs' toolbar).
+        val slot = Modifier.weight(1f).height(40.dp)
+        IconButton(onClick = { state.wrapSelection("**") }, modifier = slot) {
             Text("B", fontWeight = FontWeight.Bold)
         }
-        IconButton(onClick = { state.wrapSelection("*") }, modifier = Modifier.size(24.dp, 40.dp)) {
+        IconButton(onClick = { state.wrapSelection("*") }, modifier = slot) {
             Text("I", fontStyle = FontStyle.Italic)
         }
-        IconButton(onClick = { state.wrapSelection("++") }, modifier = Modifier.size(28.dp, 40.dp)) {
+        IconButton(onClick = { state.wrapSelection("++") }, modifier = slot) {
             Text("U", textDecoration = TextDecoration.Underline)
         }
-        IconButton(onClick = { state.wrapSelection("~~") }, modifier = Modifier.size(28.dp, 40.dp)) {
+        IconButton(onClick = { state.wrapSelection("~~") }, modifier = slot) {
             Text("S", textDecoration = TextDecoration.LineThrough)
         }
-        IconButton(onClick = { state.wrapSelection("`") }, modifier = Modifier.size(34.dp, 40.dp)) {
+        IconButton(onClick = { state.wrapSelection("`") }, modifier = slot) {
             Text("</>", fontFamily = FontFamily.Monospace)
         }
-        IconButton(onClick = { state.toggleHeading() }, modifier = Modifier.size(28.dp, 40.dp)) {
+        IconButton(onClick = { state.toggleHeading() }, modifier = slot) {
             Text("H", fontWeight = FontWeight.Bold)
         }
-        IconButton(onClick = { state.wrapSelection("[[", "]]") }, modifier = Modifier.size(36.dp, 40.dp)) {
+        IconButton(onClick = { state.wrapSelection("[[", "]]") }, modifier = slot) {
             Text("[[ ]]")
         }
-        if (attaching) {
-            CircularProgressIndicator(modifier = Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
-        } else {
-            if (onAttach != null) {
-                IconButton(onClick = onAttach, modifier = Modifier.size(36.dp, 40.dp)) {
+        if (onAttach != null) {
+            if (attaching) {
+                Box(slot, contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                }
+            } else {
+                IconButton(onClick = onAttach, modifier = slot) {
                     Icon(painterResource(R.drawable.ic_attach_file), contentDescription = "Attach")
                 }
             }
@@ -445,8 +445,7 @@ fun MarkdownFormattingToolbar(
         // Last in the row -- deliberately, so it stays the rightmost button as more buttons
         // (voice notes, doc scanning) join this group ahead of it rather than after.
         Box(
-            modifier = Modifier
-                .size(40.dp)
+            modifier = slot
                 .then(
                     if (attaching) {
                         Modifier
