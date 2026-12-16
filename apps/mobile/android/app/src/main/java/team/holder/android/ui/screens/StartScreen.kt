@@ -85,6 +85,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -296,6 +297,16 @@ fun StartScreen(
     // can be cut short as the keyboard opens (the text field scrolls itself to show the cursor),
     // leaving the editor's top under the app bar.
     val keyboardUp = imeProgress >= 1f
+    // The keyboard's full height, remembered from the last time it was up here, so the editor can
+    // rest at the size it will have when writing and the keyboard slides in under it. Portrait
+    // only for now: landscape keeps its own rules.
+    val knownKeyboard by remember(landscape) { HolderSettings.startKeyboardHeight(context, landscape) }
+        .collectAsState(initial = 0)
+    LaunchedEffect(keyboardUp, landscape) {
+        if (keyboardUp && imeFull > 0 && imeFull != knownKeyboard) {
+            HolderSettings.setStartKeyboardHeight(context, landscape, imeFull)
+        }
+    }
     LaunchedEffect(editorFocused, keyboardUp) {
         if (editorFocused && keyboardUp) listState.animateScrollToItem(0)
     }
@@ -422,7 +433,18 @@ fun StartScreen(
             // until they are, each counts as a typical row.
             val typicalRow = with(density) { TYPICAL_ROW_HEIGHT.roundToPx() }
             val others = listKeys.sumOf { otherHeights[it] ?: typicalRow }
-            val resting = (closedViewport - others).toFloat().coerceIn(minimum.coerceAtLeast(0f), closedViewport.toFloat())
+            // The size it will have with the keyboard up, once the keyboard's height is known, even
+            // with only a few cards below: the same size resting and writing, on every phone.
+            val writingSize = if (!landscape && knownKeyboard > 0) {
+                closedViewport - (knownKeyboard - navBottom).coerceAtLeast(0) - barHeight
+            } else {
+                null
+            }
+            val resting = if (writingSize != null) {
+                writingSize.toFloat().coerceIn(0f, closedViewport.toFloat())
+            } else {
+                (closedViewport - others).toFloat().coerceIn(minimum.coerceAtLeast(0f), closedViewport.toFloat())
+            }
             // The formatting bar sits over the bottom of the page while writing, so the editor
             // makes room for it in step with the keyboard: one movement, not a jump at the end.
             val barReserve = if (editorFocused) barHeight else 0

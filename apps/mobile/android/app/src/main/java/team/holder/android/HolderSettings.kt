@@ -28,6 +28,8 @@ object HolderSettings {
     private val SEPARATE_TITLE_ENABLED = booleanPreferencesKey("separate_title_enabled")
     private val GIT_BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("git_background_sync_enabled")
     private val GIT_BACKGROUND_SYNC_INTERVAL_MINUTES = intPreferencesKey("git_background_sync_interval_minutes")
+    private val START_KEYBOARD_PORTRAIT = intPreferencesKey("start_keyboard_height_portrait")
+    private val START_KEYBOARD_LANDSCAPE = intPreferencesKey("start_keyboard_height_landscape")
     private val THEME_OPTION = stringPreferencesKey("theme_option")
     private val FONT_SIZE_OPTION = stringPreferencesKey("font_size_option")
     private val FONT_FAMILY_OPTION = stringPreferencesKey("font_family_option")
@@ -377,6 +379,15 @@ object HolderSettings {
     }
 
     /** The project last picked for the start screen's quick entry; null means Home. */
+    /** The keyboard's full height in pixels, last seen on the start page in this orientation,
+     * so the writing box can rest at the size it will have with the keyboard up. 0 if never seen. */
+    fun startKeyboardHeight(context: Context, landscape: Boolean): Flow<Int> =
+        context.settingsDataStore.data.map { it[if (landscape) START_KEYBOARD_LANDSCAPE else START_KEYBOARD_PORTRAIT] ?: 0 }
+
+    suspend fun setStartKeyboardHeight(context: Context, landscape: Boolean, height: Int) {
+        context.settingsDataStore.edit { it[if (landscape) START_KEYBOARD_LANDSCAPE else START_KEYBOARD_PORTRAIT] = height }
+    }
+
     fun startDraftProjectId(context: Context): Flow<String?> =
         context.settingsDataStore.data.map { it[START_DRAFT_PROJECT_ID] }
 
