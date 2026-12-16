@@ -6,17 +6,17 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -55,7 +55,7 @@ import team.holder.android.ui.markdown.rememberResourceAttachmentKind
 
 /**
  * The card's attachments at the end of the card: a thumbnail for a photo, a name for anything
- * else, then "+ Attach". Tapping one opens it; a long press offers Remove. Attaching from here
+ * else, then a paperclip. Tapping one opens it; a long press offers Remove. Attaching from here
  * leaves the card's text alone: the strip is where the attachment shows.
  */
 @Composable
@@ -89,11 +89,18 @@ internal fun CardAttachmentStrip(projectId: String, cardId: String, refreshKey: 
             if (menu.attaching) {
                 CircularProgressIndicator(Modifier.padding(8.dp).size(20.dp), strokeWidth = 2.dp)
             } else {
-                TextButton(
+                // The editor's paperclip, quieter than a word on a short card. On its own it lines
+                // up with the text above instead of its touch area's edge.
+                IconButton(
                     onClick = { menu.show() },
-                    contentPadding = PaddingValues(end = 8.dp),
-                    modifier = Modifier.defaultMinSize(minWidth = 1.dp),
-                ) { Text("+ Attach", style = MaterialTheme.typography.labelLarge) }
+                    modifier = if (attachments.isEmpty()) Modifier.offset(x = (-12).dp) else Modifier,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_attach_file),
+                        contentDescription = "Attach",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
