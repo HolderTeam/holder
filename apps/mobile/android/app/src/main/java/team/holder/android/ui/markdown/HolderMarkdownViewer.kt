@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,14 +42,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -102,8 +104,8 @@ import org.commonmark.node.Paragraph
 import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.SourceSpans
 import org.commonmark.node.StrongEmphasis
-import org.commonmark.node.ThematicBreak
 import org.commonmark.node.Text as MdText
+import org.commonmark.node.ThematicBreak
 import org.commonmark.parser.IncludeSourceSpans
 import org.commonmark.parser.Parser
 import org.commonmark.parser.delimiter.DelimiterProcessor
@@ -111,8 +113,8 @@ import org.commonmark.parser.delimiter.DelimiterRun
 import team.holder.android.CardReferenceResolution
 import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
-import team.holder.android.resource.attachmentDisplayName
 import team.holder.android.R
+import team.holder.android.resource.attachmentDisplayName
 import team.holder.android.resource.openResourceExternally
 import team.holder.android.ui.screens.PdfAttachmentViewer
 
@@ -461,14 +463,22 @@ private fun MarkdownBlock(
                             // The item's source starts at its bullet, so the first `[` after
                             // it is the box itself.
                             val boxAt = item.sourceSpans.firstOrNull()?.inputIndex?.let { source.indexOf('[', it) }
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = if (onToggleTask != null && boxAt != null && boxAt >= 0) {
-                                    { onToggleTask(boxAt) }
-                                } else {
-                                    null
-                                },
-                            )
+                            val canToggle = onToggleTask != null && boxAt != null && boxAt >= 0
+                            // Drawn at bullet size and lined up with the item's first line, but
+                            // the whole square beside it takes the tap, for a bigger target.
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .then(
+                                        if (canToggle) {
+                                            Modifier.toggleable(value = checked, role = Role.Checkbox) { onToggleTask(boxAt) }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            ) {
+                                Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(top = 4.dp))
+                            }
                         } else {
                             Text("•  ", modifier = Modifier.padding(top = 4.dp))
                         }
