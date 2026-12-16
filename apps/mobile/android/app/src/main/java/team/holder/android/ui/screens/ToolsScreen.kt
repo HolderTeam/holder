@@ -202,8 +202,8 @@ fun ToolsScreen(
                     onClick = onMilestonesClick,
                 )
                 ToolsBarButton(
-                    icon = { Icon(painterResource(R.drawable.ic_file), contentDescription = "Resources") },
-                    label = "Resources",
+                    icon = { Icon(painterResource(R.drawable.ic_file), contentDescription = "Attachments") },
+                    label = "Attachments",
                     onClick = onResourcesClick,
                 )
             }
@@ -274,7 +274,7 @@ fun ToolsScreen(
             val resourcesVisible = linksState is LoadState.Loading || !resourceAttachments.isNullOrEmpty()
             if (resourcesVisible) {
                 item {
-                    ToolTile(title = "Resources", onClick = onResourcesClick) {
+                    ToolTile(title = "Attachments", onClick = onResourcesClick) {
                         when (linksState) {
                             is LoadState.Loading -> LoadingLine()
                             else -> ResourcesTileBody(projectId, requireNotNull(resourceAttachments))

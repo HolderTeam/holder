@@ -85,11 +85,12 @@ import team.holder.android.resource.untranslatedExtractions
 import team.holder.android.resource.waitKeys
 import team.holder.android.resource.AttachmentTranslationNeeds
 import team.holder.android.resource.attachmentIndexStage
+import team.holder.android.resource.attachmentDisplayName
 import team.holder.android.resource.createCameraCaptureUri
 import team.holder.android.resource.openResourceExternally
 import team.holder.android.resource.queueAttachmentIndex
 import team.holder.android.resource.recognizeImageAttachment
-import team.holder.android.resource.rememberAttachFlow
+import team.holder.android.resource.rememberAttachMenu
 import team.holder.android.resource.supportsAttachmentTextRecognition
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
@@ -99,15 +100,10 @@ import team.holder.android.ui.markdown.ResourceImageViewerDialog
 import team.holder.android.ui.markdown.rememberResourceAttachmentKind
 
 /**
- * cardId's attached resources -- photos, files, anything attached to the card as a structural
- * record rather than referenced inline in its Markdown body (see AttachmentRow's doc comment
- * for that distinction). Reached from the Tools dashboard's Resources tile.
- *
- * Attaching happens here directly -- "attach to card" as a distinct operation from "insert a
- * reference into the body" -- via the Attach action, which opens a bottom sheet offering a
- * Photo (the curated system picker, no permission needed) or a File (any document, via SAF) so
- * neither loses out to the other. Both funnel into the same [rememberAttachFlow] the editor
- * uses, just discarding the Markdown reference it returns instead of inserting it.
+ * The card's Attachments page: photos, files, anything attached to the card, with text
+ * extraction and translation for each. Reached from the card's attachment strip and from
+ * Details. Attach opens the shared [rememberAttachMenu]; nothing goes into the card's text from
+ * here.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,9 +148,6 @@ fun ResourcesScreen(
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
     var summaries by remember(projectId, cardId) { mutableStateOf(emptyMap<String, AttachmentSummary>()) }
     var viewerAttachment by remember { mutableStateOf<HolderOutgoingLink?>(null) }
-    var showAttachSheet by remember { mutableStateOf(false) }
-    var showExistingSheet by remember { mutableStateOf(false) }
-    var existingResources by remember { mutableStateOf<List<HolderResource>?>(null) }
     var detachCandidate by remember { mutableStateOf<HolderOutgoingLink?>(null) }
     val scope = rememberCoroutineScope()
     // Bumped after a successful attach so the list below notices without leaving this screen;
@@ -162,26 +155,18 @@ fun ResourcesScreen(
     var localRefreshKey by remember(cardId) { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val attachFlow = rememberAttachFlow(projectId, cardId) {
-        // No Markdown reference to insert here -- importAsset already linked the card and
-        // resource on its own; see attachPickedFile's doc comment.
-        localRefreshKey++
-    }
-    LaunchedEffect(attachFlow.attachError) {
-        attachFlow.attachError?.let { message -> snackbarHostState.showSnackbar("Couldn't attach: $message") }
-    }
-
-    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) attachFlow.attach(uri)
-    }
-    val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) attachFlow.attach(uri)
-    }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        if (success) pendingCameraUri?.let { attachFlow.attach(it) }
-        pendingCameraUri = null
-    }
+    // The shared Attach menu. No reference goes into the text from here: the attachment is
+    // listed on this page and on the card.
+    val attachMenu = rememberAttachMenu(
+        projectId = projectId,
+        cardId = cardId,
+        attachedIds = {
+            (linksState as? LoadState.Success)?.value?.outgoing
+                ?.filter { it.toType == "resource" && it.kind == "attachment" }
+                ?.map { it.toCardId }?.toSet().orEmpty()
+        },
+        onError = { message -> scope.launch { snackbarHostState.showSnackbar(message) } },
+    ) { localRefreshKey++ }
 
     LaunchedEffect(cardId, refreshKey, localRefreshKey) {
         linksState = runCatching {
@@ -237,7 +222,7 @@ fun ResourcesScreen(
                     Column {
                         Text(cardTitle.ifEmpty { "Card" })
                         Text(
-                            "Resources",
+                            "Attachments",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -253,8 +238,8 @@ fun ResourcesScreen(
         floatingActionButton = {
             // The only control on this screen, so it gets the FAB treatment (matching
             // CalendarScreen's own Add-milestone FAB) rather than a quieter app bar icon.
-            FloatingActionButton(onClick = { if (!attachFlow.attaching) showAttachSheet = true }) {
-                if (attachFlow.attaching) {
+            FloatingActionButton(onClick = { attachMenu.show() }) {
+                if (attachMenu.attaching) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                 } else {
                     Icon(Icons.Filled.Add, contentDescription = "Attach")
@@ -267,7 +252,7 @@ fun ResourcesScreen(
             when (val state = linksState) {
                 is LoadState.Loading -> CenteredMessage(Modifier.fillMaxSize()) { CircularProgressIndicator() }
                 is LoadState.Error ->
-                    CenteredMessage(Modifier.fillMaxSize()) { Text("Failed to load resources: ${state.message}") }
+                    CenteredMessage(Modifier.fillMaxSize()) { Text("Couldn't load attachments: ${state.message}") }
                 is LoadState.Success -> {
                     val attachments = state.value.outgoing.filter {
                         it.toType == "resource" && it.kind == "attachment"
@@ -275,7 +260,7 @@ fun ResourcesScreen(
                     if (attachments.isEmpty()) {
                         CenteredMessage(Modifier.fillMaxSize()) {
                             Text(
-                                "No resources yet",
+                                "No attachments yet",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -336,102 +321,11 @@ fun ResourcesScreen(
         )
     }
 
-    if (showAttachSheet) {
-        ModalBottomSheet(onDismissRequest = { showAttachSheet = false }) {
-            ListItem(
-                content = { Text("Existing resource") },
-                supportingContent = { Text("Attach a resource already in this project") },
-                modifier = Modifier.clickable {
-                    showAttachSheet = false
-                    existingResources = null
-                    showExistingSheet = true
-                    scope.launch {
-                        runCatching { withContext(Dispatchers.IO) { HolderNative.listResources(projectId) } }
-                            .onSuccess { existingResources = it }
-                            .onFailure {
-                                showExistingSheet = false
-                                snackbarHostState.showSnackbar("Couldn't load resources: ${it.message}")
-                            }
-                    }
-                },
-            )
-            ListItem(
-                content = { Text("Photo") },
-                supportingContent = { Text("Pick from your photos") },
-                leadingContent = {
-                    Icon(painterResource(R.drawable.ic_attach_photo), contentDescription = null)
-                },
-                modifier = Modifier.clickable {
-                    showAttachSheet = false
-                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-            )
-            ListItem(
-                content = { Text("File") },
-                supportingContent = { Text("Pick any document") },
-                leadingContent = {
-                    Icon(painterResource(R.drawable.ic_file), contentDescription = null)
-                },
-                modifier = Modifier.clickable {
-                    showAttachSheet = false
-                    filePickerLauncher.launch(arrayOf("*/*"))
-                },
-            )
-            ListItem(
-                content = { Text("Camera") },
-                supportingContent = { Text("Take a photo") },
-                leadingContent = {
-                    Icon(painterResource(R.drawable.ic_camera), contentDescription = null)
-                },
-                modifier = Modifier.clickable {
-                    showAttachSheet = false
-                    val uri = createCameraCaptureUri(context)
-                    pendingCameraUri = uri
-                    cameraLauncher.launch(uri)
-                },
-            )
-        }
-    }
-
-    if (showExistingSheet) {
-        ModalBottomSheet(onDismissRequest = { showExistingSheet = false }) {
-            val attachedIds = (linksState as? LoadState.Success)?.value?.outgoing
-                ?.filter { it.toType == "resource" && it.kind == "attachment" }
-                ?.map { it.toCardId }?.toSet().orEmpty()
-            val available = existingResources?.filter { it.resourceId !in attachedIds }
-            when {
-                available == null -> CircularProgressIndicator(Modifier.padding(24.dp))
-                available.isEmpty() -> Text("No other resources in this project", Modifier.padding(24.dp))
-                else -> LazyColumn {
-                    items(available, key = { it.resourceId }) { resource ->
-                        ListItem(
-                            content = { Text(resource.label.ifEmpty { "Resource" }) },
-                            modifier = Modifier.clickable {
-                                showExistingSheet = false
-                                scope.launch {
-                                    runCatching {
-                                        withContext(Dispatchers.IO) {
-                                            HolderNative.attachResource(projectId, cardId, resource.resourceId, resource.label)
-                                            resource.assets.forEach { asset ->
-                                                runCatching { queueAttachmentIndex(context, projectId, asset) }
-                                            }
-                                        }
-                                    }.onSuccess { localRefreshKey++ }
-                                        .onFailure { snackbarHostState.showSnackbar("Couldn't attach: ${it.message}") }
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     detachCandidate?.let { link ->
         AlertDialog(
             onDismissRequest = { detachCandidate = null },
-            title = { Text("Detach resource?") },
-            text = { Text("The attachment entry will be removed. Links in the card text and the stored resource remain.") },
+            title = { Text("Remove attachment?") },
+            text = { Text(removeAttachmentText(attachmentDisplayName(link.label))) },
             confirmButton = {
                 TextButton(onClick = {
                     detachCandidate = null
@@ -439,16 +333,20 @@ fun ResourcesScreen(
                         runCatching {
                             withContext(Dispatchers.IO) { HolderNative.detachResource(projectId, cardId, link.toCardId) }
                         }.onSuccess { localRefreshKey++ }
-                            .onFailure { snackbarHostState.showSnackbar("Couldn't detach: ${it.message}") }
+                            .onFailure { snackbarHostState.showSnackbar("Couldn't remove: ${it.message}") }
                     }
-                }) { Text("Detach") }
+                }) { Text("Remove") }
             },
             dismissButton = { TextButton(onClick = { detachCandidate = null }) { Text("Cancel") } },
         )
     }
 
-    AttachFlowConnectDialog(attachFlow)
 }
+
+/** What removing an attachment does, in plain words: the card loses it, the project keeps it. */
+internal fun removeAttachmentText(name: String?): String =
+    "“${name?.ifBlank { null } ?: "This attachment"}” will no longer be attached to this card. " +
+        "It stays in the project, and any link to it in the card's text stays too."
 
 /** Opens images and PDFs in Holder and hands other attachments to an installed app. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -473,7 +371,7 @@ private fun AttachmentRow(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var openError by remember(link.toCardId) { mutableStateOf<String?>(null) }
-    val displayName = link.label ?: "Attachment"
+    val displayName = attachmentDisplayName(link.label)
     val kind = rememberResourceAttachmentKind(projectId, link.toCardId, displayName)
     val pdf = kind as? ResourceAttachmentKind.Pdf
     val summary = pdf?.let { summaries[it.asset.assetId] }
@@ -527,7 +425,7 @@ private fun AttachmentRow(
                     ({ TextButton(onClick = onExtractText) { Text("Extract text") } })
                 else -> null
             },
-            trailingContent = { TextButton(onClick = onDetach) { Text("Detach") } },
+            trailingContent = { TextButton(onClick = onDetach) { Text("Remove") } },
             modifier = Modifier.combinedClickable(
                 enabled = kind !is ResourceAttachmentKind.Loading && kind !is ResourceAttachmentKind.Failed,
                 onClick = {

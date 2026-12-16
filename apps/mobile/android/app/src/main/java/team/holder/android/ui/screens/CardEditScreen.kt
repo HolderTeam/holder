@@ -66,7 +66,7 @@ import team.holder.android.editor.EditorSnapshot
 import team.holder.android.editor.HolderCardWriter
 import team.holder.android.resource.AttachFlowConnectDialog
 import team.holder.android.resource.createCameraCaptureUri
-import team.holder.android.resource.rememberAttachFlow
+import team.holder.android.resource.rememberAttachMenu
 import team.holder.android.splitTitleLine
 import team.holder.android.titleFromFirstLine
 import team.holder.android.ui.markdown.HolderMarkdownEditor
@@ -231,23 +231,6 @@ fun CardEditScreen(
         runCatching { HolderSettings.setEditorSession(context, HolderSettings.EditorSession(projectId, currentCardId, key)) }
     }
 
-    // rememberAttachFlow re-keys on cardId changes (see its own remember(projectId, cardId)),
-    // so this picks up currentCardId's real value automatically the moment the card is created.
-    val attachFlow = rememberAttachFlow(projectId, currentCardId.orEmpty()) { markdown ->
-        insertOwnLine(activeBodyState, markdown)
-    }
-
-    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        attachFlow.attach(uri)
-    }
-
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        if (success) pendingCameraUri?.let { attachFlow.attach(it) }
-        pendingCameraUri = null
-    }
-
     // What would be saved for the given field texts. Shared by the live editor and by the text
     // the editor opened with, so the two compare equal unless the user actually changed
     // something (the same trimming and title rules apply to both).
@@ -321,6 +304,24 @@ fun CardEditScreen(
 
     // Attaching needs a real card, even on a new card with nothing typed yet.
     suspend fun ensureCardCreated(): String? = autosaver.ensureCreated(liveSnapshot())
+
+    // The shared Attach menu: whatever is attached goes in at the cursor. Its error shows above
+    // the text until the next attach.
+    var attachError by remember { mutableStateOf<String?>(null) }
+    val attachMenu = rememberAttachMenu(
+        projectId = projectId,
+        cardId = currentCardId.orEmpty(),
+        // Attaching needs a real card, even on a new card with nothing typed yet.
+        beforeOpen = {
+            attachError = null
+            ensureCardCreated() != null
+        },
+        onError = { attachError = it },
+    ) { markdown ->
+        attachError = null
+        insertOwnLine(activeBodyState, markdown)
+    }
+
 
     var leaving by remember { mutableStateOf(false) }
     var showDeleteEmptyDialog by remember { mutableStateOf(false) }
@@ -397,39 +398,16 @@ fun CardEditScreen(
                     modifier = Modifier.fillMaxWidth().imePadding(),
                     // Always offered, even on a still-uncreated "new card" screen: attaching
                     // itself creates the card if there isn't one yet.
-                    onAttachPhoto = if (!attachFlow.attaching) {
-                        {
-                            scope.launch(Dispatchers.Main.immediate) {
-                                if (ensureCardCreated() != null) {
-                                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                }
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    onAttachCamera = if (!attachFlow.attaching) {
-                        {
-                            scope.launch(Dispatchers.Main.immediate) {
-                                if (ensureCardCreated() != null) {
-                                    val uri = createCameraCaptureUri(context)
-                                    pendingCameraUri = uri
-                                    cameraLauncher.launch(uri)
-                                }
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    attaching = attachFlow.attaching,
+                    onAttach = { attachMenu.show() },
+                    attaching = attachMenu.attaching,
                 )
             }
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(16.dp)) {
-            if (attachFlow.attachError != null) {
+            attachError?.let { message ->
                 Text(
-                    text = "Couldn't attach photo: ${attachFlow.attachError}",
+                    text = message,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
@@ -519,7 +497,6 @@ fun CardEditScreen(
         )
     }
 
-    AttachFlowConnectDialog(attachFlow)
 }
 
 /** "Saved" / "Saving…" / why it isn't, under the editor's title. */

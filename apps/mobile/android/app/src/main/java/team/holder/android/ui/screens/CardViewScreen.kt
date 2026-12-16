@@ -324,6 +324,15 @@ fun CardViewScreen(
                                 onEditRequested(offsetInDisplayed + prefixLength)
                             },
                         )
+                        // The card's attachments, after its text.
+                        if (!focusMode) {
+                            CardAttachmentStrip(
+                                projectId = projectId,
+                                cardId = cardId,
+                                refreshKey = refreshKey,
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                        }
                       }
                         // Hidden in focus mode along with the rest of the chrome -- focus mode
                         // means just the card content, nothing else.

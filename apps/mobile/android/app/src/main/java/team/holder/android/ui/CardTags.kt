@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -187,7 +188,7 @@ internal fun TagsRow(
                 TextButton(
                     onClick = { adding = true },
                     contentPadding = PaddingValues(end = 8.dp),
-                    modifier = Modifier.heightIn(min = 32.dp).semantics { contentDescription = "Add tag" },
+                    modifier = Modifier.heightIn(min = 32.dp).defaultMinSize(minWidth = 1.dp).semantics { contentDescription = "Add tag" },
                 ) { Text("+ Tag", style = MaterialTheme.typography.labelLarge) }
             } else {
                 AssistChip(

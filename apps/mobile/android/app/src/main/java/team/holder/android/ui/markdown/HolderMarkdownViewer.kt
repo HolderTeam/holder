@@ -110,6 +110,7 @@ import org.commonmark.parser.delimiter.DelimiterRun
 import team.holder.android.CardReferenceResolution
 import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
+import team.holder.android.resource.attachmentDisplayName
 import team.holder.android.R
 import team.holder.android.resource.openResourceExternally
 import team.holder.android.ui.screens.PdfAttachmentViewer
@@ -880,7 +881,7 @@ internal fun ResourceImage(
                 val cacheFile = resourceImageCacheFile(context, resourceId)
                 if (!cacheFile.exists()) {
                     val resource = HolderNative.getResource(projectId, resourceId)
-                    val asset = resource.assets.firstOrNull() ?: error("resource has no asset")
+                    val asset = resource.assets.firstOrNull() ?: error("its file is missing")
                     val placement = asset.placements.firstOrNull() ?: error("asset has no placement")
                     cacheFile.parentFile?.mkdirs()
                     HolderNative.retrieveAsset(resourceId, asset.assetId, placement.placementId, cacheFile.absolutePath)
@@ -956,11 +957,11 @@ internal fun rememberResourceAttachmentKind(projectId: String, resourceId: Strin
     LaunchedEffect(projectId, resourceId, label) {
         kind = runCatching {
             withContext(Dispatchers.IO) {
-                HolderNative.getResource(projectId, resourceId).assets.firstOrNull() ?: error("resource has no asset")
+                HolderNative.getResource(projectId, resourceId).assets.firstOrNull() ?: error("its file is missing")
             }
         }.fold(
             onSuccess = { asset ->
-                val name = asset.originalFilename.ifBlank { label }
+                val name = attachmentDisplayName(asset.originalFilename.ifBlank { label })
                 when {
                     asset.mediaType.startsWith("image/") -> ResourceAttachmentKind.Image(asset.mediaType)
                     asset.mediaType.equals("application/pdf", ignoreCase = true) -> ResourceAttachmentKind.Pdf(asset, name)
