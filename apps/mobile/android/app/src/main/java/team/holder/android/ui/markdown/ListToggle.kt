@@ -83,3 +83,12 @@ internal fun toggleTaskAt(text: String, offset: Int): String? {
     }
     return text.substring(0, offset + 1) + mark + text.substring(offset + 2)
 }
+
+/**
+ * Ticks the box a tap found at [offsetInDrawn] in the text as last drawn ([drawnLength] long)
+ * in [latest], the body with every tick so far, drawn or not. Two quick taps can both land
+ * before a redraw; starting from [latest] keeps the first. A tick never changes the length,
+ * so offsets measured in an earlier drawing still hold.
+ */
+internal fun toggleTaskInLatest(latest: String, drawnLength: Int, offsetInDrawn: Int): String? =
+    toggleTaskAt(latest, offsetInDrawn + latest.length - drawnLength)

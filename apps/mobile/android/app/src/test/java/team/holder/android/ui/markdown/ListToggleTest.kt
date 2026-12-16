@@ -64,4 +64,13 @@ class ToggleTaskAtTest {
         assertEquals(null, toggleTaskAt("- [", 2))
         assertEquals(null, toggleTaskAt("[[x]]", 0))
     }
+
+    @Test
+    fun twoTapsBeforeARedrawKeepBothTicks() {
+        val drawn = "- [ ] milk\n- [ ] eggs"
+        val first = toggleTaskInLatest(drawn, drawn.length, 2)!!
+        // The second tap was measured against the same drawing, which still shows no ticks.
+        val second = toggleTaskInLatest(first, drawn.length, 13)
+        assertEquals("- [x] milk\n- [x] eggs", second)
+    }
 }

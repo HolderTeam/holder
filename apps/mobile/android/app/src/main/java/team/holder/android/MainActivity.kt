@@ -664,8 +664,8 @@ private fun HolderNavHost(
     }
     // What the next new card starts with, set by whichever pencil opened the editor: the pencil
     // always means "write a card", and the card starts from wherever you are.
-    // Saveable: rotating before the first autosave must keep the parent, date and link.
-    var newCardStart by rememberSaveable(stateSaver = NewCardStart.Saver) { mutableStateOf(NewCardStart()) }
+    // Only carries the start from the pencil to the editor it opens: each editor keeps its own copy.
+    var newCardStart by remember { mutableStateOf(NewCardStart()) }
     // All Projects' pencil: the start page opens its writing box when it next shows.
     var writeOnStart by remember { mutableStateOf(false) }
     // Non-null only while more than one project exists and pendingSharedContent needs one
@@ -1184,7 +1184,9 @@ private fun HolderNavHost(
             val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
             // The card is created by the editor's first autosave with text in it (issue #447);
             // there's no Save step here any more.
-            val start = newCardStart
+            // Its own copy, kept with this screen: an editor opened on top (the New card shortcut)
+            // can't replace it, and rotating before the first autosave keeps the parent, date and link.
+            val start = rememberSaveable(saver = NewCardStart.Saver) { newCardStart }
             CardEditScreen(
                 screenTitle = "New card",
                 initialTitle = start.title,

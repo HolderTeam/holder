@@ -73,7 +73,7 @@ import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
 import team.holder.android.ui.cardSequenceLinks
 import team.holder.android.ui.markdown.HolderMarkdownViewer
-import team.holder.android.ui.markdown.toggleTaskAt
+import team.holder.android.ui.markdown.toggleTaskInLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -352,8 +352,9 @@ fun CardViewScreen(
                             // Ticking a box shows at once and saves in the background; a failed
                             // save puts the boxes back as last saved.
                             onToggleTask = { offsetInDisplayed ->
-                                val before = current.value
-                                val after = toggleTaskAt(before, offsetInDisplayed + before.length - displayed.length)
+                                // The newest body, not the drawn one: a second tap can come before the redraw.
+                                val before = (state as? LoadState.Success)?.value ?: current.value
+                                val after = toggleTaskInLatest(before, displayed.length, offsetInDisplayed)
                                 if (after != null) {
                                     if (savedBody == null) savedBody = before
                                     state = LoadState.Success(after)
