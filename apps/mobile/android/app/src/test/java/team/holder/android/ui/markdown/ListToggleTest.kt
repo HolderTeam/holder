@@ -50,3 +50,18 @@ class ListContinuationMarkerTest {
         assertEquals(ListMarker("3. ", "c"), detectListMarker("2. c"))
     }
 }
+
+class ToggleTaskAtTest {
+    @Test
+    fun ticksAndUnticks() {
+        assertEquals("- [x] milk", toggleTaskAt("- [ ] milk", 2))
+        assertEquals("- [ ] milk", toggleTaskAt("- [X] milk", 2))
+    }
+
+    @Test
+    fun refusesWhenThereIsNoBoxThere() {
+        assertEquals(null, toggleTaskAt("- milk", 2))
+        assertEquals(null, toggleTaskAt("- [", 2))
+        assertEquals(null, toggleTaskAt("[[x]]", 0))
+    }
+}

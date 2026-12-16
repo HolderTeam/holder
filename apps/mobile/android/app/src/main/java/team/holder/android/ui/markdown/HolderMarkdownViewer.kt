@@ -267,6 +267,9 @@ fun HolderMarkdownViewer(
     // (already translated past any wikilink rewriting -- see translateToOriginalOffset) when a
     // tap lands on plain rendered text, outside any link/tag span. See click_to_edit_position.md.
     onRequestEditAt: ((Int) -> Unit)? = null,
+    // Null leaves to-do boxes read-only. Fires with the offset into `markdown` of the `[` of the
+    // box that was tapped.
+    onToggleTask: ((Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -316,6 +319,10 @@ fun HolderMarkdownViewer(
         { rewrittenOffset: Int -> callback(translateToOriginalOffset(rewrittenOffset, preprocessed.substitutions)) }
     }
 
+    val translatedOnToggleTask: ((Int) -> Unit)? = onToggleTask?.let { callback ->
+        { rewrittenOffset: Int -> callback(translateToOriginalOffset(rewrittenOffset, preprocessed.substitutions)) }
+    }
+
     val onWikilinkClick: (String) -> Unit = { target ->
         scope.launch {
             val resolution = runCatching {
@@ -350,7 +357,7 @@ fun HolderMarkdownViewer(
 
     Column(modifier = modifier) {
         for (node in document.children()) {
-            MarkdownBlock(projectId, preprocessed.text, node, onWikilinkClick, onUrlClick, cardTags, onNavigateToTag, translatedOnRequestEditAt)
+            MarkdownBlock(projectId, preprocessed.text, node, onWikilinkClick, onUrlClick, cardTags, onNavigateToTag, translatedOnRequestEditAt, translatedOnToggleTask)
         }
     }
 
@@ -395,6 +402,7 @@ private fun MarkdownBlock(
     cardTags: Set<String>,
     onTagClick: (String) -> Unit,
     onRequestEditAt: ((Int) -> Unit)?,
+    onToggleTask: ((Int) -> Unit)? = null,
 ) {
     val linkColor = MaterialTheme.colorScheme.primary
     when (node) {
@@ -450,13 +458,23 @@ private fun MarkdownBlock(
                     val checked = (item.firstChild as? TaskListItemMarker)?.isChecked
                     Row(modifier = Modifier.padding(vertical = 2.dp)) {
                         if (checked != null) {
-                            Checkbox(checked = checked, onCheckedChange = null)
+                            // The item's source starts at its bullet, so the first `[` after
+                            // it is the box itself.
+                            val boxAt = item.sourceSpans.firstOrNull()?.inputIndex?.let { source.indexOf('[', it) }
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = if (onToggleTask != null && boxAt != null && boxAt >= 0) {
+                                    { onToggleTask(boxAt) }
+                                } else {
+                                    null
+                                },
+                            )
                         } else {
                             Text("•  ", modifier = Modifier.padding(top = 4.dp))
                         }
                         Column {
                             for (child in item.children()) {
-                                MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                                MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt, onToggleTask)
                             }
                         }
                     }
@@ -472,7 +490,7 @@ private fun MarkdownBlock(
                             Text("${number++}.  ", modifier = Modifier.padding(top = 4.dp))
                             Column {
                                 for (child in item.children()) {
-                                    MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                                    MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt, onToggleTask)
                                 }
                             }
                         }
@@ -487,7 +505,7 @@ private fun MarkdownBlock(
                 .padding(8.dp),
         ) {
             for (child in node.children()) {
-                MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt, onToggleTask)
             }
         }
         is Alert -> {
@@ -503,7 +521,7 @@ private fun MarkdownBlock(
                 Column(modifier = Modifier.padding(8.dp)) {
                     Text(label, color = alertColor, fontWeight = FontWeight.Bold)
                     for (child in node.children()) {
-                        MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                        MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt, onToggleTask)
                     }
                 }
             }
@@ -553,7 +571,7 @@ private fun MarkdownBlock(
             }
         }
         else -> for (child in node.children()) {
-            MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+            MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt, onToggleTask)
         }
     }
 }

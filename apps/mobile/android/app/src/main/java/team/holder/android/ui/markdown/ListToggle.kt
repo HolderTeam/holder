@@ -69,3 +69,17 @@ internal fun toggleListLines(text: CharSequence, selection: TextRange, kind: Lis
     }
     return LineEdit(blockStart, blockEnd, out.toString(), TextRange(newSelStart, newSelEnd))
 }
+
+/**
+ * [text] with the to-do box whose `[` is at [offset] ticked or unticked, or null when there is
+ * no box there (the card changed under the tap).
+ */
+internal fun toggleTaskAt(text: String, offset: Int): String? {
+    if (offset < 0 || offset + 2 >= text.length || text[offset] != '[' || text[offset + 2] != ']') return null
+    val mark = when (text[offset + 1]) {
+        ' ' -> 'x'
+        'x', 'X' -> ' '
+        else -> return null
+    }
+    return text.substring(0, offset + 1) + mark + text.substring(offset + 2)
+}
