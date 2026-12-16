@@ -285,6 +285,13 @@ fun StartScreen(
     )
     val imeProgress = if (imeFull > 0) imeNow.toFloat() / imeFull else 0f
     val visibleFraction = 1f - imeProgress
+    // Once the keyboard is fully up, put the editor back at the top. The scroll started on focus
+    // can be cut short as the keyboard opens (the text field scrolls itself to show the cursor),
+    // leaving the editor's top under the app bar.
+    val keyboardUp = imeProgress >= 1f
+    LaunchedEffect(editorFocused, keyboardUp) {
+        if (editorFocused && keyboardUp) listState.animateScrollToItem(0)
+    }
 
     fun save() {
         val text = draft?.takeIf { it.isNotBlank() } ?: return
@@ -511,7 +518,7 @@ fun StartScreen(
             }
         }
             // The editor's formatting bar, above the keyboard while writing here too.
-            if (editorFocused) MarkdownFormattingToolbar(state = draftState, modifier = Modifier.fillMaxWidth())
+            if (editorFocused && imeProgress > 0f) MarkdownFormattingToolbar(state = draftState, modifier = Modifier.fillMaxWidth())
         }
     }
 
