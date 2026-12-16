@@ -410,7 +410,7 @@ fun ColumnScope.CardEditorFields(
     compact: Boolean,
     modifier: Modifier = Modifier,
     autoFocus: Boolean = true,
-    bodyPlaceholder: String = "Write in Markdown…",
+    bodyPlaceholder: String = "Write here…",
     showTitle: Boolean = true,
     bodyFocusRequester: FocusRequester = remember { FocusRequester() },
 ) {

@@ -526,7 +526,7 @@ fun sentenceCapitals(enabled: Boolean) = KeyboardOptions(
 fun HolderMarkdownEditor(
     state: TextFieldState,
     modifier: Modifier = Modifier,
-    placeholder: String = "Write in Markdown…",
+    placeholder: String = "Write here…",
     // CardEditScreen always opens to type, whichever of its entry points got here (the
     // bottom-bar Edit button, tapping a spot in the rendered body -- see
     // click_to_edit_position.md -- or a fresh "new card"), so this defaults true there; false
