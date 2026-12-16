@@ -209,7 +209,7 @@ internal fun detectListMarker(line: String): ListMarker? {
  * the incremented number); pressing Enter on an already-empty item removes its marker instead
  * of piling up empty ones, ending the list.
  */
-private object ListContinuation : InputTransformation {
+internal object ListContinuation : InputTransformation {
     @OptIn(ExperimentalFoundationApi::class)
     override fun TextFieldBuffer.transformInput() {
         if (changes.changeCount != 1) return

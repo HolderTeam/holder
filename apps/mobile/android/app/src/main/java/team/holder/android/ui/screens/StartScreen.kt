@@ -3,31 +3,20 @@ package team.holder.android.ui.screens
 import android.content.res.Configuration
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,6 +24,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationSource
@@ -50,19 +40,25 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -82,27 +78,32 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -113,6 +114,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -123,6 +127,8 @@ import team.holder.android.HolderNative
 import team.holder.android.HolderProject
 import team.holder.android.HolderSettings
 import team.holder.android.titleFromFirstLine
+import team.holder.android.ui.markdown.ListContinuation
+import team.holder.android.ui.markdown.MarkdownFormattingToolbar
 
 /**
  * Holder's start screen: what needs attention (a milestone strip, only when something is due),
@@ -174,12 +180,22 @@ fun StartScreen(
     // Null until the persisted draft has been read, so an empty initial value never overwrites it.
     var draft by remember { mutableStateOf<String?>(null) }
     var draftProjectId by remember { mutableStateOf<String?>(null) }
+    // The text field's own state, which typing and the formatting bar edit. draft only follows
+    // it (for saving and restoring), so anything that sets the text goes through setDraft.
+    val draftState = rememberTextFieldState()
+    fun setDraft(text: String) {
+        draftState.setTextAndPlaceCursorAtEnd(text)
+        draft = text
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { draftState.text.toString() }.collect { if (draft != null) draft = it }
+    }
     var saving by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         draftProjectId = HolderSettings.startDraftProjectId(context).first()
         val stored = HolderSettings.startDraft(context).first()
-        if (draft == null) draft = stored
+        if (draft == null) setDraft(stored)
     }
     LaunchedEffect(draft) {
         val text = draft ?: return@LaunchedEffect
@@ -286,7 +302,7 @@ fun StartScreen(
             }
             saving = false
             result.onSuccess { card ->
-                draft = ""
+                setDraft("")
                 focusManager.clearFocus()
                 keyboard?.hide()
                 highlightedCardId = card.cardId
@@ -302,7 +318,7 @@ fun StartScreen(
                         withContext(Dispatchers.IO) { HolderNative.deleteCard(project.projectId, card.cardId) }
                     }
                     if (undone.isSuccess) {
-                        if (draft.isNullOrEmpty()) draft = text
+                        if (draft.isNullOrEmpty()) setDraft(text)
                         reloadKey++
                     } else {
                         snackbar.showSnackbar("Couldn't undo: ${undone.exceptionOrNull()?.message.orEmpty()}")
@@ -355,7 +371,7 @@ fun StartScreen(
             }
         },
     ) { padding ->
-        BoxWithConstraints(
+        Column(
             modifier = Modifier
                 .padding(padding)
                 // Without this, imePadding re-adds the nav-bar inset Scaffold already applied,
@@ -364,6 +380,7 @@ fun StartScreen(
                 .imePadding()
                 .fillMaxSize(),
         ) {
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             // Expanded in landscape, a fixed cap left the editor only a sliver (seen on a Pixel 6
             // emulator with 3-button navigation), so there it's a quarter of the height instead.
             val stripCap = if (landscape) minOf(STRIP_MAX_HEIGHT, maxHeight * 0.25f) else STRIP_MAX_HEIGHT
@@ -416,8 +433,7 @@ fun StartScreen(
 
                 item(key = EDITOR_KEY) {
                     QuickEntry(
-                        draft = draft.orEmpty(),
-                        onDraftChange = { draft = it },
+                        state = draftState,
                         onSave = ::save,
                         saving = saving,
                         showDraftHint = imeProgress == 0f && !draft.isNullOrBlank(),
@@ -493,6 +509,9 @@ fun StartScreen(
                     }
                 }
             }
+        }
+            // The editor's formatting bar, above the keyboard while writing here too.
+            if (editorFocused) MarkdownFormattingToolbar(state = draftState, modifier = Modifier.fillMaxWidth())
         }
     }
 
@@ -622,8 +641,7 @@ private fun MilestoneStrip(
 
 @Composable
 private fun QuickEntry(
-    draft: String,
-    onDraftChange: (String) -> Unit,
+    state: TextFieldState,
     onSave: () -> Unit,
     saving: Boolean,
     showDraftHint: Boolean,
@@ -638,8 +656,9 @@ private fun QuickEntry(
     OutlinedCard(modifier = modifier) {
         Column(Modifier.fillMaxSize()) {
             TextField(
-                value = draft,
-                onValueChange = onDraftChange,
+                state = state,
+                // Enter carries a bullet or to-do on to the next line, as in the editor.
+                inputTransformation = ListContinuation,
                 placeholder = { Text("What are you thinking about?") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 colors = TextFieldDefaults.colors(
@@ -692,7 +711,7 @@ private fun QuickEntry(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onSave, enabled = draft.isNotBlank() && !saving && selectedProject != null) {
+                TextButton(onClick = onSave, enabled = state.text.isNotBlank() && !saving && selectedProject != null) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Save card")
