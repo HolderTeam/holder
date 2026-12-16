@@ -433,11 +433,11 @@ fun MarkdownFormattingToolbar(
         IconButton(onClick = { state.wrapSelection("~~") }, modifier = slot) {
             Text("S", textDecoration = TextDecoration.LineThrough)
         }
-        IconButton(onClick = { state.wrapSelection("[[", "]]") }, modifier = slot) {
-            Text("[[ ]]")
-        }
         IconButton(onClick = { state.toggleHeading() }, modifier = slot) {
             Text("H", fontWeight = FontWeight.Bold)
+        }
+        IconButton(onClick = { state.wrapSelection("[[", "]]") }, modifier = slot) {
+            Text("[[ ]]")
         }
         IconButton(onClick = { state.toggleList(ListKind.Bullet) }, modifier = slot) {
             Icon(painterResource(R.drawable.ic_list_bulleted), contentDescription = "Bullet list")
