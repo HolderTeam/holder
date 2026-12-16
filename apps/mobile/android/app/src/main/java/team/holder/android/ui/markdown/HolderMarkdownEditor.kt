@@ -28,7 +28,6 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -275,16 +274,14 @@ private fun TextFieldState.toggleHeading() {
  * `[[`) is tedious to type by hand on a soft keyboard. Acts on [state] directly; the caller
  * decides which field that is (only the body makes sense to format).
  *
- * [onAttach] opens the Attach menu (photo, camera, file or something already in the project);
- * null hides the button. [attaching] shows a progress spinner in its place while an attach is
- * in flight.
+ * [attaching] turns dictation off while an attach (started from the editor's top bar) is in
+ * flight, so dictated text doesn't land mid-insert.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MarkdownFormattingToolbar(
     state: TextFieldState,
     modifier: Modifier = Modifier,
-    onAttach: (() -> Unit)? = null,
     attaching: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -430,17 +427,6 @@ fun MarkdownFormattingToolbar(
         }
         IconButton(onClick = { state.wrapSelection("[[", "]]") }, modifier = slot) {
             Text("[[ ]]")
-        }
-        if (onAttach != null) {
-            if (attaching) {
-                Box(slot, contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                }
-            } else {
-                IconButton(onClick = onAttach, modifier = slot) {
-                    Icon(painterResource(R.drawable.ic_attach_file), contentDescription = "Attach")
-                }
-            }
         }
         // Last in the row -- deliberately, so it stays the rightmost button as more buttons
         // (voice notes, doc scanning) join this group ahead of it rather than after.

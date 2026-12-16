@@ -6,12 +6,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -40,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
@@ -378,6 +381,17 @@ fun CardEditScreen(
                     IconButton(onClick = { activeUndo.redo() }, enabled = activeUndo.canRedo) {
                         Icon(painterResource(R.drawable.ic_redo), contentDescription = "Redo")
                     }
+                    // Always offered, even on a still-uncreated "new card" screen: attaching
+                    // itself creates the card if there isn't one yet.
+                    if (attachMenu.attaching) {
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        }
+                    } else {
+                        IconButton(onClick = { attachMenu.show() }) {
+                            Icon(painterResource(R.drawable.ic_attach_file), contentDescription = "Attach")
+                        }
+                    }
                     if (leaving) {
                         CircularProgressIndicator(modifier = Modifier.padding(12.dp))
                     } else {
@@ -396,9 +410,6 @@ fun CardEditScreen(
                 MarkdownFormattingToolbar(
                     state = activeBodyState,
                     modifier = Modifier.fillMaxWidth().imePadding(),
-                    // Always offered, even on a still-uncreated "new card" screen: attaching
-                    // itself creates the card if there isn't one yet.
-                    onAttach = { attachMenu.show() },
                     attaching = attachMenu.attaching,
                 )
             }
