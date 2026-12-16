@@ -433,8 +433,8 @@ fun MarkdownFormattingToolbar(
         IconButton(onClick = { state.wrapSelection("~~") }, modifier = slot) {
             Text("S", textDecoration = TextDecoration.LineThrough)
         }
-        IconButton(onClick = { state.wrapSelection("`") }, modifier = slot) {
-            Text("</>", fontFamily = FontFamily.Monospace)
+        IconButton(onClick = { state.wrapSelection("[[", "]]") }, modifier = slot) {
+            Text("[[ ]]")
         }
         IconButton(onClick = { state.toggleHeading() }, modifier = slot) {
             Text("H", fontWeight = FontWeight.Bold)
@@ -445,8 +445,8 @@ fun MarkdownFormattingToolbar(
         IconButton(onClick = { state.toggleList(ListKind.Todo) }, modifier = slot) {
             Icon(painterResource(R.drawable.ic_checklist), contentDescription = "To-do list")
         }
-        IconButton(onClick = { state.wrapSelection("[[", "]]") }, modifier = slot) {
-            Text("[[ ]]")
+        IconButton(onClick = { state.wrapSelection("`") }, modifier = slot) {
+            Text("</>", fontFamily = FontFamily.Monospace)
         }
         // Last in the row -- deliberately, so it stays the rightmost button as more buttons
         // (voice notes, doc scanning) join this group ahead of it rather than after.
