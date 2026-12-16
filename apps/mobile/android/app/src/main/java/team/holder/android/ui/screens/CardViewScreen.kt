@@ -40,7 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,9 +54,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderCard
 import team.holder.android.HolderCardLinks
@@ -65,6 +63,7 @@ import team.holder.android.HolderNative
 import team.holder.android.HolderSettings
 import team.holder.android.OnDeviceMlKit
 import team.holder.android.R
+import team.holder.android.editor.LatestWinsSaver
 import team.holder.android.language.LanguageIdentificationDialog
 import team.holder.android.language.cardProse
 import team.holder.android.rememberOnDeviceMlKitLauncher
@@ -105,7 +104,6 @@ fun CardViewScreen(
 ) {
     val context = LocalContext.current
     val attachments = rememberCardAttachments(projectId, cardId, refreshKey)
-    val scope = rememberCoroutineScope()
     val separateTitle by HolderSettings.separateTitleEnabled(context).collectAsState(initial = true)
     var state by remember(cardId, refreshKey) { mutableStateOf<LoadState<String>>(LoadState.Loading) }
     var showDeleteDialog by remember(projectId, cardId) { mutableStateOf(false) }
@@ -113,6 +111,28 @@ fun CardViewScreen(
     var cardMeta by remember(cardId, refreshKey) { mutableStateOf<HolderCard?>(null) }
     // Where the card is: the project's name, then any cards it sits inside.
     var location by remember(cardId, refreshKey) { mutableStateOf<String?>(null) }
+    // Ticks save one write at a time, newest last, so quick ticks can't overwrite each other.
+    // On the app's scope: a tick still saves if the page is left straight after.
+    var savedBody by remember(cardId, refreshKey) { mutableStateOf<String?>(null) }
+    val onTickSaved by rememberUpdatedState { body: String, result: Result<HolderCard>, newerWaiting: Boolean ->
+        result.onSuccess {
+            savedBody = body
+            cardMeta = it
+        }.onFailure {
+            if (!newerWaiting) {
+                val saved = savedBody
+                if (saved != null && (state as? LoadState.Success)?.value == body) state = LoadState.Success(saved)
+                Toast.makeText(context, "Couldn't save the tick", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val tickSaver = remember(projectId, cardId) {
+        LatestWinsSaver<String, HolderCard>(
+            scope = EditorSaveScope,
+            write = { body -> withContext(Dispatchers.IO) { HolderNative.updateCard(projectId, cardId, "", body) } },
+            onResult = { body, result, newerWaiting -> onTickSaved(body, result, newerWaiting) },
+        )
+    }
     LaunchedEffect(cardId, projectId, refreshKey) {
         location = runCatching {
             withContext(Dispatchers.IO) {
@@ -330,21 +350,14 @@ fun CardViewScreen(
                                 onEditRequested(offsetInDisplayed + prefixLength)
                             },
                             // Ticking a box shows at once and saves in the background; a failed
-                            // save puts the box back.
+                            // save puts the boxes back as last saved.
                             onToggleTask = { offsetInDisplayed ->
                                 val before = current.value
                                 val after = toggleTaskAt(before, offsetInDisplayed + before.length - displayed.length)
                                 if (after != null) {
+                                    if (savedBody == null) savedBody = before
                                     state = LoadState.Success(after)
-                                    scope.launch {
-                                        runCatching {
-                                            withContext(Dispatchers.IO) { HolderNative.updateCard(projectId, cardId, "", after) }
-                                        }.onSuccess { cardMeta = it }.onFailure {
-                                            if (it is CancellationException) throw it
-                                            if ((state as? LoadState.Success)?.value == after) state = LoadState.Success(before)
-                                            Toast.makeText(context, "Couldn't save the tick", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
+                                    tickSaver.submit(after)
                                 }
                             },
                         )

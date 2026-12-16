@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -663,7 +664,8 @@ private fun HolderNavHost(
     }
     // What the next new card starts with, set by whichever pencil opened the editor: the pencil
     // always means "write a card", and the card starts from wherever you are.
-    var newCardStart by remember { mutableStateOf(NewCardStart()) }
+    // Saveable: rotating before the first autosave must keep the parent, date and link.
+    var newCardStart by rememberSaveable(stateSaver = NewCardStart.Saver) { mutableStateOf(NewCardStart()) }
     // All Projects' pencil: the start page opens its writing box when it next shows.
     var writeOnStart by remember { mutableStateOf(false) }
     // Non-null only while more than one project exists and pendingSharedContent needs one
@@ -767,11 +769,6 @@ private fun HolderNavHost(
     // The exact navigation the plain card-list "+" already uses (see onCreateCard on the
     // "projects/{projectId}/cards" route below) -- reused here rather than duplicated so
     // there's one canonical way this app navigates to "new card at project root."
-    // A new card's step: an all-day milestone on day, as Add milestone stores one (local midnight).
-    fun dateOn(day: LocalDate): suspend (String, String) -> Unit = { pid, cid ->
-        HolderNative.addCardMilestone(pid, cid, startAt = day.atStartOfDay(ZoneId.systemDefault()).toEpochSecond(), allDay = true)
-    }
-
     fun navigateToNewCard(projectId: String, start: NewCardStart = NewCardStart()) {
         newCardStart = start
         navController.navigate("projects/$projectId/cards/new")
@@ -1168,7 +1165,7 @@ private fun HolderNavHost(
                         "projects/$projectId/cards/${milestone.cardId}/milestones/${milestone.milestoneId}/edit"
                     )
                 },
-                onWriteCard = { day -> navigateToNewCard(projectId, NewCardStart(afterCreate = dateOn(day))) },
+                onWriteCard = { day -> navigateToNewCard(projectId, NewCardStart(milestoneDay = day.toString())) },
             )
         }
         composable("projects/{projectId}/trash") { backStackEntry ->
@@ -1199,10 +1196,10 @@ private fun HolderNavHost(
                 cardId = null,
                 onCardCreated = { newCardId ->
                     cardListRefreshKey++
-                    start.afterCreate?.let { step ->
+                    if (start.hasStepAfterCreate) {
                         // On the app's scope: the step must finish even if the editor is left at once.
                         EditorSaveScope.launch {
-                            runCatching { withContext(Dispatchers.IO) { step(projectId, newCardId) } }
+                            runCatching { withContext(Dispatchers.IO) { start.afterCreate(projectId, newCardId) } }
                                 .onFailure { Log.w("Holder", "New card: the step after creating it failed (${it::class.java.simpleName})") }
                             withContext(Dispatchers.Main) {
                                 connectionsRefreshKey++
@@ -1342,7 +1339,7 @@ private fun HolderNavHost(
                 onWriteCard = {
                     navigateToNewCard(
                         projectId,
-                        NewCardStart(afterCreate = { pid, newCardId -> HolderNative.addCardLink(pid, cardId, newCardId, "related_to") }),
+                        NewCardStart(relatedToCardId = cardId),
                     )
                 },
                 onNavigateToCard = { targetCardId, title ->
@@ -1398,7 +1395,7 @@ private fun HolderNavHost(
                         "projects/$projectId/cards/${milestone.cardId}/milestones/${milestone.milestoneId}/edit"
                     )
                 },
-                onWriteCard = { day -> navigateToNewCard(projectId, NewCardStart(afterCreate = dateOn(day))) },
+                onWriteCard = { day -> navigateToNewCard(projectId, NewCardStart(milestoneDay = day.toString())) },
             )
         }
         composable("projects/{projectId}/cards/{cardId}/history") { backStackEntry ->
@@ -1548,6 +1545,40 @@ data class NewCardStart(
     val content: String = "",
     // Where the cursor starts in content; null for the end.
     val cursor: Int? = null,
-    val afterCreate: (suspend (projectId: String, cardId: String) -> Unit)? = null,
-)
+    // Kept as data, not as a step to run, so it survives the activity being recreated.
+    // An all-day milestone on this ISO date (from a calendar day).
+    val milestoneDay: String? = null,
+    // A related_to link from this card (written from its Connections).
+    val relatedToCardId: String? = null,
+) {
+    val hasStepAfterCreate: Boolean get() = milestoneDay != null || relatedToCardId != null
+
+    /** What follows creating the card: its date, as Add milestone stores one (local midnight), and its link. */
+    fun afterCreate(projectId: String, cardId: String) {
+        milestoneDay?.let { day ->
+            val startAt = LocalDate.parse(day).atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
+            HolderNative.addCardMilestone(projectId, cardId, startAt = startAt, allDay = true)
+        }
+        relatedToCardId?.let { HolderNative.addCardLink(projectId, it, cardId, "related_to") }
+    }
+
+    companion object {
+        val Saver = mapSaver(
+            save = { s ->
+                mapOf(
+                    "parentCardId" to s.parentCardId, "parentTitle" to s.parentTitle, "title" to s.title,
+                    "content" to s.content, "cursor" to s.cursor, "milestoneDay" to s.milestoneDay,
+                    "relatedToCardId" to s.relatedToCardId,
+                )
+            },
+            restore = { m ->
+                NewCardStart(
+                    parentCardId = m["parentCardId"] as String?, parentTitle = m["parentTitle"] as String,
+                    title = m["title"] as String, content = m["content"] as String, cursor = m["cursor"] as Int?,
+                    milestoneDay = m["milestoneDay"] as String?, relatedToCardId = m["relatedToCardId"] as String?,
+                )
+            },
+        )
+    }
+}
 
