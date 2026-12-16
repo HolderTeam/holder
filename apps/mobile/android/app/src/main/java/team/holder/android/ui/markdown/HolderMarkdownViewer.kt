@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -870,6 +871,8 @@ internal fun ResourceImage(
     modifier: Modifier = Modifier,
     maxDimensionPx: Int = 1600,
     onClick: (() -> Unit)? = null,
+    // Crop for a square thumbnail, such as the card's attachment strip; Fit everywhere else.
+    contentScale: ContentScale = ContentScale.Fit,
 ) {
     val context = LocalContext.current
     var state by remember(resourceId, maxDimensionPx) { mutableStateOf<ResourceImageState>(ResourceImageState.Loading) }
@@ -908,6 +911,7 @@ internal fun ResourceImage(
         is ResourceImageState.Loaded -> Image(
             bitmap = current.bitmap,
             contentDescription = altText,
+            contentScale = contentScale,
             modifier = clickableModifier,
         )
     }
