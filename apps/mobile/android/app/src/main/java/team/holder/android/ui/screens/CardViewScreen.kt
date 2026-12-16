@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -355,12 +357,17 @@ fun CardViewScreen(
                         // Hidden in focus mode along with the rest of the chrome -- focus mode
                         // means just the card content, nothing else.
                         if (!focusMode) {
-                            ConnectionsSummary(
-                                cardId = cardId,
-                                projectId = projectId,
-                                refreshKey = refreshKey,
-                                onNavigateToCard = onNavigateToCard,
-                            )
+                            // One child with its room below, so SpaceBetween keeps it at the bottom.
+                            Column {
+                                ConnectionsSummary(
+                                    cardId = cardId,
+                                    projectId = projectId,
+                                    refreshKey = refreshKey,
+                                    onNavigateToCard = onNavigateToCard,
+                                )
+                                // Room to scroll the last line clear of the pencil (56dp, 16dp margin).
+                                Spacer(Modifier.height(72.dp))
+                            }
                         }
                     }
                 }
