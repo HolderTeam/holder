@@ -5,6 +5,9 @@ import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +33,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationSource
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -113,6 +117,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -277,6 +282,8 @@ fun StartScreen(
     // Keyboard progress, 0 (down) to 1 (up), read from the IME insets every frame. Everything
     // that makes room for the editor is driven from this one value so it moves with the keyboard.
     val density = LocalDensity.current
+    // The formatting bar's height, measured once shown; a typical height until then.
+    var barHeight by remember { mutableIntStateOf(with(density) { 44.dp.roundToPx() }) }
     val imeNow = WindowInsets.ime.getBottom(density)
     val imeFull = maxOf(
         WindowInsets.imeAnimationSource.getBottom(density),
@@ -378,7 +385,7 @@ fun StartScreen(
             }
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .padding(padding)
                 // Without this, imePadding re-adds the nav-bar inset Scaffold already applied,
@@ -387,7 +394,7 @@ fun StartScreen(
                 .imePadding()
                 .fillMaxSize(),
         ) {
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             // Expanded in landscape, a fixed cap left the editor only a sliver (seen on a Pixel 6
             // emulator with 3-button navigation), so there it's a quarter of the height instead.
             val stripCap = if (landscape) minOf(STRIP_MAX_HEIGHT, maxHeight * 0.25f) else STRIP_MAX_HEIGHT
@@ -403,13 +410,23 @@ fun StartScreen(
             // a few cards it fills the gap, but never less than half the height (70% in landscape)
             // less the strip. As the keyboard comes up it grows to the whole screen.
             val viewport = constraints.maxHeight
-            val minimum = viewport * (if (landscape) 0.7f else 0.5f) - (otherHeights[STRIP_KEY] ?: 0)
+            // Both ends of the editor's movement come from the page's height with the keyboard
+            // down and with it fully up, which hold still while the keyboard moves; worked out
+            // from the shrinking space above the keyboard instead, the editor swelled and shrank.
+            // The navigation bar is already outside this page, so the keyboard covers that much less.
+            val navBottom = WindowInsets.navigationBars.getBottom(density)
+            val closedViewport = viewport + (imeNow - navBottom).coerceAtLeast(0)
+            val openViewport = closedViewport - (imeFull - navBottom).coerceAtLeast(0)
+            val minimum = closedViewport * (if (landscape) 0.7f else 0.5f) - (otherHeights[STRIP_KEY] ?: 0)
             // Rows the editor pushes off screen are never laid out, so they're never measured:
             // until they are, each counts as a typical row.
             val typicalRow = with(density) { TYPICAL_ROW_HEIGHT.roundToPx() }
             val others = listKeys.sumOf { otherHeights[it] ?: typicalRow }
-            val resting = (viewport - others).toFloat().coerceIn(minimum.coerceAtLeast(0f), viewport.toFloat())
-            val editorHeight = with(density) { (resting + (viewport - resting) * imeProgress).toDp() }
+            val resting = (closedViewport - others).toFloat().coerceIn(minimum.coerceAtLeast(0f), closedViewport.toFloat())
+            // The formatting bar sits over the bottom of the page while writing, so the editor
+            // makes room for it in step with the keyboard: one movement, not a jump at the end.
+            val barReserve = if (editorFocused) barHeight else 0
+            val editorHeight = with(density) { (resting + (openViewport - barReserve - resting) * imeProgress).toDp() }
             fun Modifier.measured(key: Any) = onSizeChanged { otherHeights[key] = it.height }
 
             // Shown once the first load is in, so a list coming back from a card can be put back
@@ -486,7 +503,17 @@ fun StartScreen(
                     }
                 }
                 items(recent.orEmpty(), key = { it.key }) { card ->
-                    Column(fade.measured(card.key).animateItem()) {
+                    // Rows spring into place when cards come and go, but not while the keyboard
+                    // moves: then they follow the editor exactly rather than chasing it.
+                    Column(
+                        fade.measured(card.key).animateItem(
+                            placementSpec = if (imeProgress == 0f) {
+                                spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+                            } else {
+                                null
+                            },
+                        ),
+                    ) {
                         RecentCardRow(
                             card = card,
                             showProject = multipleProjects,
@@ -518,7 +545,15 @@ fun StartScreen(
             }
         }
             // The editor's formatting bar, above the keyboard while writing here too.
-            if (editorFocused && imeProgress > 0f) MarkdownFormattingToolbar(state = draftState, modifier = Modifier.fillMaxWidth())
+            if (editorFocused && imeProgress > 0f) {
+                MarkdownFormattingToolbar(
+                    state = draftState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { barHeight = it.height },
+                )
+            }
         }
     }
 
