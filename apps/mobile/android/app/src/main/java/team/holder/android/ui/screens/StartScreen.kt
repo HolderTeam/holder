@@ -363,7 +363,14 @@ fun StartScreen(
                                 IconButton(onClick = onSearchClick) {
                                     Icon(Icons.Filled.Search, contentDescription = "Search")
                                 }
-                                IconButton(onClick = { onProjectsClick(projects.singleOrNull()) }) {
+                                IconButton(onClick = {
+                                    // Counted afresh: one may have arrived since this page loaded.
+                                    scope.launch {
+                                        val now = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }
+                                            .getOrDefault(projects)
+                                        onProjectsClick(now.singleOrNull())
+                                    }
+                                }) {
                                     Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Projects")
                                 }
                                 IconButton(onClick = onSettingsClick) {

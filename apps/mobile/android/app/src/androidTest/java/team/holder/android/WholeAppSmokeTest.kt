@@ -88,7 +88,7 @@ class WholeAppSmokeTest {
         awaitCardListRow(title)
         composeRule.onNodeWithText(title).performClick()
         awaitText(initialBody)
-        awaitText("Edit")
+        awaitContentDescription("Edit")
         composeRule.onNodeWithContentDescription("Edit").performClick()
         awaitTextFields()
 
