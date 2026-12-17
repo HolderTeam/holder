@@ -785,6 +785,7 @@ jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_mat
 bool from_java_holder_language_sample(JNIEnv* env, jobject object, holder_language_sample& out, Keep& keep);
 bool from_java_holder_source_language(JNIEnv* env, jobject object, holder_source_language& out, Keep& keep);
 bool from_java_holder_ocr_configuration(JNIEnv* env, jobject object, holder_ocr_configuration& out, Keep& keep);
+bool from_java_holder_usable_title(JNIEnv* env, jobject object, holder_usable_title& out, Keep& keep);
 bool from_java_holder_state(JNIEnv* env, jobject object, holder_state& out, Keep& keep);
 bool from_java_holder_known(JNIEnv* env, jobject object, holder_known& out, Keep& keep);
 bool from_java_holder_condition(JNIEnv* env, jobject object, holder_condition& out, Keep& keep);
@@ -854,6 +855,15 @@ bool from_java_holder_fact(JNIEnv* env, jobject object, holder_fact& out, Keep& 
     if (!from_java_holder_ocr_configuration(env, object, *payload, keep)) return false;
     out.tag = HOLDER_FACT_OCR_CONFIGURATION;
     out.value.ocr_configuration = payload;
+    return true;
+  }
+  static const jclass usable_title = global_class(env, "team/holder/android/contract/UsableTitle");
+  if (!usable_title) return false;
+  if (env->IsInstanceOf(object, usable_title)) {
+    auto* payload = keep.make<holder_usable_title>();
+    if (!from_java_holder_usable_title(env, object, *payload, keep)) return false;
+    out.tag = HOLDER_FACT_USABLE_TITLE;
+    out.value.usable_title = payload;
     return true;
   }
   fail(env, "unknown discriminated union variant");
@@ -3341,6 +3351,27 @@ bool from_java_holder_ocr_configuration(JNIEnv* env, jobject object, holder_ocr_
     jobject item = locals.add(env->GetObjectField(object, field_kind));
     if (env->ExceptionCheck()) return false;
     out.kind = item ? static_cast<holder_ocr_configuration_kind>(ordinal(env, item) + 1) : static_cast<holder_ocr_configuration_kind>(0);
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_value));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.value)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_usable_title(JNIEnv* env, jobject object, holder_usable_title& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/UsableTitle");
+  if (!type) return false;
+  static const jfieldID field_kind = env->GetFieldID(type, "kind", "Lteam/holder/android/contract/UsableTitleKind;");
+  static const jfieldID field_value = env->GetFieldID(type, "value", "Ljava/lang/String;");
+  out = holder_usable_title{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_kind));
+    if (env->ExceptionCheck()) return false;
+    out.kind = item ? static_cast<holder_usable_title_kind>(ordinal(env, item) + 1) : static_cast<holder_usable_title_kind>(0);
   }
   {
     Locals locals(env);

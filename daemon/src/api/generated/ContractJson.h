@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, history, language, links, locations, maintenance, messages, milestones, pagination,
-// planning, projects, recovery, resources, runtime, search, trash) by compiler. Do not edit; change
-// the contract, then run make -C contract update.
+// planning, projects, recovery, resources, runtime, search, titles, trash) by compiler. Do not
+// edit; change the contract, then run make -C contract update.
 //
 // The JSON codec for the contract's types, for the daemon's generated routes.
 #pragma once
@@ -833,6 +833,22 @@ template <> struct codec<holder::contract::OcrConfigurationKind> {
   }
 };
 
+template <> struct codec<holder::contract::UsableTitleKind> {
+  static json encode(holder::contract::UsableTitleKind value) {
+    switch (value) {
+    case holder::contract::UsableTitleKind::TitleUsable:
+      return "title.usable";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::UsableTitleKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "title.usable") return holder::contract::UsableTitleKind::TitleUsable;
+    throw std::invalid_argument("must be one of title.usable");
+  }
+};
+
 template <> struct codec<holder::contract::KnownFactKind> {
   static json encode(holder::contract::KnownFactKind value) {
     switch (value) {
@@ -842,6 +858,8 @@ template <> struct codec<holder::contract::KnownFactKind> {
       return "document.source_language";
     case holder::contract::KnownFactKind::OcrConfiguration:
       return "ocr.configuration";
+    case holder::contract::KnownFactKind::TitleUsable:
+      return "title.usable";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -853,8 +871,9 @@ template <> struct codec<holder::contract::KnownFactKind> {
     if (text == "document.source_language")
       return holder::contract::KnownFactKind::DocumentSourceLanguage;
     if (text == "ocr.configuration") return holder::contract::KnownFactKind::OcrConfiguration;
+    if (text == "title.usable") return holder::contract::KnownFactKind::TitleUsable;
     throw std::invalid_argument(
-        "must be one of document.language_sample, document.source_language, ocr.configuration"
+        "must be one of document.language_sample, document.source_language, ocr.configuration, title.usable"
     );
   }
 };
@@ -868,6 +887,8 @@ template <> struct codec<holder::contract::ObserveFactKind> {
       return "document.source_language";
     case holder::contract::ObserveFactKind::OcrConfiguration:
       return "ocr.configuration";
+    case holder::contract::ObserveFactKind::TitleUsable:
+      return "title.usable";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -879,8 +900,9 @@ template <> struct codec<holder::contract::ObserveFactKind> {
     if (text == "document.source_language")
       return holder::contract::ObserveFactKind::DocumentSourceLanguage;
     if (text == "ocr.configuration") return holder::contract::ObserveFactKind::OcrConfiguration;
+    if (text == "title.usable") return holder::contract::ObserveFactKind::TitleUsable;
     throw std::invalid_argument(
-        "must be one of document.language_sample, document.source_language, ocr.configuration"
+        "must be one of document.language_sample, document.source_language, ocr.configuration, title.usable"
     );
   }
 };
@@ -1562,6 +1584,10 @@ template <> struct codec<holder::contract::OcrConfiguration> {
   static json encode(const holder::contract::OcrConfiguration& value);
   static holder::contract::OcrConfiguration decode(const json& value);
 };
+template <> struct codec<holder::contract::UsableTitle> {
+  static json encode(const holder::contract::UsableTitle& value);
+  static holder::contract::UsableTitle decode(const json& value);
+};
 template <> struct codec<holder::contract::State> {
   static json encode(const holder::contract::State& value);
   static holder::contract::State decode(const json& value);
@@ -1749,6 +1775,8 @@ template <> struct codec<holder::contract::Fact> {
       return codec<holder::contract::SourceLanguage>::decode(value);
     if (value.at("kind") == "ocr.configuration")
       return codec<holder::contract::OcrConfiguration>::decode(value);
+    if (value.at("kind") == "title.usable")
+      return codec<holder::contract::UsableTitle>::decode(value);
     throw std::invalid_argument("unknown union discriminator");
   }
 };
@@ -9148,6 +9176,40 @@ inline holder::contract::OcrConfiguration codec<holder::contract::OcrConfigurati
   if (value.contains("kind") && !value.at("kind").is_null()) {
     const auto& item = value.at("kind");
     out.kind = decode_field<holder::contract::OcrConfigurationKind>(item, "kind");
+  } else if (value.contains("kind")) {
+    throw std::invalid_argument("kind must not be null");
+  }
+  if (value.contains("value") && !value.at("value").is_null()) {
+    const auto& item = value.at("value");
+    out.value = check_text(
+        decode_field<std::string>(item, "value"),
+        "value",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("value is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::UsableTitle>::encode(const holder::contract::UsableTitle& value
+) {
+  json result = json::object();
+  result["kind"] = codec<holder::contract::UsableTitleKind>::encode(value.kind);
+  result["value"] = codec<std::string>::encode(value.value);
+  return result;
+}
+inline holder::contract::UsableTitle codec<holder::contract::UsableTitle>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a UsableTitle object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "value")
+      throw std::invalid_argument("UsableTitle has no field " + it.key());
+  holder::contract::UsableTitle out;
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::UsableTitleKind>(item, "kind");
   } else if (value.contains("kind")) {
     throw std::invalid_argument("kind must not be null");
   }

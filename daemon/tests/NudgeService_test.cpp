@@ -323,6 +323,46 @@ TEST_CASE("NudgeService creates title suggestion nudges with three options", "[a
   REQUIRE(duplicate.nudge->nudge_id == decision.nudge->nudge_id);
 }
 
+TEST_CASE("NudgeService uses a title from the card without calling the runner", "[ai][nudges]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto repo_dir = dir / "repo";
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "proj-1", repo_dir.string());
+  insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
+  const std::string paragraph = "Frog eggs and tadpoles depend on shallow water and shelter.";
+  std::string opening;
+  SECTION("Markdown heading") { opening = "## Wetland Nurseries ##"; }
+  SECTION("Standalone line") { opening = "Wetland Nurseries"; }
+  write_card_markdown(repo_dir, "cards/card-1.md", "Untitled", opening + "\n\n" + paragraph);
+
+  holder::llm::LocalModelRunner runner;
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models.push_back({.name = "fake-title", .digest = "", .size = 1, .modified_at = ""});
+  runner.set_status_override_for_tests(status);
+  bool called = false;
+  runner.set_stream_generate_override_for_tests(
+      [&](const std::string&,
+          const std::string&,
+          const std::string&,
+          const std::function<void(const std::string&)>& on_chunk,
+          std::string*) {
+        called = true;
+        on_chunk("[\"Runner Suggestion\"]");
+        return true;
+      }
+  );
+
+  holder::llm::LocalRunnerClient local_runner_client(&runner);
+  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
+  holder::ai::NudgeService service(db, &runner_registry);
+  const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-opening"));
+
+  REQUIRE(decision.nudge.has_value());
+  REQUIRE(decision.nudge->meta_json["suggestions"] == nlohmann::json::array({"Wetland Nurseries"}));
+  REQUIRE_FALSE(called);
+}
+
 TEST_CASE(
     "NudgeService does not recreate dismissed exact title suggestion nudges",
     "[ai][nudges]"

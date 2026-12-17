@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, history, language, links, locations, maintenance, messages, milestones, pagination,
-// planning, projects, recovery, resources, runtime, search, trash) by compiler. Do not edit; change
-// the contract, then run make -C contract update.
+// planning, projects, recovery, resources, runtime, search, titles, trash) by compiler. Do not
+// edit; change the contract, then run make -C contract update.
 //
 // The C++ declarations core implements: one function per operation. A missing implementation fails
 // to link.
@@ -169,7 +169,16 @@ struct OcrConfiguration {
   std::string value; ///< Engine-qualified recognizer configuration, such as tesseract:fra.
 };
 
-using Fact = std::variant<LanguageSample, SourceLanguage, OcrConfiguration>;
+/// Stable fact identity.
+enum class UsableTitleKind { TitleUsable };
+
+/// An accepted title for the input in focus.
+struct UsableTitle {
+  UsableTitleKind kind = UsableTitleKind::TitleUsable; ///< Stable fact identity.
+  std::string value; ///< The title accepted by the action that produced it.
+};
+
+using Fact = std::variant<LanguageSample, SourceLanguage, OcrConfiguration, UsableTitle>;
 
 /// Observed facts for one input and run.
 struct State {
@@ -177,7 +186,12 @@ struct State {
 };
 
 /// The fact that must have a value.
-enum class KnownFactKind { DocumentLanguageSample, DocumentSourceLanguage, OcrConfiguration };
+enum class KnownFactKind {
+  DocumentLanguageSample,
+  DocumentSourceLanguage,
+  OcrConfiguration,
+  TitleUsable
+};
 
 /// A condition requiring a value of the specified fact kind.
 struct Known {
@@ -196,7 +210,12 @@ struct Goal {
 };
 
 /// The fact that successful execution may establish.
-enum class ObserveFactKind { DocumentLanguageSample, DocumentSourceLanguage, OcrConfiguration };
+enum class ObserveFactKind {
+  DocumentLanguageSample,
+  DocumentSourceLanguage,
+  OcrConfiguration,
+  TitleUsable
+};
 
 /// An effect whose value can only be supplied by execution.
 struct Observe {
