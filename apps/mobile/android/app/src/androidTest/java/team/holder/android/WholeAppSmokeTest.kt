@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -89,7 +90,9 @@ class WholeAppSmokeTest {
         composeRule.onNodeWithText(title).performClick()
         awaitText(initialBody)
         awaitContentDescription("Edit")
-        composeRule.onNodeWithContentDescription("Edit").performClick()
+        // The pager also draws the cards either side, each with its own Edit, off screen.
+        val edits = composeRule.onAllNodesWithContentDescription("Edit")
+        (0 until edits.fetchSemanticsNodes().size).map { edits[it] }.first { it.isDisplayed() }.performClick()
         awaitTextFields()
 
         composeRule
