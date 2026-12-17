@@ -5,30 +5,28 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import android.os.Parcelable
 import android.provider.OpenableColumns
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.browser.auth.AuthTabIntent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.imePadding
-import team.holder.android.ui.screens.ConflictListScreen
-import team.holder.android.ui.screens.ConflictCompareScreen
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,94 +34,103 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.os.BundleCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.CoroutineScope
+import androidx.navigation.navArgument
+import java.io.File
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.diagnostics.ACTION_OPEN_DIAGNOSTICS
-import team.holder.android.sync.ACTION_OPEN_PROJECT_CONTRIBUTORS
-import team.holder.android.sync.EXTRA_PROJECT_ID
+import team.holder.android.editor.EditorRecoveryStore
+import team.holder.android.editor.HolderCardWriter
+import team.holder.android.editor.RecoveryReplay
+import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.backup.RestoreOffer
 import team.holder.android.git.backup.SnapshotProtection
 import team.holder.android.git.backup.SnapshotScheduler
 import team.holder.android.git.backup.snapshotFile
+import team.holder.android.git.github.GitHubActivityBrowserLauncher
+import team.holder.android.git.github.GitHubConnection
+import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.language.TranslationModels
 import team.holder.android.resource.AttachmentTranslationNeeds
 import team.holder.android.resource.attachPickedFile
-import team.holder.android.ui.screens.OnDeviceMlKitPrompt
 import team.holder.android.resource.attachProblem
+import team.holder.android.sync.ACTION_OPEN_PROJECT_CONTRIBUTORS
+import team.holder.android.sync.EXTRA_PROJECT_ID
 import team.holder.android.sync.GitSyncScheduler
-import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.DeviceKeyApprovalDialog
 import team.holder.android.ui.ProjectPickerDialog
-import team.holder.android.editor.EditorRecoveryStore
-import team.holder.android.editor.HolderCardWriter
-import team.holder.android.editor.RecoveryReplay
 import team.holder.android.ui.screens.AboutSettingsScreen
-import team.holder.android.ui.screens.SearchScreen
-import team.holder.android.ui.screens.StartScreen
 import team.holder.android.ui.screens.AddConnectionScreen
 import team.holder.android.ui.screens.AddMilestoneScreen
 import team.holder.android.ui.screens.AppearanceSettingsScreen
 import team.holder.android.ui.screens.BackupSettingsScreen
 import team.holder.android.ui.screens.CalendarScreen
 import team.holder.android.ui.screens.CardEditScreen
-import team.holder.android.ui.screens.editWithAttachmentText
 import team.holder.android.ui.screens.CardHistoryScreen
-import team.holder.android.ui.screens.ConnectionsScreen
 import team.holder.android.ui.screens.CardListScreen
 import team.holder.android.ui.screens.CardViewPagerScreen
 import team.holder.android.ui.screens.CardViewScreen
+import team.holder.android.ui.screens.ConflictCompareScreen
+import team.holder.android.ui.screens.ConflictListScreen
+import team.holder.android.ui.screens.ConnectionsScreen
+import team.holder.android.ui.screens.ContributorsScreen
 import team.holder.android.ui.screens.DevelopersSettingsScreen
 import team.holder.android.ui.screens.DiagnosticsSettingsScreen
-import team.holder.android.ui.screens.LanguagesSettingsScreen
-import team.holder.android.ui.screens.PrivacySettingsScreen
-import team.holder.android.ui.screens.TranslationLanguagesScreen
+import team.holder.android.ui.screens.EditorSaveScope
 import team.holder.android.ui.screens.EditorSettingsScreen
 import team.holder.android.ui.screens.GitSyncScreen
+import team.holder.android.ui.screens.LanguagesSettingsScreen
+import team.holder.android.ui.screens.OnDeviceMlKitPrompt
+import team.holder.android.ui.screens.PrivacySettingsScreen
 import team.holder.android.ui.screens.ProjectListScreen
 import team.holder.android.ui.screens.ProjectRecoveryKeyScreen
 import team.holder.android.ui.screens.ProjectSettingsScreen
-import team.holder.android.ui.screens.RemoteRepositoryScreen
-import team.holder.android.ui.screens.SetUpSyncScreen
-import team.holder.android.ui.screens.rememberProjectLoad
-import team.holder.android.ui.screens.ResourcesScreen
-import team.holder.android.ui.screens.ContributorsScreen
-import team.holder.android.ui.screens.ShareProjectScreen
 import team.holder.android.ui.screens.RecoverProjectScreen
+import team.holder.android.ui.screens.RemoteRepositoryScreen
+import team.holder.android.ui.screens.ResourcesScreen
 import team.holder.android.ui.screens.RestoreBackupScreen
+import team.holder.android.ui.screens.SearchScreen
+import team.holder.android.ui.screens.SetUpSyncScreen
 import team.holder.android.ui.screens.SettingsScreen
+import team.holder.android.ui.screens.ShareProjectScreen
+import team.holder.android.ui.screens.StartScreen
 import team.holder.android.ui.screens.StorageSettingsScreen
 import team.holder.android.ui.screens.SyncSettingsScreen
 import team.holder.android.ui.screens.TagResultsScreen
 import team.holder.android.ui.screens.ToolsScreen
+import team.holder.android.ui.screens.TranslationLanguagesScreen
 import team.holder.android.ui.screens.TrashScreen
+import team.holder.android.ui.screens.editWithAttachmentText
+import team.holder.android.ui.screens.rememberProjectLoad
 import team.holder.android.ui.theme.HolderTheme
-import java.io.File
-import java.net.URLDecoder
-import java.net.URLEncoder
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
-import androidx.browser.auth.AuthTabIntent
-import team.holder.android.git.github.GitHubActivityBrowserLauncher
-import team.holder.android.git.github.GitHubConnection
-import team.holder.android.git.github.GitHubConnectionCoordinator
 
 private const val KEY_AUTH_TAB_OUTSTANDING_ATTEMPT_ID = "authTabOutstandingAttemptId"
 private const val KEY_PENDING_RECOVERY_TOKEN = "pendingRecoveryToken"
@@ -655,14 +662,12 @@ private fun HolderNavHost(
             connectionsRefreshKey++
         }
     }
-    // Non-null only while navigating from a card's own "+" to create a child of it; the
-    // plain card-list "+" leaves this null so the new card lands at the project root.
-    var pendingParentCardId by remember { mutableStateOf<String?>(null) }
-    // Set alongside pendingParentCardId, from the same already-in-memory selectedCardTitle --
-    // only used to build the "Untitled child of X" fallback CardEditScreen's new-card route
-    // passes as defaultTitle; unused (and left stale, harmlessly) whenever pendingParentCardId
-    // is null.
-    var pendingParentCardTitle by remember { mutableStateOf("") }
+    // What the next new card starts with, set by whichever pencil opened the editor: the pencil
+    // always means "write a card", and the card starts from wherever you are.
+    // Only carries the start from the pencil to the editor it opens: each editor keeps its own copy.
+    var newCardStart by remember { mutableStateOf(NewCardStart()) }
+    // All Projects' pencil: the start page opens its writing box when it next shows.
+    var writeOnStart by remember { mutableStateOf(false) }
     // Non-null only while more than one project exists and pendingSharedContent needs one
     // picked before it can be turned into a card -- see the ProjectPickerDialog call below.
     var sharedContentProjectChoices by remember { mutableStateOf<List<HolderProject>?>(null) }
@@ -764,10 +769,19 @@ private fun HolderNavHost(
     // The exact navigation the plain card-list "+" already uses (see onCreateCard on the
     // "projects/{projectId}/cards" route below) -- reused here rather than duplicated so
     // there's one canonical way this app navigates to "new card at project root."
-    fun navigateToNewCard(projectId: String) {
-        pendingParentCardId = null
-        pendingParentCardTitle = ""
+    fun navigateToNewCard(projectId: String, start: NewCardStart = NewCardStart()) {
+        newCardStart = start
         navController.navigate("projects/$projectId/cards/new")
+    }
+
+    // Where a card goes when the screen it's written from has no project of its own: the one
+    // the start page writes into.
+    suspend fun defaultProjectId(): String? = withContext(Dispatchers.IO) {
+        val projects = runCatching { HolderNative.listProjects() }.getOrDefault(emptyList())
+        val chosen = HolderSettings.startDraftProjectId(context).first()
+        (projects.firstOrNull { it.projectId == chosen }
+            ?: projects.firstOrNull { it.name == HolderNative.DEFAULT_PROJECT_NAME }
+            ?: projects.firstOrNull())?.projectId
     }
 
     // Jumps straight into a new card when launched via the "New card" static app shortcut
@@ -910,19 +924,48 @@ private fun HolderNavHost(
             StartScreen(
                 refreshKey = cardListRefreshKey,
                 onOpenCard = ::openCard,
-                onProjectsClick = { navController.navigate("projects") },
+                onProjectsClick = { only ->
+                    // With just one project, the list would be one row: go straight to its cards.
+                    if (only != null) {
+                        selectedProjectName = only.name
+                        navController.navigate("projects/${only.projectId}/cards")
+                    } else {
+                        navController.navigate("projects")
+                    }
+                },
                 onSearchClick = { navController.navigate("search") },
+                onSettingsClick = { navController.navigate("settings") },
                 onReviewConflicts = { navController.navigate("conflicts") },
+                writeRequested = writeOnStart,
+                onWriteRequestHandled = { writeOnStart = false },
             )
         }
         composable("search") {
             SearchScreen(
                 onOpenCard = ::openCard,
+                onWriteCard = { query ->
+                    scope.launch {
+                        val projectId = defaultProjectId() ?: return@launch
+                        navigateToNewCard(
+                            projectId,
+                            if (query.isEmpty()) NewCardStart() else NewCardStart(title = query, content = "# $query\n\n"),
+                        )
+                    }
+                },
                 onBack = { navController.popBackStack() },
             )
         }
-        composable("projects") {
+        // ?create=true opens the New project dialog straight away, from the project switcher.
+        composable(
+            "projects?create={create}",
+            arguments = listOf(navArgument("create") { type = NavType.BoolType; defaultValue = false }),
+        ) { backStackEntry ->
             ProjectListScreen(
+                startCreating = backStackEntry.arguments?.getBoolean("create") == true,
+                onWriteCard = {
+                    writeOnStart = true
+                    navController.popBackStack("start", inclusive = false)
+                },
                 onBack = { navController.popBackStack() },
                 onProjectClick = { project ->
                     selectedProjectName = project.name
@@ -942,6 +985,7 @@ private fun HolderNavHost(
                     navController.navigate("recover-project")
                 },
                 onSettingsClick = { navController.navigate("settings") },
+                onSearchClick = { navController.navigate("search") },
             )
         }
         composable("settings") {
@@ -1085,19 +1129,22 @@ private fun HolderNavHost(
                     selectedCardTitle = title
                     navController.navigate("projects/$projectId/cards/$cardId")
                 },
-                onCreateCard = {
-                    pendingParentCardId = null
-                    pendingParentCardTitle = ""
-                    navController.navigate("projects/$projectId/cards/new")
-                },
+                onCreateCard = { navigateToNewCard(projectId) },
                 onCreateChildCard = { card ->
-                    pendingParentCardId = card.cardId
-                    pendingParentCardTitle = card.title
-                    navController.navigate("projects/$projectId/cards/new")
+                    navigateToNewCard(projectId, NewCardStart(parentCardId = card.cardId, parentTitle = card.title))
                 },
                 onTrashClick = { navController.navigate("projects/$projectId/trash") },
                 onCalendarClick = { navController.navigate("projects/$projectId/calendar") },
                 onBack = { navController.popBackStack() },
+                onSwitchProject = { project ->
+                    selectedProjectName = project.name
+                    // In place of this project, so Back still goes to wherever it was opened from.
+                    navController.navigate("projects/${project.projectId}/cards") {
+                        popUpTo("projects/{projectId}/cards") { inclusive = true }
+                    }
+                },
+                onAllProjects = { navController.navigate("projects") },
+                onNewProject = { navController.navigate("projects?create=true") },
             )
         }
         composable("projects/{projectId}/calendar") { backStackEntry ->
@@ -1118,6 +1165,7 @@ private fun HolderNavHost(
                         "projects/$projectId/cards/${milestone.cardId}/milestones/${milestone.milestoneId}/edit"
                     )
                 },
+                onWriteCard = { day -> navigateToNewCard(projectId, NewCardStart(milestoneDay = day.toString())) },
             )
         }
         composable("projects/{projectId}/trash") { backStackEntry ->
@@ -1136,15 +1184,32 @@ private fun HolderNavHost(
             val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
             // The card is created by the editor's first autosave with text in it (issue #447);
             // there's no Save step here any more.
+            // Its own copy, kept with this screen: an editor opened on top (the New card shortcut)
+            // can't replace it, and rotating before the first autosave keeps the parent, date and link.
+            val start = rememberSaveable(saver = NewCardStart.Saver) { newCardStart }
             CardEditScreen(
                 screenTitle = "New card",
-                initialTitle = "",
-                initialContent = "",
-                defaultTitle = if (pendingParentCardId != null) "Untitled child of $pendingParentCardTitle" else "Untitled",
+                initialTitle = start.title,
+                initialContent = start.content,
+                initialCursorOffset = start.cursor,
+                defaultTitle = if (start.parentCardId != null) "Untitled child of ${start.parentTitle}" else "Untitled",
                 projectId = projectId,
-                parentCardId = pendingParentCardId,
+                parentCardId = start.parentCardId,
                 cardId = null,
-                onCardCreated = { cardListRefreshKey++ },
+                onCardCreated = { newCardId ->
+                    cardListRefreshKey++
+                    if (start.hasStepAfterCreate) {
+                        // On the app's scope: the step must finish even if the editor is left at once.
+                        EditorSaveScope.launch {
+                            runCatching { withContext(Dispatchers.IO) { start.afterCreate(projectId, newCardId) } }
+                                .onFailure { Log.w("Holder", "New card: the step after creating it failed (${it::class.java.simpleName})") }
+                            withContext(Dispatchers.Main) {
+                                connectionsRefreshKey++
+                                cardListRefreshKey++
+                            }
+                        }
+                    }
+                },
                 onDone = {
                     cardListRefreshKey++
                     navController.popBackStack()
@@ -1179,12 +1244,10 @@ private fun HolderNavHost(
                 },
                 onCompareConflict = { copyId -> navController.navigate("projects/$projectId/conflicts/$copyId") },
                 onCreateChildCard = { activeCardId ->
-                    pendingParentCardId = activeCardId
                     // selectedCardTitle already holds this exact card's title -- it's what's
-                    // currently on screen for the "Child" button to have been tapped from (kept
-                    // in sync by onPageChanged below for a swiped-to sibling too).
-                    pendingParentCardTitle = selectedCardTitle
-                    navController.navigate("projects/$projectId/cards/new")
+                    // currently on screen for the pencil to have been tapped from (kept in sync
+                    // by onPageChanged below for a swiped-to sibling too).
+                    navigateToNewCard(projectId, NewCardStart(parentCardId = activeCardId, parentTitle = selectedCardTitle))
                 },
                 onDeleted = {
                     cardListRefreshKey++
@@ -1205,6 +1268,8 @@ private fun HolderNavHost(
                 // card was last explicitly navigated to -- stale the moment Edit/Tools/Connections
                 // is tapped on a swiped-to card instead.
                 onPageChanged = { _, title -> selectedCardTitle = title },
+                onHistoryClick = { activeCardId -> navController.navigate("projects/$projectId/cards/$activeCardId/history") },
+                onMoved = { cardListRefreshKey++ },
             )
         }
         composable("projects/{projectId}/tags/{tag}") { backStackEntry ->
@@ -1213,6 +1278,8 @@ private fun HolderNavHost(
             TagResultsScreen(
                 projectId = projectId,
                 tag = tag,
+                // The tag below a blank first line, with the cursor on that line.
+                onWriteCard = { navigateToNewCard(projectId, NewCardStart(content = "\n\n#$tag", cursor = 0)) },
                 onNavigateToCard = { targetCardId, title ->
                     selectedCardTitle = title
                     cardListRefreshKey++
@@ -1271,6 +1338,12 @@ private fun HolderNavHost(
                 onAddConnection = {
                     navController.navigate("projects/$projectId/cards/$cardId/connections/add")
                 },
+                onWriteCard = {
+                    navigateToNewCard(
+                        projectId,
+                        NewCardStart(relatedToCardId = cardId),
+                    )
+                },
                 onNavigateToCard = { targetCardId, title ->
                     selectedCardTitle = title
                     cardViewRefreshKey++
@@ -1324,6 +1397,7 @@ private fun HolderNavHost(
                         "projects/$projectId/cards/${milestone.cardId}/milestones/${milestone.milestoneId}/edit"
                     )
                 },
+                onWriteCard = { day -> navigateToNewCard(projectId, NewCardStart(milestoneDay = day.toString())) },
             )
         }
         composable("projects/{projectId}/cards/{cardId}/history") { backStackEntry ->
@@ -1463,3 +1537,50 @@ private fun HolderNavHost(
     )
     }
 }
+
+/** What a new card starts with: the card it's a child of, text already in it, and a step to
+ * take once it exists (a date on it, a connection to it). Set by whichever pencil opened it. */
+data class NewCardStart(
+    val parentCardId: String? = null,
+    val parentTitle: String = "",
+    val title: String = "",
+    val content: String = "",
+    // Where the cursor starts in content; null for the end.
+    val cursor: Int? = null,
+    // Kept as data, not as a step to run, so it survives the activity being recreated.
+    // An all-day milestone on this ISO date (from a calendar day).
+    val milestoneDay: String? = null,
+    // A related_to link from this card (written from its Connections).
+    val relatedToCardId: String? = null,
+) {
+    val hasStepAfterCreate: Boolean get() = milestoneDay != null || relatedToCardId != null
+
+    /** What follows creating the card: its date, as Add milestone stores one (local midnight), and its link. */
+    fun afterCreate(projectId: String, cardId: String) {
+        milestoneDay?.let { day ->
+            val startAt = LocalDate.parse(day).atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
+            HolderNative.addCardMilestone(projectId, cardId, startAt = startAt, allDay = true)
+        }
+        relatedToCardId?.let { HolderNative.addCardLink(projectId, it, cardId, "related_to") }
+    }
+
+    companion object {
+        val Saver = mapSaver(
+            save = { s ->
+                mapOf(
+                    "parentCardId" to s.parentCardId, "parentTitle" to s.parentTitle, "title" to s.title,
+                    "content" to s.content, "cursor" to s.cursor, "milestoneDay" to s.milestoneDay,
+                    "relatedToCardId" to s.relatedToCardId,
+                )
+            },
+            restore = { m ->
+                NewCardStart(
+                    parentCardId = m["parentCardId"] as String?, parentTitle = m["parentTitle"] as String,
+                    title = m["title"] as String, content = m["content"] as String, cursor = m["cursor"] as Int?,
+                    milestoneDay = m["milestoneDay"] as String?, relatedToCardId = m["relatedToCardId"] as String?,
+                )
+            },
+        )
+    }
+}
+

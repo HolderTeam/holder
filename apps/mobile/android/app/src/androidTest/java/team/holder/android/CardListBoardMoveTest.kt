@@ -37,6 +37,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import team.holder.android.ui.screens.CardListScreen
 import team.holder.android.ui.sortKeyOrderedSiblings
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
 
 /** Flowboard Phase 2: the Board-mode move
  * menu (Part A) and drag-to-reorder handle (Part B) on [CardListScreen], both funneling through
@@ -131,6 +133,17 @@ class CardListBoardMoveTest {
         // description), which would resolve this to the *row's* node -- and then down()/moveTo()
         // would inject touches at the row's own center, nowhere near the small trailing-edge
         // handle that actually owns the drag pointerInput, so no drag would ever start.
+        // Handles only show in Reorder mode, from the View menu.
+        if (composeRule.onAllNodesWithContentDescription("Reorder $draggedTitle", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        ) {
+            composeRule.onAllNodesWithContentDescription("View: Board").onFirst().performClick()
+            composeRule.onNodeWithText("Reorder board").performClick()
+            composeRule.waitUntil(backgroundWorkTimeoutMs) {
+                composeRule.onAllNodesWithContentDescription("Reorder $draggedTitle", useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        }
         val handle = composeRule.onNodeWithContentDescription("Reorder $draggedTitle", useUnmergedTree = true)
         val handleBounds = handle.fetchSemanticsNode().boundsInRoot
         val targetBounds = composeRule.onNodeWithTag("cardRow_$targetCardId").fetchSemanticsNode().boundsInRoot

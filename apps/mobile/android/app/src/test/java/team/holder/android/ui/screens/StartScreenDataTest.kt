@@ -4,6 +4,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,14 +61,86 @@ class StartScreenDataTest {
         assertEquals("", cardSnippet("# Only a title\n\n", "Only a title"))
     }
 
+    private fun recent(project: HolderProject, id: String, updatedAt: Long) =
+        StartRecentCard(project.projectId, project.name, id, id.uppercase(), "", updatedAt)
+
+    /** Serves each project's cards newest first, [pageSize] at a time, counting the fetches. */
+    private class FakeProjects(cards: List<StartRecentCard>, private val pageSize: Int) {
+        private val byProject = cards.groupBy { it.projectId }.mapValues { (_, c) -> c.sortedByDescending { it.updatedAt } }
+        var fetches = 0
+
+        fun fetch(source: RecentSource): RecentPage {
+            fetches++
+            val all = byProject[source.project.projectId].orEmpty()
+            val from = source.cursor?.toInt() ?: 0
+            val to = minOf(from + pageSize, all.size)
+            return RecentPage(all.subList(from, to), if (to < all.size) to.toString() else null)
+        }
+    }
+
     @Test
-    fun mergeRecentCards_ordersAcrossProjectsAndLimits() {
+    fun startReloadCount_restoresWhatWasShowingWithinBounds() {
+        assertEquals(START_RECENT_PAGE, startReloadCount(0))
+        assertEquals(120, startReloadCount(120))
+        assertEquals(START_RELOAD_MAX, startReloadCount(3000))
+    }
+
+    @Test
+    fun takeRecent_mergesProjectsNewestFirstAcrossPages() {
+        // Home's newest cards are older than all of Work's first page and newer than its second,
+        // so the order is only right if Work's second page is fetched before Home's cards are taken.
         val cards = listOf(
-            StartRecentCard("p1", "Home", "a", "A", "", 100),
-            StartRecentCard("p2", "Work", "b", "B", "", 300),
-            StartRecentCard("p1", "Home", "c", "C", "", 200),
+            recent(work, "w1", 900), recent(work, "w2", 800), recent(work, "w3", 300), recent(work, "w4", 100),
+            recent(home, "h1", 700), recent(home, "h2", 500), recent(home, "h3", 200),
         )
-        assertEquals(listOf("b", "c"), mergeRecentCards(cards, 2).map { it.cardId })
+        val fake = FakeProjects(cards, pageSize = 2)
+        val (taken, sources) = takeRecent(listOf(RecentSource(home), RecentSource(work)), 10, fake::fetch)
+        assertEquals(listOf("w1", "w2", "h1", "h2", "w3", "h3", "w4"), taken.map { it.cardId })
+        assertTrue(sources.allShown())
+    }
+
+    @Test
+    fun takeRecent_carriesOnWhereTheLastPageStopped() {
+        val cards = (1..9).map { recent(if (it % 3 == 0) work else home, "c$it", 1000L - it) }
+        val whole = takeRecent(listOf(RecentSource(home), RecentSource(work)), 9, FakeProjects(cards, 2)::fetch).first
+
+        val fake = FakeProjects(cards, 2)
+        val (first, sources) = takeRecent(listOf(RecentSource(home), RecentSource(work)), 4, fake::fetch)
+        assertFalse(sources.allShown())
+        val (second, rest) = takeRecent(sources, 4, fake::fetch)
+        val (third, done) = takeRecent(rest, 4, fake::fetch)
+        assertEquals(whole.map { it.cardId }, (first + second + third).map { it.cardId })
+        assertEquals(1, third.size)
+        assertTrue(done.allShown())
+    }
+
+    @Test
+    fun takeRecent_fetchesOnlyWhatItNeeds() {
+        val cards = (1..100).map { recent(home, "c$it", 1000L - it) }
+        val fake = FakeProjects(cards, pageSize = 30)
+        takeRecent(listOf(RecentSource(home)), 30, fake::fetch)
+        assertEquals(1, fake.fetches)
+    }
+
+    @Test
+    fun takeRecent_skipsAPageWithNothingToShow() {
+        // A page can come back empty but with more after it, when every card on it was deleted.
+        val pages = mapOf(null to RecentPage(emptyList(), "1"), "1" to RecentPage(listOf(recent(home, "a", 1)), null))
+        val (taken, sources) = takeRecent(listOf(RecentSource(home)), 5) { pages.getValue(it.cursor) }
+        assertEquals(listOf("a"), taken.map { it.cardId })
+        assertTrue(sources.allShown())
+    }
+
+    @Test
+    fun takeRecent_stopsWhenAnEmptyPageDoesNotMoveOn() {
+        var fetches = 0
+        val (taken, sources) = takeRecent(listOf(RecentSource(home, cursor = "x")), 5) {
+            fetches++
+            RecentPage(emptyList(), "x")
+        }
+        assertTrue(taken.isEmpty())
+        assertTrue(sources.allShown())
+        assertEquals(1, fetches)
     }
 
     @Test

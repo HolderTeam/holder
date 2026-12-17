@@ -15,20 +15,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.text.input.UndoState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -176,17 +176,26 @@ private class HolderMarkdownHighlighter(
         // Plain colored underline, not a true squiggle -- SpanStyle has no wavy-underline
         // decoration; a real one needs custom canvas drawing per flagged word, not worth it yet.
         for (range in misspelledRanges) {
+            // The checker runs a moment behind the text; after a sudden shortening (undo, a quick
+            // delete) its last answer can run past the end until it catches up.
+            if (range.last >= length) continue
             addStyle(SpanStyle(color = misspelledColor, textDecoration = TextDecoration.Underline), range.first, range.last + 1)
         }
     }
 }
 
-private data class ListMarker(val markerText: String, val content: String)
+internal data class ListMarker(val markerText: String, val content: String)
 
+private val TODO_LINE = Regex("^(\\s*)([-*+]) \\[[ xX]\\] (.*)$")
 private val BULLET_LINE = Regex("^(\\s*)([-*+]) (.*)$")
 private val ORDERED_LINE = Regex("^(\\s*)(\\d+)\\. (.*)$")
 
-private fun detectListMarker(line: String): ListMarker? {
+/** The marker a new line after [line] should start with: a to-do continues as an unticked one. */
+internal fun detectListMarker(line: String): ListMarker? {
+    TODO_LINE.matchEntire(line)?.let { m ->
+        val (indent, bullet, content) = m.destructured
+        return ListMarker("$indent$bullet [ ] ", content)
+    }
     BULLET_LINE.matchEntire(line)?.let { m ->
         val (indent, bullet, content) = m.destructured
         return ListMarker("$indent$bullet ", content)
@@ -204,7 +213,7 @@ private fun detectListMarker(line: String): ListMarker? {
  * the incremented number); pressing Enter on an already-empty item removes its marker instead
  * of piling up empty ones, ending the list.
  */
-private object ListContinuation : InputTransformation {
+internal object ListContinuation : InputTransformation {
     @OptIn(ExperimentalFoundationApi::class)
     override fun TextFieldBuffer.transformInput() {
         if (changes.changeCount != 1) return
@@ -255,6 +264,14 @@ private fun TextFieldState.wrapSelection(prefix: String, suffix: String = prefix
 /** Adds a leading `# ` to the current line, or removes an existing heading marker if there's
  * already one -- a simple toggle rather than cycling through heading levels. */
 @OptIn(ExperimentalFoundationApi::class)
+private fun TextFieldState.toggleList(kind: ListKind) {
+    edit {
+        val change = toggleListLines(asCharSequence(), selection, kind)
+        replace(change.start, change.end, change.replacement)
+        selection = change.selection
+    }
+}
+
 private fun TextFieldState.toggleHeading() {
     edit {
         val text = asCharSequence()
@@ -275,19 +292,14 @@ private fun TextFieldState.toggleHeading() {
  * `[[`) is tedious to type by hand on a soft keyboard. Acts on [state] directly; the caller
  * decides which field that is (only the body makes sense to format).
  *
- * [onAttachPhoto] is null to hide the attach button entirely (the caller decides when
- * attaching makes sense at all -- e.g. not on a card that doesn't exist yet); [attaching]
- * shows a progress spinner in its place while a previously-triggered attach is in flight.
- * [onAttachCamera] is the same idea for the system-camera-handoff capture source, shown or
- * hidden independently of [onAttachPhoto].
+ * [attaching] turns dictation off while an attach (started from the editor's top bar) is in
+ * flight, so dictated text doesn't land mid-insert.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MarkdownFormattingToolbar(
     state: TextFieldState,
     modifier: Modifier = Modifier,
-    onAttachPhoto: (() -> Unit)? = null,
-    onAttachCamera: (() -> Unit)? = null,
     attaching: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -406,55 +418,44 @@ fun MarkdownFormattingToolbar(
     Row(
         modifier = modifier
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .horizontalScroll(rememberScrollState())
+            .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // An explicit width on each button (rather than leaning on IconButton's own container
-        // sizing, which reserves more space than these glyphs need) is what actually controls
-        // the gap between them -- IconButton fills whatever box its modifier gives it, so a
-        // narrower box here means the buttons sit closer together on every device, not just
-        // this one. Narrower still for the five plain-text glyphs than for the pictographic ones.
-        IconButton(onClick = { state.wrapSelection("**") }, modifier = Modifier.size(28.dp, 40.dp)) {
+        // Every button gets the same share of the row, so the glyphs sit evenly spaced
+        // whatever their own width (as in Google Docs' toolbar).
+        val slot = Modifier.weight(1f).height(40.dp)
+        IconButton(onClick = { state.wrapSelection("**") }, modifier = slot) {
             Text("B", fontWeight = FontWeight.Bold)
         }
-        IconButton(onClick = { state.wrapSelection("*") }, modifier = Modifier.size(24.dp, 40.dp)) {
+        IconButton(onClick = { state.wrapSelection("*") }, modifier = slot) {
             Text("I", fontStyle = FontStyle.Italic)
         }
-        IconButton(onClick = { state.wrapSelection("++") }, modifier = Modifier.size(28.dp, 40.dp)) {
+        IconButton(onClick = { state.wrapSelection("++") }, modifier = slot) {
             Text("U", textDecoration = TextDecoration.Underline)
         }
-        IconButton(onClick = { state.wrapSelection("~~") }, modifier = Modifier.size(28.dp, 40.dp)) {
+        IconButton(onClick = { state.wrapSelection("~~") }, modifier = slot) {
             Text("S", textDecoration = TextDecoration.LineThrough)
         }
-        IconButton(onClick = { state.wrapSelection("`") }, modifier = Modifier.size(34.dp, 40.dp)) {
-            Text("</>", fontFamily = FontFamily.Monospace)
-        }
-        IconButton(onClick = { state.toggleHeading() }, modifier = Modifier.size(28.dp, 40.dp)) {
+        IconButton(onClick = { state.toggleHeading() }, modifier = slot) {
             Text("H", fontWeight = FontWeight.Bold)
         }
-        IconButton(onClick = { state.wrapSelection("[[", "]]") }, modifier = Modifier.size(36.dp, 40.dp)) {
+        IconButton(onClick = { state.wrapSelection("[[", "]]") }, modifier = slot) {
             Text("[[ ]]")
         }
-        if (attaching) {
-            CircularProgressIndicator(modifier = Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
-        } else {
-            if (onAttachPhoto != null) {
-                IconButton(onClick = onAttachPhoto, modifier = Modifier.size(36.dp, 40.dp)) {
-                    Icon(painterResource(R.drawable.ic_attach_photo), contentDescription = "Attach photo")
-                }
-            }
-            if (onAttachCamera != null) {
-                IconButton(onClick = onAttachCamera, modifier = Modifier.size(36.dp, 40.dp)) {
-                    Icon(painterResource(R.drawable.ic_camera), contentDescription = "Take photo")
-                }
-            }
+        IconButton(onClick = { state.toggleList(ListKind.Bullet) }, modifier = slot) {
+            Icon(painterResource(R.drawable.ic_list_bulleted), contentDescription = "Bullet list")
+        }
+        IconButton(onClick = { state.toggleList(ListKind.Todo) }, modifier = slot) {
+            Icon(painterResource(R.drawable.ic_checklist), contentDescription = "To-do list")
+        }
+        IconButton(onClick = { state.wrapSelection("`") }, modifier = slot) {
+            Text("</>", fontFamily = FontFamily.Monospace)
         }
         // Last in the row -- deliberately, so it stays the rightmost button as more buttons
         // (voice notes, doc scanning) join this group ahead of it rather than after.
         Box(
-            modifier = Modifier
-                .size(40.dp)
+            modifier = slot
                 .then(
                     if (attaching) {
                         Modifier
@@ -525,7 +526,7 @@ fun sentenceCapitals(enabled: Boolean) = KeyboardOptions(
 fun HolderMarkdownEditor(
     state: TextFieldState,
     modifier: Modifier = Modifier,
-    placeholder: String = "Write in Markdown…",
+    placeholder: String = "Write here…",
     // CardEditScreen always opens to type, whichever of its entry points got here (the
     // bottom-bar Edit button, tapping a spot in the rendered body -- see
     // click_to_edit_position.md -- or a fresh "new card"), so this defaults true there; false
@@ -534,11 +535,12 @@ fun HolderMarkdownEditor(
     autoFocus: Boolean = false,
     // HolderSettings.capitalizeSentences: whether the keyboard starts each sentence with a capital.
     capitalizeSentences: Boolean = true,
+    // For a caller that focuses the field itself (the start page's writing box).
+    focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     val density = LocalDensity.current
-    val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(autoFocus) {
         if (autoFocus) {
@@ -622,5 +624,16 @@ fun HolderMarkdownEditor(
                 }
             }
         }
+    }
+}
+
+/** Undo and redo for a field, shared by the card editor and the start page's writing box. */
+@Composable
+fun UndoRedoButtons(undoState: UndoState) {
+    IconButton(onClick = { undoState.undo() }, enabled = undoState.canUndo) {
+        Icon(painterResource(R.drawable.ic_undo), contentDescription = "Undo")
+    }
+    IconButton(onClick = { undoState.redo() }, enabled = undoState.canRedo) {
+        Icon(painterResource(R.drawable.ic_redo), contentDescription = "Redo")
     }
 }

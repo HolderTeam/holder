@@ -16,8 +16,16 @@ import team.holder.android.contract.ContractException
 import team.holder.android.contract.KeyMissingException
 import team.holder.android.contract.ListCardsOrder
 
-/** How many recently edited cards the start screen lists, across all projects. */
-internal const val START_RECENT_LIMIT = 30
+/** How many cards Recent adds at a time as it scrolls, and asks each project for per fetch. */
+internal const val START_RECENT_PAGE = 30
+
+/** The most cards a reload (after a sync, or coming back from a card) fetches in one go. Far
+ * enough to put someone back where they were in ordinary use, without reading thousands of
+ * cards because they had scrolled a long way down. */
+internal const val START_RELOAD_MAX = 200
+
+/** How many recent cards a reload fetches, given how many were showing. */
+internal fun startReloadCount(shown: Int): Int = shown.coerceIn(START_RECENT_PAGE, START_RELOAD_MAX)
 
 /** How far back an unfinished deadline-like milestone still counts as overdue. */
 internal const val START_OVERDUE_DAYS = 7L
@@ -56,47 +64,110 @@ data class StartScreenData(
     val projects: List<HolderProject>,
     val recentCards: List<StartRecentCard>,
     val milestones: List<StartMilestone>,
+    /** Where Recent has got to in each project, to carry on from as the list scrolls. */
+    val recentSources: List<RecentSource> = emptyList(),
 )
 
-/** Loads everything the start screen shows. Blocking: call from Dispatchers.IO. */
+/** Recent's progress through one project's cards, most recently edited first. */
+data class RecentSource(
+    val project: HolderProject,
+    /** Fetched but not shown yet, newest first. */
+    val pending: List<StartRecentCard> = emptyList(),
+    /** Where the next fetch starts: null before the first fetch, and once [exhausted]. */
+    val cursor: String? = null,
+    val exhausted: Boolean = false,
+)
+
+/** True once every project's cards have all been shown. */
+internal fun List<RecentSource>.allShown(): Boolean = all { it.exhausted && it.pending.isEmpty() }
+
+internal class RecentPage(val cards: List<StartRecentCard>, val nextCursor: String?)
+
+/**
+ * Takes up to [count] more cards, most recently edited first across every project. A card is
+ * only taken once every project that could still hold a newer one has its next page fetched, so
+ * the order is exact however the projects interleave. Returns the cards and the sources to carry
+ * on from.
+ */
+internal fun takeRecent(
+    sources: List<RecentSource>,
+    count: Int,
+    fetch: (RecentSource) -> RecentPage,
+): Pair<List<StartRecentCard>, List<RecentSource>> {
+    val state = sources.toMutableList()
+    val taken = mutableListOf<StartRecentCard>()
+    while (taken.size < count) {
+        for (i in state.indices) {
+            var source = state[i]
+            while (source.pending.isEmpty() && !source.exhausted) {
+                val page = fetch(source)
+                // An empty page that doesn't move the cursor on would otherwise loop for ever.
+                val stuck = page.cards.isEmpty() && page.nextCursor == source.cursor
+                source = source.copy(
+                    pending = page.cards,
+                    cursor = page.nextCursor,
+                    exhausted = page.nextCursor == null || stuck,
+                )
+            }
+            state[i] = source
+        }
+        val newest = state.indices
+            .filter { state[it].pending.isNotEmpty() }
+            .maxByOrNull { state[it].pending.first().updatedAt }
+            ?: break
+        taken += state[newest].pending.first()
+        state[newest] = state[newest].copy(pending = state[newest].pending.drop(1))
+    }
+    return taken to state
+}
+
+/** The next page of one project's most recently edited cards. Blocking: call from Dispatchers.IO. */
+internal fun fetchRecentPage(source: RecentSource): RecentPage {
+    val project = source.project
+    var nextCursor: String? = null
+    fun page(includeContent: Boolean) = HolderNative.listCardsPage(
+        project.projectId,
+        order = ListCardsOrder.UPDATED_DESC,
+        limit = START_RECENT_PAGE,
+        cursor = source.cursor,
+        includeContent = includeContent,
+    ).also { nextCursor = it.nextCursor }.items
+    val cards = recentItemsReadingEachBodyOnFailure(
+        withContent = { page(includeContent = true) },
+        withoutContent = { page(includeContent = false) },
+        content = { HolderNative.getCardContent(project.projectId, it.cardId) },
+    )
+        .filter { it.deletedAt == null }
+        .map { card ->
+            StartRecentCard(
+                projectId = project.projectId,
+                projectName = project.name,
+                cardId = card.cardId,
+                title = card.title,
+                snippet = cardSnippet(card.content.orEmpty(), card.title),
+                updatedAt = card.updatedAt,
+            )
+        }
+    return RecentPage(cards, nextCursor)
+}
+
+/** Loads everything the start screen shows, with the first [recentCount] recent cards. Blocking:
+ * call from Dispatchers.IO. */
 internal fun loadStartScreenData(
     today: LocalDate = LocalDate.now(),
     zone: ZoneId = ZoneId.systemDefault(),
+    recentCount: Int = START_RECENT_PAGE,
 ): StartScreenData {
     val projects = HolderNative.listProjects()
 
-    val recent = projects.flatMap { project ->
-        fun page(includeContent: Boolean) = HolderNative.listCardsPage(
-            project.projectId,
-            order = ListCardsOrder.UPDATED_DESC,
-            limit = START_RECENT_LIMIT,
-            includeContent = includeContent,
-        ).items
-        recentItemsReadingEachBodyOnFailure(
-            withContent = { page(includeContent = true) },
-            withoutContent = { page(includeContent = false) },
-            content = { HolderNative.getCardContent(project.projectId, it.cardId) },
-        )
-            .filter { it.deletedAt == null }
-            .map { card ->
-                StartRecentCard(
-                    projectId = project.projectId,
-                    projectName = project.name,
-                    cardId = card.cardId,
-                    title = card.title,
-                    snippet = cardSnippet(card.content.orEmpty(), card.title),
-                    updatedAt = card.updatedAt,
-                )
-            }
-    }
-    val recentCards = mergeRecentCards(recent, START_RECENT_LIMIT)
+    val (recentCards, recentSources) = takeRecent(projects.map { RecentSource(it) }, recentCount, ::fetchRecentPage)
 
     val from = today.minusDays(START_OVERDUE_DAYS).atStartOfDay(zone).toEpochSecond()
     val to = today.plusDays(START_UPCOMING_DAYS).atStartOfDay(zone).toEpochSecond()
     val milestones = projects.flatMap { project ->
         HolderNative.listMilestonesInRange(project.projectId, from, to).map { project to it }
     }
-    return StartScreenData(projects, recentCards, attentionMilestones(milestones, today, zone))
+    return StartScreenData(projects, recentCards, attentionMilestones(milestones, today, zone), recentSources)
 }
 
 /** A project's recent cards with their bodies, for the previews. A listing with bodies fails
@@ -124,10 +195,6 @@ internal fun recentItemsReadingEachBodyOnFailure(
             card.copy(content = body)
         }
     }
-
-/** Most recently edited first across every project, at most [limit]. */
-internal fun mergeRecentCards(cards: List<StartRecentCard>, limit: Int): List<StartRecentCard> =
-    cards.sortedByDescending { it.updatedAt }.take(limit)
 
 private val ATX_HEADING = Regex("^#{1,6}[ \t]+")
 private val LIST_MARKER = Regex("^([-*+]|\\d+[.)])[ \t]+(\\[[ xX]][ \t]+)?")

@@ -73,6 +73,13 @@ import team.holder.android.ui.deckAfterReload
 import team.holder.android.ui.initialDeckPage
 import team.holder.android.ui.resolve
 import team.holder.android.ui.sortKeyOrderedSiblings
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.runtime.produceState
+import android.widget.Toast
+import team.holder.android.CardPlacementIntent
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Swipeable card navigation: horizontal swipe moves between [cardId]'s siblings -- same
@@ -166,8 +173,15 @@ fun CardViewPagerScreen(
     onDeleted: () -> Unit,
     onBack: () -> Unit,
     onPageChanged: (cardId: String, title: String) -> Unit = { _, _ -> },
+    onHistoryClick: (cardId: String) -> Unit = {},
+    // A card moved into another from here: the lists showing it need reloading.
+    onMoved: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Bumped after a move from here, so the deck is rebuilt around the card where it now is.
+    var movedKey by remember { mutableStateOf(0) }
+    val deckKey = refreshKey to movedKey
     val swipeStyle by HolderSettings.cardSwipeStyle(context).collectAsState(initial = HolderCardSwipeStyle.SLIDE)
 
     // Keyed on cardId alone (not refreshKey): a refreshKey bump re-fetches and updates this in
@@ -178,7 +192,7 @@ fun CardViewPagerScreen(
     // and process death come back to the card swiped to, not the one first opened.
     var shownCardId by rememberSaveable(cardId) { mutableStateOf(cardId) }
 
-    LaunchedEffect(cardId, projectId, refreshKey) {
+    LaunchedEffect(cardId, projectId, deckKey) {
         // Cards may have been added, moved, trashed or deleted since the deck was built -- on
         // another device, arriving by sync (issue #104) -- so keep the shown card by identity,
         // or move to its nearest surviving sibling. Only the deck's level is read (issue #720).
@@ -379,6 +393,43 @@ fun CardViewPagerScreen(
             ?.copyCardId
     }
 
+    var movingCard by remember { mutableStateOf<HolderCard?>(null) }
+    movingCard?.let { card ->
+        val projectTitle by produceState("") {
+            value = runCatching { withContext(Dispatchers.IO) { HolderNative.getProject(projectId).name } }.getOrDefault("")
+        }
+        MoveIntoDialog(
+            projectId = projectId,
+            projectTitle = projectTitle,
+            refreshKey = refreshKey,
+            card = card,
+            onDismiss = { movingCard = null },
+            onMove = { target ->
+                movingCard = null
+                scope.launch(Dispatchers.Main.immediate) {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) {
+                            if (target == null) {
+                                HolderNative.moveCard(projectId, card.cardId, CardPlacementIntent.TO_PROJECT_ROOT)
+                            } else {
+                                HolderNative.moveCard(projectId, card.cardId, CardPlacementIntent.INTO, targetCardId = target.cardId)
+                            }
+                        }
+                    }
+                    val message = result.fold(
+                        onSuccess = { if (target == null) "Moved to $projectTitle" else "Moved into ${target.title}" },
+                        onFailure = { "Couldn't move card: ${it.message ?: it::class.java.simpleName}" },
+                    )
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    if (result.isSuccess) {
+                        movedKey++
+                        onMoved()
+                    }
+                }
+            },
+        )
+    }
+
     Scaffold(
         bottomBar = {
             if (!focusMode) Column {
@@ -399,37 +450,22 @@ fun CardViewPagerScreen(
                         TextButton(onClick = { onCompareConflict(copyId) }) { Text("Compare") }
                     }
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    CardViewActionButton(
-                        icon = {
-                            Icon(painterResource(R.drawable.ic_fullscreen), contentDescription = "Focus mode")
-                        },
-                        label = "Focus",
-                        onClick = { focusMode = true },
-                    )
-                    CardViewActionButton(
-                        icon = { Icon(painterResource(R.drawable.ic_flask), contentDescription = "Tools") },
-                        label = "Tools",
-                        onClick = { onConnectionsClick(currentCard.cardId) },
-                    )
-                    CardViewActionButton(
-                        icon = { Icon(Icons.Filled.Add, contentDescription = "New child card") },
-                        label = "Child",
-                        onClick = { onCreateChildCard(currentCard.cardId) },
-                    )
-                    CardViewActionButton(
-                        icon = { Icon(Icons.Filled.Edit, contentDescription = "Edit") },
-                        label = "Edit",
-                        onClick = { currentCardContent?.let { onEdit(currentCard.cardId, currentCard.title, it, null) } },
-                    )
+                // The cards either side, which a swipe goes to: one small row rather than a bar.
+                SiblingRow(
+                    previous = loadedDeck.getOrNull(pagerState.currentPage - 1),
+                    next = loadedDeck.getOrNull(pagerState.currentPage + 1),
+                    position = pagerState.currentPage + 1,
+                    count = loadedDeck.size,
+                    onGo = { delta -> scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + delta) } },
+                )
+            }
+        },
+        floatingActionButton = {
+            if (!focusMode) {
+                // The pencil always means write a new card; here, a child of this one. Edit is the
+                // word in the top bar, or a tap on the text.
+                FloatingActionButton(onClick = { onCreateChildCard(currentCard.cardId) }) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Write a child card")
                 }
             }
         },
@@ -569,7 +605,8 @@ fun CardViewPagerScreen(
                         cardId = card.cardId,
                         projectId = projectId,
                         cardTitle = card.title,
-                        refreshKey = refreshKey,
+                        // deckKey, not refreshKey: after a move from here, the card's place changes.
+                        refreshKey = deckKey,
                         // Only the front page's focus state/exit is real; a composed-but-not-current
                         // neighbor (beyondViewportPageCount = 1) can't be in focus mode at all.
                         focusMode = isFront && focusMode,
@@ -591,7 +628,49 @@ fun CardViewPagerScreen(
                         onCardCreated = { cardId, title, content -> onEdit(cardId, title, content, null) },
                         onDeleted = onDeleted,
                         onBack = onBack,
+                        // The rest are only real on the front page, as for focus mode.
+                        onDetails = { if (isFront) onConnectionsClick(card.cardId) },
+                        onHistory = { if (isFront) onHistoryClick(card.cardId) },
+                        onFocus = { if (isFront) focusMode = true },
+                        onMoveInto = { meta -> if (isFront) movingCard = meta },
                     )
+                }
+            }
+        }
+    }
+}
+
+/** "‹ New test   3 of 12   Test card 1 ›": the cards either side in this deck, tapped to go to
+ * them as a swipe would. Nothing when the card has no siblings. */
+@Composable
+private fun SiblingRow(previous: HolderCard?, next: HolderCard?, position: Int, count: Int, onGo: (delta: Int) -> Unit) {
+    if (count < 2) {
+        Box(Modifier.navigationBarsPadding())
+        return
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 4.dp),
+    ) {
+        Box(Modifier.weight(1f)) {
+            previous?.let {
+                TextButton(onClick = { onGo(-1) }) {
+                    Text("‹ ${it.title.ifEmpty { "Card" }}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Text(
+            "$position of $count",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            next?.let {
+                TextButton(onClick = { onGo(1) }) {
+                    Text("${it.title.ifEmpty { "Card" }} ›", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

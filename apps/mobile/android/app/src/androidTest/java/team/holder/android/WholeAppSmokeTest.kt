@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -75,8 +76,8 @@ class WholeAppSmokeTest {
         awaitText("Home")
         composeRule.onNodeWithText("Home").performClick()
 
-        awaitContentDescription("New card")
-        composeRule.onNodeWithContentDescription("New card").performClick()
+        awaitContentDescription("Write a card")
+        composeRule.onNodeWithContentDescription("Write a card").performClick()
         awaitTextFields()
 
         val fields = composeRule.onAllNodes(hasSetTextAction())
@@ -89,7 +90,9 @@ class WholeAppSmokeTest {
         composeRule.onNodeWithText(title).performClick()
         awaitText(initialBody)
         awaitContentDescription("Edit")
-        composeRule.onNodeWithContentDescription("Edit").performClick()
+        // The pager also draws the cards either side, each with its own Edit, off screen.
+        val edits = composeRule.onAllNodesWithContentDescription("Edit")
+        (0 until edits.fetchSemanticsNodes().size).map { edits[it] }.first { it.isDisplayed() }.performClick()
         awaitTextFields()
 
         composeRule
@@ -197,8 +200,8 @@ class WholeAppSmokeTest {
         composeRule.onNodeWithContentDescription("Projects").performClick()
         awaitText("Home")
         composeRule.onNodeWithText("Home").performClick()
-        awaitContentDescription("New card")
-        composeRule.onNodeWithContentDescription("New card").performClick()
+        awaitContentDescription("Write a card")
+        composeRule.onNodeWithContentDescription("Write a card").performClick()
         awaitTextFields()
 
         val fields = composeRule.onAllNodes(hasSetTextAction())
@@ -225,7 +228,8 @@ class WholeAppSmokeTest {
             composeRule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("$title\nCaptured from the start screen.")
-        composeRule.onNodeWithText("Save card").performClick()
+        // The box saves as it goes, like the editor; Done finishes the card.
+        composeRule.onNodeWithContentDescription("Done").performClick()
 
         // The new card lands at the top of Recent, and opens in the ordinary card view.
         awaitText(title)
@@ -242,9 +246,9 @@ class WholeAppSmokeTest {
      * editor (or card view) stays on screen until the save and the navigation finish, showing
      * the same title. On a slow phone (Android 9, moto g6 plus) the save outlasts Compose's idle
      * wait, and a tap on "the title" landed on the editor's title field instead of the row.
-     * "New card" is only on the list; one match for the title means the other screen is gone. */
+     * The pencil is on the list, not the editor; one match for the title means the other screen is gone. */
     private fun awaitCardListRow(title: String) = composeRule.waitUntil(timeoutMillis = settleTimeoutMs) {
-        composeRule.onAllNodesWithContentDescription("New card").fetchSemanticsNodes().isNotEmpty() &&
+        composeRule.onAllNodesWithContentDescription("Write a card").fetchSemanticsNodes().isNotEmpty() &&
             composeRule.onAllNodesWithText(title).fetchSemanticsNodes().size == 1
     }
 

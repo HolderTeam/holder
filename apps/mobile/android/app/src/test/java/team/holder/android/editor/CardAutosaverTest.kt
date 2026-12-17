@@ -127,6 +127,15 @@ class CardAutosaverTest {
     }
 
     @Test
+    fun blankNewCardLeavesNoRecoveryCopyWhenTheAppStops() {
+        val saver = autosaver(cardId = null)
+        saver.onEdited(snap("# Untitled", blank = true))
+        saver.writeRecoveryNow()
+        // A copy here would be replayed as an empty card on the next start.
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
     fun ensureCreatedCreatesEvenWithNothingTyped() = runBlocking {
         val saver = autosaver(cardId = null)
         assertEquals("new-1", saver.ensureCreated(snap("Untitled", blank = true)))

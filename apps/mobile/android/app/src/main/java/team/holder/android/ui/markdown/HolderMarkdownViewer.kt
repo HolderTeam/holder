@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,8 +47,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -101,8 +104,8 @@ import org.commonmark.node.Paragraph
 import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.SourceSpans
 import org.commonmark.node.StrongEmphasis
-import org.commonmark.node.ThematicBreak
 import org.commonmark.node.Text as MdText
+import org.commonmark.node.ThematicBreak
 import org.commonmark.parser.IncludeSourceSpans
 import org.commonmark.parser.Parser
 import org.commonmark.parser.delimiter.DelimiterProcessor
@@ -111,6 +114,7 @@ import team.holder.android.CardReferenceResolution
 import team.holder.android.HolderAsset
 import team.holder.android.HolderNative
 import team.holder.android.R
+import team.holder.android.resource.attachmentDisplayName
 import team.holder.android.resource.openResourceExternally
 import team.holder.android.ui.screens.PdfAttachmentViewer
 
@@ -265,6 +269,9 @@ fun HolderMarkdownViewer(
     // (already translated past any wikilink rewriting -- see translateToOriginalOffset) when a
     // tap lands on plain rendered text, outside any link/tag span. See click_to_edit_position.md.
     onRequestEditAt: ((Int) -> Unit)? = null,
+    // Null leaves to-do boxes read-only. Fires with the offset into `markdown` of the `[` of the
+    // box that was tapped.
+    onToggleTask: ((Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -314,6 +321,10 @@ fun HolderMarkdownViewer(
         { rewrittenOffset: Int -> callback(translateToOriginalOffset(rewrittenOffset, preprocessed.substitutions)) }
     }
 
+    val translatedOnToggleTask: ((Int) -> Unit)? = onToggleTask?.let { callback ->
+        { rewrittenOffset: Int -> callback(translateToOriginalOffset(rewrittenOffset, preprocessed.substitutions)) }
+    }
+
     val onWikilinkClick: (String) -> Unit = { target ->
         scope.launch {
             val resolution = runCatching {
@@ -348,7 +359,7 @@ fun HolderMarkdownViewer(
 
     Column(modifier = modifier) {
         for (node in document.children()) {
-            MarkdownBlock(projectId, preprocessed.text, node, onWikilinkClick, onUrlClick, cardTags, onNavigateToTag, translatedOnRequestEditAt)
+            MarkdownBlock(projectId, preprocessed.text, node, onWikilinkClick, onUrlClick, cardTags, onNavigateToTag, translatedOnRequestEditAt, translatedOnToggleTask)
         }
     }
 
@@ -393,6 +404,7 @@ private fun MarkdownBlock(
     cardTags: Set<String>,
     onTagClick: (String) -> Unit,
     onRequestEditAt: ((Int) -> Unit)?,
+    onToggleTask: ((Int) -> Unit)? = null,
 ) {
     val linkColor = MaterialTheme.colorScheme.primary
     when (node) {
@@ -448,13 +460,31 @@ private fun MarkdownBlock(
                     val checked = (item.firstChild as? TaskListItemMarker)?.isChecked
                     Row(modifier = Modifier.padding(vertical = 2.dp)) {
                         if (checked != null) {
-                            Checkbox(checked = checked, onCheckedChange = null)
+                            // The item's source starts at its bullet, so the first `[` after
+                            // it is the box itself.
+                            val boxAt = item.sourceSpans.firstOrNull()?.inputIndex?.let { source.indexOf('[', it) }
+                            val canToggle = onToggleTask != null && boxAt != null && boxAt >= 0
+                            // Drawn at bullet size and lined up with the item's first line, but
+                            // the whole square beside it takes the tap, for a bigger target.
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .then(
+                                        if (canToggle) {
+                                            Modifier.toggleable(value = checked, role = Role.Checkbox) { onToggleTask(boxAt) }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            ) {
+                                Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(top = 4.dp))
+                            }
                         } else {
                             Text("•  ", modifier = Modifier.padding(top = 4.dp))
                         }
                         Column {
                             for (child in item.children()) {
-                                MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                                MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt, onToggleTask)
                             }
                         }
                     }
@@ -470,7 +500,7 @@ private fun MarkdownBlock(
                             Text("${number++}.  ", modifier = Modifier.padding(top = 4.dp))
                             Column {
                                 for (child in item.children()) {
-                                    MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                                    MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt, onToggleTask)
                                 }
                             }
                         }
@@ -485,7 +515,7 @@ private fun MarkdownBlock(
                 .padding(8.dp),
         ) {
             for (child in node.children()) {
-                MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt, onToggleTask)
             }
         }
         is Alert -> {
@@ -501,7 +531,7 @@ private fun MarkdownBlock(
                 Column(modifier = Modifier.padding(8.dp)) {
                     Text(label, color = alertColor, fontWeight = FontWeight.Bold)
                     for (child in node.children()) {
-                        MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+                        MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt, onToggleTask)
                     }
                 }
             }
@@ -551,7 +581,7 @@ private fun MarkdownBlock(
             }
         }
         else -> for (child in node.children()) {
-            MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt)
+            MarkdownBlock(projectId, source, child, onWikilinkClick, onUrlClick, cardTags, onTagClick, onRequestEditAt, onToggleTask)
         }
     }
 }
@@ -869,6 +899,8 @@ internal fun ResourceImage(
     modifier: Modifier = Modifier,
     maxDimensionPx: Int = 1600,
     onClick: (() -> Unit)? = null,
+    // Crop for a square thumbnail, such as the card's attachment strip; Fit everywhere else.
+    contentScale: ContentScale = ContentScale.Fit,
 ) {
     val context = LocalContext.current
     var state by remember(resourceId, maxDimensionPx) { mutableStateOf<ResourceImageState>(ResourceImageState.Loading) }
@@ -880,7 +912,7 @@ internal fun ResourceImage(
                 val cacheFile = resourceImageCacheFile(context, resourceId)
                 if (!cacheFile.exists()) {
                     val resource = HolderNative.getResource(projectId, resourceId)
-                    val asset = resource.assets.firstOrNull() ?: error("resource has no asset")
+                    val asset = resource.assets.firstOrNull() ?: error("its file is missing")
                     val placement = asset.placements.firstOrNull() ?: error("asset has no placement")
                     cacheFile.parentFile?.mkdirs()
                     HolderNative.retrieveAsset(resourceId, asset.assetId, placement.placementId, cacheFile.absolutePath)
@@ -907,6 +939,7 @@ internal fun ResourceImage(
         is ResourceImageState.Loaded -> Image(
             bitmap = current.bitmap,
             contentDescription = altText,
+            contentScale = contentScale,
             modifier = clickableModifier,
         )
     }
@@ -956,11 +989,11 @@ internal fun rememberResourceAttachmentKind(projectId: String, resourceId: Strin
     LaunchedEffect(projectId, resourceId, label) {
         kind = runCatching {
             withContext(Dispatchers.IO) {
-                HolderNative.getResource(projectId, resourceId).assets.firstOrNull() ?: error("resource has no asset")
+                HolderNative.getResource(projectId, resourceId).assets.firstOrNull() ?: error("its file is missing")
             }
         }.fold(
             onSuccess = { asset ->
-                val name = asset.originalFilename.ifBlank { label }
+                val name = attachmentDisplayName(asset.originalFilename.ifBlank { label })
                 when {
                     asset.mediaType.startsWith("image/") -> ResourceAttachmentKind.Image(asset.mediaType)
                     asset.mediaType.equals("application/pdf", ignoreCase = true) -> ResourceAttachmentKind.Pdf(asset, name)

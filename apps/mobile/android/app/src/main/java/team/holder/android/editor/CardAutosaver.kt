@@ -179,6 +179,8 @@ class CardAutosaver(
     private fun writeRecovery() {
         if (discarded) return
         val snap = latest ?: return
+        // A new card with nothing typed: a copy would come back as an empty card on the next start.
+        if (cardId == null && snap.blank) return
         runCatching {
             store.write(
                 EditorRecoveryStore.Draft(

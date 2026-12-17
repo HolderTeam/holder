@@ -269,7 +269,7 @@ class ResourceAttachmentViewerTest {
         composeRule.onNode(toggle).assertIsNotSelected().performClick()
         composeRule.waitUntil(backgroundWorkTimeoutMs) { composeRule.onNode(toggle and isSelected()).isDisplayed() }
         composeRule.onNodeWithContentDescription("Back").performClick()
-        awaitText("Detach")
+        awaitText("Remove")
         composeRule.onNodeWithText("Extract text").assertDoesNotExist()
         val failure = runCatching { runBlocking { recognizeImageAttachment(context, card.projectId, resourceId) } }
             .exceptionOrNull()

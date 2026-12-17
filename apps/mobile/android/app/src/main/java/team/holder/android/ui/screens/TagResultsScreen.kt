@@ -7,8 +7,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -36,6 +38,8 @@ import team.holder.android.ui.LoadState
 fun TagResultsScreen(
     projectId: String,
     tag: String,
+    // The pencil: write a card with this tag already in it.
+    onWriteCard: () -> Unit = {},
     onNavigateToCard: (cardId: String, title: String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -60,6 +64,11 @@ fun TagResultsScreen(
                     }
                 },
             )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = onWriteCard) {
+                Icon(Icons.Filled.Edit, contentDescription = "Write a card tagged #$tag")
+            }
         },
     ) { innerPadding ->
         when (val current = state) {

@@ -70,6 +70,15 @@ import team.holder.android.ui.cardSequenceLinks
 import team.holder.android.ui.markdown.ResourceAttachmentKind
 import team.holder.android.ui.markdown.ResourceImage
 import team.holder.android.ui.markdown.rememberResourceAttachmentKind
+import team.holder.android.ui.CardTags
+import team.holder.android.OnDeviceMlKit
+import team.holder.android.rememberOnDeviceMlKitLauncher
+import team.holder.android.language.LanguageIdentificationDialog
+import team.holder.android.language.cardProse
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.saveable.rememberSaveable
 
 /**
  * The card inspector/dashboard: where a card stops being a note and becomes an object in
@@ -105,51 +114,18 @@ fun ToolsScreen(
     var linksState by remember(cardId) { mutableStateOf<LoadState<HolderCardLinks>>(LoadState.Loading) }
     var milestones by remember(cardId) { mutableStateOf<List<HolderMilestone>>(emptyList()) }
     var historySummary by remember(cardId) { mutableStateOf<HistorySummary?>(null) }
-    var tags by remember(cardId) { mutableStateOf<List<String>>(emptyList()) }
-    var removableTags by remember(cardId) { mutableStateOf<List<String>>(emptyList()) }
-    var projectTags by remember(projectId) { mutableStateOf<List<String>>(emptyList()) }
-    var tagRefreshKey by remember { mutableStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val mlKitAllowed by remember(context) { OnDeviceMlKit.allowed(context) }.collectAsState(initial = null)
+    // Saveable so rotation keeps the result dialog open; identifying again is quick.
+    var identifying by rememberSaveable(cardId) { mutableStateOf(false) }
+    val identifyLanguage = rememberOnDeviceMlKitLauncher { identifying = true }
+    LaunchedEffect(mlKitAllowed) { if (mlKitAllowed == false) identifying = false }
+    var content by remember(cardId, refreshKey) { mutableStateOf<String?>(null) }
+    LaunchedEffect(cardId, projectId, refreshKey) {
+        content = runCatching { withContext(Dispatchers.IO) { HolderNative.getCardContent(projectId, cardId) } }.getOrNull()
+    }
     val scope = rememberCoroutineScope()
-
-    suspend fun refreshTags() {
-        // removableTags are the ones removeCardTag would take off the card. They drive which chips
-        // get a remove ("x") control at all, rather than showing one on every chip and letting
-        // removal fail reactively.
-        runCatching {
-            withContext(Dispatchers.IO) { HolderNative.cardTags(projectId, cardId) }
-        }.onSuccess { cardTags ->
-            tags = cardTags.tags
-            removableTags = cardTags.removable
-        }
-    }
-
-    fun addTag(tag: String) {
-        if (tag.isBlank()) return
-        scope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) { HolderNative.addCardTag(projectId, cardId, tag) }
-            }
-            result.onFailure {
-                snackbarHostState.showSnackbar("\"$tag\" isn't a valid tag.")
-            }
-            refreshTags()
-            tagRefreshKey++ // Re-fetch project tags too -- a brand new tag should appear as a suggestion later.
-        }
-    }
-
-    fun removeTag(tag: String) {
-        scope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) { HolderNative.removeCardTag(projectId, cardId, tag) }
-            }.getOrNull()
-            if (result == HolderNative.RemoveTagResult.PRESENT_OUTSIDE_EDITABLE_TAG_LINE) {
-                snackbarHostState.showSnackbar("\"$tag\" appears in the card text -- edit it there to remove it.")
-            } else {
-                refreshTags()
-            }
-        }
-    }
 
     LaunchedEffect(cardId, projectId, refreshKey) {
         val loaded = runCatching { withContext(Dispatchers.IO) { HolderNative.getCard(projectId, cardId) } }
@@ -158,12 +134,6 @@ fun ToolsScreen(
         val around = runCatching { withContext(Dispatchers.IO) { HolderNative.cardNeighbours(projectId, cardId) } }
         around.exceptionOrNull()?.let { if (it is CancellationException) throw it }
         neighbours = around.getOrNull()
-    }
-    LaunchedEffect(cardId, refreshKey) { refreshTags() }
-    LaunchedEffect(projectId, refreshKey, tagRefreshKey) {
-        projectTags = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.listProjectTags(projectId) }
-        }.getOrDefault(emptyList()).map { it.tag }
     }
     LaunchedEffect(cardId, refreshKey) {
         linksState = runCatching {
@@ -195,9 +165,9 @@ fun ToolsScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(cardTitle.ifEmpty { "Card" })
+                        Text(cardTitle.ifEmpty { "Card" }, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "Tools",
+                            "Details",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -232,8 +202,8 @@ fun ToolsScreen(
                     onClick = onMilestonesClick,
                 )
                 ToolsBarButton(
-                    icon = { Icon(painterResource(R.drawable.ic_file), contentDescription = "Resources") },
-                    label = "Resources",
+                    icon = { Icon(painterResource(R.drawable.ic_file), contentDescription = "Attachments") },
+                    label = "Attachments",
                     onClick = onResourcesClick,
                 )
             }
@@ -251,14 +221,25 @@ fun ToolsScreen(
             }
 
             item {
-                TagsRow(
-                    tags = tags,
-                    removableTags = removableTags,
-                    suggestions = projectTags,
-                    onAdd = ::addTag,
-                    onRemove = ::removeTag,
+                CardTags(
+                    projectId = projectId,
+                    cardId = cardId,
+                    refreshKey = refreshKey,
                     onTagClick = onTagClick,
+                    onMessage = { scope.launch { snackbarHostState.showSnackbar(it) } },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+            }
+            // Moved here from the card's menu: a detail about the card, not something done often.
+            if (mlKitAllowed != false) {
+                item {
+                    TextButton(
+                        onClick = { identifyLanguage(cardId) },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Text("Identify language")
+                    }
+                }
             }
 
             val connectionsVisible = when (linksState) {
@@ -293,7 +274,7 @@ fun ToolsScreen(
             val resourcesVisible = linksState is LoadState.Loading || !resourceAttachments.isNullOrEmpty()
             if (resourcesVisible) {
                 item {
-                    ToolTile(title = "Resources", onClick = onResourcesClick) {
+                    ToolTile(title = "Attachments", onClick = onResourcesClick) {
                         when (linksState) {
                             is LoadState.Loading -> LoadingLine()
                             else -> ResourcesTileBody(projectId, requireNotNull(resourceAttachments))
@@ -302,6 +283,15 @@ fun ToolsScreen(
                 }
             }
         }
+    }
+
+    IdentifyLanguageResult(identifying, mlKitAllowed, content) { identifying = false }
+}
+
+@Composable
+private fun IdentifyLanguageResult(identifying: Boolean, allowed: Boolean?, content: String?, onDone: () -> Unit) {
+    if (identifying && allowed == true && content != null) {
+        LanguageIdentificationDialog(cardProse(content)) { onDone() }
     }
 }
 
@@ -513,103 +503,4 @@ private fun CardVitalsLine(card: HolderCard, historySummary: HistorySummary?, on
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     )
-}
-
-/** Tags as removable chips, always visible right at the top of the page -- small, cheap, and
- * glanceable enough that, unlike Connections/Resources/Milestones, they don't need a dedicated
- * destination screen for *managing* them. Tapping a chip's body (not its "x") goes to the same
- * cards-with-this-tag list reached by tapping a #tag inline in the card body -- tags are still
- * a real navigable connection, just to a set of cards rather than one. Tapping "+" opens an
- * inline text field with live suggestions from the project's other tags (tap one to add it
- * directly), rather than navigating away.
- *
- * A chip only gets a remove ("x") control when the tag is in [removableTags] -- i.e. it's on the
- * card's trailing tag line and nowhere else, so removeCardTag will take it off the card. A tag
- * also written in prose gets no "x" at all, rather than one that's greyed out or that fails when tapped: an
- * always-present control that sometimes silently doesn't work reads as broken, whereas a chip
- * that simply has no remove control doesn't promise anything it can't deliver. The reactive
- * snackbar in onRemove stays as a defensive fallback (e.g. removableTags going stale between a
- * fetch and a tap), not the primary signal anymore.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TagsRow(
-    tags: List<String>,
-    removableTags: List<String>,
-    suggestions: List<String>,
-    onAdd: (String) -> Unit,
-    onRemove: (String) -> Unit,
-    onTagClick: (String) -> Unit,
-) {
-    var adding by remember { mutableStateOf(false) }
-    var input by remember { mutableStateOf("") }
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-
-    fun submit(tag: String) {
-        val trimmed = tag.trim()
-        if (trimmed.isNotEmpty()) onAdd(trimmed)
-        input = ""
-        adding = false
-        keyboard?.hide()
-    }
-
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        tags.forEach { tag ->
-            InputChip(
-                selected = false,
-                onClick = { onTagClick(tag) },
-                label = { Text(tag) },
-                trailingIcon = if (tag in removableTags) {
-                    {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Remove $tag",
-                            modifier = Modifier.size(16.dp).clickable { onRemove(tag) },
-                        )
-                    }
-                } else {
-                    null
-                },
-            )
-        }
-        if (adding) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text("Tag") },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit(input) }),
-                modifier = Modifier.focusRequester(focusRequester),
-            )
-        } else {
-            AssistChip(
-                onClick = { adding = true },
-                label = { Text("Add tag") },
-                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            )
-        }
-    }
-
-    if (adding) {
-        LaunchedEffect(Unit) { focusRequester.requestFocus() }
-        val matches = suggestions
-            .filter { it !in tags && (input.isBlank() || it.startsWith(input.trim(), ignoreCase = true)) }
-            .take(5)
-        if (matches.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-            ) {
-                matches.forEach { suggestion ->
-                    AssistChip(onClick = { submit(suggestion) }, label = { Text(suggestion) })
-                }
-            }
-        }
-    }
 }

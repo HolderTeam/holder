@@ -28,6 +28,8 @@ object HolderSettings {
     private val SEPARATE_TITLE_ENABLED = booleanPreferencesKey("separate_title_enabled")
     private val GIT_BACKGROUND_SYNC_ENABLED = booleanPreferencesKey("git_background_sync_enabled")
     private val GIT_BACKGROUND_SYNC_INTERVAL_MINUTES = intPreferencesKey("git_background_sync_interval_minutes")
+    private val START_KEYBOARD_PORTRAIT = intPreferencesKey("start_keyboard_height_portrait")
+    private val START_KEYBOARD_LANDSCAPE = intPreferencesKey("start_keyboard_height_landscape")
     private val THEME_OPTION = stringPreferencesKey("theme_option")
     private val FONT_SIZE_OPTION = stringPreferencesKey("font_size_option")
     private val FONT_FAMILY_OPTION = stringPreferencesKey("font_family_option")
@@ -45,6 +47,8 @@ object HolderSettings {
     private val SNAPSHOT_CONSECUTIVE_FAILURES = intPreferencesKey("snapshot_consecutive_failures")
     private val START_DRAFT = stringPreferencesKey("start_draft")
     private val START_DRAFT_PROJECT_ID = stringPreferencesKey("start_draft_project_id")
+    private val START_CARD_PROJECT_ID = stringPreferencesKey("start_card_project_id")
+    private val START_CARD_ID = stringPreferencesKey("start_card_id")
     private val EDITOR_SESSION_PROJECT_ID = stringPreferencesKey("editor_session_project_id")
     private val EDITOR_SESSION_CARD_ID = stringPreferencesKey("editor_session_card_id")
     private val EDITOR_SESSION_RECOVERY_KEY = stringPreferencesKey("editor_session_recovery_key")
@@ -356,8 +360,39 @@ object HolderSettings {
     private val GITHUB_BACKFILL_OFFER_SHOWN = booleanPreferencesKey("github_backfill_offer_shown")
     private val LAST_SNAPSHOT_MAX_UPDATED_AT = longPreferencesKey("last_snapshot_max_updated_at")
 
+    /** How many times a help box ("What is a Project?", "What is a Card?") has been shown open by
+     * itself, by topic. See [team.holder.android.ui.rememberHelpState]. */
+    fun helpViews(context: Context, topic: String): Flow<Int> =
+        context.settingsDataStore.data.map { it[intPreferencesKey("${topic}_help_views")] ?: 0 }
+
+    suspend fun setHelpViews(context: Context, topic: String, views: Int) {
+        context.settingsDataStore.edit { it[intPreferencesKey("${topic}_help_views")] = views }
+    }
+
     /** The start screen's unsaved quick-entry text, kept across app restarts. Device-local and
      * transient on purpose: it becomes a real card (in the project files) only when saved. */
+    /** The card being written in the start page's box (project, card), until its Done. */
+    fun startCard(context: Context): Flow<Pair<String, String>?> =
+        context.settingsDataStore.data.map { prefs ->
+            val projectId = prefs[START_CARD_PROJECT_ID]
+            val cardId = prefs[START_CARD_ID]
+            if (projectId != null && cardId != null) projectId to cardId else null
+        }
+
+    suspend fun setStartCard(context: Context, projectId: String?, cardId: String?) {
+        context.settingsDataStore.edit {
+            if (projectId == null || cardId == null) {
+                it.remove(START_CARD_PROJECT_ID)
+                it.remove(START_CARD_ID)
+            } else {
+                it[START_CARD_PROJECT_ID] = projectId
+                it[START_CARD_ID] = cardId
+            }
+        }
+    }
+
+    /** Text left in the start page's box by a version that kept it as a draft rather than a
+     * card; read once, to turn it into a card. */
     fun startDraft(context: Context): Flow<String> =
         context.settingsDataStore.data.map { it[START_DRAFT] ?: "" }
 
@@ -368,6 +403,15 @@ object HolderSettings {
     }
 
     /** The project last picked for the start screen's quick entry; null means Home. */
+    /** The keyboard's full height in pixels, last seen on the start page in this orientation,
+     * so the writing box can rest at the size it will have with the keyboard up. 0 if never seen. */
+    fun startKeyboardHeight(context: Context, landscape: Boolean): Flow<Int> =
+        context.settingsDataStore.data.map { it[if (landscape) START_KEYBOARD_LANDSCAPE else START_KEYBOARD_PORTRAIT] ?: 0 }
+
+    suspend fun setStartKeyboardHeight(context: Context, landscape: Boolean, height: Int) {
+        context.settingsDataStore.edit { it[if (landscape) START_KEYBOARD_LANDSCAPE else START_KEYBOARD_PORTRAIT] = height }
+    }
+
     fun startDraftProjectId(context: Context): Flow<String?> =
         context.settingsDataStore.data.map { it[START_DRAFT_PROJECT_ID] }
 

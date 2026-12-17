@@ -19,7 +19,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import team.holder.android.ui.screens.CardViewScreen
+import team.holder.android.ui.screens.ToolsScreen
 
 @RunWith(AndroidJUnit4::class)
 class IdentifyLanguageUiTest {
@@ -57,29 +57,28 @@ class IdentifyLanguageUiTest {
         val project = HolderNative.createProject("Language project")
         val card = HolderNative.createCard(project.projectId, "Le marché", markdown)
         restoration.setContent {
-            CardViewScreen(
+            ToolsScreen(
                 cardId = card.cardId,
                 projectId = project.projectId,
                 cardTitle = "Le marché",
                 refreshKey = Unit,
-                focusMode = false,
-                onExitFocusMode = {},
-                onEditRequested = {},
                 onNavigateToCard = { _, _ -> },
-                onNavigateToTag = {},
-                onCardCreated = { _, _, _ -> },
-                onDeleted = {},
+                onConnectionsClick = {},
+                onResourcesClick = {},
+                onMilestonesClick = {},
+                onHistoryClick = {},
+                onTagClick = {},
                 onBack = {},
             )
         }
+        // Identify language is on the card's Details page.
         composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithText("pommes", substring = true).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Add tag").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("More options").performClick()
     }
 
     @Test
-    fun cardMenuNamesTheLanguage() {
+    fun detailsNamesTheLanguage() {
         runBlocking { OnDeviceMlKit.setAllowed(context, true) }
         showCard(FRENCH)
         composeRule.onNodeWithText("Identify language").performClick()
@@ -91,7 +90,7 @@ class IdentifyLanguageUiTest {
     fun strictPrivacyHidesTheAction() {
         runBlocking { OnDeviceMlKit.setAllowed(context, false) }
         showCard("# Le marché\n\nNous avons acheté des pommes.")
-        composeRule.onNodeWithText("Delete").assertIsDisplayed()
+        composeRule.onNodeWithText("Add tag").assertIsDisplayed()
         composeRule.onAllNodesWithText("Identify language").assertCountEquals(0)
     }
 
