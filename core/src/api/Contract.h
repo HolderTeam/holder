@@ -179,22 +179,22 @@ struct UsableTitle {
 };
 
 /// Stable fact identity.
-enum class TitleSourceTextAvailableKind { TitleSourceTextAvailable };
+enum class SourceTextAvailableKind { SourceTextAvailable };
 
-/// Whether this title request has source text that can be passed to a model.
-struct TitleSourceTextAvailable {
-  TitleSourceTextAvailableKind kind =
-      TitleSourceTextAvailableKind::TitleSourceTextAvailable; ///< Stable fact identity.
+/// Whether nonblank source text is available for the input in focus.
+struct SourceTextAvailable {
+  SourceTextAvailableKind kind =
+      SourceTextAvailableKind::SourceTextAvailable; ///< Stable fact identity.
   bool value{}; ///< True when the source has nonblank text.
 };
 
 /// Stable fact identity.
-enum class TitleModelReadyKind { TitleModelReady };
+enum class ReadyModelKind { ModelReady };
 
-/// A model selected and available for this title request.
-struct TitleModelReady {
-  TitleModelReadyKind kind = TitleModelReadyKind::TitleModelReady; ///< Stable fact identity.
-  std::string value; ///< The selected runner and model reference.
+/// A model selected and available for this planning request.
+struct ReadyModel {
+  ReadyModelKind kind = ReadyModelKind::ModelReady; ///< Stable fact identity.
+  std::string value; ///< An opaque binding identifier that Actions resolve within this request.
 };
 
 using Fact = std::variant<
@@ -202,8 +202,8 @@ using Fact = std::variant<
     SourceLanguage,
     OcrConfiguration,
     UsableTitle,
-    TitleSourceTextAvailable,
-    TitleModelReady>;
+    SourceTextAvailable,
+    ReadyModel>;
 
 /// Observed facts for one input and run.
 struct State {
@@ -216,8 +216,8 @@ enum class KnownFactKind {
   DocumentSourceLanguage,
   OcrConfiguration,
   TitleUsable,
-  TitleSourceTextAvailable,
-  TitleModelReady
+  SourceTextAvailable,
+  ModelReady
 };
 
 /// A condition requiring a value of the specified fact kind.
@@ -242,8 +242,8 @@ enum class ObserveFactKind {
   DocumentSourceLanguage,
   OcrConfiguration,
   TitleUsable,
-  TitleSourceTextAvailable,
-  TitleModelReady
+  SourceTextAvailable,
+  ModelReady
 };
 
 /// An effect whose value can only be supplied by execution.

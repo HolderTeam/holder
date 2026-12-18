@@ -403,7 +403,7 @@ TEST_CASE("NudgeService tries the model when the card has no heading", "[ai][nud
   insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
   std::string opening;
   bool model_fails = false;
-  SECTION("Prose only") {}
+  SECTION("Fenced JSON supplies suggestions for prose without a heading") {}
   SECTION("Greeting before prose") { opening = "Dear Sam,\n\n"; }
   SECTION("Model failure falls back to stock suggestions") { model_fails = true; }
   write_card_markdown(

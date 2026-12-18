@@ -808,9 +808,11 @@ nlohmann::json NudgeService::build_nudge_meta_json(const NudgeCandidateInput& in
   const auto body = load_card_body(db_, input.project_id, input.card_id.value()).value_or("");
   const auto current_title = input.facts.value("title", "");
   const Effect observes_title{std::nullopt, Observe{ObserveFactKind::TitleUsable}};
-  const Effect observes_model{std::nullopt, Observe{ObserveFactKind::TitleModelReady}};
-  const Condition needs_source_text{TitleSourceTextAvailable{.value = true}, std::nullopt};
-  const Condition needs_model{std::nullopt, Known{KnownFactKind::TitleModelReady}};
+  const Effect observes_model{std::nullopt, Observe{ObserveFactKind::ModelReady}};
+  const Condition needs_source_text{SourceTextAvailable{.value = true}, std::nullopt};
+  const Condition needs_model{std::nullopt, Known{KnownFactKind::ModelReady}};
+  const std::string model_binding = "card_title";
+  std::optional<std::string> bound_model_ref;
   const auto observe_title = [](TitleOptions titles, std::string detail) -> TitleObservation {
     return {{UsableTitle{.value = titles.front()}}, std::move(detail), false, std::move(titles)};
   };
@@ -826,17 +828,14 @@ nlohmann::json NudgeService::build_nudge_meta_json(const NudgeCandidateInput& in
        [&](const State&) -> TitleObservation {
          const auto model = pick_local_model_for_nudges();
          if (!model || model->runner == nullptr) return {{}, "No local title model available."};
-         return {
-             {TitleModelReady{
-                 .value = llm::make_runner_model_ref(model->runner_id, model->model_name)
-             }},
-             "Local title model is available."
-         };
+         bound_model_ref = llm::make_runner_model_ref(model->runner_id, model->model_name);
+         return {{ReadyModel{.value = model_binding}}, "Local title model is available."};
        }},
       {{"generate_card_title", {needs_model}, {observes_title}, 10},
        [&](const State& state) -> TitleObservation {
-         const auto& model_ref = planning::find<TitleModelReady>(state)->value;
-         const auto model = llm::resolve_configured_runner_model(model_ref, runner_registry_);
+         const auto& binding = planning::find<ReadyModel>(state)->value;
+         if (binding != model_binding) return {{}, "No local title model for this binding."};
+         const auto model = llm::resolve_configured_runner_model(bound_model_ref, runner_registry_);
          if (!model) return {{}, "The selected local title runner is no longer available."};
          auto titles = generate_card_titles(*model, current_title, body);
          if (titles.empty()) return {{}, "The model returned no usable titles."};
@@ -854,7 +853,7 @@ nlohmann::json NudgeService::build_nudge_meta_json(const NudgeCandidateInput& in
 
   const std::atomic<bool> stop{false};
   const auto result = planning::execute(
-      {{TitleSourceTextAvailable{.value = !trim_copy(body).empty()}}},
+      {{SourceTextAvailable{.value = !trim_copy(body).empty()}}},
       {{{std::nullopt, Known{KnownFactKind::TitleUsable}}}},
       std::move(actions),
       stop

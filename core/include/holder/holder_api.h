@@ -244,8 +244,8 @@ typedef enum holder_fact_tag {
   HOLDER_FACT_SOURCE_LANGUAGE = 2,
   HOLDER_FACT_OCR_CONFIGURATION = 3,
   HOLDER_FACT_USABLE_TITLE = 4,
-  HOLDER_FACT_TITLE_SOURCE_TEXT_AVAILABLE = 5,
-  HOLDER_FACT_TITLE_MODEL_READY = 6,
+  HOLDER_FACT_SOURCE_TEXT_AVAILABLE = 5,
+  HOLDER_FACT_READY_MODEL = 6,
   HOLDER_FACT_MAX_ENUM = 0x7FFFFFFF
 } holder_fact_tag;
 typedef struct holder_fact {
@@ -255,8 +255,8 @@ typedef struct holder_fact {
     const struct holder_source_language* source_language;
     const struct holder_ocr_configuration* ocr_configuration;
     const struct holder_usable_title* usable_title;
-    const struct holder_title_source_text_available* title_source_text_available;
-    const struct holder_title_model_ready* title_model_ready;
+    const struct holder_source_text_available* source_text_available;
+    const struct holder_ready_model* ready_model;
   } value;
 } holder_fact;
 typedef struct holder_fact_list {
@@ -324,34 +324,33 @@ typedef struct holder_usable_title {
 } holder_usable_title;
 
 /* Stable fact identity. */
-typedef enum holder_title_source_text_available_kind {
-  HOLDER_TITLE_SOURCE_TEXT_AVAILABLE_KIND_DEFAULT = 0, /* title.source_text_available */
-  HOLDER_TITLE_SOURCE_TEXT_AVAILABLE_KIND_TITLE_SOURCE_TEXT_AVAILABLE = 1,
-  HOLDER_TITLE_SOURCE_TEXT_AVAILABLE_KIND_MAX_ENUM =
+typedef enum holder_source_text_available_kind {
+  HOLDER_SOURCE_TEXT_AVAILABLE_KIND_DEFAULT = 0, /* source.text_available */
+  HOLDER_SOURCE_TEXT_AVAILABLE_KIND_SOURCE_TEXT_AVAILABLE = 1,
+  HOLDER_SOURCE_TEXT_AVAILABLE_KIND_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
-} holder_title_source_text_available_kind;
+} holder_source_text_available_kind;
 
-/* Whether this title request has source text that can be passed to a model. */
-typedef struct holder_title_source_text_available {
-  holder_title_source_text_available_kind
-      kind; /* Stable fact identity. Zero for the default, title.source_text_available. */
+/* Whether nonblank source text is available for the input in focus. */
+typedef struct holder_source_text_available {
+  holder_source_text_available_kind
+      kind; /* Stable fact identity. Zero for the default, source.text_available. */
   bool value; /* True when the source has nonblank text. */
-} holder_title_source_text_available;
+} holder_source_text_available;
 
 /* Stable fact identity. */
-typedef enum holder_title_model_ready_kind {
-  HOLDER_TITLE_MODEL_READY_KIND_DEFAULT = 0, /* title.model_ready */
-  HOLDER_TITLE_MODEL_READY_KIND_TITLE_MODEL_READY = 1,
-  HOLDER_TITLE_MODEL_READY_KIND_MAX_ENUM =
+typedef enum holder_ready_model_kind {
+  HOLDER_READY_MODEL_KIND_DEFAULT = 0, /* model.ready */
+  HOLDER_READY_MODEL_KIND_MODEL_READY = 1,
+  HOLDER_READY_MODEL_KIND_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
-} holder_title_model_ready_kind;
+} holder_ready_model_kind;
 
-/* A model selected and available for this title request. */
-typedef struct holder_title_model_ready {
-  holder_title_model_ready_kind
-      kind; /* Stable fact identity. Zero for the default, title.model_ready. */
-  const char* value; /* The selected runner and model reference. */
-} holder_title_model_ready;
+/* A model selected and available for this planning request. */
+typedef struct holder_ready_model {
+  holder_ready_model_kind kind; /* Stable fact identity. Zero for the default, model.ready. */
+  const char* value; /* An opaque binding identifier that Actions resolve within this request. */
+} holder_ready_model;
 
 /* Observed facts for one input and run. */
 typedef struct holder_state {
@@ -364,8 +363,8 @@ typedef enum holder_known_fact_kind {
   HOLDER_KNOWN_FACT_KIND_DOCUMENT_SOURCE_LANGUAGE = 2,
   HOLDER_KNOWN_FACT_KIND_OCR_CONFIGURATION = 3,
   HOLDER_KNOWN_FACT_KIND_TITLE_USABLE = 4,
-  HOLDER_KNOWN_FACT_KIND_TITLE_SOURCE_TEXT_AVAILABLE = 5,
-  HOLDER_KNOWN_FACT_KIND_TITLE_MODEL_READY = 6,
+  HOLDER_KNOWN_FACT_KIND_SOURCE_TEXT_AVAILABLE = 5,
+  HOLDER_KNOWN_FACT_KIND_MODEL_READY = 6,
   HOLDER_KNOWN_FACT_KIND_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_known_fact_kind;
@@ -397,8 +396,8 @@ typedef enum holder_observe_fact_kind {
   HOLDER_OBSERVE_FACT_KIND_DOCUMENT_SOURCE_LANGUAGE = 2,
   HOLDER_OBSERVE_FACT_KIND_OCR_CONFIGURATION = 3,
   HOLDER_OBSERVE_FACT_KIND_TITLE_USABLE = 4,
-  HOLDER_OBSERVE_FACT_KIND_TITLE_SOURCE_TEXT_AVAILABLE = 5,
-  HOLDER_OBSERVE_FACT_KIND_TITLE_MODEL_READY = 6,
+  HOLDER_OBSERVE_FACT_KIND_SOURCE_TEXT_AVAILABLE = 5,
+  HOLDER_OBSERVE_FACT_KIND_MODEL_READY = 6,
   HOLDER_OBSERVE_FACT_KIND_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_observe_fact_kind;
