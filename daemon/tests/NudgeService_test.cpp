@@ -330,9 +330,7 @@ TEST_CASE("NudgeService uses a title from the card without calling the runner", 
   holder::test::create_project(db, "proj-1", repo_dir.string());
   insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
   const std::string paragraph = "Frog eggs and tadpoles depend on shallow water and shelter.";
-  std::string opening;
-  SECTION("Markdown heading") { opening = "## Wetland Nurseries ##"; }
-  SECTION("Standalone line") { opening = "Wetland Nurseries"; }
+  const std::string opening = "## Wetland Nurseries ##";
   write_card_markdown(repo_dir, "cards/card-1.md", "Untitled", opening + "\n\n" + paragraph);
 
   holder::llm::LocalModelRunner runner;
@@ -396,18 +394,24 @@ TEST_CASE(
   REQUIRE(service.list("proj-1", std::optional<std::string>("card-1")).empty());
 }
 
-TEST_CASE("NudgeService parses fenced JSON title suggestions from runner", "[ai][nudges]") {
+TEST_CASE("NudgeService tries the model when the card has no heading", "[ai][nudges]") {
   const auto dir = holder::test::make_temp_dir();
   const auto repo_dir = dir / "repo";
   std::filesystem::create_directories(repo_dir / "cards");
   auto db = holder::test::open_db_with_schema(dir / "holder.db");
   holder::test::create_project(db, "proj-1", repo_dir.string());
   insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
+  std::string opening;
+  bool model_fails = false;
+  SECTION("Prose only") {}
+  SECTION("Greeting before prose") { opening = "Dear Sam,\n\n"; }
+  SECTION("Model failure falls back to stock suggestions") { model_fails = true; }
   write_card_markdown(
       repo_dir,
       "cards/card-1.md",
       "Untitled",
-      "In Holder, io_threads and general_workers serve different stages of the request pipeline."
+      opening +
+          "In Holder, io_threads and general_workers serve different stages of the request pipeline."
   );
 
   holder::llm::LocalModelRunner runner;
@@ -415,12 +419,15 @@ TEST_CASE("NudgeService parses fenced JSON title suggestions from runner", "[ai]
   status.available = true;
   status.models.push_back({.name = "fake-title", .digest = "", .size = 1, .modified_at = ""});
   runner.set_status_override_for_tests(status);
-  runner.set_stream_generate_override_for_tests([](const std::string&,
-                                                   const std::string&,
-                                                   const std::string&,
-                                                   const std::function<void(const std::string&)>&
-                                                       on_chunk,
-                                                   std::string*) {
+  bool called = false;
+  runner.set_stream_generate_override_for_tests([&](const std::string&,
+                                                    const std::string&,
+                                                    const std::string&,
+                                                    const std::function<void(const std::string&)>&
+                                                        on_chunk,
+                                                    std::string*) {
+    called = true;
+    if (model_fails) return false;
     on_chunk(
         "```json\n[\n  \"Understanding Threads in Holder\",\n  \"Request Pipeline Stages\",\n  \"Async Worker Roles\"\n]\n```"
     );
@@ -433,8 +440,14 @@ TEST_CASE("NudgeService parses fenced JSON title suggestions from runner", "[ai]
   const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-json"));
 
   REQUIRE(decision.nudge.has_value());
+  REQUIRE(called);
   const auto suggestions = decision.nudge->meta_json["suggestions"];
   REQUIRE(suggestions.size() == 3);
+  if (model_fails) {
+    REQUIRE(suggestions[1] == "Card Summary");
+    REQUIRE(suggestions[2] == "Key Ideas");
+    return;
+  }
   REQUIRE(suggestions[0] == "Understanding Threads in Holder");
   REQUIRE(suggestions[1] == "Request Pipeline Stages");
   REQUIRE(suggestions[2] == "Async Worker Roles");

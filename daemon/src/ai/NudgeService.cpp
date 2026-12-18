@@ -23,8 +23,8 @@
 #include <fstream>
 #include <iomanip>
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 #include <sstream>
-#include <string_view>
 
 namespace holder::ai {
 namespace {
@@ -169,21 +169,10 @@ std::string title_from_card_opening(const std::string& body, const std::string& 
     const auto has_word = std::ranges::any_of(candidate, [](unsigned char ch) {
       return ch >= 0x80 || std::isalnum(ch);
     });
-    if (!has_word || candidate.size() > max_title_bytes || !valid_suggested_title(candidate))
-      return {};
-    if (!heading.empty()) return heading;
-
-    // A short standalone opening line can be a title if it precedes a separate paragraph.
-    if (trimmed.find_first_of(".!?") != std::string::npos ||
-        std::string_view("#>*-`~[+_|<").find(trimmed.front()) != std::string_view::npos ||
-        strip_list_marker(trimmed) != trimmed)
-      return {};
-    std::string next;
-    if (std::getline(lines, next) && trim_copy(next).empty()) {
-      while (std::getline(lines, next))
-        if (!trim_copy(next).empty()) return trimmed;
-    }
-    return {};
+    return !heading.empty() && has_word && heading.size() <= max_title_bytes &&
+                   valid_suggested_title(heading)
+               ? heading
+               : std::string{};
   }
   return {};
 }
@@ -814,50 +803,66 @@ nlohmann::json NudgeService::build_nudge_meta_json(const NudgeCandidateInput& in
   }
 
   using namespace holder::contract;
+  using TitleOptions = std::vector<std::string>;
+  using TitleObservation = planning::ObservationWithOutput<TitleOptions>;
   const auto body = load_card_body(db_, input.project_id, input.card_id.value()).value_or("");
   const auto current_title = input.facts.value("title", "");
   const Effect observes_title{std::nullopt, Observe{ObserveFactKind::TitleUsable}};
-  std::vector<std::string> suggestions;
-  std::vector<planning::AvailableAction> actions{
+  const Effect observes_model{std::nullopt, Observe{ObserveFactKind::TitleModelReady}};
+  const Condition needs_source_text{TitleSourceTextAvailable{.value = true}, std::nullopt};
+  const Condition needs_model{std::nullopt, Known{KnownFactKind::TitleModelReady}};
+  const auto observe_title = [](TitleOptions titles, std::string detail) -> TitleObservation {
+    return {{UsableTitle{.value = titles.front()}}, std::move(detail), false, std::move(titles)};
+  };
+
+  std::vector<planning::ActionWithOutput<TitleOptions>> actions{
       {{"read_card_opening_title", {}, {observes_title}, 1},
-       [&](const State&) -> planning::Observation {
+       [&](const State&) -> TitleObservation {
          const auto title = title_from_card_opening(body, current_title);
-         if (title.empty()) return {{}, "No usable title in the card opening."};
-         return {{UsableTitle{.value = title}}, "Found a title in the card opening."};
+         if (title.empty()) return {{}, "No usable opening heading."};
+         return observe_title({title}, "Found a title in the opening heading.");
+       }},
+      {{"resolve_card_title_model", {needs_source_text}, {observes_model}, 2},
+       [&](const State&) -> TitleObservation {
+         const auto model = pick_local_model_for_nudges();
+         if (!model || model->runner == nullptr) return {{}, "No local title model available."};
+         return {
+             {TitleModelReady{
+                 .value = llm::make_runner_model_ref(model->runner_id, model->model_name)
+             }},
+             "Local title model is available."
+         };
+       }},
+      {{"generate_card_title", {needs_model}, {observes_title}, 10},
+       [&](const State& state) -> TitleObservation {
+         const auto& model_ref = planning::find<TitleModelReady>(state)->value;
+         const auto model = llm::resolve_configured_runner_model(model_ref, runner_registry_);
+         if (!model) return {{}, "The selected local title runner is no longer available."};
+         auto titles = generate_card_titles(*model, current_title, body);
+         if (titles.empty()) return {{}, "The model returned no usable titles."};
+         if (titles.size() < 3) {
+           for (const auto& fallback : deterministic_title_suggestions(body))
+             add_unique_title(titles, fallback);
+         }
+         return observe_title(std::move(titles), "The model suggested titles.");
+       }},
+      {{"suggest_stock_card_titles", {}, {observes_title}, 20},
+       [&](const State&) -> TitleObservation {
+         return observe_title(deterministic_title_suggestions(body), "Used stock suggestions.");
        }},
   };
-  if (runner_registry_ != nullptr && !trim_copy(body).empty()) {
-    actions.push_back({
-        {"generate_card_title", {}, {observes_title}, 10},
-        [&](const State&) -> planning::Observation {
-          // Resolve the runner lazily so a title in the card never triggers a model lookup.
-          const auto target = pick_local_model_for_nudges();
-          if (!target || target->runner == nullptr) return {{}, "No local title model available."};
-          suggestions = generate_card_titles(*target, current_title, body);
-          if (suggestions.empty()) return {{}, "The model returned no usable titles."};
-          return {{UsableTitle{.value = suggestions.front()}}, "The model suggested titles."};
-        },
-    });
-  }
 
   const std::atomic<bool> stop{false};
   const auto result = planning::execute(
-      {},
+      {{TitleSourceTextAvailable{.value = !trim_copy(body).empty()}}},
       {{{std::nullopt, Known{KnownFactKind::TitleUsable}}}},
       std::move(actions),
       stop
   );
-  if (const auto* title = planning::find<UsableTitle>(result.state);
-      title != nullptr && suggestions.empty()) {
-    return {{"suggestions", std::vector<std::string>{title->value}}};
-  }
-
-  if (suggestions.size() < 3) {
-    for (const auto& fallback : deterministic_title_suggestions(body)) {
-      add_unique_title(suggestions, fallback);
-    }
-  }
-  return {{"suggestions", suggestions}};
+  for (const auto& step : result.trace.steps)
+    spdlog::debug("Card title planning action {}: {}", step.action_id, step.outcome);
+  spdlog::debug("Card title planning finished: {}", result.trace.status);
+  return {{"suggestions", result.output.value_or(TitleOptions{})}};
 }
 
 std::string NudgeService::build_nudge_body_with_runner(const NudgeCandidateInput& input) const {

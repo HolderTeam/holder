@@ -178,7 +178,32 @@ struct UsableTitle {
   std::string value; ///< The title accepted by the action that produced it.
 };
 
-using Fact = std::variant<LanguageSample, SourceLanguage, OcrConfiguration, UsableTitle>;
+/// Stable fact identity.
+enum class TitleSourceTextAvailableKind { TitleSourceTextAvailable };
+
+/// Whether this title request has source text that can be passed to a model.
+struct TitleSourceTextAvailable {
+  TitleSourceTextAvailableKind kind =
+      TitleSourceTextAvailableKind::TitleSourceTextAvailable; ///< Stable fact identity.
+  bool value{}; ///< True when the source has nonblank text.
+};
+
+/// Stable fact identity.
+enum class TitleModelReadyKind { TitleModelReady };
+
+/// A model selected and available for this title request.
+struct TitleModelReady {
+  TitleModelReadyKind kind = TitleModelReadyKind::TitleModelReady; ///< Stable fact identity.
+  std::string value; ///< The selected runner and model reference.
+};
+
+using Fact = std::variant<
+    LanguageSample,
+    SourceLanguage,
+    OcrConfiguration,
+    UsableTitle,
+    TitleSourceTextAvailable,
+    TitleModelReady>;
 
 /// Observed facts for one input and run.
 struct State {
@@ -190,7 +215,9 @@ enum class KnownFactKind {
   DocumentLanguageSample,
   DocumentSourceLanguage,
   OcrConfiguration,
-  TitleUsable
+  TitleUsable,
+  TitleSourceTextAvailable,
+  TitleModelReady
 };
 
 /// A condition requiring a value of the specified fact kind.
@@ -214,7 +241,9 @@ enum class ObserveFactKind {
   DocumentLanguageSample,
   DocumentSourceLanguage,
   OcrConfiguration,
-  TitleUsable
+  TitleUsable,
+  TitleSourceTextAvailable,
+  TitleModelReady
 };
 
 /// An effect whose value can only be supplied by execution.

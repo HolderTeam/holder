@@ -14,6 +14,8 @@ enum class KnownFactKind(val value: String) {
     DOCUMENT_SOURCE_LANGUAGE("document.source_language"),
     OCR_CONFIGURATION("ocr.configuration"),
     TITLE_USABLE("title.usable"),
+    TITLE_SOURCE_TEXT_AVAILABLE("title.source_text_available"),
+    TITLE_MODEL_READY("title.model_ready"),
 }
 
 /** The fact that successful execution may establish. */
@@ -22,6 +24,8 @@ enum class ObserveFactKind(val value: String) {
     DOCUMENT_SOURCE_LANGUAGE("document.source_language"),
     OCR_CONFIGURATION("ocr.configuration"),
     TITLE_USABLE("title.usable"),
+    TITLE_SOURCE_TEXT_AVAILABLE("title.source_text_available"),
+    TITLE_MODEL_READY("title.model_ready"),
 }
 
 sealed interface Fact

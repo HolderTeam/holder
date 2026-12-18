@@ -786,6 +786,8 @@ bool from_java_holder_language_sample(JNIEnv* env, jobject object, holder_langua
 bool from_java_holder_source_language(JNIEnv* env, jobject object, holder_source_language& out, Keep& keep);
 bool from_java_holder_ocr_configuration(JNIEnv* env, jobject object, holder_ocr_configuration& out, Keep& keep);
 bool from_java_holder_usable_title(JNIEnv* env, jobject object, holder_usable_title& out, Keep& keep);
+bool from_java_holder_title_source_text_available(JNIEnv* env, jobject object, holder_title_source_text_available& out, Keep& keep);
+bool from_java_holder_title_model_ready(JNIEnv* env, jobject object, holder_title_model_ready& out, Keep& keep);
 bool from_java_holder_state(JNIEnv* env, jobject object, holder_state& out, Keep& keep);
 bool from_java_holder_known(JNIEnv* env, jobject object, holder_known& out, Keep& keep);
 bool from_java_holder_condition(JNIEnv* env, jobject object, holder_condition& out, Keep& keep);
@@ -864,6 +866,24 @@ bool from_java_holder_fact(JNIEnv* env, jobject object, holder_fact& out, Keep& 
     if (!from_java_holder_usable_title(env, object, *payload, keep)) return false;
     out.tag = HOLDER_FACT_USABLE_TITLE;
     out.value.usable_title = payload;
+    return true;
+  }
+  static const jclass title_source_text_available = global_class(env, "team/holder/android/contract/TitleSourceTextAvailable");
+  if (!title_source_text_available) return false;
+  if (env->IsInstanceOf(object, title_source_text_available)) {
+    auto* payload = keep.make<holder_title_source_text_available>();
+    if (!from_java_holder_title_source_text_available(env, object, *payload, keep)) return false;
+    out.tag = HOLDER_FACT_TITLE_SOURCE_TEXT_AVAILABLE;
+    out.value.title_source_text_available = payload;
+    return true;
+  }
+  static const jclass title_model_ready = global_class(env, "team/holder/android/contract/TitleModelReady");
+  if (!title_model_ready) return false;
+  if (env->IsInstanceOf(object, title_model_ready)) {
+    auto* payload = keep.make<holder_title_model_ready>();
+    if (!from_java_holder_title_model_ready(env, object, *payload, keep)) return false;
+    out.tag = HOLDER_FACT_TITLE_MODEL_READY;
+    out.value.title_model_ready = payload;
     return true;
   }
   fail(env, "unknown discriminated union variant");
@@ -3372,6 +3392,43 @@ bool from_java_holder_usable_title(JNIEnv* env, jobject object, holder_usable_ti
     jobject item = locals.add(env->GetObjectField(object, field_kind));
     if (env->ExceptionCheck()) return false;
     out.kind = item ? static_cast<holder_usable_title_kind>(ordinal(env, item) + 1) : static_cast<holder_usable_title_kind>(0);
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_value));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.value)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_title_source_text_available(JNIEnv* env, jobject object, holder_title_source_text_available& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/TitleSourceTextAvailable");
+  if (!type) return false;
+  static const jfieldID field_kind = env->GetFieldID(type, "kind", "Lteam/holder/android/contract/TitleSourceTextAvailableKind;");
+  static const jfieldID field_value = env->GetFieldID(type, "value", "Z");
+  out = holder_title_source_text_available{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_kind));
+    if (env->ExceptionCheck()) return false;
+    out.kind = item ? static_cast<holder_title_source_text_available_kind>(ordinal(env, item) + 1) : static_cast<holder_title_source_text_available_kind>(0);
+  }
+  out.value = env->GetBooleanField(object, field_value) == JNI_TRUE;
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_title_model_ready(JNIEnv* env, jobject object, holder_title_model_ready& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/TitleModelReady");
+  if (!type) return false;
+  static const jfieldID field_kind = env->GetFieldID(type, "kind", "Lteam/holder/android/contract/TitleModelReadyKind;");
+  static const jfieldID field_value = env->GetFieldID(type, "value", "Ljava/lang/String;");
+  out = holder_title_model_ready{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_kind));
+    if (env->ExceptionCheck()) return false;
+    out.kind = item ? static_cast<holder_title_model_ready_kind>(ordinal(env, item) + 1) : static_cast<holder_title_model_ready_kind>(0);
   }
   {
     Locals locals(env);
