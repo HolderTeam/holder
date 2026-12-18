@@ -21,7 +21,7 @@ class AttachmentTranslation(Record):
     source_language: str | None
     """The language the text was translated from, when recorded."""
     title: str | None
-    """The first line of the translated text, or none when it has no text."""
+    """The saved translated title, or a legacy text title when available."""
     processor: str
     """The tool or provider that made the translation."""
     automatic: bool
@@ -44,7 +44,7 @@ class AttachmentSummary(Record):
     media_type: str
     """The file's media type, such as application/pdf."""
     title: str | None
-    """The first line of the saved text, or none when there is no text yet."""
+    """The saved document title when available, with a fallback for older documents."""
     page_count: Annotated[Int32, Field(ge=0)] | None
     """The number of pages in the saved text, or none when there is no text yet."""
     extraction_id: ResourceId | None

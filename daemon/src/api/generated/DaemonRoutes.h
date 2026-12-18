@@ -2115,6 +2115,7 @@ std::optional<response> dispatch(
           context.secret_store,
           context.git_ops,
           context.uuid_v4,
+          context.registry,
           std::move(arg_project_id),
           std::move(arg_resource_id),
           std::move(arg_asset_id),

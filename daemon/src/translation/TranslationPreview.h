@@ -57,6 +57,7 @@ struct PinnedTranslationSource {
   std::vector<holder::contract::ExtractionPage> pages;
   std::optional<std::string> source_language;
   std::string target_language;
+  std::optional<std::string> title{};
 };
 
 // Page indices grouped by the language they need translating from. Pages outside the

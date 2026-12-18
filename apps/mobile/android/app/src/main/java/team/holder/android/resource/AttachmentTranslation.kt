@@ -33,6 +33,7 @@ import team.holder.android.language.TranslationModels
 import team.holder.android.language.identifyLanguage
 import team.holder.android.language.translatableLanguage
 import team.holder.android.language.translatePages
+import team.holder.android.language.translateDocumentTitle
 
 /**
  * Which language each page is in. [pages] holds each page's source language, or null for a page
@@ -117,7 +118,10 @@ internal suspend fun translateAttachmentText(
     }
     HolderNative.saveAutomaticTranslation(
         project,
-        NewTranslation(pinned.source, target, pages, ML_KIT_TRANSLATION.copy(sourceLanguage = plan.source)),
+        NewTranslation(
+            pinned.source, target, pages, ML_KIT_TRANSLATION.copy(sourceLanguage = plan.source),
+            title = translateDocumentTitle(context, pinned.title, plan.source, target),
+        ),
     )
     AttachmentTranslationNeeds.clear(context, project, extractionId)
     return AttachmentTranslationOutcome.Translated

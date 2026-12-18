@@ -4,6 +4,7 @@ public class CardAttachment : Object {
     public string card_id { get; construct; }
     public ProjectResource resource { get; construct; }
     public ResourceAsset asset { get; construct; }
+    public string? title { get; set; }
 
     public CardAttachment(string card_id, ProjectResource resource, ResourceAsset asset) {
         Object(card_id: card_id, resource: resource, asset: asset);
@@ -29,11 +30,23 @@ public class AssetPreviewController : Object {
         try {
             var links = yield api.list_card_links(project_id, card_id);
             var resources = yield api.list_resources(project_id);
+            if (serial != refresh_serial) return;
+            var attachments = resolve_attachments(card_id, links, resources);
+            var titles_api = api as IAttachmentTitleApi;
+            if (titles_api != null && attachments.any_match((item) => item.asset.media_type == "application/pdf")) {
+                try {
+                    var titles = yield titles_api.list_attachment_titles(project_id, card_id);
+                    foreach (var attachment in attachments)
+                        attachment.title = titles.get(attachment.asset.asset_id);
+                } catch (Error e) {
+                    debug("Could not read attachment titles: %s", e.message);
+                }
+            }
             if (serial != refresh_serial) {
                 return;
             }
             project_resources_loaded(project_id, resources);
-            attachments_loaded(resolve_attachments(card_id, links, resources));
+            attachments_loaded(attachments);
         } catch (Error e) {
             if (serial == refresh_serial) {
                 load_failed(e.message);

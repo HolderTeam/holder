@@ -34,6 +34,7 @@ constexpr auto source_commit = "translation.source.revision_oid";
 constexpr auto source_asset = "translation.source.asset_id";
 constexpr auto language = "translation.target_language";
 constexpr auto pages = "translation.pages";
+constexpr auto title = "translation.title";
 constexpr auto unclassified_pages = "translation.unclassified_pages";
 constexpr auto processor = "translation.processor";
 constexpr auto processor_version = "translation.processor_version";
@@ -194,6 +195,9 @@ std::optional<Translation> save_translation(
       if (!source || source->revision_oid != translation.source.revision_oid) return std::nullopt;
     }
     const auto extraction = validate_source(*current, translation);
+    if (!extraction.title ||
+        (translation.title && translation.title->find_first_not_of(" \t\r\n") == std::string::npos))
+      translation.title.reset();
 
     const auto id =
         automatic
@@ -230,6 +234,7 @@ std::optional<Translation> save_translation(
         {}
     };
     auto& metadata = bundle.resource.metadata;
+    if (translation.title) metadata[title] = {*translation.title};
     if (holder::resource::translatable_operation(extraction.provenance.operation)) {
       metadata[attachment_resource] = {extraction.source.resource_id};
       metadata[attachment_hash] = {extraction.source.plaintext_sha256};
@@ -302,7 +307,8 @@ Translation get_translation(
        required(metadata, processor_version),
        field(metadata, model),
        field(metadata, instructions),
-       field(metadata, source_language)}
+       field(metadata, source_language)},
+      field(metadata, title)
   };
   if (!holder::resource::valid_extraction_reference(value.source))
     throw DataCorrupted("Invalid saved translation source reference");
@@ -386,7 +392,11 @@ PinnedExtraction pin_extraction(
       if (page.text.find('\0') != std::string::npos)
         throw DataCorrupted("Saved extraction text contains a NUL character");
     }
-    return PinnedExtraction{std::move(source), std::move(extraction.pages)};
+    return PinnedExtraction{
+        std::move(source),
+        std::move(extraction.pages),
+        extraction.title ? std::optional{std::move(extraction.title->text)} : std::nullopt
+    };
   });
 }
 

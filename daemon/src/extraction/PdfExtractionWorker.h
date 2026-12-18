@@ -7,6 +7,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -16,6 +17,9 @@ class SecretStore;
 }
 namespace holder::git {
 class GitOps;
+}
+namespace holder::llm {
+class RunnerClient;
 }
 
 namespace holder::extraction {
@@ -36,14 +40,19 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
     const holder::resource::ResourceRepo::AssetSource& source,
     const std::atomic<bool>& stop,
     ExtractionMode mode,
-    std::optional<std::string_view> language = std::nullopt
+    std::optional<std::string_view> language = std::nullopt,
+    holder::llm::RunnerClient* title_runner = nullptr
 );
 
 // One worker discovers missing results from the local project projection. Its database
 // connection is independent of the listener's card-save workers.
 class PdfExtractionWorker {
  public:
-  PdfExtractionWorker(std::filesystem::path database, holder::privacy::SecretStore& secrets);
+  PdfExtractionWorker(
+      std::filesystem::path database,
+      holder::privacy::SecretStore& secrets,
+      std::shared_ptr<holder::llm::RunnerClient> title_runner = {}
+  );
   ~PdfExtractionWorker();
   PdfExtractionWorker(const PdfExtractionWorker&) = delete;
   PdfExtractionWorker& operator=(const PdfExtractionWorker&) = delete;
@@ -53,7 +62,11 @@ class PdfExtractionWorker {
   void resource_changed(std::string resource_id);
 
  private:
-  void run(const std::filesystem::path& database, holder::privacy::SecretStore& secrets);
+  void run(
+      const std::filesystem::path& database,
+      holder::privacy::SecretStore& secrets,
+      holder::llm::RunnerClient* title_runner
+  );
   std::atomic<bool> stop_{false};
   std::mutex mutex_;
   std::condition_variable wake_;

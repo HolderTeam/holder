@@ -42,6 +42,48 @@ bool blank(std::string_view text) {
   return text.find_first_not_of(" \t\r\n\f\v") == std::string_view::npos;
 }
 
+std::string first_page_title(const poppler::page& page) {
+  struct Word {
+    double x;
+    double y;
+    double height;
+    std::string text;
+  };
+  std::vector<Word> words;
+  std::vector<double> heights;
+  for (const auto& box : page.text_list()) {
+    const auto bounds = box.bbox();
+    if (box.rotation() != 0 || bounds.height() <= 0) continue;
+    const auto utf8 = box.text().to_utf8();
+    if (utf8.empty()) continue;
+    words.push_back({bounds.x(), bounds.y(), bounds.height(), {utf8.begin(), utf8.end()}});
+    heights.push_back(bounds.height());
+  }
+  if (words.empty()) return {};
+  const auto median = heights.begin() + static_cast<std::ptrdiff_t>(heights.size() / 2);
+  std::ranges::nth_element(heights, median);
+  const double min_height = std::max(12.0, *median * (heights.size() > 8 ? 1.20 : 0.9));
+  const double lower_limit = page.page_rect().height() * 0.55;
+  const Word* most_prominent = nullptr;
+  for (const auto& word : words) {
+    if (word.y > lower_limit || word.height < min_height) continue;
+    if (!most_prominent || word.height > most_prominent->height + 0.5 ||
+        (std::abs(word.height - most_prominent->height) <= 0.5 && word.y < most_prominent->y))
+      most_prominent = &word;
+  }
+  if (!most_prominent) return {};
+  const double y = most_prominent->y;
+  const double size = most_prominent->height;
+  std::ranges::sort(words, {}, &Word::x);
+  std::string title;
+  for (const auto& word : words) {
+    if (std::abs(word.y - y) > size * 0.3 || word.height < size * 0.75) continue;
+    if (!title.empty()) title += ' ';
+    title += word.text;
+  }
+  return title;
+}
+
 std::filesystem::path bundled_ocr_directory(std::string_view requested) {
   const char* configured = std::getenv("TESSDATA_PREFIX");
   if (configured && *configured) return {};
@@ -258,11 +300,14 @@ ExtractedText extract_pdf_text(
   const auto doc = open_pdf(bytes);
 
   ExtractedText result{{}, pdf_provenance(), std::nullopt, {}};
+  const auto metadata_title = doc->get_title().to_utf8();
+  result.metadata_title.assign(metadata_title.begin(), metadata_title.end());
   std::optional<Ocr> ocr;
   for (int index = 0; index < doc->pages(); ++index) {
     if (stop.load()) return {};
     const std::unique_ptr<poppler::page> page(doc->create_page(index));
     if (!page) throw std::runtime_error("could not read PDF page");
+    if (index == 0) result.layout_title = first_page_title(*page);
     auto text = page->text({}, poppler::page::non_raw_non_physical_layout).to_utf8();
     // Poppler's text output adds page separators. The result stores those boundaries explicitly.
     while (!text.empty() && (text.back() == '\f' || text.back() == '\n' || text.back() == '\r'))

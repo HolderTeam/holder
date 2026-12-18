@@ -8,9 +8,11 @@
 #include "extraction/PdfText.h"
 #include "git/GitOps.h"
 #include "identity/Uuid.h"
+#include "llm/RunnerClient.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectKeyScope.h"
 #include "resource/AssetLookup.h"
+#include "resource/DocumentTitle.h"
 #include "resource/ExtractionStore.h"
 #include "translation/LanguageDetection.h"
 
@@ -27,6 +29,46 @@ namespace {
 using holder::resource::ResourceRepo;
 using Clock = std::chrono::steady_clock;
 
+std::optional<std::string> generate_document_title(
+    holder::llm::RunnerClient& runner,
+    const std::string& model_name,
+    const std::string& source
+) {
+  try {
+    auto end = std::min(std::size_t{2000}, source.size());
+    while (end < source.size() && (static_cast<unsigned char>(source[end]) & 0xc0) == 0x80)
+      --end;
+    const std::string prompt =
+        "Give this PDF a concise descriptive title in its original language. "
+        "Return only the title on one line.\n\n" +
+        source.substr(0, end);
+    std::string title;
+    if (!runner.stream_generate(
+            model_name,
+            prompt,
+            R"({"num_predict":80})",
+            [&](const std::string& chunk) {
+              if (title.size() <= 400) title.append(chunk, 0, 401 - title.size());
+            },
+            nullptr
+        ))
+      return std::nullopt;
+    return title;
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
+std::string available_title_model(const holder::llm::RunnerClient& runner) {
+  try {
+    const auto status = runner.status();
+    if (!status.available || status.models.empty()) return {};
+    return std::ranges::min_element(status.models, {}, &holder::llm::LocalModel::size)->name;
+  } catch (const std::exception&) {
+    return {};
+  }
+}
+
 } // namespace
 
 std::optional<PreparedExtraction> prepare_asset_extraction(
@@ -36,7 +78,8 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
     const ResourceRepo::AssetSource& source,
     const std::atomic<bool>& stop,
     ExtractionMode mode,
-    std::optional<std::string_view> language
+    std::optional<std::string_view> language,
+    holder::llm::RunnerClient* title_runner
 ) {
   const holder::privacy::ProjectKeyScope keys;
   const auto lookup = holder::resource::find_resource_asset(
@@ -102,13 +145,48 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
                : extract_image_text(recovered->path, stop, language);
   }();
   if (text.pages.empty() || stop.load()) return std::nullopt;
+  std::optional<holder::contract::DocumentTitle> title;
+  if (pdf) {
+    const auto& filename = selected->asset.original_filename;
+    const auto owner = ResourceRepo(db).get_bundle(source.resource_id);
+    const auto user_title = owner && owner->assets.size() == 1 && owner->resource.label != filename
+                                ? std::string_view(owner->resource.label)
+                                : std::string_view{};
+    const holder::resource::DocumentTitleEvidence evidence{
+        text.metadata_title,
+        filename,
+        text.layout_title,
+        user_title
+    };
+    const auto first_text = std::ranges::find_if(text.pages, [](const auto& page) {
+      return page.text.find_first_not_of(" \t\r\n\f\v") != std::string::npos;
+    });
+    if (title_runner && first_text != text.pages.end()) {
+      std::string model_name;
+      title = holder::resource::resolve_document_title(
+          evidence,
+          stop,
+          [&] {
+            return generate_document_title(*title_runner, model_name, first_text->text);
+          },
+          [&] {
+            model_name = available_title_model(*title_runner);
+            return !model_name.empty();
+          }
+      );
+    } else {
+      title = holder::resource::resolve_document_title(evidence, stop);
+    }
+  }
+  if (stop.load()) return std::nullopt;
   return PreparedExtraction{
       {holder::resource::extraction_id(source, text.provenance.operation),
        source.project_id,
        {source.resource_id, source.asset_id, source.plaintext_sha256},
        std::move(text.provenance),
        std::move(text.pages),
-       holder::api::support::now_epoch_seconds()},
+       holder::api::support::now_epoch_seconds(),
+       std::move(title)},
       std::move(text.ocr),
       std::move(text.deferred_ocr_pages),
       std::move(trace)
@@ -117,11 +195,14 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
 
 PdfExtractionWorker::PdfExtractionWorker(
     std::filesystem::path database,
-    holder::privacy::SecretStore& secrets
+    holder::privacy::SecretStore& secrets,
+    std::shared_ptr<holder::llm::RunnerClient> title_runner
 )
-    : worker_([this, database = std::move(database), &secrets] {
-        run(database, secrets);
-      }) {}
+    : worker_(
+          [this, database = std::move(database), &secrets, title_runner = std::move(title_runner)] {
+            run(database, secrets, title_runner.get());
+          }
+      ) {}
 
 PdfExtractionWorker::~PdfExtractionWorker() {
   {
@@ -134,7 +215,8 @@ PdfExtractionWorker::~PdfExtractionWorker() {
 
 void PdfExtractionWorker::run(
     const std::filesystem::path& database,
-    holder::privacy::SecretStore& secrets
+    holder::privacy::SecretStore& secrets,
+    holder::llm::RunnerClient* title_runner
 ) {
   holder::git::RealGitOps git;
   constexpr auto retry_delay = std::chrono::minutes(5);
@@ -177,8 +259,16 @@ void PdfExtractionWorker::run(
                                      : holder::resource::image_ocr_operation;
           const auto deferred = holder::resource::deferred_ocr_revision(db, source, operation);
           if (!deferred && !holder::resource::needs_extraction(repo, source, operation)) return;
-          const auto result =
-              prepare_asset_extraction(db, secrets, git, source, stop_, ExtractionMode::Background);
+          const auto result = prepare_asset_extraction(
+              db,
+              secrets,
+              git,
+              source,
+              stop_,
+              ExtractionMode::Background,
+              std::nullopt,
+              title_runner
+          );
           if (result && !stop_.load()) {
             const holder::privacy::ProjectKeyScope keys;
             if (deferred) {

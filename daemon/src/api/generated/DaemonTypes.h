@@ -1247,6 +1247,7 @@ holder::api::ExtractionPreview preview_pdf_extraction(
     holder::privacy::SecretStore* secret_store,
     holder::git::GitOps* git_ops,
     const std::function<std::string()>& uuid_v4,
+    holder::llm::RunnerRegistry* registry,
     std::string project_id,
     std::string resource_id,
     std::string asset_id,

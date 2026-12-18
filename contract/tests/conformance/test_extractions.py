@@ -1220,8 +1220,9 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         daemon.close()
 
 
-def pdf_attachment_importer(api, daemon, project, tmp_path):
-    card = api.call("create_card", project_id=project, card={"title": "PDF source"})
+def pdf_attachment_importer(api, daemon, project, tmp_path, card=None):
+    if card is None:
+        card = api.call("create_card", project_id=project, card={"title": "PDF source"})
     location = api.expect(*daemon.request(
         "POST", "/locations",
         b'{"project_id":"%s","name":"Files","provider":"local_directory","configuration":{}}'
@@ -1250,6 +1251,27 @@ def pdf_attachment_importer(api, daemon, project, tmp_path):
         return saved["extraction_id"]
 
     return attach
+
+
+def test_pdf_title_is_served_in_attachment_summary(tmp_path):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    daemon = shared_daemon(binary)
+    api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+    project = api.create_project("PDF title")
+    other = api.create_project("Other PDF title project")
+    card = api.call("create_card", project_id=project, card={"title": "Bibliography"})
+    card_id = card["card_id"]
+    attach = pdf_attachment_importer(api, daemon, project, tmp_path, card)
+    extraction_id = attach("Library_Hours.pdf", b"Here is the ordinary page text.")
+    summary, = api.call("list_card_attachments", project_id=project, card_id=card_id)
+    assert summary["title"] == "Library Hours"
+    assert summary["file_name"] == "Library_Hours.pdf"
+    assert summary["extraction_id"] == extraction_id
+    with pytest.raises(OperationError) as missing:
+        api.call("list_card_attachments", project_id=other, card_id=card_id)
+    assert missing.value.kind == "NotFound"
 
 
 def test_packaged_french_scan_is_searchable_in_english(tmp_path, monkeypatch):

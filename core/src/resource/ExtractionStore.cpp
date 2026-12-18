@@ -5,6 +5,7 @@
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
+#include "resource/DocumentTitle.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
 
@@ -32,6 +33,8 @@ constexpr auto ocr_language = "extraction.ocr.language";
 constexpr auto ocr_pages = "extraction.ocr.page_numbers";
 constexpr auto deferred_ocr = "extraction.ocr.deferred_page_numbers";
 constexpr auto deleted_id = "extraction.deleted_id";
+constexpr auto title_text = "extraction.title";
+constexpr auto title_method = "extraction.title_method";
 
 std::string field(const holder::model::ResourceMetadata& metadata, const char* name) {
   const auto it = metadata.find(name);
@@ -275,15 +278,30 @@ std::optional<holder::contract::Extraction> save(
   if (!current_project || current_project->root_path != project->root_path) return std::nullopt;
   ResourceRepo repo(db);
   const auto owner = repo.get_bundle(source.resource_id);
-  if (!owner || owner->resource.project_id != extraction.project_id ||
-      std::none_of(owner->assets.begin(), owner->assets.end(), [&](const auto& stored) {
-        return stored.asset_id == source.asset_id &&
-               stored.plaintext_sha256 == source.plaintext_sha256 &&
-               (provenance.operation == image_ocr_operation
-                    ? is_ocr_image(stored.media_type)
-                    : stored.media_type == "application/pdf");
-      })) {
-    return std::nullopt;
+  if (!owner || owner->resource.project_id != extraction.project_id) return std::nullopt;
+  const auto stored = std::ranges::find_if(owner->assets, [&](const auto& stored) {
+    return stored.asset_id == source.asset_id &&
+           stored.plaintext_sha256 == source.plaintext_sha256 &&
+           (provenance.operation == image_ocr_operation ? is_ocr_image(stored.media_type)
+                                                        : stored.media_type == "application/pdf");
+  });
+  if (stored == owner->assets.end()) return std::nullopt;
+  if (stored->media_type == "application/pdf") {
+    // A renamed single-file resource supplies an explicit document title.
+    const auto custom = owner->assets.size() == 1 &&
+                        owner->resource.label != stored->original_filename;
+    if (custom || !extraction.title) {
+      extraction.title = resolve_document_title(
+          {{},
+           stored->original_filename,
+           {},
+           custom ? std::string_view(owner->resource.label) : std::string_view{}}
+      );
+    }
+    if (extraction.title) {
+      bundle.resource.metadata[title_text] = {extraction.title->text};
+      bundle.resource.metadata[title_method] = {extraction.title->method};
+    }
   }
   const auto suppression_id = scoped_id(
       extraction_suppression_type,
@@ -354,7 +372,17 @@ std::optional<holder::contract::Extraction> save(
       for (auto& [name, values] : bundle.resource.metadata)
         updated.resource.metadata.insert_or_assign(name, std::move(values));
     }
+    if (field(updated.resource.metadata, title_text).empty() && extraction.title) {
+      updated.resource.metadata[title_text] = {extraction.title->text};
+      updated.resource.metadata[title_method] = {extraction.title->method};
+    }
     updated.resource.metadata.erase(deferred_ocr);
+    const auto saved_title = field(updated.resource.metadata, title_text);
+    if (!saved_title.empty())
+      extraction.title = holder::contract::DocumentTitle{
+          saved_title,
+          field(updated.resource.metadata, title_method)
+      };
     if (updated.resource.metadata == existing->resource.metadata && !clear_suppression) {
       extraction.created_at = existing->resource.created_at;
       return extraction;
@@ -473,7 +501,8 @@ std::optional<holder::contract::Extraction> decode_extraction(
        field(metadata, version),
        field(metadata, layout)},
       {},
-      resource.created_at
+      resource.created_at,
+      std::nullopt
   };
   if (extraction.source.resource_id.size() < 4 || extraction.source.asset_id.empty() ||
       extraction.source.plaintext_sha256.size() != 64 || extraction.provenance.operation.empty() ||
@@ -484,6 +513,10 @@ std::optional<holder::contract::Extraction> decode_extraction(
   int page_number = 0;
   for (const auto& page : text->second)
     extraction.pages.push_back({++page_number, page});
+  const auto title = field(metadata, title_text);
+  const auto method = field(metadata, title_method);
+  if (!title.empty() && !method.empty())
+    extraction.title = holder::contract::DocumentTitle{title, method};
   return extraction;
 }
 

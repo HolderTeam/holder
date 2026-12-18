@@ -1416,6 +1416,7 @@ public class MainWindow : Adw.ApplicationWindow {
         saved_pdf_extraction_id = saved?.extraction_id;
         asset_preview.show_saved_pdf_text(pages, null, match);
         update_pdf_translation_source(ticket, saved);
+        asset_preview.set_pdf_title(ticket.attachment.title ?? saved?.title);
     }
 
     private async void load_matched_pdf_translation(AttachmentLoadTicket ticket, SearchPdfResult match) {
@@ -1737,6 +1738,7 @@ public class MainWindow : Adw.ApplicationWindow {
             preview_pdf_match = null;
             asset_preview.finish_ocr_review(saved);
             update_pdf_translation_source(ticket, saved);
+            asset_preview.set_pdf_title(saved.title);
         } catch (Error e) {
             if (is_ocr_review_current(ticket, review.api, generation)) {
                 pending_ocr_review = review;

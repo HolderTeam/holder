@@ -3753,6 +3753,61 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/cards/{card_id}/attachments:
+    get:
+      summary: Summarise the files attached to a card, in the order list_card_resources gives.
+      description: 'Resources without a file are left out. A translation that can''t be read is left out
+        rather
+
+        than hiding the rest. A card in the trash or in another project is not found.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      - name: card_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/CardId'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AttachmentSummaryListResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: An encrypted project's key is not on this device; the project's recovery token
+            restores it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
+            or holds plaintext. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/cards/{card_id}/backlinks:
     get:
       summary: List the links to a card.
@@ -9320,6 +9375,85 @@ components:
       required: [placement_id, location_id, encoding, stored_byte_size, created_at]
       title: AssetPlacement
       description: One stored copy of an asset.
+    AttachmentSummary:
+      properties:
+        resource_id: {$ref: '#/components/schemas/ResourceId', description: The attached resource.}
+        asset_id: {type: string, title: Asset Id, description: The resource's file.}
+        file_name: {type: string, title: File Name, description: The file's name when it was imported.}
+        media_type: {type: string, title: Media Type, description: 'The file''s media type, such as application/pdf.'}
+        title:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Title
+          description: The saved document title when available, with a fallback for older documents.
+        page_count:
+          anyOf:
+          - {type: integer, maximum: 2147483647, minimum: 0, format: int32}
+          - {type: 'null'}
+          title: Page Count
+          description: The number of pages in the saved text, or none when there is no text yet.
+        extraction_id:
+          anyOf:
+          - {$ref: '#/components/schemas/ResourceId'}
+          - {type: 'null'}
+          description: The saved text's resource, or none when there is no text yet.
+        translations:
+          items: {$ref: '#/components/schemas/AttachmentTranslation'}
+          type: array
+          title: Translations
+          description: Saved translations of the text, newest first.
+      additionalProperties: false
+      type: object
+      required: [resource_id, asset_id, file_name, media_type, title, page_count, extraction_id, translations]
+      title: AttachmentSummary
+      description: 'One file attached to a card, and what Holder has made from it. A resource with several
+
+        files has a summary for each, in the resource''s order.'
+    AttachmentSummaryListResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data:
+          items: {$ref: '#/components/schemas/AttachmentSummary'}
+          type: array
+          title: Data
+      type: object
+      required: [ok, data]
+      title: AttachmentSummaryListResponse
+    AttachmentTranslation:
+      properties:
+        resource_id: {$ref: '#/components/schemas/ResourceId', description: The ID to pass to get_translation.}
+        target_language: {type: string, title: Target Language, description: The language the text was
+            translated into.}
+        source_language:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Source Language
+          description: The language the text was translated from, when recorded.
+        title:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Title
+          description: The saved translated title, or a legacy text title when available.
+        processor: {type: string, title: Processor, description: The tool or provider that made the translation.}
+        automatic: {type: boolean, title: Automatic, description: Whether Holder saved this translation
+            automatically.}
+        source_is_current:
+          anyOf:
+          - {type: boolean}
+          - {type: 'null'}
+          title: Source Is Current
+          description: 'Whether it was made from the text in the summary''s extraction_id as that text
+            is now, if
+
+            known. A translation of another saved text of the same file is never current.'
+      additionalProperties: false
+      type: object
+      required: [resource_id, target_language, source_language, title, processor, automatic, source_is_current]
+      title: AttachmentTranslation
+      description: A saved translation of an attachment's text.
     AutomaticPdfTranslationNeeds:
       properties:
         target_language: {type: string, title: Target Language, description: The daemon's current Primary
@@ -10417,6 +10551,16 @@ components:
       required: [resource_id, revision_oid]
       title: DocumentRevision
       description: A saved text resource at a particular revision of its project.
+    DocumentTitle:
+      properties:
+        text: {type: string, minLength: 1, title: Text, description: The original-language title.}
+        method: {type: string, title: Method, description: 'The source, such as pdf_metadata, filename,
+            page_layout, model or user.'}
+      additionalProperties: false
+      type: object
+      required: [text, method]
+      title: DocumentTitle
+      description: The accepted title of a document and where it came from.
     DueSyncResult:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project.}
@@ -10557,6 +10701,11 @@ components:
           description: All pages in source order, including pages with empty text.
         created_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Created At, description: When the extraction was saved.}
+        title:
+          anyOf:
+          - {$ref: '#/components/schemas/DocumentTitle'}
+          - {type: 'null'}
+          description: The title accepted for the source asset, when available.
       additionalProperties: false
       type: object
       required: [extraction_id, project_id, source, provenance, pages, created_at]
@@ -11364,6 +11513,12 @@ components:
           description: One entry per source page, in order, including pages with empty text.
         provenance: {$ref: '#/components/schemas/TranslationProvenance', description: The recorded generation
             details for this translation.}
+        title:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Title
+          description: The translation of the title on the pinned extraction revision.
       additionalProperties: false
       type: object
       required: [source, target_language, pages, provenance]
@@ -12738,6 +12893,12 @@ components:
           description: One entry per source page, in order, including pages with empty text.
         provenance: {$ref: '#/components/schemas/TranslationProvenance', description: The recorded generation
             details for this translation.}
+        title:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Title
+          description: The translation of the title on the pinned extraction revision.
         resource_id: {$ref: '#/components/schemas/ResourceId', description: The ID of the saved translation
             resource.}
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project that owns the translation

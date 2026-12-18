@@ -184,7 +184,7 @@ internal suspend fun indexAttachment(context: Context, project: String, asset: H
         withPdfDocument(context, file, extractText = pending == null) { document ->
             extractPages(source, document.pageCount, recognize, document::embeddedText, pending) { page ->
                 recognizeAttachmentText(context, document.render(page))
-            }
+            }?.copy(pageLayoutTitle = document.firstPageTitle)
         }
     } else {
         require(supportsAttachmentTextRecognition(asset.mediaType))

@@ -102,6 +102,8 @@ class AutomaticExtraction(Record):
     """Mark blank PDF pages as pending because recognition was disabled."""
     base_revision: str | None = None
     """The revision to complete when filling deferred OCR pages."""
+    page_layout_title: str | None = None
+    """A title candidate inferred from first-page PDF text bounds, when available."""
 
 
 class DeferredPdfOcr(Record):
@@ -120,6 +122,15 @@ class ExtractionSaveResult(Record):
     """True when a new extraction was saved or deferred pages were completed."""
 
 
+class DocumentTitle(Record):
+    """The accepted title of a document and where it came from."""
+
+    text: Annotated[str, Field(min_length=1)]
+    """The original-language title."""
+    method: str
+    """The source, such as pdf_metadata, filename, page_layout, model or user."""
+
+
 class Extraction(Record):
     """A durable project resource containing extracted text and its source."""
 
@@ -135,6 +146,8 @@ class Extraction(Record):
     """All pages in source order, including pages with empty text."""
     created_at: Timestamp
     """When the extraction was saved."""
+    title: DocumentTitle | None = None
+    """The title accepted for the source asset, when available."""
 
 
 class ExtractionPreview(Record):

@@ -49,6 +49,8 @@ class PinnedExtraction(Record):
     """The snapshot to pass to create_translation as the source."""
     pages: list[ExtractionPage]
     """All pages in source order, including pages with empty text."""
+    title: str | None = None
+    """The original-language title saved on this extraction revision."""
 
 
 class AutomaticTranslationSource(Record):
@@ -95,6 +97,8 @@ class NewTranslation(Record):
     """One entry per source page, in order, including pages with empty text."""
     provenance: TranslationProvenance
     """The recorded generation details for this translation."""
+    title: str | None = None
+    """The translation of the title on the pinned extraction revision."""
 
 
 class Translation(NewTranslation):

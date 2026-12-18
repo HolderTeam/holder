@@ -712,6 +712,7 @@ jobject to_java_holder_extraction_source(JNIEnv* env, const holder_extraction_so
 bool from_java_holder_extraction_source(JNIEnv* env, jobject object, holder_extraction_source& out, Keep& keep);
 jobject to_java_holder_extraction_provenance(JNIEnv* env, const holder_extraction_provenance& value);
 bool from_java_holder_extraction_provenance(JNIEnv* env, jobject object, holder_extraction_provenance& out, Keep& keep);
+jobject to_java_holder_document_title(JNIEnv* env, const holder_document_title& value);
 jobject to_java_holder_extraction(JNIEnv* env, const holder_extraction& value);
 jobject to_java_holder_ocr_provenance(JNIEnv* env, const holder_ocr_provenance& value);
 bool from_java_holder_ocr_provenance(JNIEnv* env, jobject object, holder_ocr_provenance& out, Keep& keep);
@@ -1495,10 +1496,10 @@ jobject to_java_holder_translation_provenance(JNIEnv* env, const holder_translat
 jobject to_java_holder_translation(JNIEnv* env, const holder_translation& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Translation");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/DocumentRevision;Ljava/lang/String;Ljava/util/List;Lteam/holder/android/contract/TranslationProvenance;Ljava/lang/String;Ljava/lang/String;J)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/DocumentRevision;Ljava/lang/String;Ljava/util/List;Lteam/holder/android/contract/TranslationProvenance;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[7] = {};
+  jvalue args[8] = {};
   args[0].l = locals.add(to_java_holder_document_revision(env, value.source));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.target_language));
@@ -1507,11 +1508,13 @@ jobject to_java_holder_translation(JNIEnv* env, const holder_translation& value)
   if (env->ExceptionCheck()) return nullptr;
   args[3].l = locals.add(to_java_holder_translation_provenance(env, value.provenance));
   if (env->ExceptionCheck()) return nullptr;
-  args[4].l = locals.add(string(env, value.resource_id));
+  args[4].l = locals.add(string(env, value.title));
   if (env->ExceptionCheck()) return nullptr;
-  args[5].l = locals.add(string(env, value.project_id));
+  args[5].l = locals.add(string(env, value.resource_id));
   if (env->ExceptionCheck()) return nullptr;
-  args[6].j = static_cast<jlong>(value.created_at);
+  args[6].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[7].j = static_cast<jlong>(value.created_at);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -1585,13 +1588,15 @@ jobject to_java_holder_extraction_page(JNIEnv* env, const holder_extraction_page
 jobject to_java_holder_pinned_extraction(JNIEnv* env, const holder_pinned_extraction& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/PinnedExtraction");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/DocumentRevision;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/DocumentRevision;Ljava/util/List;Ljava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[2] = {};
+  jvalue args[3] = {};
   args[0].l = locals.add(to_java_holder_document_revision(env, value.source));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_list(env, (value.pages).items, (value.pages).count, [&](const auto& item) -> jobject { return to_java_holder_extraction_page(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.title));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -1703,13 +1708,27 @@ jobject to_java_holder_extraction_provenance(JNIEnv* env, const holder_extractio
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_document_title(JNIEnv* env, const holder_document_title& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/DocumentTitle");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(string(env, value.text));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.method));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
 jobject to_java_holder_extraction(JNIEnv* env, const holder_extraction& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Extraction");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ExtractionSource;Lteam/holder/android/contract/ExtractionProvenance;Ljava/util/List;J)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ExtractionSource;Lteam/holder/android/contract/ExtractionProvenance;Ljava/util/List;JLteam/holder/android/contract/DocumentTitle;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[6] = {};
+  jvalue args[7] = {};
   args[0].l = locals.add(string(env, value.extraction_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.project_id));
@@ -1721,6 +1740,8 @@ jobject to_java_holder_extraction(JNIEnv* env, const holder_extraction& value) {
   args[4].l = locals.add(to_java_list(env, (value.pages).items, (value.pages).count, [&](const auto& item) -> jobject { return to_java_holder_extraction_page(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[5].j = static_cast<jlong>(value.created_at);
+  args[6].l = locals.add((value.title ? to_java_holder_document_title(env, *value.title) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -4247,6 +4268,7 @@ bool from_java_holder_new_translation(JNIEnv* env, jobject object, holder_new_tr
   static const jfieldID field_target_language = env->GetFieldID(type, "targetLanguage", "Ljava/lang/String;");
   static const jfieldID field_pages = env->GetFieldID(type, "pages", "Ljava/util/List;");
   static const jfieldID field_provenance = env->GetFieldID(type, "provenance", "Lteam/holder/android/contract/TranslationProvenance;");
+  static const jfieldID field_title = env->GetFieldID(type, "title", "Ljava/lang/String;");
   out = holder_new_translation{};
   {
     Locals locals(env);
@@ -4277,6 +4299,12 @@ bool from_java_holder_new_translation(JNIEnv* env, jobject object, holder_new_tr
     if (!item) { fail(env, "a record is required"); return false; }
     if (!from_java_holder_translation_provenance(env, item, out.provenance, keep)) return false;
   }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_title));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.title)) return false;
+  }
   return !env->ExceptionCheck();
 }
 
@@ -4289,6 +4317,7 @@ bool from_java_holder_automatic_extraction(JNIEnv* env, jobject object, holder_a
   static const jfieldID field_ocr = env->GetFieldID(type, "ocr", "Lteam/holder/android/contract/OcrProvenance;");
   static const jfieldID field_defer_blank_pdf_pages = env->GetFieldID(type, "deferBlankPdfPages", "Ljava/lang/Boolean;");
   static const jfieldID field_base_revision = env->GetFieldID(type, "baseRevision", "Ljava/lang/String;");
+  static const jfieldID field_page_layout_title = env->GetFieldID(type, "pageLayoutTitle", "Ljava/lang/String;");
   out = holder_automatic_extraction{};
   {
     Locals locals(env);
@@ -4342,6 +4371,12 @@ bool from_java_holder_automatic_extraction(JNIEnv* env, jobject object, holder_a
     jobject item = locals.add(env->GetObjectField(object, field_base_revision));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.base_revision)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_page_layout_title));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.page_layout_title)) return false;
   }
   return !env->ExceptionCheck();
 }

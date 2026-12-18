@@ -30,6 +30,46 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         return "/projects/%s/extractions".printf(Uri.escape_string(project_id));
     }
 
+    public static async Gee.Map<string, string> list_attachment_titles(
+        ApiClient client, string project_id, string card_id
+    ) throws Error {
+        var path = "/projects/%s/cards/%s/attachments".printf(
+            Uri.escape_string(project_id), Uri.escape_string(card_id));
+        var root = yield client.request_json("GET", path, null, null);
+        string? language = null;
+        try {
+            language = (yield client.get_primary_translation_settings()).language;
+        } catch (Error e) {
+            debug("Could not read preferred PDF title language: %s", e.message);
+        }
+        var titles = new Gee.HashMap<string, string>();
+        var rows = root.get_array_member("data");
+        if (rows == null) return titles;
+        foreach (unowned var node in rows.get_elements()) {
+            var row = node.get_object();
+            if (row == null || row.get_string_member_with_default("media_type", "") != "application/pdf")
+                continue;
+            var original = ApiParsersCommon.nullable_string_member_or_null(row, "title");
+            var display = original;
+            var translations = row.get_array_member("translations");
+            if (language != null && translations != null) {
+                foreach (unowned var translated_node in translations.get_elements()) {
+                    var translated = translated_node.get_object();
+                    if (translated == null ||
+                        ApiParsersCommon.nullable_boolean_member_or_null(translated, "source_is_current") != true ||
+                        translated.get_string_member_with_default("target_language", "") != language) continue;
+                    var title = ApiParsersCommon.nullable_string_member_or_null(translated, "title");
+                    if (title == null || title == "") continue;
+                    display = original != null && title != original ? "%s (%s)".printf(title, original) : title;
+                    break;
+                }
+            }
+            if (display != null && display != "")
+                titles.set(row.get_string_member_with_default("asset_id", ""), display);
+        }
+        return titles;
+    }
+
     public static async PdfExtractionText? read_pdf_text(ApiClient client, string project_id,
                                                ResourceAsset asset, string? extraction_id) throws Error {
         var query = new HashTable<string, string>(str_hash, str_equal);
@@ -239,7 +279,9 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         if (id == "" || pages_node == null || pages_node.get_node_type() != Json.NodeType.ARRAY) {
             throw new ApiError.PARSE("Holder received unreadable PDF text.");
         }
-        return new PdfExtractionText(id, parse_pdf_pages(pages_node.get_array(), "page_number"));
+        var title = ApiParsersCommon.object_member_or_null(item, "title");
+        return new PdfExtractionText(id, parse_pdf_pages(pages_node.get_array(), "page_number"),
+            title == null ? null : ApiParsersCommon.nullable_string_member_or_null(title, "text"));
     }
 
     private static string[] parse_pdf_pages(Json.Array pages, string number_field) throws Error {

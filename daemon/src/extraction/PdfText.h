@@ -20,6 +20,8 @@ struct ExtractedText {
   holder::contract::ExtractionProvenance provenance;
   std::optional<holder::contract::OcrProvenance> ocr;
   std::vector<int> deferred_ocr_pages;
+  std::string metadata_title{};
+  std::string layout_title{};
 };
 
 struct OcrLanguageUnavailable : std::runtime_error {

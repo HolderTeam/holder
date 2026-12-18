@@ -44,10 +44,17 @@ TEST_CASE("Translation prepares the wrapped library notice one page at a time", 
       {"library", "revision"},
       {{1, raw + last}, {2, "  \n"}, {3, continuation}},
       "de",
-      "en"
+      "en",
+      "Öffnungszeiten der Stadtbibliothek"
   };
   const auto preview =
       holder::translation::prepare_translation(source, [&](auto segments, auto, auto, const auto&) {
+        if (segments.size() == 1 && segments[0].text == *source.title) {
+          return holder::translation::EngineResult{
+              {"Library opening hours"},
+              {"test", "1", {}, {}, {}}
+          };
+        }
         REQUIRE(segments.size() == 2);
         CHECK(segments[0].source_page_number == 1);
         CHECK(segments[0].original_text == raw + last);
@@ -67,6 +74,7 @@ TEST_CASE("Translation prepares the wrapped library notice one page at a time", 
   CHECK(preview.pages[1].text == "  \n");
   CHECK(preview.pages[2].source_page_number == 3);
   CHECK(preview.source.revision_oid == "revision");
+  CHECK(preview.title == "Library opening hours");
 }
 
 TEST_CASE("Translation joins physical wraps in the historical French PDF", "[translation]") {

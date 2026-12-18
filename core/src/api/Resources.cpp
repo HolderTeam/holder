@@ -9,6 +9,7 @@
 #include "git/RepoLocks.h"
 #include "identity/Uuid.h"
 #include "project/ProjectRepo.h"
+#include "resource/DocumentTitle.h"
 #include "resource/ExtractionStore.h"
 #include "resource/ResourceRepo.h"
 #include "resource/ResourceStore.h"
@@ -271,8 +272,24 @@ ExtractionSaveResult save_automatic_extraction(
         request.source,
         request.provenance,
         request.pages,
-        std::chrono::duration_cast<std::chrono::seconds>(now).count()
+        std::chrono::duration_cast<std::chrono::seconds>(now).count(),
+        std::nullopt
     };
+    if (!image && request.page_layout_title) {
+      const auto owner =
+          holder::resource::ResourceRepo(context.db).get_bundle(request.source.resource_id);
+      if (owner && owner->resource.project_id == project_id) {
+        const auto asset = std::ranges::find(
+            owner->assets,
+            request.source.asset_id,
+            &holder::model::Asset::asset_id
+        );
+        if (asset != owner->assets.end())
+          result.title = holder::resource::resolve_document_title(
+              {{}, asset->original_filename, *request.page_layout_title, {}}
+          );
+      }
+    }
     holder::git::RealGitOps local_git;
     auto& git = context.git ? *context.git : local_git;
     try {

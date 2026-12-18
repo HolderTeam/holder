@@ -930,6 +930,47 @@ TEST_CASE(
   );
 }
 
+TEST_CASE(
+    "Attachment summaries use the saved PDF title and its own translation",
+    "[asset-translation][pdf-title]"
+) {
+  Host host;
+  const auto pdf = host.import(host.file("scan_001.pdf", "%PDF-1.4\nfixture\n"));
+  const auto asset =
+      contract::get_resource(host.context, host.project_id, pdf.resource_id).assets.at(0);
+  const contract::AutomaticExtraction request{
+      {pdf.resource_id, pdf.asset_id, asset.plaintext_sha256},
+      {"pdf_embedded_text", "test", "1", "reading_order"},
+      {{1, "Page one begins here."}},
+      std::nullopt,
+      std::nullopt,
+      std::nullopt,
+      "Horaires de la bibliothèque"
+  };
+  REQUIRE(contract::save_automatic_extraction(host.context, host.project_id, request).saved);
+  const auto extraction =
+      contract::list_asset_extractions(host.context, host.project_id, pdf.asset_id).at(0);
+  REQUIRE(extraction.title);
+  CHECK(extraction.title->method == "page_layout");
+  const auto pinned =
+      contract::pin_extraction(host.context, host.project_id, extraction.extraction_id);
+  CHECK(pinned.title == "Horaires de la bibliothèque");
+  contract::create_translation(
+      host.context,
+      host.project_id,
+      {pinned.source,
+       "en",
+       {{1, "The translated page begins here."}},
+       {"test", "1", std::nullopt, std::nullopt, "fr"},
+       "Library opening hours"}
+  );
+  const auto summary =
+      contract::list_card_attachments(host.context, host.project_id, host.card_id).at(0);
+  CHECK(summary.title == pinned.title);
+  REQUIRE(summary.translations.size() == 1);
+  CHECK(summary.translations.front().title == "Library opening hours");
+}
+
 TEST_CASE("Every file of an attached resource is summarised", "[asset-translation]") {
   Host host;
   const auto pdf = host.import(host.file("first.pdf", "%PDF-1.4\nfirst fixture\n"));

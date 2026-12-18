@@ -48,6 +48,8 @@ data class Translation(
     val pages: List<TranslationPage>,
     /** The recorded generation details for this translation. */
     val provenance: TranslationProvenance,
+    /** The translation of the title on the pinned extraction revision. */
+    val title: String? = null,
     /** The ID of the saved translation resource. */
     val resourceId: String,
     /** The project that owns the translation and its source. */
@@ -104,6 +106,8 @@ data class PinnedExtraction(
     val source: DocumentRevision,
     /** All pages in source order, including pages with empty text. */
     val pages: List<ExtractionPage>,
+    /** The original-language title saved on this extraction revision. */
+    val title: String? = null,
 )
 
 /** Whether an extraction needs an automatic translation, and the text to translate. */
@@ -126,7 +130,7 @@ data class AttachmentTranslation(
     val targetLanguage: String,
     /** The language the text was translated from, when recorded. */
     val sourceLanguage: String? = null,
-    /** The first line of the translated text, or none when it has no text. */
+    /** The saved translated title, or a legacy text title when available. */
     val title: String? = null,
     /** The tool or provider that made the translation. */
     val processor: String,
@@ -149,7 +153,7 @@ data class AttachmentSummary(
     val fileName: String,
     /** The file's media type, such as application/pdf. */
     val mediaType: String,
-    /** The first line of the saved text, or none when there is no text yet. */
+    /** The saved document title when available, with a fallback for older documents. */
     val title: String? = null,
     /** The number of pages in the saved text, or none when there is no text yet. */
     val pageCount: Int? = null,
@@ -181,6 +185,14 @@ data class ExtractionProvenance(
     val textLayout: String,
 )
 
+/** The accepted title of a document and where it came from. */
+data class DocumentTitle(
+    /** The original-language title. */
+    val text: String,
+    /** The source, such as pdf_metadata, filename, page_layout, model or user. */
+    val method: String,
+)
+
 /** A durable project resource containing extracted text and its source. */
 data class Extraction(
     /** The ID of the saved Extraction resource. */
@@ -195,6 +207,8 @@ data class Extraction(
     val pages: List<ExtractionPage>,
     /** When the extraction was saved. */
     val createdAt: Long,
+    /** The title accepted for the source asset, when available. */
+    val title: DocumentTitle? = null,
 )
 
 /** Tesseract settings and source pages with recognized text. */
@@ -225,6 +239,8 @@ data class NewTranslation(
     val pages: List<TranslationPage>,
     /** The recorded generation details for this translation. */
     val provenance: TranslationProvenance,
+    /** The translation of the title on the pinned extraction revision. */
+    val title: String? = null,
 )
 
 /** Text extracted locally from one attachment, before saving to the project. */
@@ -241,6 +257,8 @@ data class AutomaticExtraction(
     val deferBlankPdfPages: Boolean? = null,
     /** The revision to complete when filling deferred OCR pages. */
     val baseRevision: String? = null,
+    /** A title candidate inferred from first-page PDF text bounds, when available. */
+    val pageLayoutTitle: String? = null,
 )
 
 /** The extractions operations of core's C API. Each fails with a [ContractException]. */

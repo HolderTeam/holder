@@ -688,6 +688,8 @@ typedef struct holder_new_translation {
       pages; /* One entry per source page, in order, including pages with empty text. */
   holder_translation_provenance
       provenance; /* The recorded generation details for this translation. */
+  const char*
+      title; /* The translation of the title on the pinned extraction revision. May be NULL. */
 } holder_new_translation;
 
 /* The exact asset bytes from which text was extracted. */
@@ -744,6 +746,8 @@ typedef struct holder_automatic_extraction {
                                         disabled. May be NULL. */
   const char*
       base_revision; /* The revision to complete when filling deferred OCR pages. May be NULL. */
+  const char* page_layout_title; /* A title candidate inferred from first-page PDF text bounds, when
+                                    available. May be NULL. */
 } holder_automatic_extraction;
 
 /* How the project's files are stored. */
@@ -1448,6 +1452,8 @@ typedef struct holder_translation {
       pages; /* One entry per source page, in order, including pages with empty text. */
   holder_translation_provenance
       provenance; /* The recorded generation details for this translation. */
+  const char*
+      title; /* The translation of the title on the pinned extraction revision. May be NULL. */
   const char* resource_id; /* The ID of the saved translation resource. */
   const char* project_id; /* The project that owns the translation and its source. */
   int64_t created_at; /* When the translation was first saved. */
@@ -1485,6 +1491,8 @@ typedef struct holder_pinned_extraction {
   holder_document_revision source; /* The snapshot to pass to create_translation as the source. */
   holder_extraction_page_list
       pages; /* All pages in source order, including pages with empty text. */
+  const char*
+      title; /* The original-language title saved on this extraction revision. May be NULL. */
 } holder_pinned_extraction;
 
 /* Whether an extraction needs an automatic translation, and the text to translate. */
@@ -1506,7 +1514,7 @@ typedef struct holder_attachment_translation {
   const char*
       source_language; /* The language the text was translated from, when recorded. May be NULL. */
   const char*
-      title; /* The first line of the translated text, or none when it has no text. May be NULL. */
+      title; /* The saved translated title, or a legacy text title when available. May be NULL. */
   const char* processor; /* The tool or provider that made the translation. */
   bool automatic; /* Whether Holder saved this translation automatically. */
   const bool* source_is_current; /* Whether it was made from the text in the summary's extraction_id
@@ -1527,8 +1535,8 @@ typedef struct holder_attachment_summary {
   const char* asset_id; /* The resource's file. */
   const char* file_name; /* The file's name when it was imported. */
   const char* media_type; /* The file's media type, such as application/pdf. */
-  const char*
-      title; /* The first line of the saved text, or none when there is no text yet. May be NULL. */
+  const char* title; /* The saved document title when available, with a fallback for older
+                        documents. May be NULL. */
   const int32_t* page_count; /* The number of pages in the saved text, or none when there is no text
                                 yet. May be NULL. */
   const char* extraction_id; /* The saved text's resource, or none when there is no text yet. May be
@@ -1542,6 +1550,12 @@ typedef struct holder_attachment_summary_list {
   size_t count;
 } holder_attachment_summary_list;
 
+/* The accepted title of a document and where it came from. */
+typedef struct holder_document_title {
+  const char* text; /* The original-language title. */
+  const char* method; /* The source, such as pdf_metadata, filename, page_layout, model or user. */
+} holder_document_title;
+
 /* A durable project resource containing extracted text and its source. */
 typedef struct holder_extraction {
   const char* extraction_id; /* The ID of the saved Extraction resource. */
@@ -1551,6 +1565,8 @@ typedef struct holder_extraction {
   holder_extraction_page_list
       pages; /* All pages in source order, including pages with empty text. */
   int64_t created_at; /* When the extraction was saved. */
+  const holder_document_title*
+      title; /* The title accepted for the source asset, when available. May be NULL. */
 } holder_extraction;
 
 typedef struct holder_extraction_list {

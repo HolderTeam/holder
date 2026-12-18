@@ -1351,6 +1351,10 @@ template <> struct codec<holder::contract::ExtractionProvenance> {
   static json encode(const holder::contract::ExtractionProvenance& value);
   static holder::contract::ExtractionProvenance decode(const json& value);
 };
+template <> struct codec<holder::contract::DocumentTitle> {
+  static json encode(const holder::contract::DocumentTitle& value);
+  static holder::contract::DocumentTitle decode(const json& value);
+};
 template <> struct codec<holder::contract::Extraction> {
   static json encode(const holder::contract::Extraction& value);
   static holder::contract::Extraction decode(const json& value);
@@ -3992,6 +3996,7 @@ inline json codec<holder::contract::Translation>::encode(const holder::contract:
   result["target_language"] = codec<std::string>::encode(value.target_language);
   result["pages"] = codec<std::vector<holder::contract::TranslationPage>>::encode(value.pages);
   result["provenance"] = codec<holder::contract::TranslationProvenance>::encode(value.provenance);
+  result["title"] = value.title ? codec<std::string>::encode(*value.title) : json(nullptr);
   result["resource_id"] = codec<std::string>::encode(value.resource_id);
   result["project_id"] = codec<std::string>::encode(value.project_id);
   result["created_at"] = codec<long long>::encode(value.created_at);
@@ -4002,8 +4007,8 @@ inline holder::contract::Translation codec<holder::contract::Translation>::decod
   if (!value.is_object()) throw std::invalid_argument("expected a Translation object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "source" && it.key() != "target_language" && it.key() != "pages" &&
-        it.key() != "provenance" && it.key() != "resource_id" && it.key() != "project_id" &&
-        it.key() != "created_at")
+        it.key() != "provenance" && it.key() != "title" && it.key() != "resource_id" &&
+        it.key() != "project_id" && it.key() != "created_at")
       throw std::invalid_argument("Translation has no field " + it.key());
   holder::contract::Translation out;
   if (value.contains("source") && !value.at("source").is_null()) {
@@ -4034,6 +4039,15 @@ inline holder::contract::Translation codec<holder::contract::Translation>::decod
     out.provenance = codec<holder::contract::TranslationProvenance>::decode(item);
   } else {
     throw std::invalid_argument("provenance is required and must not be null");
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
     const auto& item = value.at("resource_id");
@@ -4253,6 +4267,7 @@ inline json codec<holder::contract::PinnedExtraction>::encode(
   json result = json::object();
   result["source"] = codec<holder::contract::DocumentRevision>::encode(value.source);
   result["pages"] = codec<std::vector<holder::contract::ExtractionPage>>::encode(value.pages);
+  result["title"] = value.title ? codec<std::string>::encode(*value.title) : json(nullptr);
   return result;
 }
 inline holder::contract::PinnedExtraction codec<holder::contract::PinnedExtraction>::decode(
@@ -4260,7 +4275,7 @@ inline holder::contract::PinnedExtraction codec<holder::contract::PinnedExtracti
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a PinnedExtraction object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "source" && it.key() != "pages")
+    if (it.key() != "source" && it.key() != "pages" && it.key() != "title")
       throw std::invalid_argument("PinnedExtraction has no field " + it.key());
   holder::contract::PinnedExtraction out;
   if (value.contains("source") && !value.at("source").is_null()) {
@@ -4274,6 +4289,15 @@ inline holder::contract::PinnedExtraction codec<holder::contract::PinnedExtracti
     out.pages = decode_field<std::vector<holder::contract::ExtractionPage>>(item, "pages");
   } else {
     throw std::invalid_argument("pages is required and must not be null");
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return out;
 }
@@ -4637,6 +4661,47 @@ inline holder::contract::ExtractionProvenance codec<holder::contract::Extraction
   return out;
 }
 
+inline json codec<holder::contract::DocumentTitle>::encode(
+    const holder::contract::DocumentTitle& value
+) {
+  json result = json::object();
+  result["text"] = codec<std::string>::encode(value.text);
+  result["method"] = codec<std::string>::encode(value.method);
+  return result;
+}
+inline holder::contract::DocumentTitle codec<holder::contract::DocumentTitle>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a DocumentTitle object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "text" && it.key() != "method")
+      throw std::invalid_argument("DocumentTitle has no field " + it.key());
+  holder::contract::DocumentTitle out;
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  if (value.contains("method") && !value.at("method").is_null()) {
+    const auto& item = value.at("method");
+    out.method = check_text(
+        decode_field<std::string>(item, "method"),
+        "method",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("method is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::Extraction>::encode(const holder::contract::Extraction& value) {
   json result = json::object();
   result["extraction_id"] = codec<std::string>::encode(value.extraction_id);
@@ -4645,13 +4710,16 @@ inline json codec<holder::contract::Extraction>::encode(const holder::contract::
   result["provenance"] = codec<holder::contract::ExtractionProvenance>::encode(value.provenance);
   result["pages"] = codec<std::vector<holder::contract::ExtractionPage>>::encode(value.pages);
   result["created_at"] = codec<long long>::encode(value.created_at);
+  result["title"] = value.title ? codec<holder::contract::DocumentTitle>::encode(*value.title)
+                                : json(nullptr);
   return result;
 }
 inline holder::contract::Extraction codec<holder::contract::Extraction>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a Extraction object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "extraction_id" && it.key() != "project_id" && it.key() != "source" &&
-        it.key() != "provenance" && it.key() != "pages" && it.key() != "created_at")
+        it.key() != "provenance" && it.key() != "pages" && it.key() != "created_at" &&
+        it.key() != "title")
       throw std::invalid_argument("Extraction has no field " + it.key());
   holder::contract::Extraction out;
   if (value.contains("extraction_id") && !value.at("extraction_id").is_null()) {
@@ -4699,6 +4767,10 @@ inline holder::contract::Extraction codec<holder::contract::Extraction>::decode(
     out.created_at = decode_field<long long>(item, "created_at");
   } else {
     throw std::invalid_argument("created_at is required and must not be null");
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = codec<holder::contract::DocumentTitle>::decode(item);
   }
   return out;
 }
@@ -10409,6 +10481,7 @@ inline json codec<holder::contract::NewTranslation>::encode(
   result["target_language"] = codec<std::string>::encode(value.target_language);
   result["pages"] = codec<std::vector<holder::contract::TranslationPage>>::encode(value.pages);
   result["provenance"] = codec<holder::contract::TranslationProvenance>::encode(value.provenance);
+  result["title"] = value.title ? codec<std::string>::encode(*value.title) : json(nullptr);
   return result;
 }
 inline holder::contract::NewTranslation codec<holder::contract::NewTranslation>::decode(
@@ -10417,7 +10490,7 @@ inline holder::contract::NewTranslation codec<holder::contract::NewTranslation>:
   if (!value.is_object()) throw std::invalid_argument("expected a NewTranslation object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "source" && it.key() != "target_language" && it.key() != "pages" &&
-        it.key() != "provenance")
+        it.key() != "provenance" && it.key() != "title")
       throw std::invalid_argument("NewTranslation has no field " + it.key());
   holder::contract::NewTranslation out;
   if (value.contains("source") && !value.at("source").is_null()) {
@@ -10449,6 +10522,15 @@ inline holder::contract::NewTranslation codec<holder::contract::NewTranslation>:
   } else {
     throw std::invalid_argument("provenance is required and must not be null");
   }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
   return out;
 }
 
@@ -10466,6 +10548,9 @@ inline json codec<holder::contract::AutomaticExtraction>::encode(
                                         : json(nullptr);
   result["base_revision"] = value.base_revision ? codec<std::string>::encode(*value.base_revision)
                                                 : json(nullptr);
+  result["page_layout_title"] = value.page_layout_title
+                                    ? codec<std::string>::encode(*value.page_layout_title)
+                                    : json(nullptr);
   return result;
 }
 inline holder::contract::AutomaticExtraction codec<holder::contract::AutomaticExtraction>::decode(
@@ -10474,7 +10559,8 @@ inline holder::contract::AutomaticExtraction codec<holder::contract::AutomaticEx
   if (!value.is_object()) throw std::invalid_argument("expected a AutomaticExtraction object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "source" && it.key() != "provenance" && it.key() != "pages" &&
-        it.key() != "ocr" && it.key() != "defer_blank_pdf_pages" && it.key() != "base_revision")
+        it.key() != "ocr" && it.key() != "defer_blank_pdf_pages" && it.key() != "base_revision" &&
+        it.key() != "page_layout_title")
       throw std::invalid_argument("AutomaticExtraction has no field " + it.key());
   holder::contract::AutomaticExtraction out;
   if (value.contains("source") && !value.at("source").is_null()) {
@@ -10508,6 +10594,15 @@ inline holder::contract::AutomaticExtraction codec<holder::contract::AutomaticEx
     out.base_revision = check_text(
         decode_field<std::string>(item, "base_revision"),
         "base_revision",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("page_layout_title") && !value.at("page_layout_title").is_null()) {
+    const auto& item = value.at("page_layout_title");
+    out.page_layout_title = check_text(
+        decode_field<std::string>(item, "page_layout_title"),
+        "page_layout_title",
         0,
         std::numeric_limits<std::size_t>::max()
     );

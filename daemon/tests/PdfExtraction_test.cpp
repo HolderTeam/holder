@@ -10,6 +10,7 @@
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
 #include "resource/AssetImportService.h"
+#include "resource/DocumentTitle.h"
 #include "resource/ExtractionStore.h"
 #include "resource/LocalDirectoryProvider.h"
 #include "resource/LocationBindingStore.h"
@@ -30,11 +31,11 @@
 
 namespace {
 
-std::filesystem::path make_pdf(const std::filesystem::path& dir) {
+std::filesystem::path make_pdf(const std::filesystem::path& dir, std::string title = {}) {
   // Match the GTK prototype fixture: Unicode, a page-two phrase, an image-only
   // page, then a text page to check that the scan does not shift page numbers.
   const std::vector<std::string> contents = {
-      "BT /F 16 Tf 10 40 Td (R\\351sum\\351) Tj ET",
+      "BT /F 16 Tf 10 155 Td (R\\351sum\\351) Tj ET",
       "BT /F 16 Tf 10 40 Td (Phrase on page two) Tj ET",
       "q 2 0 0 2 10 10 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID 000000> EI Q",
       "BT /F 16 Tf 10 40 Td (Page four) Tj ET"
@@ -54,6 +55,7 @@ std::filesystem::path make_pdf(const std::filesystem::path& dir) {
         "<< /Length " + std::to_string(content.size()) + " >>\nstream\n" + content + "\nendstream"
     );
   }
+  if (!title.empty()) objects.push_back("<< /Title (" + title + ") >>");
   std::ostringstream pdf;
   pdf << "%PDF-1.4\n";
   std::vector<std::streamoff> offsets;
@@ -65,11 +67,65 @@ std::filesystem::path make_pdf(const std::filesystem::path& dir) {
   pdf << "xref\n0 " << offsets.size() + 1 << "\n0000000000 65535 f \n";
   for (const auto offset : offsets)
     pdf << std::setw(10) << std::setfill('0') << offset << " 00000 n \n";
-  pdf << "trailer\n<< /Size " << offsets.size() + 1 << " /Root 1 0 R >>\nstartxref\n"
-      << xref << "\n%%EOF\n";
+  pdf << "trailer\n<< /Size " << offsets.size() + 1 << " /Root 1 0 R";
+  if (!title.empty()) pdf << " /Info " << objects.size() << " 0 R";
+  pdf << " >>\nstartxref\n" << xref << "\n%%EOF\n";
   const auto path = dir / std::filesystem::path(u8"caf\u00e9.pdf");
   std::ofstream(path, std::ios::binary) << pdf.str();
   return path;
+}
+
+TEST_CASE(
+    "PDF title planning prefers document evidence over generation",
+    "[extraction][pdf-title]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  const auto source = make_pdf(dir, "Library Opening Hours");
+  const std::atomic<bool> stop{false};
+  const auto extracted = holder::extraction::extract_pdf_text(
+      source,
+      stop,
+      std::nullopt,
+      holder::extraction::PdfTextMode::EmbeddedOnly
+  );
+  CHECK(extracted.metadata_title == "Library Opening Hours");
+  CHECK(extracted.layout_title == "R\xc3\xa9sum\xc3\xa9");
+  int generated = 0;
+  const auto generate = [&]() -> std::optional<std::string> {
+    ++generated;
+    return "A guide to the library";
+  };
+  const auto metadata = holder::resource::resolve_document_title(
+      {extracted.metadata_title, "Alternative Name.pdf", extracted.layout_title, {}},
+      stop,
+      generate
+  );
+  REQUIRE(metadata);
+  CHECK(metadata->method == "pdf_metadata");
+  const auto filename = holder::resource::resolve_document_title(
+      {"Microsoft Word - Document1", "Library_Hours.pdf", extracted.layout_title, {}},
+      stop,
+      generate
+  );
+  REQUIRE(filename);
+  CHECK(filename->text == "Library Hours");
+  CHECK(filename->method == "filename");
+  const auto layout = holder::resource::resolve_document_title(
+      {"Untitled", "scan_001.pdf", extracted.layout_title, {}},
+      stop,
+      generate
+  );
+  REQUIRE(layout);
+  CHECK(layout->method == "page_layout");
+  CHECK(generated == 0);
+  const auto model = holder::resource::resolve_document_title(
+      {"Document1", "scan_001.pdf", {}, {}},
+      stop,
+      generate
+  );
+  REQUIRE(model);
+  CHECK(model->method == "model");
+  CHECK(generated == 1);
 }
 
 void check_pages(const std::vector<holder::contract::ExtractionPage>& pages) {

@@ -784,7 +784,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         "preview_pdf_extraction": BoundaryBinding(
             handler="holder::api::preview_pdf_extraction",
             header="api/ExtractionPreview.h",
-            services=("db", "secret_store", "git_ops", "uuid_v4"),
+            services=("db", "secret_store", "git_ops", "uuid_v4", "registry"),
             arguments=("project_id", "resource_id", "asset_id", "extraction_id", "ocr_language"),
             exceptions={
                 "holder::api::ExtractionNotFound": 404,
