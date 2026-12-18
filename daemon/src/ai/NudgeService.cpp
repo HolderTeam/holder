@@ -8,6 +8,7 @@
 #include "card/CardRepo.h"
 #include "llm/LocalModelRunner.h"
 #include "llm/RunnerModelRef.h"
+#include "planning/Execution.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 
@@ -16,15 +17,19 @@
 #include <git2.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 #include <sstream>
 
 namespace holder::ai {
 namespace {
+
+constexpr std::size_t max_title_bytes = 60;
 
 std::string lower_copy(std::string value) {
   std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
@@ -117,7 +122,6 @@ std::string clean_title_text(std::string value) {
     value.pop_back();
     value = trim_copy(value);
   }
-  constexpr std::size_t max_title_bytes = 60;
   if (value.size() > max_title_bytes) {
     value = trim_copy(value.substr(0, max_title_bytes));
   }
@@ -133,6 +137,44 @@ bool valid_suggested_title(const std::string& title) {
   if (lowered == "json" || lowered == "javascript" || lowered == "titles") return false;
   if (lower_copy(title).rfind("untitled", 0) == 0) return false;
   return true;
+}
+
+std::string markdown_heading(std::string line) {
+  const auto marker_end = line.find_first_not_of('#');
+  if (marker_end == 0 || marker_end > 6 || (line[marker_end] != ' ' && line[marker_end] != '\t'))
+    return {};
+
+  line = trim_copy(line.substr(marker_end));
+  const auto text_end = line.find_last_not_of('#');
+  if (text_end != std::string::npos && (line[text_end] == ' ' || line[text_end] == '\t'))
+    line = trim_copy(line.substr(0, text_end));
+  return line;
+}
+
+std::string title_from_card_opening(const std::string& body, const std::string& current_title) {
+  std::istringstream lines(body);
+  std::string line;
+  bool first = true;
+  while (std::getline(lines, line)) {
+    const auto trimmed = trim_copy(line);
+    if (trimmed.empty()) continue;
+    const auto heading = markdown_heading(trimmed);
+    const auto& candidate = heading.empty() ? trimmed : heading;
+    if (first && lower_copy(candidate) == lower_copy(current_title)) {
+      first = false;
+      continue;
+    }
+
+    if (line.starts_with("    ") || line.starts_with('\t')) return {};
+    const auto has_word = std::ranges::any_of(candidate, [](unsigned char ch) {
+      return ch >= 0x80 || std::isalnum(ch);
+    });
+    return !heading.empty() && has_word && heading.size() <= max_title_bytes &&
+                   valid_suggested_title(heading)
+               ? heading
+               : std::string{};
+  }
+  return {};
 }
 
 void add_unique_title(std::vector<std::string>& titles, const std::string& candidate) {
@@ -183,6 +225,36 @@ std::vector<std::string> parse_title_suggestions(const std::string& generated) {
     add_unique_title(out, line);
   }
   return out;
+}
+
+std::vector<std::string> generate_card_titles(
+    const holder::llm::ResolvedRunnerModel& target,
+    const std::string& current_title,
+    const std::string& body
+) {
+  std::ostringstream prompt;
+  prompt << "Suggest exactly three concise human-readable titles for this card.\n";
+  prompt << "Constraints:\n";
+  prompt << "- Output only a JSON array of exactly three strings.\n";
+  prompt << "- Each title must be under 60 characters.\n";
+  prompt << "- Do not include numbering, markdown, explanations, or quotes outside JSON.\n";
+  prompt << "- Do not use Untitled.\n";
+  prompt << "Current title: " << current_title << "\n";
+  prompt << "Card body:\n" << truncate_for_prompt(trim_copy(body), 1200) << "\n";
+
+  std::string generated;
+  std::string error;
+  const bool ok = target.runner->stream_generate(
+      target.model_name,
+      prompt.str(),
+      "{}",
+      [&](const std::string& chunk) {
+        generated += chunk;
+      },
+      &error
+  );
+  if (!ok) return {};
+  return parse_title_suggestions(generated);
 }
 
 std::string first_nonempty_line(const std::string& text) {
@@ -730,45 +802,66 @@ nlohmann::json NudgeService::build_nudge_meta_json(const NudgeCandidateInput& in
     return nlohmann::json::object();
   }
 
+  using namespace holder::contract;
+  using TitleOptions = std::vector<std::string>;
+  using TitleObservation = planning::ObservationWithOutput<TitleOptions>;
   const auto body = load_card_body(db_, input.project_id, input.card_id.value()).value_or("");
-  auto suggestions = deterministic_title_suggestions(body);
-  const auto target = pick_local_model_for_nudges();
-  if (target.has_value() && target->runner != nullptr) {
-    std::ostringstream prompt;
-    prompt << "Suggest exactly three concise human-readable titles for this card.\n";
-    prompt << "Constraints:\n";
-    prompt << "- Output only a JSON array of exactly three strings.\n";
-    prompt << "- Each title must be under 60 characters.\n";
-    prompt << "- Do not include numbering, markdown, explanations, or quotes outside JSON.\n";
-    prompt << "- Do not use Untitled.\n";
-    prompt << "Current title: " << input.facts.value("title", "") << "\n";
-    prompt << "Card body:\n" << truncate_for_prompt(trim_copy(body), 1200) << "\n";
+  const auto current_title = input.facts.value("title", "");
+  const Effect observes_title{std::nullopt, Observe{ObserveFactKind::TitleUsable}};
+  const Effect observes_model{std::nullopt, Observe{ObserveFactKind::ModelReady}};
+  const Condition needs_source_text{SourceTextAvailable{.value = true}, std::nullopt};
+  const Condition needs_model{std::nullopt, Known{KnownFactKind::ModelReady}};
+  const std::string model_binding = "card_title";
+  std::optional<std::string> bound_model_ref;
+  const auto observe_title = [](TitleOptions titles, std::string detail) -> TitleObservation {
+    return {{UsableTitle{.value = titles.front()}}, std::move(detail), false, std::move(titles)};
+  };
 
-    std::string generated;
-    std::string error;
-    const bool ok = target->runner->stream_generate(
-        target->model_name,
-        prompt.str(),
-        "{}",
-        [&](const std::string& chunk) {
-          generated += chunk;
-        },
-        &error
-    );
-    if (ok) {
-      auto parsed = parse_title_suggestions(generated);
-      for (const auto& fallback : suggestions) {
-        add_unique_title(parsed, fallback);
-      }
-      if (parsed.size() >= 3) {
-        suggestions = {parsed[0], parsed[1], parsed[2]};
-      }
-    }
-  }
+  std::vector<planning::ActionWithOutput<TitleOptions>> actions{
+      {{"read_card_opening_title", {}, {observes_title}, 1},
+       [&](const State&) -> TitleObservation {
+         const auto title = title_from_card_opening(body, current_title);
+         if (title.empty()) return {{}, "No usable opening heading."};
+         return observe_title({title}, "Found a title in the opening heading.");
+       }},
+      {{"resolve_card_title_model", {needs_source_text}, {observes_model}, 2},
+       [&](const State&) -> TitleObservation {
+         const auto model = pick_local_model_for_nudges();
+         if (!model || model->runner == nullptr) return {{}, "No local title model available."};
+         bound_model_ref = llm::make_runner_model_ref(model->runner_id, model->model_name);
+         return {{ReadyModel{.value = model_binding}}, "Local title model is available."};
+       }},
+      {{"generate_card_title", {needs_model}, {observes_title}, 10},
+       [&](const State& state) -> TitleObservation {
+         const auto& binding = planning::find<ReadyModel>(state)->value;
+         if (binding != model_binding) return {{}, "No local title model for this binding."};
+         const auto model = llm::resolve_configured_runner_model(bound_model_ref, runner_registry_);
+         if (!model) return {{}, "The selected local title runner is no longer available."};
+         auto titles = generate_card_titles(*model, current_title, body);
+         if (titles.empty()) return {{}, "The model returned no usable titles."};
+         if (titles.size() < 3) {
+           for (const auto& fallback : deterministic_title_suggestions(body))
+             add_unique_title(titles, fallback);
+         }
+         return observe_title(std::move(titles), "The model suggested titles.");
+       }},
+      {{"suggest_stock_card_titles", {}, {observes_title}, 20},
+       [&](const State&) -> TitleObservation {
+         return observe_title(deterministic_title_suggestions(body), "Used stock suggestions.");
+       }},
+  };
 
-  nlohmann::json meta = nlohmann::json::object();
-  meta["suggestions"] = suggestions;
-  return meta;
+  const std::atomic<bool> stop{false};
+  const auto result = planning::execute(
+      {{SourceTextAvailable{.value = !trim_copy(body).empty()}}},
+      {{{std::nullopt, Known{KnownFactKind::TitleUsable}}}},
+      std::move(actions),
+      stop
+  );
+  for (const auto& step : result.trace.steps)
+    spdlog::debug("Card title planning action {}: {}", step.action_id, step.outcome);
+  spdlog::debug("Card title planning finished: {}", result.trace.status);
+  return {{"suggestions", result.output.value_or(TitleOptions{})}};
 }
 
 std::string NudgeService::build_nudge_body_with_runner(const NudgeCandidateInput& input) const {

@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, history, language, links, locations, maintenance, messages, milestones, pagination,
-// planning, projects, recovery, resources, runtime, search, trash) by compiler. Do not edit; change
-// the contract, then run make -C contract update.
+// planning, projects, recovery, resources, runtime, search, titles, trash) by compiler. Do not
+// edit; change the contract, then run make -C contract update.
 //
 // The C entry points: argument checks, conversions and error codes.
 #include "Contract.h"
@@ -661,6 +661,9 @@ holder_trash_item_type to_c_enum(contract::TrashItemType value) {
 contract::LanguageSample from_c(const holder_language_sample& value);
 contract::SourceLanguage from_c(const holder_source_language& value);
 contract::OcrConfiguration from_c(const holder_ocr_configuration& value);
+contract::UsableTitle from_c(const holder_usable_title& value);
+contract::SourceTextAvailable from_c(const holder_source_text_available& value);
+contract::ReadyModel from_c(const holder_ready_model& value);
 contract::State from_c(const holder_state& value);
 contract::Known from_c(const holder_known& value);
 contract::Condition from_c(const holder_condition& value);
@@ -2880,6 +2883,15 @@ contract::Fact from_c(const holder_fact& value) {
   case HOLDER_FACT_OCR_CONFIGURATION:
     require(value.value.ocr_configuration != nullptr, "Fact payload is required");
     return from_c(*value.value.ocr_configuration);
+  case HOLDER_FACT_USABLE_TITLE:
+    require(value.value.usable_title != nullptr, "Fact payload is required");
+    return from_c(*value.value.usable_title);
+  case HOLDER_FACT_SOURCE_TEXT_AVAILABLE:
+    require(value.value.source_text_available != nullptr, "Fact payload is required");
+    return from_c(*value.value.source_text_available);
+  case HOLDER_FACT_READY_MODEL:
+    require(value.value.ready_model != nullptr, "Fact payload is required");
+    return from_c(*value.value.ready_model);
   default:
     throw ArgumentError("unknown Fact tag");
   }
@@ -2939,6 +2951,53 @@ contract::OcrConfiguration from_c(const holder_ocr_configuration& value) {
   return out;
 }
 
+contract::UsableTitle from_c(const holder_usable_title& value) {
+  contract::UsableTitle out;
+  switch (value.kind) {
+  case HOLDER_USABLE_TITLE_KIND_DEFAULT:
+    break;
+  case HOLDER_USABLE_TITLE_KIND_TITLE_USABLE:
+    out.kind = contract::UsableTitleKind::TitleUsable;
+    break;
+  default:
+    throw ArgumentError("usable_title.kind is not a holder_usable_title_kind value");
+  }
+  out.value = text(value.value, "usable_title.value", 1, SIZE_MAX);
+  return out;
+}
+
+contract::SourceTextAvailable from_c(const holder_source_text_available& value) {
+  contract::SourceTextAvailable out;
+  switch (value.kind) {
+  case HOLDER_SOURCE_TEXT_AVAILABLE_KIND_DEFAULT:
+    break;
+  case HOLDER_SOURCE_TEXT_AVAILABLE_KIND_SOURCE_TEXT_AVAILABLE:
+    out.kind = contract::SourceTextAvailableKind::SourceTextAvailable;
+    break;
+  default:
+    throw ArgumentError(
+        "source_text_available.kind is not a holder_source_text_available_kind value"
+    );
+  }
+  out.value = value.value;
+  return out;
+}
+
+contract::ReadyModel from_c(const holder_ready_model& value) {
+  contract::ReadyModel out;
+  switch (value.kind) {
+  case HOLDER_READY_MODEL_KIND_DEFAULT:
+    break;
+  case HOLDER_READY_MODEL_KIND_MODEL_READY:
+    out.kind = contract::ReadyModelKind::ModelReady;
+    break;
+  default:
+    throw ArgumentError("ready_model.kind is not a holder_ready_model_kind value");
+  }
+  out.value = text(value.value, "ready_model.value", 1, SIZE_MAX);
+  return out;
+}
+
 contract::State from_c(const holder_state& value) {
   contract::State out;
   out.facts = from_c_list(value.facts, "state.facts");
@@ -2956,6 +3015,15 @@ contract::Known from_c(const holder_known& value) {
     break;
   case HOLDER_KNOWN_FACT_KIND_OCR_CONFIGURATION:
     out.fact_kind = contract::KnownFactKind::OcrConfiguration;
+    break;
+  case HOLDER_KNOWN_FACT_KIND_TITLE_USABLE:
+    out.fact_kind = contract::KnownFactKind::TitleUsable;
+    break;
+  case HOLDER_KNOWN_FACT_KIND_SOURCE_TEXT_AVAILABLE:
+    out.fact_kind = contract::KnownFactKind::SourceTextAvailable;
+    break;
+  case HOLDER_KNOWN_FACT_KIND_MODEL_READY:
+    out.fact_kind = contract::KnownFactKind::ModelReady;
     break;
   default:
     throw ArgumentError("known.fact_kind is not a holder_known_fact_kind value");
@@ -3002,6 +3070,15 @@ contract::Observe from_c(const holder_observe& value) {
     break;
   case HOLDER_OBSERVE_FACT_KIND_OCR_CONFIGURATION:
     out.fact_kind = contract::ObserveFactKind::OcrConfiguration;
+    break;
+  case HOLDER_OBSERVE_FACT_KIND_TITLE_USABLE:
+    out.fact_kind = contract::ObserveFactKind::TitleUsable;
+    break;
+  case HOLDER_OBSERVE_FACT_KIND_SOURCE_TEXT_AVAILABLE:
+    out.fact_kind = contract::ObserveFactKind::SourceTextAvailable;
+    break;
+  case HOLDER_OBSERVE_FACT_KIND_MODEL_READY:
+    out.fact_kind = contract::ObserveFactKind::ModelReady;
     break;
   default:
     throw ArgumentError("observe.fact_kind is not a holder_observe_fact_kind value");

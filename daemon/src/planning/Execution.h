@@ -6,35 +6,44 @@
 #include <algorithm>
 #include <atomic>
 #include <functional>
+#include <optional>
+#include <variant>
 
 namespace holder::planning {
 
-struct Observation {
+template <class Output> struct ObservationWithOutput {
   std::vector<contract::Fact> facts;
   std::string detail;
   bool blocked = false; // The outcome rules out proceeding with this Goal.
+  // The caller can use action output that the Planner does not need for search.
+  std::optional<Output> output = std::nullopt;
 };
 
-struct AvailableAction {
+template <class Output> struct ActionWithOutput {
   contract::Action action;
-  std::function<Observation(const contract::State&)> execute;
+  std::function<ObservationWithOutput<Output>(const contract::State&)> execute;
 };
 
-struct Execution {
+template <class Output> struct ExecutionWithOutput {
   contract::State state;
   api::PlanningTrace trace;
+  std::optional<Output> output = std::nullopt;
 };
+
+using Observation = ObservationWithOutput<std::monostate>;
+using AvailableAction = ActionWithOutput<std::monostate>;
 
 // Each candidate is bound to one attempt. Repeating work requires a fresh candidate
 // with new inputs. Start each search from observations, never from the projected State.
-inline Execution execute(
+template <class Output = std::monostate>
+ExecutionWithOutput<Output> execute(
     contract::State state,
     const contract::Goal& goal,
-    std::vector<AvailableAction> available,
+    std::vector<ActionWithOutput<Output>> available,
     const std::atomic<bool>& stop
 ) {
   using contract::PlanStatus;
-  Execution result{std::move(state), {"unreachable", {}}};
+  ExecutionWithOutput<Output> result{std::move(state), {"unreachable", {}}};
   while (!stop.load()) {
     contract::PlanningRequest request{result.state, goal, {}, 128};
     for (const auto& candidate : available)
@@ -48,11 +57,11 @@ inline Execution execute(
       result.trace.status = "satisfied";
       return result;
     }
-    auto selected = std::ranges::find_if(available, [&](const AvailableAction& candidate) {
+    auto selected = std::ranges::find_if(available, [&](const auto& candidate) {
       return candidate.action.action_id == plan.action_ids.front();
     });
     if (stop.load()) break;
-    const auto observed = selected->execute(result.state);
+    auto observed = selected->execute(result.state);
     result.trace.steps.push_back(
         {selected->action.action_id,
          selected->action.cost,
@@ -67,6 +76,7 @@ inline Execution execute(
       result.trace.status = "blocked";
       return result;
     }
+    if (observed.output.has_value()) result.output = std::move(observed.output);
     for (const auto& fact : observed.facts) {
       const auto previous =
           std::ranges::find_if(result.state.facts, [&](const contract::Fact& existing) {

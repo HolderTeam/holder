@@ -8,11 +8,24 @@ enum class PlanStatus(val value: String) {
     BUDGET_EXHAUSTED("budget_exhausted"),
 }
 
+/** Stable fact identity. */
+enum class SourceTextAvailableKind(val value: String) {
+    SOURCE_TEXT_AVAILABLE("source.text_available"),
+}
+
+/** Stable fact identity. */
+enum class ReadyModelKind(val value: String) {
+    MODEL_READY("model.ready"),
+}
+
 /** The fact that must have a value. */
 enum class KnownFactKind(val value: String) {
     DOCUMENT_LANGUAGE_SAMPLE("document.language_sample"),
     DOCUMENT_SOURCE_LANGUAGE("document.source_language"),
     OCR_CONFIGURATION("ocr.configuration"),
+    TITLE_USABLE("title.usable"),
+    SOURCE_TEXT_AVAILABLE("source.text_available"),
+    MODEL_READY("model.ready"),
 }
 
 /** The fact that successful execution may establish. */
@@ -20,6 +33,9 @@ enum class ObserveFactKind(val value: String) {
     DOCUMENT_LANGUAGE_SAMPLE("document.language_sample"),
     DOCUMENT_SOURCE_LANGUAGE("document.source_language"),
     OCR_CONFIGURATION("ocr.configuration"),
+    TITLE_USABLE("title.usable"),
+    SOURCE_TEXT_AVAILABLE("source.text_available"),
+    MODEL_READY("model.ready"),
 }
 
 sealed interface Fact
@@ -31,6 +47,22 @@ data class Plan(
     /** Ordered steps. Empty when the Goal already holds or no plan was found. */
     val actionIds: List<String>,
 )
+
+/** Whether nonblank source text is available for the input in focus. */
+data class SourceTextAvailable(
+    /** Stable fact identity. */
+    val kind: SourceTextAvailableKind = SourceTextAvailableKind.SOURCE_TEXT_AVAILABLE,
+    /** True when the source has nonblank text. */
+    val value: Boolean,
+) : Fact
+
+/** A model selected and available for this planning request. */
+data class ReadyModel(
+    /** Stable fact identity. */
+    val kind: ReadyModelKind = ReadyModelKind.MODEL_READY,
+    /** An opaque binding identifier that Actions resolve within this request. */
+    val value: String,
+) : Fact
 
 /** Observed facts for one input and run. */
 data class State(

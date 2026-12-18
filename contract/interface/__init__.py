@@ -36,6 +36,8 @@ DECLARATION_ORDER = (
     "extractions.models",
     "language.facts",
     "extractions.facts",
+    "titles.facts",
+    "planning.capabilities",
     "planning.models",
     "extractions.translations",
     "extractions.attachments",
