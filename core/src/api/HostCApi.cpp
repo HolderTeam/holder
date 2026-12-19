@@ -33,27 +33,27 @@ class CTimeZoneProviderCallbacks final : public holder::contract::TimeZoneProvid
   }
 
   std::optional<long long> utc_offset(const std::string& zone, long long utc_seconds) override {
-    int64_t value = 0;
-    int present = 0;
-    char* error = nullptr;
-    const int status =
-        callbacks_.utc_offset(user_data_, zone.c_str(), utc_seconds, &value, &present, &error);
-    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);
-    if (status != 0) throw std::runtime_error(error ? error : "time_zone utc_offset failed");
-    if (present != 0 && present != 1)
+    int64_t value_ = 0;
+    int present_ = 0;
+    char* error_ = nullptr;
+    const int status_ =
+        callbacks_.utc_offset(user_data_, zone.c_str(), utc_seconds, &value_, &present_, &error_);
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "time_zone utc_offset failed");
+    if (present_ != 0 && present_ != 1)
       throw std::runtime_error("TimeZoneProvider.utc_offset: invalid presence flag");
-    return present ? std::optional<long long>(value) : std::nullopt;
+    return present_ ? std::optional<long long>(value_) : std::nullopt;
   }
 
   std::string current_zone() override {
-    char* value = nullptr;
-    char* error = nullptr;
-    const int status = callbacks_.current_zone(user_data_, &value, &error);
-    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);
-    std::unique_ptr<char, decltype(&std::free)> value_owner(value, &std::free);
-    if (status != 0) throw std::runtime_error(error ? error : "time_zone current_zone failed");
-    if (!value) throw std::runtime_error("TimeZoneProvider.current_zone: null string result");
-    return std::string(value);
+    char* value_ = nullptr;
+    char* error_ = nullptr;
+    const int status_ = callbacks_.current_zone(user_data_, &value_, &error_);
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    std::unique_ptr<char, decltype(&std::free)> value_owner_(value_, &std::free);
+    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "time_zone current_zone failed");
+    if (!value_) throw std::runtime_error("TimeZoneProvider.current_zone: null string result");
+    return std::string(value_);
   }
 
  private:
@@ -82,21 +82,21 @@ class CKeyringProviderCallbacks final : public holder::contract::KeyringProvider
       const std::string& account,
       const std::optional<std::string>& project_id
   ) override {
-    char* value = nullptr;
-    char* error = nullptr;
-    const int status = callbacks_.lookup(
+    char* value_ = nullptr;
+    char* error_ = nullptr;
+    const int status_ = callbacks_.lookup(
         user_data_,
         kind,
         service.c_str(),
         account.c_str(),
         project_id ? project_id->c_str() : nullptr,
-        &value,
-        &error
+        &value_,
+        &error_
     );
-    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);
-    std::unique_ptr<char, decltype(&std::free)> value_owner(value, &std::free);
-    if (status != 0) throw std::runtime_error(error ? error : "keyring lookup failed");
-    return value ? std::optional<std::string>(value) : std::nullopt;
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    std::unique_ptr<char, decltype(&std::free)> value_owner_(value_, &std::free);
+    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "keyring lookup failed");
+    return value_ ? std::optional<std::string>(value_) : std::nullopt;
   }
 
   void store(
@@ -107,8 +107,8 @@ class CKeyringProviderCallbacks final : public holder::contract::KeyringProvider
       const std::string& label,
       const std::string& secret
   ) override {
-    char* error = nullptr;
-    const int status = callbacks_.store(
+    char* error_ = nullptr;
+    const int status_ = callbacks_.store(
         user_data_,
         kind,
         service.c_str(),
@@ -116,10 +116,10 @@ class CKeyringProviderCallbacks final : public holder::contract::KeyringProvider
         project_id ? project_id->c_str() : nullptr,
         label.c_str(),
         secret.c_str(),
-        &error
+        &error_
     );
-    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);
-    if (status != 0) throw std::runtime_error(error ? error : "keyring store failed");
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "keyring store failed");
   }
 
   void remove(
@@ -128,17 +128,17 @@ class CKeyringProviderCallbacks final : public holder::contract::KeyringProvider
       const std::string& account,
       const std::optional<std::string>& project_id
   ) override {
-    char* error = nullptr;
-    const int status = callbacks_.remove(
+    char* error_ = nullptr;
+    const int status_ = callbacks_.remove(
         user_data_,
         kind,
         service.c_str(),
         account.c_str(),
         project_id ? project_id->c_str() : nullptr,
-        &error
+        &error_
     );
-    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);
-    if (status != 0) throw std::runtime_error(error ? error : "keyring remove failed");
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "keyring remove failed");
   }
 
  private:
@@ -162,17 +162,17 @@ class CSshSignerCallbacks final : public holder::contract::SshSigner {
   }
 
   std::vector<unsigned char> sign(const std::vector<unsigned char>& data) override {
-    unsigned char* value = nullptr;
-    size_t value_len = 0;
-    char* error = nullptr;
-    const int status =
-        callbacks_.sign(user_data_, data.data(), data.size(), &value, &value_len, &error);
-    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);
-    std::unique_ptr<unsigned char, decltype(&std::free)> value_owner(value, &std::free);
-    if (status != 0) throw std::runtime_error(error ? error : "ssh_signer sign failed");
-    if (!value && value_len != 0) throw std::runtime_error("SshSigner.sign: null byte result");
-    return value_len ? std::vector<unsigned char>(value, value + value_len)
-                     : std::vector<unsigned char>{};
+    unsigned char* value_ = nullptr;
+    size_t value_len_ = 0;
+    char* error_ = nullptr;
+    const int status_ =
+        callbacks_.sign(user_data_, data.data(), data.size(), &value_, &value_len_, &error_);
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    std::unique_ptr<unsigned char, decltype(&std::free)> value_owner_(value_, &std::free);
+    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "ssh_signer sign failed");
+    if (!value_ && value_len_ != 0) throw std::runtime_error("SshSigner.sign: null byte result");
+    return value_len_ ? std::vector<unsigned char>(value_, value_ + value_len_)
+                      : std::vector<unsigned char>{};
   }
 
  private:
@@ -201,69 +201,69 @@ class CStorageProviderCallbacks final : public holder::contract::StorageProvider
       long long stored_size,
       const std::string& stored_sha256
   ) override {
-    int error_code = 0;
-    char* error = nullptr;
-    const int status = callbacks_.put(
+    int error_code_ = 0;
+    char* error_ = nullptr;
+    const int status_ = callbacks_.put(
         user_data_,
         object_key.c_str(),
         staged_file_path.c_str(),
         stored_size,
         stored_sha256.c_str(),
-        &error_code,
-        &error
+        &error_code_,
+        &error_
     );
-    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);
-    if (status != 0)
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    if (status_ != 0)
       throw holder::contract::StorageProviderFailure(
-          error_code >= 0 && error_code < 8 ? error_code : 0,
-          error ? error : "storage put failed"
+          error_code_ >= 0 && error_code_ < 8 ? error_code_ : 0,
+          error_ ? error_ : "storage put failed"
       );
   }
 
   void get(const std::string& object_key, const std::string& destination_file_path) override {
-    int error_code = 0;
-    char* error = nullptr;
-    const int status = callbacks_.get(
+    int error_code_ = 0;
+    char* error_ = nullptr;
+    const int status_ = callbacks_.get(
         user_data_,
         object_key.c_str(),
         destination_file_path.c_str(),
-        &error_code,
-        &error
+        &error_code_,
+        &error_
     );
-    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);
-    if (status != 0)
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    if (status_ != 0)
       throw holder::contract::StorageProviderFailure(
-          error_code >= 0 && error_code < 8 ? error_code : 0,
-          error ? error : "storage get failed"
+          error_code_ >= 0 && error_code_ < 8 ? error_code_ : 0,
+          error_ ? error_ : "storage get failed"
       );
   }
 
   bool exists(const std::string& object_key) override {
-    int value = 0;
-    int error_code = 0;
-    char* error = nullptr;
-    const int status =
-        callbacks_.exists(user_data_, object_key.c_str(), &value, &error_code, &error);
-    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);
-    if (status != 0)
+    int value_ = 0;
+    int error_code_ = 0;
+    char* error_ = nullptr;
+    const int status_ =
+        callbacks_.exists(user_data_, object_key.c_str(), &value_, &error_code_, &error_);
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    if (status_ != 0)
       throw holder::contract::StorageProviderFailure(
-          error_code >= 0 && error_code < 8 ? error_code : 0,
-          error ? error : "storage exists failed"
+          error_code_ >= 0 && error_code_ < 8 ? error_code_ : 0,
+          error_ ? error_ : "storage exists failed"
       );
-    if (value != 0 && value != 1)
+    if (value_ != 0 && value_ != 1)
       throw std::runtime_error("StorageProvider.exists: invalid boolean result");
-    return value == 1;
+    return value_ == 1;
   }
 
   void remove(const std::string& object_key) override {
-    int error_code = 0;
-    char* error = nullptr;
-    const int status = callbacks_.remove(user_data_, object_key.c_str(), &error_code, &error);
-    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);
-    if (status != 0)
+    int error_code_ = 0;
+    char* error_ = nullptr;
+    const int status_ = callbacks_.remove(user_data_, object_key.c_str(), &error_code_, &error_);
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    if (status_ != 0)
       throw holder::contract::StorageProviderFailure(
-          error_code >= 0 && error_code < 8 ? error_code : 0,
-          error ? error : "storage remove failed"
+          error_code_ >= 0 && error_code_ < 8 ? error_code_ : 0,
+          error_ ? error_ : "storage remove failed"
       );
   }
 

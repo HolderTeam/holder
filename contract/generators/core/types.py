@@ -116,7 +116,15 @@ class CoreTypes:
             if interface.name not in registered:
                 raise Unsupported(f"{interface.name}: host interface has no registration")
             for method in interface.methods:
+                # The C callback's own parameters, and each bytes parameter's length, share the
+                # prototype with the authored ones; the C++ adapter's names end in an underscore.
+                taken = {"user_data", "arena", "out_value", "out_value_len", "out_present", "out_error",
+                         "out_error_code"}
+                taken |= {f"{p.name}_len" for p in method.parameters if self.kind(p.type) == "bytes"}
                 for parameter in method.parameters:
+                    if parameter.name in taken or parameter.name.endswith("_"):
+                        raise Unsupported(f"{interface.name}.{method.name}({parameter.name}): "
+                                          "a name the generated callback uses")
                     ref = self.resolve(parameter.type).type
                     kind = self.resolve(ref.value).type.kind if isinstance(ref, NullableType) else ref.kind
                     if kind not in ("string", "int32", "int64", "bytes") or (isinstance(ref, NullableType) and kind != "string"):

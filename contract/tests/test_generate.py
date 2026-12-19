@@ -381,11 +381,12 @@ def with_record_results(ir):
     ir["interfaces"] = [{
         "name": "TextSegmenter", "source": "interface/text/hosts.py", "doc": "Splits text.", "error_codes": [],
         "methods": [
+            # Parameters named as the C++ adapter's own locals once were, which must still compile.
             {"name": "segment", "summary": "Every token.", "description": None,
-             "parameters": [{"name": "text", "type": {"kind": "string"}}],
+             "parameters": [{"name": "value", "type": {"kind": "string"}}],
              "returns": {"kind": "list", "items": {"kind": "named", "name": "Token"}}},
             {"name": "describe", "summary": "A whole result.", "description": None,
-             "parameters": [{"name": "text", "type": {"kind": "string"}}],
+             "parameters": [{"name": "status", "type": {"kind": "string"}}],
              "returns": {"kind": "named", "name": "Tokenization"}}]}]
     ir["operations"] = [op for op in ir["operations"] if not op.get("host")] + [{
         "name": "register_text_segmenter", "source": "interface/text/operations.py",
@@ -470,6 +471,16 @@ extern "C" void run(const char* text) {
   }
 }
 """
+
+
+@pytest.mark.parametrize("names, refused", [(["arena"], "arena"), (["user_data"], "user_data"),
+                                            (["text_"], "text_"), (["data", "data_len"], "data_len")])
+def test_a_callback_parameter_cannot_take_a_name_the_generated_callback_uses(names, refused):
+    ir = with_record_results(holder_ir())
+    ir["interfaces"][0]["methods"][0]["parameters"] = [
+        {"name": name, "type": {"kind": "bytes" if name == "data" else "string"}} for name in names]
+    with pytest.raises(Unsupported, match=rf"TextSegmenter.segment\({refused}\): a name the generated"):
+        generate(ir)
 
 
 @pytest.mark.skipif(not (shutil.which("gcc") and shutil.which("g++")), reason="needs gcc and g++")

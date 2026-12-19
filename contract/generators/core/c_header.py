@@ -100,8 +100,9 @@ def generate_c_header(types: CoreTypes) -> str:
         out += comment(error.doc)
         out.append(f"#define HOLDER_ERROR_{snake(error.name).upper()} {types.codes[error.name]}")
     out += ["", "holder_arena* holder_arena_new(void);", "void holder_arena_free(holder_arena* arena);",
-            "/* size zeroed bytes, aligned for any type, that live until holder_arena_free; NULL when",
-            " * memory runs out. Host callbacks build record results in the arena core passes them. */",
+            "/* size zeroed bytes with fundamental alignment (alignof(max_align_t)), that live until",
+            " * holder_arena_free; NULL when memory runs out. Host callbacks build record results in the",
+            " * arena core passes them. */",
             "void* holder_arena_alloc(holder_arena* arena, size_t size);", "",
             "typedef struct holder_string_list {", "    const char* const* items;", "    size_t count;",
             "} holder_string_list;", ""]
