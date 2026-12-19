@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, history, language, links, locations, maintenance, messages, milestones, pagination,
-// planning, projects, recovery, resources, runtime, search, titles, trash) by compiler. Do not
-// edit; change the contract, then run make -C contract update.
+// planning, projects, recovery, resources, runtime, search, text, titles, trash) by compiler. Do
+// not edit; change the contract, then run make -C contract update.
 //
 // The C entry points: argument checks, conversions and error codes.
 #include "Contract.h"
@@ -321,6 +321,16 @@ holder_plan_status to_c_enum(contract::PlanStatus value) {
   }
   // LCOV_EXCL_START - internal output enum: all declared values handled above.
   throw std::logic_error("not a contract::PlanStatus value");
+  // LCOV_EXCL_STOP
+}
+
+holder_tokenization_scheme to_c_enum(contract::TokenizationScheme value) {
+  switch (value) {
+  case contract::TokenizationScheme::Index:
+    return HOLDER_TOKENIZATION_SCHEME_INDEX;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::TokenizationScheme value");
   // LCOV_EXCL_STOP
 }
 
@@ -727,6 +737,9 @@ holder_database_rebuild_report to_c(
     const contract::DatabaseRebuildReport& value
 );
 holder_plan to_c(holder_arena* arena, const contract::Plan& value);
+holder_token to_c(holder_arena* arena, const contract::Token& value);
+holder_token_list to_c_list(holder_arena* arena, const std::vector<contract::Token>& values);
+holder_tokenization to_c(holder_arena* arena, const contract::Tokenization& value);
 holder_project_storage_location to_c(
     holder_arena* arena,
     const contract::ProjectStorageLocation& value
@@ -1157,6 +1170,30 @@ holder_plan to_c(holder_arena* arena, const contract::Plan& value) {
   holder_plan out{};
   out.status = to_c_enum(value.status);
   out.action_ids = copy_strings(arena, value.action_ids);
+  return out;
+}
+
+holder_token to_c(holder_arena* arena, const contract::Token& value) {
+  holder_token out{};
+  out.start = value.start;
+  out.end = value.end;
+  out.text = copy(arena, value.text);
+  out.normalized = copy(arena, value.normalized);
+  return out;
+}
+
+holder_token_list to_c_list(holder_arena* arena, const std::vector<contract::Token>& values) {
+  auto* items = make<holder_token>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_tokenization to_c(holder_arena* arena, const contract::Tokenization& value) {
+  holder_tokenization out{};
+  out.scheme = to_c_enum(value.scheme);
+  out.language = copy_text(arena, value.language);
+  out.tokens = to_c_list(arena, value.tokens);
   return out;
 }
 
@@ -4020,6 +4057,33 @@ int holder_plan_actions(
     auto* out = make<holder_plan>(arena);
     *out = to_c(arena, contract::plan_actions(request_value));
     *out_plan = out;
+  });
+}
+
+int holder_tokenize(
+    const char* input,
+    const char* language,
+    holder_tokenize_scheme scheme,
+    holder_arena* arena,
+    const holder_tokenization** out_tokenization,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_tokenization != nullptr, "out_tokenization must not be null");
+    *out_tokenization = nullptr;
+    const auto input_value = text(input, "input", 0, SIZE_MAX);
+    const auto language_value = optional_text(language, "language", 1, SIZE_MAX);
+    contract::TokenizeScheme scheme_value;
+    switch (scheme) {
+    case HOLDER_TOKENIZE_SCHEME_INDEX:
+      scheme_value = contract::TokenizeScheme::Index;
+      break;
+    default:
+      throw ArgumentError("scheme is not a holder_tokenize_scheme value");
+    }
+    auto* out = make<holder_tokenization>(arena);
+    *out = to_c(arena, contract::tokenize(input_value, language_value, scheme_value));
+    *out_tokenization = out;
   });
 }
 

@@ -1,0 +1,53 @@
+// Generated from contract/interface by compiler. Do not edit; run make -C contract update.
+package team.holder.android.contract
+
+enum class TokenizeScheme(val value: String) {
+    INDEX("index"),
+}
+
+/** The scheme that produced the tokens. */
+enum class TokenizationScheme(val value: String) {
+    INDEX("index"),
+}
+
+/** One token of the input text. */
+data class Token(
+    /** Offset of the token's first byte in the UTF-8 input. */
+    val start: Int,
+    /** Offset just past the token's last byte. */
+    val end: Int,
+    /** The token as it appears in the input. */
+    val text: String,
+    /** The token as the scheme compares it. */
+    val normalized: String,
+)
+
+/** The tokens of one input text, in order. */
+data class Tokenization(
+    /** The scheme that produced the tokens. */
+    val scheme: TokenizationScheme,
+    /** The language the scheme used, or null when it processed the text without one. */
+    val language: String? = null,
+    /** Every token, in input order. */
+    val tokens: List<Token>,
+)
+
+/** The text operations of core's C API. Each fails with a [ContractException]. */
+object Text {
+    init {
+        System.loadLibrary("holder_jni")
+    }
+
+    /**
+     * Split input text into tokens with a named scheme.
+     * The caller chooses the language. Null asks for processing without one; core never
+     * substitutes a device setting such as the primary language. index splits and normalises
+     * text as Holder's search index does, so its normalised tokens are the terms search
+     * matches. It does not depend on language and reports none.
+     */
+    external fun tokenize(
+        input: String,
+        language: String? = null,
+        scheme: TokenizeScheme,
+    ): Tokenization
+}

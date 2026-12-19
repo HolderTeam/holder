@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, history, language, links, locations, maintenance, messages, milestones, pagination,
-// planning, projects, recovery, resources, runtime, search, titles, trash) by compiler. Do not
-// edit; change the contract, then run make -C contract update.
+// planning, projects, recovery, resources, runtime, search, text, titles, trash) by compiler. Do
+// not edit; change the contract, then run make -C contract update.
 //
 // The C++ declarations core implements: one function per operation. A missing implementation fails
 // to link.
@@ -752,6 +752,25 @@ struct Plan {
   PlanStatus status; ///< Outcome of the bounded search.
   std::vector<std::string>
       action_ids; ///< Ordered steps. Empty when the Goal already holds or no plan was found.
+};
+
+/// One token of the input text.
+struct Token {
+  std::int32_t start{}; ///< Offset of the token's first byte in the UTF-8 input.
+  std::int32_t end{}; ///< Offset just past the token's last byte.
+  std::string text; ///< The token as it appears in the input.
+  std::string normalized; ///< The token as the scheme compares it.
+};
+
+/// The scheme that produced the tokens.
+enum class TokenizationScheme { Index };
+
+/// The tokens of one input text, in order.
+struct Tokenization {
+  TokenizationScheme scheme; ///< The scheme that produced the tokens.
+  std::optional<std::string>
+      language; ///< The language the scheme used, or null when it processed the text without one.
+  std::vector<Token> tokens; ///< Every token, in input order.
 };
 
 /// Storage provider kind.
@@ -1976,6 +1995,19 @@ void error_destroy(holder_error* error) noexcept;
 /// equality to a concrete value. Projected facts are never observations.
 /// The operation does not execute Actions or mutate the input State.
 Plan plan_actions(const PlanningRequest& request);
+
+enum class TokenizeScheme { Index };
+
+/// Split input text into tokens with a named scheme.
+/// The caller chooses the language. Null asks for processing without one; core never
+/// substitutes a device setting such as the primary language. index splits and normalises
+/// text as Holder's search index does, so its normalised tokens are the terms search
+/// matches. It does not depend on language and reports none.
+Tokenization tokenize(
+    std::string input,
+    std::optional<std::string> language,
+    TokenizeScheme scheme
+);
 
 /// List a project's storage declarations, with this device's binding status and preferred location.
 /// Locations are most recently updated first. A project with none, or one this device does not

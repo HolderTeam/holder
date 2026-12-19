@@ -30,6 +30,7 @@ from .recovery.errors import RecoveryTokenInvalid
 from .resources import operations as resource_operations
 from .runtime import operations as runtime_operations
 from .search import operations as search_operations
+from .text import operations as text_operations
 from .trash import operations as trash_operations
 from .trash.errors import NotTrashed
 
@@ -58,6 +59,7 @@ contract = Contract(errors={
 
 runtime_operations.register(contract)
 planning_operations.register(contract)
+text_operations.register(contract)
 location_operations.register(contract)
 card_operations.register(contract)
 link_operations.register(contract)

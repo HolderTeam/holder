@@ -44,6 +44,7 @@ DECLARATION_ORDER = (
     "runtime.hosts",
     "runtime.models",
     "search.models",
+    "text.models",
     "trash.models",
     "trash.errors",
 )

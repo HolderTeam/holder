@@ -1,8 +1,8 @@
 /*
  * Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
  * git, history, language, links, locations, maintenance, messages, milestones, pagination,
- * planning, projects, recovery, resources, runtime, search, titles, trash) by compiler. Do not
- * edit; change the contract, then run make -C contract update.
+ * planning, projects, recovery, resources, runtime, search, text, titles, trash) by compiler. Do
+ * not edit; change the contract, then run make -C contract update.
  *
  * The standalone C declarations for the contract's operations. Results live in the holder_arena the
  * caller passes, until holder_arena_free.
@@ -1048,6 +1048,34 @@ typedef struct holder_plan {
   holder_string_list
       action_ids; /* Ordered steps. Empty when the Goal already holds or no plan was found. */
 } holder_plan;
+
+/* One token of the input text. */
+typedef struct holder_token {
+  int32_t start; /* Offset of the token's first byte in the UTF-8 input. */
+  int32_t end; /* Offset just past the token's last byte. */
+  const char* text; /* The token as it appears in the input. */
+  const char* normalized; /* The token as the scheme compares it. */
+} holder_token;
+
+typedef struct holder_token_list {
+  const holder_token* items;
+  size_t count;
+} holder_token_list;
+
+/* The scheme that produced the tokens. */
+typedef enum holder_tokenization_scheme {
+  HOLDER_TOKENIZATION_SCHEME_INDEX = 1,
+  HOLDER_TOKENIZATION_SCHEME_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_tokenization_scheme;
+
+/* The tokens of one input text, in order. */
+typedef struct holder_tokenization {
+  holder_tokenization_scheme scheme; /* The scheme that produced the tokens. */
+  const char* language; /* The language the scheme used, or null when it processed the text without
+                           one. May be NULL. */
+  holder_token_list tokens; /* Every token, in input order. */
+} holder_tokenization;
 
 /* Storage provider kind. */
 typedef enum holder_project_storage_location_provider {
@@ -2673,6 +2701,28 @@ int holder_plan_actions(
     const holder_planning_request* request,
     holder_arena* arena,
     const holder_plan** out_plan,
+    holder_error** out_error
+);
+
+typedef enum holder_tokenize_scheme {
+  HOLDER_TOKENIZE_SCHEME_INDEX = 1,
+  HOLDER_TOKENIZE_SCHEME_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_tokenize_scheme;
+
+/* Split input text into tokens with a named scheme.
+ * The caller chooses the language. Null asks for processing without one; core never
+ * substitutes a device setting such as the primary language. index splits and normalises
+ * text as Holder's search index does, so its normalised tokens are the terms search
+ * matches. It does not depend on language and reports none.
+ * language: May be NULL.
+ */
+int holder_tokenize(
+    const char* input,
+    const char* language,
+    holder_tokenize_scheme scheme,
+    holder_arena* arena,
+    const holder_tokenization** out_tokenization,
     holder_error** out_error
 );
 

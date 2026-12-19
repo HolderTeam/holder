@@ -417,6 +417,17 @@ jobject to_java_holder_plan_status(JNIEnv* env, int value) {
   return entry;
 }
 
+// TokenizationScheme, from its C value, which counts from 1.
+jobject to_java_holder_tokenization_scheme(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/TokenizationScheme");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/TokenizationScheme;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
 // ProjectStorageLocationProvider, from its C value, which counts from 1.
 jobject to_java_holder_project_storage_location_provider(JNIEnv* env, int value) {
   static const jclass type = global_class(env, "team/holder/android/contract/ProjectStorageLocationProvider");
@@ -662,6 +673,8 @@ jobject to_java_holder_trash_item_type(JNIEnv* env, int value) {
 jobject to_java_holder_core_version(JNIEnv* env, const holder_core_version& value);
 jobject to_java_holder_database_rebuild_report(JNIEnv* env, const holder_database_rebuild_report& value);
 jobject to_java_holder_plan(JNIEnv* env, const holder_plan& value);
+jobject to_java_holder_token(JNIEnv* env, const holder_token& value);
+jobject to_java_holder_tokenization(JNIEnv* env, const holder_tokenization& value);
 jobject to_java_holder_project_storage_location(JNIEnv* env, const holder_project_storage_location& value);
 jobject to_java_holder_storage_location_list(JNIEnv* env, const holder_storage_location_list& value);
 jobject to_java_holder_location_delete_result(JNIEnv* env, const holder_location_delete_result& value);
@@ -940,6 +953,38 @@ jobject to_java_holder_plan(JNIEnv* env, const holder_plan& value) {
   args[0].l = locals.add(to_java_holder_plan_status(env, static_cast<int>(value.status)));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_list(env, (value.action_ids).items, (value.action_ids).count, [&](const auto& item) -> jobject { return string(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_token(JNIEnv* env, const holder_token& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Token");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(IILjava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
+  args[0].i = static_cast<jint>(value.start);
+  args[1].i = static_cast<jint>(value.end);
+  args[2].l = locals.add(string(env, value.text));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(string(env, value.normalized));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_tokenization(JNIEnv* env, const holder_tokenization& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Tokenization");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/TokenizationScheme;Ljava/lang/String;Ljava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(to_java_holder_tokenization_scheme(env, static_cast<int>(value.scheme)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.language));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(to_java_list(env, (value.tokens).items, (value.tokens).count, [&](const auto& item) -> jobject { return to_java_holder_token(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -5004,6 +5049,27 @@ Java_team_holder_android_contract_Planning_planActions(JNIEnv* env, jobject, job
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_plan(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Text_tokenize(JNIEnv* env, jobject, jstring a_input, jstring a_language, jobject a_scheme) {
+  Keep keep;
+  const char* p_input = nullptr;
+  if (!c_text(env, a_input, keep, p_input)) return nullptr;
+  const char* p_language = nullptr;
+  if (!c_text(env, a_language, keep, p_language)) return nullptr;
+  const holder_tokenize_scheme p_scheme = a_scheme ? static_cast<holder_tokenize_scheme>(ordinal(env, a_scheme) + 1) : static_cast<holder_tokenize_scheme>(0);
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_tokenization* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_tokenize(
+      p_input,
+      p_language,
+      p_scheme,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_tokenization(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

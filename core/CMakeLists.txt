@@ -157,6 +157,7 @@ set(HOLDER_CORE_SOURCES
   src/resource/DocumentTitle.cpp
   src/api/Locations.cpp
   src/api/Planning.cpp
+  src/api/Text.cpp
   src/api/Search.cpp
   src/api/ContractCApi.cpp
   src/api/HostCApi.cpp
@@ -208,6 +209,7 @@ set(HOLDER_CORE_SOURCES
   src/platform/DatabaseRebuild.cpp
   src/platform/Fs.cpp
   src/platform/AtomicFileWrite.cpp
+  src/text/Tokenize.cpp
   src/text/Unicode.cpp
   src/platform/Migrations.cpp
   src/platform/Tx.cpp

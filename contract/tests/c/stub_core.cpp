@@ -508,6 +508,9 @@ AssetFile retrieve_asset_file(holder_context& context, std::string resource_id, 
 
 // The runtime: the stand-in's contexts hold everything in memory, so there is nothing to rebuild.
 Plan plan_actions(const PlanningRequest&) { return {PlanStatus::Unreachable, {}}; }
+Tokenization tokenize(std::string, std::optional<std::string>, TokenizeScheme) {
+  return {TokenizationScheme::Index, std::nullopt, {}};
+}
 
 CoreVersion version() { return {"0.0.0-stub", 0, 0, 0}; }
 
