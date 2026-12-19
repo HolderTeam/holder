@@ -68,6 +68,15 @@ std::optional<ParsedBaseUrl> parse_http_base_url(const std::optional<std::string
 
 } // namespace
 
+std::unique_ptr<RunnerClient> make_manual_runner_client(const holder::model::AiRunner& runner) {
+  if (!runner.enabled || runner.source != "manual" || runner.kind != "ollama") return nullptr;
+  const auto endpoint = parse_http_base_url(runner.base_url);
+  if (!endpoint) return nullptr;
+  return std::make_unique<LocalRunnerClient>(
+      std::make_unique<LocalModelRunner>(endpoint->host, endpoint->port, std::string(), false)
+  );
+}
+
 RunnerRegistry::RunnerRegistry(
     holder::platform::Db* db,
     RunnerClient* auto_local_client,
@@ -140,19 +149,8 @@ void RunnerRegistry::load_manual_clients() {
 
   holder::ai::AiRunnerRepo repo(*db_);
   for (const auto& runner : repo.list()) {
-    if (!runner.enabled || runner.source != "manual" || runner.kind != "ollama") {
-      continue;
-    }
-    const auto parsed = parse_http_base_url(runner.base_url);
-    if (!parsed.has_value()) {
-      continue;
-    }
-
-    auto manual_runner =
-        std::make_unique<LocalModelRunner>(parsed->host, parsed->port, std::string(), false);
-    std::unique_ptr<RunnerClient> client = std::make_unique<LocalRunnerClient>(
-        std::move(manual_runner)
-    );
+    auto client = make_manual_runner_client(runner);
+    if (!client) continue;
     if (executor_ != nullptr) {
       client = std::make_unique<ExecutorRunnerClient>(std::move(client), *executor_);
     }

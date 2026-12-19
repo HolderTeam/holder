@@ -63,6 +63,28 @@ int stop_title_request(void* client, curl_off_t, curl_off_t, curl_off_t, curl_of
   return static_cast<const std::atomic<bool>*>(client)->load() ? 1 : 0;
 }
 
+bool can_generate_title(std::string_view name) {
+  if (name.empty()) return false;
+  if (const auto slash = name.rfind('/'); slash != std::string_view::npos)
+    name.remove_prefix(slash + 1);
+  auto family = std::string(name.substr(0, name.find(':')));
+  std::ranges::transform(family, family.begin(), [](unsigned char ch) {
+    return static_cast<char>(std::tolower(ch));
+  });
+  constexpr std::string_view embedding_families[]{
+      "nomic-embed",
+      "mxbai-embed",
+      "all-minilm",
+      "bge-",
+      "snowflake-arctic-embed",
+      "qwen3-embedding",
+      "embeddinggemma"
+  };
+  return std::ranges::none_of(embedding_families, [&](std::string_view embedding) {
+    return family.starts_with(embedding);
+  });
+}
+
 } // namespace
 
 struct LocalModelRunner::RunnerProcess {
@@ -329,13 +351,27 @@ bool LocalModelRunner::http_get_json(
 std::optional<std::string> LocalModelRunner::generate_document_title(
     const std::string& prompt,
     const std::atomic<bool>& stop,
+    std::optional<std::string_view> preferred_model,
     std::chrono::milliseconds timeout
 ) {
   if (stop.load() || timeout.count() <= 0) return std::nullopt;
-  const auto available = status();
-  if (!available.available || available.models.empty()) return std::nullopt;
-  const auto selected = std::ranges::min_element(available.models, {}, &LocalModel::size);
-  if (selected->name.empty()) return std::nullopt;
+  std::string model;
+  if (preferred_model) {
+    if (!can_generate_title(*preferred_model)) return std::nullopt;
+    model = *preferred_model;
+  } else {
+    const auto available = status();
+    if (!available.available) return std::nullopt;
+    const LocalModel* selected = nullptr;
+    for (const auto& candidate : available.models) {
+      if (!can_generate_title(candidate.name)) continue;
+      if (!selected ||
+          (candidate.size > 0 && (selected->size == 0 || candidate.size < selected->size)))
+        selected = &candidate;
+    }
+    if (!selected) return std::nullopt;
+    model = selected->name;
+  }
 
   static const auto curl_status = curl_global_init(CURL_GLOBAL_DEFAULT);
   if (curl_status != CURLE_OK) return std::nullopt;
@@ -353,7 +389,7 @@ std::optional<std::string> LocalModelRunner::generate_document_title(
                         : host_;
   const auto url = "http://" + host + ":" + port_ + "/api/generate";
   const auto body = nlohmann::json{
-      {"model", selected->name},
+      {"model", model},
       {"prompt", prompt},
       {"stream", false},
       {"options", {{"num_predict", 80}}}

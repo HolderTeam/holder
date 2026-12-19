@@ -16,6 +16,9 @@ class Db;
 
 namespace holder::llm {
 
+// Create a client for an enabled, explicitly configured runner. Its caller owns any probing.
+std::unique_ptr<RunnerClient> make_manual_runner_client(const holder::model::AiRunner& runner);
+
 class RunnerRegistry {
  public:
   static constexpr const char* kAutoLocalRunnerId = "auto-local";

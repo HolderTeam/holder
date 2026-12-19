@@ -1,5 +1,7 @@
 #include "extraction/PdfExtractionWorker.h"
 
+#include "ai/AiLocalModelConfigRepo.h"
+#include "ai/AiRunnerRepo.h"
 #include "extraction/OcrLanguageSelection.h"
 
 #include "api/AssetContent.h"
@@ -9,6 +11,8 @@
 #include "git/GitOps.h"
 #include "identity/Uuid.h"
 #include "llm/RunnerClient.h"
+#include "llm/RunnerModelRef.h"
+#include "llm/RunnerRegistry.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectKeyScope.h"
 #include "resource/AssetLookup.h"
@@ -83,6 +87,32 @@ std::string title_prompt(const std::string& text) {
   return "Give this PDF a concise descriptive title in its original language. "
          "Return only the title on one line.\n\n" +
          text.substr(0, end);
+}
+
+std::optional<std::string> generate_pdf_title(
+    holder::platform::Db& db,
+    holder::llm::RunnerClient* automatic_runner,
+    const std::string& prompt,
+    const std::atomic<bool>& stop
+) {
+  const auto config = holder::ai::AiLocalModelConfigRepo(db).get();
+  if (config && config->fast_model) {
+    const auto preferred = holder::llm::parse_runner_model_ref(*config->fast_model);
+    if (preferred) {
+      auto* runner = automatic_runner;
+      std::unique_ptr<holder::llm::RunnerClient> manual;
+      if (preferred->runner_id != holder::llm::RunnerRegistry::kAutoLocalRunnerId) {
+        const auto record = holder::ai::AiRunnerRepo(db).get(preferred->runner_id);
+        if (record) manual = holder::llm::make_manual_runner_client(*record);
+        runner = manual.get();
+      }
+      if (runner) {
+        if (auto title = runner->generate_document_title(prompt, stop, preferred->model_name))
+          return title;
+      }
+    }
+  }
+  return automatic_runner ? automatic_runner->generate_document_title(prompt, stop) : std::nullopt;
 }
 
 } // namespace
@@ -370,14 +400,14 @@ void PdfExtractionWorker::run_titles(
               );
             }
           }
-          if (!candidate && !saved->title && runner) {
+          if (!candidate && !saved->title) {
             const auto first_text = std::ranges::find_if(saved->pages, [](const auto& page) {
               return page.text.find_first_not_of(" \t\r\n\f\v") != std::string::npos;
             });
             if (first_text != saved->pages.end() &&
                 attempted_models.emplace(id, asset.plaintext_sha256).second)
               candidate = holder::resource::resolve_document_title({}, stop_, [&] {
-                return runner->generate_document_title(title_prompt(first_text->text), stop_);
+                return generate_pdf_title(db, runner, title_prompt(first_text->text), stop_);
               });
           }
           if (!stop_.load() && (candidate || inspected_metadata))

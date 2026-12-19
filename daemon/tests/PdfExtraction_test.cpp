@@ -120,6 +120,30 @@ TEST_CASE(
   );
   REQUIRE(layout);
   CHECK(layout->method == "page_layout");
+  for (const auto* weak_filename :
+       {"DOC-20240301-WA0003.pdf",
+        "document (1).pdf",
+        "CamScanner 03-01-2024 10.15.pdf",
+        "Screenshot_2024-03-01_10-15-00.pdf",
+        "Screenshot_2024….pdf",
+        "2023 Q3 report final v2.pdf"}) {
+    CAPTURE(weak_filename);
+    const auto weak = holder::resource::resolve_document_title(
+        {{}, weak_filename, extracted.layout_title, {}},
+        stop,
+        generate
+    );
+    REQUIRE(weak);
+    CHECK(weak->method == "page_layout");
+  }
+  const auto legacy = holder::resource::resolve_document_title(
+      {{}, "37dccde3-6f10-4d61-b688-743aa2e9f7a1-Library_Hours.pdf", extracted.layout_title, {}},
+      stop,
+      generate
+  );
+  REQUIRE(legacy);
+  CHECK(legacy->method == "filename");
+  CHECK(legacy->text == "Library Hours");
   CHECK(generated == 0);
   const auto model = holder::resource::resolve_document_title(
       {"Document1", "scan_001.pdf", {}, {}},
@@ -170,14 +194,14 @@ TEST_CASE("A stalled title runner has a deadline and can be cancelled", "[extrac
   runner.set_status_override_for_tests(status);
   std::atomic<bool> stop{false};
   const auto start = std::chrono::steady_clock::now();
-  CHECK_FALSE(runner.generate_document_title("title", stop, 100ms));
+  CHECK_FALSE(runner.generate_document_title("title", stop, std::nullopt, 100ms));
   CHECK(std::chrono::steady_clock::now() - start < 2s);
   std::jthread cancel([&] {
     std::this_thread::sleep_for(25ms);
     stop.store(true);
   });
   const auto cancelled = std::chrono::steady_clock::now();
-  CHECK_FALSE(runner.generate_document_title("title", stop, 5s));
+  CHECK_FALSE(runner.generate_document_title("title", stop, std::nullopt, 5s));
   CHECK(std::chrono::steady_clock::now() - cancelled < 3s);
 }
 

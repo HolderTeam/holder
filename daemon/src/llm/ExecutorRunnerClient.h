@@ -22,7 +22,8 @@ class ExecutorRunnerClient final : public RunnerClient {
   std::vector<RunnerPullJob> list_pulls() const override;
   std::optional<std::string> generate_document_title(
       const std::string& prompt,
-      const std::atomic<bool>& stop
+      const std::atomic<bool>& stop,
+      std::optional<std::string_view> preferred_model
   ) override;
   bool stream_generate(
       const std::string& model,

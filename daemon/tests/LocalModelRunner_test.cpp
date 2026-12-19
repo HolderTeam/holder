@@ -9,6 +9,7 @@
 #include <boost/asio.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
+#include <nlohmann/json.hpp>
 
 #include <chrono>
 #include <condition_variable>
@@ -54,6 +55,7 @@ struct HttpResponseSpec {
   std::string body;
   std::string content_type = "application/json";
   int delay_ms = 0;
+  std::string expected_model{};
 };
 
 uint16_t reserve_loopback_port() {
@@ -114,6 +116,13 @@ class StubHttpServer {
           }
 
           auto status = static_cast<http::status>(spec.status);
+          if (!spec.expected_model.empty()) {
+            const auto payload = nlohmann::json::parse(req.body(), nullptr, false);
+            if (req.target() != "/api/generate" || !payload.is_object() ||
+                payload.value("model", std::string{}) != spec.expected_model ||
+                payload.value("stream", true))
+              status = http::status::bad_request;
+          }
           http::response<http::string_body> res(status, 11);
           res.set(http::field::server, "stub");
           res.set(http::field::content_type, spec.content_type);
@@ -420,6 +429,37 @@ TEST_CASE("LocalModelRunner stream_generate parses streamed response lines", "[l
   REQUIRE(ok);
   REQUIRE(err.empty());
   REQUIRE(out == "hi there");
+}
+
+TEST_CASE(
+    "PDF title generation prefers the configured model and skips embeddings",
+    "[llm][pdf-title]"
+) {
+  std::optional<std::string_view> preferred;
+  std::string expected = "small-chat:latest";
+  SECTION("A configured fast model wins over the smaller installed models") {
+    preferred = "fast-chat:latest";
+    expected = "fast-chat:latest";
+  }
+  SECTION("Automatic selection skips the smallest embedding models") {}
+  const auto port = reserve_loopback_port();
+  StubHttpServer server(
+      port,
+      {{200, R"({"response":"Library Hours"})", "application/json", 0, expected}}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models = {
+      {"nomic-embed-text:latest", {}, 1, {}},
+      {"all-minilm:latest", {}, 2, {}},
+      {"small-chat:latest", {}, 3, {}},
+      {"fast-chat:latest", {}, 5, {}},
+  };
+  runner.set_status_override_for_tests(status);
+  const std::atomic<bool> stop{false};
+  CHECK(runner.generate_document_title("Give a title", stop, preferred) == "Library Hours");
 }
 
 TEST_CASE("LocalModelRunner start_pull non-fake marks job failed on HTTP error", "[llm]") {

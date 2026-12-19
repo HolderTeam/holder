@@ -18,7 +18,18 @@ std::string trim(std::string_view text) {
 }
 
 std::string filename_title(std::string_view name) {
+  static const std::regex legacy_import_id(
+      R"(^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}[-_ ])",
+      std::regex::icase
+  );
+  static const std::regex generated_name(
+      R"((doc[ -][0-9]{8}[ -]wa[0-9]+|(document|untitled|scan|file|download)[ .-]*\([0-9]+\)|(camscanner|screenshot|screen[ -]shot)[ .-]*[0-9][0-9 .:()-]*(am|pm)?(…)?|([0-9]{4} +q[1-4] +)?(report|document) +(final +)?v[0-9]+))",
+      std::regex::icase
+  );
   auto title = trim(name);
+  std::smatch prefix;
+  if (std::regex_search(title, prefix, legacy_import_id))
+    title.erase(0, static_cast<std::size_t>(prefix.length()));
   if (title.size() >= 4) {
     auto extension = title.substr(title.size() - 4);
     std::ranges::transform(extension, extension.begin(), [](unsigned char ch) {
@@ -27,7 +38,9 @@ std::string filename_title(std::string_view name) {
     if (extension == ".pdf") title.resize(title.size() - 4);
   }
   std::ranges::replace(title, '_', ' ');
-  return trim(title);
+  title = trim(title);
+  if (title.size() > 400 || std::regex_match(title, generated_name)) return {};
+  return title;
 }
 
 bool meaningful(const std::string& title) {
