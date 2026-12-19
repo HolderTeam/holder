@@ -1054,7 +1054,9 @@ typedef struct holder_token {
   int32_t start; /* Offset of the token's first byte in the UTF-8 input. */
   int32_t end; /* Offset just past the token's last byte. */
   const char* text; /* The token as it appears in the input. */
-  const char* normalized; /* The token as the scheme compares it. */
+  const char*
+      normalized; /* The token as the scheme compares it. index keeps at most the whole characters
+                     within the first 32,768 bytes, the most of a term search stores. */
 } holder_token;
 
 typedef struct holder_token_list {

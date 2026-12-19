@@ -759,7 +759,9 @@ struct Token {
   std::int32_t start{}; ///< Offset of the token's first byte in the UTF-8 input.
   std::int32_t end{}; ///< Offset just past the token's last byte.
   std::string text; ///< The token as it appears in the input.
-  std::string normalized; ///< The token as the scheme compares it.
+  std::string
+      normalized; ///< The token as the scheme compares it. index keeps at most the whole characters
+                  ///< within the first 32,768 bytes, the most of a term search stores.
 };
 
 /// The scheme that produced the tokens.

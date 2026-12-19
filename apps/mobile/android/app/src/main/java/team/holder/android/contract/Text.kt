@@ -18,7 +18,7 @@ data class Token(
     val end: Int,
     /** The token as it appears in the input. */
     val text: String,
-    /** The token as the scheme compares it. */
+    /** The token as the scheme compares it. index keeps at most the whole characters within the first 32,768 bytes, the most of a term search stores. */
     val normalized: String,
 )
 

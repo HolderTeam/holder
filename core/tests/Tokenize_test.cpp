@@ -84,6 +84,26 @@ TEST_CASE("The index scheme matches what SQLite stores in a search table", "[tex
   }
 }
 
+TEST_CASE("The index scheme keeps whole characters of a term search shortens", "[text]") {
+  const std::string ascii(40000, 'a');
+  const auto long_ascii = tokenize(ascii, std::nullopt, TokenizeScheme::Index);
+  REQUIRE(long_ascii.tokens.size() == 1);
+  CHECK(long_ascii.tokens[0].normalized == indexed_terms(ascii).at(0));
+  CHECK(long_ascii.tokens[0].normalized.size() == 32768);
+  CHECK(long_ascii.tokens[0].text == ascii);
+
+  // One ASCII letter, then two-byte letters, so search's cut falls inside a character.
+  std::string cyrillic = "a";
+  for (int i = 0; i < 20000; ++i)
+    cyrillic += "ж";
+  const auto long_cyrillic = tokenize(cyrillic, std::nullopt, TokenizeScheme::Index);
+  REQUIRE(long_cyrillic.tokens.size() == 1);
+  const auto& term = long_cyrillic.tokens[0].normalized;
+  CHECK(term.size() == 32767);
+  CHECK(indexed_terms(cyrillic).at(0).starts_with(term));
+  CHECK(long_cyrillic.tokens[0].end == static_cast<std::int32_t>(cyrillic.size()));
+}
+
 TEST_CASE("The index scheme ignores the language and reports none", "[text]") {
   const auto result = tokenize("Généralement", "fr", TokenizeScheme::Index);
   CHECK_FALSE(result.language.has_value());

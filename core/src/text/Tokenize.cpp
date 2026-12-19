@@ -1,5 +1,7 @@
 #include "text/Tokenize.h"
 
+#include "text/Unicode.h"
+
 #include <sqlite3.h>
 
 #include <climits>
@@ -58,7 +60,7 @@ class IndexTokenizer {
           static_cast<std::vector<IndexToken>*>(context)->push_back(
               {static_cast<std::size_t>(start),
                static_cast<std::size_t>(end),
-               std::string(token, static_cast<std::size_t>(size))}
+               utf8_prefix({token, static_cast<std::size_t>(size)}, kIndexMaxTermBytes)}
           );
           return SQLITE_OK;
         }

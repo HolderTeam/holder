@@ -18,7 +18,8 @@ class Token(Record):
     text: str
     """The token as it appears in the input."""
     normalized: str
-    """The token as the scheme compares it."""
+    """The token as the scheme compares it. index keeps at most the whole characters within the
+    first 32,768 bytes, the most of a term search stores."""
 
 
 class Tokenization(Record):
