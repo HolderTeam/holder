@@ -470,6 +470,10 @@ struct NewTranslation {
   std::vector<TranslationPage>
       pages; ///< One entry per source page, in order, including pages with empty text.
   TranslationProvenance provenance; ///< The recorded generation details for this translation.
+  std::optional<std::string>
+      title; ///< The translation of the original title identified by source_title.
+  std::optional<std::string> source_title; ///< The original title translated by the caller,
+                                           ///< independently of the page revision.
 };
 
 /// The exact asset bytes from which text was extracted.
@@ -515,6 +519,8 @@ struct AutomaticExtraction {
       defer_blank_pdf_pages; ///< Mark blank PDF pages as pending because recognition was disabled.
   std::optional<std::string>
       base_revision; ///< The revision to complete when filling deferred OCR pages.
+  std::optional<std::string> page_layout_title; ///< A title candidate inferred from first-page PDF
+                                                ///< text bounds, when available.
 };
 
 /// How the project's files are stored.
@@ -1004,6 +1010,9 @@ struct Translation : NewTranslation {
   std::string resource_id; ///< The ID of the saved translation resource.
   std::string project_id; ///< The project that owns the translation and its source.
   long long created_at{}; ///< When the translation was first saved.
+  std::optional<std::string>
+      current_source_title; ///< The attachment's current original title. The translated title is
+                            ///< shown only when its source matches.
 };
 
 /// A saved translation linked to an extraction.
@@ -1033,6 +1042,8 @@ struct PinnedExtraction {
   DocumentRevision source; ///< The snapshot to pass to create_translation as the source.
   std::vector<ExtractionPage>
       pages; ///< All pages in source order, including pages with empty text.
+  std::optional<std::string>
+      title; ///< The current original-language title of the attachment, when known.
 };
 
 /// Whether an extraction needs an automatic translation, and the text to translate.
@@ -1054,7 +1065,7 @@ struct AttachmentTranslation {
   std::optional<std::string>
       source_language; ///< The language the text was translated from, when recorded.
   std::optional<std::string>
-      title; ///< The first line of the translated text, or none when it has no text.
+      title; ///< The saved translated title, or a legacy text title when available.
   std::string processor; ///< The tool or provider that made the translation.
   bool automatic{}; ///< Whether Holder saved this translation automatically.
   std::optional<bool>
@@ -1071,13 +1082,19 @@ struct AttachmentSummary {
   std::string file_name; ///< The file's name when it was imported.
   std::string media_type; ///< The file's media type, such as application/pdf.
   std::optional<std::string>
-      title; ///< The first line of the saved text, or none when there is no text yet.
+      title; ///< The saved document title when available, with a fallback for older documents.
   std::optional<std::int32_t>
       page_count; ///< The number of pages in the saved text, or none when there is no text yet.
   std::optional<std::string>
       extraction_id; ///< The saved text's resource, or none when there is no text yet.
   std::vector<AttachmentTranslation>
       translations; ///< Saved translations of the text, newest first.
+};
+
+/// The accepted title of a document and where it came from.
+struct DocumentTitle {
+  std::string text; ///< The original-language title.
+  std::string method; ///< The source, such as pdf_metadata, filename, page_layout, model or user.
 };
 
 /// A durable project resource containing extracted text and its source.
@@ -1089,6 +1106,7 @@ struct Extraction {
   std::vector<ExtractionPage>
       pages; ///< All pages in source order, including pages with empty text.
   long long created_at{}; ///< When the extraction was saved.
+  std::optional<DocumentTitle> title; ///< The title accepted for the source asset, when available.
 };
 
 /// How the project's files are stored.

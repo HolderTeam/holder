@@ -6,10 +6,12 @@
 #include "git/GitOps.h"
 #include "holder/holder_api.h"
 #include "identity/Uuid.h"
+#include "llm/LocalModelRunner.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
 #include "resource/AssetImportService.h"
+#include "resource/DocumentTitle.h"
 #include "resource/ExtractionStore.h"
 #include "resource/LocalDirectoryProvider.h"
 #include "resource/LocationBindingStore.h"
@@ -22,19 +24,22 @@
 #include <spdlog/spdlog.h>
 
 #include <atomic>
+#include <chrono>
 #include <fstream>
+#include <future>
 #include <initializer_list>
 #include <iomanip>
 #include <sstream>
+#include <thread>
 #include <utility>
 
 namespace {
 
-std::filesystem::path make_pdf(const std::filesystem::path& dir) {
+std::filesystem::path make_pdf(const std::filesystem::path& dir, std::string title = {}) {
   // Match the GTK prototype fixture: Unicode, a page-two phrase, an image-only
   // page, then a text page to check that the scan does not shift page numbers.
   const std::vector<std::string> contents = {
-      "BT /F 16 Tf 10 40 Td (R\\351sum\\351) Tj ET",
+      "BT /F 16 Tf 10 155 Td (R\\351sum\\351) Tj ET",
       "BT /F 16 Tf 10 40 Td (Phrase on page two) Tj ET",
       "q 2 0 0 2 10 10 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID 000000> EI Q",
       "BT /F 16 Tf 10 40 Td (Page four) Tj ET"
@@ -54,6 +59,7 @@ std::filesystem::path make_pdf(const std::filesystem::path& dir) {
         "<< /Length " + std::to_string(content.size()) + " >>\nstream\n" + content + "\nendstream"
     );
   }
+  if (!title.empty()) objects.push_back("<< /Title (" + title + ") >>");
   std::ostringstream pdf;
   pdf << "%PDF-1.4\n";
   std::vector<std::streamoff> offsets;
@@ -65,11 +71,89 @@ std::filesystem::path make_pdf(const std::filesystem::path& dir) {
   pdf << "xref\n0 " << offsets.size() + 1 << "\n0000000000 65535 f \n";
   for (const auto offset : offsets)
     pdf << std::setw(10) << std::setfill('0') << offset << " 00000 n \n";
-  pdf << "trailer\n<< /Size " << offsets.size() + 1 << " /Root 1 0 R >>\nstartxref\n"
-      << xref << "\n%%EOF\n";
+  pdf << "trailer\n<< /Size " << offsets.size() + 1 << " /Root 1 0 R";
+  if (!title.empty()) pdf << " /Info " << objects.size() << " 0 R";
+  pdf << " >>\nstartxref\n" << xref << "\n%%EOF\n";
   const auto path = dir / std::filesystem::path(u8"caf\u00e9.pdf");
   std::ofstream(path, std::ios::binary) << pdf.str();
   return path;
+}
+
+TEST_CASE(
+    "PDF title planning prefers document evidence over generation",
+    "[extraction][pdf-title]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  const auto source = make_pdf(dir, "Library Opening Hours");
+  const std::atomic<bool> stop{false};
+  const auto extracted = holder::extraction::extract_pdf_text(
+      source,
+      stop,
+      std::nullopt,
+      holder::extraction::PdfTextMode::EmbeddedOnly
+  );
+  CHECK(extracted.metadata_title == "Library Opening Hours");
+  CHECK(extracted.layout_title == "R\xc3\xa9sum\xc3\xa9");
+  int generated = 0;
+  const auto generate = [&]() -> std::optional<std::string> {
+    ++generated;
+    return "A guide to the library";
+  };
+  const auto metadata = holder::resource::resolve_document_title(
+      {extracted.metadata_title, "Alternative Name.pdf", extracted.layout_title, {}},
+      stop,
+      generate
+  );
+  REQUIRE(metadata);
+  CHECK(metadata->method == "pdf_metadata");
+  const auto filename = holder::resource::resolve_document_title(
+      {"Microsoft Word - Document1", "Library_Hours.pdf", extracted.layout_title, {}},
+      stop,
+      generate
+  );
+  REQUIRE(filename);
+  CHECK(filename->text == "Library Hours");
+  CHECK(filename->method == "filename");
+  const auto layout = holder::resource::resolve_document_title(
+      {"Untitled", "scan_001.pdf", extracted.layout_title, {}},
+      stop,
+      generate
+  );
+  REQUIRE(layout);
+  CHECK(layout->method == "page_layout");
+  for (const auto* weak_filename :
+       {"DOC-20240301-WA0003.pdf",
+        "document (1).pdf",
+        "CamScanner 03-01-2024 10.15.pdf",
+        "Screenshot_2024-03-01_10-15-00.pdf",
+        "Screenshot_2024….pdf",
+        "2023 Q3 report final v2.pdf"}) {
+    CAPTURE(weak_filename);
+    const auto weak = holder::resource::resolve_document_title(
+        {{}, weak_filename, extracted.layout_title, {}},
+        stop,
+        generate
+    );
+    REQUIRE(weak);
+    CHECK(weak->method == "page_layout");
+  }
+  const auto legacy = holder::resource::resolve_document_title(
+      {{}, "37dccde3-6f10-4d61-b688-743aa2e9f7a1-Library_Hours.pdf", extracted.layout_title, {}},
+      stop,
+      generate
+  );
+  REQUIRE(legacy);
+  CHECK(legacy->method == "filename");
+  CHECK(legacy->text == "Library Hours");
+  CHECK(generated == 0);
+  const auto model = holder::resource::resolve_document_title(
+      {"Document1", "scan_001.pdf", {}, {}},
+      stop,
+      generate
+  );
+  REQUIRE(model);
+  CHECK(model->method == "model");
+  CHECK(generated == 1);
 }
 
 void check_pages(const std::vector<holder::contract::ExtractionPage>& pages) {
@@ -95,6 +179,32 @@ TEST_CASE("PDF extraction preserves the page order and Unicode", "[extraction]")
   const auto invalid = dir / "invalid.pdf";
   std::ofstream(invalid) << "This is not a PDF.";
   CHECK_THROWS(holder::extraction::extract_pdf_text(invalid, no_stop));
+}
+
+TEST_CASE("A stalled title runner has a deadline and can be cancelled", "[extraction][pdf-title]") {
+  using namespace std::chrono_literals;
+  using boost::asio::ip::tcp;
+  boost::asio::io_context io;
+  // The kernel will accept connections, but no application sends an HTTP response.
+  tcp::acceptor acceptor(io, {boost::asio::ip::address_v4::loopback(), 0});
+  holder::llm::LocalModelRunner
+      runner("127.0.0.1", std::to_string(acceptor.local_endpoint().port()), "", false);
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models.push_back({"title", {}, 1, {}});
+  runner.set_status_override_for_tests(status);
+  std::atomic<bool> stop{false};
+  const auto start = std::chrono::steady_clock::now();
+  CHECK_FALSE(runner.generate_document_title("title", stop, std::nullopt, 100ms));
+  CHECK(std::chrono::steady_clock::now() - start < 2s);
+  auto cancel = std::async(std::launch::async, [&] {
+    std::this_thread::sleep_for(25ms);
+    stop.store(true);
+  });
+  const auto cancelled = std::chrono::steady_clock::now();
+  CHECK_FALSE(runner.generate_document_title("title", stop, std::nullopt, 5s));
+  CHECK(std::chrono::steady_clock::now() - cancelled < 3s);
+  cancel.get();
 }
 
 TEST_CASE("PDF extraction reuses OCR samples for the matching recognizer", "[extraction]") {
@@ -183,6 +293,9 @@ TEST_CASE("Core reads OCR provenance through its public C API", "[extraction]") 
 TEST_CASE("A Git pull wakes PDF extraction in a running daemon", "[extraction][resources]") {
   using namespace std::chrono_literals;
   namespace http = boost::beast::http;
+  bool android_first = false;
+  SECTION("No synced extraction yet") {}
+  SECTION("Android already saved the extraction") { android_first = true; }
   const auto dir = holder::test::make_temp_dir();
   holder::test::EnvGuard cache("XDG_CACHE_HOME", (dir / "cache").string());
   holder::test::EnvGuard keystore("HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string());
@@ -249,9 +362,41 @@ TEST_CASE("A Git pull wakes PDF extraction in a running daemon", "[extraction][r
           &source_git
       )
           .import_file(
-              {project.project_id, card.card_id, location.location_id, make_pdf(dir), 2},
+              {project.project_id,
+               card.card_id,
+               location.location_id,
+               make_pdf(dir, android_first ? "Catalogue of the public library" : ""),
+               2},
               provider
           );
+  std::optional<holder::contract::PinnedExtraction> android_revision;
+  if (android_first) {
+    holder_context source_context(source_db, source_fts);
+    const auto owner = holder::resource::ResourceRepo(source_db).get_bundle(imported.resource_id);
+    REQUIRE(owner);
+    const auto& asset = owner->assets.front();
+    const holder::contract::AutomaticExtraction request{
+        {imported.resource_id, imported.asset_id, asset.plaintext_sha256},
+        {"pdf_embedded_text", "Android", "1", "reading_order"},
+        {{1, "The pages saved by Android must be preserved."}},
+        std::nullopt,
+        std::nullopt,
+        std::nullopt,
+        "Cover text"
+    };
+    REQUIRE(holder::contract::save_automatic_extraction(source_context, project.project_id, request)
+                .saved);
+    const auto initial =
+        holder::resource::read_extractions(source_db, project.project_id, imported.asset_id);
+    REQUIRE(initial.size() == 1);
+    REQUIRE(initial.front().title);
+    CHECK(initial.front().title->method == "filename");
+    android_revision = holder::contract::pin_extraction(
+        source_context,
+        project.project_id,
+        initial.front().extraction_id
+    );
+  }
   REQUIRE_FALSE(holder::resource::ResourceRepo(db).get(imported.resource_id));
   const auto pull = holder::test::http_json_request(
       bound.bind,
@@ -267,12 +412,27 @@ TEST_CASE("A Git pull wakes PDF extraction in a running daemon", "[extraction][r
 
   const auto deadline = std::chrono::steady_clock::now() + 5s;
   auto saved = holder::resource::read_extractions(db, project.project_id, imported.asset_id);
-  while (saved.empty() && std::chrono::steady_clock::now() < deadline) {
+  const auto ready = [&] {
+    return !saved.empty() && (!android_first || (saved.front().title &&
+                                                 saved.front().title->method == "pdf_metadata"));
+  };
+  while (!ready() && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::sleep_for(20ms);
     saved = holder::resource::read_extractions(db, project.project_id, imported.asset_id);
   }
   REQUIRE(saved.size() == 1);
-  check_pages(saved.front().pages);
+  if (android_revision) {
+    REQUIRE(ready());
+    CHECK(saved.front().title->text == "Catalogue of the public library");
+    holder_context context(db, fts);
+    const auto upgraded =
+        holder::contract::pin_extraction(context, project.project_id, saved.front().extraction_id);
+    CHECK(upgraded.source.revision_oid == android_revision->source.revision_oid);
+    REQUIRE(upgraded.pages.size() == 1);
+    CHECK(upgraded.pages.front().text == android_revision->pages.front().text);
+  } else {
+    check_pages(saved.front().pages);
+  }
 }
 
 TEST_CASE(

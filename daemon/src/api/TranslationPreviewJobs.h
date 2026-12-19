@@ -37,6 +37,7 @@ class TranslationPreviewJobs {
   std::optional<holder::contract::NewTranslation> translate_in_background(
       holder::translation::PinnedTranslationSource source
   );
+  std::optional<std::string> translate_title_in_background(std::string title, std::string target);
   AutomaticPdfTranslationNeeds translation_needs(
       const holder::translation::PinnedTranslationSource& source
   ) const;

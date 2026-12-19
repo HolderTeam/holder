@@ -49,6 +49,8 @@ class PinnedExtraction(Record):
     """The snapshot to pass to create_translation as the source."""
     pages: list[ExtractionPage]
     """All pages in source order, including pages with empty text."""
+    title: str | None = None
+    """The current original-language title of the attachment, when known."""
 
 
 class AutomaticTranslationSource(Record):
@@ -95,6 +97,10 @@ class NewTranslation(Record):
     """One entry per source page, in order, including pages with empty text."""
     provenance: TranslationProvenance
     """The recorded generation details for this translation."""
+    title: str | None = None
+    """The translation of the original title identified by source_title."""
+    source_title: str | None = None
+    """The original title translated by the caller, independently of the page revision."""
 
 
 class Translation(NewTranslation):
@@ -106,6 +112,8 @@ class Translation(NewTranslation):
     """The project that owns the translation and its source."""
     created_at: Timestamp
     """When the translation was first saved."""
+    current_source_title: str | None = None
+    """The attachment's current original title. The translated title is shown only when its source matches."""
 
 
 

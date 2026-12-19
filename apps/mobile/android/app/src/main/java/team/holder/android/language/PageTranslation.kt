@@ -55,6 +55,25 @@ internal suspend fun translatePages(
     }
 }
 
+internal suspend fun translateDocumentTitle(
+    context: Context,
+    title: String?,
+    target: String,
+): String? {
+    if (title == null) return null
+    return try {
+        val estimate = identifyLanguage(context, title) as? LanguageEstimate.Confident ?: return null
+        val source = translatableLanguage(estimate.language.languageTag) ?: return null
+        if (source == target) return title
+        translatePages(context, listOf(ExtractionPage(1, title)), source, target)
+            .single().text.ifBlank { null }
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+}
+
 /**
  * Translates each line of [text] on its own and puts the line breaks back. Blank lines and
  * leading indentation stay as they were.

@@ -154,6 +154,7 @@ set(HOLDER_CORE_SOURCES
   src/api/Translations.cpp
   src/api/Attachments.cpp
   src/resource/ExtractionStore.cpp
+  src/resource/DocumentTitle.cpp
   src/api/Locations.cpp
   src/api/Planning.cpp
   src/api/Search.cpp

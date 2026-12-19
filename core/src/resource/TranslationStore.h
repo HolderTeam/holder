@@ -29,6 +29,26 @@ void save_automatic_translation(
     const holder::contract::NewTranslation& translation
 );
 
+struct TranslationTitleRefresh {
+  std::string translation_id;
+  holder::contract::DocumentRevision source;
+  std::string source_title;
+  std::string target_language;
+};
+
+std::vector<TranslationTitleRefresh> pending_translation_titles(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& extraction_id
+);
+
+bool save_translation_title(
+    holder_context& context,
+    const std::string& project_id,
+    const TranslationTitleRefresh& refresh,
+    const std::string& title
+);
+
 std::optional<std::string> automatic_translation_suppression_id(
     const holder::model::Resource& translation
 );

@@ -3,19 +3,28 @@
 #include "api/TranslationPreviewJobs.h"
 #include "api/TranslationPreviewRoutes.h"
 #include "api/generated/ContractJson.h"
+#include "api/support/ChangeFeed.h"
 #include "api/support/HttpBodyLimits.h"
 #include "capi/Context.h"
 #include "extraction/PdfText.h"
 #include "git/GitOps.h"
 #include "platform/Fs.h"
+#include "resource/DocumentTitle.h"
+#include "resource/ExtractionStore.h"
 #include "resource/ResourceStore.h"
+#include "resource/TranslationStore.h"
+#include "translation/BackgroundPdfTranslation.h"
+#include "translation/LanguageDetection.h"
 #include "translation/TranslationPreview.h"
 #include "translation/TranslationText.h"
 
 #include <atomic>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <chrono>
 #include <future>
+#include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 
@@ -23,6 +32,17 @@ namespace {
 
 namespace http = boost::beast::http;
 using nlohmann::json;
+
+class FixtureTranslationPacks final : public holder::api::TranslationPackService {
+ public:
+  holder::api::TranslationPackCatalog catalog() const override { return {}; }
+  holder::api::TranslationPack install(const std::string&) override {
+    throw std::logic_error("Unexpected pack install in title test");
+  }
+  void on_installed(std::function<void()>) override {}
+  void request_stop() override {}
+  void stop() override {}
+};
 
 std::vector<std::string> poem_pages(const char* filename, std::string_view second_page) {
   const auto fixtures = std::filesystem::path(__FILE__).parent_path() / "fixtures" / "translation";
@@ -34,6 +54,122 @@ std::vector<std::string> poem_pages(const char* filename, std::string_view secon
 
 } // namespace
 
+TEST_CASE(
+    "A translation synced after a PDF title upgrade refreshes its title",
+    "[translation][pdf-title]"
+) {
+  using namespace std::chrono_literals;
+  using holder::api::support::ChangeFeed;
+  using holder::api::support::EventJournal;
+  using namespace holder::contract;
+  using namespace holder::resource;
+  using namespace holder::translation;
+  if (!source_language_detection_enabled()) SKIP("requires local language fingerprints");
+
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  constexpr auto project = "project-1";
+  constexpr auto asset_id = "asset-1";
+  constexpr auto owner = "pdf-1";
+  constexpr auto extraction_id = "extraction-1";
+  constexpr auto translation_id = "translation-1";
+  constexpr auto old_title = "Bibliothek";
+  const std::string new_title =
+      "Öffnungszeiten der Stadtbibliothek und Hinweise zur Benutzung der Bibliothek für Besucher";
+  const std::string hash(64, 'a');
+  holder::test::create_project(db, project, (dir / "project").string());
+  holder::git::RealGitOps git;
+  ResourceStore store(db, nullptr, &git);
+  store.put(
+      {{owner, project, "file", "Bibliothek.pdf", {}, 1, 1},
+       {{asset_id, owner, "Bibliothek.pdf", "application/pdf", 1, hash, 1, 1, {}}}}
+  );
+  holder::index::FtsIndexer fts(db);
+  holder_context context(db, fts, &git);
+  REQUIRE(save_extraction(
+      db,
+      git,
+      {extraction_id,
+       project,
+       {owner, asset_id, hash},
+       {"pdf_embedded_text", "fixture", "1", "reading_order"},
+       {{1, "Original PDF page"}},
+       1,
+       DocumentTitle{old_title, "filename"}},
+      std::nullopt
+  ));
+  const auto pinned = list_asset_extractions(context, project, asset_id).front();
+  const auto source = pin_extraction(context, project, pinned.extraction_id).source;
+  REQUIRE(save_document_title_evidence(
+      db,
+      git,
+      project,
+      pinned.source,
+      DocumentTitle{new_title, "pdf_metadata"},
+      true
+  ));
+
+  // The observer starts after the upgrade. Only the incoming translation will wake the worker.
+  holder::platform::Db observer;
+  observer.open(db.path());
+  EventJournal journal;
+  ChangeFeed feed(observer, journal);
+  std::atomic<int> calls{0};
+  holder::api::TranslationPreviewJobs jobs(
+      [&](auto segments, auto from, auto to, const auto&) {
+        calls.fetch_add(1);
+        if (segments.size() != 1 || segments.front().text != new_title || from != "de" ||
+            to != "en")
+          throw std::runtime_error("Unexpected page or language in title refresh");
+        return EngineResult{{"Library opening hours"}, {"fixture", "1", {}, {}, {}}};
+      },
+      std::make_unique<FixtureTranslationPacks>()
+  );
+  BackgroundPdfTranslation worker(db.path(), jobs);
+  const auto notify = [&](auto extraction) {
+    worker.extraction_changed(std::move(extraction));
+  };
+  feed.poll({}, notify);
+  CHECK(calls.load() == 0);
+
+  // Materialize a synced resource with the old title binding and an unchanged page revision.
+  store.put(
+      {{translation_id,
+        project,
+        translation_resource_type,
+        "Android translation",
+        {{"translation.source.resource_id", {source.resource_id}},
+         {"translation.source.revision_oid", {source.revision_oid}},
+         {"translation.source.asset_id", {asset_id}},
+         {"translation.target_language", {"en"}},
+         {"translation.processor", {"Android fixture"}},
+         {"translation.processor_version", {"1"}},
+         {"translation.pages", {"Translated on Android"}},
+         {"translation.title", {"Library"}},
+         {"translation.title_source", {old_title}}},
+        2,
+        2},
+       {}}
+  );
+  CHECK_FALSE(get_translation(context, project, translation_id).title);
+  feed.poll({}, notify);
+
+  auto translated = get_translation(context, project, translation_id);
+  const auto deadline = std::chrono::steady_clock::now() + 5s;
+  while (!translated.title && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(20ms);
+    translated = get_translation(context, project, translation_id);
+  }
+  CHECK(translated.title == "Library opening hours");
+  CHECK(translated.source_title == new_title);
+  REQUIRE(translated.pages.size() == 1);
+  CHECK(translated.pages.front().text == "Translated on Android");
+  CHECK(translated.source.revision_oid == source.revision_oid);
+  feed.poll({}, notify);
+  CHECK(pending_translation_titles(db, project, pinned.extraction_id).empty());
+  CHECK(calls.load() == 1);
+}
+
 TEST_CASE("Translation prepares the wrapped library notice one page at a time", "[translation]") {
   const auto fixtures = std::filesystem::path(__FILE__).parent_path() / "fixtures" / "translation";
   auto raw = holder::core::RealFs{}.read_file(fixtures / "library-wrapped.de.txt");
@@ -44,10 +180,17 @@ TEST_CASE("Translation prepares the wrapped library notice one page at a time", 
       {"library", "revision"},
       {{1, raw + last}, {2, "  \n"}, {3, continuation}},
       "de",
-      "en"
+      "en",
+      "Öffnungszeiten der Stadtbibliothek und Hinweise zur Benutzung der Bibliothek für Besucher"
   };
   const auto preview =
       holder::translation::prepare_translation(source, [&](auto segments, auto, auto, const auto&) {
+        if (segments.size() == 1 && segments[0].text == *source.title) {
+          return holder::translation::EngineResult{
+              {"Library opening hours"},
+              {"test", "1", {}, {}, {}}
+          };
+        }
         REQUIRE(segments.size() == 2);
         CHECK(segments[0].source_page_number == 1);
         CHECK(segments[0].original_text == raw + last);
@@ -67,6 +210,8 @@ TEST_CASE("Translation prepares the wrapped library notice one page at a time", 
   CHECK(preview.pages[1].text == "  \n");
   CHECK(preview.pages[2].source_page_number == 3);
   CHECK(preview.source.revision_oid == "revision");
+  if (holder::translation::source_language_detection_enabled())
+    CHECK(preview.title == "Library opening hours");
 }
 
 TEST_CASE("Translation joins physical wraps in the historical French PDF", "[translation]") {
@@ -114,6 +259,35 @@ TEST_CASE("Automatic translation restores ordered pages and records each model",
   CHECK(result.pages[1].language_unclassified.value_or(false));
   CHECK_FALSE(result.pages[0].language_unclassified.value_or(false));
   CHECK_FALSE(result.provenance.instructions);
+}
+
+TEST_CASE(
+    "An English title does not go through the French page translator",
+    "[translation][pdf-title]"
+) {
+  using namespace holder::translation;
+  if (!source_language_detection_enabled()) SKIP("requires local language fingerprints");
+  const PinnedTranslationSource source{
+      {"extraction", "revision"},
+      {{1, "English cover"}, {2, "Une page en français"}},
+      std::nullopt,
+      "en",
+      "How to borrow books and use the reading rooms in the public library"
+  };
+  const auto translation = translate_planned_pages(
+      source,
+      {{{"fr", {1}}}, {}},
+      [](auto segments, auto from, auto, const auto&) {
+        REQUIRE(segments.size() == 1);
+        CHECK(segments.front().text == "Une page en français");
+        CHECK(from == "fr");
+        return EngineResult{{"A page in French"}, {"test", "1", {}, {}, {}}};
+      },
+      std::atomic<bool>{false}
+  );
+  CHECK(translation.title == source.title);
+  CHECK(translation.source_title == source.title);
+  CHECK(translation.pages[1].text == "A page in French");
 }
 
 TEST_CASE("Translation respects structural breaks and Unicode in prose", "[translation]") {

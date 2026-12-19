@@ -766,7 +766,7 @@ DeferredPdfOcr get_deferred_pdf_ocr(holder_context&, std::string, const Extracti
 }
 
 PinnedExtraction pin_extraction(holder_context&, std::string, std::string extraction_id) {
-  return {{std::move(extraction_id), std::string(40, 'a')}, {}};
+  return {{std::move(extraction_id), std::string(40, 'a')}, {}, std::nullopt};
 }
 
 AutomaticTranslationSource pending_automatic_translation(holder_context&, std::string, std::string, std::string) {

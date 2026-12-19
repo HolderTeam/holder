@@ -64,6 +64,7 @@ public class AssetPreviewPane : Object {
     private Gtk.Picture picture;
     private Gtk.ScrolledWindow picture_scroller;
     private Gtk.Label document_title;
+    private string original_pdf_title = "";
     private Gtk.Label document_details;
     private Gtk.Label error_label;
     private Gtk.Label zoom_label;
@@ -163,7 +164,7 @@ public class AssetPreviewPane : Object {
         changing_selection = true;
         attachment_names.splice(0, attachment_names.get_n_items(), {});
         foreach (var attachment in attachments) {
-            attachment_names.append(attachment.asset.original_filename);
+            attachment_names.append(attachment.title ?? attachment.asset.original_filename);
         }
         var has_many = attachments.size > 1;
         attachment_selector.set_visible(has_many);
@@ -478,6 +479,7 @@ public class AssetPreviewPane : Object {
             saved_text_match = null;
         }
         translation = null;
+        resource_label.set_text(original_pdf_title);
         translation_controls.set_visible(false);
         update_pdf_view();
     }
@@ -496,6 +498,12 @@ public class AssetPreviewPane : Object {
 
     internal void show_translation_result(PdfTranslation result, SavedPdfTranslation? choice = null) {
         translation = result;
+        var title = result.payload.get_member("title");
+        var original = result.payload.get_member("current_source_title");
+        if (original != null && original.get_value_type() == typeof(string))
+            original_pdf_title = original.get_string();
+        resource_label.set_text(title != null && title.get_value_type() == typeof(string)
+            ? title.get_string() : original_pdf_title);
         if (choice != null) {
             set_translation_progress(describe_saved_translation(choice));
         } else {
@@ -1047,10 +1055,17 @@ public class AssetPreviewPane : Object {
     }
 
     private void set_header(CardAttachment attachment) {
-        resource_label.set_text(attachment.resource.label);
+        original_pdf_title = attachment.title ?? attachment.resource.label;
+        resource_label.set_text(attachment.title ?? attachment.resource.label);
         filename_label.set_text(attachment.asset.original_filename);
         preview_resource = attachment.resource;
         refresh_references(attachment.resource);
+    }
+
+    internal void set_pdf_title(string? title) {
+        if (title == null) return;
+        original_pdf_title = title;
+        resource_label.set_text(title);
     }
 
     private void set_fit() {

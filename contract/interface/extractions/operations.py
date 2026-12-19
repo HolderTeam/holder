@@ -208,8 +208,11 @@ def register(contract: Contract) -> None:
         duplicate each other's work.
         """
 
-    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
-    def list_card_attachments(project_id: ProjectId, card_id: CardId) -> list[AttachmentSummary]:
+    @contract.route("GET", "/projects/{project_id}/cards/{card_id}/attachments",
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+    def list_card_attachments(project_id: Annotated[ProjectId, Path()],
+                              card_id: Annotated[CardId, Path()]) -> list[AttachmentSummary]:
         """Summarise the files attached to a card, in the order list_card_resources gives.
 
         Resources without a file are left out. A translation that can't be read is left out rather

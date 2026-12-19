@@ -42,6 +42,7 @@ def test_extraction_reads_saved_pages_in_project():
     assert api.call("list_asset_extractions", project_id=project, asset_id=source["asset_id"]) == [{
         "project_id": project, "extraction_id": resource["resource_id"], "source": source,
         "provenance": provenance, "created_at": resource["created_at"],
+        "title": None,
         "pages": [{"page_number": number, "text": text} for number, text in enumerate(pages, 1)],
     }]
     assert api.call("list_asset_extractions", project_id=other, asset_id=source["asset_id"]) == []
@@ -882,12 +883,18 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
         assert original["source"]["plaintext_sha256"] == expected_hash
         assert original["pages"][1] == {"page_number": 2, "text": "Phrase on page two"}
         document = original["extraction_id"]
-        root = api.call("get_project", project_id=project)["root_path"]
-        extraction_commit = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+        root = Path(api.call("get_project", project_id=project)["root_path"])
+        extraction_path, = root.glob(f"resources/**/{document}.json")
+        extraction_commit = subprocess.check_output(
+            ["git", "-C", root, "log", "-1", "--format=%H", "--", extraction_path.relative_to(root)],
+            text=True,
+        ).strip()
         # Ensure the change feed has observed the saved extraction before reverting it.
         eventually(
             lambda: api.expect(*daemon.request("GET", f"/events/cursor?project_id={project}"))["git_revisions"][project],
-            lambda revision: revision == extraction_commit,
+            lambda revision: subprocess.run(
+                ["git", "-C", root, "merge-base", "--is-ancestor", extraction_commit, revision], check=False,
+            ).returncode == 0,
         )
         subprocess.run(
             ["git", "-C", root, "-c", "user.name=Holder Test", "-c", "user.email=test@example.invalid",
@@ -1011,7 +1018,9 @@ def test_pdf_import_restart_review_and_suppression(tmp_path):
             assert saved() == []
             time.sleep(0.1)
         daemon.restart()
-        assert api.call("get_translation", project_id=project, resource_id=translated["resource_id"]) == translated
+        assert api.call("get_translation", project_id=project, resource_id=translated["resource_id"]) == {
+            **translated, "current_source_title": None,
+        }
         params = {"extraction_id": document, "target_language": "fr"}
         assert translation_ids(api.call("list_extraction_translations", project_id=project, **params)) == [
             translated["resource_id"],
@@ -1220,8 +1229,9 @@ def test_native_german_translation_can_be_reviewed_and_saved(monkeypatch):
         daemon.close()
 
 
-def pdf_attachment_importer(api, daemon, project, tmp_path):
-    card = api.call("create_card", project_id=project, card={"title": "PDF source"})
+def pdf_attachment_importer(api, daemon, project, tmp_path, card=None):
+    if card is None:
+        card = api.call("create_card", project_id=project, card={"title": "PDF source"})
     location = api.expect(*daemon.request(
         "POST", "/locations",
         b'{"project_id":"%s","name":"Files","provider":"local_directory","configuration":{}}'
@@ -1250,6 +1260,46 @@ def pdf_attachment_importer(api, daemon, project, tmp_path):
         return saved["extraction_id"]
 
     return attach
+
+
+def test_pdf_title_is_served_in_attachment_summary(tmp_path):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run HTTP conformance")
+    daemon = shared_daemon(binary)
+    api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+    project = api.create_project("PDF title")
+    other = api.create_project("Other PDF title project")
+    card = api.call("create_card", project_id=project, card={"title": "Bibliography"})
+    card_id = card["card_id"]
+    attach = pdf_attachment_importer(api, daemon, project, tmp_path, card)
+    extraction_id = attach("Library_Hours.pdf", b"Here is the ordinary page text.")
+    summary, = api.call("list_card_attachments", project_id=project, card_id=card_id)
+    assert summary["title"] == "Library Hours"
+    assert summary["file_name"] == "Library_Hours.pdf"
+    assert summary["extraction_id"] == extraction_id
+    with pytest.raises(OperationError) as missing:
+        api.call("list_card_attachments", project_id=other, card_id=card_id)
+    assert missing.value.kind == "NotFound"
+    root = api.call("get_project", project_id=project)["root_path"]
+    revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+    pages = [{"source_page_number": number, "text": "Texte traduit"}
+             for number in range(1, summary["page_count"] + 1)]
+    translation = api.call("create_translation", project_id=project, translation={
+        "source": {"resource_id": extraction_id, "revision_oid": revision},
+        "target_language": "fr",
+        "pages": pages,
+        "provenance": {"processor": "test", "processor_version": "1"},
+        "title": "Horaires de la bibliothèque",
+        "source_title": "Library Hours",
+    })
+    assert translation["title"] == "Horaires de la bibliothèque"
+    api.call("update_resource", project_id=project, resource_id=summary["resource_id"],
+             update={"label": "Library Visitors' Guide"})
+    saved = api.call("get_translation", project_id=project, resource_id=translation["resource_id"])
+    assert saved["current_source_title"] == "Library Visitors' Guide"
+    assert saved.get("title") is None
+    assert saved["pages"] == pages
 
 
 def test_packaged_french_scan_is_searchable_in_english(tmp_path, monkeypatch):
@@ -1485,14 +1535,14 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         document = attach("existing.pdf", french)
         assert translations(document) == []
         reviewed_document = attach("reviewed.pdf", french + b"\nLes livres se trouvent dans cette salle.")
-        extraction_commit = git("rev-parse", "HEAD")
+        extraction_path, = root.glob(f"resources/**/{reviewed_document}.json")
+        relative = extraction_path.relative_to(root).as_posix()
+        extraction_commit = git("log", "-1", "--format=%H", "--", relative)
         token = api.call("export_project_recovery_token", project_id=project, request={"pin": "1234"})
         shutil.copytree(root, remote)
         api.call("create_card", project_id=project, card={"title": "Unrelated write before translating"})
         reviewed_revision = git("rev-parse", "HEAD")
         assert reviewed_revision != extraction_commit
-        extraction_path, = root.glob(f"resources/**/{reviewed_document}.json")
-        relative = extraction_path.relative_to(root).as_posix()
         assert git("rev-parse", f"{reviewed_revision}:{relative}") == git(
             "rev-parse", f"{extraction_commit}:{relative}",
         )

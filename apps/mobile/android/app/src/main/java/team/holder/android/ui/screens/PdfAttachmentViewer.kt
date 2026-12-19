@@ -281,7 +281,8 @@ internal fun PdfAttachmentViewer(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val heading = pdfViewerTitle(title, savedExtraction?.getOrNull()?.pages, displayName)
+                        val extraction = savedExtraction?.getOrNull()
+                        val heading = pdfViewerTitle(title ?: extraction?.title?.text, extraction?.pages, displayName)
                         Text(
                             heading,
                             modifier = Modifier.weight(1f).testTag(PDF_VIEWER_TITLE_TAG),
@@ -291,7 +292,6 @@ internal fun PdfAttachmentViewer(
                         if (!showLayers && textViews.isNotEmpty()) {
                             PdfViewSelector(textView?.label ?: "PDF", textViews, selectView)
                         }
-                        val extraction = savedExtraction?.getOrNull()
                         if (mlKitAllowed != false && extraction != null && extraction.pages.any { it.text.isNotBlank() }) {
                             PdfMoreMenu(onTranslate = { translate(extraction.extractionId) })
                         }

@@ -86,6 +86,9 @@ from .asset_import_job_status import AssetImportJobStatus
 from .asset_import_request import AssetImportRequest
 from .asset_placement import AssetPlacement
 from .asset_placement_encoding import AssetPlacementEncoding
+from .attachment_summary import AttachmentSummary
+from .attachment_summary_list_response import AttachmentSummaryListResponse
+from .attachment_translation import AttachmentTranslation
 from .automatic_pdf_translation_needs import AutomaticPdfTranslationNeeds
 from .automatic_pdf_translation_needs_response import (
     AutomaticPdfTranslationNeedsResponse,
@@ -165,6 +168,7 @@ from .delete_projects_project_id_cards_card_id_children import (
 from .device_request import DeviceRequest
 from .device_request_message_request import DeviceRequestMessageRequest
 from .document_revision import DocumentRevision
+from .document_title import DocumentTitle
 from .due_sync_result import DueSyncResult
 from .due_sync_result_response import DueSyncResultResponse
 from .encryption_safety_check import EncryptionSafetyCheck
@@ -472,6 +476,9 @@ __all__ = (
     "AssetImportRequest",
     "AssetPlacement",
     "AssetPlacementEncoding",
+    "AttachmentSummary",
+    "AttachmentSummaryListResponse",
+    "AttachmentTranslation",
     "AutomaticPdfTranslationNeeds",
     "AutomaticPdfTranslationNeedsResponse",
     "ByeResponse",
@@ -545,6 +552,7 @@ __all__ = (
     "DeviceRequest",
     "DeviceRequestMessageRequest",
     "DocumentRevision",
+    "DocumentTitle",
     "DueSyncResult",
     "DueSyncResultResponse",
     "EncryptionSafetyCheck",

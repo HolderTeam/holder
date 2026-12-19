@@ -66,7 +66,8 @@ def test_available_daemon(port, env, card, rest):
         "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
         "get_card_history_snapshot", "get_card_metadata", "get_card_neighbours", "get_resource", "get_resource_history_snapshot",
         "get_extraction_ocr", "get_translation", "list_extraction_translations",
-        "list_asset_extractions", "list_card_backlinks", "list_card_history", "list_card_links", "list_card_milestones",
+        "list_asset_extractions", "list_card_attachments", "list_card_backlinks", "list_card_history",
+        "list_card_links", "list_card_milestones",
         "list_card_reference_candidates", "list_card_resources", "list_cards",
         "list_milestones_by_day", "list_milestones_by_instant", "list_project_history", "list_project_tags",
         "list_resource_backlinks", "list_resource_history", "list_resources", "list_trash",
@@ -83,6 +84,7 @@ def test_available_daemon(port, env, card, rest):
         tools = {tool["name"]: tool for tool in result(process, 2)["tools"]}
         assert tools.keys() == expected_tools, (sorted(expected_tools - tools.keys()), sorted(tools.keys() - expected_tools))
         assert tools["get_translation"]["annotations"]["readOnlyHint"] is True
+        assert tools["list_card_attachments"]["annotations"]["readOnlyHint"] is True
         resolve = tools["resolve_card_reference"]
         assert resolve["annotations"]["readOnlyHint"] is True
         assert set(resolve["inputSchema"]["properties"]["request"]["required"]) == {"reference", "scope"}
@@ -101,6 +103,14 @@ def test_available_daemon(port, env, card, rest):
         send(process, "tools/call", "metadata-outside-grant", _meta=metadata, name="get_card_metadata",
              arguments={**card_args, "project_id": "other"})
         denied = result(process, "metadata-outside-grant")
+        assert denied["isError"] is True
+        assert denied["content"][0]["text"] == "Access to this project was not granted."
+        send(process, "tools/call", "attachments", _meta=metadata,
+             name="list_card_attachments", arguments=card_args)
+        assert result(process, "attachments")["structuredContent"]["data"] == []
+        send(process, "tools/call", "attachments-outside-grant", _meta=metadata,
+             name="list_card_attachments", arguments={**card_args, "project_id": "other"})
+        denied = result(process, "attachments-outside-grant")
         assert denied["isError"] is True
         assert denied["content"][0]["text"] == "Access to this project was not granted."
         reference = {"reference": card["title"], "scope": "live"}
@@ -478,6 +488,13 @@ def test_write_tools(port, env, rest, fetch):
         assert download_fields["byte_size"]["maximum"] == 128 * 1024
         assert download_fields["content_base64"]["maxLength"] == 4 * ((128 * 1024 + 2) // 3)
         assert [item["resource_id"] for item in rest(f"{path}/resources")] == [job["resource_id"]]
+        send(process, "tools/call", "list-imported-attachment", _meta=metadata,
+             name="list_card_attachments", arguments={"card_id": card["card_id"]})
+        attachments = result(process, "list-imported-attachment")["structuredContent"]["data"]
+        assert attachments == rest(f"{path}/attachments")
+        assert len(attachments) == 1
+        assert attachments[0]["file_name"] == "example.txt"
+        assert attachments[0]["asset_id"] == job["asset_id"]
 
         def asset_placement(project, imported):
             resource = rest(f"/projects/{project}/resources/{imported['resource_id']}")

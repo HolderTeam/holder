@@ -43,12 +43,19 @@ public interface ICardReferenceApi : Object {
 
 public class PdfExtractionText : Object {
     public string extraction_id { get; private set; }
+    public string? title { get; private set; }
     public string[] pages;
 
-    public PdfExtractionText(string extraction_id, string[] pages) {
+    public PdfExtractionText(string extraction_id, string[] pages, string? title = null) {
         this.extraction_id = extraction_id;
         this.pages = pages;
+        this.title = title;
     }
+}
+
+public interface IAttachmentTitleApi : Object {
+    public abstract async Gee.Map<string, string> list_attachment_titles(string project_id,
+                                                                        string card_id) throws Error;
 }
 
 public class PdfOcrPreview : Object {

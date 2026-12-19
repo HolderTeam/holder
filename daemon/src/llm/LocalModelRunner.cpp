@@ -1,6 +1,7 @@
 #include "llm/LocalModelRunner.h"
 #include "core/ActivityTracker.h"
 
+#include <curl/curl.h>
 #include <spdlog/spdlog.h>
 
 #include <boost/asio.hpp>
@@ -10,6 +11,7 @@
 #include <boost/process/v2/process.hpp>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -47,6 +49,40 @@ std::string trim(const std::string& input) {
     --end;
   }
   return input.substr(start, end - start);
+}
+
+std::size_t read_title_response(char* data, std::size_t size, std::size_t count, void* client) {
+  auto& response = *static_cast<std::string*>(client);
+  const auto length = size * count;
+  if (length > 16384 - response.size()) return 0;
+  response.append(data, length);
+  return length;
+}
+
+int stop_title_request(void* client, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+  return static_cast<const std::atomic<bool>*>(client)->load() ? 1 : 0;
+}
+
+bool can_generate_title(std::string_view name) {
+  if (name.empty()) return false;
+  if (const auto slash = name.rfind('/'); slash != std::string_view::npos)
+    name.remove_prefix(slash + 1);
+  auto family = std::string(name.substr(0, name.find(':')));
+  std::ranges::transform(family, family.begin(), [](unsigned char ch) {
+    return static_cast<char>(std::tolower(ch));
+  });
+  constexpr std::string_view embedding_families[]{
+      "nomic-embed",
+      "mxbai-embed",
+      "all-minilm",
+      "bge-",
+      "snowflake-arctic-embed",
+      "qwen3-embedding",
+      "embeddinggemma"
+  };
+  return std::ranges::none_of(embedding_families, [&](std::string_view embedding) {
+    return family.starts_with(embedding);
+  });
 }
 
 } // namespace
@@ -310,6 +346,73 @@ bool LocalModelRunner::http_get_json(
     }
     return false;
   }
+}
+
+std::optional<std::string> LocalModelRunner::generate_document_title(
+    const std::string& prompt,
+    const std::atomic<bool>& stop,
+    std::optional<std::string_view> preferred_model,
+    std::chrono::milliseconds timeout
+) {
+  if (stop.load() || timeout.count() <= 0) return std::nullopt;
+  std::string model;
+  if (preferred_model) {
+    if (!can_generate_title(*preferred_model)) return std::nullopt;
+    model = *preferred_model;
+  } else {
+    const auto available = status();
+    if (!available.available) return std::nullopt;
+    const LocalModel* selected = nullptr;
+    for (const auto& candidate : available.models) {
+      if (!can_generate_title(candidate.name)) continue;
+      if (!selected ||
+          (candidate.size > 0 && (selected->size == 0 || candidate.size < selected->size)))
+        selected = &candidate;
+    }
+    if (!selected) return std::nullopt;
+    model = selected->name;
+  }
+
+  static const auto curl_status = curl_global_init(CURL_GLOBAL_DEFAULT);
+  if (curl_status != CURLE_OK) return std::nullopt;
+  const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(
+      curl_easy_init(),
+      curl_easy_cleanup
+  );
+  const std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(
+      curl_slist_append(nullptr, "Content-Type: application/json"),
+      curl_slist_free_all
+  );
+  if (!curl || !headers) return std::nullopt;
+  const auto host = host_.find(':') != std::string::npos && !host_.starts_with('[')
+                        ? "[" + host_ + "]"
+                        : host_;
+  const auto url = "http://" + host + ":" + port_ + "/api/generate";
+  const auto body = nlohmann::json{
+      {"model", model},
+      {"prompt", prompt},
+      {"stream", false},
+      {"options", {{"num_predict", 80}}}
+  }.dump();
+  std::string response;
+  curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str());
+  curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "http");
+  curl_easy_setopt(curl.get(), CURLOPT_NOPROXY, "*");
+  curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers.get());
+  curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, body.c_str());
+  curl_easy_setopt(curl.get(), CURLOPT_FAILONERROR, 1L);
+  curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);
+  curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT_MS, static_cast<long>(timeout.count()));
+  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, read_title_response);
+  curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
+  curl_easy_setopt(curl.get(), CURLOPT_NOPROGRESS, 0L);
+  curl_easy_setopt(curl.get(), CURLOPT_XFERINFOFUNCTION, stop_title_request);
+  curl_easy_setopt(curl.get(), CURLOPT_XFERINFODATA, &stop);
+  if (curl_easy_perform(curl.get()) != CURLE_OK || stop.load()) return std::nullopt;
+  auto parsed = nlohmann::json::parse(response, nullptr, false);
+  if (!parsed.is_object() || !parsed.contains("response") || !parsed["response"].is_string())
+    return std::nullopt;
+  return parsed["response"].get<std::string>();
 }
 
 bool LocalModelRunner::stream_generate(

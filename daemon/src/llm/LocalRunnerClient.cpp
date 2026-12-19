@@ -50,4 +50,12 @@ bool LocalRunnerClient::stream_generate(
          runner_->stream_generate(model, prompt, options_json, on_chunk, error);
 }
 
+std::optional<std::string> LocalRunnerClient::generate_document_title(
+    const std::string& prompt,
+    const std::atomic<bool>& stop,
+    std::optional<std::string_view> preferred_model
+) {
+  return runner_ ? runner_->generate_document_title(prompt, stop, preferred_model) : std::nullopt;
+}
+
 } // namespace holder::llm

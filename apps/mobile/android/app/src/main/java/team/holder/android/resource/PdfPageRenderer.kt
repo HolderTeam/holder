@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.graphics.pdf.PdfRendererPreV
+import android.graphics.pdf.content.PdfPageTextContent
 import android.os.Build
 import android.os.ext.SdkExtensions
 import android.os.Bundle
@@ -39,6 +40,7 @@ private const val RENDER_PAGE = 2
 private const val CLOSE_DOCUMENT = 3
 private const val READ_PAGE_TEXT = 4
 private const val PAGE_TEXT = "text"
+private const val LAYOUT_TITLE = "layout_title"
 
 private fun hasPdfExtension() = Build.VERSION.SDK_INT >= 31 && Build.VERSION.SDK_INT < 35 &&
     SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 13
@@ -59,6 +61,8 @@ internal class PdfDocumentSession internal constructor(
     private val documentId = documentIds.incrementAndGet()
     var pageCount: Int = 0
         private set
+    var firstPageTitle: String? = null
+        private set
 
     internal suspend fun open(file: File, extractText: Boolean) {
         val response = request(OPEN_DOCUMENT) { message ->
@@ -78,6 +82,7 @@ internal class PdfDocumentSession internal constructor(
             message.data.putInt(PAGE_NUMBER, pageNumber)
             renderer.send(message)
         }
+        if (pageNumber == 1) firstPageTitle = response.getString(LAYOUT_TITLE)
         return checkNotNull(response.getString(PAGE_TEXT)) { "Couldn't read PDF page text" }
     }
 
@@ -212,10 +217,10 @@ class PdfPageRendererService : Service() {
                     val index = data.getInt(PAGE_NUMBER) - 1
                     val text = if (Build.VERSION.SDK_INT >= 35) {
                         checkNotNull(documents[id]).openPage(index).use { page ->
-                            page.textContents.joinToString("\n") { it.text }
+                            collectPageText(page.textContents, page.height, index, result)
                         }
                     } else {
-                        checkNotNull(extensionReaders[id]).read(index)
+                        checkNotNull(extensionReaders[id]).read(index, result)
                     }
                     // Leave headroom in Binder's shared transaction buffer.
                     require(text.length <= 128 * 1024)
@@ -253,8 +258,8 @@ class PdfPageRendererService : Service() {
             throw error
         }
 
-        fun read(index: Int) = renderer.openPage(index).use { page ->
-            page.textContents.joinToString("\n") { it.text }
+        fun read(index: Int, result: Bundle) = renderer.openPage(index).use { page ->
+            collectPageText(page.textContents, page.height, index, result)
         }
 
         override fun close() = renderer.close()
@@ -271,4 +276,22 @@ class PdfPageRendererService : Service() {
             page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             bitmap
         }
+}
+
+private fun collectPageText(contents: List<PdfPageTextContent>, pageHeight: Int, index: Int, result: Bundle): String {
+    if (index == 0) {
+        val lines = contents.mapNotNull { block ->
+            val first = block.bounds.firstOrNull() ?: return@mapNotNull null
+            val text = block.text.trim()
+            if (text.isBlank() || '\n' in text || text.length > 400) return@mapNotNull null
+            Triple(text, first.top, first.height())
+        }.filter { it.third > 0 }
+        val heights = lines.map { it.third }.sorted()
+        val median = heights.getOrNull(heights.size / 2) ?: 0f
+        val minHeight = maxOf(12f, median * if (heights.size > 8) 1.2f else 0.9f)
+        val title = lines.filter { it.second < pageHeight * 0.55f && it.third >= minHeight }
+            .maxWithOrNull(compareBy<Triple<String, Float, Float>> { it.third }.thenBy { -it.second })
+        result.putString(LAYOUT_TITLE, title?.first)
+    }
+    return contents.joinToString("\n") { it.text }
 }

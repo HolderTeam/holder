@@ -89,9 +89,14 @@ TEST_CASE("Change feed wakes PDF extraction only for committed PDF resources", "
   EventJournal journal;
   ChangeFeed feed(observer, journal);
   std::vector<std::string> resources;
+  std::vector<std::string> translations;
   const auto changed = [&](std::optional<std::string> resource_id) {
     REQUIRE(resource_id);
     resources.push_back(*resource_id);
+  };
+  const auto translation_changed = [&](std::optional<std::string> extraction_id) {
+    REQUIRE(extraction_id);
+    translations.push_back(*extraction_id);
   };
 
   writer.exec(
@@ -116,7 +121,15 @@ TEST_CASE("Change feed wakes PDF extraction only for committed PDF resources", "
       "INSERT INTO resources VALUES ('extracted','p','extraction','Extracted text',1,1);"
       "INSERT INTO resource_metadata VALUES ('extracted','extraction.source.resource_id',0,'pdf');"
   );
-  feed.poll(changed);
+  feed.poll(changed, translation_changed);
+  CHECK(resources == std::vector<std::string>{"pdf"});
+  CHECK(translations == std::vector<std::string>{"extracted"});
+
+  resources.clear();
+  translations.clear();
+  writer.exec("INSERT INTO resource_metadata VALUES ('pdf','pdf.title.pdf-asset',0,'pdf-hash');");
+  feed.poll(changed, translation_changed);
+  CHECK(translations == std::vector<std::string>{"extracted"});
   CHECK(resources == std::vector<std::string>{"pdf"});
 
   resources.clear();
@@ -147,6 +160,54 @@ TEST_CASE("Change feed can retry a snapshot after a required table is restored",
   REQUIRE(batch.events.size() == 1);
   CHECK(batch.events.front().name == "card.changed");
   CHECK(batch.events.front().data.at("entity_id") == "c");
+}
+
+TEST_CASE(
+    "Change feed queues late translations once per source extraction",
+    "[events][pdf-title]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  auto writer = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(writer, "p", (dir / "project").string());
+  holder::test::create_project(writer, "other", (dir / "other").string());
+  writer.exec(
+      "INSERT INTO resources VALUES ('pdf','p','file','PDF',1,1),"
+      " ('extracted','p','extraction','Extracted text',1,1);"
+      "INSERT INTO resource_metadata VALUES ('extracted','extraction.source.resource_id',0,'pdf'),"
+      " ('pdf','pdf.title.pdf-asset',0,'New title');"
+  );
+  holder::platform::Db observer;
+  observer.open(writer.path());
+  EventJournal journal;
+  ChangeFeed feed(observer, journal);
+  std::vector<std::string> queued;
+  const auto changed = [&](std::optional<std::string> extraction) {
+    REQUIRE(extraction);
+    queued.push_back(*extraction);
+  };
+
+  writer.exec("INSERT INTO resources VALUES ('late1','p','holder.translation','A',1,1),"
+              " ('late2','p','holder.translation','B',1,1),"
+              " ('foreign','other','holder.translation','Foreign',1,1);"
+              "INSERT INTO resource_metadata VALUES"
+              " ('late1','translation.source.resource_id',0,'extracted'),"
+              " ('late2','translation.source.resource_id',0,'extracted'),"
+              " ('foreign','translation.source.resource_id',0,'extracted');");
+  feed.poll({}, changed);
+  CHECK(queued == std::vector<std::string>{"extracted"});
+  queued.clear();
+  writer.exec("UPDATE resources SET label = 'Foreign edit' WHERE resource_id = 'foreign';");
+  feed.poll({}, changed);
+  CHECK(queued.empty());
+
+  writer.exec("UPDATE resources SET label = 'New PDF label' WHERE resource_id = 'pdf';"
+              "UPDATE resources SET label = 'Updated translation' WHERE resource_id = 'late1';");
+  feed.poll({}, changed);
+  CHECK(queued == std::vector<std::string>{"extracted"});
+  queued.clear();
+  writer.exec("DELETE FROM resources WHERE resource_id = 'late2';");
+  feed.poll({}, changed);
+  CHECK(queued.empty());
 }
 
 TEST_CASE("Event checkpoints encode project IDs as one history URL segment", "[events]") {

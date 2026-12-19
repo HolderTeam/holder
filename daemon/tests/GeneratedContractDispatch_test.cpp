@@ -203,6 +203,14 @@ std::vector<Extraction> list_asset_extractions(holder_context& context, std::str
   context.invoke("list_asset_extractions");
   return {};
 }
+std::vector<AttachmentSummary> list_card_attachments(
+    holder_context& context,
+    std::string,
+    std::string
+) {
+  context.invoke("list_card_attachments");
+  return {};
+}
 OcrProvenance get_extraction_ocr(holder_context& context, std::string, std::string) {
   context.invoke("get_extraction_ocr");
   return {"5", "eng", {{1}}};
@@ -1130,6 +1138,32 @@ TEST_CASE(
             404,
             [] {
               throw holder::contract::NotFound("operation rejected");
+            }},
+       }},
+      {"list_card_attachments",
+       "GET",
+       "/projects/a/cards/a/attachments",
+       "",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+           {"key_missing",
+            409,
+            [] {
+              throw holder::contract::KeyMissing("operation rejected");
+            }},
+           {"keyring_unavailable",
+            503,
+            [] {
+              throw holder::contract::KeyringUnavailable("operation rejected");
+            }},
+           {"data_corrupted",
+            500,
+            [] {
+              throw holder::contract::DataCorrupted("operation rejected");
             }},
        }},
       {"get_extraction_ocr",

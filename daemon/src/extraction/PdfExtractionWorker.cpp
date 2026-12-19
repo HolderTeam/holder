@@ -1,5 +1,7 @@
 #include "extraction/PdfExtractionWorker.h"
 
+#include "ai/AiLocalModelConfigRepo.h"
+#include "ai/AiRunnerRepo.h"
 #include "extraction/OcrLanguageSelection.h"
 
 #include "api/AssetContent.h"
@@ -8,9 +10,13 @@
 #include "extraction/PdfText.h"
 #include "git/GitOps.h"
 #include "identity/Uuid.h"
+#include "llm/RunnerClient.h"
+#include "llm/RunnerModelRef.h"
+#include "llm/RunnerRegistry.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectKeyScope.h"
 #include "resource/AssetLookup.h"
+#include "resource/DocumentTitle.h"
 #include "resource/ExtractionStore.h"
 #include "translation/LanguageDetection.h"
 
@@ -27,18 +33,13 @@ namespace {
 using holder::resource::ResourceRepo;
 using Clock = std::chrono::steady_clock;
 
-} // namespace
-
-std::optional<PreparedExtraction> prepare_asset_extraction(
+std::shared_ptr<const holder::api::RecoveredAsset> recover_extraction_asset(
     holder::platform::Db& db,
     holder::privacy::SecretStore& secrets,
     holder::git::GitOps& git,
     const ResourceRepo::AssetSource& source,
-    const std::atomic<bool>& stop,
-    ExtractionMode mode,
-    std::optional<std::string_view> language
+    const std::atomic<bool>& stop
 ) {
-  const holder::privacy::ProjectKeyScope keys;
   const auto lookup = holder::resource::find_resource_asset(
       db,
       source.resource_id,
@@ -50,13 +51,12 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
       selected->asset.media_type != source.media_type ||
       !holder::resource::is_extractable(source.media_type) || selected->asset.byte_size <= 0 ||
       selected->asset.byte_size > max_extraction_bytes) {
-    return std::nullopt;
+    return {};
   }
 
-  const auto activity = holder::core::activity().begin();
   std::shared_ptr<const holder::api::RecoveredAsset> recovered;
   for (const auto& placement : selected->asset.placements) {
-    if (stop.load()) return std::nullopt;
+    if (stop.load()) return {};
     try {
       recovered = holder::api::recover_asset_content(
           db,
@@ -76,8 +76,60 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
       // A synced placement may lack a local binding. Try the asset's other placements.
     }
   }
-  if (!recovered || recovered->asset.plaintext_sha256 != source.plaintext_sha256)
-    return std::nullopt;
+  if (recovered && recovered->asset.plaintext_sha256 == source.plaintext_sha256) return recovered;
+  return {};
+}
+
+std::string title_prompt(const std::string& text) {
+  auto end = std::min(std::size_t{2000}, text.size());
+  while (end < text.size() && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80)
+    --end;
+  return "Give this PDF a concise descriptive title in its original language. "
+         "Return only the title on one line.\n\n" +
+         text.substr(0, end);
+}
+
+std::optional<std::string> generate_pdf_title(
+    holder::platform::Db& db,
+    holder::llm::RunnerClient* automatic_runner,
+    const std::string& prompt,
+    const std::atomic<bool>& stop
+) {
+  const auto config = holder::ai::AiLocalModelConfigRepo(db).get();
+  if (config && config->fast_model) {
+    const auto preferred = holder::llm::parse_runner_model_ref(*config->fast_model);
+    if (preferred) {
+      auto* runner = automatic_runner;
+      std::unique_ptr<holder::llm::RunnerClient> manual;
+      if (preferred->runner_id != holder::llm::RunnerRegistry::kAutoLocalRunnerId) {
+        const auto record = holder::ai::AiRunnerRepo(db).get(preferred->runner_id);
+        if (record) manual = holder::llm::make_manual_runner_client(*record);
+        runner = manual.get();
+      }
+      if (runner) {
+        if (auto title = runner->generate_document_title(prompt, stop, preferred->model_name))
+          return title;
+      }
+    }
+  }
+  return automatic_runner ? automatic_runner->generate_document_title(prompt, stop) : std::nullopt;
+}
+
+} // namespace
+
+std::optional<PreparedExtraction> prepare_asset_extraction(
+    holder::platform::Db& db,
+    holder::privacy::SecretStore& secrets,
+    holder::git::GitOps& git,
+    const ResourceRepo::AssetSource& source,
+    const std::atomic<bool>& stop,
+    ExtractionMode mode,
+    std::optional<std::string_view> language
+) {
+  const holder::privacy::ProjectKeyScope keys;
+  const auto activity = holder::core::activity().begin();
+  const auto recovered = recover_extraction_asset(db, secrets, git, source, stop);
+  if (!recovered) return std::nullopt;
   const bool pdf = source.media_type == "application/pdf";
   std::optional<holder::api::PlanningTrace> trace;
   auto text = [&] {
@@ -102,13 +154,30 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
                : extract_image_text(recovered->path, stop, language);
   }();
   if (text.pages.empty() || stop.load()) return std::nullopt;
+  std::optional<holder::contract::DocumentTitle> title;
+  if (pdf) {
+    const auto& filename = recovered->asset.original_filename;
+    const auto owner = ResourceRepo(db).get_bundle(source.resource_id);
+    const auto user_title = owner && owner->assets.size() == 1 && owner->resource.label != filename
+                                ? std::string_view(owner->resource.label)
+                                : std::string_view{};
+    const holder::resource::DocumentTitleEvidence evidence{
+        text.metadata_title,
+        filename,
+        text.layout_title,
+        user_title
+    };
+    title = holder::resource::resolve_document_title(evidence, stop);
+  }
+  if (stop.load()) return std::nullopt;
   return PreparedExtraction{
       {holder::resource::extraction_id(source, text.provenance.operation),
        source.project_id,
        {source.resource_id, source.asset_id, source.plaintext_sha256},
        std::move(text.provenance),
        std::move(text.pages),
-       holder::api::support::now_epoch_seconds()},
+       holder::api::support::now_epoch_seconds(),
+       std::move(title)},
       std::move(text.ocr),
       std::move(text.deferred_ocr_pages),
       std::move(trace)
@@ -117,19 +186,36 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
 
 PdfExtractionWorker::PdfExtractionWorker(
     std::filesystem::path database,
-    holder::privacy::SecretStore& secrets
+    holder::privacy::SecretStore& secrets,
+    std::shared_ptr<holder::llm::RunnerClient> title_runner
 )
-    : worker_([this, database = std::move(database), &secrets] {
-        run(database, secrets);
-      }) {}
+    : worker_{} {
+  try {
+    worker_ = std::thread([this, database, &secrets] {
+      run(database, secrets);
+    });
+    title_worker_ = std::thread(
+        [this, database = std::move(database), &secrets, runner = std::move(title_runner)] {
+          run_titles(database, secrets, runner.get());
+        }
+    );
+  } catch (...) {
+    stop_workers();
+    throw;
+  }
+}
 
-PdfExtractionWorker::~PdfExtractionWorker() {
+PdfExtractionWorker::~PdfExtractionWorker() { stop_workers(); }
+
+void PdfExtractionWorker::stop_workers() {
   {
     const std::lock_guard lock(mutex_);
     stop_.store(true);
   }
   wake_.notify_one();
-  worker_.join();
+  title_wake_.notify_one();
+  if (worker_.joinable()) worker_.join();
+  if (title_worker_.joinable()) title_worker_.join();
 }
 
 void PdfExtractionWorker::run(
@@ -176,7 +262,10 @@ void PdfExtractionWorker::run(
                                      ? pdf_extraction_operation
                                      : holder::resource::image_ocr_operation;
           const auto deferred = holder::resource::deferred_ocr_revision(db, source, operation);
-          if (!deferred && !holder::resource::needs_extraction(repo, source, operation)) return;
+          if (!deferred && !holder::resource::needs_extraction(repo, source, operation)) {
+            queue_title(source);
+            return;
+          }
           const auto result =
               prepare_asset_extraction(db, secrets, git, source, stop_, ExtractionMode::Background);
           if (result && !stop_.load()) {
@@ -188,8 +277,10 @@ void PdfExtractionWorker::run(
                                                             result->extraction,
                                                             *deferred,
                                                             result->ocr
-                                                        ))
+                                                        )) {
+                queue_title(source);
                 return;
+              }
             } else if (holder::resource::save_extraction(
                            db,
                            git,
@@ -198,6 +289,7 @@ void PdfExtractionWorker::run(
                            result->deferred_ocr_pages
                        ) &&
                        result->deferred_ocr_pages.empty()) {
+              queue_title(source);
               return;
             }
           }
@@ -250,6 +342,91 @@ void PdfExtractionWorker::discover() {
     discover_ = true;
   }
   wake_.notify_one();
+}
+
+void PdfExtractionWorker::queue_title(const ResourceRepo::AssetSource& source) {
+  if (source.media_type != "application/pdf") return;
+  {
+    const std::lock_guard lock(mutex_);
+    pending_titles_.insert_or_assign(source.asset_id, source);
+  }
+  title_wake_.notify_one();
+}
+
+void PdfExtractionWorker::run_titles(
+    const std::filesystem::path& database,
+    holder::privacy::SecretStore& secrets,
+    holder::llm::RunnerClient* runner
+) {
+  holder::git::RealGitOps git;
+  std::set<std::pair<std::string, std::string>> attempted_models;
+  while (!stop_.load()) {
+    std::unique_lock lock(mutex_);
+    title_wake_.wait(lock, [this] {
+      return stop_.load() || !pending_titles_.empty();
+    });
+    if (stop_.load()) return;
+    auto pending = std::exchange(pending_titles_, {});
+    lock.unlock();
+    try {
+      holder::platform::Db db;
+      db.open(database, holder::platform::DbOpen::ExistingOnly);
+      for (const auto& [id, asset] : pending) {
+        if (stop_.load()) return;
+        try {
+          const auto owner = ResourceRepo(db).get_bundle(asset.resource_id);
+          if (!owner || owner->resource.project_id != asset.project_id) continue;
+          const auto extractions = holder::resource::read_extractions(db, asset.project_id, id);
+          const auto saved = std::ranges::find_if(extractions, [&](const auto& extraction) {
+            return extraction.source.resource_id == asset.resource_id &&
+                   extraction.source.plaintext_sha256 == asset.plaintext_sha256;
+          });
+          if (saved == extractions.end() ||
+              (saved->title &&
+               (saved->title->method == "user" || saved->title->method == "pdf_metadata")))
+            continue;
+
+          const holder::privacy::ProjectKeyScope keys;
+          const auto activity = holder::core::activity().begin();
+          bool inspected_metadata = false;
+          std::optional<holder::contract::DocumentTitle> candidate;
+          if (!holder::resource::pdf_metadata_checked(*owner, saved->source)) {
+            if (const auto file = recover_extraction_asset(db, secrets, git, asset, stop_)) {
+              const auto evidence = read_pdf_title_evidence(file->path);
+              inspected_metadata = true;
+              candidate = holder::resource::resolve_document_title(
+                  {evidence.metadata, file->asset.original_filename, evidence.layout, {}},
+                  stop_
+              );
+            }
+          }
+          if (!candidate && !saved->title) {
+            const auto first_text = std::ranges::find_if(saved->pages, [](const auto& page) {
+              return page.text.find_first_not_of(" \t\r\n\f\v") != std::string::npos;
+            });
+            if (first_text != saved->pages.end() &&
+                attempted_models.emplace(id, asset.plaintext_sha256).second)
+              candidate = holder::resource::resolve_document_title({}, stop_, [&] {
+                return generate_pdf_title(db, runner, title_prompt(first_text->text), stop_);
+              });
+          }
+          if (!stop_.load() && (candidate || inspected_metadata))
+            holder::resource::save_document_title_evidence(
+                db,
+                git,
+                asset.project_id,
+                saved->source,
+                candidate,
+                inspected_metadata
+            );
+        } catch (const std::exception&) {
+          spdlog::debug("PDF title enrichment did not complete for asset {}", id);
+        }
+      }
+    } catch (const std::exception&) {
+      spdlog::debug("PDF title discovery did not complete");
+    }
+  }
 }
 
 void PdfExtractionWorker::resource_changed(std::string resource_id) {

@@ -9,6 +9,7 @@
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "resource/AssetLookup.h"
+#include "resource/DocumentTitle.h"
 #include "resource/ExtractionStore.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
@@ -34,6 +35,8 @@ constexpr auto source_commit = "translation.source.revision_oid";
 constexpr auto source_asset = "translation.source.asset_id";
 constexpr auto language = "translation.target_language";
 constexpr auto pages = "translation.pages";
+constexpr auto title = "translation.title";
+constexpr auto title_source = "translation.title_source";
 constexpr auto unclassified_pages = "translation.unclassified_pages";
 constexpr auto processor = "translation.processor";
 constexpr auto processor_version = "translation.processor_version";
@@ -55,6 +58,21 @@ std::string required(const holder::model::ResourceMetadata& metadata, const char
   const auto value = field(metadata, key);
   if (!value) throw DataCorrupted("Missing saved translation metadata");
   return *value;
+}
+
+std::optional<DocumentTitle> current_document_title(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& extraction_id
+) {
+  holder::resource::ResourceRepo resources(db);
+  const auto saved = resources.get(extraction_id);
+  if (!saved || saved->project_id != project_id) return std::nullopt;
+  const auto extraction = holder::resource::decode_extraction(*saved);
+  if (!extraction) return std::nullopt;
+  const auto owner = resources.get_bundle(extraction->source.resource_id);
+  if (!owner || owner->resource.project_id != project_id) return extraction->title;
+  return holder::resource::effective_document_title(*owner, *extraction);
 }
 
 Extraction validate_source(
@@ -194,6 +212,19 @@ std::optional<Translation> save_translation(
       if (!source || source->revision_oid != translation.source.revision_oid) return std::nullopt;
     }
     const auto extraction = validate_source(*current, translation);
+    auto effective_title = extraction.title;
+    if (const auto owner =
+            holder::resource::ResourceRepo(context.db).get_bundle(extraction.source.resource_id);
+        owner && owner->resource.project_id == project_id)
+      effective_title = holder::resource::effective_document_title(*owner, extraction);
+    if (!translation.source_title && extraction.title)
+      translation.source_title = extraction.title->text;
+    if (!translation.title || !effective_title ||
+        translation.source_title != effective_title->text ||
+        translation.title->find_first_not_of(" \t\r\n") == std::string::npos) {
+      translation.title.reset();
+      translation.source_title.reset();
+    }
 
     const auto id =
         automatic
@@ -230,6 +261,10 @@ std::optional<Translation> save_translation(
         {}
     };
     auto& metadata = bundle.resource.metadata;
+    if (translation.title) {
+      metadata[title] = {*translation.title};
+      metadata[title_source] = {*translation.source_title};
+    }
     if (holder::resource::translatable_operation(extraction.provenance.operation)) {
       metadata[attachment_resource] = {extraction.source.resource_id};
       metadata[attachment_hash] = {extraction.source.plaintext_sha256};
@@ -266,7 +301,13 @@ std::optional<Translation> save_translation(
         {{path, std::move(encoded)}},
         "Save PDF translation"
     );
-    return Translation{translation, id, project_id, created_at};
+    return Translation{
+        translation,
+        id,
+        project_id,
+        created_at,
+        effective_title ? std::optional{effective_title->text} : std::nullopt
+    };
   });
 }
 
@@ -302,7 +343,9 @@ Translation get_translation(
        required(metadata, processor_version),
        field(metadata, model),
        field(metadata, instructions),
-       field(metadata, source_language)}
+       field(metadata, source_language)},
+      field(metadata, title),
+      field(metadata, title_source)
   };
   if (!holder::resource::valid_extraction_reference(value.source))
     throw DataCorrupted("Invalid saved translation source reference");
@@ -323,7 +366,16 @@ Translation get_translation(
       value.pages[static_cast<std::size_t>(number - 1)].language_unclassified = true;
     }
   }
-  return Translation{std::move(value), resource_id, project_id, saved->created_at};
+  const auto current = current_document_title(context.db, project_id, value.source.resource_id);
+  auto original = current ? std::optional{current->text} : std::nullopt;
+  if (!original || value.source_title != original) value.title.reset();
+  return Translation{
+      std::move(value),
+      resource_id,
+      project_id,
+      saved->created_at,
+      std::move(original)
+  };
 }
 
 std::vector<TranslationReference> list_extraction_translations(
@@ -381,12 +433,20 @@ PinnedExtraction pin_extraction(
     // One commit for both the reference and the text, so a concurrent save cannot split them.
     auto source = holder::resource::current_extraction_revision(repo, extraction_id);
     auto extraction = holder::resource::read_extraction_revision(repo, *project, source);
+    if (const auto owner =
+            holder::resource::ResourceRepo(context.db).get_bundle(extraction.source.resource_id);
+        owner && owner->resource.project_id == project_id)
+      extraction.title = holder::resource::effective_document_title(*owner, extraction);
     // C clients read text up to the first NUL. Refuse rather than pin text they cannot see.
     for (const auto& page : extraction.pages) {
       if (page.text.find('\0') != std::string::npos)
         throw DataCorrupted("Saved extraction text contains a NUL character");
     }
-    return PinnedExtraction{std::move(source), std::move(extraction.pages)};
+    return PinnedExtraction{
+        std::move(source),
+        std::move(extraction.pages),
+        extraction.title ? std::optional{std::move(extraction.title->text)} : std::nullopt
+    };
   });
 }
 
@@ -568,6 +628,79 @@ void save_automatic_translation(
     const holder::contract::NewTranslation& translation
 ) {
   holder::contract::save_translation(context, project_id, translation, true);
+}
+
+std::vector<TranslationTitleRefresh> pending_translation_titles(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& extraction_id
+) {
+  using namespace holder::contract;
+  ResourceRepo resources(db);
+  const auto project = holder::project::ProjectRepo(db).get(project_id);
+  const auto saved = resources.get(extraction_id);
+  if (!project || !saved || saved->project_id != project_id) return {};
+  const auto extraction = decode_extraction(*saved);
+  if (!extraction) return {};
+  const auto original = current_document_title(db, project_id, extraction_id);
+  if (!original) return {};
+  holder::git::GitRepo git;
+  const auto current = current_extraction_blob(git, *project, extraction_id);
+  if (!current) return {};
+
+  std::vector<TranslationTitleRefresh> result;
+  for (const auto& translated :
+       resources.translation_sources_for_asset(project_id, extraction->source.asset_id)) {
+    if (translated.extraction_id != extraction_id) continue;
+    const DocumentRevision source{extraction_id, translated.revision_oid};
+    if (extraction_blob(git, source) != current) continue;
+    const auto resource = resources.get(translated.translation_id);
+    if (!resource) continue;
+    const auto target = field(resource->metadata, language);
+    if (!target || target->empty()) continue;
+    if (field(resource->metadata, title_source) == original->text &&
+        field(resource->metadata, title))
+      continue;
+    result.push_back({translated.translation_id, source, original->text, *target});
+  }
+  return result;
+}
+
+bool save_translation_title(
+    holder_context& context,
+    const std::string& project_id,
+    const TranslationTitleRefresh& refresh,
+    const std::string& translated_title
+) {
+  using namespace holder::contract;
+  if (translated_title.find_first_not_of(" \t\r\n") == std::string::npos) return false;
+  const auto project = holder::project::ProjectRepo(context.db).get(project_id);
+  if (!project) return false;
+  holder::git::RealGitOps local_git;
+  auto& git_ops = context.git ? *context.git : local_git;
+  const auto lock = git_ops.lock_operation(project->root_path);
+  const auto current_project = holder::project::ProjectRepo(context.db).get(project_id);
+  if (!current_project || current_project->root_path != project->root_path) return false;
+  auto saved = ResourceRepo(context.db).get(refresh.translation_id);
+  if (!saved || saved->project_id != project_id || saved->type != translation_resource_type)
+    return false;
+  auto& metadata = saved->metadata;
+  if (field(metadata, source_id) != refresh.source.resource_id ||
+      field(metadata, source_commit) != refresh.source.revision_oid ||
+      field(metadata, language) != refresh.target_language ||
+      (field(metadata, title_source) == refresh.source_title && field(metadata, title)))
+    return false;
+  const auto original = current_document_title(context.db, project_id, refresh.source.resource_id);
+  if (!original || original->text != refresh.source_title) return false;
+  holder::git::GitRepo git;
+  const auto current = current_extraction_blob(git, *current_project, refresh.source.resource_id);
+  if (!current || extraction_blob(git, refresh.source) != current) return false;
+
+  metadata[title] = {translated_title};
+  metadata[title_source] = {refresh.source_title};
+  ResourceStore(context.db, nullptr, &git_ops)
+      .restore_metadata(*saved, "Refresh PDF translation title");
+  return true;
 }
 
 std::optional<std::string> automatic_translation_suppression_id(

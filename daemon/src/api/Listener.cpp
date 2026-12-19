@@ -275,8 +275,13 @@ void Listener::run(const holder::core::SignalHandler& signals) {
   std::shared_ptr<holder::extraction::PdfExtractionWorker> pdf_extractions;
   if (secret_store_ && request_git_ops_) {
     try {
-      pdf_extractions =
-          std::make_shared<holder::extraction::PdfExtractionWorker>(db_.path(), *secret_store_);
+      pdf_extractions = std::make_shared<holder::extraction::PdfExtractionWorker>(
+          db_.path(),
+          *secret_store_,
+          runner_registry_
+              ? runner_registry_->share_client(holder::llm::RunnerRegistry::kAutoLocalRunnerId)
+              : nullptr
+      );
     } catch (const std::system_error& error) {
       spdlog::warn("Could not start the PDF extraction worker: {}", error.what());
     }

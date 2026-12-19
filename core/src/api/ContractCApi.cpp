@@ -878,6 +878,7 @@ holder_attachment_summary_list to_c_list(
 );
 holder_extraction_source to_c(holder_arena* arena, const contract::ExtractionSource& value);
 holder_extraction_provenance to_c(holder_arena* arena, const contract::ExtractionProvenance& value);
+holder_document_title to_c(holder_arena* arena, const contract::DocumentTitle& value);
 holder_extraction to_c(holder_arena* arena, const contract::Extraction& value);
 holder_extraction_list to_c_list(
     holder_arena* arena,
@@ -1659,9 +1660,12 @@ holder_translation to_c(holder_arena* arena, const contract::Translation& value)
   out.target_language = copy(arena, value.target_language);
   out.pages = to_c_list(arena, value.pages);
   out.provenance = to_c(arena, value.provenance);
+  out.title = copy_text(arena, value.title);
+  out.source_title = copy_text(arena, value.source_title);
   out.resource_id = copy(arena, value.resource_id);
   out.project_id = copy(arena, value.project_id);
   out.created_at = value.created_at;
+  out.current_source_title = copy_text(arena, value.current_source_title);
   return out;
 }
 
@@ -1735,6 +1739,7 @@ holder_pinned_extraction to_c(holder_arena* arena, const contract::PinnedExtract
   holder_pinned_extraction out{};
   out.source = to_c(arena, value.source);
   out.pages = to_c_list(arena, value.pages);
+  out.title = copy_text(arena, value.title);
   return out;
 }
 
@@ -1828,6 +1833,13 @@ holder_extraction_provenance to_c(
   return out;
 }
 
+holder_document_title to_c(holder_arena* arena, const contract::DocumentTitle& value) {
+  holder_document_title out{};
+  out.text = copy(arena, value.text);
+  out.method = copy(arena, value.method);
+  return out;
+}
+
 holder_extraction to_c(holder_arena* arena, const contract::Extraction& value) {
   holder_extraction out{};
   out.extraction_id = copy(arena, value.extraction_id);
@@ -1836,6 +1848,9 @@ holder_extraction to_c(holder_arena* arena, const contract::Extraction& value) {
   out.provenance = to_c(arena, value.provenance);
   out.pages = to_c_list(arena, value.pages);
   out.created_at = value.created_at;
+  out.title = copy_optional<holder_document_title>(arena, value.title, [&](const auto& item) {
+    return to_c(arena, item);
+  });
   return out;
 }
 
@@ -3476,6 +3491,8 @@ contract::NewTranslation from_c(const holder_new_translation& value) {
   out.target_language = text(value.target_language, "new_translation.target_language", 1, SIZE_MAX);
   out.pages = from_c_list(value.pages, "new_translation.pages");
   out.provenance = from_c(value.provenance);
+  out.title = optional_text(value.title, "new_translation.title", 0, SIZE_MAX);
+  out.source_title = optional_text(value.source_title, "new_translation.source_title", 0, SIZE_MAX);
   return out;
 }
 
@@ -3562,6 +3579,8 @@ contract::AutomaticExtraction from_c(const holder_automatic_extraction& value) {
                                    : std::nullopt);
   out.base_revision =
       optional_text(value.base_revision, "automatic_extraction.base_revision", 0, SIZE_MAX);
+  out.page_layout_title =
+      optional_text(value.page_layout_title, "automatic_extraction.page_layout_title", 0, SIZE_MAX);
   return out;
 }
 

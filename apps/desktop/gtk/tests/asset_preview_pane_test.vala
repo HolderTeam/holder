@@ -504,6 +504,27 @@ private void test_pdf_preview_opens_at_the_search_page() {
     assert(pane_error_label(pane.widget).get_text().contains("requested page"));
 }
 
+private void test_saved_translation_uses_current_original_title_when_opened_from_search() {
+    var pane = new HolderLinux.AssetPreviewPane();
+    var fixture = Environment.get_variable("HOLDER_PDF_SEARCH_DEMO");
+    assert(fixture != null && FileUtils.test(fixture, FileTest.IS_REGULAR));
+    var attachment = pane_attachment("match", "historical-method.pdf", "application/pdf");
+    pane.show_pdf(attachment, fixture, 1);
+    var match = new HolderLinux.SearchPdfResult("r-match", "match", "historical-method.pdf",
+        1, "Historical method", 1, "extraction", "", "translation");
+    var payload = new Json.Object();
+    payload.set_string_member("source_title", "Previous original title");
+    payload.set_string_member("current_source_title", "Current original title");
+    var translation = new HolderLinux.PdfTranslation("translation", {"Translated page"}, payload);
+    pane.show_matched_translation(translation, match);
+    assert(pane_resource_label(pane.widget).get_text() == "Current original title");
+
+    payload.set_string_member("title", "Current translated title");
+    payload.set_string_member("source_title", "Current original title");
+    pane.show_matched_translation(translation, match);
+    assert(pane_resource_label(pane.widget).get_text() == "Current translated title");
+}
+
 private void test_show_empty_resets_the_page() {
     var pane = new HolderLinux.AssetPreviewPane();
     var root = pane.widget;
@@ -564,6 +585,8 @@ public static int main(string[] args) {
     Test.add_func(prefix + "zoom-without-image", test_zoom_does_nothing_without_an_image);
     Test.add_func(prefix + "invalid-pdf", test_invalid_pdf_keeps_the_original_available);
     Test.add_func(prefix + "open-search-page", test_pdf_preview_opens_at_the_search_page);
+    Test.add_func(prefix + "search-translation-title",
+                  test_saved_translation_uses_current_original_title_when_opened_from_search);
     Test.add_func(prefix + "show-document", test_show_document_describes_the_file);
     Test.add_func(prefix + "document-after-image", test_show_document_after_an_image_drops_the_picture);
     Test.add_func(prefix + "show-loading", test_show_loading_disables_the_actions);

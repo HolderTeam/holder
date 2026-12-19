@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -605,6 +605,11 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
     public async PrimaryTranslationSettings get_primary_translation_settings() throws Error {
         var root = yield request_json_unwrapped("GET", "/translation/primary-language", null, null);
         return parse_primary_translation_settings(root);
+    }
+
+    public async Gee.Map<string, string> list_attachment_titles(string project_id,
+                                                               string card_id) throws Error {
+        return yield ApiClientResourcesEndpoints.list_attachment_titles(this, project_id, card_id);
     }
 
     public async PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {

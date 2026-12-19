@@ -31,6 +31,7 @@ class ChangeFeed {
     std::map<Key, std::string> fingerprints;
     std::set<std::pair<std::string, std::string>> extractable_resources; // project, resource
     std::map<Key, std::string> extraction_sources;
+    std::map<Key, std::string> translation_sources;
   };
   Snapshot snapshot();
   long long data_version() const;

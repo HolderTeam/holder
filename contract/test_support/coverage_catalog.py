@@ -304,6 +304,9 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    ("test_extractions", "test_pdf_title_is_served_in_attachment_summary",
+     "Serve a saved PDF title on its card's attachment summary with project scoping",
+     ("HTTP",), ("list_card_attachments",)),
     *(("test_extractions", f"test_automatic_ocr_and_translation_reuse_language_detection[{case}]",
        "Automatic OCR samples French scan pages and returns an observed selection trace",
        ("HTTP",), ("preview_pdf_extraction", "save_pdf_extraction_preview", "get_extraction_ocr"))

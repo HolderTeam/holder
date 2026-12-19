@@ -13,6 +13,10 @@ default endpoint of `127.0.0.1:11434`. Set `HOLDER_MODEL_RUNNER_HOST` and
 `HOLDER_MODEL_RUNNER_PORT` to use another endpoint. The card and project APIs
 work without Ollama.
 
+The runner endpoint applies to every project on this daemon, including encrypted
+projects. When the daemon uses a model to title a PDF automatically, it sends up
+to 2,000 bytes of extracted text to that endpoint over HTTP.
+
 ## Event streams
 
 The authenticated change feed and AI streams support asynchronous subscriptions
