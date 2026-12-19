@@ -33,6 +33,8 @@ class Translation:
         title (None | str | Unset): The translation of the original title identified by source_title.
         source_title (None | str | Unset): The original title translated by the caller, independently of the page
             revision.
+        current_source_title (None | str | Unset): The attachment's current original title. The translated title is
+            shown only when its source matches.
     """
 
     source: DocumentRevision
@@ -44,6 +46,7 @@ class Translation:
     created_at: int
     title: None | str | Unset = UNSET
     source_title: None | str | Unset = UNSET
+    current_source_title: None | str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         source = self.source.to_dict()
@@ -75,6 +78,12 @@ class Translation:
         else:
             source_title = self.source_title
 
+        current_source_title: None | str | Unset
+        if isinstance(self.current_source_title, Unset):
+            current_source_title = UNSET
+        else:
+            current_source_title = self.current_source_title
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -92,6 +101,8 @@ class Translation:
             field_dict["title"] = title
         if source_title is not UNSET:
             field_dict["source_title"] = source_title
+        if current_source_title is not UNSET:
+            field_dict["current_source_title"] = current_source_title
 
         return field_dict
 
@@ -141,6 +152,17 @@ class Translation:
 
         source_title = _parse_source_title(d.pop("source_title", UNSET))
 
+        def _parse_current_source_title(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        current_source_title = _parse_current_source_title(
+            d.pop("current_source_title", UNSET)
+        )
+
         translation = cls(
             source=source,
             target_language=target_language,
@@ -151,6 +173,7 @@ class Translation:
             created_at=created_at,
             title=title,
             source_title=source_title,
+            current_source_title=current_source_title,
         )
 
         return translation

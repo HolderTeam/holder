@@ -89,9 +89,14 @@ TEST_CASE("Change feed wakes PDF extraction only for committed PDF resources", "
   EventJournal journal;
   ChangeFeed feed(observer, journal);
   std::vector<std::string> resources;
+  std::vector<std::string> translations;
   const auto changed = [&](std::optional<std::string> resource_id) {
     REQUIRE(resource_id);
     resources.push_back(*resource_id);
+  };
+  const auto translation_changed = [&](std::optional<std::string> extraction_id) {
+    REQUIRE(extraction_id);
+    translations.push_back(*extraction_id);
   };
 
   writer.exec(
@@ -116,7 +121,15 @@ TEST_CASE("Change feed wakes PDF extraction only for committed PDF resources", "
       "INSERT INTO resources VALUES ('extracted','p','extraction','Extracted text',1,1);"
       "INSERT INTO resource_metadata VALUES ('extracted','extraction.source.resource_id',0,'pdf');"
   );
-  feed.poll(changed);
+  feed.poll(changed, translation_changed);
+  CHECK(resources == std::vector<std::string>{"pdf"});
+  CHECK(translations == std::vector<std::string>{"extracted"});
+
+  resources.clear();
+  translations.clear();
+  writer.exec("INSERT INTO resource_metadata VALUES ('pdf','pdf.title.pdf-asset',0,'pdf-hash');");
+  feed.poll(changed, translation_changed);
+  CHECK(translations == std::vector<std::string>{"extracted"});
   CHECK(resources == std::vector<std::string>{"pdf"});
 
   resources.clear();

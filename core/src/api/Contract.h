@@ -1010,6 +1010,9 @@ struct Translation : NewTranslation {
   std::string resource_id; ///< The ID of the saved translation resource.
   std::string project_id; ///< The project that owns the translation and its source.
   long long created_at{}; ///< When the translation was first saved.
+  std::optional<std::string>
+      current_source_title; ///< The attachment's current original title. The translated title is
+                            ///< shown only when its source matches.
 };
 
 /// A saved translation linked to an extraction.

@@ -1272,6 +1272,25 @@ def test_pdf_title_is_served_in_attachment_summary(tmp_path):
     with pytest.raises(OperationError) as missing:
         api.call("list_card_attachments", project_id=other, card_id=card_id)
     assert missing.value.kind == "NotFound"
+    root = api.call("get_project", project_id=project)["root_path"]
+    revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+    pages = [{"source_page_number": number, "text": "Texte traduit"}
+             for number in range(1, summary["page_count"] + 1)]
+    translation = api.call("create_translation", project_id=project, translation={
+        "source": {"resource_id": extraction_id, "revision_oid": revision},
+        "target_language": "fr",
+        "pages": pages,
+        "provenance": {"processor": "test", "processor_version": "1"},
+        "title": "Horaires de la bibliothèque",
+        "source_title": "Library Hours",
+    })
+    assert translation["title"] == "Horaires de la bibliothèque"
+    api.call("update_resource", project_id=project, resource_id=summary["resource_id"],
+             update={"label": "Library Visitors' Guide"})
+    saved = api.call("get_translation", project_id=project, resource_id=translation["resource_id"])
+    assert saved["current_source_title"] == "Library Visitors' Guide"
+    assert saved.get("title") is None
+    assert saved["pages"] == pages
 
 
 def test_packaged_french_scan_is_searchable_in_english(tmp_path, monkeypatch):

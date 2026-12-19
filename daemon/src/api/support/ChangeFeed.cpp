@@ -237,7 +237,6 @@ void ChangeFeed::poll(
                              : std::nullopt,
     };
     journal_.append(daemon_json::encode_event(kind + ".changed", data));
-    if (translation_changed && current.extraction_sources.contains(key)) translation_changed(id);
     if (extraction_changed && kind == "resource") {
       const auto queue_source = [&](const std::string& resource) {
         if (current.extractable_resources.contains({project, resource}))
@@ -254,6 +253,13 @@ void ChangeFeed::poll(
   }
   for (const auto& id : affected_resources)
     extraction_changed(id);
+  if (translation_changed) {
+    for (const auto& [key, owner] : current.extraction_sources) {
+      const auto& [kind, id, project] = key;
+      if (changed.contains(key) || changed.contains(Key{kind, owner, project}))
+        translation_changed(id);
+    }
+  }
   previous_ = std::move(current);
   version_ = current_version;
   revisions_ = std::move(current_revisions);

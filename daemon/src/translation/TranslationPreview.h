@@ -52,6 +52,13 @@ using TranslateSegments = std::function<EngineResult(
     const std::atomic<bool>& stop
 )>;
 
+std::optional<std::string> translate_document_title(
+    const std::optional<std::string>& title,
+    std::string_view target,
+    const TranslateSegments& translate,
+    const std::atomic<bool>& stop
+);
+
 struct PinnedTranslationSource {
   holder::contract::DocumentRevision revision;
   std::vector<holder::contract::ExtractionPage> pages;

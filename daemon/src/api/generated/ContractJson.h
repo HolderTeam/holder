@@ -4002,6 +4002,9 @@ inline json codec<holder::contract::Translation>::encode(const holder::contract:
   result["resource_id"] = codec<std::string>::encode(value.resource_id);
   result["project_id"] = codec<std::string>::encode(value.project_id);
   result["created_at"] = codec<long long>::encode(value.created_at);
+  result["current_source_title"] = value.current_source_title
+                                       ? codec<std::string>::encode(*value.current_source_title)
+                                       : json(nullptr);
   return result;
 }
 inline holder::contract::Translation codec<holder::contract::Translation>::decode(const json& value
@@ -4010,7 +4013,8 @@ inline holder::contract::Translation codec<holder::contract::Translation>::decod
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "source" && it.key() != "target_language" && it.key() != "pages" &&
         it.key() != "provenance" && it.key() != "title" && it.key() != "source_title" &&
-        it.key() != "resource_id" && it.key() != "project_id" && it.key() != "created_at")
+        it.key() != "resource_id" && it.key() != "project_id" && it.key() != "created_at" &&
+        it.key() != "current_source_title")
       throw std::invalid_argument("Translation has no field " + it.key());
   holder::contract::Translation out;
   if (value.contains("source") && !value.at("source").is_null()) {
@@ -4087,6 +4091,15 @@ inline holder::contract::Translation codec<holder::contract::Translation>::decod
     out.created_at = decode_field<long long>(item, "created_at");
   } else {
     throw std::invalid_argument("created_at is required and must not be null");
+  }
+  if (value.contains("current_source_title") && !value.at("current_source_title").is_null()) {
+    const auto& item = value.at("current_source_title");
+    out.current_source_title = check_text(
+        decode_field<std::string>(item, "current_source_title"),
+        "current_source_title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return out;
 }

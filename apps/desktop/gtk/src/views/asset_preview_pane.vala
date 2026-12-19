@@ -499,6 +499,9 @@ public class AssetPreviewPane : Object {
     internal void show_translation_result(PdfTranslation result, SavedPdfTranslation? choice = null) {
         translation = result;
         var title = result.payload.get_member("title");
+        var original = result.payload.get_member("current_source_title");
+        if (original != null && original.get_value_type() == typeof(string))
+            original_pdf_title = original.get_string();
         resource_label.set_text(title != null && title.get_value_type() == typeof(string)
             ? title.get_string() : original_pdf_title);
         if (choice != null) {

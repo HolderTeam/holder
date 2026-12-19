@@ -13,6 +13,7 @@
 #include "resource/DocumentTitle.h"
 #include "resource/LocalDirectoryProvider.h"
 #include "resource/ResourceRepo.h"
+#include "resource/TranslationStore.h"
 
 #include <filesystem>
 #include <fstream>
@@ -956,7 +957,7 @@ TEST_CASE(
   const auto pinned =
       contract::pin_extraction(host.context, host.project_id, extraction.extraction_id);
   CHECK(pinned.title == "Horaires de la bibliothèque");
-  contract::create_translation(
+  const auto saved_translation = contract::create_translation(
       host.context,
       host.project_id,
       {pinned.source,
@@ -998,6 +999,49 @@ TEST_CASE(
   REQUIRE(current.translations.size() == 1);
   CHECK(current.translations.front().source_is_current == true);
   CHECK_FALSE(current.translations.front().title);
+  const auto viewed =
+      contract::get_translation(host.context, host.project_id, saved_translation.resource_id);
+  CHECK_FALSE(viewed.title);
+  CHECK(viewed.current_source_title == upgraded.title);
+  REQUIRE(viewed.pages.size() == 1);
+  CHECK(viewed.pages.front().text == "The translated page begins here.");
+  const auto pending = holder::resource::pending_translation_titles(
+      host.context.db,
+      host.project_id,
+      extraction.extraction_id
+  );
+  REQUIRE(pending.size() == 1);
+  CHECK(pending.front().source_title == upgraded.title);
+  CHECK(pending.front().target_language == "en");
+  auto stale = pending.front();
+  stale.source_title = *pinned.title;
+  CHECK_FALSE(
+      holder::resource::save_translation_title(host.context, host.project_id, stale, "Old title")
+  );
+  REQUIRE(holder::resource::save_translation_title(
+      host.context,
+      host.project_id,
+      pending.front(),
+      "Library guide"
+  ));
+  CHECK_FALSE(holder::resource::save_translation_title(
+      host.context,
+      host.project_id,
+      pending.front(),
+      "Duplicate title"
+  ));
+  const auto refreshed =
+      contract::get_translation(host.context, host.project_id, saved_translation.resource_id);
+  CHECK(refreshed.title == "Library guide");
+  CHECK(refreshed.source_title == upgraded.title);
+  CHECK(refreshed.source.revision_oid == saved_translation.source.revision_oid);
+  CHECK(refreshed.pages.front().text == viewed.pages.front().text);
+  CHECK(holder::resource::pending_translation_titles(
+            host.context.db,
+            host.project_id,
+            extraction.extraction_id
+  )
+            .empty());
 }
 
 TEST_CASE("Every file of an attached resource is summarised", "[asset-translation]") {

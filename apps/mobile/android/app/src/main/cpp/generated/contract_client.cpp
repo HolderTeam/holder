@@ -1496,10 +1496,10 @@ jobject to_java_holder_translation_provenance(JNIEnv* env, const holder_translat
 jobject to_java_holder_translation(JNIEnv* env, const holder_translation& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Translation");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/DocumentRevision;Ljava/lang/String;Ljava/util/List;Lteam/holder/android/contract/TranslationProvenance;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/DocumentRevision;Ljava/lang/String;Ljava/util/List;Lteam/holder/android/contract/TranslationProvenance;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[9] = {};
+  jvalue args[10] = {};
   args[0].l = locals.add(to_java_holder_document_revision(env, value.source));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.target_language));
@@ -1517,6 +1517,8 @@ jobject to_java_holder_translation(JNIEnv* env, const holder_translation& value)
   args[7].l = locals.add(string(env, value.project_id));
   if (env->ExceptionCheck()) return nullptr;
   args[8].j = static_cast<jlong>(value.created_at);
+  args[9].l = locals.add(string(env, value.current_source_title));
+  if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
 

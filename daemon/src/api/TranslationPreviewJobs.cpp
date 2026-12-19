@@ -146,6 +146,16 @@ AutomaticPdfTranslationNeeds TranslationPreviewJobs::translation_needs(
   );
 }
 
+std::optional<std::string> TranslationPreviewJobs::translate_title_in_background(
+    std::string title,
+    std::string target
+) {
+  if (stop_.load() || !automatic_translation_enabled()) return std::nullopt;
+  return worker_.call([this, title = std::move(title), target = std::move(target)] {
+    return holder::translation::translate_document_title(title, target, engine_, stop_);
+  });
+}
+
 void TranslationPreviewJobs::on_primary_language_changed(std::function<void()> notify) {
   const std::lock_guard lock(mutex_);
   primary_language_changed_ = std::move(notify);

@@ -1665,6 +1665,7 @@ holder_translation to_c(holder_arena* arena, const contract::Translation& value)
   out.resource_id = copy(arena, value.resource_id);
   out.project_id = copy(arena, value.project_id);
   out.created_at = value.created_at;
+  out.current_source_title = copy_text(arena, value.current_source_title);
   return out;
 }
 

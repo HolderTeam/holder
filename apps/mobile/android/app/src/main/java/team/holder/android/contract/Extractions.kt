@@ -58,6 +58,8 @@ data class Translation(
     val projectId: String,
     /** When the translation was first saved. */
     val createdAt: Long,
+    /** The attachment's current original title. The translated title is shown only when its source matches. */
+    val currentSourceTitle: String? = null,
 )
 
 /** A saved translation linked to an extraction. */

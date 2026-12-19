@@ -2126,6 +2126,18 @@
                 "format": "int64",
                 "title": "Created At",
                 "description": "When the translation was first saved."
+              },
+              "current_source_title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Current Source Title",
+                "description": "The attachment's current original title. The translated title is shown only when its source matches."
               }
             },
             "additionalProperties": false,
@@ -4520,6 +4532,18 @@
                 "format": "int64",
                 "title": "Created At",
                 "description": "When the translation was first saved."
+              },
+              "current_source_title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Current Source Title",
+                "description": "The attachment's current original title. The translated title is shown only when its source matches."
               }
             },
             "additionalProperties": false,

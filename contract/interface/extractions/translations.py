@@ -112,6 +112,8 @@ class Translation(NewTranslation):
     """The project that owns the translation and its source."""
     created_at: Timestamp
     """When the translation was first saved."""
+    current_source_title: str | None = None
+    """The attachment's current original title. The translated title is shown only when its source matches."""
 
 
 

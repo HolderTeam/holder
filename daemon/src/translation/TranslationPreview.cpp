@@ -74,7 +74,7 @@ PinnedTranslationSource pin_translation_source(
   });
 }
 
-static std::optional<std::string> translate_title(
+std::optional<std::string> translate_document_title(
     const std::optional<std::string>& title,
     std::string_view to,
     const TranslateSegments& translate,
@@ -131,7 +131,7 @@ holder::contract::NewTranslation prepare_translation(
   if (blank(result.provenance.processor) || blank(result.provenance.processor_version))
     throw std::runtime_error("Translation engine returned incomplete provenance");
 
-  auto title = translate_title(source.title, source.target_language, translate, stop);
+  auto title = translate_document_title(source.title, source.target_language, translate, stop);
   result.provenance.source_language = std::move(source.source_language);
   holder::contract::NewTranslation preview{
       std::move(source.revision),
@@ -186,7 +186,7 @@ holder::contract::NewTranslation translate_planned_pages(
     result.pages.push_back({page.page_number, std::move(page.text), std::nullopt});
 
   std::string models;
-  result.title = translate_title(source.title, source.target_language, translate, stop);
+  result.title = translate_document_title(source.title, source.target_language, translate, stop);
   for (const auto& [language, indices] : plan.batches) {
     PinnedTranslationSource batch{source.revision, {}, language, source.target_language};
     batch.pages.reserve(indices.size());

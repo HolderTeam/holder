@@ -1461,6 +1461,8 @@ typedef struct holder_translation {
   const char* resource_id; /* The ID of the saved translation resource. */
   const char* project_id; /* The project that owns the translation and its source. */
   int64_t created_at; /* When the translation was first saved. */
+  const char* current_source_title; /* The attachment's current original title. The translated title
+                                       is shown only when its source matches. May be NULL. */
 } holder_translation;
 
 /* A saved translation linked to an extraction. */
