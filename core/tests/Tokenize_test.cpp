@@ -1,0 +1,160 @@
+#if __has_include(<catch2/catch_test_macros.hpp>)
+#include <catch2/catch_test_macros.hpp>
+#else
+#include <catch2/catch.hpp>
+#endif
+
+#include "api/Contract.h"
+#include "text/Tokenize.h"
+#include <holder/holder_api.h>
+
+#include <sqlite3.h>
+
+#include <fstream>
+#include <regex>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace {
+using namespace holder::contract;
+
+std::vector<std::string> normalized(const Tokenization& result) {
+  std::vector<std::string> out;
+  for (const auto& token : result.tokens)
+    out.push_back(token.normalized);
+  return out;
+}
+
+// The terms SQLite's search index stores for text, in input order.
+std::vector<std::string> indexed_terms(const std::string& text) {
+  sqlite3* db = nullptr;
+  REQUIRE(sqlite3_open(":memory:", &db) == SQLITE_OK);
+  const auto create = "CREATE VIRTUAL TABLE t USING fts5(x, tokenize = '" +
+                      std::string(holder::text::kIndexTokenizer) +
+                      "'); CREATE VIRTUAL TABLE v USING fts5vocab(t, 'instance');";
+  REQUIRE(sqlite3_exec(db, create.c_str(), nullptr, nullptr, nullptr) == SQLITE_OK);
+  sqlite3_stmt* insert = nullptr;
+  REQUIRE(sqlite3_prepare_v2(db, "INSERT INTO t VALUES (?1)", -1, &insert, nullptr) == SQLITE_OK);
+  sqlite3_bind_text(insert, 1, text.c_str(), static_cast<int>(text.size()), SQLITE_TRANSIENT);
+  REQUIRE(sqlite3_step(insert) == SQLITE_DONE);
+  sqlite3_finalize(insert);
+  std::vector<std::string> terms;
+  sqlite3_stmt* select = nullptr;
+  REQUIRE(
+      sqlite3_prepare_v2(db, "SELECT term FROM v ORDER BY offset", -1, &select, nullptr) ==
+      SQLITE_OK
+  );
+  while (sqlite3_step(select) == SQLITE_ROW)
+    terms.emplace_back(reinterpret_cast<const char*>(sqlite3_column_text(select, 0)));
+  sqlite3_finalize(select);
+  sqlite3_close(db);
+  return terms;
+}
+
+} // namespace
+
+TEST_CASE("The index scheme gives UTF-8 spans and the search index's terms", "[text]") {
+  const std::string text = "Café Straße, NAÏVE 3.5!";
+  const auto result = tokenize({text, std::nullopt, TokenizeRequestScheme::Index});
+  CHECK(result.scheme == TokenizationScheme::Index);
+  CHECK_FALSE(result.language.has_value());
+  CHECK(normalized(result) == std::vector<std::string>{"cafe", "straße", "naive", "3", "5"});
+  REQUIRE(result.tokens.size() == 5);
+  CHECK(result.tokens[0].start == 0);
+  CHECK(result.tokens[0].end == 5); // "é" is two bytes.
+  CHECK(result.tokens[0].text == "Café");
+  CHECK(result.tokens[1].start == 6);
+  CHECK(result.tokens[1].text == "Straße");
+  for (const auto& token : result.tokens)
+    CHECK(text.substr(token.start, token.end - token.start) == token.text);
+}
+
+TEST_CASE("The index scheme matches what SQLite stores in a search table", "[text]") {
+  for (const std::string text :
+       {"Café Straße, NAÏVE 3.5!",
+        "ſoleil œuvre ﬁn",
+        "日本語 text",
+        "x²  ＡＢＣ",
+        "don't e.g. user@example.com",
+        "😀 emoji—dash",
+        ""}) {
+    CAPTURE(text);
+    CHECK(
+        normalized(tokenize({text, std::nullopt, TokenizeRequestScheme::Index})) ==
+        indexed_terms(text)
+    );
+  }
+}
+
+TEST_CASE("The index scheme keeps whole characters of a term search shortens", "[text]") {
+  const std::string ascii(40000, 'a');
+  const auto long_ascii = tokenize({ascii, std::nullopt, TokenizeRequestScheme::Index});
+  REQUIRE(long_ascii.tokens.size() == 1);
+  CHECK(long_ascii.tokens[0].normalized == indexed_terms(ascii).at(0));
+  CHECK(long_ascii.tokens[0].normalized.size() == 32768);
+  CHECK(long_ascii.tokens[0].text == ascii);
+
+  // One ASCII letter, then two-byte letters, so search's cut falls inside a character.
+  std::string cyrillic = "a";
+  for (int i = 0; i < 20000; ++i)
+    cyrillic += "ж";
+  const auto long_cyrillic = tokenize({cyrillic, std::nullopt, TokenizeRequestScheme::Index});
+  REQUIRE(long_cyrillic.tokens.size() == 1);
+  const auto& term = long_cyrillic.tokens[0].normalized;
+  CHECK(term.size() == 32767);
+  CHECK(indexed_terms(cyrillic).at(0).starts_with(term));
+  CHECK(long_cyrillic.tokens[0].end == static_cast<std::int32_t>(cyrillic.size()));
+}
+
+TEST_CASE("The index scheme ignores the language and reports none", "[text]") {
+  const auto result = tokenize({"Généralement", "fr", TokenizeRequestScheme::Index});
+  CHECK_FALSE(result.language.has_value());
+  CHECK(normalized(result) == std::vector<std::string>{"generalement"});
+}
+
+TEST_CASE("Every search table uses the index scheme's tokenizer", "[text]") {
+  std::ifstream file(SCHEMA_SQL_PATH);
+  REQUIRE(file);
+  std::stringstream schema;
+  schema << file.rdbuf();
+  const auto sql = schema.str();
+  const std::regex table(R"(USING fts5\(([^;]*)\);)");
+  const std::regex tokenizer(R"(tokenize\s*=\s*'([^']*)')");
+  int tables = 0;
+  for (auto it = std::sregex_iterator(sql.begin(), sql.end(), table); it != std::sregex_iterator();
+       ++it) {
+    const auto body = (*it)[1].str();
+    std::smatch declared;
+    REQUIRE(std::regex_search(body, declared, tokenizer));
+    CHECK(declared[1].str() == holder::text::kIndexTokenizer);
+    ++tables;
+  }
+  CHECK(tables >= 4);
+}
+
+TEST_CASE("tokenize through the C API", "[text][c-api]") {
+  holder_arena* arena = holder_arena_new();
+  const holder_tokenization* result = nullptr;
+  holder_error* error = nullptr;
+  REQUIRE(arena != nullptr);
+  holder_tokenize_request request{"Hello wörld", "en", HOLDER_TOKENIZE_REQUEST_SCHEME_INDEX};
+  REQUIRE(holder_tokenize(&request, arena, &result, &error) == HOLDER_OK);
+  REQUIRE(result != nullptr);
+  CHECK(result->scheme == HOLDER_TOKENIZATION_SCHEME_INDEX);
+  CHECK(result->language == nullptr);
+  REQUIRE(result->tokens.count == 2);
+  CHECK(std::string(result->tokens.items[1].text) == "wörld");
+  CHECK(std::string(result->tokens.items[1].normalized) == "world");
+  CHECK(result->tokens.items[1].start == 6);
+  CHECK(result->tokens.items[1].end == 12);
+
+  request = {"text", "", HOLDER_TOKENIZE_REQUEST_SCHEME_INDEX};
+  CHECK(holder_tokenize(&request, arena, &result, &error) == HOLDER_ERROR_INVALID_ARGUMENT);
+  holder_error_destroy(error);
+  error = nullptr;
+  request = {"text", nullptr, static_cast<holder_tokenize_request_scheme>(99)};
+  CHECK(holder_tokenize(&request, arena, &result, &error) == HOLDER_ERROR_INVALID_ARGUMENT);
+  holder_error_destroy(error);
+  holder_arena_free(arena);
+}
