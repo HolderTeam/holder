@@ -361,3 +361,14 @@ def test_an_error_operation_takes_no_context():
         Contract().runtime_operation(context="closes", error="closes")
     with pytest.raises(ValueError, match="reads or closes"):
         Contract().runtime_operation(context="none", error="opens")
+
+
+def test_a_route_without_a_context_is_cores_and_belongs_to_no_project():
+    from authoring import Contract, ProjectAuthority
+
+    with pytest.raises(ValueError, match="required or none"):
+        Contract().route("POST", "/x", context="opens")
+    with pytest.raises(ValueError, match="leave core=True"):
+        Contract().route("POST", "/x", context="none", core=False)
+    with pytest.raises(ValueError, match="takes no authority"):
+        Contract().route("POST", "/x", context="none", authority=ProjectAuthority("read"))

@@ -308,6 +308,10 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    ("test_text", "test_tokenize_gives_the_search_index_terms_with_utf8_spans[{transport}]",
+     "Search index terms with UTF-8 spans, and no language reported", ("C", "HTTP"), ("tokenize",)),
+    ("test_text", "test_tokenize_rejects_an_empty_language[{transport}]",
+     "Reject an empty language", ("C", "HTTP"), ("tokenize",)),
     ("test_extractions", "test_pdf_title_is_served_in_attachment_summary",
      "Serve a saved PDF title on its card's attachment summary with project scoping",
      ("HTTP",), ("list_card_attachments",)),

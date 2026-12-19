@@ -1,13 +1,17 @@
 """Context-free text processing."""
 
+from typing import Annotated
+
+from fastapi import Body
+
 from authoring import Contract
 
 from .models import Tokenization, TokenizeRequest
 
 
 def register(contract: Contract) -> None:
-    @contract.runtime_operation(context="none")
-    def tokenize(request: TokenizeRequest) -> Tokenization:
+    @contract.route("POST", "/text/tokenize", context="none")
+    def tokenize(request: Annotated[TokenizeRequest, Body()]) -> Tokenization:
         """Split text into tokens with a named scheme.
 
         The caller chooses the language. Null asks for processing without one; core never

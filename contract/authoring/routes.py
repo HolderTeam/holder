@@ -211,8 +211,19 @@ class Contract:
               sse_events: dict[str, type] | None = None,
               mcp: McpTool | None = None,
               authority: ProjectAuthority | None = None,
-              resource_operation: ResourceOperation | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Declare an operation the daemon serves at method and path, answering status on success."""
+              resource_operation: ResourceOperation | None = None,
+              context: Literal["required", "none"] = "required") -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Declare an operation the daemon serves at method and path, answering status on success.
+
+        context="none" declares one of core's operations that runs without a context, such as a
+        text primitive; the daemon calls it without one. It belongs to no project, so it takes
+        no project authority."""
+        if context not in ("required", "none"):
+            raise ValueError(f"a route's context must be required or none, not {context!r}")
+        if context == "none" and not core:
+            raise ValueError("a route without a context is one of core's operations: leave core=True")
+        if context == "none" and authority is not None:
+            raise ValueError("a route without a context belongs to no project and takes no authority")
 
         def register(function: Callable[..., Any]) -> Callable[..., Any]:
             summary, _, description = (inspect.getdoc(function) or "").partition("\n\n")
@@ -251,7 +262,7 @@ class Contract:
             self.operations.append(Operation(function, list(errors), core=core, created_when=created_when,
                                              public=public, operation_id=operation_id, sse_events=sse_events,
                                              raw_schema=raw_schema, raw_media_type=raw_media_type, mcp=mcp, authority=authority,
-                                             resource_operation=resource_operation))
+                                             resource_operation=resource_operation, context=context))
             return function
 
         return register

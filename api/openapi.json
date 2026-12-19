@@ -14251,6 +14251,64 @@
         }
       }
     },
+    "/text/tokenize": {
+      "post": {
+        "summary": "Split text into tokens with a named scheme.",
+        "description": "The caller chooses the language. Null asks for processing without one; core never\nsubstitutes a device setting such as the primary language. index splits and normalises\ntext as Holder's search index does, so its normalised tokens are the terms search\nmatches. It does not depend on language and reports none.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenizationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/translation-packs": {
       "get": {
         "summary": "List downloadable models and their local status. An unsupported build returns an empty list.",
@@ -25918,6 +25976,140 @@
         ],
         "title": "TagOccurrence",
         "description": "A tag written in a card's content."
+      },
+      "Token": {
+        "properties": {
+          "start": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "title": "Start",
+            "description": "Offset of the token's first byte in the UTF-8 input."
+          },
+          "end": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "title": "End",
+            "description": "Offset just past the token's last byte."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The token as it appears in the input."
+          },
+          "normalized": {
+            "type": "string",
+            "title": "Normalized",
+            "description": "The token as the scheme compares it. index keeps at most the whole characters within the\nfirst 32,768 bytes, the most of a term search stores."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "text",
+          "normalized"
+        ],
+        "title": "Token",
+        "description": "One token of the input text."
+      },
+      "TokenScheme": {
+        "type": "string",
+        "const": "index"
+      },
+      "Tokenization": {
+        "properties": {
+          "scheme": {
+            "$ref": "#/components/schemas/TokenScheme",
+            "description": "The scheme that produced the tokens."
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The language the scheme used, or null when it processed the text without one."
+          },
+          "tokens": {
+            "items": {
+              "$ref": "#/components/schemas/Token"
+            },
+            "type": "array",
+            "title": "Tokens",
+            "description": "Every token, in input order."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scheme",
+          "language",
+          "tokens"
+        ],
+        "title": "Tokenization",
+        "description": "The tokens of one input text, in order."
+      },
+      "TokenizationResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Tokenization"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "TokenizationResponse"
+      },
+      "TokenizeRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The text to split."
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The text's language, or null to process it without one. Required: the caller chooses."
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/TokenScheme",
+            "description": "The scheme to split and normalise with."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "language",
+          "scheme"
+        ],
+        "title": "TokenizeRequest",
+        "description": "Text to split into tokens, and how."
       },
       "Translation": {
         "properties": {
