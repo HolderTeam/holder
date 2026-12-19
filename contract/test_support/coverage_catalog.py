@@ -60,6 +60,10 @@ NATIVE = {
         "C", "core/tests/Planning_test.cpp",
         "Use a typed domain fact and reject an invalid discriminated payload without a context",
     ),
+    "tokenize": (
+        "C", "core/tests/Tokenize_test.cpp",
+        "Match the search index's terms with UTF-8 spans, and reject an empty language or unknown scheme",
+    ),
     "get_card_neighbours": (
         "C", "core/tests/ContractCardNeighbours_test.cpp",
         "Edit-order and sibling neighbours, ties, live cards only, and not-found cards",
