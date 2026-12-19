@@ -26,6 +26,7 @@
 #include <atomic>
 #include <chrono>
 #include <fstream>
+#include <future>
 #include <initializer_list>
 #include <iomanip>
 #include <sstream>
@@ -196,13 +197,14 @@ TEST_CASE("A stalled title runner has a deadline and can be cancelled", "[extrac
   const auto start = std::chrono::steady_clock::now();
   CHECK_FALSE(runner.generate_document_title("title", stop, std::nullopt, 100ms));
   CHECK(std::chrono::steady_clock::now() - start < 2s);
-  std::jthread cancel([&] {
+  auto cancel = std::async(std::launch::async, [&] {
     std::this_thread::sleep_for(25ms);
     stop.store(true);
   });
   const auto cancelled = std::chrono::steady_clock::now();
   CHECK_FALSE(runner.generate_document_title("title", stop, std::nullopt, 5s));
   CHECK(std::chrono::steady_clock::now() - cancelled < 3s);
+  cancel.get();
 }
 
 TEST_CASE("PDF extraction reuses OCR samples for the matching recognizer", "[extraction]") {
