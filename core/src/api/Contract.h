@@ -471,7 +471,9 @@ struct NewTranslation {
       pages; ///< One entry per source page, in order, including pages with empty text.
   TranslationProvenance provenance; ///< The recorded generation details for this translation.
   std::optional<std::string>
-      title; ///< The translation of the title on the pinned extraction revision.
+      title; ///< The translation of the original title identified by source_title.
+  std::optional<std::string> source_title; ///< The original title translated by the caller,
+                                           ///< independently of the page revision.
 };
 
 /// The exact asset bytes from which text was extracted.
@@ -1038,7 +1040,7 @@ struct PinnedExtraction {
   std::vector<ExtractionPage>
       pages; ///< All pages in source order, including pages with empty text.
   std::optional<std::string>
-      title; ///< The original-language title saved on this extraction revision.
+      title; ///< The current original-language title of the attachment, when known.
 };
 
 /// Whether an extraction needs an automatic translation, and the text to translate.

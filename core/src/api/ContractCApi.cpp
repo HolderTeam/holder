@@ -1661,6 +1661,7 @@ holder_translation to_c(holder_arena* arena, const contract::Translation& value)
   out.pages = to_c_list(arena, value.pages);
   out.provenance = to_c(arena, value.provenance);
   out.title = copy_text(arena, value.title);
+  out.source_title = copy_text(arena, value.source_title);
   out.resource_id = copy(arena, value.resource_id);
   out.project_id = copy(arena, value.project_id);
   out.created_at = value.created_at;
@@ -3490,6 +3491,7 @@ contract::NewTranslation from_c(const holder_new_translation& value) {
   out.pages = from_c_list(value.pages, "new_translation.pages");
   out.provenance = from_c(value.provenance);
   out.title = optional_text(value.title, "new_translation.title", 0, SIZE_MAX);
+  out.source_title = optional_text(value.source_title, "new_translation.source_title", 0, SIZE_MAX);
   return out;
 }
 

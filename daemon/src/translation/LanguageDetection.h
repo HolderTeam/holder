@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -39,7 +40,8 @@ class SourceLanguageDetector {
   std::string detect(
       std::span<const holder::contract::ExtractionPage> pages,
       InconclusiveWindows inconclusive,
-      LanguageDetectionEvidence& evidence
+      LanguageDetectionEvidence& evidence,
+      int minimum_letters = 120
   );
 
  private:
@@ -53,5 +55,7 @@ std::string detect_source_language(
     InconclusiveWindows inconclusive,
     LanguageDetectionEvidence& evidence
 );
+
+std::optional<std::string> detect_title_language(const std::string& title);
 
 } // namespace holder::translation

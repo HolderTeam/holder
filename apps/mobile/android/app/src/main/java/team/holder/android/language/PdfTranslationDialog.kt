@@ -125,7 +125,8 @@ internal fun PdfTranslationDialog(
                         projectId,
                         NewTranslation(
                             text.source, into, pages, ML_KIT_TRANSLATION.copy(sourceLanguage = source),
-                            title = translateDocumentTitle(context, text.title, source, into),
+                            title = translateDocumentTitle(context, text.title, into),
+                            sourceTitle = text.title,
                         ),
                     )
                 }

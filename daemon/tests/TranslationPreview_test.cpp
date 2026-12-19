@@ -9,6 +9,7 @@
 #include "git/GitOps.h"
 #include "platform/Fs.h"
 #include "resource/ResourceStore.h"
+#include "translation/LanguageDetection.h"
 #include "translation/TranslationPreview.h"
 #include "translation/TranslationText.h"
 
@@ -45,7 +46,7 @@ TEST_CASE("Translation prepares the wrapped library notice one page at a time", 
       {{1, raw + last}, {2, "  \n"}, {3, continuation}},
       "de",
       "en",
-      "Öffnungszeiten der Stadtbibliothek"
+      "Öffnungszeiten der Stadtbibliothek und Hinweise zur Benutzung der Bibliothek für Besucher"
   };
   const auto preview =
       holder::translation::prepare_translation(source, [&](auto segments, auto, auto, const auto&) {
@@ -74,7 +75,8 @@ TEST_CASE("Translation prepares the wrapped library notice one page at a time", 
   CHECK(preview.pages[1].text == "  \n");
   CHECK(preview.pages[2].source_page_number == 3);
   CHECK(preview.source.revision_oid == "revision");
-  CHECK(preview.title == "Library opening hours");
+  if (holder::translation::source_language_detection_enabled())
+    CHECK(preview.title == "Library opening hours");
 }
 
 TEST_CASE("Translation joins physical wraps in the historical French PDF", "[translation]") {
@@ -122,6 +124,35 @@ TEST_CASE("Automatic translation restores ordered pages and records each model",
   CHECK(result.pages[1].language_unclassified.value_or(false));
   CHECK_FALSE(result.pages[0].language_unclassified.value_or(false));
   CHECK_FALSE(result.provenance.instructions);
+}
+
+TEST_CASE(
+    "An English title does not go through the French page translator",
+    "[translation][pdf-title]"
+) {
+  using namespace holder::translation;
+  if (!source_language_detection_enabled()) SKIP("requires local language fingerprints");
+  const PinnedTranslationSource source{
+      {"extraction", "revision"},
+      {{1, "English cover"}, {2, "Une page en français"}},
+      std::nullopt,
+      "en",
+      "How to borrow books and use the reading rooms in the public library"
+  };
+  const auto translation = translate_planned_pages(
+      source,
+      {{{"fr", {1}}}, {}},
+      [](auto segments, auto from, auto, const auto&) {
+        REQUIRE(segments.size() == 1);
+        CHECK(segments.front().text == "Une page en français");
+        CHECK(from == "fr");
+        return EngineResult{{"A page in French"}, {"test", "1", {}, {}, {}}};
+      },
+      std::atomic<bool>{false}
+  );
+  CHECK(translation.title == source.title);
+  CHECK(translation.source_title == source.title);
+  CHECK(translation.pages[1].text == "A page in French");
 }
 
 TEST_CASE("Translation respects structural breaks and Unicode in prose", "[translation]") {

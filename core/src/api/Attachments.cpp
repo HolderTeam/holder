@@ -84,7 +84,8 @@ AttachmentSummary summarise(
           return page.text;
         }));
       }
-      if (title_changed) translated_title.reset();
+      if (translation.source_title ? translation.source_title != summary.title : title_changed)
+        translated_title.reset();
       summary.translations.push_back({
           reference.resource_id,
           translation.target_language,

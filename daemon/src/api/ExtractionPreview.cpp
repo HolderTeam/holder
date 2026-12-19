@@ -4,7 +4,6 @@
 #include "api/support/Time.h"
 #include "extraction/PdfExtractionWorker.h"
 #include "extraction/PdfText.h"
-#include "llm/RunnerRegistry.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectKeyScope.h"
 #include "resource/AssetLookup.h"
@@ -54,7 +53,6 @@ ExtractionPreview preview_pdf_extraction(
     holder::privacy::SecretStore* secret_store,
     holder::git::GitOps* git_ops,
     const std::function<std::string()>& uuid_v4,
-    holder::llm::RunnerRegistry* registry,
     std::string project_id,
     std::string resource_id,
     std::string asset_id,
@@ -98,8 +96,7 @@ ExtractionPreview preview_pdf_extraction(
         source,
         stop,
         holder::extraction::ExtractionMode::Reviewed,
-        ocr_language,
-        registry ? registry->get_client(holder::llm::RunnerRegistry::kAutoLocalRunnerId) : nullptr
+        ocr_language
     );
   } catch (const holder::privacy::PrivacyError&) {
     throw ExtractionUnavailable("The project key could not be used.");

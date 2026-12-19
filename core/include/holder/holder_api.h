@@ -689,7 +689,9 @@ typedef struct holder_new_translation {
   holder_translation_provenance
       provenance; /* The recorded generation details for this translation. */
   const char*
-      title; /* The translation of the title on the pinned extraction revision. May be NULL. */
+      title; /* The translation of the original title identified by source_title. May be NULL. */
+  const char* source_title; /* The original title translated by the caller, independently of the
+                               page revision. May be NULL. */
 } holder_new_translation;
 
 /* The exact asset bytes from which text was extracted. */
@@ -1453,7 +1455,9 @@ typedef struct holder_translation {
   holder_translation_provenance
       provenance; /* The recorded generation details for this translation. */
   const char*
-      title; /* The translation of the title on the pinned extraction revision. May be NULL. */
+      title; /* The translation of the original title identified by source_title. May be NULL. */
+  const char* source_title; /* The original title translated by the caller, independently of the
+                               page revision. May be NULL. */
   const char* resource_id; /* The ID of the saved translation resource. */
   const char* project_id; /* The project that owns the translation and its source. */
   int64_t created_at; /* When the translation was first saved. */
@@ -1492,7 +1496,7 @@ typedef struct holder_pinned_extraction {
   holder_extraction_page_list
       pages; /* All pages in source order, including pages with empty text. */
   const char*
-      title; /* The original-language title saved on this extraction revision. May be NULL. */
+      title; /* The current original-language title of the attachment, when known. May be NULL. */
 } holder_pinned_extraction;
 
 /* Whether an extraction needs an automatic translation, and the text to translate. */

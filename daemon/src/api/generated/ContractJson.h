@@ -3997,6 +3997,8 @@ inline json codec<holder::contract::Translation>::encode(const holder::contract:
   result["pages"] = codec<std::vector<holder::contract::TranslationPage>>::encode(value.pages);
   result["provenance"] = codec<holder::contract::TranslationProvenance>::encode(value.provenance);
   result["title"] = value.title ? codec<std::string>::encode(*value.title) : json(nullptr);
+  result["source_title"] = value.source_title ? codec<std::string>::encode(*value.source_title)
+                                              : json(nullptr);
   result["resource_id"] = codec<std::string>::encode(value.resource_id);
   result["project_id"] = codec<std::string>::encode(value.project_id);
   result["created_at"] = codec<long long>::encode(value.created_at);
@@ -4007,8 +4009,8 @@ inline holder::contract::Translation codec<holder::contract::Translation>::decod
   if (!value.is_object()) throw std::invalid_argument("expected a Translation object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "source" && it.key() != "target_language" && it.key() != "pages" &&
-        it.key() != "provenance" && it.key() != "title" && it.key() != "resource_id" &&
-        it.key() != "project_id" && it.key() != "created_at")
+        it.key() != "provenance" && it.key() != "title" && it.key() != "source_title" &&
+        it.key() != "resource_id" && it.key() != "project_id" && it.key() != "created_at")
       throw std::invalid_argument("Translation has no field " + it.key());
   holder::contract::Translation out;
   if (value.contains("source") && !value.at("source").is_null()) {
@@ -4045,6 +4047,15 @@ inline holder::contract::Translation codec<holder::contract::Translation>::decod
     out.title = check_text(
         decode_field<std::string>(item, "title"),
         "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("source_title") && !value.at("source_title").is_null()) {
+    const auto& item = value.at("source_title");
+    out.source_title = check_text(
+        decode_field<std::string>(item, "source_title"),
+        "source_title",
         0,
         std::numeric_limits<std::size_t>::max()
     );
@@ -10482,6 +10493,8 @@ inline json codec<holder::contract::NewTranslation>::encode(
   result["pages"] = codec<std::vector<holder::contract::TranslationPage>>::encode(value.pages);
   result["provenance"] = codec<holder::contract::TranslationProvenance>::encode(value.provenance);
   result["title"] = value.title ? codec<std::string>::encode(*value.title) : json(nullptr);
+  result["source_title"] = value.source_title ? codec<std::string>::encode(*value.source_title)
+                                              : json(nullptr);
   return result;
 }
 inline holder::contract::NewTranslation codec<holder::contract::NewTranslation>::decode(
@@ -10490,7 +10503,7 @@ inline holder::contract::NewTranslation codec<holder::contract::NewTranslation>:
   if (!value.is_object()) throw std::invalid_argument("expected a NewTranslation object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "source" && it.key() != "target_language" && it.key() != "pages" &&
-        it.key() != "provenance" && it.key() != "title")
+        it.key() != "provenance" && it.key() != "title" && it.key() != "source_title")
       throw std::invalid_argument("NewTranslation has no field " + it.key());
   holder::contract::NewTranslation out;
   if (value.contains("source") && !value.at("source").is_null()) {
@@ -10527,6 +10540,15 @@ inline holder::contract::NewTranslation codec<holder::contract::NewTranslation>:
     out.title = check_text(
         decode_field<std::string>(item, "title"),
         "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("source_title") && !value.at("source_title").is_null()) {
+    const auto& item = value.at("source_title");
+    out.source_title = check_text(
+        decode_field<std::string>(item, "source_title"),
+        "source_title",
         0,
         std::numeric_limits<std::size_t>::max()
     );

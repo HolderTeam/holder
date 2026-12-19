@@ -10,6 +10,7 @@
 #include "capi/Context.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "resource/DocumentTitle.h"
 #include "resource/LocalDirectoryProvider.h"
 #include "resource/ResourceRepo.h"
 
@@ -962,13 +963,41 @@ TEST_CASE(
        "en",
        {{1, "The translated page begins here."}},
        {"test", "1", std::nullopt, std::nullopt, "fr"},
-       "Library opening hours"}
+       "Library opening hours",
+       pinned.title}
   );
   const auto summary =
       contract::list_card_attachments(host.context, host.project_id, host.card_id).at(0);
   CHECK(summary.title == pinned.title);
   REQUIRE(summary.translations.size() == 1);
   CHECK(summary.translations.front().title == "Library opening hours");
+  holder::git::RealGitOps git;
+  REQUIRE(holder::resource::save_document_title_evidence(
+      host.context.db,
+      git,
+      host.project_id,
+      request.source,
+      contract::DocumentTitle{"Guide de la bibliothèque", "pdf_metadata"},
+      true
+  ));
+  CHECK_FALSE(holder::resource::save_document_title_evidence(
+      host.context.db,
+      git,
+      host.project_id,
+      request.source,
+      contract::DocumentTitle{"Scan", "filename"},
+      true
+  ));
+  const auto upgraded =
+      contract::pin_extraction(host.context, host.project_id, extraction.extraction_id);
+  CHECK(upgraded.source.revision_oid == pinned.source.revision_oid);
+  CHECK(upgraded.title == "Guide de la bibliothèque");
+  const auto current =
+      contract::list_card_attachments(host.context, host.project_id, host.card_id).at(0);
+  CHECK(current.title == upgraded.title);
+  REQUIRE(current.translations.size() == 1);
+  CHECK(current.translations.front().source_is_current == true);
+  CHECK_FALSE(current.translations.front().title);
 }
 
 TEST_CASE("Every file of an attached resource is summarised", "[asset-translation]") {

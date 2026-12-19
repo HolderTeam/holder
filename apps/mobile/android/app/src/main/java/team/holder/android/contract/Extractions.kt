@@ -48,8 +48,10 @@ data class Translation(
     val pages: List<TranslationPage>,
     /** The recorded generation details for this translation. */
     val provenance: TranslationProvenance,
-    /** The translation of the title on the pinned extraction revision. */
+    /** The translation of the original title identified by source_title. */
     val title: String? = null,
+    /** The original title translated by the caller, independently of the page revision. */
+    val sourceTitle: String? = null,
     /** The ID of the saved translation resource. */
     val resourceId: String,
     /** The project that owns the translation and its source. */
@@ -106,7 +108,7 @@ data class PinnedExtraction(
     val source: DocumentRevision,
     /** All pages in source order, including pages with empty text. */
     val pages: List<ExtractionPage>,
-    /** The original-language title saved on this extraction revision. */
+    /** The current original-language title of the attachment, when known. */
     val title: String? = null,
 )
 
@@ -239,8 +241,10 @@ data class NewTranslation(
     val pages: List<TranslationPage>,
     /** The recorded generation details for this translation. */
     val provenance: TranslationProvenance,
-    /** The translation of the title on the pinned extraction revision. */
+    /** The translation of the original title identified by source_title. */
     val title: String? = null,
+    /** The original title translated by the caller, independently of the page revision. */
+    val sourceTitle: String? = null,
 )
 
 /** Text extracted locally from one attachment, before saving to the project. */

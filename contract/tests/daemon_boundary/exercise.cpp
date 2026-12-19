@@ -493,7 +493,7 @@ TranslationPreviewDiscard discard_translation_preview(
 
 ExtractionPreview preview_pdf_extraction(
     holder::platform::Db&, holder::privacy::SecretStore*, holder::git::GitOps*,
-    const std::function<std::string()>& uuid_v4, holder::llm::RunnerRegistry*, std::string project_id,
+    const std::function<std::string()>& uuid_v4, std::string project_id,
     std::string resource_id, std::string asset_id, std::optional<std::string> extraction_id,
     std::optional<std::string>
 ) {

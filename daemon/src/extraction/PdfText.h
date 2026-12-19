@@ -24,6 +24,13 @@ struct ExtractedText {
   std::string layout_title{};
 };
 
+struct PdfTitleEvidence {
+  std::string metadata;
+  std::string layout;
+};
+
+PdfTitleEvidence read_pdf_title_evidence(const std::filesystem::path& file);
+
 struct OcrLanguageUnavailable : std::runtime_error {
   using std::runtime_error::runtime_error;
 };

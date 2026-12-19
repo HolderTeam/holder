@@ -50,7 +50,7 @@ class PinnedExtraction(Record):
     pages: list[ExtractionPage]
     """All pages in source order, including pages with empty text."""
     title: str | None = None
-    """The original-language title saved on this extraction revision."""
+    """The current original-language title of the attachment, when known."""
 
 
 class AutomaticTranslationSource(Record):
@@ -98,7 +98,9 @@ class NewTranslation(Record):
     provenance: TranslationProvenance
     """The recorded generation details for this translation."""
     title: str | None = None
-    """The translation of the title on the pinned extraction revision."""
+    """The translation of the original title identified by source_title."""
+    source_title: str | None = None
+    """The original title translated by the caller, independently of the page revision."""
 
 
 class Translation(NewTranslation):

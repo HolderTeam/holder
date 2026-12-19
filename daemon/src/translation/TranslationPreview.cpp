@@ -4,6 +4,7 @@
 #include "git/GitRepo.h"
 #include "git/RepoLocks.h"
 #include "project/ProjectRepo.h"
+#include "resource/DocumentTitle.h"
 #include "resource/ExtractionStore.h"
 #include "translation/LanguageAction.h"
 #include "translation/LanguageDetection.h"
@@ -55,6 +56,10 @@ PinnedTranslationSource pin_translation_source(
     git.open_existing(current->root_path);
     auto reference = holder::resource::current_extraction_revision(git, extraction_id);
     auto extraction = holder::resource::read_extraction_revision(git, *current, reference);
+    if (const auto owner =
+            holder::resource::ResourceRepo(db).get_bundle(extraction.source.resource_id);
+        owner && owner->resource.project_id == project_id)
+      extraction.title = holder::resource::effective_document_title(*owner, extraction);
     if (std::ranges::all_of(extraction.pages, [](const auto& page) {
           return blank(page.text);
         }))
@@ -71,15 +76,17 @@ PinnedTranslationSource pin_translation_source(
 
 static std::optional<std::string> translate_title(
     const std::optional<std::string>& title,
-    std::string_view from,
     std::string_view to,
     const TranslateSegments& translate,
     const std::atomic<bool>& stop
 ) {
   if (!title || stop.load()) return std::nullopt;
+  const auto from = detect_title_language(*title);
+  if (!from) return std::nullopt;
+  if (model_language(*from) == model_language(to)) return title;
   try {
     const TranslationSegment segment{1, *title};
-    auto result = translate({&segment, 1}, from, to, stop);
+    auto result = translate({&segment, 1}, *from, to, stop);
     if (!stop.load() && result.text.size() == 1 && !blank(result.text.front()))
       return std::move(result.text.front());
   } catch (const std::exception&) {
@@ -124,20 +131,15 @@ holder::contract::NewTranslation prepare_translation(
   if (blank(result.provenance.processor) || blank(result.provenance.processor_version))
     throw std::runtime_error("Translation engine returned incomplete provenance");
 
-  auto title = translate_title(
-      source.title,
-      *source.source_language,
-      source.target_language,
-      translate,
-      stop
-  );
+  auto title = translate_title(source.title, source.target_language, translate, stop);
   result.provenance.source_language = std::move(source.source_language);
   holder::contract::NewTranslation preview{
       std::move(source.revision),
       std::move(source.target_language),
       {},
       std::move(result.provenance),
-      std::move(title)
+      std::move(title),
+      std::move(source.title)
   };
   preview.pages.reserve(source.pages.size());
   std::size_t segment = 0;
@@ -178,19 +180,13 @@ holder::contract::NewTranslation translate_planned_pages(
     const std::atomic<bool>& stop
 ) {
   holder::contract::NewTranslation
-      result{source.revision, source.target_language, {}, {}, std::nullopt};
+      result{source.revision, source.target_language, {}, {}, std::nullopt, source.title};
   result.pages.reserve(source.pages.size());
   for (auto& page : source.pages)
     result.pages.push_back({page.page_number, std::move(page.text), std::nullopt});
 
   std::string models;
-  if (!plan.batches.empty()) {
-    const auto first = std::ranges::min_element(plan.batches, {}, [](const auto& batch) {
-      return batch.second.front();
-    });
-    result.title =
-        translate_title(source.title, first->first, source.target_language, translate, stop);
-  }
+  result.title = translate_title(source.title, source.target_language, translate, stop);
   for (const auto& [language, indices] : plan.batches) {
     PinnedTranslationSource batch{source.revision, {}, language, source.target_language};
     batch.pages.reserve(indices.size());

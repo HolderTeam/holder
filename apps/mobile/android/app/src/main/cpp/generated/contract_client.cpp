@@ -1496,10 +1496,10 @@ jobject to_java_holder_translation_provenance(JNIEnv* env, const holder_translat
 jobject to_java_holder_translation(JNIEnv* env, const holder_translation& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Translation");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/DocumentRevision;Ljava/lang/String;Ljava/util/List;Lteam/holder/android/contract/TranslationProvenance;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/DocumentRevision;Ljava/lang/String;Ljava/util/List;Lteam/holder/android/contract/TranslationProvenance;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[8] = {};
+  jvalue args[9] = {};
   args[0].l = locals.add(to_java_holder_document_revision(env, value.source));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.target_language));
@@ -1510,11 +1510,13 @@ jobject to_java_holder_translation(JNIEnv* env, const holder_translation& value)
   if (env->ExceptionCheck()) return nullptr;
   args[4].l = locals.add(string(env, value.title));
   if (env->ExceptionCheck()) return nullptr;
-  args[5].l = locals.add(string(env, value.resource_id));
+  args[5].l = locals.add(string(env, value.source_title));
   if (env->ExceptionCheck()) return nullptr;
-  args[6].l = locals.add(string(env, value.project_id));
+  args[6].l = locals.add(string(env, value.resource_id));
   if (env->ExceptionCheck()) return nullptr;
-  args[7].j = static_cast<jlong>(value.created_at);
+  args[7].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[8].j = static_cast<jlong>(value.created_at);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -4269,6 +4271,7 @@ bool from_java_holder_new_translation(JNIEnv* env, jobject object, holder_new_tr
   static const jfieldID field_pages = env->GetFieldID(type, "pages", "Ljava/util/List;");
   static const jfieldID field_provenance = env->GetFieldID(type, "provenance", "Lteam/holder/android/contract/TranslationProvenance;");
   static const jfieldID field_title = env->GetFieldID(type, "title", "Ljava/lang/String;");
+  static const jfieldID field_source_title = env->GetFieldID(type, "sourceTitle", "Ljava/lang/String;");
   out = holder_new_translation{};
   {
     Locals locals(env);
@@ -4304,6 +4307,12 @@ bool from_java_holder_new_translation(JNIEnv* env, jobject object, holder_new_tr
     jobject item = locals.add(env->GetObjectField(object, field_title));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.title)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_source_title));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.source_title)) return false;
   }
   return !env->ExceptionCheck();
 }

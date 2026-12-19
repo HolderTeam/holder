@@ -2,6 +2,7 @@
 
 #include "llm/RunnerTypes.h"
 
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <string>
@@ -19,6 +20,10 @@ class RunnerClient {
   virtual RunnerPullJob start_pull(const std::string& model) = 0;
   virtual std::optional<RunnerPullJob> get_pull(const std::string& job_id) const = 0;
   virtual std::vector<RunnerPullJob> list_pulls() const = 0;
+  virtual std::optional<std::string>
+  generate_document_title(const std::string&, const std::atomic<bool>&) {
+    return std::nullopt;
+  }
   virtual bool stream_generate(
       const std::string& model,
       const std::string& prompt,

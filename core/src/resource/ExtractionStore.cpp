@@ -279,11 +279,12 @@ std::optional<holder::contract::Extraction> save(
   ResourceRepo repo(db);
   const auto owner = repo.get_bundle(source.resource_id);
   if (!owner || owner->resource.project_id != extraction.project_id) return std::nullopt;
-  const auto stored = std::ranges::find_if(owner->assets, [&](const auto& stored) {
-    return stored.asset_id == source.asset_id &&
-           stored.plaintext_sha256 == source.plaintext_sha256 &&
-           (provenance.operation == image_ocr_operation ? is_ocr_image(stored.media_type)
-                                                        : stored.media_type == "application/pdf");
+  const auto stored = std::ranges::find_if(owner->assets, [&](const auto& candidate) {
+    return candidate.asset_id == source.asset_id &&
+           candidate.plaintext_sha256 == source.plaintext_sha256 &&
+           (provenance.operation == image_ocr_operation
+                ? is_ocr_image(candidate.media_type)
+                : candidate.media_type == "application/pdf");
   });
   if (stored == owner->assets.end()) return std::nullopt;
   if (stored->media_type == "application/pdf") {
@@ -556,8 +557,12 @@ std::vector<holder::contract::Extraction> read_extractions(
 ) {
   std::vector<holder::contract::Extraction> out;
   for (const auto& resource : ResourceRepo(db).list_for_extraction_source(project_id, asset_id)) {
-    if (auto result = decode_extraction(resource); result && result->source.asset_id == asset_id)
+    if (auto result = decode_extraction(resource); result && result->source.asset_id == asset_id) {
+      if (const auto owner = ResourceRepo(db).get_bundle(result->source.resource_id);
+          owner && owner->resource.project_id == project_id)
+        result->title = effective_document_title(*owner, *result);
       out.push_back(std::move(*result));
+    }
   }
   return out;
 }

@@ -285,6 +285,14 @@ bool ocr_language_available(std::string_view language) {
   }
 }
 
+PdfTitleEvidence read_pdf_title_evidence(const std::filesystem::path& file) {
+  const auto bytes = read_input(file);
+  const auto doc = open_pdf(bytes);
+  const auto title = doc->get_title().to_utf8();
+  const std::unique_ptr<poppler::page> first(doc->pages() > 0 ? doc->create_page(0) : nullptr);
+  return {{title.begin(), title.end()}, first ? first_page_title(*first) : std::string{}};
+}
+
 ExtractedText extract_pdf_text(
     const std::filesystem::path& file,
     const std::atomic<bool>& stop,

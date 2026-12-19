@@ -6,6 +6,7 @@
 #include "git/GitOps.h"
 #include "holder/holder_api.h"
 #include "identity/Uuid.h"
+#include "llm/LocalModelRunner.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
@@ -23,10 +24,12 @@
 #include <spdlog/spdlog.h>
 
 #include <atomic>
+#include <chrono>
 #include <fstream>
 #include <initializer_list>
 #include <iomanip>
 #include <sstream>
+#include <thread>
 #include <utility>
 
 namespace {
@@ -153,6 +156,31 @@ TEST_CASE("PDF extraction preserves the page order and Unicode", "[extraction]")
   CHECK_THROWS(holder::extraction::extract_pdf_text(invalid, no_stop));
 }
 
+TEST_CASE("A stalled title runner has a deadline and can be cancelled", "[extraction][pdf-title]") {
+  using namespace std::chrono_literals;
+  using boost::asio::ip::tcp;
+  boost::asio::io_context io;
+  // The kernel will accept connections, but no application sends an HTTP response.
+  tcp::acceptor acceptor(io, {boost::asio::ip::address_v4::loopback(), 0});
+  holder::llm::LocalModelRunner
+      runner("127.0.0.1", std::to_string(acceptor.local_endpoint().port()), "", false);
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models.push_back({"title", {}, 1, {}});
+  runner.set_status_override_for_tests(status);
+  std::atomic<bool> stop{false};
+  const auto start = std::chrono::steady_clock::now();
+  CHECK_FALSE(runner.generate_document_title("title", stop, 100ms));
+  CHECK(std::chrono::steady_clock::now() - start < 2s);
+  std::jthread cancel([&] {
+    std::this_thread::sleep_for(25ms);
+    stop.store(true);
+  });
+  const auto cancelled = std::chrono::steady_clock::now();
+  CHECK_FALSE(runner.generate_document_title("title", stop, 5s));
+  CHECK(std::chrono::steady_clock::now() - cancelled < 3s);
+}
+
 TEST_CASE("PDF extraction reuses OCR samples for the matching recognizer", "[extraction]") {
   using namespace holder::extraction;
   if (!ocr_language_available("eng")) SKIP("requires English Tesseract data");
@@ -239,6 +267,9 @@ TEST_CASE("Core reads OCR provenance through its public C API", "[extraction]") 
 TEST_CASE("A Git pull wakes PDF extraction in a running daemon", "[extraction][resources]") {
   using namespace std::chrono_literals;
   namespace http = boost::beast::http;
+  bool android_first = false;
+  SECTION("No synced extraction yet") {}
+  SECTION("Android already saved the extraction") { android_first = true; }
   const auto dir = holder::test::make_temp_dir();
   holder::test::EnvGuard cache("XDG_CACHE_HOME", (dir / "cache").string());
   holder::test::EnvGuard keystore("HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string());
@@ -305,9 +336,41 @@ TEST_CASE("A Git pull wakes PDF extraction in a running daemon", "[extraction][r
           &source_git
       )
           .import_file(
-              {project.project_id, card.card_id, location.location_id, make_pdf(dir), 2},
+              {project.project_id,
+               card.card_id,
+               location.location_id,
+               make_pdf(dir, android_first ? "Catalogue of the public library" : ""),
+               2},
               provider
           );
+  std::optional<holder::contract::PinnedExtraction> android_revision;
+  if (android_first) {
+    holder_context source_context(source_db, source_fts);
+    const auto owner = holder::resource::ResourceRepo(source_db).get_bundle(imported.resource_id);
+    REQUIRE(owner);
+    const auto& asset = owner->assets.front();
+    const holder::contract::AutomaticExtraction request{
+        {imported.resource_id, imported.asset_id, asset.plaintext_sha256},
+        {"pdf_embedded_text", "Android", "1", "reading_order"},
+        {{1, "The pages saved by Android must be preserved."}},
+        std::nullopt,
+        std::nullopt,
+        std::nullopt,
+        "Cover text"
+    };
+    REQUIRE(holder::contract::save_automatic_extraction(source_context, project.project_id, request)
+                .saved);
+    const auto initial =
+        holder::resource::read_extractions(source_db, project.project_id, imported.asset_id);
+    REQUIRE(initial.size() == 1);
+    REQUIRE(initial.front().title);
+    CHECK(initial.front().title->method == "filename");
+    android_revision = holder::contract::pin_extraction(
+        source_context,
+        project.project_id,
+        initial.front().extraction_id
+    );
+  }
   REQUIRE_FALSE(holder::resource::ResourceRepo(db).get(imported.resource_id));
   const auto pull = holder::test::http_json_request(
       bound.bind,
@@ -323,12 +386,27 @@ TEST_CASE("A Git pull wakes PDF extraction in a running daemon", "[extraction][r
 
   const auto deadline = std::chrono::steady_clock::now() + 5s;
   auto saved = holder::resource::read_extractions(db, project.project_id, imported.asset_id);
-  while (saved.empty() && std::chrono::steady_clock::now() < deadline) {
+  const auto ready = [&] {
+    return !saved.empty() && (!android_first || (saved.front().title &&
+                                                 saved.front().title->method == "pdf_metadata"));
+  };
+  while (!ready() && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::sleep_for(20ms);
     saved = holder::resource::read_extractions(db, project.project_id, imported.asset_id);
   }
   REQUIRE(saved.size() == 1);
-  check_pages(saved.front().pages);
+  if (android_revision) {
+    REQUIRE(ready());
+    CHECK(saved.front().title->text == "Catalogue of the public library");
+    holder_context context(db, fts);
+    const auto upgraded =
+        holder::contract::pin_extraction(context, project.project_id, saved.front().extraction_id);
+    CHECK(upgraded.source.revision_oid == android_revision->source.revision_oid);
+    REQUIRE(upgraded.pages.size() == 1);
+    CHECK(upgraded.pages.front().text == android_revision->pages.front().text);
+  } else {
+    check_pages(saved.front().pages);
+  }
 }
 
 TEST_CASE(

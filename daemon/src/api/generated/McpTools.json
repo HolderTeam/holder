@@ -1906,7 +1906,19 @@
                   }
                 ],
                 "title": "Title",
-                "description": "The translation of the title on the pinned extraction revision."
+                "description": "The translation of the original title identified by source_title."
+              },
+              "source_title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Source Title",
+                "description": "The original title translated by the caller, independently of the page revision."
               }
             },
             "additionalProperties": false,
@@ -2085,7 +2097,19 @@
                   }
                 ],
                 "title": "Title",
-                "description": "The translation of the title on the pinned extraction revision."
+                "description": "The translation of the original title identified by source_title."
+              },
+              "source_title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Source Title",
+                "description": "The original title translated by the caller, independently of the page revision."
               },
               "resource_id": {
                 "$ref": "#/$defs/ResourceId",
@@ -4467,7 +4491,19 @@
                   }
                 ],
                 "title": "Title",
-                "description": "The translation of the title on the pinned extraction revision."
+                "description": "The translation of the original title identified by source_title."
+              },
+              "source_title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Source Title",
+                "description": "The original title translated by the caller, independently of the page revision."
               },
               "resource_id": {
                 "$ref": "#/$defs/ResourceId",

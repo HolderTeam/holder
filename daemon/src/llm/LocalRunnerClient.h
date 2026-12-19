@@ -20,6 +20,10 @@ class LocalRunnerClient final : public RunnerClient {
   RunnerPullJob start_pull(const std::string& model) override;
   std::optional<RunnerPullJob> get_pull(const std::string& job_id) const override;
   std::vector<RunnerPullJob> list_pulls() const override;
+  std::optional<std::string> generate_document_title(
+      const std::string& prompt,
+      const std::atomic<bool>& stop
+  ) override;
   bool stream_generate(
       const std::string& model,
       const std::string& prompt,

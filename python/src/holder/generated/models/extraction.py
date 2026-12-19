@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
 
+from ..types import UNSET, Unset
+
 if TYPE_CHECKING:
+    from ..models.document_title import DocumentTitle
     from ..models.extraction_page import ExtractionPage
     from ..models.extraction_provenance import ExtractionProvenance
     from ..models.extraction_source import ExtractionSource
@@ -26,6 +29,7 @@ class Extraction:
         provenance (ExtractionProvenance): The operation, tool and settings that produced this revision.
         pages (list[ExtractionPage]): All pages in source order, including pages with empty text.
         created_at (int): When the extraction was saved.
+        title (DocumentTitle | None | Unset): The title accepted for the source asset, when available.
     """
 
     extraction_id: str
@@ -34,8 +38,11 @@ class Extraction:
     provenance: ExtractionProvenance
     pages: list[ExtractionPage]
     created_at: int
+    title: DocumentTitle | None | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.document_title import DocumentTitle
+
         extraction_id = self.extraction_id
 
         project_id = self.project_id
@@ -51,6 +58,14 @@ class Extraction:
 
         created_at = self.created_at
 
+        title: dict[str, Any] | None | Unset
+        if isinstance(self.title, Unset):
+            title = UNSET
+        elif isinstance(self.title, DocumentTitle):
+            title = self.title.to_dict()
+        else:
+            title = self.title
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -63,11 +78,14 @@ class Extraction:
                 "created_at": created_at,
             }
         )
+        if title is not UNSET:
+            field_dict["title"] = title
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.document_title import DocumentTitle
         from ..models.extraction_page import ExtractionPage
         from ..models.extraction_provenance import ExtractionProvenance
         from ..models.extraction_source import ExtractionSource
@@ -90,6 +108,23 @@ class Extraction:
 
         created_at = d.pop("created_at")
 
+        def _parse_title(data: object) -> DocumentTitle | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                title_type_0 = DocumentTitle.from_dict(data)
+
+                return title_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(DocumentTitle | None | Unset, data)
+
+        title = _parse_title(d.pop("title", UNSET))
+
         extraction = cls(
             extraction_id=extraction_id,
             project_id=project_id,
@@ -97,6 +132,7 @@ class Extraction:
             provenance=provenance,
             pages=pages,
             created_at=created_at,
+            title=title,
         )
 
         return extraction

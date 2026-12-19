@@ -25,7 +25,6 @@ namespace holder::translation {
 namespace {
 
 constexpr std::size_t sample_bytes = 768;
-constexpr int minimum_letters = 120;
 constexpr auto undetermined = "Could not determine the source language. Choose it explicitly.";
 
 bool continuation(char byte) { return (static_cast<unsigned char>(byte) & 0xc0U) == 0x80U; }
@@ -39,7 +38,7 @@ std::string_view sample(std::string_view text, std::size_t start) {
   return text.substr(start, end - start);
 }
 
-bool worth_classifying(std::string_view text) {
+bool worth_classifying(std::string_view text, int minimum_letters) {
   return std::ranges::count_if(text, [](unsigned char byte) {
            return (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') || byte >= 0xc2U;
          }) >= minimum_letters;
@@ -132,7 +131,8 @@ SourceLanguageDetector::SourceLanguageDetector()
 std::string SourceLanguageDetector::detect(
     std::span<const holder::contract::ExtractionPage> pages,
     InconclusiveWindows inconclusive,
-    LanguageDetectionEvidence& evidence
+    LanguageDetectionEvidence& evidence,
+    int minimum_letters
 ) {
   evidence = {};
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
@@ -149,7 +149,7 @@ std::string SourceLanguageDetector::detect(
       windows[2] = sample(page.text, page.text.size() - sample_bytes);
     }
     for (auto& window : windows)
-      if (!worth_classifying(window)) window = {};
+      if (!worth_classifying(window, minimum_letters)) window = {};
     if (std::ranges::any_of(windows, [](auto window) {
           return !window.empty();
         }))
@@ -202,10 +202,22 @@ std::string SourceLanguageDetector::detect(
 #else
   (void)pages;
   (void)inconclusive;
+  (void)minimum_letters;
   throw SourceLanguageError(
       "Language detection is unavailable on this daemon. Choose a source language."
   );
 #endif
+}
+
+std::optional<std::string> detect_title_language(const std::string& title) {
+  const holder::contract::ExtractionPage sample{1, title};
+  LanguageDetectionEvidence evidence;
+  try {
+    return SourceLanguageDetector{}
+        .detect({&sample, 1}, InconclusiveWindows::SkipWithEnglishPreference, evidence, 16);
+  } catch (const SourceLanguageError&) {
+    return std::nullopt;
+  }
 }
 
 } // namespace holder::translation

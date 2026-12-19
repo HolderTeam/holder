@@ -58,12 +58,13 @@ internal suspend fun translatePages(
 internal suspend fun translateDocumentTitle(
     context: Context,
     title: String?,
-    source: String?,
     target: String,
 ): String? {
-    if (title == null || source == null) return null
-    if (source == target) return title
+    if (title == null) return null
     return try {
+        val estimate = identifyLanguage(context, title) as? LanguageEstimate.Confident ?: return null
+        val source = translatableLanguage(estimate.language.languageTag) ?: return null
+        if (source == target) return title
         translatePages(context, listOf(ExtractionPage(1, title)), source, target)
             .single().text.ifBlank { null }
     } catch (cancelled: kotlinx.coroutines.CancellationException) {

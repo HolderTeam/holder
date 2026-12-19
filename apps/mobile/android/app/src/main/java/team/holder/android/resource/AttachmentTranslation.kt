@@ -120,7 +120,8 @@ internal suspend fun translateAttachmentText(
         project,
         NewTranslation(
             pinned.source, target, pages, ML_KIT_TRANSLATION.copy(sourceLanguage = plan.source),
-            title = translateDocumentTitle(context, pinned.title, plan.source, target),
+            title = translateDocumentTitle(context, pinned.title, target),
+            sourceTitle = pinned.title,
         ),
     )
     AttachmentTranslationNeeds.clear(context, project, extractionId)

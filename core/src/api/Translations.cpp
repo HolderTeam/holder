@@ -9,6 +9,7 @@
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "resource/AssetLookup.h"
+#include "resource/DocumentTitle.h"
 #include "resource/ExtractionStore.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
@@ -35,6 +36,7 @@ constexpr auto source_asset = "translation.source.asset_id";
 constexpr auto language = "translation.target_language";
 constexpr auto pages = "translation.pages";
 constexpr auto title = "translation.title";
+constexpr auto title_source = "translation.title_source";
 constexpr auto unclassified_pages = "translation.unclassified_pages";
 constexpr auto processor = "translation.processor";
 constexpr auto processor_version = "translation.processor_version";
@@ -195,9 +197,19 @@ std::optional<Translation> save_translation(
       if (!source || source->revision_oid != translation.source.revision_oid) return std::nullopt;
     }
     const auto extraction = validate_source(*current, translation);
-    if (!extraction.title ||
-        (translation.title && translation.title->find_first_not_of(" \t\r\n") == std::string::npos))
+    auto effective_title = extraction.title;
+    if (const auto owner =
+            holder::resource::ResourceRepo(context.db).get_bundle(extraction.source.resource_id);
+        owner && owner->resource.project_id == project_id)
+      effective_title = holder::resource::effective_document_title(*owner, extraction);
+    if (!translation.source_title && extraction.title)
+      translation.source_title = extraction.title->text;
+    if (!translation.title || !effective_title ||
+        translation.source_title != effective_title->text ||
+        translation.title->find_first_not_of(" \t\r\n") == std::string::npos) {
       translation.title.reset();
+      translation.source_title.reset();
+    }
 
     const auto id =
         automatic
@@ -234,7 +246,10 @@ std::optional<Translation> save_translation(
         {}
     };
     auto& metadata = bundle.resource.metadata;
-    if (translation.title) metadata[title] = {*translation.title};
+    if (translation.title) {
+      metadata[title] = {*translation.title};
+      metadata[title_source] = {*translation.source_title};
+    }
     if (holder::resource::translatable_operation(extraction.provenance.operation)) {
       metadata[attachment_resource] = {extraction.source.resource_id};
       metadata[attachment_hash] = {extraction.source.plaintext_sha256};
@@ -308,7 +323,8 @@ Translation get_translation(
        field(metadata, model),
        field(metadata, instructions),
        field(metadata, source_language)},
-      field(metadata, title)
+      field(metadata, title),
+      field(metadata, title_source)
   };
   if (!holder::resource::valid_extraction_reference(value.source))
     throw DataCorrupted("Invalid saved translation source reference");
@@ -387,6 +403,10 @@ PinnedExtraction pin_extraction(
     // One commit for both the reference and the text, so a concurrent save cannot split them.
     auto source = holder::resource::current_extraction_revision(repo, extraction_id);
     auto extraction = holder::resource::read_extraction_revision(repo, *project, source);
+    if (const auto owner =
+            holder::resource::ResourceRepo(context.db).get_bundle(extraction.source.resource_id);
+        owner && owner->resource.project_id == project_id)
+      extraction.title = holder::resource::effective_document_title(*owner, extraction);
     // C clients read text up to the first NUL. Refuse rather than pin text they cannot see.
     for (const auto& page : extraction.pages) {
       if (page.text.find('\0') != std::string::npos)

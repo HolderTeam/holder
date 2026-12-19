@@ -1,6 +1,9 @@
 #include "resource/DocumentTitle.h"
+#include "project/ProjectRepo.h"
+#include "resource/ResourceStore.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <regex>
 
@@ -51,6 +54,41 @@ bool meaningful(const std::string& title) {
   return !folded.ends_with(".pdf") && !folded.starts_with("microsoft word -") &&
          !folded.starts_with("microsoft powerpoint -") && !std::regex_match(title, placeholder) &&
          !std::regex_match(title, identifier);
+}
+
+int priority(std::string_view method) {
+  constexpr std::array<std::string_view, 5>
+      methods{"user", "pdf_metadata", "filename", "page_layout", "model"};
+  return static_cast<int>(std::ranges::find(methods, method) - methods.begin());
+}
+
+auto pdf_asset(
+    const holder::model::ResourceBundle& owner,
+    const contract::ExtractionSource& source
+) {
+  return std::ranges::find_if(owner.assets, [&](const auto& asset) {
+    return asset.asset_id == source.asset_id && asset.plaintext_sha256 == source.plaintext_sha256 &&
+           asset.media_type == "application/pdf";
+  });
+}
+
+std::string evidence_key(const contract::ExtractionSource& source) {
+  return "pdf.title." + source.asset_id;
+}
+
+std::string checked_key(const contract::ExtractionSource& source) {
+  return "pdf.title_metadata_checked." + source.asset_id;
+}
+
+std::optional<contract::DocumentTitle> saved_evidence(
+    const holder::model::ResourceBundle& owner,
+    const contract::ExtractionSource& source
+) {
+  const auto entry = owner.resource.metadata.find(evidence_key(source));
+  if (entry == owner.resource.metadata.end() || entry->second.size() != 3 ||
+      entry->second[0] != source.plaintext_sha256 || entry->second[1].empty())
+    return std::nullopt;
+  return contract::DocumentTitle{entry->second[1], entry->second[2]};
 }
 
 } // namespace
@@ -149,6 +187,66 @@ std::optional<contract::DocumentTitle> resolve_document_title(
     candidates.erase(selected);
   }
   return std::nullopt;
+}
+
+std::optional<contract::DocumentTitle> effective_document_title(
+    const holder::model::ResourceBundle& owner,
+    const contract::Extraction& extraction
+) {
+  const auto asset = pdf_asset(owner, extraction.source);
+  if (asset == owner.assets.end()) return extraction.title;
+  if (owner.assets.size() == 1 && owner.resource.label != asset->original_filename &&
+      !trim(owner.resource.label).empty())
+    return contract::DocumentTitle{trim(owner.resource.label), "user"};
+  const auto evidence = saved_evidence(owner, extraction.source);
+  if (evidence &&
+      (!extraction.title || priority(evidence->method) < priority(extraction.title->method)))
+    return evidence;
+  return extraction.title;
+}
+
+bool pdf_metadata_checked(
+    const holder::model::ResourceBundle& owner,
+    const contract::ExtractionSource& source
+) {
+  const auto entry = owner.resource.metadata.find(checked_key(source));
+  return entry != owner.resource.metadata.end() && entry->second.size() == 1 &&
+         entry->second.front() == source.plaintext_sha256;
+}
+
+bool save_document_title_evidence(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const contract::ExtractionSource& source,
+    const std::optional<contract::DocumentTitle>& title,
+    bool metadata_checked
+) {
+  const auto project = holder::project::ProjectRepo(db).get(project_id);
+  if (!project) return false;
+  const auto guard = git.lock_operation(project->root_path);
+  const auto current = holder::project::ProjectRepo(db).get(project_id);
+  if (!current || current->root_path != project->root_path) return false;
+  ResourceStore store(db, nullptr, &git);
+  auto owner = store.get(source.resource_id);
+  if (!owner || owner->resource.project_id != project_id) return false;
+  const auto asset = pdf_asset(*owner, source);
+  if (asset == owner->assets.end()) return false;
+  bool changed = false;
+  if (metadata_checked && !pdf_metadata_checked(*owner, source)) {
+    owner->resource.metadata[checked_key(source)] = {source.plaintext_sha256};
+    changed = true;
+  }
+  const auto existing = saved_evidence(*owner, source);
+  const bool renamed = owner->assets.size() == 1 &&
+                       owner->resource.label != asset->original_filename;
+  if (!renamed && title && (!existing || priority(title->method) < priority(existing->method))) {
+    owner->resource
+        .metadata[evidence_key(source)] = {source.plaintext_sha256, title->text, title->method};
+    changed = true;
+  }
+  if (changed) store.restore_metadata(owner->resource, "Update PDF title evidence");
+  return changed;
 }
 
 } // namespace holder::resource
