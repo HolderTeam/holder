@@ -6,8 +6,9 @@
 
 namespace holder::contract {
 
-Tokenization tokenize(std::string input, std::optional<std::string>, TokenizeScheme) {
+Tokenization tokenize(const TokenizeRequest& request) {
   // index is the only scheme, and it doesn't depend on language.
+  const auto& input = request.text;
   if (input.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))
     throw InvalidArgument("Text is too long to tokenize.");
   Tokenization result{TokenizationScheme::Index, std::nullopt, {}};

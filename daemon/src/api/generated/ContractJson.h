@@ -970,6 +970,22 @@ template <> struct codec<holder::contract::ObserveFactKind> {
   }
 };
 
+template <> struct codec<holder::contract::TokenizeRequestScheme> {
+  static json encode(holder::contract::TokenizeRequestScheme value) {
+    switch (value) {
+    case holder::contract::TokenizeRequestScheme::Index:
+      return "index";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::TokenizeRequestScheme decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "index") return holder::contract::TokenizeRequestScheme::Index;
+    throw std::invalid_argument("must be one of index");
+  }
+};
+
 template <> struct codec<holder::contract::NewStorageLocationProvider> {
   static json encode(holder::contract::NewStorageLocationProvider value) {
     switch (value) {
@@ -1702,6 +1718,10 @@ template <> struct codec<holder::contract::Action> {
 template <> struct codec<holder::contract::PlanningRequest> {
   static json encode(const holder::contract::PlanningRequest& value);
   static holder::contract::PlanningRequest decode(const json& value);
+};
+template <> struct codec<holder::contract::TokenizeRequest> {
+  static json encode(const holder::contract::TokenizeRequest& value);
+  static holder::contract::TokenizeRequest decode(const json& value);
 };
 template <> struct codec<holder::contract::NewStorageLocation> {
   static json encode(const holder::contract::NewStorageLocation& value);
@@ -9799,6 +9819,52 @@ inline holder::contract::PlanningRequest codec<holder::contract::PlanningRequest
     );
   } else {
     throw std::invalid_argument("max_expansions is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::TokenizeRequest>::encode(
+    const holder::contract::TokenizeRequest& value
+) {
+  json result = json::object();
+  result["text"] = codec<std::string>::encode(value.text);
+  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  result["scheme"] = codec<holder::contract::TokenizeRequestScheme>::encode(value.scheme);
+  return result;
+}
+inline holder::contract::TokenizeRequest codec<holder::contract::TokenizeRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a TokenizeRequest object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "text" && it.key() != "language" && it.key() != "scheme")
+      throw std::invalid_argument("TokenizeRequest has no field " + it.key());
+  holder::contract::TokenizeRequest out;
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("scheme") && !value.at("scheme").is_null()) {
+    const auto& item = value.at("scheme");
+    out.scheme = decode_field<holder::contract::TokenizeRequestScheme>(item, "scheme");
+  } else {
+    throw std::invalid_argument("scheme is required and must not be null");
   }
   return out;
 }

@@ -8,6 +8,17 @@ type TokenScheme = Literal["index"]
 """A named way of splitting and normalising text. index does what Holder's search index does."""
 
 
+class TokenizeRequest(Record):
+    """Text to split into tokens, and how."""
+
+    text: str
+    """The text to split."""
+    language: Annotated[str, Field(min_length=1)] | None
+    """The text's language, or null to process it without one. Required: the caller chooses."""
+    scheme: TokenScheme
+    """The scheme to split and normalise with."""
+
+
 class Token(Record):
     """One token of the input text."""
 

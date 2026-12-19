@@ -273,6 +273,17 @@ struct PlanningRequest {
   std::int32_t max_expansions{}; ///< Maximum number of projected States expanded.
 };
 
+/// The scheme to split and normalise with.
+enum class TokenizeRequestScheme { Index };
+
+/// Text to split into tokens, and how.
+struct TokenizeRequest {
+  std::string text; ///< The text to split.
+  std::optional<std::string> language; ///< The text's language, or null to process it without one.
+                                       ///< Required: the caller chooses.
+  TokenizeRequestScheme scheme; ///< The scheme to split and normalise with.
+};
+
 /// Storage provider kind.
 enum class NewStorageLocationProvider { LocalDirectory, S3Compatible, GoogleDrive };
 
@@ -1998,18 +2009,12 @@ void error_destroy(holder_error* error) noexcept;
 /// The operation does not execute Actions or mutate the input State.
 Plan plan_actions(const PlanningRequest& request);
 
-enum class TokenizeScheme { Index };
-
-/// Split input text into tokens with a named scheme.
+/// Split text into tokens with a named scheme.
 /// The caller chooses the language. Null asks for processing without one; core never
 /// substitutes a device setting such as the primary language. index splits and normalises
 /// text as Holder's search index does, so its normalised tokens are the terms search
 /// matches. It does not depend on language and reports none.
-Tokenization tokenize(
-    std::string input,
-    std::optional<std::string> language,
-    TokenizeScheme scheme
-);
+Tokenization tokenize(const TokenizeRequest& request);
 
 /// List a project's storage declarations, with this device's binding status and preferred location.
 /// Locations are most recently updated first. A project with none, or one this device does not

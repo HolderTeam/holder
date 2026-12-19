@@ -1,12 +1,13 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
-enum class TokenizeScheme(val value: String) {
+/** The scheme that produced the tokens. */
+enum class TokenizationScheme(val value: String) {
     INDEX("index"),
 }
 
-/** The scheme that produced the tokens. */
-enum class TokenizationScheme(val value: String) {
+/** The scheme to split and normalise with. */
+enum class TokenizeRequestScheme(val value: String) {
     INDEX("index"),
 }
 
@@ -32,6 +33,16 @@ data class Tokenization(
     val tokens: List<Token>,
 )
 
+/** Text to split into tokens, and how. */
+data class TokenizeRequest(
+    /** The text to split. */
+    val text: String,
+    /** The text's language, or null to process it without one. Required: the caller chooses. */
+    val language: String? = null,
+    /** The scheme to split and normalise with. */
+    val scheme: TokenizeRequestScheme,
+)
+
 /** The text operations of core's C API. Each fails with a [ContractException]. */
 object Text {
     init {
@@ -39,15 +50,13 @@ object Text {
     }
 
     /**
-     * Split input text into tokens with a named scheme.
+     * Split text into tokens with a named scheme.
      * The caller chooses the language. Null asks for processing without one; core never
      * substitutes a device setting such as the primary language. index splits and normalises
      * text as Holder's search index does, so its normalised tokens are the terms search
      * matches. It does not depend on language and reports none.
      */
     external fun tokenize(
-        input: String,
-        language: String? = null,
-        scheme: TokenizeScheme,
+        request: TokenizeRequest,
     ): Tokenization
 }

@@ -439,6 +439,21 @@ typedef struct holder_planning_request {
   int32_t max_expansions; /* Maximum number of projected States expanded. */
 } holder_planning_request;
 
+/* The scheme to split and normalise with. */
+typedef enum holder_tokenize_request_scheme {
+  HOLDER_TOKENIZE_REQUEST_SCHEME_INDEX = 1,
+  HOLDER_TOKENIZE_REQUEST_SCHEME_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_tokenize_request_scheme;
+
+/* Text to split into tokens, and how. */
+typedef struct holder_tokenize_request {
+  const char* text; /* The text to split. */
+  const char* language; /* The text's language, or null to process it without one. Required: the
+                           caller chooses. May be NULL. */
+  holder_tokenize_request_scheme scheme; /* The scheme to split and normalise with. */
+} holder_tokenize_request;
+
 /* Storage provider kind. */
 typedef enum holder_new_storage_location_provider {
   HOLDER_NEW_STORAGE_LOCATION_PROVIDER_LOCAL_DIRECTORY = 1,
@@ -2706,23 +2721,14 @@ int holder_plan_actions(
     holder_error** out_error
 );
 
-typedef enum holder_tokenize_scheme {
-  HOLDER_TOKENIZE_SCHEME_INDEX = 1,
-  HOLDER_TOKENIZE_SCHEME_MAX_ENUM =
-      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
-} holder_tokenize_scheme;
-
-/* Split input text into tokens with a named scheme.
+/* Split text into tokens with a named scheme.
  * The caller chooses the language. Null asks for processing without one; core never
  * substitutes a device setting such as the primary language. index splits and normalises
  * text as Holder's search index does, so its normalised tokens are the terms search
  * matches. It does not depend on language and reports none.
- * language: May be NULL.
  */
 int holder_tokenize(
-    const char* input,
-    const char* language,
-    holder_tokenize_scheme scheme,
+    const holder_tokenize_request* request,
     holder_arena* arena,
     const holder_tokenization** out_tokenization,
     holder_error** out_error

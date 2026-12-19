@@ -56,7 +56,7 @@ std::vector<std::string> indexed_terms(const std::string& text) {
 
 TEST_CASE("The index scheme gives UTF-8 spans and the search index's terms", "[text]") {
   const std::string text = "Café Straße, NAÏVE 3.5!";
-  const auto result = tokenize(text, std::nullopt, TokenizeScheme::Index);
+  const auto result = tokenize({text, std::nullopt, TokenizeRequestScheme::Index});
   CHECK(result.scheme == TokenizationScheme::Index);
   CHECK_FALSE(result.language.has_value());
   CHECK(normalized(result) == std::vector<std::string>{"cafe", "straße", "naive", "3", "5"});
@@ -80,13 +80,16 @@ TEST_CASE("The index scheme matches what SQLite stores in a search table", "[tex
         "😀 emoji—dash",
         ""}) {
     CAPTURE(text);
-    CHECK(normalized(tokenize(text, std::nullopt, TokenizeScheme::Index)) == indexed_terms(text));
+    CHECK(
+        normalized(tokenize({text, std::nullopt, TokenizeRequestScheme::Index})) ==
+        indexed_terms(text)
+    );
   }
 }
 
 TEST_CASE("The index scheme keeps whole characters of a term search shortens", "[text]") {
   const std::string ascii(40000, 'a');
-  const auto long_ascii = tokenize(ascii, std::nullopt, TokenizeScheme::Index);
+  const auto long_ascii = tokenize({ascii, std::nullopt, TokenizeRequestScheme::Index});
   REQUIRE(long_ascii.tokens.size() == 1);
   CHECK(long_ascii.tokens[0].normalized == indexed_terms(ascii).at(0));
   CHECK(long_ascii.tokens[0].normalized.size() == 32768);
@@ -96,7 +99,7 @@ TEST_CASE("The index scheme keeps whole characters of a term search shortens", "
   std::string cyrillic = "a";
   for (int i = 0; i < 20000; ++i)
     cyrillic += "ж";
-  const auto long_cyrillic = tokenize(cyrillic, std::nullopt, TokenizeScheme::Index);
+  const auto long_cyrillic = tokenize({cyrillic, std::nullopt, TokenizeRequestScheme::Index});
   REQUIRE(long_cyrillic.tokens.size() == 1);
   const auto& term = long_cyrillic.tokens[0].normalized;
   CHECK(term.size() == 32767);
@@ -105,7 +108,7 @@ TEST_CASE("The index scheme keeps whole characters of a term search shortens", "
 }
 
 TEST_CASE("The index scheme ignores the language and reports none", "[text]") {
-  const auto result = tokenize("Généralement", "fr", TokenizeScheme::Index);
+  const auto result = tokenize({"Généralement", "fr", TokenizeRequestScheme::Index});
   CHECK_FALSE(result.language.has_value());
   CHECK(normalized(result) == std::vector<std::string>{"generalement"});
 }
@@ -135,10 +138,8 @@ TEST_CASE("tokenize through the C API", "[text][c-api]") {
   const holder_tokenization* result = nullptr;
   holder_error* error = nullptr;
   REQUIRE(arena != nullptr);
-  REQUIRE(
-      holder_tokenize("Hello wörld", "en", HOLDER_TOKENIZE_SCHEME_INDEX, arena, &result, &error) ==
-      HOLDER_OK
-  );
+  holder_tokenize_request request{"Hello wörld", "en", HOLDER_TOKENIZE_REQUEST_SCHEME_INDEX};
+  REQUIRE(holder_tokenize(&request, arena, &result, &error) == HOLDER_OK);
   REQUIRE(result != nullptr);
   CHECK(result->scheme == HOLDER_TOKENIZATION_SCHEME_INDEX);
   CHECK(result->language == nullptr);
@@ -148,22 +149,12 @@ TEST_CASE("tokenize through the C API", "[text][c-api]") {
   CHECK(result->tokens.items[1].start == 6);
   CHECK(result->tokens.items[1].end == 12);
 
-  CHECK(
-      holder_tokenize("text", "", HOLDER_TOKENIZE_SCHEME_INDEX, arena, &result, &error) ==
-      HOLDER_ERROR_INVALID_ARGUMENT
-  );
+  request = {"text", "", HOLDER_TOKENIZE_REQUEST_SCHEME_INDEX};
+  CHECK(holder_tokenize(&request, arena, &result, &error) == HOLDER_ERROR_INVALID_ARGUMENT);
   holder_error_destroy(error);
   error = nullptr;
-  CHECK(
-      holder_tokenize(
-          "text",
-          nullptr,
-          static_cast<holder_tokenize_scheme>(99),
-          arena,
-          &result,
-          &error
-      ) == HOLDER_ERROR_INVALID_ARGUMENT
-  );
+  request = {"text", nullptr, static_cast<holder_tokenize_request_scheme>(99)};
+  CHECK(holder_tokenize(&request, arena, &result, &error) == HOLDER_ERROR_INVALID_ARGUMENT);
   holder_error_destroy(error);
   holder_arena_free(arena);
 }

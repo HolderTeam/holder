@@ -682,6 +682,7 @@ contract::Observe from_c(const holder_observe& value);
 contract::Effect from_c(const holder_effect& value);
 contract::Action from_c(const holder_action& value);
 contract::PlanningRequest from_c(const holder_planning_request& value);
+contract::TokenizeRequest from_c(const holder_tokenize_request& value);
 contract::NewStorageLocation from_c(const holder_new_storage_location& value);
 contract::StorageLocationUpdate from_c(const holder_storage_location_update& value);
 contract::CardReferenceResolveRequest from_c(const holder_card_reference_resolve_request& value);
@@ -3198,6 +3199,20 @@ contract::PlanningRequest from_c(const holder_planning_request& value) {
   return out;
 }
 
+contract::TokenizeRequest from_c(const holder_tokenize_request& value) {
+  contract::TokenizeRequest out;
+  out.text = text(value.text, "tokenize_request.text", 0, SIZE_MAX);
+  out.language = optional_text(value.language, "tokenize_request.language", 1, SIZE_MAX);
+  switch (value.scheme) {
+  case HOLDER_TOKENIZE_REQUEST_SCHEME_INDEX:
+    out.scheme = contract::TokenizeRequestScheme::Index;
+    break;
+  default:
+    throw ArgumentError("tokenize_request.scheme is not a holder_tokenize_request_scheme value");
+  }
+  return out;
+}
+
 contract::NewStorageLocation from_c(const holder_new_storage_location& value) {
   contract::NewStorageLocation out;
   out.location_id =
@@ -4061,9 +4076,7 @@ int holder_plan_actions(
 }
 
 int holder_tokenize(
-    const char* input,
-    const char* language,
-    holder_tokenize_scheme scheme,
+    const holder_tokenize_request* request,
     holder_arena* arena,
     const holder_tokenization** out_tokenization,
     holder_error** out_error
@@ -4071,18 +4084,10 @@ int holder_tokenize(
   return guarded(arena, out_error, [&] {
     require(out_tokenization != nullptr, "out_tokenization must not be null");
     *out_tokenization = nullptr;
-    const auto input_value = text(input, "input", 0, SIZE_MAX);
-    const auto language_value = optional_text(language, "language", 1, SIZE_MAX);
-    contract::TokenizeScheme scheme_value;
-    switch (scheme) {
-    case HOLDER_TOKENIZE_SCHEME_INDEX:
-      scheme_value = contract::TokenizeScheme::Index;
-      break;
-    default:
-      throw ArgumentError("scheme is not a holder_tokenize_scheme value");
-    }
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
     auto* out = make<holder_tokenization>(arena);
-    *out = to_c(arena, contract::tokenize(input_value, language_value, scheme_value));
+    *out = to_c(arena, contract::tokenize(request_value));
     *out_tokenization = out;
   });
 }
