@@ -14296,6 +14296,16 @@
               }
             }
           },
+          "413": {
+            "description": "The body exceeds 100,000 bytes, which keeps the response to at most 50,000 tokens. Split longer texts, by paragraph or page, and call again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Unexpected failure.",
             "content": {
