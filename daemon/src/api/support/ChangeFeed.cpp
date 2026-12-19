@@ -75,6 +75,8 @@ const Query kQueries[] = {
     {"resource",
      "SELECT m.resource_id, r.project_id, "
      "CASE WHEN r.type = 'extraction' AND m.property = 'extraction.source.resource_id' "
+     "AND m.value_index = 0 THEN m.value END, "
+     "CASE WHEN r.type = 'holder.translation' AND m.property = 'translation.source.resource_id' "
      "AND m.value_index = 0 THEN m.value END, m.* "
      "FROM resource_metadata m JOIN resources r USING(resource_id) "
      "ORDER BY m.resource_id, property, value_index",
@@ -156,9 +158,11 @@ ChangeFeed::Snapshot ChangeFeed::snapshot() {
         if (query.row_type == RowType::Asset &&
             holder::resource::is_extractable(value(stmt.get(), 2).get<std::string>())) {
           result.extractable_resources.emplace(std::get<2>(key), std::get<1>(key));
-        } else if (query.row_type == RowType::ResourceMetadata &&
-                   sqlite3_column_type(stmt.get(), 2) != SQLITE_NULL) {
-          result.extraction_sources.emplace(key, value(stmt.get(), 2).get<std::string>());
+        } else if (query.row_type == RowType::ResourceMetadata) {
+          if (sqlite3_column_type(stmt.get(), 2) != SQLITE_NULL)
+            result.extraction_sources.emplace(key, value(stmt.get(), 2).get<std::string>());
+          if (sqlite3_column_type(stmt.get(), 3) != SQLITE_NULL)
+            result.translation_sources.emplace(key, value(stmt.get(), 3).get<std::string>());
         }
         auto it = digests.find(key);
         if (it == digests.end()) {
@@ -254,11 +258,20 @@ void ChangeFeed::poll(
   for (const auto& id : affected_resources)
     extraction_changed(id);
   if (translation_changed) {
+    std::set<std::string> affected_extractions;
     for (const auto& [key, owner] : current.extraction_sources) {
       const auto& [kind, id, project] = key;
       if (changed.contains(key) || changed.contains(Key{kind, owner, project}))
-        translation_changed(id);
+        affected_extractions.insert(id);
     }
+    for (const auto& key : changed) {
+      const auto source = current.translation_sources.find(key);
+      if (source == current.translation_sources.end()) continue;
+      if (current.extraction_sources.contains(Key{"resource", source->second, std::get<2>(key)}))
+        affected_extractions.insert(source->second);
+    }
+    for (const auto& id : affected_extractions)
+      translation_changed(id);
   }
   previous_ = std::move(current);
   version_ = current_version;
