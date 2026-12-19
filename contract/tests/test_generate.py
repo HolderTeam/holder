@@ -387,7 +387,13 @@ def with_record_results(ir):
              "returns": {"kind": "list", "items": {"kind": "named", "name": "Token"}}},
             {"name": "describe", "summary": "A whole result.", "description": None,
              "parameters": [{"name": "status", "type": {"kind": "string"}}],
-             "returns": {"kind": "named", "name": "Tokenization"}}]}]
+             "returns": {"kind": "named", "name": "Tokenization"}},
+            # Parameters named as the C names the result code uses, which must not hide them.
+            {"name": "shadow", "summary": "Names the generated code uses.", "description": None,
+             "parameters": [{"name": name, "type": {"kind": "string"}} for name in
+                            ("holder_arena", "holder_arena_new", "holder_arena_free", "holder_token_list",
+                             "holder")],
+             "returns": {"kind": "list", "items": {"kind": "named", "name": "Token"}}}]}]
     ir["operations"] = [op for op in ir["operations"] if not op.get("host")] + [{
         "name": "register_text_segmenter", "source": "interface/text/operations.py",
         "summary": "Install the segmenter.", "description": None, "parameters": [], "returns": {"kind": "none"},
@@ -431,12 +437,19 @@ static int describe(void* user_data, const char* text, holder_arena* arena, stru
     return 0;
 }
 
+static int shadow(void* user_data, const char* holder_arena, const char* holder_arena_new,
+                  const char* holder_arena_free, const char* holder_token_list, const char* holder,
+                  struct holder_arena* arena, struct holder_token_list* out, char** out_error) {
+    (void)holder_arena_new, (void)holder_arena_free, (void)holder_token_list, (void)holder;
+    return segment(user_data, holder_arena, arena, out, out_error);
+}
+
 int main(void) {
     holder_arena* arena = holder_arena_new();
     printf("%d %d\n", holder_arena_alloc(NULL, 1) == NULL, holder_arena_alloc(arena, 0) != NULL);
     printf("%d\n", holder_arena_alloc(arena, (size_t)-1) == NULL);
     holder_arena_free(arena);
-    holder_text_segmenter_callbacks callbacks = {segment, describe};
+    holder_text_segmenter_callbacks callbacks = {segment, describe, shadow};
     holder_error* error = NULL;
     if (holder_register_text_segmenter(&callbacks, NULL, NULL, &error) != HOLDER_OK) return 1;
     run("a b");
@@ -466,6 +479,7 @@ extern "C" void run(const char* text) {
       std::printf("%d-%d %s %s\n", token.start, token.end, token.text.c_str(), token.normalized.c_str());
     const auto whole = segmenter->describe(text);
     std::printf("%s %zu\n", whole.language ? whole.language->c_str() : "null", whole.tokens.size());
+    std::printf("%zu\n", segmenter->shadow(text, "", "", "", "").size());
   } catch (const std::exception& error) {
     std::printf("%s\n", error.what());
   }
@@ -502,7 +516,7 @@ def test_a_host_returns_records_built_in_core_arena(tmp_path):
     result = subprocess.run([str(tmp_path / "host")], capture_output=True, text=True, check=True)
     assert result.stdout.splitlines() == [
         "1 1", "1",
-        "0-1 A a", "2-3 B b", "null 1",
+        "0-1 A a", "2-3 B b", "null 1", "2",
         # A result gets the checks an argument does; a bad one is the host's failure.
         "TextSegmenter.segment: token.normalized must not be null",
         "TextSegmenter.segment: token.start must be from 0 to 2147483647",

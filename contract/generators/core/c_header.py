@@ -64,7 +64,8 @@ def host_callback(types: CoreTypes, interface, method) -> str:
     result = types.resolve(method.returns).type
     if record := types.host_record_result(method.returns):
         instance, listed = record
-        args += ["holder_arena* arena", f"struct {instance.c_name}{'_list' if listed else ''}* out_value"]
+        # Struct tags, which a parameter's name cannot hide.
+        args += ["struct holder_arena* arena", f"struct {instance.c_name}{'_list' if listed else ''}* out_value"]
     elif isinstance(result, NullableType):
         if types.resolve(result.value).type.kind == "int64":
             args += ["int64_t* out_value", "int* out_present"]

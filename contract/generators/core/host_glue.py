@@ -60,10 +60,11 @@ def generate_host_glue(types: CoreTypes) -> str:
                                      f"{parameter.name}.c_str()" if kind == "string" else parameter.name)
             out += [f"  {returns} {method.name}({', '.join(params)}) override {{"]
             if record:
-                out += ["    std::unique_ptr<holder_arena, decltype(&holder_arena_free)> arena_(holder_arena_new(),",
-                        "                                                                &holder_arena_free);",
+                # Qualified, so a parameter of the same name cannot hide them.
+                out += ["    std::unique_ptr<::holder_arena, decltype(&::holder_arena_free)> arena_(::holder_arena_new(),",
+                        "                                                                    &::holder_arena_free);",
                         "    if (!arena_) throw std::bad_alloc();",
-                        f"    {record[0].c_name}{'_list' if record[1] else ''} value_{{}};"]
+                        f"    ::{record[0].c_name}{'_list' if record[1] else ''} value_{{}};"]
                 call_args += ["arena_.get()", "&value_"]
             elif nullable and value_kind == "int64":
                 out += ["    int64_t value_ = 0;", "    int present_ = 0;"]
@@ -95,7 +96,7 @@ def generate_host_glue(types: CoreTypes) -> str:
             else:
                 out += [f'    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "{fallback}");']
             if record:
-                out += ["    try {", "      return holder::contract::detail::host_result(value_);",
+                out += ["    try {", "      return ::holder::contract::detail::host_result(value_);",
                         "    } catch (const std::bad_alloc&) {", "      throw;",
                         "    } catch (const std::exception& bad_result_) {",
                         f'      throw std::runtime_error(std::string("{interface.name}.{method.name}: ") + bad_result_.what());',
