@@ -18,6 +18,9 @@
 
 #include <holder/holder_api.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <fstream>
 #include <string>
 
@@ -314,4 +317,22 @@ TEST_CASE(
   REQUIRE(std::string(card->content) == "Secret body");
   holder_arena_free(arena);
   holder_context_destroy(context);
+}
+
+TEST_CASE(
+    "holder_arena_alloc gives zeroed, aligned memory that lives with the arena",
+    "[contract]"
+) {
+  CHECK(holder_arena_alloc(nullptr, 8) == nullptr);
+  holder_arena* arena = holder_arena_new();
+  REQUIRE(arena);
+  CHECK(holder_arena_alloc(arena, SIZE_MAX) == nullptr);
+  CHECK(holder_arena_alloc(arena, 0) != nullptr);
+  auto* bytes = static_cast<unsigned char*>(holder_arena_alloc(arena, 100));
+  REQUIRE(bytes);
+  CHECK(reinterpret_cast<std::uintptr_t>(bytes) % alignof(std::max_align_t) == 0);
+  CHECK(std::all_of(bytes, bytes + 100, [](unsigned char byte) {
+    return byte == 0;
+  }));
+  holder_arena_free(arena);
 }

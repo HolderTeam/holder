@@ -128,7 +128,10 @@ def generate_cpp_header(types: CoreTypes) -> str:
         out += [f"class {interface.name} {{", " public:", f"  virtual ~{interface.name}() = default;"]
         for method in interface.methods:
             result = types.resolve(method.returns).type
-            if isinstance(result, NullableType):
+            if record := types.host_record_result(method.returns):
+                instance, listed = record
+                returns = f"std::vector<{instance.cpp_name}>" if listed else instance.cpp_name
+            elif isinstance(result, NullableType):
                 returns = f"std::optional<{'long long' if types.resolve(result.value).type.kind == 'int64' else 'std::string'}>"
             else:
                 returns = "bool" if result.kind == "bool" else \

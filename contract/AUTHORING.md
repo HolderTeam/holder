@@ -101,7 +101,7 @@ A model module may contain only:
 - **planning facts**: subclasses of `PlanningFact`, with a namespaced `kind` and a required scalar `value`. See [GOAP declarations](PLANNING.md);
 - **enums**: subclasses of `StrEnum`;
 - **error kinds**: direct subclasses of `HolderError`, optionally with fields;
-- **host interfaces**: `typing.Protocol` classes marked `@host_interface`, for callbacks core makes into the host, such as a keyring provider;
+- **host interfaces**: `typing.Protocol` classes marked `@host_interface`, for callbacks core makes into the host, such as a keyring provider. A callback may return a record or a list of records, which the host builds in an arena core passes it and core checks as it would an argument; Android lowers each interface by hand, so a new shape needs its adapter first;
 - **named types**: `type` statements, never plain assignments, so generators keep the name.
 - **constants**: documented capitalised strings, `NAME: Final = "..."`, for text every platform must take from one place, such as Home's name and welcome card. They reach core's `Contract.h` and the Android client.
 

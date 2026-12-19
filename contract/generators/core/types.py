@@ -122,6 +122,8 @@ class CoreTypes:
                     if kind not in ("string", "int32", "int64", "bytes") or (isinstance(ref, NullableType) and kind != "string"):
                         raise Unsupported(f"{interface.name}.{method.name}({parameter.name}): {kind} host callback inputs")
                 result = self.resolve(method.returns).type
+                if self.host_record_result(method.returns):
+                    continue
                 if result.kind == "nullable":
                     if self.resolve(result.value).type.kind not in ("int64", "string"):
                         raise Unsupported(f"{interface.name}.{method.name}: only nullable int64 or string callback results")
@@ -152,10 +154,28 @@ class CoreTypes:
             for parameter in op.parameters:
                 self.collect(parameter.type, self.inputs, {})
             self.collect(op.returns, self.outputs, {})
+        # A host's record result travels into core, as an operation's record argument does.
+        self.host_results: list[tuple[Instance, bool]] = []
+        for interface in contract.interfaces:
+            for method in interface.methods:
+                if (result := self.host_record_result(method.returns)) and result not in self.host_results:
+                    self.collect(method.returns, self.inputs, {})
+                    self.host_results.append(result)
         for instance in self.outputs:
             for slot in self.slots(instance):
                 if slot.change:
                     raise Unsupported(f"{instance.record}.{slot.name}: a partial update in a result")
+
+    def host_record_result(self, ref: TypeRef) -> tuple[Instance, bool] | None:
+        """The record a host callback returns, and whether it returns a list of them; None for
+        any other result."""
+        result = self.resolve(ref).type
+        listed = isinstance(result, ListType)
+        if listed:
+            result = self.resolve(result.items).type
+        if isinstance(result, NamedType) and result.name in self.records and not result.arguments:
+            return Instance(result.name), listed
+        return None
 
     def resolve(self, ref: TypeRef) -> Resolved:
         """The type with aliases replaced by what they name, keeping any constraints on top."""
