@@ -119,6 +119,7 @@ TEST_CASE("each keycap is a token of its own", "[text]") {
       tokens("12.3️⃣ 3️⃣.5 1,000.2️⃣3") ==
       std::vector<std::string>{"12", ".", "3️⃣", "3️⃣", ".", "5", "1,000", ".", "2️⃣", "3"}
   );
+  CHECK(tokens("1️⃣\u00AD.2") == std::vector<std::string>{"1️⃣", "\u00AD", ".", "2"});
   // As a host's segmenter divides them, too.
   Unregister unregister;
   const std::string text = "1️⃣2️⃣ Running1️⃣RUNS";

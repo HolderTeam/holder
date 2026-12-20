@@ -53,17 +53,32 @@ TEST_CASE("ICU keeps each emoji sequence and punctuation mark whole", "[text]") 
 
 TEST_CASE("Through core, each keycap ICU joins to its neighbours is a token of its own", "[text]") {
   // ICU looks past a keycap's marks; core divides them as it does its own segmenter's tokens.
-  const std::string text = "1️⃣2️⃣ Running1️⃣RUNS 12.3️⃣ \u0600 x";
+  const std::string text = "1️⃣2️⃣ Running1️⃣RUNS 12.3️⃣ 1️⃣\u00AD.2 \u0600 x";
   CHECK(
       pieces(text, holder::text::make_icu_text_segmenter()->segment(text, std::nullopt).tokens) ==
-      std::vector<std::string>{"1️⃣2️⃣", "Running1️⃣RUNS", "12.3️⃣", "\u0600", "x"}
+      std::vector<std::string>{"1️⃣2️⃣", "Running1️⃣RUNS", "12.3️⃣", "1️⃣\u00AD.2", "\u0600", "x"}
   );
   holder::contract::register_text_segmenter(holder::text::make_icu_text_segmenter());
   const auto result = holder::contract::segment({text, std::nullopt});
   holder::contract::register_text_segmenter(nullptr);
   CHECK(
       pieces(text, result.tokens) ==
-      std::vector<std::string>{"1️⃣", "2️⃣", "Running", "1️⃣", "RUNS", "12", ".", "3️⃣", "\u0600", "x"}
+      std::vector<std::string>{
+          "1️⃣",
+          "2️⃣",
+          "Running",
+          "1️⃣",
+          "RUNS",
+          "12",
+          ".",
+          "3️⃣",
+          "1️⃣",
+          "\u00AD",
+          ".",
+          "2",
+          "\u0600",
+          "x"
+      }
   );
 }
 
