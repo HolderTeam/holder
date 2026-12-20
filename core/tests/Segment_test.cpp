@@ -5,6 +5,7 @@
 #endif
 
 #include "api/Contract.h"
+#include "text/Segment.h"
 #include <holder/holder_api.h>
 
 #include <cstring>
@@ -184,4 +185,24 @@ TEST_CASE("a C host's segmenter answers holder_segment", "[text][capi]") {
 
   register_text_segmenter(nullptr);
   CHECK(seen == "destroyed");
+}
+
+TEST_CASE("letter_count counts Unicode letters only", "[text]") {
+  using holder::text::letter_count;
+  CHECK(letter_count("") == 0);
+  CHECK(letter_count("Ab c1!") == 3);
+  // Composed and decomposed é count the same; a mark on its own is no letter.
+  CHECK(letter_count("caf\xC3\xA9") == 4);
+  CHECK(letter_count("cafe\xCC\x81") == 4);
+  CHECK(letter_count("\xCC\x81") == 0);
+  CHECK(letter_count("日本の歴史・文化・社会・経済（２０２３）") == 11);
+  // Devanagari vowel signs and the virama are marks: ह न द are the letters.
+  CHECK(letter_count("हिन्दी") == 3);
+  CHECK(letter_count("ไทย") == 3);
+  // Symbols, emoji, punctuation and digits in any script.
+  CHECK(letter_count("★★★ \xF0\x9F\x93\x84 —— ①② ٢٠٢٣") == 0);
+  CHECK(
+      letter_count("a\xFF\xC3"
+                   "b") == 2
+  );
 }

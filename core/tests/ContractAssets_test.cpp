@@ -1320,3 +1320,18 @@ TEST_CASE(
   CHECK(events[0].summary == "Translated “Avis” (de)");
   CHECK(attachment_events(host, host.card_id).size() == 4);
 }
+
+TEST_CASE("A document title needs a letter in some script", "[asset-translation]") {
+  using holder::resource::resolve_document_title;
+  for (const auto* symbols : {"★★★", "\xF0\x9F\x93\x84", "——", "①②", "٢٠٢٣"}) {
+    const auto title = resolve_document_title({symbols, "Library_Hours.pdf", {}, {}});
+    REQUIRE(title);
+    CHECK(title->method == "filename");
+  }
+  for (const auto* words : {"報告書", "Résumé", "हिन्दी"}) {
+    const auto title = resolve_document_title({words, "Library_Hours.pdf", {}, {}});
+    REQUIRE(title);
+    CHECK(title->method == "pdf_metadata");
+    CHECK(title->text == words);
+  }
+}

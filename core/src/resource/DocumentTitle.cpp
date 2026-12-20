@@ -1,6 +1,7 @@
 #include "resource/DocumentTitle.h"
 #include "project/ProjectRepo.h"
 #include "resource/ResourceStore.h"
+#include "text/Segment.h"
 
 #include <algorithm>
 #include <array>
@@ -48,10 +49,8 @@ bool meaningful(const std::string& title) {
         return ch < 32 || ch == 127;
       }))
     return false;
-  if (std::ranges::none_of(title, [](unsigned char ch) {
-        return ch >= 128 || std::isalpha(ch);
-      }))
-    return false;
+  // A letter in any script; symbols, emoji and digits alone aren't a title.
+  if (holder::text::letter_count(title) == 0) return false;
   static const std::regex placeholder(
       R"((untitled|document|doc|pdf|scan(ned)?( document)?|image|img|file|download|adobe scan|unknown|microsoft word|microsoft powerpoint)[ ._-]*[0-9 ._-]*)",
       std::regex::icase

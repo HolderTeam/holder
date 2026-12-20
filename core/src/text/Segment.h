@@ -27,4 +27,8 @@ TextSegments fallback_segments(std::string_view text);
 /// Whether [text] is valid UTF-8 without NUL characters.
 bool valid_text(std::string_view text);
 
+/// How many of [text]'s code points are Unicode letters (categories L*). Combining marks, other
+/// characters and invalid bytes count as none, so a decomposed accent counts as a composed one.
+std::size_t letter_count(std::string_view text);
+
 } // namespace holder::text
