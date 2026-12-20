@@ -2,8 +2,11 @@
 
 #include "text/IcuTextSegmenter.h"
 
+#include <unicode/utext.h>
+
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -67,4 +70,33 @@ TEST_CASE("ICU uses the caller's language, and the root locale for one it cannot
   }
   CHECK(segmenter->segment("", std::nullopt).words.empty());
   CHECK(segmenter->segment("   ", std::nullopt).sentences.empty());
+}
+
+TEST_CASE("ICU failing to create a break iterator is an error, not a crash", "[text]") {
+  UErrorCode status = U_ZERO_ERROR;
+  icu::LocalUTextPointer text(utext_openUTF8(nullptr, "a", 1, &status));
+  REQUIRE(U_SUCCESS(status));
+  using holder::text::detail::break_iterator;
+  const auto out_of_memory = [](const icu::Locale&, UErrorCode& error) -> icu::BreakIterator* {
+    error = U_MEMORY_ALLOCATION_ERROR;
+    return nullptr;
+  };
+  const auto nothing = [](const icu::Locale&, UErrorCode&) -> icu::BreakIterator* {
+    return nullptr;
+  };
+  CHECK_THROWS_AS(
+      break_iterator(out_of_memory, icu::Locale::getRoot(), text.getAlias()),
+      std::runtime_error
+  );
+  CHECK_THROWS_AS(
+      break_iterator(nothing, icu::Locale::getRoot(), text.getAlias()),
+      std::runtime_error
+  );
+  CHECK(
+      break_iterator(
+          icu::BreakIterator::createWordInstance,
+          icu::Locale::getRoot(),
+          text.getAlias()
+      ) != nullptr
+  );
 }

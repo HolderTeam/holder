@@ -33,19 +33,6 @@ icu::Locale locale(const std::optional<std::string>& language) {
   return U_FAILURE(status) || found.isBogus() ? icu::Locale::getRoot() : found;
 }
 
-std::unique_ptr<icu::BreakIterator> iterate(
-    icu::BreakIterator* created,
-    UErrorCode status,
-    UText* text
-) {
-  std::unique_ptr<icu::BreakIterator> iterator(created);
-  check(status, "ICU break iterator");
-  // Over a UTF-8 UText, ICU's offsets are byte offsets into the text.
-  iterator->setText(text, status);
-  check(status, "ICU break iterator text");
-  return iterator;
-}
-
 // [start, end) without the white space around it, or nothing when it is all white space.
 std::optional<Span> trimmed(const std::string& bytes, std::int32_t start, std::int32_t end) {
   const auto* s = reinterpret_cast<const std::uint8_t*>(bytes.data());
@@ -80,16 +67,15 @@ class IcuTextSegmenter final : public holder::contract::TextSegmenter {
     Segmentation result{"icu " U_ICU_VERSION, {}, {}};
 
     auto words =
-        iterate(icu::BreakIterator::createWordInstance(where, status), status, text.getAlias());
+        detail::break_iterator(icu::BreakIterator::createWordInstance, where, text.getAlias());
     for (auto start = words->first(), end = words->next(); end != icu::BreakIterator::DONE;
          start = end, end = words->next()) {
       // Statuses below UBRK_WORD_NONE_LIMIT are spaces and punctuation.
       if (words->getRuleStatus() >= UBRK_WORD_NONE_LIMIT) result.words.push_back({start, end});
     }
 
-    status = U_ZERO_ERROR;
     auto sentences =
-        iterate(icu::BreakIterator::createSentenceInstance(where, status), status, text.getAlias());
+        detail::break_iterator(icu::BreakIterator::createSentenceInstance, where, text.getAlias());
     for (auto start = sentences->first(), end = sentences->next(); end != icu::BreakIterator::DONE;
          start = end, end = sentences->next()) {
       if (const auto sentence = trimmed(bytes, start, end)) result.sentences.push_back(*sentence);
@@ -99,6 +85,22 @@ class IcuTextSegmenter final : public holder::contract::TextSegmenter {
 };
 
 } // namespace
+
+std::unique_ptr<icu::BreakIterator> detail::break_iterator(
+    BreakIteratorFactory create,
+    const icu::Locale& where,
+    UText* text
+) {
+  // Create first, then read the status the factory set.
+  UErrorCode status = U_ZERO_ERROR;
+  std::unique_ptr<icu::BreakIterator> iterator(create(where, status));
+  check(status, "ICU break iterator");
+  if (!iterator) throw std::runtime_error("ICU break iterator: none created");
+  // Over a UTF-8 UText, ICU's offsets are byte offsets into the text.
+  iterator->setText(text, status);
+  check(status, "ICU break iterator text");
+  return iterator;
+}
 
 std::shared_ptr<holder::contract::TextSegmenter> make_icu_text_segmenter() {
   return std::make_shared<IcuTextSegmenter>();

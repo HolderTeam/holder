@@ -250,7 +250,8 @@ target_sources(holder_daemon_tests PRIVATE MosesBpe_test.cpp ../src/translation/
   IcuTextSegmenter_test.cpp ../src/text/IcuTextSegmenter.cpp)
 target_link_libraries(holder_daemon_tests PRIVATE ICU::i18n ICU::uc)
 if(MSVC)
-  set_property(SOURCE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp APPEND PROPERTY COMPILE_OPTIONS /utf-8)
+  set_property(SOURCE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp IcuTextSegmenter_test.cpp
+    APPEND PROPERTY COMPILE_OPTIONS /utf-8)
 endif()
 target_include_directories(holder_daemon_tests PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../src
