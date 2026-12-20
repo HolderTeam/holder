@@ -5,6 +5,8 @@
 #include "text/Tokenize.h"
 #include "text/Unicode.h"
 
+#include <utf8proc.h>
+
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -65,29 +67,70 @@ std::string piece(const std::string& text, const Span& span) {
   );
 }
 
-// Words as segment finds them, case-folded, then stemmed when Snowball knows the language.
-// segment's words, case-folded, and stemmed too when [stem] and the language has a stemmer.
-Tokenization word_tokens(const TokenizeRequest& request, bool stem) {
-  const auto& input = request.text;
-  const auto words = segment({input, request.language}).words;
-  std::vector<std::string> folded;
-  folded.reserve(words.size());
-  for (const auto& word : words)
-    folded.push_back(holder::text::caseless_key(piece(input, word)));
-  auto stems = stem && request.language ? holder::text::snowball_stems(*request.language, folded)
-                                        : std::nullopt;
-  Tokenization result{
-      stem ? TokenizationScheme::Stems : TokenizationScheme::Words,
-      stem && !stems ? std::nullopt : request.language,
-      {}
+// Raised whenever a scheme's splitting, folding or stemming changes, so stored results are stale.
+constexpr std::int32_t kTextVersion = 1;
+
+TokenKind kind(std::string_view token) {
+  switch (holder::text::token_kind(token)) {
+  case holder::text::TokenKind::Word:
+    return TokenKind::Word;
+  case holder::text::TokenKind::Number:
+    return TokenKind::Number;
+  case holder::text::TokenKind::Punctuation:
+    return TokenKind::Punctuation;
+  case holder::text::TokenKind::Symbol:
+    return TokenKind::Symbol;
+  case holder::text::TokenKind::Emoji:
+    return TokenKind::Emoji;
+  }
+  return TokenKind::Symbol;
+}
+
+bool folds(TokenKind kind) { return kind == TokenKind::Word || kind == TokenKind::Number; }
+
+Tokenization tokenization(TokenizationScheme scheme, std::optional<std::string> language) {
+  return {
+      scheme,
+      std::move(language),
+      std::nullopt,
+      kTextVersion,
+      utf8proc_unicode_version(),
+      {},
+      std::nullopt
   };
-  for (std::size_t i = 0; i < words.size(); ++i) {
-    const auto& word = words[i];
+}
+
+// Every token segment finds, with its kind. Words and numbers are case-folded, and words are
+// stemmed too when [stem] and Snowball knows the language; other kinds keep their text.
+Tokenization segment_tokens(const TokenizeRequest& request, bool stem) {
+  const auto& input = request.text;
+  auto found = segment({input, request.language});
+  std::vector<std::string> normalized;
+  std::vector<TokenKind> kinds;
+  std::vector<std::string> words;
+  normalized.reserve(found.tokens.size());
+  kinds.reserve(found.tokens.size());
+  for (const auto& token : found.tokens) {
+    auto text = piece(input, token);
+    kinds.push_back(kind(text));
+    normalized.push_back(folds(kinds.back()) ? holder::text::caseless_key(text) : std::move(text));
+    if (kinds.back() == TokenKind::Word) words.push_back(normalized.back());
+  }
+  const auto stems = stem && request.language
+                         ? holder::text::snowball_stems(*request.language, words)
+                         : std::nullopt;
+  auto result = tokenization(
+      stem ? TokenizationScheme::Stems : TokenizationScheme::Segments,
+      stem && !stems ? std::nullopt : request.language
+  );
+  result.segmenter = std::move(found.segmenter);
+  result.sentences = std::move(found.sentences);
+  std::size_t word = 0;
+  for (std::size_t i = 0; i < found.tokens.size(); ++i) {
+    const auto& token = found.tokens[i];
+    if (stems && kinds[i] == TokenKind::Word) normalized[i] = (*stems)[word++];
     result.tokens.push_back(
-        {word.start,
-         word.end,
-         piece(input, word),
-         stems ? std::move((*stems)[i]) : std::move(folded[i])}
+        {token.start, token.end, piece(input, token), kinds[i], std::move(normalized[i])}
     );
   }
   return result;
@@ -106,14 +149,14 @@ Segmentation segment(const SegmentRequest& request) {
     // A name C and Kotlin callers can read whole: not empty, valid UTF-8, without NUL.
     if (result.segmenter.empty() || !holder::text::valid_text(result.segmenter))
       throw std::runtime_error("TextSegmenter returned an empty or malformed segmenter name");
-    check_spans(result.words, text, "word");
+    check_spans(result.tokens, text, "token");
     check_spans(result.sentences, text, "sentence");
     return result;
   }
   const auto found = holder::text::fallback_segments(text);
   Segmentation result{std::string(holder::text::kFallbackSegmenter), {}, {}};
-  for (const auto& word : found.words)
-    result.words.push_back(span(word));
+  for (const auto& token : found.tokens)
+    result.tokens.push_back(span(token));
   for (const auto& sentence : found.sentences)
     result.sentences.push_back(span(sentence));
   return result;
@@ -123,15 +166,18 @@ Tokenization tokenize(const TokenizeRequest& request) {
   const auto& input = request.text;
   if (input.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))
     throw InvalidArgument("Text is too long to tokenize.");
-  if (request.scheme == TokenizeRequestScheme::Words) return word_tokens(request, false);
-  if (request.scheme == TokenizeRequestScheme::Stems) return word_tokens(request, true);
+  if (request.scheme == TokenizeRequestScheme::Segments) return segment_tokens(request, false);
+  if (request.scheme == TokenizeRequestScheme::Stems) return segment_tokens(request, true);
   // index doesn't depend on language.
-  Tokenization result{TokenizationScheme::Index, std::nullopt, {}};
+  auto result = tokenization(TokenizationScheme::Index, std::nullopt);
   for (auto& token : holder::text::index_tokens(input)) {
+    auto text = input.substr(token.start, token.end - token.start);
+    const auto token_kind = kind(text);
     result.tokens.push_back(
         {static_cast<std::int32_t>(token.start),
          static_cast<std::int32_t>(token.end),
-         input.substr(token.start, token.end - token.start),
+         std::move(text),
+         token_kind,
          std::move(token.normalized)}
     );
   }

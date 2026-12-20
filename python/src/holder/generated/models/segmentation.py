@@ -15,25 +15,26 @@ T = TypeVar("T", bound="Segmentation")
 
 @_attrs_define
 class Segmentation:
-    """The words and sentences of one input text, in order.
+    """The tokens and sentences of one input text, in order.
 
     Attributes:
         segmenter (str): What divided the text: the host's segmenter, such as ICU's, or core's own fallback.
-        words (list[Span]): Each word, number or ideograph run; spaces and punctuation between them are left out.
+        tokens (list[Span]): Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol
+            and emoji, as the segmenter divides them. Only whitespace lies between them.
         sentences (list[Span]): Each sentence, without the spaces around it.
     """
 
     segmenter: str
-    words: list[Span]
+    tokens: list[Span]
     sentences: list[Span]
 
     def to_dict(self) -> dict[str, Any]:
         segmenter = self.segmenter
 
-        words = []
-        for words_item_data in self.words:
-            words_item = words_item_data.to_dict()
-            words.append(words_item)
+        tokens = []
+        for tokens_item_data in self.tokens:
+            tokens_item = tokens_item_data.to_dict()
+            tokens.append(tokens_item)
 
         sentences = []
         for sentences_item_data in self.sentences:
@@ -45,7 +46,7 @@ class Segmentation:
         field_dict.update(
             {
                 "segmenter": segmenter,
-                "words": words,
+                "tokens": tokens,
                 "sentences": sentences,
             }
         )
@@ -59,12 +60,12 @@ class Segmentation:
         d = dict(src_dict)
         segmenter = d.pop("segmenter")
 
-        words = []
-        _words = d.pop("words")
-        for words_item_data in _words:
-            words_item = Span.from_dict(words_item_data)
+        tokens = []
+        _tokens = d.pop("tokens")
+        for tokens_item_data in _tokens:
+            tokens_item = Span.from_dict(tokens_item_data)
 
-            words.append(words_item)
+            tokens.append(tokens_item)
 
         sentences = []
         _sentences = d.pop("sentences")
@@ -75,7 +76,7 @@ class Segmentation:
 
         segmentation = cls(
             segmenter=segmenter,
-            words=words,
+            tokens=tokens,
             sentences=sentences,
         )
 

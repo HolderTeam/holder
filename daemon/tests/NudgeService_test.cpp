@@ -596,7 +596,7 @@ TEST_CASE("NudgeService ends a first-words title at the fifth of ICU's words", "
     ~Restore() { holder::contract::register_text_segmenter(nullptr); }
   } restore;
   const std::string body = "今天北京天气晴朗我们想去公园散步";
-  const auto words = holder::text::make_icu_text_segmenter()->segment(body, std::nullopt).words;
+  const auto words = holder::text::make_icu_text_segmenter()->segment(body, std::nullopt).tokens;
   REQUIRE(words.size() > 5);
   const auto title = body.substr(0, static_cast<std::size_t>(words[4].end));
   write_text(repo_dir / "cards/card-1.md", body);

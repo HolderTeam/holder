@@ -8,6 +8,9 @@ import org.junit.runner.RunWith
 import team.holder.android.contract.SegmentRequest
 import team.holder.android.contract.Span
 import team.holder.android.contract.Text
+import team.holder.android.contract.TokenKind
+import team.holder.android.contract.TokenizeRequest
+import team.holder.android.contract.TokenizeRequestScheme
 import team.holder.android.text.AndroidTextSegmenter
 
 /** Android's ICU divides text for core, by UTF-8 byte offsets. */
@@ -24,7 +27,10 @@ class AndroidTextSegmenterTest {
         val text = "  Café au lait? It's 3.50 😀 today.\n"
         val result = Text.segment(SegmentRequest(text, null))
         assertTrue(result.segmenter, result.segmenter.startsWith("icu "))
-        assertEquals(listOf("Café", "au", "lait", "It's", "3.50", "today"), pieces(text, result.words))
+        assertEquals(
+            listOf("Café", "au", "lait", "?", "It's", "3.50", "😀", "today", "."),
+            pieces(text, result.tokens),
+        )
         assertEquals(listOf("Café au lait?", "It's 3.50 😀 today."), pieces(text, result.sentences))
     }
 
@@ -33,8 +39,25 @@ class AndroidTextSegmenterTest {
         AndroidTextSegmenter.register()
         // The dictionaries decide where the words fall; their exact choice may change by version.
         for (text in listOf("今日は晴れです。", "สวัสดีครับ", "我们去北京")) {
-            assertTrue(text, Text.segment(SegmentRequest(text, "ja")).words.size > 1)
+            assertTrue(text, Text.segment(SegmentRequest(text, "ja")).tokens.size > 1)
         }
+    }
+
+    @Test
+    fun androidsIcuKeepsEachEmojiSequenceWholeAndCoreGivesKinds() {
+        AndroidTextSegmenter.register()
+        // As the daemon's ICU and core's own segmenter divide them.
+        val text = "I ❤️ those 👍🏽 🇬🇧 👨‍👩‍👧 1️⃣!?"
+        assertEquals(
+            listOf("I", "❤️", "those", "👍🏽", "🇬🇧", "👨‍👩‍👧", "1️⃣", "!", "?"),
+            pieces(text, Text.segment(SegmentRequest(text, null)).tokens),
+        )
+        val kinds = Text.tokenize(TokenizeRequest(text, null, TokenizeRequestScheme.SEGMENTS)).tokens.map { it.kind }
+        assertEquals(
+            listOf(TokenKind.WORD, TokenKind.EMOJI, TokenKind.WORD, TokenKind.EMOJI, TokenKind.EMOJI,
+                TokenKind.EMOJI, TokenKind.EMOJI, TokenKind.PUNCTUATION, TokenKind.PUNCTUATION),
+            kinds,
+        )
     }
 
     @Test

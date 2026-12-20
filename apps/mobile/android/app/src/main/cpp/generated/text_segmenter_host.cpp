@@ -15,7 +15,7 @@ struct HostContext {
   jobject segmenter = nullptr;
   jmethodID segment = nullptr;
   jmethodID segmenter_name = nullptr;
-  jmethodID words = nullptr;
+  jmethodID tokens = nullptr;
   jmethodID sentences = nullptr;
   jmethodID size = nullptr;
   jmethodID get = nullptr;
@@ -133,7 +133,7 @@ int segment(void* user_data, const char* text, const char* language, struct hold
   auto name = static_cast<jstring>(env->CallObjectMethod(result, ctx->segmenter_name));
   out->segmenter = name && !env->ExceptionCheck() ? arena_text(env, arena, name) : nullptr;
   const bool read = out->segmenter &&
-                    arena_spans(env, ctx, arena, env->CallObjectMethod(result, ctx->words), out->words) &&
+                    arena_spans(env, ctx, arena, env->CallObjectMethod(result, ctx->tokens), out->tokens) &&
                     arena_spans(env, ctx, arena, env->CallObjectMethod(result, ctx->sentences), out->sentences);
   env->PopLocalFrame(nullptr);
   return read ? 0 : callback_error(env, out_error, "could not read the host's segmentation");
@@ -165,13 +165,13 @@ Java_team_holder_android_contract_TextHosts_registerTextSegmenter(JNIEnv* env, j
   ctx->segment = method(env, "team/holder/android/contract/TextSegmenter", "segment",
                         "(Ljava/lang/String;Ljava/lang/String;)Lteam/holder/android/contract/Segmentation;");
   ctx->segmenter_name = method(env, "team/holder/android/contract/Segmentation", "getSegmenter", "()Ljava/lang/String;");
-  ctx->words = method(env, "team/holder/android/contract/Segmentation", "getWords", "()Ljava/util/List;");
+  ctx->tokens = method(env, "team/holder/android/contract/Segmentation", "getTokens", "()Ljava/util/List;");
   ctx->sentences = method(env, "team/holder/android/contract/Segmentation", "getSentences", "()Ljava/util/List;");
   ctx->size = method(env, "java/util/List", "size", "()I");
   ctx->get = method(env, "java/util/List", "get", "(I)Ljava/lang/Object;");
   ctx->start = method(env, "team/holder/android/contract/Span", "getStart", "()I");
   ctx->end = method(env, "team/holder/android/contract/Span", "getEnd", "()I");
-  if (env->ExceptionCheck() || !ctx->segmenter || !ctx->segment || !ctx->segmenter_name || !ctx->words ||
+  if (env->ExceptionCheck() || !ctx->segmenter || !ctx->segment || !ctx->segmenter_name || !ctx->tokens ||
       !ctx->sentences || !ctx->size || !ctx->get || !ctx->start || !ctx->end) {
     env->ExceptionClear();
     if (ctx->segmenter) env->DeleteGlobalRef(ctx->segmenter);

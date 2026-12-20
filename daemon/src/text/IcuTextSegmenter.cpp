@@ -70,8 +70,8 @@ class IcuTextSegmenter final : public holder::contract::TextSegmenter {
         detail::break_iterator(icu::BreakIterator::createWordInstance, where, text.getAlias());
     for (auto start = words->first(), end = words->next(); end != icu::BreakIterator::DONE;
          start = end, end = words->next()) {
-      // Statuses below UBRK_WORD_NONE_LIMIT are spaces and punctuation.
-      if (words->getRuleStatus() >= UBRK_WORD_NONE_LIMIT) result.words.push_back({start, end});
+      // Every segment that isn't whitespace: words, numbers, punctuation, symbols and emoji.
+      if (const auto token = trimmed(bytes, start, end)) result.tokens.push_back(*token);
     }
 
     auto sentences =

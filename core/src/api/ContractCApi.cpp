@@ -324,12 +324,30 @@ holder_plan_status to_c_enum(contract::PlanStatus value) {
   // LCOV_EXCL_STOP
 }
 
+holder_token_kind to_c_enum(contract::TokenKind value) {
+  switch (value) {
+  case contract::TokenKind::Word:
+    return HOLDER_TOKEN_KIND_WORD;
+  case contract::TokenKind::Number:
+    return HOLDER_TOKEN_KIND_NUMBER;
+  case contract::TokenKind::Punctuation:
+    return HOLDER_TOKEN_KIND_PUNCTUATION;
+  case contract::TokenKind::Symbol:
+    return HOLDER_TOKEN_KIND_SYMBOL;
+  case contract::TokenKind::Emoji:
+    return HOLDER_TOKEN_KIND_EMOJI;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::TokenKind value");
+  // LCOV_EXCL_STOP
+}
+
 holder_tokenization_scheme to_c_enum(contract::TokenizationScheme value) {
   switch (value) {
   case contract::TokenizationScheme::Index:
     return HOLDER_TOKENIZATION_SCHEME_INDEX;
-  case contract::TokenizationScheme::Words:
-    return HOLDER_TOKENIZATION_SCHEME_WORDS;
+  case contract::TokenizationScheme::Segments:
+    return HOLDER_TOKENIZATION_SCHEME_SEGMENTS;
   case contract::TokenizationScheme::Stems:
     return HOLDER_TOKENIZATION_SCHEME_STEMS;
   }
@@ -747,9 +765,9 @@ holder_database_rebuild_report to_c(
 holder_plan to_c(holder_arena* arena, const contract::Plan& value);
 holder_token to_c(holder_arena* arena, const contract::Token& value);
 holder_token_list to_c_list(holder_arena* arena, const std::vector<contract::Token>& values);
-holder_tokenization to_c(holder_arena* arena, const contract::Tokenization& value);
 holder_span to_c(holder_arena* arena, const contract::Span& value);
 holder_span_list to_c_list(holder_arena* arena, const std::vector<contract::Span>& values);
+holder_tokenization to_c(holder_arena* arena, const contract::Tokenization& value);
 holder_segmentation to_c(holder_arena* arena, const contract::Segmentation& value);
 holder_project_storage_location to_c(
     holder_arena* arena,
@@ -1189,6 +1207,7 @@ holder_token to_c(holder_arena* arena, const contract::Token& value) {
   out.start = value.start;
   out.end = value.end;
   out.text = copy(arena, value.text);
+  out.kind = to_c_enum(value.kind);
   out.normalized = copy(arena, value.normalized);
   return out;
 }
@@ -1198,14 +1217,6 @@ holder_token_list to_c_list(holder_arena* arena, const std::vector<contract::Tok
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
-}
-
-holder_tokenization to_c(holder_arena* arena, const contract::Tokenization& value) {
-  holder_tokenization out{};
-  out.scheme = to_c_enum(value.scheme);
-  out.language = copy_text(arena, value.language);
-  out.tokens = to_c_list(arena, value.tokens);
-  return out;
 }
 
 holder_span to_c(holder_arena*, const contract::Span& value) {
@@ -1222,10 +1233,24 @@ holder_span_list to_c_list(holder_arena* arena, const std::vector<contract::Span
   return {items, values.size()};
 }
 
+holder_tokenization to_c(holder_arena* arena, const contract::Tokenization& value) {
+  holder_tokenization out{};
+  out.scheme = to_c_enum(value.scheme);
+  out.language = copy_text(arena, value.language);
+  out.segmenter = copy_text(arena, value.segmenter);
+  out.version = value.version;
+  out.unicode_version = copy(arena, value.unicode_version);
+  out.tokens = to_c_list(arena, value.tokens);
+  out.sentences = copy_optional<holder_span_list>(arena, value.sentences, [&](const auto& items) {
+    return to_c_list(arena, items);
+  });
+  return out;
+}
+
 holder_segmentation to_c(holder_arena* arena, const contract::Segmentation& value) {
   holder_segmentation out{};
   out.segmenter = copy(arena, value.segmenter);
-  out.words = to_c_list(arena, value.words);
+  out.tokens = to_c_list(arena, value.tokens);
   out.sentences = to_c_list(arena, value.sentences);
   return out;
 }
@@ -3239,8 +3264,8 @@ contract::TokenizeRequest from_c(const holder_tokenize_request& value) {
   case HOLDER_TOKENIZE_REQUEST_SCHEME_INDEX:
     out.scheme = contract::TokenizeRequestScheme::Index;
     break;
-  case HOLDER_TOKENIZE_REQUEST_SCHEME_WORDS:
-    out.scheme = contract::TokenizeRequestScheme::Words;
+  case HOLDER_TOKENIZE_REQUEST_SCHEME_SEGMENTS:
+    out.scheme = contract::TokenizeRequestScheme::Segments;
     break;
   case HOLDER_TOKENIZE_REQUEST_SCHEME_STEMS:
     out.scheme = contract::TokenizeRequestScheme::Stems;
@@ -4060,7 +4085,7 @@ std::vector<contract::Span> from_c_list(const holder_span_list& values, const ch
 contract::Segmentation from_c(const holder_segmentation& value) {
   contract::Segmentation out;
   out.segmenter = text(value.segmenter, "segmentation.segmenter", 1, SIZE_MAX);
-  out.words = from_c_list(value.words, "segmentation.words");
+  out.tokens = from_c_list(value.tokens, "segmentation.tokens");
   out.sentences = from_c_list(value.sentences, "segmentation.sentences");
   return out;
 }

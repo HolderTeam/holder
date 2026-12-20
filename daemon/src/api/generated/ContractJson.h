@@ -257,13 +257,41 @@ template <> struct codec<holder::contract::PlanStatus> {
   }
 };
 
+template <> struct codec<holder::contract::TokenKind> {
+  static json encode(holder::contract::TokenKind value) {
+    switch (value) {
+    case holder::contract::TokenKind::Word:
+      return "word";
+    case holder::contract::TokenKind::Number:
+      return "number";
+    case holder::contract::TokenKind::Punctuation:
+      return "punctuation";
+    case holder::contract::TokenKind::Symbol:
+      return "symbol";
+    case holder::contract::TokenKind::Emoji:
+      return "emoji";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::TokenKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "word") return holder::contract::TokenKind::Word;
+    if (text == "number") return holder::contract::TokenKind::Number;
+    if (text == "punctuation") return holder::contract::TokenKind::Punctuation;
+    if (text == "symbol") return holder::contract::TokenKind::Symbol;
+    if (text == "emoji") return holder::contract::TokenKind::Emoji;
+    throw std::invalid_argument("must be one of word, number, punctuation, symbol, emoji");
+  }
+};
+
 template <> struct codec<holder::contract::TokenizationScheme> {
   static json encode(holder::contract::TokenizationScheme value) {
     switch (value) {
     case holder::contract::TokenizationScheme::Index:
       return "index";
-    case holder::contract::TokenizationScheme::Words:
-      return "words";
+    case holder::contract::TokenizationScheme::Segments:
+      return "segments";
     case holder::contract::TokenizationScheme::Stems:
       return "stems";
     }
@@ -273,9 +301,9 @@ template <> struct codec<holder::contract::TokenizationScheme> {
     if (!value.is_string()) throw std::invalid_argument("must be a string");
     const auto& text = value.get_ref<const std::string&>();
     if (text == "index") return holder::contract::TokenizationScheme::Index;
-    if (text == "words") return holder::contract::TokenizationScheme::Words;
+    if (text == "segments") return holder::contract::TokenizationScheme::Segments;
     if (text == "stems") return holder::contract::TokenizationScheme::Stems;
-    throw std::invalid_argument("must be one of index, words, stems");
+    throw std::invalid_argument("must be one of index, segments, stems");
   }
 };
 
@@ -981,8 +1009,8 @@ template <> struct codec<holder::contract::TokenizeRequestScheme> {
     switch (value) {
     case holder::contract::TokenizeRequestScheme::Index:
       return "index";
-    case holder::contract::TokenizeRequestScheme::Words:
-      return "words";
+    case holder::contract::TokenizeRequestScheme::Segments:
+      return "segments";
     case holder::contract::TokenizeRequestScheme::Stems:
       return "stems";
     }
@@ -992,9 +1020,9 @@ template <> struct codec<holder::contract::TokenizeRequestScheme> {
     if (!value.is_string()) throw std::invalid_argument("must be a string");
     const auto& text = value.get_ref<const std::string&>();
     if (text == "index") return holder::contract::TokenizeRequestScheme::Index;
-    if (text == "words") return holder::contract::TokenizeRequestScheme::Words;
+    if (text == "segments") return holder::contract::TokenizeRequestScheme::Segments;
     if (text == "stems") return holder::contract::TokenizeRequestScheme::Stems;
-    throw std::invalid_argument("must be one of index, words, stems");
+    throw std::invalid_argument("must be one of index, segments, stems");
   }
 };
 
@@ -1231,13 +1259,13 @@ template <> struct codec<holder::contract::Token> {
   static json encode(const holder::contract::Token& value);
   static holder::contract::Token decode(const json& value);
 };
-template <> struct codec<holder::contract::Tokenization> {
-  static json encode(const holder::contract::Tokenization& value);
-  static holder::contract::Tokenization decode(const json& value);
-};
 template <> struct codec<holder::contract::Span> {
   static json encode(const holder::contract::Span& value);
   static holder::contract::Span decode(const json& value);
+};
+template <> struct codec<holder::contract::Tokenization> {
+  static json encode(const holder::contract::Tokenization& value);
+  static holder::contract::Tokenization decode(const json& value);
 };
 template <> struct codec<holder::contract::Segmentation> {
   static json encode(const holder::contract::Segmentation& value);
@@ -2152,13 +2180,15 @@ inline json codec<holder::contract::Token>::encode(const holder::contract::Token
   result["start"] = codec<std::int32_t>::encode(value.start);
   result["end"] = codec<std::int32_t>::encode(value.end);
   result["text"] = codec<std::string>::encode(value.text);
+  result["kind"] = codec<holder::contract::TokenKind>::encode(value.kind);
   result["normalized"] = codec<std::string>::encode(value.normalized);
   return result;
 }
 inline holder::contract::Token codec<holder::contract::Token>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a Token object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "start" && it.key() != "end" && it.key() != "text" && it.key() != "normalized")
+    if (it.key() != "start" && it.key() != "end" && it.key() != "text" && it.key() != "kind" &&
+        it.key() != "normalized")
       throw std::invalid_argument("Token has no field " + it.key());
   holder::contract::Token out;
   if (value.contains("start") && !value.at("start").is_null()) {
@@ -2194,6 +2224,12 @@ inline holder::contract::Token codec<holder::contract::Token>::decode(const json
   } else {
     throw std::invalid_argument("text is required and must not be null");
   }
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::TokenKind>(item, "kind");
+  } else {
+    throw std::invalid_argument("kind is required and must not be null");
+  }
   if (value.contains("normalized") && !value.at("normalized").is_null()) {
     const auto& item = value.at("normalized");
     out.normalized = check_text(
@@ -2204,49 +2240,6 @@ inline holder::contract::Token codec<holder::contract::Token>::decode(const json
     );
   } else {
     throw std::invalid_argument("normalized is required and must not be null");
-  }
-  return out;
-}
-
-inline json codec<holder::contract::Tokenization>::encode(
-    const holder::contract::Tokenization& value
-) {
-  json result = json::object();
-  result["scheme"] = codec<holder::contract::TokenizationScheme>::encode(value.scheme);
-  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
-  result["tokens"] = codec<std::vector<holder::contract::Token>>::encode(value.tokens);
-  return result;
-}
-inline holder::contract::Tokenization codec<holder::contract::Tokenization>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("expected a Tokenization object");
-  for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "scheme" && it.key() != "language" && it.key() != "tokens")
-      throw std::invalid_argument("Tokenization has no field " + it.key());
-  holder::contract::Tokenization out;
-  if (value.contains("scheme") && !value.at("scheme").is_null()) {
-    const auto& item = value.at("scheme");
-    out.scheme = decode_field<holder::contract::TokenizationScheme>(item, "scheme");
-  } else {
-    throw std::invalid_argument("scheme is required and must not be null");
-  }
-  if (value.contains("language") && !value.at("language").is_null()) {
-    const auto& item = value.at("language");
-    out.language = check_text(
-        decode_field<std::string>(item, "language"),
-        "language",
-        0,
-        std::numeric_limits<std::size_t>::max()
-    );
-  } else if (!value.contains("language")) {
-    throw std::invalid_argument("language is required");
-  }
-  if (value.contains("tokens") && !value.at("tokens").is_null()) {
-    const auto& item = value.at("tokens");
-    out.tokens = decode_field<std::vector<holder::contract::Token>>(item, "tokens");
-  } else {
-    throw std::invalid_argument("tokens is required and must not be null");
   }
   return out;
 }
@@ -2288,12 +2281,103 @@ inline holder::contract::Span codec<holder::contract::Span>::decode(const json& 
   return out;
 }
 
+inline json codec<holder::contract::Tokenization>::encode(
+    const holder::contract::Tokenization& value
+) {
+  json result = json::object();
+  result["scheme"] = codec<holder::contract::TokenizationScheme>::encode(value.scheme);
+  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  result["segmenter"] = value.segmenter ? codec<std::string>::encode(*value.segmenter)
+                                        : json(nullptr);
+  result["version"] = codec<std::int32_t>::encode(value.version);
+  result["unicode_version"] = codec<std::string>::encode(value.unicode_version);
+  result["tokens"] = codec<std::vector<holder::contract::Token>>::encode(value.tokens);
+  result["sentences"] = value.sentences
+                            ? codec<std::vector<holder::contract::Span>>::encode(*value.sentences)
+                            : json(nullptr);
+  return result;
+}
+inline holder::contract::Tokenization codec<holder::contract::Tokenization>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Tokenization object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "scheme" && it.key() != "language" && it.key() != "segmenter" &&
+        it.key() != "version" && it.key() != "unicode_version" && it.key() != "tokens" &&
+        it.key() != "sentences")
+      throw std::invalid_argument("Tokenization has no field " + it.key());
+  holder::contract::Tokenization out;
+  if (value.contains("scheme") && !value.at("scheme").is_null()) {
+    const auto& item = value.at("scheme");
+    out.scheme = decode_field<holder::contract::TokenizationScheme>(item, "scheme");
+  } else {
+    throw std::invalid_argument("scheme is required and must not be null");
+  }
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("language")) {
+    throw std::invalid_argument("language is required");
+  }
+  if (value.contains("segmenter") && !value.at("segmenter").is_null()) {
+    const auto& item = value.at("segmenter");
+    out.segmenter = check_text(
+        decode_field<std::string>(item, "segmenter"),
+        "segmenter",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("segmenter")) {
+    throw std::invalid_argument("segmenter is required");
+  }
+  if (value.contains("version") && !value.at("version").is_null()) {
+    const auto& item = value.at("version");
+    out.version = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "version"),
+        "version",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("version is required and must not be null");
+  }
+  if (value.contains("unicode_version") && !value.at("unicode_version").is_null()) {
+    const auto& item = value.at("unicode_version");
+    out.unicode_version = check_text(
+        decode_field<std::string>(item, "unicode_version"),
+        "unicode_version",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("unicode_version is required and must not be null");
+  }
+  if (value.contains("tokens") && !value.at("tokens").is_null()) {
+    const auto& item = value.at("tokens");
+    out.tokens = decode_field<std::vector<holder::contract::Token>>(item, "tokens");
+  } else {
+    throw std::invalid_argument("tokens is required and must not be null");
+  }
+  if (value.contains("sentences") && !value.at("sentences").is_null()) {
+    const auto& item = value.at("sentences");
+    out.sentences = decode_field<std::vector<holder::contract::Span>>(item, "sentences");
+  } else if (!value.contains("sentences")) {
+    throw std::invalid_argument("sentences is required");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::Segmentation>::encode(
     const holder::contract::Segmentation& value
 ) {
   json result = json::object();
   result["segmenter"] = codec<std::string>::encode(value.segmenter);
-  result["words"] = codec<std::vector<holder::contract::Span>>::encode(value.words);
+  result["tokens"] = codec<std::vector<holder::contract::Span>>::encode(value.tokens);
   result["sentences"] = codec<std::vector<holder::contract::Span>>::encode(value.sentences);
   return result;
 }
@@ -2302,7 +2386,7 @@ inline holder::contract::Segmentation codec<holder::contract::Segmentation>::dec
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a Segmentation object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "segmenter" && it.key() != "words" && it.key() != "sentences")
+    if (it.key() != "segmenter" && it.key() != "tokens" && it.key() != "sentences")
       throw std::invalid_argument("Segmentation has no field " + it.key());
   holder::contract::Segmentation out;
   if (value.contains("segmenter") && !value.at("segmenter").is_null()) {
@@ -2316,11 +2400,11 @@ inline holder::contract::Segmentation codec<holder::contract::Segmentation>::dec
   } else {
     throw std::invalid_argument("segmenter is required and must not be null");
   }
-  if (value.contains("words") && !value.at("words").is_null()) {
-    const auto& item = value.at("words");
-    out.words = decode_field<std::vector<holder::contract::Span>>(item, "words");
+  if (value.contains("tokens") && !value.at("tokens").is_null()) {
+    const auto& item = value.at("tokens");
+    out.tokens = decode_field<std::vector<holder::contract::Span>>(item, "tokens");
   } else {
-    throw std::invalid_argument("words is required and must not be null");
+    throw std::invalid_argument("tokens is required and must not be null");
   }
   if (value.contains("sentences") && !value.at("sentences").is_null()) {
     const auto& item = value.at("sentences");

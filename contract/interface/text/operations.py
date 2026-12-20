@@ -14,7 +14,7 @@ from .models import Segmentation, SegmentRequest, Tokenization, TokenizeRequest
 def register(contract: Contract) -> None:
     @contract.route("POST", "/text/tokenize", context="none", responses={
         413: {"model": ErrorResponse, "description": "The body exceeds 100,000 bytes, which keeps the response "
-              "to at most 100,000 tokens. Split longer texts, by paragraph or page, and call again."},
+              "to at most 100,000 tokens and 100,000 sentences. Split longer texts, by paragraph or page, and call again."},
     })
     def tokenize(request: Annotated[TokenizeRequest, Body()]) -> Tokenization:
         """Split text into tokens with a named scheme.
@@ -22,21 +22,25 @@ def register(contract: Contract) -> None:
         The caller chooses the language. Null asks for processing without one; core never
         substitutes a device setting such as the primary language. index splits and normalises
         text as Holder's search index does, so its normalised tokens are the terms search
-        matches. It does not depend on language and reports none. words takes the words segment
-        finds for the language and case-folds them. stems also reduces them with Snowball's
-        stemmer for the language's primary subtag, keeping accents, which the stemmers need.
+        matches. It does not depend on language and reports none. segments takes every token segment
+        finds for the language, with its kind, and case-folds words and numbers. stems also reduces
+        words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
+        stemmers need. Both return segment's sentences too. Results carry a version, so stored
+        ones can tell when they are stale.
         """
 
     @contract.route("POST", "/text/segment", context="none", responses={
         413: {"model": ErrorResponse, "description": "The body exceeds 100,000 bytes, which keeps the response "
-              "to at most 100,000 words and 100,000 sentences. Split longer texts, by paragraph or page, and call again."},
+              "to at most 100,000 tokens and 100,000 sentences. Split longer texts, by paragraph or page, and call again."},
     })
     def segment(request: Annotated[SegmentRequest, Body()]) -> Segmentation:
-        """Divide text into words and sentences.
+        """Divide text into tokens and sentences.
 
         The caller chooses the language; null asks for division without one. A registered
         TextSegmenter does the work, so languages written without spaces are divided properly;
-        without one, core divides at spaces and punctuation, and segmenter says which did it.
+        without one, core divides by Unicode's character properties, and segmenter says which did
+        it. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each
+        one's kind.
         """
 
     @contract.runtime_operation(context="none", host=TextSegmenter)

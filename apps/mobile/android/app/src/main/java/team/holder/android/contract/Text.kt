@@ -1,17 +1,26 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
+/** What the token is, so callers can keep only the kinds they need. */
+enum class TokenKind(val value: String) {
+    WORD("word"),
+    NUMBER("number"),
+    PUNCTUATION("punctuation"),
+    SYMBOL("symbol"),
+    EMOJI("emoji"),
+}
+
 /** The scheme that produced the tokens. */
 enum class TokenizationScheme(val value: String) {
     INDEX("index"),
-    WORDS("words"),
+    SEGMENTS("segments"),
     STEMS("stems"),
 }
 
 /** The scheme to split and normalise with. */
 enum class TokenizeRequestScheme(val value: String) {
     INDEX("index"),
-    WORDS("words"),
+    SEGMENTS("segments"),
     STEMS("stems"),
 }
 
@@ -23,18 +32,10 @@ data class Token(
     val end: Int,
     /** The token as it appears in the input. */
     val text: String,
-    /** The token as the scheme compares it. index keeps at most the whole characters within the first 32,768 bytes, the most of a term search stores. words gives the word case-folded; stems gives it case-folded, then stemmed when the language has a stemmer. */
+    /** What the token is, so callers can keep only the kinds they need. */
+    val kind: TokenKind,
+    /** The token as the scheme compares it. index keeps at most the whole characters within the first 32,768 bytes, the most of a term search stores. segments case-folds words and numbers; stems case-folds them, then stems words when the language has a stemmer. Other kinds keep their text as written. */
     val normalized: String,
-)
-
-/** The tokens of one input text, in order. */
-data class Tokenization(
-    /** The scheme that produced the tokens. */
-    val scheme: TokenizationScheme,
-    /** The language the scheme used, or null when it processed the text without one: words reports the language it gave the segmenter, and stems reports null when no language was given or none of its stemmers knows it. */
-    val language: String? = null,
-    /** Every token, in input order. */
-    val tokens: List<Token>,
 )
 
 /** A run of the input text, by UTF-8 byte offsets. */
@@ -45,12 +46,30 @@ data class Span(
     val end: Int,
 )
 
-/** The words and sentences of one input text, in order. */
+/** The tokens of one input text, in order. */
+data class Tokenization(
+    /** The scheme that produced the tokens. */
+    val scheme: TokenizationScheme,
+    /** The language the scheme used, or null when it processed the text without one: segments reports the language it gave the segmenter, and stems reports null when no language was given or none of its stemmers knows it. */
+    val language: String? = null,
+    /** What divided the text, as segment reports it, or null for index, which divides it as search does. */
+    val segmenter: String? = null,
+    /** Holder's version of its schemes, raised whenever their splitting, folding or stemming changes, so stored results can tell they are stale. */
+    val version: Int,
+    /** The Unicode version core's character data follows, such as 16.0.0. */
+    val unicodeVersion: String,
+    /** Every token, in input order: for segments and stems, everything but spaces. */
+    val tokens: List<Token>,
+    /** Each sentence, as segment finds them, or null for index. */
+    val sentences: List<Span>? = null,
+)
+
+/** The tokens and sentences of one input text, in order. */
 data class Segmentation(
     /** What divided the text: the host's segmenter, such as ICU's, or core's own fallback. */
     val segmenter: String,
-    /** Each word, number or ideograph run; spaces and punctuation between them are left out. */
-    val words: List<Span>,
+    /** Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol and emoji, as the segmenter divides them. Only whitespace lies between them. */
+    val tokens: List<Span>,
     /** Each sentence, without the spaces around it. */
     val sentences: List<Span>,
 )
@@ -65,7 +84,7 @@ data class TokenizeRequest(
     val scheme: TokenizeRequestScheme,
 )
 
-/** Text to divide into words and sentences. */
+/** Text to divide into tokens and sentences. */
 data class SegmentRequest(
     /** The text to divide. */
     val text: String,
@@ -84,19 +103,23 @@ object Text {
      * The caller chooses the language. Null asks for processing without one; core never
      * substitutes a device setting such as the primary language. index splits and normalises
      * text as Holder's search index does, so its normalised tokens are the terms search
-     * matches. It does not depend on language and reports none. words takes the words segment
-     * finds for the language and case-folds them. stems also reduces them with Snowball's
-     * stemmer for the language's primary subtag, keeping accents, which the stemmers need.
+     * matches. It does not depend on language and reports none. segments takes every token segment
+     * finds for the language, with its kind, and case-folds words and numbers. stems also reduces
+     * words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
+     * stemmers need. Both return segment's sentences too. Results carry a version, so stored
+     * ones can tell when they are stale.
      */
     external fun tokenize(
         request: TokenizeRequest,
     ): Tokenization
 
     /**
-     * Divide text into words and sentences.
+     * Divide text into tokens and sentences.
      * The caller chooses the language; null asks for division without one. A registered
      * TextSegmenter does the work, so languages written without spaces are divided properly;
-     * without one, core divides at spaces and punctuation, and segmenter says which did it.
+     * without one, core divides by Unicode's character properties, and segmenter says which did
+     * it. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each
+     * one's kind.
      */
     external fun segment(
         request: SegmentRequest,

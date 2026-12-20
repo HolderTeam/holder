@@ -85,9 +85,11 @@ def sync_detailed(
      The caller chooses the language. Null asks for processing without one; core never
     substitutes a device setting such as the primary language. index splits and normalises
     text as Holder's search index does, so its normalised tokens are the terms search
-    matches. It does not depend on language and reports none. words takes the words segment
-    finds for the language and case-folds them. stems also reduces them with Snowball's
-    stemmer for the language's primary subtag, keeping accents, which the stemmers need.
+    matches. It does not depend on language and reports none. segments takes every token segment
+    finds for the language, with its kind, and case-folds words and numbers. stems also reduces
+    words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
+    stemmers need. Both return segment's sentences too. Results carry a version, so stored
+    ones can tell when they are stale.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.
@@ -121,9 +123,11 @@ def sync(
      The caller chooses the language. Null asks for processing without one; core never
     substitutes a device setting such as the primary language. index splits and normalises
     text as Holder's search index does, so its normalised tokens are the terms search
-    matches. It does not depend on language and reports none. words takes the words segment
-    finds for the language and case-folds them. stems also reduces them with Snowball's
-    stemmer for the language's primary subtag, keeping accents, which the stemmers need.
+    matches. It does not depend on language and reports none. segments takes every token segment
+    finds for the language, with its kind, and case-folds words and numbers. stems also reduces
+    words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
+    stemmers need. Both return segment's sentences too. Results carry a version, so stored
+    ones can tell when they are stale.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.
@@ -152,9 +156,11 @@ async def asyncio_detailed(
      The caller chooses the language. Null asks for processing without one; core never
     substitutes a device setting such as the primary language. index splits and normalises
     text as Holder's search index does, so its normalised tokens are the terms search
-    matches. It does not depend on language and reports none. words takes the words segment
-    finds for the language and case-folds them. stems also reduces them with Snowball's
-    stemmer for the language's primary subtag, keeping accents, which the stemmers need.
+    matches. It does not depend on language and reports none. segments takes every token segment
+    finds for the language, with its kind, and case-folds words and numbers. stems also reduces
+    words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
+    stemmers need. Both return segment's sentences too. Results carry a version, so stored
+    ones can tell when they are stale.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.
@@ -186,9 +192,11 @@ async def asyncio(
      The caller chooses the language. Null asks for processing without one; core never
     substitutes a device setting such as the primary language. index splits and normalises
     text as Holder's search index does, so its normalised tokens are the terms search
-    matches. It does not depend on language and reports none. words takes the words segment
-    finds for the language and case-folds them. stems also reduces them with Snowball's
-    stemmer for the language's primary subtag, keeping accents, which the stemmers need.
+    matches. It does not depend on language and reports none. segments takes every token segment
+    finds for the language, with its kind, and case-folds words and numbers. stems also reduces
+    words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
+    stemmers need. Both return segment's sentences too. Results carry a version, so stored
+    ones can tell when they are stale.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.

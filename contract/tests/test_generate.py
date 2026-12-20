@@ -66,7 +66,7 @@ def test_generated_coverage_exclusions_preserve_validation_and_returns():
                                                 statement(b))]
     unwind_ends = [b for b in blocks
                    if len(b) == 1 and b[0].startswith("} // LCOV_EXCL_LINE - GCC unwind")]
-    assert len(guards) == 24
+    assert len(guards) == 25
     assert len(unwind_ends) == 13
     assert len(blocks) == len(guards) + len(unwind_ends)
     excluded = [line for block in blocks for line in block]
@@ -418,8 +418,8 @@ static int segment(void* user_data, const char* text, holder_arena* arena, struc
                    char** out_error) {
     (void)user_data, (void)out_error;
     holder_token* tokens = holder_arena_alloc(arena, 2 * sizeof(holder_token));
-    tokens[0] = (holder_token){0, 1, keep(arena, "A"), keep(arena, "a")};
-    tokens[1] = (holder_token){2, 3, keep(arena, "B"), strcmp(text, "null") ? keep(arena, "b") : NULL};
+    tokens[0] = (holder_token){0, 1, keep(arena, "A"), HOLDER_TOKEN_KIND_WORD, keep(arena, "a")};
+    tokens[1] = (holder_token){2, 3, keep(arena, "B"), HOLDER_TOKEN_KIND_WORD, strcmp(text, "null") ? keep(arena, "b") : NULL};
     if (!strcmp(text, "negative")) tokens[1].start = -1;
     out->items = tokens;
     out->count = 2;
@@ -430,8 +430,10 @@ static int describe(void* user_data, const char* text, holder_arena* arena, stru
                     char** out_error) {
     (void)user_data, (void)out_error;
     if (strcmp(text, "unset")) out->scheme = HOLDER_TOKENIZATION_SCHEME_INDEX;
+    out->version = 1;
+    out->unicode_version = keep(arena, "16.0.0");
     holder_token* token = holder_arena_alloc(arena, sizeof(holder_token));
-    *token = (holder_token){0, 1, keep(arena, "A"), keep(arena, "a")};
+    *token = (holder_token){0, 1, keep(arena, "A"), HOLDER_TOKEN_KIND_WORD, keep(arena, "a")};
     out->tokens.items = token;
     out->tokens.count = 1;
     return 0;
