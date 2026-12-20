@@ -4,6 +4,7 @@
 #include "ai/AiMessageRepo.h"
 #include "ai/AiNudgeRepo.h"
 #include "ai/AiThreadRepo.h"
+#include "api/Contract.h"
 #include "card/CardFrontMatter.h"
 #include "card/CardRepo.h"
 #include "llm/LocalModelRunner.h"
@@ -268,12 +269,21 @@ std::string first_nonempty_line(const std::string& text) {
 }
 
 std::string first_sentence(const std::string& text) {
-  auto trimmed = trim_copy(text);
-  const auto pos = trimmed.find_first_of(".!?\n");
-  if (pos != std::string::npos) {
-    trimmed = trimmed.substr(0, pos);
+  auto line = trim_copy(text);
+  line = line.substr(0, line.find('\n'));
+  // segment knows "e.g." and "3.5" don't end a sentence; text it refuses keeps the whole line.
+  try {
+    const auto found = holder::contract::segment({line, std::nullopt});
+    if (!found.sentences.empty()) {
+      const auto& first = found.sentences.front();
+      line = line.substr(
+          static_cast<std::size_t>(first.start),
+          static_cast<std::size_t>(first.end - first.start)
+      );
+    }
+  } catch (const std::exception&) {
   }
-  return clean_title_text(trimmed);
+  return clean_title_text(line);
 }
 
 std::string first_words_title(const std::string& text, std::size_t max_words) {

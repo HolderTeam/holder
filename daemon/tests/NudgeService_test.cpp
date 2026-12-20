@@ -453,6 +453,42 @@ TEST_CASE("NudgeService tries the model when the card has no heading", "[ai][nud
   REQUIRE(suggestions[2] == "Async Worker Roles");
 }
 
+TEST_CASE("NudgeService stock titles end the first sentence where segment does", "[ai][nudges]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto repo_dir = dir / "repo";
+  std::filesystem::create_directories(repo_dir / "cards");
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "proj-1", repo_dir.string());
+  insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
+  write_text(repo_dir / "cards/card-1.md", "Version 3.5 uses e.g. sockets. It is faster.");
+
+  holder::llm::LocalModelRunner runner;
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models.push_back({.name = "fake-title", .digest = "", .size = 1, .modified_at = ""});
+  runner.set_status_override_for_tests(status);
+  runner.set_stream_generate_override_for_tests([](const std::string&,
+                                                   const std::string&,
+                                                   const std::string&,
+                                                   const std::function<void(const std::string&)>&,
+                                                   std::string*) {
+    return false;
+  });
+
+  holder::llm::LocalRunnerClient local_runner_client(&runner);
+  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
+  holder::ai::NudgeService service(db, &runner_registry);
+  const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-sentence")
+  );
+
+  REQUIRE(decision.nudge.has_value());
+  const auto suggestions = decision.nudge->meta_json["suggestions"];
+  REQUIRE(suggestions.size() == 3);
+  // The first line, then its first sentence: not "Version 3" or "Version 3.5 uses e".
+  REQUIRE(suggestions[0] == "Version 3.5 uses e.g. sockets. It is faster");
+  REQUIRE(suggestions[1] == "Version 3.5 uses e.g. sockets");
+}
+
 TEST_CASE("NudgeService uses bare JSON title suggestions from runner", "[ai][nudges]") {
   const auto dir = holder::test::make_temp_dir();
   const auto repo_dir = dir / "repo";
