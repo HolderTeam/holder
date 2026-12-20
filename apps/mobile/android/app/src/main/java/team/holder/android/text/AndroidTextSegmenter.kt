@@ -2,6 +2,7 @@ package team.holder.android.text
 
 import android.icu.lang.UCharacter
 import android.icu.text.BreakIterator
+import android.icu.util.IllformedLocaleException
 import android.icu.util.ULocale
 import android.icu.util.VersionInfo
 import team.holder.android.contract.Segmentation
@@ -20,7 +21,7 @@ object AndroidTextSegmenter : TextSegmenter {
     fun register() = TextHosts.registerTextSegmenter(this)
 
     override fun segment(text: String, language: String?): Segmentation {
-        val locale = language?.let { ULocale.forLanguageTag(it) } ?: ULocale.ROOT
+        val locale = language?.let(::locale) ?: ULocale.ROOT
         val bytes = utf8Offsets(text)
 
         val words = mutableListOf<Span>()
@@ -44,6 +45,14 @@ object AndroidTextSegmenter : TextSegmenter {
             end = sentenceBreaks.next()
         }
         return Segmentation("icu ${VersionInfo.ICU_VERSION}", words, sentences)
+    }
+
+    // The tag as a locale, read strictly as the daemon's ICU reads it: a tag that isn't
+    // well-formed gives the root locale, not whatever prefix of it parses.
+    private fun locale(tag: String): ULocale = try {
+        ULocale.Builder().setLanguageTag(tag).build()
+    } catch (_: IllformedLocaleException) {
+        ULocale.ROOT
     }
 
     /** Each String index's UTF-8 byte offset, with one more for the end of [text]. */

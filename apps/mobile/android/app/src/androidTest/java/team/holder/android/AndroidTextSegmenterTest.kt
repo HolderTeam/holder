@@ -36,4 +36,16 @@ class AndroidTextSegmenterTest {
             assertTrue(text, Text.segment(SegmentRequest(text, "ja")).words.size > 1)
         }
     }
+
+    @Test
+    fun aMalformedLanguageTagGivesTheRootLocaleAsInTheDaemon() {
+        AndroidTextSegmenter.register()
+        val text = "Mr. Smith left."
+        // Well-formed, the tag turns on ICU's abbreviations; malformed, it's ignored entirely.
+        assertEquals(listOf(text), pieces(text, Text.segment(SegmentRequest(text, "en-u-ss-standard")).sentences))
+        assertEquals(
+            listOf("Mr.", "Smith left."),
+            pieces(text, Text.segment(SegmentRequest(text, "en-u-ss-standard-@")).sentences),
+        )
+    }
 }
