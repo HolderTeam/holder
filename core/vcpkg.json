@@ -11,6 +11,7 @@
       ]
     },
     "libsodium",
+    "libstemmer",
     "md4c",
     "nlohmann-json",
     "openssl",

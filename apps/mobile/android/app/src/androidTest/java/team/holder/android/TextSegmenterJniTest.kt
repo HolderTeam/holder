@@ -1,6 +1,7 @@
 package team.holder.android
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -12,6 +13,7 @@ import team.holder.android.contract.Text
 import team.holder.android.contract.TextHosts
 import team.holder.android.contract.TextSegmenter
 import team.holder.android.contract.UnexpectedFailureException
+import team.holder.android.text.AndroidTextSegmenter
 
 /** Kotlin -> JNI -> core -> JNI -> a Kotlin TextSegmenter, and its result back. */
 @RunWith(AndroidJUnit4::class)
@@ -26,6 +28,10 @@ class TextSegmenterJniTest {
             return answer(text)
         }
     }
+
+    // The segmenter is process-wide: give later tests the app's own, as it registers at startup.
+    @After
+    fun restoreTheAppSegmenter() = AndroidTextSegmenter.register()
 
     @Test
     fun aKotlinSegmenterDividesTextForCore() {

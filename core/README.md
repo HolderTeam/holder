@@ -8,7 +8,7 @@ Holder's shared library for storing, searching and syncing project data.
 
 ```sh
 sudo dnf install -y gcc-c++ cmake ninja-build git pkgconf-pkg-config \
-  sqlite-devel 'pkgconfig(libgit2)' libsodium-devel md4c-devel utf8proc-devel \
+  sqlite-devel 'pkgconfig(libgit2)' libsodium-devel md4c-devel utf8proc-devel libstemmer-devel \
   openssl-devel json-devel yaml-cpp-devel spdlog-devel catch-devel libsecret-devel
 ```
 
@@ -17,7 +17,7 @@ sudo dnf install -y gcc-c++ cmake ninja-build git pkgconf-pkg-config \
 ```sh
 sudo apt update
 sudo apt install -y build-essential cmake ninja-build git pkg-config \
-  libsqlite3-dev libgit2-dev libsodium-dev libmd4c-dev libutf8proc-dev libssl-dev \
+  libsqlite3-dev libgit2-dev libsodium-dev libmd4c-dev libutf8proc-dev libstemmer-dev libssl-dev \
   nlohmann-json3-dev libyaml-cpp-dev libspdlog-dev catch2 libsecret-1-dev
 ```
 

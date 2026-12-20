@@ -1,15 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import (
-    Any,
-    Literal,
-    TypeVar,
-    cast,
-)
+from typing import Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
+
+from ..models.token_scheme import TokenScheme
 
 T = TypeVar("T", bound="TokenizeRequest")
 
@@ -21,12 +18,12 @@ class TokenizeRequest:
     Attributes:
         text (str): The text to split.
         language (None | str): The text's language, or null to process it without one. Required: the caller chooses.
-        scheme (Literal['index']):
+        scheme (TokenScheme):
     """
 
     text: str
     language: None | str
-    scheme: Literal["index"]
+    scheme: TokenScheme
 
     def to_dict(self) -> dict[str, Any]:
         text = self.text
@@ -34,7 +31,7 @@ class TokenizeRequest:
         language: None | str
         language = self.language
 
-        scheme = self.scheme
+        scheme = self.scheme.value
 
         field_dict: dict[str, Any] = {}
 
@@ -60,9 +57,7 @@ class TokenizeRequest:
 
         language = _parse_language(d.pop("language"))
 
-        scheme = cast(Literal["index"], d.pop("scheme"))
-        if scheme != "index":
-            raise ValueError(f"scheme must match const 'index', got '{scheme}'")
+        scheme = TokenScheme(d.pop("scheme"))
 
         tokenize_request = cls(
             text=text,

@@ -28,6 +28,7 @@ runs:
           libgit2-dev \
           libmd4c-dev \
           libutf8proc-dev \
+          libstemmer-dev \
           libpoppler-cpp-dev \
           poppler-utils \
           libtesseract-dev \

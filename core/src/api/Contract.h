@@ -274,7 +274,7 @@ struct PlanningRequest {
 };
 
 /// The scheme to split and normalise with.
-enum class TokenizeRequestScheme { Index };
+enum class TokenizeRequestScheme { Index, Stems };
 
 /// Text to split into tokens, and how.
 struct TokenizeRequest {
@@ -794,17 +794,19 @@ struct Token {
   std::string text; ///< The token as it appears in the input.
   std::string
       normalized; ///< The token as the scheme compares it. index keeps at most the whole characters
-                  ///< within the first 32,768 bytes, the most of a term search stores.
+                  ///< within the first 32,768 bytes, the most of a term search stores. stems gives
+                  ///< the word case-folded, then stemmed when the language has a stemmer.
 };
 
 /// The scheme that produced the tokens.
-enum class TokenizationScheme { Index };
+enum class TokenizationScheme { Index, Stems };
 
 /// The tokens of one input text, in order.
 struct Tokenization {
   TokenizationScheme scheme; ///< The scheme that produced the tokens.
   std::optional<std::string>
-      language; ///< The language the scheme used, or null when it processed the text without one.
+      language; ///< The language the scheme used, or null when it processed the text without one:
+                ///< stems reports null when no language was given or none of its stemmers knows it.
   std::vector<Token> tokens; ///< Every token, in input order.
 };
 
@@ -2046,7 +2048,9 @@ Plan plan_actions(const PlanningRequest& request);
 /// The caller chooses the language. Null asks for processing without one; core never
 /// substitutes a device setting such as the primary language. index splits and normalises
 /// text as Holder's search index does, so its normalised tokens are the terms search
-/// matches. It does not depend on language and reports none.
+/// matches. It does not depend on language and reports none. stems takes the words segment
+/// finds, case-folds them and reduces them with Snowball's stemmer for the language's primary
+/// subtag, keeping accents, which the stemmers need.
 Tokenization tokenize(const TokenizeRequest& request);
 
 /// Divide text into words and sentences.

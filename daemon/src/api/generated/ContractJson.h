@@ -262,6 +262,8 @@ template <> struct codec<holder::contract::TokenizationScheme> {
     switch (value) {
     case holder::contract::TokenizationScheme::Index:
       return "index";
+    case holder::contract::TokenizationScheme::Stems:
+      return "stems";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -269,7 +271,8 @@ template <> struct codec<holder::contract::TokenizationScheme> {
     if (!value.is_string()) throw std::invalid_argument("must be a string");
     const auto& text = value.get_ref<const std::string&>();
     if (text == "index") return holder::contract::TokenizationScheme::Index;
-    throw std::invalid_argument("must be one of index");
+    if (text == "stems") return holder::contract::TokenizationScheme::Stems;
+    throw std::invalid_argument("must be one of index, stems");
   }
 };
 
@@ -975,6 +978,8 @@ template <> struct codec<holder::contract::TokenizeRequestScheme> {
     switch (value) {
     case holder::contract::TokenizeRequestScheme::Index:
       return "index";
+    case holder::contract::TokenizeRequestScheme::Stems:
+      return "stems";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -982,7 +987,8 @@ template <> struct codec<holder::contract::TokenizeRequestScheme> {
     if (!value.is_string()) throw std::invalid_argument("must be a string");
     const auto& text = value.get_ref<const std::string&>();
     if (text == "index") return holder::contract::TokenizeRequestScheme::Index;
-    throw std::invalid_argument("must be one of index");
+    if (text == "stems") return holder::contract::TokenizeRequestScheme::Stems;
+    throw std::invalid_argument("must be one of index, stems");
   }
 };
 

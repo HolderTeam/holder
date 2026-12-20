@@ -79,6 +79,21 @@ def test_the_daemon_limits_tokenize_bodies_and_core_does_not(transport):
         assert len(result["tokens"]) == 50_001
 
 
+def test_tokenize_stems_words_in_the_given_language(transport):
+    result = transport.call("tokenize", request={"text": "Running RUNS ran", "language": "en-GB",
+                                                 "scheme": "stems"})
+    assert result["scheme"] == "stems"
+    assert result["language"] == "en-GB"
+    assert [token["normalized"] for token in result["tokens"]] == ["run", "run", "ran"]
+    assert [token["text"] for token in result["tokens"]] == ["Running", "RUNS", "ran"]
+
+
+def test_tokenize_stems_only_case_folds_without_a_known_language(transport):
+    result = transport.call("tokenize", request={"text": "Straße RUNNING", "language": None, "scheme": "stems"})
+    assert result["language"] is None
+    assert [token["normalized"] for token in result["tokens"]] == ["strasse", "running"]
+
+
 # Over C nothing registers a segmenter, so core divides the text itself; the daemon registers
 # ICU's, which divides Chinese, Japanese and Thai into words too.
 def test_segment_gives_words_and_sentences_by_utf8_spans(transport):

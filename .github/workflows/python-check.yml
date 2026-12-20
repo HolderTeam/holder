@@ -200,6 +200,7 @@ jobs:
             libgit2-dev \
             libmd4c-dev \
             libutf8proc-dev \
+            libstemmer-dev \
             libsecret-1-dev
 
       - name: Fetch the core SDK from this run
@@ -272,6 +273,7 @@ jobs:
             libgit2 \
             md4c \
             utf8proc \
+            snowball \
             openssl@3
 
       - name: Build and check an installed Holder Python wheel

@@ -1,0 +1,27 @@
+package team.holder.android
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import team.holder.android.contract.Text
+import team.holder.android.contract.TokenizeRequest
+import team.holder.android.contract.TokenizeRequestScheme
+
+/** Snowball's stemmers, built into core, reached from Kotlin. */
+@RunWith(AndroidJUnit4::class)
+class TokenizeStemsTest {
+    @Test
+    fun stemsCaseFoldedWordsInTheGivenLanguage() {
+        val english = Text.tokenize(TokenizeRequest("Running RUNS ran", "en", TokenizeRequestScheme.STEMS))
+        assertEquals("en", english.language)
+        assertEquals(listOf("run", "run", "ran"), english.tokens.map { it.normalized })
+
+        val french = Text.tokenize(TokenizeRequest("Généralement", "fr", TokenizeRequestScheme.STEMS))
+        assertEquals(listOf("général"), french.tokens.map { it.normalized })
+
+        val unknown = Text.tokenize(TokenizeRequest("Straße", null, TokenizeRequestScheme.STEMS))
+        assertEquals(null, unknown.language)
+        assertEquals(listOf("strasse"), unknown.tokens.map { it.normalized })
+    }
+}

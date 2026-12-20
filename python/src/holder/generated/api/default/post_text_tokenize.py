@@ -85,7 +85,9 @@ def sync_detailed(
      The caller chooses the language. Null asks for processing without one; core never
     substitutes a device setting such as the primary language. index splits and normalises
     text as Holder's search index does, so its normalised tokens are the terms search
-    matches. It does not depend on language and reports none.
+    matches. It does not depend on language and reports none. stems takes the words segment
+    finds, case-folds them and reduces them with Snowball's stemmer for the language's primary
+    subtag, keeping accents, which the stemmers need.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.
@@ -119,7 +121,9 @@ def sync(
      The caller chooses the language. Null asks for processing without one; core never
     substitutes a device setting such as the primary language. index splits and normalises
     text as Holder's search index does, so its normalised tokens are the terms search
-    matches. It does not depend on language and reports none.
+    matches. It does not depend on language and reports none. stems takes the words segment
+    finds, case-folds them and reduces them with Snowball's stemmer for the language's primary
+    subtag, keeping accents, which the stemmers need.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.
@@ -148,7 +152,9 @@ async def asyncio_detailed(
      The caller chooses the language. Null asks for processing without one; core never
     substitutes a device setting such as the primary language. index splits and normalises
     text as Holder's search index does, so its normalised tokens are the terms search
-    matches. It does not depend on language and reports none.
+    matches. It does not depend on language and reports none. stems takes the words segment
+    finds, case-folds them and reduces them with Snowball's stemmer for the language's primary
+    subtag, keeping accents, which the stemmers need.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.
@@ -180,7 +186,9 @@ async def asyncio(
      The caller chooses the language. Null asks for processing without one; core never
     substitutes a device setting such as the primary language. index splits and normalises
     text as Holder's search index does, so its normalised tokens are the terms search
-    matches. It does not depend on language and reports none.
+    matches. It does not depend on language and reports none. stems takes the words segment
+    finds, case-folds them and reduces them with Snowball's stemmer for the language's primary
+    subtag, keeping accents, which the stemmers need.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.

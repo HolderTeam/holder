@@ -328,6 +328,8 @@ holder_tokenization_scheme to_c_enum(contract::TokenizationScheme value) {
   switch (value) {
   case contract::TokenizationScheme::Index:
     return HOLDER_TOKENIZATION_SCHEME_INDEX;
+  case contract::TokenizationScheme::Stems:
+    return HOLDER_TOKENIZATION_SCHEME_STEMS;
   }
   // LCOV_EXCL_START - internal output enum: all declared values handled above.
   throw std::logic_error("not a contract::TokenizationScheme value");
@@ -3234,6 +3236,9 @@ contract::TokenizeRequest from_c(const holder_tokenize_request& value) {
   switch (value.scheme) {
   case HOLDER_TOKENIZE_REQUEST_SCHEME_INDEX:
     out.scheme = contract::TokenizeRequestScheme::Index;
+    break;
+  case HOLDER_TOKENIZE_REQUEST_SCHEME_STEMS:
+    out.scheme = contract::TokenizeRequestScheme::Stems;
     break;
   default:
     throw ArgumentError("tokenize_request.scheme is not a holder_tokenize_request_scheme value");
