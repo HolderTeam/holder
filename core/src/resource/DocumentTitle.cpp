@@ -44,13 +44,22 @@ std::string filename_title(std::string_view name) {
   return title;
 }
 
-bool meaningful(const std::string& title) {
+// Whether [title] can name a document. One chosen automatically needs a letter in some script, so
+// symbols, emoji and digits alone aren't used; a user's own title, such as "２０２３", keeps the
+// looser check it has always had.
+bool meaningful(const std::string& title, bool from_user) {
   if (title.size() > 400 || std::ranges::any_of(title, [](unsigned char ch) {
         return ch < 32 || ch == 127;
       }))
     return false;
-  // A letter in any script; symbols, emoji and digits alone aren't a title.
-  if (holder::text::letter_count(title) == 0) return false;
+  if (from_user ? std::ranges::none_of(
+                      title,
+                      [](unsigned char ch) {
+                        return ch >= 128 || std::isalpha(ch);
+                      }
+                  )
+                : holder::text::letter_count(title) == 0)
+    return false;
   static const std::regex placeholder(
       R"((untitled|document|doc|pdf|scan(ned)?( document)?|image|img|file|download|adobe scan|unknown|microsoft word|microsoft powerpoint)[ ._-]*[0-9 ._-]*)",
       std::regex::icase
@@ -120,11 +129,12 @@ std::optional<contract::DocumentTitle> resolve_document_title(
     ObserveAction observe;
   };
   const auto title_candidate = [&](std::string method, int cost, auto read) {
+    const bool from_user = method == "user";
     return Candidate{
         {std::move(method), {}, {observes}, cost},
-        [read = std::move(read)]() -> std::optional<Fact> {
+        [read = std::move(read), from_user]() -> std::optional<Fact> {
           auto title = read();
-          if (meaningful(title)) return UsableTitle{.value = std::move(title)};
+          if (meaningful(title, from_user)) return UsableTitle{.value = std::move(title)};
           return std::nullopt;
         }
     };

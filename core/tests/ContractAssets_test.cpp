@@ -1328,6 +1328,14 @@ TEST_CASE("A document title needs a letter in some script", "[asset-translation]
     REQUIRE(title);
     CHECK(title->method == "filename");
   }
+  // A user's own title needs no letter: "２０２３" from metadata falls back, a rename to it stays.
+  const auto metadata = resolve_document_title({"２０２３", "Library_Hours.pdf", {}, {}});
+  REQUIRE(metadata);
+  CHECK(metadata->method == "filename");
+  const auto renamed = resolve_document_title({{}, "Library_Hours.pdf", {}, "２０２３"});
+  REQUIRE(renamed);
+  CHECK(renamed->method == "user");
+  CHECK(renamed->text == "２０２３");
   for (const auto* words : {"報告書", "Résumé", "हिन्दी"}) {
     const auto title = resolve_document_title({words, "Library_Hours.pdf", {}, {}});
     REQUIRE(title);

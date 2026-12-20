@@ -199,6 +199,11 @@ TEST_CASE("letter_count counts Unicode letters only", "[text]") {
   // Devanagari vowel signs and the virama are marks: ह न द are the letters.
   CHECK(letter_count("हिन्दी") == 3);
   CHECK(letter_count("ไทย") == 3);
+  // No normalisation: decomposed Hangul syllables are three jamo letters each.
+  CHECK(letter_count("한글") == 2);
+  CHECK(
+      letter_count("\xE1\x84\x92\xE1\x85\xA1\xE1\x86\xAB\xE1\x84\x80\xE1\x85\xB3\xE1\x86\xAF") == 6
+  );
   // Symbols, emoji, punctuation and digits in any script.
   CHECK(letter_count("★★★ \xF0\x9F\x93\x84 —— ①② ٢٠٢٣") == 0);
   CHECK(
