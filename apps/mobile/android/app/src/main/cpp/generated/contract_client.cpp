@@ -675,6 +675,10 @@ jobject to_java_holder_database_rebuild_report(JNIEnv* env, const holder_databas
 jobject to_java_holder_plan(JNIEnv* env, const holder_plan& value);
 jobject to_java_holder_token(JNIEnv* env, const holder_token& value);
 jobject to_java_holder_tokenization(JNIEnv* env, const holder_tokenization& value);
+jobject to_java_holder_span(JNIEnv* env, const holder_span& value);
+bool from_java_holder_span(JNIEnv* env, jobject object, holder_span& out, Keep& keep);
+jobject to_java_holder_segmentation(JNIEnv* env, const holder_segmentation& value);
+bool from_java_holder_segmentation(JNIEnv* env, jobject object, holder_segmentation& out, Keep& keep);
 jobject to_java_holder_project_storage_location(JNIEnv* env, const holder_project_storage_location& value);
 jobject to_java_holder_storage_location_list(JNIEnv* env, const holder_storage_location_list& value);
 jobject to_java_holder_location_delete_result(JNIEnv* env, const holder_location_delete_result& value);
@@ -811,6 +815,7 @@ bool from_java_holder_effect(JNIEnv* env, jobject object, holder_effect& out, Ke
 bool from_java_holder_action(JNIEnv* env, jobject object, holder_action& out, Keep& keep);
 bool from_java_holder_planning_request(JNIEnv* env, jobject object, holder_planning_request& out, Keep& keep);
 bool from_java_holder_tokenize_request(JNIEnv* env, jobject object, holder_tokenize_request& out, Keep& keep);
+bool from_java_holder_segment_request(JNIEnv* env, jobject object, holder_segment_request& out, Keep& keep);
 bool from_java_holder_new_storage_location(JNIEnv* env, jobject object, holder_new_storage_location& out, Keep& keep);
 bool from_java_holder_storage_location_update(JNIEnv* env, jobject object, holder_storage_location_update& out, Keep& keep);
 bool from_java_holder_card_reference_resolve_request(JNIEnv* env, jobject object, holder_card_reference_resolve_request& out, Keep& keep);
@@ -986,6 +991,34 @@ jobject to_java_holder_tokenization(JNIEnv* env, const holder_tokenization& valu
   args[1].l = locals.add(string(env, value.language));
   if (env->ExceptionCheck()) return nullptr;
   args[2].l = locals.add(to_java_list(env, (value.tokens).items, (value.tokens).count, [&](const auto& item) -> jobject { return to_java_holder_token(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_span(JNIEnv* env, const holder_span& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Span");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(II)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].i = static_cast<jint>(value.start);
+  args[1].i = static_cast<jint>(value.end);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_segmentation(JNIEnv* env, const holder_segmentation& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Segmentation");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.segmenter));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(to_java_list(env, (value.words).items, (value.words).count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(to_java_list(env, (value.sentences).items, (value.sentences).count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -3050,6 +3083,51 @@ jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_mat
   return env->NewObjectA(type, constructor, args);
 }
 
+bool from_java_holder_span(JNIEnv* env, jobject object, holder_span& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Span");
+  if (!type) return false;
+  static const jfieldID field_start = env->GetFieldID(type, "start", "I");
+  static const jfieldID field_end = env->GetFieldID(type, "end", "I");
+  out = holder_span{};
+  out.start = static_cast<decltype(out.start)>(env->GetIntField(object, field_start));
+  out.end = static_cast<decltype(out.end)>(env->GetIntField(object, field_end));
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_segmentation(JNIEnv* env, jobject object, holder_segmentation& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Segmentation");
+  if (!type) return false;
+  static const jfieldID field_segmenter = env->GetFieldID(type, "segmenter", "Ljava/lang/String;");
+  static const jfieldID field_words = env->GetFieldID(type, "words", "Ljava/util/List;");
+  static const jfieldID field_sentences = env->GetFieldID(type, "sentences", "Ljava/util/List;");
+  out = holder_segmentation{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_segmenter));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.segmenter)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_words));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a collection is required"); return false; }
+    if (!from_java_list(env, item, keep, out.words.items, out.words.count,
+                        [&](jobject item, auto& element) { return from_java_holder_span(env, item, element, keep); }))
+      return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_sentences));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a collection is required"); return false; }
+    if (!from_java_list(env, item, keep, out.sentences.items, out.sentences.count,
+                        [&](jobject item, auto& element) { return from_java_holder_span(env, item, element, keep); }))
+      return false;
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_milestone_date(JNIEnv* env, jobject object, holder_milestone_date& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/MilestoneDate");
   if (!type) return false;
@@ -3733,6 +3811,27 @@ bool from_java_holder_tokenize_request(JNIEnv* env, jobject object, holder_token
     jobject item = locals.add(env->GetObjectField(object, field_scheme));
     if (env->ExceptionCheck()) return false;
     out.scheme = item ? static_cast<holder_tokenize_request_scheme>(ordinal(env, item) + 1) : static_cast<holder_tokenize_request_scheme>(0);
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_segment_request(JNIEnv* env, jobject object, holder_segment_request& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/SegmentRequest");
+  if (!type) return false;
+  static const jfieldID field_text = env->GetFieldID(type, "text", "Ljava/lang/String;");
+  static const jfieldID field_language = env->GetFieldID(type, "language", "Ljava/lang/String;");
+  out = holder_segment_request{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_text));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.text)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_language));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.language)) return false;
   }
   return !env->ExceptionCheck();
 }
@@ -5095,6 +5194,23 @@ Java_team_holder_android_contract_Text_tokenize(JNIEnv* env, jobject, jobject a_
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_tokenization(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Text_segment(JNIEnv* env, jobject, jobject a_request) {
+  Keep keep;
+  if (!a_request) { fail(env, "request is required"); return nullptr; }
+  auto* p_request = keep.make<holder_segment_request>();
+  if (!from_java_holder_segment_request(env, a_request, *p_request, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_segmentation* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_segment(
+      p_request,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_segmentation(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

@@ -7,7 +7,8 @@ from fastapi import Body
 from authoring import Contract
 from authoring.routes import ErrorResponse
 
-from .models import Tokenization, TokenizeRequest
+from .hosts import TextSegmenter
+from .models import Segmentation, SegmentRequest, Tokenization, TokenizeRequest
 
 
 def register(contract: Contract) -> None:
@@ -22,4 +23,23 @@ def register(contract: Contract) -> None:
         substitutes a device setting such as the primary language. index splits and normalises
         text as Holder's search index does, so its normalised tokens are the terms search
         matches. It does not depend on language and reports none.
+        """
+
+    @contract.runtime_operation(context="none")
+    def segment(request: SegmentRequest) -> Segmentation:
+        """Divide text into words and sentences.
+
+        The caller chooses the language; null asks for division without one. A registered
+        TextSegmenter does the work, so languages written without spaces are divided properly;
+        without one, core divides at spaces and punctuation, and segmenter says which did it.
+        """
+
+    @contract.runtime_operation(context="none", host=TextSegmenter)
+    def register_text_segmenter() -> None:
+        """Install this device's text segmenter for the process.
+
+        Registration takes ownership of the segmenter even when validation fails. A replacement
+        releases the previous one after active callbacks finish. Callbacks may run on any
+        thread. A callback failure, or spans outside the text or out of order, is an unexpected
+        error.
         """

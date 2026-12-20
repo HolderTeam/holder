@@ -66,6 +66,15 @@ def generate_android_hosts(types: CoreTypes) -> dict[str, str]:
             files["apps/mobile/android/app/src/main/cpp/generated/storage_provider_host.cpp"] = \
                 TEMPLATES.get_template("storage.cpp.j2").render(kind=kind)
             continue
+        if interface.name == "TextSegmenter":
+            segment = methods.get("segment")
+            if set(methods) != {"segment"} or method_shape(segment) != (("string", "nullable string"), "named") or \
+                    segment.returns.name != "Segmentation" or op.parameters or op.context != "none":
+                raise Unsupported("Android host adapter does not support TextSegmenter's callback shapes")
+            files[f"{KOTLIN_DIR}/TextSegmenter.kt"] = TEMPLATES.get_template("segmenter.kt.j2").render()
+            files["apps/mobile/android/app/src/main/cpp/generated/text_segmenter_host.cpp"] = \
+                TEMPLATES.get_template("segmenter.cpp.j2").render()
+            continue
         # The pilot's supported shape is checked here as well as in CoreTypes: JNI needs an
         # explicit lowering for every method shape before another host interface can use it.
         if interface.name != "TimeZoneProvider" or {

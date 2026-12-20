@@ -16,6 +16,12 @@
 #include <string>
 #include <vector>
 
+namespace holder::contract::detail {
+
+holder::contract::Segmentation host_result(const holder_segmentation& value);
+
+} // namespace holder::contract::detail
+
 namespace {
 
 class CTimeZoneProviderCallbacks final : public holder::contract::TimeZoneProvider {
@@ -273,6 +279,56 @@ class CStorageProviderCallbacks final : public holder::contract::StorageProvider
   holder_destroy_fn destroy_;
 };
 
+class CTextSegmenterCallbacks final : public holder::contract::TextSegmenter {
+ public:
+  CTextSegmenterCallbacks(
+      holder_text_segmenter_callbacks callbacks,
+      void* user_data,
+      holder_destroy_fn destroy
+  )
+      : callbacks_(callbacks),
+        user_data_(user_data),
+        destroy_(destroy) {}
+  ~CTextSegmenterCallbacks() override {
+    if (destroy_) destroy_(user_data_);
+  }
+
+  holder::contract::Segmentation segment(
+      const std::string& text,
+      const std::optional<std::string>& language
+  ) override {
+    std::unique_ptr<::holder_arena, decltype(&::holder_arena_free)> arena_(
+        ::holder_arena_new(),
+        &::holder_arena_free
+    );
+    if (!arena_) throw std::bad_alloc();
+    ::holder_segmentation value_{};
+    char* error_ = nullptr;
+    const int status_ = callbacks_.segment(
+        user_data_,
+        text.c_str(),
+        language ? language->c_str() : nullptr,
+        arena_.get(),
+        &value_,
+        &error_
+    );
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "text_segmenter segment failed");
+    try {
+      return ::holder::contract::detail::host_result(value_);
+    } catch (const std::bad_alloc&) {
+      throw;
+    } catch (const std::exception& bad_result_) {
+      throw std::runtime_error(std::string("TextSegmenter.segment: ") + bad_result_.what());
+    }
+  }
+
+ private:
+  holder_text_segmenter_callbacks callbacks_;
+  void* user_data_;
+  holder_destroy_fn destroy_;
+};
+
 } // namespace
 
 extern "C" int holder_register_time_zone_provider(
@@ -470,6 +526,48 @@ extern "C" int holder_register_storage_provider(
   }
   try {
     holder::contract::register_storage_provider(kind_value, provider);
+    return HOLDER_OK;
+  } catch (const std::bad_alloc&) {
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_ALLOCATION, "allocation failed");
+  } catch (const std::invalid_argument& error) {
+    // LCOV_EXCL_START - defensive registration fallback; see core coverage audit.
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_INVALID_ARGUMENT, error.what());
+    // LCOV_EXCL_STOP
+  } catch (const std::exception& error) {
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_RUNTIME, error.what());
+  } catch (...) {
+    // LCOV_EXCL_START - defensive registration fallback; see core coverage audit.
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_RUNTIME, "unknown holder error");
+  }
+  // LCOV_EXCL_STOP
+}
+
+extern "C" int holder_register_text_segmenter(
+    const holder_text_segmenter_callbacks* callbacks,
+    void* user_data,
+    holder_destroy_fn destroy_user_data,
+    holder_error** out_error
+) {
+  if (out_error) *out_error = nullptr;
+  std::shared_ptr<CTextSegmenterCallbacks> provider;
+  try {
+    provider = std::make_shared<CTextSegmenterCallbacks>(
+        callbacks ? *callbacks : holder_text_segmenter_callbacks{},
+        user_data,
+        destroy_user_data
+    );
+  } catch (const std::bad_alloc&) {
+    if (destroy_user_data) destroy_user_data(user_data);
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_ALLOCATION, "allocation failed");
+  }
+  if (!callbacks || callbacks->segment == nullptr)
+    return holder::contract::detail::fail(
+        out_error,
+        HOLDER_ERROR_INVALID_ARGUMENT,
+        "TextSegmenter callbacks are required"
+    );
+  try {
+    holder::contract::register_text_segmenter(provider);
     return HOLDER_OK;
   } catch (const std::bad_alloc&) {
     return holder::contract::detail::fail(out_error, HOLDER_ERROR_ALLOCATION, "allocation failed");

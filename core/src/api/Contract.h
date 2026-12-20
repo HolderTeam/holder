@@ -284,6 +284,13 @@ struct TokenizeRequest {
   TokenizeRequestScheme scheme; ///< The scheme to split and normalise with.
 };
 
+/// Text to divide into words and sentences.
+struct SegmentRequest {
+  std::string text; ///< The text to divide.
+  std::optional<std::string> language; ///< The text's language, or null to divide it without one.
+                                       ///< Required: the caller chooses.
+};
+
 /// Storage provider kind.
 enum class NewStorageLocationProvider { LocalDirectory, S3Compatible, GoogleDrive };
 
@@ -727,6 +734,21 @@ struct PushOptions {
 /// A remote to test.
 struct RemoteTest {
   std::optional<std::string> remote_url; ///< The Git remote to test; omit for the project's own.
+};
+
+/// A run of the input text, by UTF-8 byte offsets.
+struct Span {
+  std::int32_t start{}; ///< Offset of the run's first byte.
+  std::int32_t end{}; ///< Offset just past the run's last byte.
+};
+
+/// The words and sentences of one input text, in order.
+struct Segmentation {
+  std::string segmenter; ///< What divided the text: the host's segmenter, such as ICU's, or core's
+                         ///< own fallback.
+  std::vector<Span> words; ///< Each word, number or ideograph run; spaces and punctuation between
+                           ///< them are left out.
+  std::vector<Span> sentences; ///< Each sentence, without the spaces around it.
 };
 
 /// The version of the core library loaded.
@@ -1932,6 +1954,17 @@ class StorageProvider {
   virtual void remove(const std::string& object_key) = 0;
 };
 
+/// Word and sentence boundaries for any language, such as ICU's dictionary-based breaking.
+class TextSegmenter {
+ public:
+  virtual ~TextSegmenter() = default;
+  /// Every word and sentence of text, in order; language is null when the caller gave none.
+  virtual Segmentation segment(
+      const std::string& text,
+      const std::optional<std::string>& language
+  ) = 0;
+};
+
 /// The version of the core library loaded.
 CoreVersion version();
 
@@ -2015,6 +2048,19 @@ Plan plan_actions(const PlanningRequest& request);
 /// text as Holder's search index does, so its normalised tokens are the terms search
 /// matches. It does not depend on language and reports none.
 Tokenization tokenize(const TokenizeRequest& request);
+
+/// Divide text into words and sentences.
+/// The caller chooses the language; null asks for division without one. A registered
+/// TextSegmenter does the work, so languages written without spaces are divided properly;
+/// without one, core divides at spaces and punctuation, and segmenter says which did it.
+Segmentation segment(const SegmentRequest& request);
+
+/// Install this device's text segmenter for the process.
+/// Registration takes ownership of the segmenter even when validation fails. A replacement
+/// releases the previous one after active callbacks finish. Callbacks may run on any
+/// thread. A callback failure, or spans outside the text or out of order, is an unexpected
+/// error.
+void register_text_segmenter(std::shared_ptr<TextSegmenter> provider);
 
 /// List a project's storage declarations, with this device's binding status and preferred location.
 /// Locations are most recently updated first. A project with none, or one this device does not

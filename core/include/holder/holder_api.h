@@ -80,6 +80,8 @@ typedef struct holder_string_list {
 /* Called once to release callback user data, including on rejected registration. */
 typedef void (*holder_destroy_fn)(void* user_data);
 
+struct holder_segmentation;
+
 /* The device's time-zone rules, used where core has no native zone database. */
 typedef struct holder_time_zone_provider_callbacks {
   /* The zone's seconds east of UTC at an instant, or null when the zone is unknown. */
@@ -204,6 +206,26 @@ typedef struct holder_storage_provider_callbacks {
  * String and byte results must be malloc-allocated; core frees them after copying.
  * Null strings mean absence only for nullable results.
  * A null numeric result sets *out_present=0. */
+
+/* Word and sentence boundaries for any language, such as ICU's dictionary-based breaking. */
+typedef struct holder_text_segmenter_callbacks {
+  /* Every word and sentence of text, in order; language is null when the caller gave none. */
+  int (*segment)(
+      void* user_data,
+      const char* text,
+      const char* language,
+      struct holder_arena* arena,
+      struct holder_segmentation* out_value,
+      char** out_error
+  );
+} holder_text_segmenter_callbacks;
+
+/* Each callback returns zero on success; nonzero may set malloc-owned *out_error.
+ * String and byte results must be malloc-allocated; core frees them after copying.
+ * Null strings mean absence only for nullable results.
+ * A null numeric result sets *out_present=0.
+ * A record or list result is written into *out_value, which core zeroes first;
+ * its strings and arrays must come from holder_arena_alloc(arena, ...). */
 
 /* Portable non-secret provider options. */
 typedef struct holder_location_configuration_entry {
@@ -457,6 +479,13 @@ typedef struct holder_tokenize_request {
                            caller chooses. May be NULL. */
   holder_tokenize_request_scheme scheme; /* The scheme to split and normalise with. */
 } holder_tokenize_request;
+
+/* Text to divide into words and sentences. */
+typedef struct holder_segment_request {
+  const char* text; /* The text to divide. */
+  const char* language; /* The text's language, or null to divide it without one. Required: the
+                           caller chooses. May be NULL. */
+} holder_segment_request;
 
 /* Storage provider kind. */
 typedef enum holder_new_storage_location_provider {
@@ -1025,6 +1054,26 @@ typedef struct holder_remote_test {
   const char*
       remote_url; /* The Git remote to test; omit for the project's own. NULL when absent. */
 } holder_remote_test;
+
+/* A run of the input text, by UTF-8 byte offsets. */
+typedef struct holder_span {
+  int32_t start; /* Offset of the run's first byte. */
+  int32_t end; /* Offset just past the run's last byte. */
+} holder_span;
+
+typedef struct holder_span_list {
+  const holder_span* items;
+  size_t count;
+} holder_span_list;
+
+/* The words and sentences of one input text, in order. */
+typedef struct holder_segmentation {
+  const char* segmenter; /* What divided the text: the host's segmenter, such as ICU's, or core's
+                            own fallback. */
+  holder_span_list words; /* Each word, number or ideograph run; spaces and punctuation between them
+                             are left out. */
+  holder_span_list sentences; /* Each sentence, without the spaces around it. */
+} holder_segmentation;
 
 /* The version of the core library loaded. */
 typedef struct holder_core_version {
@@ -2735,6 +2784,31 @@ int holder_tokenize(
     const holder_tokenize_request* request,
     holder_arena* arena,
     const holder_tokenization** out_tokenization,
+    holder_error** out_error
+);
+
+/* Divide text into words and sentences.
+ * The caller chooses the language; null asks for division without one. A registered
+ * TextSegmenter does the work, so languages written without spaces are divided properly;
+ * without one, core divides at spaces and punctuation, and segmenter says which did it.
+ */
+int holder_segment(
+    const holder_segment_request* request,
+    holder_arena* arena,
+    const holder_segmentation** out_segmentation,
+    holder_error** out_error
+);
+
+/* Install this device's text segmenter for the process.
+ * Registration takes ownership of the segmenter even when validation fails. A replacement
+ * releases the previous one after active callbacks finish. Callbacks may run on any
+ * thread. A callback failure, or spans outside the text or out of order, is an unexpected
+ * error.
+ */
+int holder_register_text_segmenter(
+    const holder_text_segmenter_callbacks* callbacks,
+    void* user_data,
+    holder_destroy_fn destroy_user_data,
     holder_error** out_error
 );
 

@@ -683,6 +683,7 @@ contract::Effect from_c(const holder_effect& value);
 contract::Action from_c(const holder_action& value);
 contract::PlanningRequest from_c(const holder_planning_request& value);
 contract::TokenizeRequest from_c(const holder_tokenize_request& value);
+contract::SegmentRequest from_c(const holder_segment_request& value);
 contract::NewStorageLocation from_c(const holder_new_storage_location& value);
 contract::StorageLocationUpdate from_c(const holder_storage_location_update& value);
 contract::CardReferenceResolveRequest from_c(const holder_card_reference_resolve_request& value);
@@ -730,6 +731,8 @@ contract::ConflictCopyBacklinkSource from_c(const holder_conflict_copy_backlink_
 contract::TrashConflictCopyRequest from_c(const holder_trash_conflict_copy_request& value);
 contract::PushOptions from_c(const holder_push_options& value);
 contract::RemoteTest from_c(const holder_remote_test& value);
+contract::Span from_c(const holder_span& value);
+contract::Segmentation from_c(const holder_segmentation& value);
 contract::Fact from_c(const holder_fact& value);
 std::vector<contract::Fact> from_c_list(const holder_fact_list& values, const char* label);
 holder_core_version to_c(holder_arena* arena, const contract::CoreVersion& value);
@@ -741,6 +744,9 @@ holder_plan to_c(holder_arena* arena, const contract::Plan& value);
 holder_token to_c(holder_arena* arena, const contract::Token& value);
 holder_token_list to_c_list(holder_arena* arena, const std::vector<contract::Token>& values);
 holder_tokenization to_c(holder_arena* arena, const contract::Tokenization& value);
+holder_span to_c(holder_arena* arena, const contract::Span& value);
+holder_span_list to_c_list(holder_arena* arena, const std::vector<contract::Span>& values);
+holder_segmentation to_c(holder_arena* arena, const contract::Segmentation& value);
 holder_project_storage_location to_c(
     holder_arena* arena,
     const contract::ProjectStorageLocation& value
@@ -1195,6 +1201,28 @@ holder_tokenization to_c(holder_arena* arena, const contract::Tokenization& valu
   out.scheme = to_c_enum(value.scheme);
   out.language = copy_text(arena, value.language);
   out.tokens = to_c_list(arena, value.tokens);
+  return out;
+}
+
+holder_span to_c(holder_arena*, const contract::Span& value) {
+  holder_span out{};
+  out.start = value.start;
+  out.end = value.end;
+  return out;
+}
+
+holder_span_list to_c_list(holder_arena* arena, const std::vector<contract::Span>& values) {
+  auto* items = make<holder_span>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_segmentation to_c(holder_arena* arena, const contract::Segmentation& value) {
+  holder_segmentation out{};
+  out.segmenter = copy(arena, value.segmenter);
+  out.words = to_c_list(arena, value.words);
+  out.sentences = to_c_list(arena, value.sentences);
   return out;
 }
 
@@ -3213,6 +3241,13 @@ contract::TokenizeRequest from_c(const holder_tokenize_request& value) {
   return out;
 }
 
+contract::SegmentRequest from_c(const holder_segment_request& value) {
+  contract::SegmentRequest out;
+  out.text = text(value.text, "segment_request.text", 0, SIZE_MAX);
+  out.language = optional_text(value.language, "segment_request.language", 1, SIZE_MAX);
+  return out;
+}
+
 contract::NewStorageLocation from_c(const holder_new_storage_location& value) {
   contract::NewStorageLocation out;
   out.location_id =
@@ -3987,7 +4022,46 @@ contract::RemoteTest from_c(const holder_remote_test& value) {
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
 
+contract::Span from_c(const holder_span& value) {
+  contract::Span out;
+  out.start = in_range<std::int32_t>(
+      value.start,
+      "span.start",
+      0,
+      std::numeric_limits<std::int32_t>::max()
+  );
+  out.end =
+      in_range<std::int32_t>(value.end, "span.end", 0, std::numeric_limits<std::int32_t>::max());
+  return out;
+}
+
+std::vector<contract::Span> from_c_list(const holder_span_list& values, const char* name) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::Span> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
+contract::Segmentation from_c(const holder_segmentation& value) {
+  contract::Segmentation out;
+  out.segmenter = text(value.segmenter, "segmentation.segmenter", 1, SIZE_MAX);
+  out.words = from_c_list(value.words, "segmentation.words");
+  out.sentences = from_c_list(value.sentences, "segmentation.sentences");
+  return out;
+}
+
 } // namespace
+
+namespace holder::contract::detail {
+
+contract::Segmentation host_result(const holder_segmentation& value) { return from_c(value); }
+
+} // namespace holder::contract::detail
 
 extern "C" {
 
@@ -4099,6 +4173,23 @@ int holder_tokenize(
     auto* out = make<holder_tokenization>(arena);
     *out = to_c(arena, contract::tokenize(request_value));
     *out_tokenization = out;
+  });
+}
+
+int holder_segment(
+    const holder_segment_request* request,
+    holder_arena* arena,
+    const holder_segmentation** out_segmentation,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_segmentation != nullptr, "out_segmentation must not be null");
+    *out_segmentation = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_segmentation>(arena);
+    *out = to_c(arena, contract::segment(request_value));
+    *out_segmentation = out;
   });
 }
 
