@@ -314,7 +314,8 @@ std::string first_sentence(const std::string& text) {
 std::pair<std::size_t, bool> next_character(std::string_view text, std::size_t at) {
   auto end = static_cast<int32_t>(at);
   UChar32 code = 0;
-  U8_NEXT(text.data(), end, static_cast<int32_t>(text.size()), code);
+  const auto* bytes = reinterpret_cast<const uint8_t*>(text.data());
+  U8_NEXT(bytes, end, static_cast<int32_t>(text.size()), code);
   return {static_cast<std::size_t>(end) - at, code >= 0 && u_isUWhiteSpace(code)};
 }
 
@@ -328,10 +329,14 @@ std::string first_words_title(const std::string& text, std::size_t max_words) {
   }
   if (words.empty()) return "";
   // From the first word segment finds to the last wanted, as written, so "3.5" and "e.g." keep
-  // their stops; the last runs on to the next space, so "C++" and "C#" stay whole.
+  // their stops. The last runs on to the next space, so "C++" and "C#" stay whole, but no further
+  // than the next word, as in Chinese, which has no spaces.
   const auto start = static_cast<std::size_t>(words.front().start);
-  auto end = static_cast<std::size_t>(words[std::min(words.size(), max_words) - 1].end);
-  while (end < head.size()) {
+  const auto count = std::min(words.size(), max_words);
+  auto end = static_cast<std::size_t>(words[count - 1].end);
+  const auto limit = count < words.size() ? static_cast<std::size_t>(words[count].start)
+                                          : head.size();
+  while (end < limit) {
     const auto [length, space] = next_character(head, end);
     if (space) break;
     end += length;
