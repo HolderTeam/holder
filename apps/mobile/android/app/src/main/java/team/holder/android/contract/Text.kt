@@ -33,6 +33,24 @@ data class Tokenization(
     val tokens: List<Token>,
 )
 
+/** A run of the input text, by UTF-8 byte offsets. */
+data class Span(
+    /** Offset of the run's first byte. */
+    val start: Int,
+    /** Offset just past the run's last byte. */
+    val end: Int,
+)
+
+/** The words and sentences of one input text, in order. */
+data class Segmentation(
+    /** What divided the text: the host's segmenter, such as ICU's, or core's own fallback. */
+    val segmenter: String,
+    /** Each word, number or ideograph run; spaces and punctuation between them are left out. */
+    val words: List<Span>,
+    /** Each sentence, without the spaces around it. */
+    val sentences: List<Span>,
+)
+
 /** Text to split into tokens, and how. */
 data class TokenizeRequest(
     /** The text to split. */
@@ -41,6 +59,14 @@ data class TokenizeRequest(
     val language: String? = null,
     /** The scheme to split and normalise with. */
     val scheme: TokenizeRequestScheme,
+)
+
+/** Text to divide into words and sentences. */
+data class SegmentRequest(
+    /** The text to divide. */
+    val text: String,
+    /** The text's language, or null to divide it without one. Required: the caller chooses. */
+    val language: String? = null,
 )
 
 /** The text operations of core's C API. Each fails with a [ContractException]. */
@@ -59,4 +85,14 @@ object Text {
     external fun tokenize(
         request: TokenizeRequest,
     ): Tokenization
+
+    /**
+     * Divide text into words and sentences.
+     * The caller chooses the language; null asks for division without one. A registered
+     * TextSegmenter does the work, so languages written without spaces are divided properly;
+     * without one, core divides at spaces and punctuation, and segmenter says which did it.
+     */
+    external fun segment(
+        request: SegmentRequest,
+    ): Segmentation
 }

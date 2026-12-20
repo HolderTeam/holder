@@ -42,3 +42,32 @@ class Tokenization(Record):
     """The language the scheme used, or null when it processed the text without one."""
     tokens: list[Token]
     """Every token, in input order."""
+
+
+class SegmentRequest(Record):
+    """Text to divide into words and sentences."""
+
+    text: str
+    """The text to divide."""
+    language: Annotated[str, Field(min_length=1)] | None
+    """The text's language, or null to divide it without one. Required: the caller chooses."""
+
+
+class Span(Record):
+    """A run of the input text, by UTF-8 byte offsets."""
+
+    start: Annotated[Int32, Field(ge=0)]
+    """Offset of the run's first byte."""
+    end: Annotated[Int32, Field(ge=0)]
+    """Offset just past the run's last byte."""
+
+
+class Segmentation(Record):
+    """The words and sentences of one input text, in order."""
+
+    segmenter: Annotated[str, Field(min_length=1)]
+    """What divided the text: the host's segmenter, such as ICU's, or core's own fallback."""
+    words: list[Span]
+    """Each word, number or ideograph run; spaces and punctuation between them are left out."""
+    sentences: list[Span]
+    """Each sentence, without the spaces around it."""

@@ -64,6 +64,14 @@ NATIVE = {
         "C", "core/tests/Tokenize_test.cpp",
         "Match the search index's terms with UTF-8 spans, and reject an empty language or unknown scheme",
     ),
+    "segment": (
+        "C", "core/tests/Segment_test.cpp",
+        "Core's own words and sentences, a registered segmenter's checked spans, and invalid UTF-8",
+    ),
+    "register_text_segmenter": (
+        "C", "core/tests/Segment_test.cpp",
+        "A C host's segmenter answers holder_segment, and is destroyed when replaced",
+    ),
     "get_card_neighbours": (
         "C", "core/tests/ContractCardNeighbours_test.cpp",
         "Edit-order and sibling neighbours, ties, live cards only, and not-found cards",
@@ -318,6 +326,10 @@ SCENARIOS = (
      "Reject a request that leaves language out", ("HTTP",), ("tokenize",)),
     ("test_text", "test_the_daemon_limits_tokenize_bodies_and_core_does_not[{transport}]",
      "The daemon's body limit bounds tokens; core's C API has none", ("C", "HTTP"), ("tokenize",)),
+    ("test_text", "test_segment_without_a_host_divides_at_spaces_and_punctuation",
+     "Core's own words and sentences, by UTF-8 spans", ("C",), ("segment",)),
+    ("test_text", "test_segment_rejects_an_empty_language",
+     "Reject an empty language", ("C",), ("segment",)),
     ("test_extractions", "test_pdf_title_is_served_in_attachment_summary",
      "Serve a saved PDF title on its card's attachment summary with project scoping",
      ("HTTP",), ("list_card_attachments",)),

@@ -1223,6 +1223,14 @@ template <> struct codec<holder::contract::Tokenization> {
   static json encode(const holder::contract::Tokenization& value);
   static holder::contract::Tokenization decode(const json& value);
 };
+template <> struct codec<holder::contract::Span> {
+  static json encode(const holder::contract::Span& value);
+  static holder::contract::Span decode(const json& value);
+};
+template <> struct codec<holder::contract::Segmentation> {
+  static json encode(const holder::contract::Segmentation& value);
+  static holder::contract::Segmentation decode(const json& value);
+};
 template <> struct codec<holder::contract::ProjectStorageLocation> {
   static json encode(const holder::contract::ProjectStorageLocation& value);
   static holder::contract::ProjectStorageLocation decode(const json& value);
@@ -1722,6 +1730,10 @@ template <> struct codec<holder::contract::PlanningRequest> {
 template <> struct codec<holder::contract::TokenizeRequest> {
   static json encode(const holder::contract::TokenizeRequest& value);
   static holder::contract::TokenizeRequest decode(const json& value);
+};
+template <> struct codec<holder::contract::SegmentRequest> {
+  static json encode(const holder::contract::SegmentRequest& value);
+  static holder::contract::SegmentRequest decode(const json& value);
 };
 template <> struct codec<holder::contract::NewStorageLocation> {
   static json encode(const holder::contract::NewStorageLocation& value);
@@ -2223,6 +2235,86 @@ inline holder::contract::Tokenization codec<holder::contract::Tokenization>::dec
     out.tokens = decode_field<std::vector<holder::contract::Token>>(item, "tokens");
   } else {
     throw std::invalid_argument("tokens is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Span>::encode(const holder::contract::Span& value) {
+  json result = json::object();
+  result["start"] = codec<std::int32_t>::encode(value.start);
+  result["end"] = codec<std::int32_t>::encode(value.end);
+  return result;
+}
+inline holder::contract::Span codec<holder::contract::Span>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Span object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "start" && it.key() != "end")
+      throw std::invalid_argument("Span has no field " + it.key());
+  holder::contract::Span out;
+  if (value.contains("start") && !value.at("start").is_null()) {
+    const auto& item = value.at("start");
+    out.start = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "start"),
+        "start",
+        0,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("start is required and must not be null");
+  }
+  if (value.contains("end") && !value.at("end").is_null()) {
+    const auto& item = value.at("end");
+    out.end = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "end"),
+        "end",
+        0,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("end is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Segmentation>::encode(
+    const holder::contract::Segmentation& value
+) {
+  json result = json::object();
+  result["segmenter"] = codec<std::string>::encode(value.segmenter);
+  result["words"] = codec<std::vector<holder::contract::Span>>::encode(value.words);
+  result["sentences"] = codec<std::vector<holder::contract::Span>>::encode(value.sentences);
+  return result;
+}
+inline holder::contract::Segmentation codec<holder::contract::Segmentation>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Segmentation object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "segmenter" && it.key() != "words" && it.key() != "sentences")
+      throw std::invalid_argument("Segmentation has no field " + it.key());
+  holder::contract::Segmentation out;
+  if (value.contains("segmenter") && !value.at("segmenter").is_null()) {
+    const auto& item = value.at("segmenter");
+    out.segmenter = check_text(
+        decode_field<std::string>(item, "segmenter"),
+        "segmenter",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("segmenter is required and must not be null");
+  }
+  if (value.contains("words") && !value.at("words").is_null()) {
+    const auto& item = value.at("words");
+    out.words = decode_field<std::vector<holder::contract::Span>>(item, "words");
+  } else {
+    throw std::invalid_argument("words is required and must not be null");
+  }
+  if (value.contains("sentences") && !value.at("sentences").is_null()) {
+    const auto& item = value.at("sentences");
+    out.sentences = decode_field<std::vector<holder::contract::Span>>(item, "sentences");
+  } else {
+    throw std::invalid_argument("sentences is required and must not be null");
   }
   return out;
 }
@@ -10049,6 +10141,47 @@ inline holder::contract::TokenizeRequest codec<holder::contract::TokenizeRequest
     out.scheme = decode_field<holder::contract::TokenizeRequestScheme>(item, "scheme");
   } else {
     throw std::invalid_argument("scheme is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::SegmentRequest>::encode(
+    const holder::contract::SegmentRequest& value
+) {
+  json result = json::object();
+  result["text"] = codec<std::string>::encode(value.text);
+  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  return result;
+}
+inline holder::contract::SegmentRequest codec<holder::contract::SegmentRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a SegmentRequest object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "text" && it.key() != "language")
+      throw std::invalid_argument("SegmentRequest has no field " + it.key());
+  holder::contract::SegmentRequest out;
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("language")) {
+    throw std::invalid_argument("language is required");
   }
   return out;
 }

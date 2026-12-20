@@ -78,7 +78,7 @@ def test_generated_coverage_exclusions_preserve_validation_and_returns():
 def test_host_coverage_annotations_preserve_validation_allocation_and_mutex_failures():
     glue = generate_formatted(holder_ir())["HostCApi.cpp"]
     functions = glue.split('extern "C" int ')[1:]
-    assert len(functions) == 4
+    assert len(functions) == 5
     for function in functions:
         validation, registration = function.split("try {", 1)
         assert "LCOV_EXCL" not in validation

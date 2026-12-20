@@ -512,6 +512,8 @@ Tokenization tokenize(const TokenizeRequest&) {
   return {TokenizationScheme::Index, std::nullopt, {}};
 }
 
+Segmentation segment(const SegmentRequest&) { return {"stub", {}, {}}; }
+
 CoreVersion version() { return {"0.0.0-stub", 0, 0, 0}; }
 
 void configure_git_home(std::string) {}

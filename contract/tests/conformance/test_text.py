@@ -77,3 +77,35 @@ def test_the_daemon_limits_tokenize_bodies_and_core_does_not(transport):
     else:
         result = transport.call("tokenize", request={"text": text, "language": None, "scheme": "index"})
         assert len(result["tokens"]) == 50_001
+
+
+# segment is core's alone until the daemon registers ICU's segmenter and serves it (#844).
+@pytest.fixture
+def core(tmp_path):
+    library = os.environ.get("HOLDER_LIBRARY")
+    if not library:
+        pytest.skip("set HOLDER_LIBRARY to run C text conformance")
+    core = Core(IR, library, tmp_path)
+    try:
+        yield core
+    finally:
+        core.close()
+
+
+def test_segment_without_a_host_divides_at_spaces_and_punctuation(core):
+    text = "Café au lait? It's 3.50 today."
+    result = core.call("segment", request={"text": text, "language": None})
+    encoded = text.encode()
+
+    def pieces(spans):
+        return [encoded[span["start"]:span["end"]].decode() for span in spans]
+
+    assert result["segmenter"] == "utf8proc"
+    assert pieces(result["words"]) == ["Café", "au", "lait", "It's", "3.50", "today"]
+    assert pieces(result["sentences"]) == ["Café au lait?", "It's 3.50 today."]
+
+
+def test_segment_rejects_an_empty_language(core):
+    with pytest.raises(OperationError) as error:
+        core.call("segment", request={"text": "a", "language": ""})
+    assert error.value.kind == "InvalidArgument"

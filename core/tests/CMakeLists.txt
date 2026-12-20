@@ -149,6 +149,7 @@ add_executable(holder_core_tests
   ContractProjects_test.cpp
   ContractRecoverySnapshots_test.cpp
   Planning_test.cpp
+  Segment_test.cpp
   Tokenize_test.cpp
   ContractAssets_test.cpp
   TimeZones_test.cpp
