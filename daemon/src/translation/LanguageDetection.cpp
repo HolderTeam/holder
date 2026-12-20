@@ -90,24 +90,7 @@ std::optional<std::string> classify(
   // Older libexttextcat builds expect a NUL-terminated input even when given a length.
   const std::string input(sample_text);
   const auto* output = textcat_Classify(classifier, input.c_str(), input.size());
-  const std::string_view guess(output ? output : "");
-  // The catalog commonly ranks English first with Scots as its only alternate.
-  // Preserve those English pages in automatic translation instead of guessing the
-  // rest of the document's language for them.
-  if (inconclusive == InconclusiveWindows::SkipWithEnglishPreference &&
-      guess == "[en--utf8][sco--utf8]")
-    return "en";
-  if (!guess.starts_with('[') || !guess.ends_with(']') ||
-      guess.find('[', 1) != std::string_view::npos)
-    return std::nullopt;
-
-  const auto label = guess.substr(1, guess.size() - 2);
-  if (label.starts_with("zh-TW-")) return "zh-Hant";
-  const auto code = label.substr(0, label.find('-'));
-  if (code.size() < 2 || code.size() > 3 ||
-      code.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string_view::npos)
-    return std::nullopt;
-  return std::string(code);
+  return language_from_answer(output ? output : "", inconclusive);
 }
 
 std::filesystem::path fingerprint_directory() {
@@ -139,6 +122,31 @@ std::filesystem::path fingerprint_directory() {
 
 } // namespace
 #endif
+
+std::optional<std::string> language_from_answer(
+    std::string_view answer,
+    InconclusiveWindows inconclusive
+) {
+  // The catalog commonly ranks English first with Scots as its only alternate.
+  // Preserve those English pages in automatic translation instead of guessing the
+  // rest of the document's language for them.
+  if (inconclusive == InconclusiveWindows::SkipWithEnglishPreference &&
+      answer == "[en--utf8][sco--utf8]")
+    return "en";
+  // Hindi is often ranked first with Bhojpuri, which shares its script, as the only alternate.
+  if (answer == "[hi--utf8][bho--utf8]") return "hi";
+  if (!answer.starts_with('[') || !answer.ends_with(']') ||
+      answer.find('[', 1) != std::string_view::npos)
+    return std::nullopt;
+
+  const auto label = answer.substr(1, answer.size() - 2);
+  if (label.starts_with("zh-TW-")) return "zh-Hant";
+  const auto code = label.substr(0, label.find('-'));
+  if (code.size() < 2 || code.size() > 3 ||
+      code.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string_view::npos)
+    return std::nullopt;
+  return std::string(code);
+}
 
 bool source_language_detection_enabled() {
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
