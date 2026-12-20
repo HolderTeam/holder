@@ -114,6 +114,11 @@ TEST_CASE("each keycap is a token of its own", "[text]") {
       tokens("1️⃣2️⃣ Running1️⃣RUNS #️⃣x 3⃣") ==
       std::vector<std::string>{"1️⃣", "2️⃣", "Running", "1️⃣", "RUNS", "#️⃣", "x", "3⃣"}
   );
+  // A mark that joined the keycap's digit to its neighbour stands alone without it.
+  CHECK(
+      tokens("12.3️⃣ 3️⃣.5 1,000.2️⃣3") ==
+      std::vector<std::string>{"12", ".", "3️⃣", "3️⃣", ".", "5", "1,000", ".", "2️⃣", "3"}
+  );
   // As a host's segmenter divides them, too.
   Unregister unregister;
   const std::string text = "1️⃣2️⃣ Running1️⃣RUNS";
@@ -124,6 +129,11 @@ TEST_CASE("each keycap is a token of its own", "[text]") {
       pieces(text, segment({text, std::nullopt}).tokens) ==
       std::vector<std::string>{"1️⃣", "2️⃣", "Running", "1️⃣", "RUNS"}
   );
+  // Core doesn't join tokens: a keycap a host divides stays divided.
+  register_text_segmenter(
+      std::make_shared<FixedSegmenter>(Segmentation{"test", {{0, 1}, {1, 4}, {4, 7}}, {}})
+  );
+  CHECK(segment({"1️⃣", std::nullopt}).tokens.size() == 3);
 }
 
 TEST_CASE("core's segmenter keeps a number sign with its number, and spaces outside", "[text]") {

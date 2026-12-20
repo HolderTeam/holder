@@ -1072,10 +1072,10 @@ typedef struct holder_span_list {
 typedef struct holder_segmentation {
   const char* segmenter; /* What divided the text: the host's segmenter, such as ICU's, or core's
                             own fallback. */
-  holder_span_list
-      tokens; /* Every run of the text that isn't whitespace: each word, number, punctuation mark,
-                 symbol and emoji, as the segmenter divides them, with each keycap such as 1️⃣ a token
-                 of its own. Only whitespace lies between them. */
+  holder_span_list tokens; /* Every run of the text that isn't whitespace: each word, number,
+                              punctuation mark, symbol and emoji, as the segmenter divides them. A
+                              keycap such as 1️⃣ within a token becomes a token of its own, as does a
+                              punctuation mark beside it. Only whitespace lies between them. */
   holder_span_list sentences; /* Each sentence, without the spaces around it. */
 } holder_segmentation;
 

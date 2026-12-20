@@ -156,11 +156,11 @@ def test_segment_keeps_each_emoji_sequence_whole(transport):
 
 def test_segment_gives_each_keycap_its_own_token(transport):
     # Both look past a keycap's marks to the digits and letters around it; core divides them.
-    text = "1️⃣2️⃣ Running1️⃣RUNS \u0600 x"
+    text = "1️⃣2️⃣ Running1️⃣RUNS 12.3️⃣ \u0600 x"
     result = transport.call("segment", request={"text": text, "language": None})
     encoded = text.encode()
     assert [encoded[span["start"]:span["end"]].decode() for span in result["tokens"]] == [
-        "1️⃣", "2️⃣", "Running", "1️⃣", "RUNS", "\u0600", "x"]
+        "1️⃣", "2️⃣", "Running", "1️⃣", "RUNS", "12", ".", "3️⃣", "\u0600", "x"]
 
 
 def test_segment_rejects_an_empty_language(transport):

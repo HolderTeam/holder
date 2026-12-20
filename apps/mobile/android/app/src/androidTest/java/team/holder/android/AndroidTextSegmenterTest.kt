@@ -63,9 +63,9 @@ class AndroidTextSegmenterTest {
     @Test
     fun coreDividesEachKeycapAndroidsIcuJoinsToItsNeighbours() {
         AndroidTextSegmenter.register()
-        val text = "1️⃣2️⃣ Running1️⃣RUNS \u0600 x"
+        val text = "1️⃣2️⃣ Running1️⃣RUNS 12.3️⃣ \u0600 x"
         assertEquals(
-            listOf("1️⃣", "2️⃣", "Running", "1️⃣", "RUNS", "\u0600", "x"),
+            listOf("1️⃣", "2️⃣", "Running", "1️⃣", "RUNS", "12", ".", "3️⃣", "\u0600", "x"),
             pieces(text, Text.segment(SegmentRequest(text, null)).tokens),
         )
     }

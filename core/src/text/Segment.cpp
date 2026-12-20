@@ -218,18 +218,36 @@ std::vector<TextSpan> split_keycaps(std::string_view text, const std::vector<Tex
       continue;
     }
     const auto all = characters(piece);
+    const auto at = [&](std::size_t first, std::size_t last) {
+      return TextSpan{token.start + all[first].start, token.start + all[last].end};
+    };
+    // Characters [first, last) of the token. Punctuation at a cut joined the keycap's digit to its
+    // neighbour, as "." in "12.3️⃣"; with the keycap gone, each mark is a token of its own.
+    const auto rest = [&](std::size_t first, std::size_t last, bool cut_before, bool cut_after) {
+      const auto punctuation = [&](std::size_t i) {
+        return all[i].category >= UTF8PROC_CATEGORY_PD && all[i].category <= UTF8PROC_CATEGORY_PO;
+      };
+      for (; cut_before && first < last && punctuation(first); ++first)
+        out.push_back(at(first, first));
+      auto end = last;
+      while (cut_after && end > first && punctuation(end - 1))
+        --end;
+      if (first < end) out.push_back(at(first, end - 1));
+      for (; end < last; ++end)
+        out.push_back(at(end, end));
+    };
     std::size_t from = 0;
     for (std::size_t i = 0; i < all.size(); ++i) {
       if (!keycap_base(all[i].code)) continue;
       auto cap = i + 1;
       if (cap < all.size() && all[cap].code == 0xFE0F) ++cap;
       if (cap >= all.size() || all[cap].code != 0x20E3) continue;
-      if (i > from) out.push_back({token.start + all[from].start, token.start + all[i].start});
-      out.push_back({token.start + all[i].start, token.start + all[cap].end});
+      rest(from, i, from > 0, true);
+      out.push_back(at(i, cap));
       from = cap + 1;
       i = cap;
     }
-    if (from < all.size()) out.push_back({token.start + all[from].start, token.end});
+    rest(from, all.size(), from > 0, false);
   }
   return out;
 }

@@ -25621,7 +25621,7 @@
             },
             "type": "array",
             "title": "Tokens",
-            "description": "Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol\nand emoji, as the segmenter divides them, with each keycap such as 1\ufe0f\u20e3 a token of its own. Only\nwhitespace lies between them."
+            "description": "Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol\nand emoji, as the segmenter divides them. A keycap such as 1\ufe0f\u20e3 within a token becomes a token\nof its own, as does a punctuation mark beside it. Only whitespace lies between them."
           },
           "sentences": {
             "items": {

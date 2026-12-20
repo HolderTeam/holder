@@ -26,9 +26,10 @@ struct TextSegments {
 /// Chinese, Japanese or Thai comes back as one word, which needs a dictionary to divide.
 TextSegments fallback_segments(std::string_view text);
 
-/// [tokens] of [text] with each keycap, such as 1️⃣, a token of its own. Word segmentation looks
-/// past a keycap's marks, so ICU and core's own segmenter both give "1️⃣2️⃣" and
-/// "Running1️⃣RUNS" as one token.
+/// [tokens] of [text] with each keycap within a token, such as 1️⃣, a token of its own, and each
+/// punctuation mark beside it too, as "." in "12.3️⃣". Word segmentation looks past a keycap's
+/// marks, so ICU and core's own segmenter both give "1️⃣2️⃣" and "Running1️⃣RUNS" as one token.
+/// Tokens are never joined: a keycap a host divides stays divided.
 std::vector<TextSpan> split_keycaps(std::string_view text, const std::vector<TextSpan>& tokens);
 
 enum class TokenKind { Word, Number, Punctuation, Symbol, Emoji };

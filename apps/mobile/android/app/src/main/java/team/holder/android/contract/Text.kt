@@ -68,7 +68,7 @@ data class Tokenization(
 data class Segmentation(
     /** What divided the text: the host's segmenter, such as ICU's, or core's own fallback. */
     val segmenter: String,
-    /** Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol and emoji, as the segmenter divides them, with each keycap such as 1️⃣ a token of its own. Only whitespace lies between them. */
+    /** Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol and emoji, as the segmenter divides them. A keycap such as 1️⃣ within a token becomes a token of its own, as does a punctuation mark beside it. Only whitespace lies between them. */
     val tokens: List<Span>,
     /** Each sentence, without the spaces around it. */
     val sentences: List<Span>,
