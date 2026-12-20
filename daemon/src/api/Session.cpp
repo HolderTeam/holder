@@ -48,7 +48,8 @@ std::size_t request_body_limit(std::string_view method, std::string_view target)
       return support::translation_save_body_limit;
     }
   }
-  if (method == "POST" && path == "/text/tokenize") return support::tokenize_body_limit;
+  if (method == "POST" && (path == "/text/tokenize" || path == "/text/segment"))
+    return support::text_body_limit;
   return support::default_request_body_limit;
 }
 

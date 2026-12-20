@@ -7718,6 +7718,46 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /text/segment:
+    post:
+      summary: Divide text into words and sentences.
+      description: 'The caller chooses the language; null asks for division without one. A registered
+
+        TextSegmenter does the work, so languages written without spaces are divided properly;
+
+        without one, core divides at spaces and punctuation, and segmenter says which did it.'
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SegmentRequest'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SegmentationResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '413':
+          description: The body exceeds 100,000 bytes, which keeps the response to at most 100,000 words
+            and 100,000 sentences. Split longer texts, by paragraph or page, and call again.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /text/tokenize:
     post:
       summary: Split text into tokens with a named scheme.
@@ -12721,6 +12761,47 @@ components:
       required: [start_byte, end_byte]
       title: SearchTextRange
       description: A matched range in plain UTF-8 text.
+    SegmentRequest:
+      properties:
+        text: {type: string, title: Text, description: The text to divide.}
+        language:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Language
+          description: 'The text''s language, or null to divide it without one. Required: the caller chooses.'
+      additionalProperties: false
+      type: object
+      required: [text, language]
+      title: SegmentRequest
+      description: Text to divide into words and sentences.
+    Segmentation:
+      properties:
+        segmenter: {type: string, minLength: 1, title: Segmenter, description: 'What divided the text:
+            the host''s segmenter, such as ICU''s, or core''s own fallback.'}
+        words:
+          items: {$ref: '#/components/schemas/Span'}
+          type: array
+          title: Words
+          description: Each word, number or ideograph run; spaces and punctuation between them are left
+            out.
+        sentences:
+          items: {$ref: '#/components/schemas/Span'}
+          type: array
+          title: Sentences
+          description: Each sentence, without the spaces around it.
+      additionalProperties: false
+      type: object
+      required: [segmenter, words, sentences]
+      title: Segmentation
+      description: The words and sentences of one input text, in order.
+    SegmentationResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/Segmentation'}
+      type: object
+      required: [ok, data]
+      title: SegmentationResponse
     SeparateConflictCopyRequest:
       properties:
         review_token: {type: string, maxLength: 256, minLength: 1, title: Review Token, description: The
@@ -12732,6 +12813,17 @@ components:
       required: [review_token, title]
       title: SeparateConflictCopyRequest
       description: The reviewed pair and the title the preserved copy keeps as a card of its own.
+    Span:
+      properties:
+        start: {type: integer, maximum: 2147483647, minimum: 0, format: int32, title: Start, description: Offset
+            of the run's first byte.}
+        end: {type: integer, maximum: 2147483647, minimum: 0, format: int32, title: End, description: Offset
+            just past the run's last byte.}
+      additionalProperties: false
+      type: object
+      required: [start, end]
+      title: Span
+      description: A run of the input text, by UTF-8 byte offsets.
     StorageLocationListResponse:
       properties:
         ok: {type: boolean, title: Ok, description: Whether the request succeeded.}

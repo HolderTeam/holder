@@ -36,6 +36,7 @@
 #include "project/ProjectRepo.h"
 #include "project/StartupRecovery.h"
 #include "sync/ProjectSyncWorker.h"
+#include "text/IcuTextSegmenter.h"
 #include "translation/NativeTranslationPacks.h"
 
 #include <spdlog/sinks/basic_file_sink.h>
@@ -185,6 +186,8 @@ int run_daemon(int argc, char* argv[]) {
   spdlog::flush_on(spdlog::level::info);
 
   spdlog::info("holder starting…");
+  // Core divides text with ICU's dictionaries from here on, not its own fallback.
+  holder::contract::register_text_segmenter(holder::text::make_icu_text_segmenter());
   spdlog::info("data_dir:   {}", paths.data_dir.string());
   spdlog::info("db_path:    {}", paths.db_path().string());
   spdlog::info("log_path:   {}", log_path.string());

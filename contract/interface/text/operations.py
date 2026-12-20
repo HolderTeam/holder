@@ -25,8 +25,11 @@ def register(contract: Contract) -> None:
         matches. It does not depend on language and reports none.
         """
 
-    @contract.runtime_operation(context="none")
-    def segment(request: SegmentRequest) -> Segmentation:
+    @contract.route("POST", "/text/segment", context="none", responses={
+        413: {"model": ErrorResponse, "description": "The body exceeds 100,000 bytes, which keeps the response "
+              "to at most 100,000 words and 100,000 sentences. Split longer texts, by paragraph or page, and call again."},
+    })
+    def segment(request: Annotated[SegmentRequest, Body()]) -> Segmentation:
         """Divide text into words and sentences.
 
         The caller chooses the language; null asks for division without one. A registered

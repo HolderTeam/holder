@@ -601,7 +601,8 @@ if(MSVC)
 endif()
 target_sources(holderd PRIVATE src/translation/MosesBpe.cpp
   src/translation/NativeTranslation.cpp
-  src/translation/NativeTranslationPacks.cpp)
+  src/translation/NativeTranslationPacks.cpp
+  src/text/IcuTextSegmenter.cpp)
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_SENTENCEPIECE_INCLUDE_DIR}")
 set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
   COMPILE_DEFINITIONS HOLDER_CTRANSLATE2_VERSION="${ctranslate2_VERSION}")

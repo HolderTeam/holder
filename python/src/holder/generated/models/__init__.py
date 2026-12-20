@@ -355,7 +355,11 @@ from .search_pdf_page import SearchPdfPage
 from .search_resource import SearchResource
 from .search_resource_list_response import SearchResourceListResponse
 from .search_text_range import SearchTextRange
+from .segment_request import SegmentRequest
+from .segmentation import Segmentation
+from .segmentation_response import SegmentationResponse
 from .separate_conflict_copy_request import SeparateConflictCopyRequest
+from .span import Span
 from .storage_location_list_response import StorageLocationListResponse
 from .storage_location_update import StorageLocationUpdate
 from .sync_result import SyncResult
@@ -725,7 +729,11 @@ __all__ = (
     "SearchResource",
     "SearchResourceListResponse",
     "SearchTextRange",
+    "SegmentRequest",
+    "Segmentation",
+    "SegmentationResponse",
     "SeparateConflictCopyRequest",
+    "Span",
     "StorageLocationListResponse",
     "StorageLocationUpdate",
     "SyncResult",
