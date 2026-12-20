@@ -44,8 +44,24 @@ bool mark(utf8proc_category_t category) {
   return category >= UTF8PROC_CATEGORY_MN && category <= UTF8PROC_CATEGORY_ME;
 }
 
+bool prepends(utf8proc_int32_t code) {
+  return utf8proc_get_property(code)->boundclass == UTF8PROC_BOUNDCLASS_PREPEND;
+}
+
+// A digit, or a sign written before one and counted with it, such as U+0600 ARABIC NUMBER SIGN
+// (UAX #29's Numeric: the Prepend characters that aren't letters).
+bool numeric(const Character& c) {
+  return digit(c.category) || (c.category == UTF8PROC_CATEGORY_CF && prepends(c.code));
+}
+
+// An invisible formatting character a word looks past, as in "co\u00ADoperate" with a soft
+// hyphen (UAX #29's Format). A zero-width space divides words instead.
+bool format(const Character& c) {
+  return c.category == UTF8PROC_CATEGORY_CF && c.code != 0x200B && !prepends(c.code);
+}
+
 bool starts_word(const Character& c) {
-  return letter(c.category) || digit(c.category) || c.category == UTF8PROC_CATEGORY_PC;
+  return letter(c.category) || numeric(c) || c.category == UTF8PROC_CATEGORY_PC;
 }
 
 // Joins two letters, as in "can't", or two digits, as in "3.14" (UAX #29's MidLetter and
@@ -97,7 +113,7 @@ std::vector<TextSpan> tokens(const std::vector<Character>& text) {
       // mark, and an emoji with its variation selector, skin tone or joined sequence.
       utf8proc_int32_t state = 0;
       auto next = i + 1;
-      while (next < text.size() &&
+      while (next < text.size() && !space(text[next]) &&
              !utf8proc_grapheme_break_stateful(text[next - 1].code, text[next].code, &state))
         ++next;
       out.push_back({text[i].start, text[next - 1].end});
@@ -105,8 +121,9 @@ std::vector<TextSpan> tokens(const std::vector<Character>& text) {
       continue;
     }
     const auto start = text[i].start;
-    // The word's last character, and its last base character: a combining mark extends the word
-    // but belongs to the character before it, so joins look past it, as in "cafe\u0301's".
+    // The word's last character, and its last base character: a combining mark or formatting
+    // character extends the word but belongs to the character before it, so joins look past it,
+    // as in "cafe\u0301's".
     std::size_t last = i;
     std::size_t base = i++;
     while (i < text.size()) {
@@ -115,15 +132,16 @@ std::vector<TextSpan> tokens(const std::vector<Character>& text) {
         last = base = i++;
         continue;
       }
-      if (mark(c.category)) {
+      if (mark(c.category) || format(c)) {
         last = i++;
         continue;
       }
       if (i + 1 >= text.size()) break;
-      const auto before = text[base].category;
-      const auto after = text[i + 1].category;
-      const bool between_letters = letter(before) && letter(after) && joins_letters(c.code);
-      const bool between_digits = digit(before) && digit(after) && joins_digits(c.code);
+      const auto& before = text[base];
+      const auto& after = text[i + 1];
+      const bool between_letters = letter(before.category) && letter(after.category) &&
+                                   joins_letters(c.code);
+      const bool between_digits = numeric(before) && numeric(after) && joins_digits(c.code);
       if (!between_letters && !between_digits) break;
       last = base = i + 1;
       i += 2;
@@ -183,7 +201,56 @@ std::vector<TextSpan> sentences(const std::vector<Character>& text) {
   return out;
 }
 
+bool keycap_base(utf8proc_int32_t code) {
+  return (code >= '0' && code <= '9') || code == '#' || code == '*';
+}
+
 } // namespace
+
+std::vector<TextSpan> split_keycaps(std::string_view text, const std::vector<TextSpan>& tokens) {
+  std::vector<TextSpan> out;
+  out.reserve(tokens.size());
+  for (const auto& token : tokens) {
+    const auto piece = text.substr(token.start, token.end - token.start);
+    // U+20E3 COMBINING ENCLOSING KEYCAP, which every keycap ends with.
+    if (piece.find("\xE2\x83\xA3") == std::string_view::npos) {
+      out.push_back(token);
+      continue;
+    }
+    const auto all = characters(piece);
+    const auto at = [&](std::size_t first, std::size_t last) {
+      return TextSpan{token.start + all[first].start, token.start + all[last].end};
+    };
+    // Characters [first, last) of the token. Punctuation at a cut joined the keycap's digit to its
+    // neighbour, as "." in "12.3️⃣"; with the keycap gone, each mark is a token of its own.
+    const auto rest = [&](std::size_t first, std::size_t last, bool cut_before, bool cut_after) {
+      const auto punctuation = [&](std::size_t i) {
+        return all[i].category >= UTF8PROC_CATEGORY_PD && all[i].category <= UTF8PROC_CATEGORY_PO;
+      };
+      for (; cut_before && first < last && punctuation(first); ++first)
+        out.push_back(at(first, first));
+      auto end = last;
+      while (cut_after && end > first && punctuation(end - 1))
+        --end;
+      if (first < end) out.push_back(at(first, end - 1));
+      for (; end < last; ++end)
+        out.push_back(at(end, end));
+    };
+    std::size_t from = 0;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+      if (!keycap_base(all[i].code)) continue;
+      auto cap = i + 1;
+      if (cap < all.size() && all[cap].code == 0xFE0F) ++cap;
+      if (cap >= all.size() || all[cap].code != 0x20E3) continue;
+      rest(from, i, from > 0, true);
+      out.push_back(at(i, cap));
+      from = cap + 1;
+      i = cap;
+    }
+    rest(from, all.size(), from > 0, false);
+  }
+  return out;
+}
 
 TextSegments fallback_segments(std::string_view text) {
   const auto all = characters(text);

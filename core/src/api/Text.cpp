@@ -60,6 +60,18 @@ void check_spans(const std::vector<Span>& spans, std::string_view text, const ch
   }
 }
 
+// Each keycap a token of its own, whichever segmenter divided the text.
+std::vector<Span> split_keycaps(std::string_view text, const std::vector<Span>& tokens) {
+  std::vector<holder::text::TextSpan> found;
+  found.reserve(tokens.size());
+  for (const auto& token : tokens)
+    found.push_back({static_cast<std::size_t>(token.start), static_cast<std::size_t>(token.end)});
+  std::vector<Span> out;
+  for (const auto& token : holder::text::split_keycaps(text, found))
+    out.push_back(span(token));
+  return out;
+}
+
 std::string piece(const std::string& text, const Span& span) {
   return text.substr(
       static_cast<std::size_t>(span.start),
@@ -151,11 +163,12 @@ Segmentation segment(const SegmentRequest& request) {
       throw std::runtime_error("TextSegmenter returned an empty or malformed segmenter name");
     check_spans(result.tokens, text, "token");
     check_spans(result.sentences, text, "sentence");
+    result.tokens = split_keycaps(text, result.tokens);
     return result;
   }
   const auto found = holder::text::fallback_segments(text);
   Segmentation result{std::string(holder::text::kFallbackSegmenter), {}, {}};
-  for (const auto& token : found.tokens)
+  for (const auto& token : holder::text::split_keycaps(text, found.tokens))
     result.tokens.push_back(span(token));
   for (const auto& sentence : found.sentences)
     result.sentences.push_back(span(sentence));

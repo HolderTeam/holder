@@ -195,6 +195,11 @@ TEST_CASE("The stems scheme stems case-folded words in the given language", "[te
       normalized(tokenize({"Running, ran! ❤️", "en", TokenizeRequestScheme::Stems})) ==
       std::vector<std::string>{"run", ",", "ran", "!", "❤️"}
   );
+  // A keycap between words is an emoji of its own, leaving the words to stem.
+  CHECK(
+      normalized(tokenize({"Running1️⃣RUNS", "en", TokenizeRequestScheme::Stems})) ==
+      std::vector<std::string>{"run", "1️⃣", "run"}
+  );
   // Accents stay for the stemmer: French needs them.
   CHECK(
       normalized(tokenize({"Généralement continuellement", "fr", TokenizeRequestScheme::Stems})) ==

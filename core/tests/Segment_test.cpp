@@ -8,6 +8,7 @@
 #include "text/Segment.h"
 #include <holder/holder_api.h>
 
+#include <cstdint>
 #include <cstring>
 #include <memory>
 #include <optional>
@@ -104,6 +105,53 @@ TEST_CASE("core's segmenter keeps each emoji sequence and punctuation mark whole
   CHECK(
       tokens("I ❤️ those 👍🏽 🇬🇧 👨‍👩‍👧 1️⃣!?") ==
       std::vector<std::string>{"I", "❤️", "those", "👍🏽", "🇬🇧", "👨‍👩‍👧", "1️⃣", "!", "?"}
+  );
+}
+
+TEST_CASE("each keycap is a token of its own", "[text]") {
+  // Word segmentation looks past a keycap's marks, joining it to the digits and letters around it.
+  CHECK(
+      tokens("1️⃣2️⃣ Running1️⃣RUNS #️⃣x 3⃣") ==
+      std::vector<std::string>{"1️⃣", "2️⃣", "Running", "1️⃣", "RUNS", "#️⃣", "x", "3⃣"}
+  );
+  // A mark that joined the keycap's digit to its neighbour stands alone without it.
+  CHECK(
+      tokens("12.3️⃣ 3️⃣.5 1,000.2️⃣3") ==
+      std::vector<std::string>{"12", ".", "3️⃣", "3️⃣", ".", "5", "1,000", ".", "2️⃣", "3"}
+  );
+  // As a host's segmenter divides them, too.
+  Unregister unregister;
+  const std::string text = "1️⃣2️⃣ Running1️⃣RUNS";
+  register_text_segmenter(std::make_shared<FixedSegmenter>(
+      Segmentation{"test", {{0, 14}, {15, static_cast<std::int32_t>(text.size())}}, {}}
+  ));
+  CHECK(
+      pieces(text, segment({text, std::nullopt}).tokens) ==
+      std::vector<std::string>{"1️⃣", "2️⃣", "Running", "1️⃣", "RUNS"}
+  );
+  // Core doesn't join tokens: a keycap a host divides stays divided.
+  register_text_segmenter(
+      std::make_shared<FixedSegmenter>(Segmentation{"test", {{0, 1}, {1, 4}, {4, 7}}, {}})
+  );
+  CHECK(segment({"1️⃣", std::nullopt}).tokens.size() == 3);
+}
+
+TEST_CASE("core's segmenter keeps a number sign with its number, and spaces outside", "[text]") {
+  // U+0600 ARABIC NUMBER SIGN joins what follows it into one character, even a space.
+  const auto spans = segment({"\u0600 x", std::nullopt}).tokens;
+  REQUIRE(spans.size() == 2);
+  CHECK(spans[0].start == 0);
+  CHECK(spans[0].end == 2);
+  CHECK(spans[1].start == 3);
+  CHECK(
+      tokens("\u0600\u0661\u0662 \u0600ab a\u0600b \u0600,1 \u0600!") ==
+      std::vector<
+          std::string>{"\u0600\u0661\u0662", "\u0600ab", "a\u0600b", "\u0600,1", "\u0600", "!"}
+  );
+  // A word looks past a soft hyphen, but not a zero-width space; one alone is a token, as in ICU.
+  CHECK(
+      tokens("co\u00ADoperate a\u200Bb \u00ADab") ==
+      std::vector<std::string>{"co\u00ADoperate", "a", "\u200B", "b", "\u00AD", "ab"}
   );
 }
 
