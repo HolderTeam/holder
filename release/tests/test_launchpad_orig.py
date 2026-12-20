@@ -81,8 +81,9 @@ class SourceArchiveTests(unittest.TestCase):
             def run(args, **kwargs):
                 return original_run(args, cwd=root, **kwargs)
             with mock.patch.object(tool.subprocess, 'run', side_effect=run):
-                data = tool.git_archive('core', 'holder-core-1.2.3/')
-                self.assertEqual(data, tool.git_archive('core', 'holder-core-1.2.3/'))
+                # A tree has no commit time, so pass one, as the real export does.
+                data = tool.git_archive('core', 'holder-core-1.2.3/', 1700000000)
+                self.assertEqual(data, tool.git_archive('core', 'holder-core-1.2.3/', 1700000000))
             members = tool.contents(data)
             self.assertEqual(members['holder-core-1.2.3/VERSION'][2], b'1.2.3\n')
             self.assertIn('holder-core-1.2.3/CMakeLists.txt', members)
