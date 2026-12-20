@@ -14253,8 +14253,8 @@
     },
     "/text/segment": {
       "post": {
-        "summary": "Divide text into words and sentences.",
-        "description": "The caller chooses the language; null asks for division without one. A registered\nTextSegmenter does the work, so languages written without spaces are divided properly;\nwithout one, core divides at spaces and punctuation, and segmenter says which did it.",
+        "summary": "Divide text into tokens and sentences.",
+        "description": "The caller chooses the language; null asks for division without one. A registered\nTextSegmenter does the work, so languages written without spaces are divided properly;\nwithout one, core divides by Unicode's character properties, and segmenter says which did\nit. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each\none's kind.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -14297,7 +14297,7 @@
             }
           },
           "413": {
-            "description": "The body exceeds 100,000 bytes, which keeps the response to at most 100,000 words and 100,000 sentences. Split longer texts, by paragraph or page, and call again.",
+            "description": "The body exceeds 100,000 bytes, which keeps the response to at most 100,000 tokens and 100,000 sentences. Split longer texts, by paragraph or page, and call again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14322,7 +14322,7 @@
     "/text/tokenize": {
       "post": {
         "summary": "Split text into tokens with a named scheme.",
-        "description": "The caller chooses the language. Null asks for processing without one; core never\nsubstitutes a device setting such as the primary language. index splits and normalises\ntext as Holder's search index does, so its normalised tokens are the terms search\nmatches. It does not depend on language and reports none. words takes the words segment\nfinds for the language and case-folds them. stems also reduces them with Snowball's\nstemmer for the language's primary subtag, keeping accents, which the stemmers need.",
+        "description": "The caller chooses the language. Null asks for processing without one; core never\nsubstitutes a device setting such as the primary language. index splits and normalises\ntext as Holder's search index does, so its normalised tokens are the terms search\nmatches. It does not depend on language and reports none. segments takes every token segment\nfinds for the language, with its kind, and case-folds words and numbers. stems also reduces\nwords with Snowball's stemmer for the language's primary subtag, keeping accents, which the\nstemmers need. Both return segment's sentences too. Results carry a version, so stored\nones can tell when they are stale.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -14365,7 +14365,7 @@
             }
           },
           "413": {
-            "description": "The body exceeds 100,000 bytes, which keeps the response to at most 100,000 tokens. Split longer texts, by paragraph or page, and call again.",
+            "description": "The body exceeds 100,000 bytes, which keeps the response to at most 100,000 tokens and 100,000 sentences. Split longer texts, by paragraph or page, and call again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -25605,7 +25605,7 @@
           "language"
         ],
         "title": "SegmentRequest",
-        "description": "Text to divide into words and sentences."
+        "description": "Text to divide into tokens and sentences."
       },
       "Segmentation": {
         "properties": {
@@ -25615,13 +25615,13 @@
             "title": "Segmenter",
             "description": "What divided the text: the host's segmenter, such as ICU's, or core's own fallback."
           },
-          "words": {
+          "tokens": {
             "items": {
               "$ref": "#/components/schemas/Span"
             },
             "type": "array",
-            "title": "Words",
-            "description": "Each word, number or ideograph run; spaces and punctuation between them are left out."
+            "title": "Tokens",
+            "description": "Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol\nand emoji, as the segmenter divides them. Only whitespace lies between them."
           },
           "sentences": {
             "items": {
@@ -25636,11 +25636,11 @@
         "type": "object",
         "required": [
           "segmenter",
-          "words",
+          "tokens",
           "sentences"
         ],
         "title": "Segmentation",
-        "description": "The words and sentences of one input text, in order."
+        "description": "The tokens and sentences of one input text, in order."
       },
       "SegmentationResponse": {
         "properties": {
@@ -26189,10 +26189,14 @@
             "title": "Text",
             "description": "The token as it appears in the input."
           },
+          "kind": {
+            "$ref": "#/components/schemas/TokenKind",
+            "description": "What the token is, so callers can keep only the kinds they need."
+          },
           "normalized": {
             "type": "string",
             "title": "Normalized",
-            "description": "The token as the scheme compares it. index keeps at most the whole characters within the\nfirst 32,768 bytes, the most of a term search stores. words gives the word case-folded; stems\ngives it case-folded, then stemmed when the language has a stemmer."
+            "description": "The token as the scheme compares it. index keeps at most the whole characters within the\nfirst 32,768 bytes, the most of a term search stores. segments case-folds words and numbers;\nstems case-folds them, then stems words when the language has a stemmer. Other kinds keep\ntheir text as written."
           }
         },
         "additionalProperties": false,
@@ -26201,16 +26205,27 @@
           "start",
           "end",
           "text",
+          "kind",
           "normalized"
         ],
         "title": "Token",
         "description": "One token of the input text."
       },
+      "TokenKind": {
+        "type": "string",
+        "enum": [
+          "word",
+          "number",
+          "punctuation",
+          "symbol",
+          "emoji"
+        ]
+      },
       "TokenScheme": {
         "type": "string",
         "enum": [
           "index",
-          "words",
+          "segments",
           "stems"
         ]
       },
@@ -26230,7 +26245,34 @@
               }
             ],
             "title": "Language",
-            "description": "The language the scheme used, or null when it processed the text without one: words reports\nthe language it gave the segmenter, and stems reports null when no language was given or none\nof its stemmers knows it."
+            "description": "The language the scheme used, or null when it processed the text without one: segments\nreports the language it gave the segmenter, and stems reports null when no language was given\nor none of its stemmers knows it."
+          },
+          "segmenter": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segmenter",
+            "description": "What divided the text, as segment reports it, or null for index, which divides it as\nsearch does."
+          },
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Version",
+            "description": "Holder's version of its schemes, raised whenever their splitting, folding or stemming\nchanges, so stored results can tell they are stale."
+          },
+          "unicode_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Unicode Version",
+            "description": "The Unicode version core's character data follows, such as 16.0.0."
           },
           "tokens": {
             "items": {
@@ -26238,7 +26280,22 @@
             },
             "type": "array",
             "title": "Tokens",
-            "description": "Every token, in input order."
+            "description": "Every token, in input order: for segments and stems, everything but spaces."
+          },
+          "sentences": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Span"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentences",
+            "description": "Each sentence, as segment finds them, or null for index."
           }
         },
         "additionalProperties": false,
@@ -26246,7 +26303,11 @@
         "required": [
           "scheme",
           "language",
-          "tokens"
+          "segmenter",
+          "version",
+          "unicode_version",
+          "tokens",
+          "sentences"
         ],
         "title": "Tokenization",
         "description": "The tokens of one input text, in order."

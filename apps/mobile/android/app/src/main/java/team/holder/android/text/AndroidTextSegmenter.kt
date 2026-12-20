@@ -24,13 +24,13 @@ object AndroidTextSegmenter : TextSegmenter {
         val locale = language?.let(::locale) ?: ULocale.ROOT
         val bytes = utf8Offsets(text)
 
-        val words = mutableListOf<Span>()
+        val tokens = mutableListOf<Span>()
         val wordBreaks = BreakIterator.getWordInstance(locale).apply { setText(text) }
         var start = wordBreaks.first()
         var end = wordBreaks.next()
         while (end != BreakIterator.DONE) {
-            // Statuses below WORD_NONE_LIMIT are spaces and punctuation.
-            if (wordBreaks.ruleStatus >= BreakIterator.WORD_NONE_LIMIT) words += Span(bytes[start], bytes[end])
+            // Every segment that isn't whitespace: words, numbers, punctuation, symbols and emoji.
+            trimmed(text, start, end)?.let { (from, to) -> tokens += Span(bytes[from], bytes[to]) }
             start = end
             end = wordBreaks.next()
         }
@@ -44,7 +44,7 @@ object AndroidTextSegmenter : TextSegmenter {
             start = end
             end = sentenceBreaks.next()
         }
-        return Segmentation("icu ${VersionInfo.ICU_VERSION}", words, sentences)
+        return Segmentation("icu ${VersionInfo.ICU_VERSION}", tokens, sentences)
     }
 
     // The tag as a locale, read strictly as the daemon's ICU reads it: a tag that isn't

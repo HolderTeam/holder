@@ -79,13 +79,29 @@ def test_the_daemon_limits_tokenize_bodies_and_core_does_not(transport):
         assert len(result["tokens"]) == 50_001
 
 
-def test_tokenize_words_case_folds_without_stemming(transport):
-    result = transport.call("tokenize", request={"text": "Straße RUNNING runs", "language": "en",
-                                                 "scheme": "words"})
-    assert result["scheme"] == "words"
+def test_tokenize_segments_gives_every_token_with_its_kind(transport):
+    result = transport.call("tokenize", request={"text": "Straße RUNNING runs, 3.5. I ❤️ it!",
+                                                 "language": "en", "scheme": "segments"})
+    assert result["scheme"] == "segments"
     assert result["language"] == "en"
-    assert [token["normalized"] for token in result["tokens"]] == ["strasse", "running", "runs"]
-    assert [token["text"] for token in result["tokens"]] == ["Straße", "RUNNING", "runs"]
+    assert result["version"] >= 1
+    assert result["unicode_version"]
+    if isinstance(transport, Http):
+        assert result["segmenter"].startswith("icu ")
+    else:
+        assert result["segmenter"] == "utf8proc"
+    assert [token["normalized"] for token in result["tokens"]] == [
+        "strasse", "running", "runs", ",", "3.5", ".", "i", "❤️", "it", "!"]
+    assert [token["kind"] for token in result["tokens"]] == [
+        "word", "word", "word", "punctuation", "number", "punctuation", "word", "emoji", "word", "punctuation"]
+    assert len(result["sentences"]) == 2
+
+
+def test_tokenize_index_reports_no_segmenter_or_sentences(transport):
+    result = transport.call("tokenize", request={"text": "cats 42", "language": None, "scheme": "index"})
+    assert result["segmenter"] is None
+    assert result["sentences"] is None
+    assert [token["kind"] for token in result["tokens"]] == ["word", "number"]
 
 
 def test_tokenize_stems_words_in_the_given_language(transport):
@@ -105,7 +121,7 @@ def test_tokenize_stems_only_case_folds_without_a_known_language(transport):
 
 # Over C nothing registers a segmenter, so core divides the text itself; the daemon registers
 # ICU's, which divides Chinese, Japanese and Thai into words too.
-def test_segment_gives_words_and_sentences_by_utf8_spans(transport):
+def test_segment_gives_tokens_and_sentences_by_utf8_spans(transport):
     text = "Café au lait? It's 3.50 today."
     result = transport.call("segment", request={"text": text, "language": None})
     encoded = text.encode()
@@ -117,7 +133,7 @@ def test_segment_gives_words_and_sentences_by_utf8_spans(transport):
         assert result["segmenter"].startswith("icu ")
     else:
         assert result["segmenter"] == "utf8proc"
-    assert pieces(result["words"]) == ["Café", "au", "lait", "It's", "3.50", "today"]
+    assert pieces(result["tokens"]) == ["Café", "au", "lait", "?", "It's", "3.50", "today", "."]
     assert pieces(result["sentences"]) == ["Café au lait?", "It's 3.50 today."]
 
 
@@ -126,7 +142,16 @@ def test_the_daemon_divides_japanese_into_words(transport):
         pytest.skip("core's own segmenter keeps a run of Japanese as one word")
     result = transport.call("segment", request={"text": "今日は晴れです。", "language": "ja"})
     assert result["segmenter"].startswith("icu ")
-    assert len(result["words"]) > 1
+    assert len(result["tokens"]) > 2
+
+
+def test_segment_keeps_each_emoji_sequence_whole(transport):
+    # ICU over HTTP and core's own segmenter over C divide these alike.
+    text = "I ❤️ those 👍🏽 🇬🇧 👨‍👩‍👧 1️⃣!?"
+    result = transport.call("segment", request={"text": text, "language": None})
+    encoded = text.encode()
+    assert [encoded[span["start"]:span["end"]].decode() for span in result["tokens"]] == [
+        "I", "❤️", "those", "👍🏽", "🇬🇧", "👨‍👩‍👧", "1️⃣", "!", "?"]
 
 
 def test_segment_rejects_an_empty_language(transport):

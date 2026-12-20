@@ -321,9 +321,16 @@ std::pair<std::size_t, bool> next_character(std::string_view text, std::size_t a
 
 std::string first_words_title(const std::string& text, std::size_t max_words) {
   const auto head = opening(text);
-  std::vector<holder::contract::Span> words;
+  // Words and numbers only: punctuation, symbols and emoji don't count towards the five.
+  std::vector<holder::contract::Token> words;
   try {
-    words = holder::contract::segment({head, std::nullopt}).words;
+    using holder::contract::TokenKind;
+    for (auto& token : holder::contract::tokenize(
+                           {head, std::nullopt, holder::contract::TokenizeRequestScheme::Segments}
+         )
+                           .tokens)
+      if (token.kind == TokenKind::Word || token.kind == TokenKind::Number)
+        words.push_back(std::move(token));
   } catch (const std::exception&) {
     return "";
   }

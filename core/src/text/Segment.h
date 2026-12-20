@@ -15,14 +15,24 @@ struct TextSpan {
 };
 
 struct TextSegments {
-  std::vector<TextSpan> words;
+  std::vector<TextSpan> tokens; ///< Every run that isn't whitespace.
   std::vector<TextSpan> sentences;
 };
 
-/// Words and sentences of valid UTF-8 [text] from Unicode character categories alone, a
-/// simplified Unicode text segmentation (UAX #29). Right for languages written with spaces; a run
-/// of Chinese, Japanese or Thai comes back as one word, which needs a dictionary to divide.
+/// Tokens and sentences of valid UTF-8 [text] from Unicode character properties alone, a
+/// simplified Unicode text segmentation (UAX #29). Words join across apostrophes and stops as in
+/// "can't" and "3.5"; anything else that isn't whitespace is a token of one grapheme cluster, so
+/// "!?" is two and 👨‍👩‍👧 is one. Right for languages written with spaces; a run of
+/// Chinese, Japanese or Thai comes back as one word, which needs a dictionary to divide.
 TextSegments fallback_segments(std::string_view text);
+
+enum class TokenKind { Word, Number, Punctuation, Symbol, Emoji };
+
+/// What a token is, from its characters: a word has a letter; a number has a digit and no letter;
+/// an emoji is a pictograph with emoji presentation (a variation selector, a zero-width joiner or
+/// a skin tone), a keycap such as 1️⃣ or a flag; punctuation has a punctuation mark; anything
+/// else is a symbol, including a lone pictograph such as © or ❤ without a variation selector.
+TokenKind token_kind(std::string_view token);
 
 /// Whether [text] is valid UTF-8 without NUL characters.
 bool valid_text(std::string_view text);

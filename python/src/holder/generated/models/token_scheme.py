@@ -3,8 +3,8 @@ from enum import StrEnum
 
 class TokenScheme(StrEnum):
     INDEX = "index"
+    SEGMENTS = "segments"
     STEMS = "stems"
-    WORDS = "words"
 
     def __str__(self) -> str:
         return str(self.value)

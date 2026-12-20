@@ -26,18 +26,28 @@ std::vector<std::string> pieces(const std::string& text, const std::vector<Span>
 
 } // namespace
 
-TEST_CASE("ICU divides text into words and sentences by UTF-8 byte offsets", "[text]") {
+TEST_CASE("ICU divides text into tokens and sentences by UTF-8 byte offsets", "[text]") {
   const auto segmenter = holder::text::make_icu_text_segmenter();
   const std::string text = "  Café au lait? It's 3.50 \xF0\x9F\x98\x80 today.\n";
   const auto result = segmenter->segment(text, std::nullopt);
   CHECK(result.segmenter.rfind("icu ", 0) == 0);
   CHECK(
-      pieces(text, result.words) ==
-      std::vector<std::string>{"Café", "au", "lait", "It's", "3.50", "today"}
+      pieces(text, result.tokens) ==
+      std::vector<
+          std::string>{"Café", "au", "lait", "?", "It's", "3.50", "\xF0\x9F\x98\x80", "today", "."}
   );
   CHECK(
       pieces(text, result.sentences) ==
       std::vector<std::string>{"Café au lait?", "It's 3.50 \xF0\x9F\x98\x80 today."}
+  );
+}
+
+TEST_CASE("ICU keeps each emoji sequence and punctuation mark whole", "[text]") {
+  // As core's own segmenter does: ❤️, a skin tone, a flag, a joined family, a keycap, then "!?".
+  const std::string text = "I ❤️ those 👍🏽 🇬🇧 👨‍👩‍👧 1️⃣!?";
+  CHECK(
+      pieces(text, holder::text::make_icu_text_segmenter()->segment(text, std::nullopt).tokens) ==
+      std::vector<std::string>{"I", "❤️", "those", "👍🏽", "🇬🇧", "👨‍👩‍👧", "1️⃣", "!", "?"}
   );
 }
 
@@ -47,9 +57,9 @@ TEST_CASE("ICU divides languages written without spaces into words", "[text]") {
   for (const std::string text : {"今日は晴れです。", "สวัสดีครับ", "我们去北京"}) {
     CAPTURE(text);
     const auto result = segmenter->segment(text, std::nullopt);
-    CHECK(result.words.size() > 1);
+    CHECK(result.tokens.size() > 1);
     std::int32_t previous = 0;
-    for (const auto& word : result.words) {
+    for (const auto& word : result.tokens) {
       CHECK(word.start >= previous);
       CHECK(word.end > word.start);
       previous = word.end;
@@ -68,7 +78,7 @@ TEST_CASE("ICU uses the caller's language, and the root locale for one it cannot
         std::vector<std::string>{"Hello there.", "Bye."}
     );
   }
-  CHECK(segmenter->segment("", std::nullopt).words.empty());
+  CHECK(segmenter->segment("", std::nullopt).tokens.empty());
   CHECK(segmenter->segment("   ", std::nullopt).sentences.empty());
 }
 

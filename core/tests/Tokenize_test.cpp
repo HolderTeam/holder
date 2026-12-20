@@ -114,17 +114,73 @@ TEST_CASE("The index scheme ignores the language and reports none", "[text]") {
   CHECK(normalized(result) == std::vector<std::string>{"generalement"});
 }
 
-TEST_CASE("The words scheme case-folds segment's words without stemming", "[text]") {
-  const auto result = tokenize({"Straße RUNNING runs, 3.5", "en", TokenizeRequestScheme::Words});
-  CHECK(result.scheme == TokenizationScheme::Words);
+TEST_CASE("The segments scheme gives every token with its kind, folding words", "[text]") {
+  const auto result = tokenize(
+      {"Straße RUNNING runs, 3.5. Then", "en", TokenizeRequestScheme::Segments}
+  );
+  CHECK(result.scheme == TokenizationScheme::Segments);
   CHECK(result.language == "en");
-  CHECK(normalized(result) == std::vector<std::string>{"strasse", "running", "runs", "3.5"});
+  CHECK(result.segmenter == "utf8proc");
+  CHECK(result.version == 1);
+  CHECK_FALSE(result.unicode_version.empty());
+  CHECK(
+      normalized(result) ==
+      std::vector<std::string>{"strasse", "running", "runs", ",", "3.5", ".", "then"}
+  );
+  std::vector<TokenKind> kinds;
+  for (const auto& token : result.tokens)
+    kinds.push_back(token.kind);
+  CHECK(
+      kinds ==
+      std::vector<TokenKind>{
+          TokenKind::Word,
+          TokenKind::Word,
+          TokenKind::Word,
+          TokenKind::Punctuation,
+          TokenKind::Number,
+          TokenKind::Punctuation,
+          TokenKind::Word
+      }
+  );
   CHECK(result.tokens[2].text == "runs");
   CHECK(result.tokens[2].start == 16);
+  REQUIRE(result.sentences);
+  CHECK(result.sentences->size() == 2);
   // It reports the language it was given, even one no stemmer knows, and null for none.
-  CHECK(tokenize({"a", "xx", TokenizeRequestScheme::Words}).language == "xx");
-  CHECK_FALSE(tokenize({"a", std::nullopt, TokenizeRequestScheme::Words}).language.has_value());
-  CHECK_THROWS_AS(tokenize({"\xFF", "en", TokenizeRequestScheme::Words}), InvalidArgument);
+  CHECK(tokenize({"a", "xx", TokenizeRequestScheme::Segments}).language == "xx");
+  CHECK_FALSE(tokenize({"a", std::nullopt, TokenizeRequestScheme::Segments}).language.has_value());
+  CHECK_THROWS_AS(tokenize({"\xFF", "en", TokenizeRequestScheme::Segments}), InvalidArgument);
+}
+
+TEST_CASE("A token's kind comes from its characters", "[text]") {
+  const auto kind_of = [](const std::string& text) {
+    const auto result = tokenize({text, std::nullopt, TokenizeRequestScheme::Segments});
+    REQUIRE(result.tokens.size() == 1);
+    // Only words and numbers are folded; these are already folded, so each keeps its text.
+    CHECK(result.tokens[0].normalized == text);
+    return result.tokens[0].kind;
+  };
+  CHECK(kind_of("e.g") == TokenKind::Word);
+  CHECK(kind_of("3rd") == TokenKind::Word);
+  CHECK(kind_of("3.5") == TokenKind::Number);
+  CHECK(kind_of("!") == TokenKind::Punctuation);
+  CHECK(kind_of("+") == TokenKind::Symbol);
+  // Emoji presentation: a variation selector, a skin tone, a joined sequence, a keycap, a flag.
+  for (const std::string emoji : {"❤️", "👍🏽", "👨‍👩‍👧", "1️⃣", "🇬🇧"})
+    CHECK(kind_of(emoji) == TokenKind::Emoji);
+  // A pictograph alone is a symbol until core knows each one's default presentation (#870).
+  for (const std::string symbol : {"©", "❤", "😀"})
+    CHECK(kind_of(symbol) == TokenKind::Symbol);
+}
+
+TEST_CASE("The index scheme gives kinds but no segmenter or sentences", "[text]") {
+  const auto result = tokenize({"cats 42", std::nullopt, TokenizeRequestScheme::Index});
+  CHECK_FALSE(result.segmenter.has_value());
+  CHECK_FALSE(result.sentences.has_value());
+  CHECK(result.version == 1);
+  REQUIRE(result.tokens.size() == 2);
+  CHECK(result.tokens[0].kind == TokenKind::Word);
+  CHECK(result.tokens[1].kind == TokenKind::Number);
 }
 
 TEST_CASE("The stems scheme stems case-folded words in the given language", "[text]") {
@@ -134,6 +190,11 @@ TEST_CASE("The stems scheme stems case-folded words in the given language", "[te
   CHECK(normalized(english) == std::vector<std::string>{"run", "run", "ran"});
   CHECK(english.tokens[1].text == "RUNS");
   CHECK(english.tokens[1].start == 8);
+  // Only words are stemmed; punctuation and emoji keep their text.
+  CHECK(
+      normalized(tokenize({"Running, ran! ❤️", "en", TokenizeRequestScheme::Stems})) ==
+      std::vector<std::string>{"run", ",", "ran", "!", "❤️"}
+  );
   // Accents stay for the stemmer: French needs them.
   CHECK(
       normalized(tokenize({"Généralement continuellement", "fr", TokenizeRequestScheme::Stems})) ==

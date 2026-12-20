@@ -11,7 +11,7 @@ T = TypeVar("T", bound="SegmentRequest")
 
 @_attrs_define
 class SegmentRequest:
-    """Text to divide into words and sentences.
+    """Text to divide into tokens and sentences.
 
     Attributes:
         text (str): The text to divide.

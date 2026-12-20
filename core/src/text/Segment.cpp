@@ -84,12 +84,24 @@ bool closes(const Character& c) {
          c.code == '"' || c.code == '\'';
 }
 
-std::vector<TextSpan> words(const std::vector<Character>& text) {
+std::vector<TextSpan> tokens(const std::vector<Character>& text) {
   std::vector<TextSpan> out;
   std::size_t i = 0;
   while (i < text.size()) {
-    if (!starts_word(text[i])) {
+    if (space(text[i])) {
       ++i;
+      continue;
+    }
+    if (!starts_word(text[i])) {
+      // Anything else is a grapheme cluster of its own, as ICU divides them: each punctuation
+      // mark, and an emoji with its variation selector, skin tone or joined sequence.
+      utf8proc_int32_t state = 0;
+      auto next = i + 1;
+      while (next < text.size() &&
+             !utf8proc_grapheme_break_stateful(text[next - 1].code, text[next].code, &state))
+        ++next;
+      out.push_back({text[i].start, text[next - 1].end});
+      i = next;
       continue;
     }
     const auto start = text[i].start;
@@ -175,7 +187,7 @@ std::vector<TextSpan> sentences(const std::vector<Character>& text) {
 
 TextSegments fallback_segments(std::string_view text) {
   const auto all = characters(text);
-  return {words(all), sentences(all)};
+  return {tokens(all), sentences(all)};
 }
 
 bool valid_text(std::string_view text) {
@@ -213,6 +225,42 @@ std::size_t letter_count(std::string_view text) {
     offset += static_cast<std::size_t>(length);
   }
   return count;
+}
+
+TokenKind token_kind(std::string_view token) {
+  bool has_letter = false;
+  bool has_digit = false;
+  bool has_punctuation = false;
+  bool pictograph = false;
+  bool presentation = false;
+  bool keycap = false;
+  int regional = 0;
+  for (const auto& c : characters(token)) {
+    has_letter = has_letter || letter(c.category);
+    has_digit = has_digit || digit(c.category);
+    has_punctuation = has_punctuation ||
+                      (c.category >= UTF8PROC_CATEGORY_PC && c.category <= UTF8PROC_CATEGORY_PO);
+    switch (utf8proc_get_property(c.code)->boundclass) {
+    case UTF8PROC_BOUNDCLASS_EXTENDED_PICTOGRAPHIC:
+    case UTF8PROC_BOUNDCLASS_E_ZWG:
+      pictograph = true;
+      break;
+    case UTF8PROC_BOUNDCLASS_REGIONAL_INDICATOR:
+      ++regional;
+      break;
+    default:
+      break;
+    }
+    // A variation selector asking for emoji display, a zero-width joiner, or a skin tone.
+    presentation = presentation || c.code == 0xFE0F || c.code == 0x200D ||
+                   (c.code >= 0x1F3FB && c.code <= 0x1F3FF);
+    keycap = keycap || c.code == 0x20E3;
+  }
+  if (keycap || regional >= 2 || (pictograph && presentation)) return TokenKind::Emoji;
+  if (has_letter) return TokenKind::Word;
+  if (has_digit) return TokenKind::Number;
+  if (has_punctuation) return TokenKind::Punctuation;
+  return TokenKind::Symbol;
 }
 
 } // namespace holder::text

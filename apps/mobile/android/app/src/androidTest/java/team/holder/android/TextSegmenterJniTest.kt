@@ -46,7 +46,7 @@ class TextSegmenterJniTest {
         assertEquals(text, segmenter.text)
         assertEquals("fr", segmenter.language)
         assertEquals("kotlin 😀", result.segmenter)
-        assertEquals(listOf(Span(0, 6)), result.words)
+        assertEquals(listOf(Span(0, 6)), result.tokens)
         assertEquals(listOf(Span(0, text.toByteArray(Charsets.UTF_8).size)), result.sentences)
 
         Text.segment(SegmentRequest(text, null))

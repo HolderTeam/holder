@@ -19,7 +19,7 @@ class SegmentationResponse:
     """
     Attributes:
         ok (bool):
-        data (Segmentation): The words and sentences of one input text, in order.
+        data (Segmentation): The tokens and sentences of one input text, in order.
     """
 
     ok: bool

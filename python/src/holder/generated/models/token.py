@@ -6,6 +6,8 @@ from typing import Any, TypeVar
 from attrs import define as _attrs_define
 from typing_extensions import Self
 
+from ..models.token_kind import TokenKind
+
 T = TypeVar("T", bound="Token")
 
 
@@ -17,14 +19,17 @@ class Token:
         start (int): Offset of the token's first byte in the UTF-8 input.
         end (int): Offset just past the token's last byte.
         text (str): The token as it appears in the input.
+        kind (TokenKind):
         normalized (str): The token as the scheme compares it. index keeps at most the whole characters within the
-            first 32,768 bytes, the most of a term search stores. words gives the word case-folded; stems
-            gives it case-folded, then stemmed when the language has a stemmer.
+            first 32,768 bytes, the most of a term search stores. segments case-folds words and numbers;
+            stems case-folds them, then stems words when the language has a stemmer. Other kinds keep
+            their text as written.
     """
 
     start: int
     end: int
     text: str
+    kind: TokenKind
     normalized: str
 
     def to_dict(self) -> dict[str, Any]:
@@ -33,6 +38,8 @@ class Token:
         end = self.end
 
         text = self.text
+
+        kind = self.kind.value
 
         normalized = self.normalized
 
@@ -43,6 +50,7 @@ class Token:
                 "start": start,
                 "end": end,
                 "text": text,
+                "kind": kind,
                 "normalized": normalized,
             }
         )
@@ -58,12 +66,15 @@ class Token:
 
         text = d.pop("text")
 
+        kind = TokenKind(d.pop("kind"))
+
         normalized = d.pop("normalized")
 
         token = cls(
             start=start,
             end=end,
             text=text,
+            kind=kind,
             normalized=normalized,
         )
 

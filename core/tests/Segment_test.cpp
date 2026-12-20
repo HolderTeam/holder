@@ -26,8 +26,8 @@ std::vector<std::string> pieces(const std::string& text, const std::vector<Span>
   return out;
 }
 
-std::vector<std::string> words(const std::string& text) {
-  return pieces(text, segment({text, std::nullopt}).words);
+std::vector<std::string> tokens(const std::string& text) {
+  return pieces(text, segment({text, std::nullopt}).tokens);
 }
 
 std::vector<std::string> sentences(const std::string& text) {
@@ -55,29 +55,56 @@ struct Unregister {
 
 } // namespace
 
-TEST_CASE("core's segmenter finds words as Unicode text segmentation does", "[text]") {
+TEST_CASE("core's segmenter finds tokens as Unicode text segmentation does", "[text]") {
   CHECK(segment({"", std::nullopt}).segmenter == "utf8proc");
   CHECK(
-      words("Hello, world! It's 3.14 and 1,000 cats_dogs.") ==
-      std::vector<std::string>{"Hello", "world", "It's", "3.14", "and", "1,000", "cats_dogs"}
+      tokens("Hello, world! It's 3.14 and 1,000 cats_dogs.") ==
+      std::vector<
+          std::string>{"Hello", ",", "world", "!", "It's", "3.14", "and", "1,000", "cats_dogs", "."}
   );
   // Apostrophes and stops join only letters to letters or digits to digits.
   CHECK(
-      words("'quoted' U.S.A. 3.x x.3 rock 'n' roll") ==
-      std::vector<std::string>{"quoted", "U.S.A", "3", "x", "x", "3", "rock", "n", "roll"}
+      tokens("'quoted' U.S.A. 3.x x.3 rock 'n' roll") ==
+      std::vector<std::string>{
+          "'",
+          "quoted",
+          "'",
+          "U.S.A",
+          ".",
+          "3",
+          ".",
+          "x",
+          "x",
+          ".",
+          "3",
+          "rock",
+          "'",
+          "n",
+          "'",
+          "roll"
+      }
   );
-  // A combining accent stays with its letter; symbols and emoji are not words.
+  // A combining accent stays with its letter; a symbol or emoji is a token of its own.
   CHECK(
-      words("cafe\xCC\x81 + \xF0\x9F\x98\x80 \xC3\xA9t\xC3\xA9") ==
-      std::vector<std::string>{"cafe\xCC\x81", "\xC3\xA9t\xC3\xA9"}
+      tokens("cafe\xCC\x81 + \xF0\x9F\x98\x80 \xC3\xA9t\xC3\xA9") ==
+      std::vector<std::string>{"cafe\xCC\x81", "+", "\xF0\x9F\x98\x80", "\xC3\xA9t\xC3\xA9"}
   );
   // A combining accent doesn't hide the letter before it from a join.
   CHECK(
-      words("cafe\xCC\x81's caf\xC3\xA9's") ==
+      tokens("cafe\xCC\x81's caf\xC3\xA9's") ==
       std::vector<std::string>{"cafe\xCC\x81's", "caf\xC3\xA9's"}
   );
   // Without a dictionary, a run of Japanese is one word.
-  CHECK(words("今日は晴れ。") == std::vector<std::string>{"今日は晴れ"});
+  CHECK(tokens("今日は晴れ。") == std::vector<std::string>{"今日は晴れ", "。"});
+}
+
+TEST_CASE("core's segmenter keeps each emoji sequence and punctuation mark whole", "[text]") {
+  // ❤️ with its variation selector, 👍🏽 with its skin tone, a flag, a joined family, a keycap,
+  // then two punctuation marks.
+  CHECK(
+      tokens("I ❤️ those 👍🏽 🇬🇧 👨‍👩‍👧 1️⃣!?") ==
+      std::vector<std::string>{"I", "❤️", "those", "👍🏽", "🇬🇧", "👨‍👩‍👧", "1️⃣", "!", "?"}
+  );
 }
 
 TEST_CASE("core's segmenter finds sentences as Unicode text segmentation does", "[text]") {
@@ -117,7 +144,7 @@ TEST_CASE("a registered segmenter divides the text, with its spans checked", "[t
   register_text_segmenter(host);
   const auto result = segment({"ab cd", "fr"});
   CHECK(result.segmenter == "test");
-  CHECK(pieces("ab cd", result.words) == std::vector<std::string>{"ab", "cd"});
+  CHECK(pieces("ab cd", result.tokens) == std::vector<std::string>{"ab", "cd"});
   CHECK(host->seen_language == "fr");
 
   // Spans past the end, empty, overlapping, out of order or inside a character are the host's
@@ -157,7 +184,7 @@ int c_segment(
   auto* spans = static_cast<holder_span*>(holder_arena_alloc(arena, sizeof(holder_span)));
   spans[0] = {0, static_cast<int32_t>(std::strlen(text))};
   out->segmenter = segmenter;
-  out->words = {spans, 1};
+  out->tokens = {spans, 1};
   out->sentences = {spans, 1};
   return 0;
 }
@@ -178,8 +205,8 @@ TEST_CASE("a C host's segmenter answers holder_segment", "[text][capi]") {
   const holder_segmentation* result = nullptr;
   REQUIRE(holder_segment(&request, arena, &result, &error) == HOLDER_OK);
   CHECK(std::string(result->segmenter) == "c host");
-  REQUIRE(result->words.count == 1);
-  CHECK(result->words.items[0].end == 11);
+  REQUIRE(result->tokens.count == 1);
+  CHECK(result->tokens.items[0].end == 11);
   CHECK(seen == "en");
   holder_arena_free(arena);
 

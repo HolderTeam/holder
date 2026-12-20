@@ -7720,12 +7720,16 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /text/segment:
     post:
-      summary: Divide text into words and sentences.
+      summary: Divide text into tokens and sentences.
       description: 'The caller chooses the language; null asks for division without one. A registered
 
         TextSegmenter does the work, so languages written without spaces are divided properly;
 
-        without one, core divides at spaces and punctuation, and segmenter says which did it.'
+        without one, core divides by Unicode''s character properties, and segmenter says which did
+
+        it. Tokens include punctuation, symbols and emoji; tokenize''s segments scheme gives each
+
+        one''s kind.'
       requestBody:
         content:
           application/json:
@@ -7748,7 +7752,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '413':
-          description: The body exceeds 100,000 bytes, which keeps the response to at most 100,000 words
+          description: The body exceeds 100,000 bytes, which keeps the response to at most 100,000 tokens
             and 100,000 sentences. Split longer texts, by paragraph or page, and call again.
           content:
             application/json:
@@ -7767,11 +7771,15 @@ paths:
 
         text as Holder''s search index does, so its normalised tokens are the terms search
 
-        matches. It does not depend on language and reports none. words takes the words segment
+        matches. It does not depend on language and reports none. segments takes every token segment
 
-        finds for the language and case-folds them. stems also reduces them with Snowball''s
+        finds for the language, with its kind, and case-folds words and numbers. stems also reduces
 
-        stemmer for the language''s primary subtag, keeping accents, which the stemmers need.'
+        words with Snowball''s stemmer for the language''s primary subtag, keeping accents, which the
+
+        stemmers need. Both return segment''s sentences too. Results carry a version, so stored
+
+        ones can tell when they are stale.'
       requestBody:
         content:
           application/json:
@@ -7794,8 +7802,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '413':
-          description: The body exceeds 100,000 bytes, which keeps the response to at most 100,000 tokens.
-            Split longer texts, by paragraph or page, and call again.
+          description: The body exceeds 100,000 bytes, which keeps the response to at most 100,000 tokens
+            and 100,000 sentences. Split longer texts, by paragraph or page, and call again.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -12778,17 +12786,19 @@ components:
       type: object
       required: [text, language]
       title: SegmentRequest
-      description: Text to divide into words and sentences.
+      description: Text to divide into tokens and sentences.
     Segmentation:
       properties:
         segmenter: {type: string, minLength: 1, title: Segmenter, description: 'What divided the text:
             the host''s segmenter, such as ICU''s, or core''s own fallback.'}
-        words:
+        tokens:
           items: {$ref: '#/components/schemas/Span'}
           type: array
-          title: Words
-          description: Each word, number or ideograph run; spaces and punctuation between them are left
-            out.
+          title: Tokens
+          description: 'Every run of the text that isn''t whitespace: each word, number, punctuation mark,
+            symbol
+
+            and emoji, as the segmenter divides them. Only whitespace lies between them.'
         sentences:
           items: {$ref: '#/components/schemas/Span'}
           type: array
@@ -12796,9 +12806,9 @@ components:
           description: Each sentence, without the spaces around it.
       additionalProperties: false
       type: object
-      required: [segmenter, words, sentences]
+      required: [segmenter, tokens, sentences]
       title: Segmentation
-      description: The words and sentences of one input text, in order.
+      description: The tokens and sentences of one input text, in order.
     SegmentationResponse:
       properties:
         ok: {type: boolean, const: true, title: Ok}
@@ -13030,20 +13040,27 @@ components:
         end: {type: integer, maximum: 2147483647, minimum: 0, format: int32, title: End, description: Offset
             just past the token's last byte.}
         text: {type: string, title: Text, description: The token as it appears in the input.}
+        kind: {$ref: '#/components/schemas/TokenKind', description: 'What the token is, so callers can
+            keep only the kinds they need.'}
         normalized: {type: string, title: Normalized, description: 'The token as the scheme compares it.
             index keeps at most the whole characters within the
 
-            first 32,768 bytes, the most of a term search stores. words gives the word case-folded; stems
+            first 32,768 bytes, the most of a term search stores. segments case-folds words and numbers;
 
-            gives it case-folded, then stemmed when the language has a stemmer.'}
+            stems case-folds them, then stems words when the language has a stemmer. Other kinds keep
+
+            their text as written.'}
       additionalProperties: false
       type: object
-      required: [start, end, text, normalized]
+      required: [start, end, text, kind, normalized]
       title: Token
       description: One token of the input text.
+    TokenKind:
+      type: string
+      enum: [word, number, punctuation, symbol, emoji]
     TokenScheme:
       type: string
-      enum: [index, words, stems]
+      enum: [index, segments, stems]
     Tokenization:
       properties:
         scheme: {$ref: '#/components/schemas/TokenScheme', description: The scheme that produced the tokens.}
@@ -13053,19 +13070,41 @@ components:
           - {type: 'null'}
           title: Language
           description: 'The language the scheme used, or null when it processed the text without one:
-            words reports
+            segments
 
-            the language it gave the segmenter, and stems reports null when no language was given or none
+            reports the language it gave the segmenter, and stems reports null when no language was given
 
-            of its stemmers knows it.'
+            or none of its stemmers knows it.'
+        segmenter:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Segmenter
+          description: 'What divided the text, as segment reports it, or null for index, which divides
+            it as
+
+            search does.'
+        version: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Version, description: 'Holder''s
+            version of its schemes, raised whenever their splitting, folding or stemming
+
+            changes, so stored results can tell they are stale.'}
+        unicode_version: {type: string, minLength: 1, title: Unicode Version, description: 'The Unicode
+            version core''s character data follows, such as 16.0.0.'}
         tokens:
           items: {$ref: '#/components/schemas/Token'}
           type: array
           title: Tokens
-          description: Every token, in input order.
+          description: 'Every token, in input order: for segments and stems, everything but spaces.'
+        sentences:
+          anyOf:
+          - items: {$ref: '#/components/schemas/Span'}
+            type: array
+          - {type: 'null'}
+          title: Sentences
+          description: Each sentence, as segment finds them, or null for index.
       additionalProperties: false
       type: object
-      required: [scheme, language, tokens]
+      required: [scheme, language, segmenter, version, unicode_version, tokens, sentences]
       title: Tokenization
       description: The tokens of one input text, in order.
     TokenizationResponse:

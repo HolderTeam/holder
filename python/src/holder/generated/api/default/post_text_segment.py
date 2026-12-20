@@ -80,14 +80,16 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: SegmentRequest,
 ) -> Response[ErrorResponse | SegmentationResponse]:
-    """Divide text into words and sentences.
+    """Divide text into tokens and sentences.
 
      The caller chooses the language; null asks for division without one. A registered
     TextSegmenter does the work, so languages written without spaces are divided properly;
-    without one, core divides at spaces and punctuation, and segmenter says which did it.
+    without one, core divides by Unicode's character properties, and segmenter says which did
+    it. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each
+    one's kind.
 
     Args:
-        body (SegmentRequest): Text to divide into words and sentences.
+        body (SegmentRequest): Text to divide into tokens and sentences.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -113,14 +115,16 @@ def sync(
     client: AuthenticatedClient | Client,
     body: SegmentRequest,
 ) -> ErrorResponse | SegmentationResponse | None:
-    """Divide text into words and sentences.
+    """Divide text into tokens and sentences.
 
      The caller chooses the language; null asks for division without one. A registered
     TextSegmenter does the work, so languages written without spaces are divided properly;
-    without one, core divides at spaces and punctuation, and segmenter says which did it.
+    without one, core divides by Unicode's character properties, and segmenter says which did
+    it. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each
+    one's kind.
 
     Args:
-        body (SegmentRequest): Text to divide into words and sentences.
+        body (SegmentRequest): Text to divide into tokens and sentences.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -141,14 +145,16 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: SegmentRequest,
 ) -> Response[ErrorResponse | SegmentationResponse]:
-    """Divide text into words and sentences.
+    """Divide text into tokens and sentences.
 
      The caller chooses the language; null asks for division without one. A registered
     TextSegmenter does the work, so languages written without spaces are divided properly;
-    without one, core divides at spaces and punctuation, and segmenter says which did it.
+    without one, core divides by Unicode's character properties, and segmenter says which did
+    it. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each
+    one's kind.
 
     Args:
-        body (SegmentRequest): Text to divide into words and sentences.
+        body (SegmentRequest): Text to divide into tokens and sentences.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -172,14 +178,16 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: SegmentRequest,
 ) -> ErrorResponse | SegmentationResponse | None:
-    """Divide text into words and sentences.
+    """Divide text into tokens and sentences.
 
      The caller chooses the language; null asks for division without one. A registered
     TextSegmenter does the work, so languages written without spaces are divided properly;
-    without one, core divides at spaces and punctuation, and segmenter says which did it.
+    without one, core divides by Unicode's character properties, and segmenter says which did
+    it. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each
+    one's kind.
 
     Args:
-        body (SegmentRequest): Text to divide into words and sentences.
+        body (SegmentRequest): Text to divide into tokens and sentences.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

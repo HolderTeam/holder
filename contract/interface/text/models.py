@@ -4,10 +4,15 @@ from typing import Annotated, Literal
 
 from authoring import Field, Int32, Record
 
-type TokenScheme = Literal["index", "words", "stems"]
+type TokenScheme = Literal["index", "segments", "stems"]
 """A named way of splitting and normalising text. index does what Holder's search index does;
-words gives the words segment finds, case-folded; stems also reduces each to its stem in the
-text's language."""
+segments gives every token segment finds, with words case-folded; stems also reduces each word
+to its stem in the text's language."""
+
+type TokenKind = Literal["word", "number", "punctuation", "symbol", "emoji"]
+"""What a token is, from its characters: a word has a letter; a number has a digit and no letter;
+punctuation has neither but a punctuation mark; an emoji is a pictograph shown as one, such as
+❤️ or 👍🏽, a keycap such as 1️⃣ or a flag; anything else is a symbol, such as © or a lone ❤."""
 
 
 class TokenizeRequest(Record):
@@ -21,43 +26,6 @@ class TokenizeRequest(Record):
     """The scheme to split and normalise with."""
 
 
-class Token(Record):
-    """One token of the input text."""
-
-    start: Annotated[Int32, Field(ge=0)]
-    """Offset of the token's first byte in the UTF-8 input."""
-    end: Annotated[Int32, Field(ge=0)]
-    """Offset just past the token's last byte."""
-    text: str
-    """The token as it appears in the input."""
-    normalized: str
-    """The token as the scheme compares it. index keeps at most the whole characters within the
-    first 32,768 bytes, the most of a term search stores. words gives the word case-folded; stems
-    gives it case-folded, then stemmed when the language has a stemmer."""
-
-
-class Tokenization(Record):
-    """The tokens of one input text, in order."""
-
-    scheme: TokenScheme
-    """The scheme that produced the tokens."""
-    language: str | None
-    """The language the scheme used, or null when it processed the text without one: words reports
-    the language it gave the segmenter, and stems reports null when no language was given or none
-    of its stemmers knows it."""
-    tokens: list[Token]
-    """Every token, in input order."""
-
-
-class SegmentRequest(Record):
-    """Text to divide into words and sentences."""
-
-    text: str
-    """The text to divide."""
-    language: Annotated[str, Field(min_length=1)] | None
-    """The text's language, or null to divide it without one. Required: the caller chooses."""
-
-
 class Span(Record):
     """A run of the input text, by UTF-8 byte offsets."""
 
@@ -67,12 +35,63 @@ class Span(Record):
     """Offset just past the run's last byte."""
 
 
+class Token(Record):
+    """One token of the input text."""
+
+    start: Annotated[Int32, Field(ge=0)]
+    """Offset of the token's first byte in the UTF-8 input."""
+    end: Annotated[Int32, Field(ge=0)]
+    """Offset just past the token's last byte."""
+    text: str
+    """The token as it appears in the input."""
+    kind: TokenKind
+    """What the token is, so callers can keep only the kinds they need."""
+    normalized: str
+    """The token as the scheme compares it. index keeps at most the whole characters within the
+    first 32,768 bytes, the most of a term search stores. segments case-folds words and numbers;
+    stems case-folds them, then stems words when the language has a stemmer. Other kinds keep
+    their text as written."""
+
+
+class Tokenization(Record):
+    """The tokens of one input text, in order."""
+
+    scheme: TokenScheme
+    """The scheme that produced the tokens."""
+    language: str | None
+    """The language the scheme used, or null when it processed the text without one: segments
+    reports the language it gave the segmenter, and stems reports null when no language was given
+    or none of its stemmers knows it."""
+    segmenter: Annotated[str, Field(min_length=1)] | None
+    """What divided the text, as segment reports it, or null for index, which divides it as
+    search does."""
+    version: Annotated[Int32, Field(ge=1)]
+    """Holder's version of its schemes, raised whenever their splitting, folding or stemming
+    changes, so stored results can tell they are stale."""
+    unicode_version: Annotated[str, Field(min_length=1)]
+    """The Unicode version core's character data follows, such as 16.0.0."""
+    tokens: list[Token]
+    """Every token, in input order: for segments and stems, everything but spaces."""
+    sentences: list[Span] | None
+    """Each sentence, as segment finds them, or null for index."""
+
+
+class SegmentRequest(Record):
+    """Text to divide into tokens and sentences."""
+
+    text: str
+    """The text to divide."""
+    language: Annotated[str, Field(min_length=1)] | None
+    """The text's language, or null to divide it without one. Required: the caller chooses."""
+
+
 class Segmentation(Record):
-    """The words and sentences of one input text, in order."""
+    """The tokens and sentences of one input text, in order."""
 
     segmenter: Annotated[str, Field(min_length=1)]
     """What divided the text: the host's segmenter, such as ICU's, or core's own fallback."""
-    words: list[Span]
-    """Each word, number or ideograph run; spaces and punctuation between them are left out."""
+    tokens: list[Span]
+    """Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol
+    and emoji, as the segmenter divides them. Only whitespace lies between them."""
     sentences: list[Span]
     """Each sentence, without the spaces around it."""
