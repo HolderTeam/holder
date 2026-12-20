@@ -146,10 +146,13 @@ std::vector<TextSpan> sentences(const std::vector<Character>& text) {
     }
     // The stop, any further stops, then closing quotes or brackets, as in `"Really?!" she said`.
     // Any Chinese or Japanese stop in the run ends the sentence without a space, as in "!？".
+    // A run of full stops alone may be an abbreviation; any other stop in it ends the sentence.
     bool ideographic = ideographic_stop(c.code);
+    bool full_stops_only = c.code == '.';
     std::size_t next = i + 1;
     while (next < text.size() && (sentence_stop(text[next].code) || closes(text[next]))) {
       ideographic = ideographic || ideographic_stop(text[next].code);
+      if (sentence_stop(text[next].code) && text[next].code != '.') full_stops_only = false;
       current.end = text[next].end;
       ++next;
     }
@@ -159,7 +162,7 @@ std::vector<TextSpan> sentences(const std::vector<Character>& text) {
       auto word = next;
       while (word < text.size() && space(text[word]) && !paragraph_end(text[word].code))
         ++word;
-      ends = c.code != '.' || word == text.size() || text[word].category != UTF8PROC_CATEGORY_LL;
+      ends = !full_stops_only || word == text.size() || text[word].category != UTF8PROC_CATEGORY_LL;
     }
     if (ends) close();
     i = next;

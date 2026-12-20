@@ -96,6 +96,9 @@ TEST_CASE("core's segmenter finds sentences as Unicode text segmentation does", 
   CHECK(
       sentences("今日は晴れ。明日は雨。") == std::vector<std::string>{"今日は晴れ。", "明日は雨。"}
   );
+  // Full stops alone may be an abbreviation; another stop after them still ends the sentence.
+  CHECK(sentences("Wait...! then go.") == std::vector<std::string>{"Wait...!", "then go."});
+  CHECK(sentences("Wait... then go.") == std::vector<std::string>{"Wait... then go."});
   CHECK(sentences("はい!？次です。") == std::vector<std::string>{"はい!？", "次です。"});
   CHECK(sentences("Title\r\nBody text\n\n") == std::vector<std::string>{"Title", "Body text"});
   CHECK(sentences(" \n ").empty());
@@ -124,8 +127,10 @@ TEST_CASE("a registered segmenter divides the text, with its spans checked", "[t
     CHECK_THROWS_AS(segment({"ab cd", std::nullopt}), std::runtime_error);
   }
   // The contract requires a name; a C++ host doesn't pass through the C adapter's check.
-  register_text_segmenter(std::make_shared<FixedSegmenter>(Segmentation{"", {}, {}}));
-  CHECK_THROWS_AS(segment({"ab cd", std::nullopt}), std::runtime_error);
+  for (const auto& name : {std::string(), std::string("\xFF"), std::string("ab\0c", 4)}) {
+    register_text_segmenter(std::make_shared<FixedSegmenter>(Segmentation{name, {}, {}}));
+    CHECK_THROWS_AS(segment({"ab cd", std::nullopt}), std::runtime_error);
+  }
   register_text_segmenter(std::make_shared<FixedSegmenter>(Segmentation{"bad", {}, {{0, 1}}}));
   CHECK_THROWS_AS(segment({"\xC3\xA9", std::nullopt}), std::runtime_error);
 

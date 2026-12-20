@@ -82,9 +82,9 @@ Segmentation segment(const SegmentRequest& request) {
     throw InvalidArgument("Text must be valid UTF-8 without NUL characters.");
   if (const auto segmenter = current_segmenter()) {
     auto result = segmenter->segment(text, request.language);
-    // A C host's result is checked as it is converted; a C++ host's is checked here.
-    if (result.segmenter.empty())
-      throw std::runtime_error("TextSegmenter returned no segmenter name");
+    // A name C and Kotlin callers can read whole: not empty, valid UTF-8, without NUL.
+    if (result.segmenter.empty() || !holder::text::valid_text(result.segmenter))
+      throw std::runtime_error("TextSegmenter returned an empty or malformed segmenter name");
     check_spans(result.words, text, "word");
     check_spans(result.sentences, text, "sentence");
     return result;
