@@ -8,6 +8,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 using namespace holder::translation;
 
@@ -32,10 +33,10 @@ TEST_CASE("A page in another script is classified from fewer letters", "[transla
       "Библиотека открывает читальный зал каждое утро и встречает посетителей."
   };
   LanguageDetectionEvidence evidence;
-  CHECK(detect_source_language({&page, 1}, InconclusiveWindows::Reject, evidence) == "ru");
+  CHECK(detect_source_language({&page, 1}, InconclusiveWindows::Skip, evidence) == "ru");
   const holder::contract::ExtractionPage short_page{1, "The library opens every morning."};
   CHECK_THROWS_AS(
-      detect_source_language({&short_page, 1}, InconclusiveWindows::Reject, evidence),
+      detect_source_language({&short_page, 1}, InconclusiveWindows::Skip, evidence),
       InconclusiveSourceLanguage
   );
 }
@@ -52,15 +53,46 @@ TEST_CASE("Decomposed text is composed before it is classified", "[translation]"
 
 TEST_CASE("libexttextcat's answer names one language, or none", "[translation]") {
   using enum InconclusiveWindows;
-  CHECK(language_from_answer("[fr--utf8]", Reject) == "fr");
-  CHECK(language_from_answer("[zh-TW-utf8]", Reject) == "zh-Hant");
-  CHECK(language_from_answer("UNKNOWN", Reject) == std::nullopt);
+  CHECK(language_from_answer("[fr--utf8]", Skip) == "fr");
+  CHECK(language_from_answer("[zh-TW-utf8]", Skip) == "zh-Hant");
+  CHECK(language_from_answer("UNKNOWN", Skip) == std::nullopt);
   CHECK(language_from_answer("[uk--utf8][ru--utf8]", Skip) == std::nullopt);
   // English with Scots is English only for automatic translation.
   CHECK(language_from_answer("[en--utf8][sco--utf8]", SkipWithEnglishPreference) == "en");
-  CHECK(language_from_answer("[en--utf8][sco--utf8]", Reject) == std::nullopt);
+  CHECK(language_from_answer("[en--utf8][sco--utf8]", Skip) == std::nullopt);
   // Hindi with Bhojpuri is Hindi everywhere; Bhojpuri first stays undecided.
-  for (const auto inconclusive : {Reject, Skip, SkipWithEnglishPreference})
+  for (const auto inconclusive : {Skip, SkipWithEnglishPreference})
     CHECK(language_from_answer("[hi--utf8][bho--utf8]", inconclusive) == "hi");
-  CHECK(language_from_answer("[bho--utf8][hi--utf8]", Reject) == std::nullopt);
+  CHECK(language_from_answer("[bho--utf8][hi--utf8]", Skip) == std::nullopt);
+}
+
+TEST_CASE(
+    "A document skips windows it can't classify, but not ones that disagree",
+    "[translation]"
+) {
+  if (!source_language_detection_enabled()) SKIP("requires local language fingerprints");
+  const holder::contract::ExtractionPage russian{
+      1,
+      "Библиотека открывает читальный зал каждое утро и встречает посетителей."
+  };
+  // libexttextcat can't choose between Chinese and Japanese for this page.
+  const holder::contract::ExtractionPage chinese{
+      2,
+      "图书馆每天早上开放阅览室，欢迎来访的读者。读者可以借书，也可以请工作人员帮助查找资料。"
+      "图书馆还保存报纸和有关地方历史的其他记录。"
+  };
+  const holder::contract::ExtractionPage german{
+      3,
+      "Die Bibliothek öffnet jeden Morgen den Lesesaal und begrüßt die Besucher. Leser können "
+      "Bücher ausleihen und um Hilfe bei der Suche nach Informationen bitten."
+  };
+  LanguageDetectionEvidence evidence;
+  const std::vector skipped{russian, chinese};
+  CHECK(detect_source_language(skipped, InconclusiveWindows::Skip, evidence) == "ru");
+  CHECK(evidence.inconclusive_windows == 1);
+  const std::vector disagreeing{russian, german};
+  CHECK_THROWS_AS(
+      detect_source_language(disagreeing, InconclusiveWindows::Skip, evidence),
+      ConflictingSourceLanguage
+  );
 }
