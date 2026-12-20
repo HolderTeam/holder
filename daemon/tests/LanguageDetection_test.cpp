@@ -49,3 +49,18 @@ TEST_CASE("Decomposed text is composed before it is classified", "[translation]"
                             "\u1173\u11AF \u110B\u1167\u11B8\u1102\u1175\u1103\u1161";
   CHECK(detect_title_language(title) == "ko");
 }
+
+TEST_CASE("libexttextcat's answer names one language, or none", "[translation]") {
+  using enum InconclusiveWindows;
+  CHECK(language_from_answer("[fr--utf8]", Reject) == "fr");
+  CHECK(language_from_answer("[zh-TW-utf8]", Reject) == "zh-Hant");
+  CHECK(language_from_answer("UNKNOWN", Reject) == std::nullopt);
+  CHECK(language_from_answer("[uk--utf8][ru--utf8]", Skip) == std::nullopt);
+  // English with Scots is English only for automatic translation.
+  CHECK(language_from_answer("[en--utf8][sco--utf8]", SkipWithEnglishPreference) == "en");
+  CHECK(language_from_answer("[en--utf8][sco--utf8]", Reject) == std::nullopt);
+  // Hindi with Bhojpuri is Hindi everywhere; Bhojpuri first stays undecided.
+  for (const auto inconclusive : {Reject, Skip, SkipWithEnglishPreference})
+    CHECK(language_from_answer("[hi--utf8][bho--utf8]", inconclusive) == "hi");
+  CHECK(language_from_answer("[bho--utf8][hi--utf8]", Reject) == std::nullopt);
+}

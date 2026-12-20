@@ -8,6 +8,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace holder::translation {
@@ -56,6 +57,13 @@ std::string detect_source_language(
     std::span<const holder::contract::ExtractionPage> pages,
     InconclusiveWindows inconclusive,
     LanguageDetectionEvidence& evidence
+);
+
+// The language libexttextcat's [answer], such as "[en--utf8]", names, or none when it is unknown
+// or names several.
+std::optional<std::string> language_from_answer(
+    std::string_view answer,
+    InconclusiveWindows inconclusive
 );
 
 // A title needs 24 bytes of letters: about 24 Latin letters, or 8 to 10 Chinese or Japanese.
