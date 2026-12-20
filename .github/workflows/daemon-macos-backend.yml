@@ -61,6 +61,7 @@ jobs:
             libgit2 \
             md4c \
             utf8proc \
+            snowball \
             poppler \
             tesseract \
             abseil \

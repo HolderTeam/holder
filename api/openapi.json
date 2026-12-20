@@ -14322,7 +14322,7 @@
     "/text/tokenize": {
       "post": {
         "summary": "Split text into tokens with a named scheme.",
-        "description": "The caller chooses the language. Null asks for processing without one; core never\nsubstitutes a device setting such as the primary language. index splits and normalises\ntext as Holder's search index does, so its normalised tokens are the terms search\nmatches. It does not depend on language and reports none.",
+        "description": "The caller chooses the language. Null asks for processing without one; core never\nsubstitutes a device setting such as the primary language. index splits and normalises\ntext as Holder's search index does, so its normalised tokens are the terms search\nmatches. It does not depend on language and reports none. stems takes the words segment\nfinds, case-folds them and reduces them with Snowball's stemmer for the language's primary\nsubtag, keeping accents, which the stemmers need.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -14365,7 +14365,7 @@
             }
           },
           "413": {
-            "description": "The body exceeds 100,000 bytes, which keeps the response to at most 50,000 tokens. Split longer texts, by paragraph or page, and call again.",
+            "description": "The body exceeds 100,000 bytes, which keeps the response to at most 100,000 tokens. Split longer texts, by paragraph or page, and call again.",
             "content": {
               "application/json": {
                 "schema": {
@@ -26192,7 +26192,7 @@
           "normalized": {
             "type": "string",
             "title": "Normalized",
-            "description": "The token as the scheme compares it. index keeps at most the whole characters within the\nfirst 32,768 bytes, the most of a term search stores."
+            "description": "The token as the scheme compares it. index keeps at most the whole characters within the\nfirst 32,768 bytes, the most of a term search stores. stems gives the word case-folded, then\nstemmed when the language has a stemmer."
           }
         },
         "additionalProperties": false,
@@ -26208,7 +26208,10 @@
       },
       "TokenScheme": {
         "type": "string",
-        "const": "index"
+        "enum": [
+          "index",
+          "stems"
+        ]
       },
       "Tokenization": {
         "properties": {
@@ -26226,7 +26229,7 @@
               }
             ],
             "title": "Language",
-            "description": "The language the scheme used, or null when it processed the text without one."
+            "description": "The language the scheme used, or null when it processed the text without one: stems\nreports null when no language was given or none of its stemmers knows it."
           },
           "tokens": {
             "items": {

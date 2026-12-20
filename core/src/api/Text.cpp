@@ -1,12 +1,15 @@
 #include "api/Contract.h"
 
 #include "text/Segment.h"
+#include "text/Stem.h"
 #include "text/Tokenize.h"
+#include "text/Unicode.h"
 
 #include <cstdint>
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -14,23 +17,6 @@
 #include <vector>
 
 namespace holder::contract {
-
-Tokenization tokenize(const TokenizeRequest& request) {
-  // index is the only scheme, and it doesn't depend on language.
-  const auto& input = request.text;
-  if (input.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))
-    throw InvalidArgument("Text is too long to tokenize.");
-  Tokenization result{TokenizationScheme::Index, std::nullopt, {}};
-  for (auto& token : holder::text::index_tokens(input)) {
-    result.tokens.push_back(
-        {static_cast<std::int32_t>(token.start),
-         static_cast<std::int32_t>(token.end),
-         input.substr(token.start, token.end - token.start),
-         std::move(token.normalized)}
-    );
-  }
-  return result;
-}
 
 namespace {
 
@@ -72,6 +58,36 @@ void check_spans(const std::vector<Span>& spans, std::string_view text, const ch
   }
 }
 
+std::string piece(const std::string& text, const Span& span) {
+  return text.substr(
+      static_cast<std::size_t>(span.start),
+      static_cast<std::size_t>(span.end - span.start)
+  );
+}
+
+// Words as segment finds them, case-folded, then stemmed when Snowball knows the language.
+Tokenization stem_tokens(const TokenizeRequest& request) {
+  const auto& input = request.text;
+  const auto words = segment({input, request.language}).words;
+  std::vector<std::string> folded;
+  folded.reserve(words.size());
+  for (const auto& word : words)
+    folded.push_back(holder::text::caseless_key(piece(input, word)));
+  auto stems = request.language ? holder::text::snowball_stems(*request.language, folded)
+                                : std::nullopt;
+  Tokenization result{TokenizationScheme::Stems, stems ? request.language : std::nullopt, {}};
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    const auto& word = words[i];
+    result.tokens.push_back(
+        {word.start,
+         word.end,
+         piece(input, word),
+         stems ? std::move((*stems)[i]) : std::move(folded[i])}
+    );
+  }
+  return result;
+}
+
 } // namespace
 
 Segmentation segment(const SegmentRequest& request) {
@@ -95,6 +111,24 @@ Segmentation segment(const SegmentRequest& request) {
     result.words.push_back(span(word));
   for (const auto& sentence : found.sentences)
     result.sentences.push_back(span(sentence));
+  return result;
+}
+
+Tokenization tokenize(const TokenizeRequest& request) {
+  const auto& input = request.text;
+  if (input.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))
+    throw InvalidArgument("Text is too long to tokenize.");
+  if (request.scheme == TokenizeRequestScheme::Stems) return stem_tokens(request);
+  // index doesn't depend on language.
+  Tokenization result{TokenizationScheme::Index, std::nullopt, {}};
+  for (auto& token : holder::text::index_tokens(input)) {
+    result.tokens.push_back(
+        {static_cast<std::int32_t>(token.start),
+         static_cast<std::int32_t>(token.end),
+         input.substr(token.start, token.end - token.start),
+         std::move(token.normalized)}
+    );
+  }
   return result;
 }
 

@@ -1,16 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import (
-    TYPE_CHECKING,
-    Any,
-    Literal,
-    TypeVar,
-    cast,
-)
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
+
+from ..models.token_scheme import TokenScheme
 
 if TYPE_CHECKING:
     from ..models.token import Token
@@ -24,17 +20,18 @@ class Tokenization:
     """The tokens of one input text, in order.
 
     Attributes:
-        scheme (Literal['index']):
-        language (None | str): The language the scheme used, or null when it processed the text without one.
+        scheme (TokenScheme):
+        language (None | str): The language the scheme used, or null when it processed the text without one: stems
+            reports null when no language was given or none of its stemmers knows it.
         tokens (list[Token]): Every token, in input order.
     """
 
-    scheme: Literal["index"]
+    scheme: TokenScheme
     language: None | str
     tokens: list[Token]
 
     def to_dict(self) -> dict[str, Any]:
-        scheme = self.scheme
+        scheme = self.scheme.value
 
         language: None | str
         language = self.language
@@ -61,9 +58,7 @@ class Tokenization:
         from ..models.token import Token
 
         d = dict(src_dict)
-        scheme = cast(Literal["index"], d.pop("scheme"))
-        if scheme != "index":
-            raise ValueError(f"scheme must match const 'index', got '{scheme}'")
+        scheme = TokenScheme(d.pop("scheme"))
 
         def _parse_language(data: object) -> None | str:
             if data is None:

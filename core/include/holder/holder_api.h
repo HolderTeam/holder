@@ -468,6 +468,7 @@ typedef struct holder_planning_request {
 /* The scheme to split and normalise with. */
 typedef enum holder_tokenize_request_scheme {
   HOLDER_TOKENIZE_REQUEST_SCHEME_INDEX = 1,
+  HOLDER_TOKENIZE_REQUEST_SCHEME_STEMS = 2,
   HOLDER_TOKENIZE_REQUEST_SCHEME_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_tokenize_request_scheme;
@@ -1124,7 +1125,8 @@ typedef struct holder_token {
   const char* text; /* The token as it appears in the input. */
   const char*
       normalized; /* The token as the scheme compares it. index keeps at most the whole characters
-                     within the first 32,768 bytes, the most of a term search stores. */
+                     within the first 32,768 bytes, the most of a term search stores. stems gives
+                     the word case-folded, then stemmed when the language has a stemmer. */
 } holder_token;
 
 typedef struct holder_token_list {
@@ -1135,6 +1137,7 @@ typedef struct holder_token_list {
 /* The scheme that produced the tokens. */
 typedef enum holder_tokenization_scheme {
   HOLDER_TOKENIZATION_SCHEME_INDEX = 1,
+  HOLDER_TOKENIZATION_SCHEME_STEMS = 2,
   HOLDER_TOKENIZATION_SCHEME_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_tokenization_scheme;
@@ -1143,7 +1146,8 @@ typedef enum holder_tokenization_scheme {
 typedef struct holder_tokenization {
   holder_tokenization_scheme scheme; /* The scheme that produced the tokens. */
   const char* language; /* The language the scheme used, or null when it processed the text without
-                           one. May be NULL. */
+                           one: stems reports null when no language was given or none of its
+                           stemmers knows it. May be NULL. */
   holder_token_list tokens; /* Every token, in input order. */
 } holder_tokenization;
 
@@ -2778,7 +2782,9 @@ int holder_plan_actions(
  * The caller chooses the language. Null asks for processing without one; core never
  * substitutes a device setting such as the primary language. index splits and normalises
  * text as Holder's search index does, so its normalised tokens are the terms search
- * matches. It does not depend on language and reports none.
+ * matches. It does not depend on language and reports none. stems takes the words segment
+ * finds, case-folds them and reduces them with Snowball's stemmer for the language's primary
+ * subtag, keeping accents, which the stemmers need.
  */
 int holder_tokenize(
     const holder_tokenize_request* request,

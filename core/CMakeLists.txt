@@ -106,6 +106,17 @@ else()
   set(HOLDER_CORE_UTF8PROC_TARGET PkgConfig::UTF8PROC)
 endif()
 
+# Snowball's stemmers (src/text/Stem.cpp). vcpkg's port and Linux packages give a library and a
+# header, but no CMake or pkg-config file.
+if(NOT TARGET holder::libstemmer)
+  find_path(HOLDER_STEMMER_INCLUDE_DIR libstemmer.h REQUIRED)
+  find_library(HOLDER_STEMMER_LIBRARY stemmer REQUIRED)
+  add_library(holder::libstemmer UNKNOWN IMPORTED)
+  set_target_properties(holder::libstemmer PROPERTIES
+    IMPORTED_LOCATION "${HOLDER_STEMMER_LIBRARY}"
+    INTERFACE_INCLUDE_DIRECTORIES "${HOLDER_STEMMER_INCLUDE_DIR}")
+endif()
+
 if(HOLDER_CORE_USE_PKG_CONFIG_DEPS AND NOT APPLE)
   pkg_check_modules(LIBSECRET IMPORTED_TARGET libsecret-1)
 else()
@@ -210,6 +221,7 @@ set(HOLDER_CORE_SOURCES
   src/platform/Fs.cpp
   src/platform/AtomicFileWrite.cpp
   src/text/Segment.cpp
+  src/text/Stem.cpp
   src/text/Tokenize.cpp
   src/text/Unicode.cpp
   src/platform/Migrations.cpp
@@ -323,6 +335,7 @@ function(holder_configure_library target)
   )
   # Unicode case folding (src/text/Unicode.cpp); none of its types appear in core's headers.
   target_link_libraries(${target} PRIVATE ${HOLDER_CORE_UTF8PROC_TARGET})
+  target_link_libraries(${target} PRIVATE holder::libstemmer)
 
   if(HOLDER_CORE_HAVE_MACOS_KEYCHAIN)
     target_link_libraries(${target} PUBLIC

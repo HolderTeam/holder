@@ -11,7 +11,7 @@ sudo apt update
 sudo apt install -y build-essential cmake ninja-build pkg-config git curl python3 \
   libboost-filesystem-dev libssl-dev libsqlite3-dev \
   nlohmann-json3-dev libspdlog-dev libyaml-cpp-dev libgit2-dev libmd4c-dev \
-  libutf8proc-dev libsodium-dev libsecret-1-dev libpoppler-cpp-dev \
+  libutf8proc-dev libstemmer-dev libsodium-dev libsecret-1-dev libpoppler-cpp-dev \
   libtesseract-dev libleptonica-dev tesseract-ocr-eng tesseract-ocr-fra \
   libcurl4-openssl-dev libsentencepiece-dev libabsl-dev libicu-dev libarchive-dev \
   catch2
@@ -24,7 +24,7 @@ On Ubuntu 26.04, also run `sudo apt install -y libboost-process-dev`.
 ```sh
 sudo dnf install -y gcc-c++ cmake ninja-build git pkgconf-pkg-config curl python3 \
   boost-devel openssl-devel sqlite-devel json-devel spdlog-devel yaml-cpp-devel \
-  'pkgconfig(libgit2)' md4c-devel utf8proc-devel libsodium-devel libsecret-devel \
+  'pkgconfig(libgit2)' md4c-devel utf8proc-devel libstemmer-devel libsodium-devel libsecret-devel \
   'pkgconfig(poppler-cpp)' 'pkgconfig(tesseract)' 'pkgconfig(lept)' \
   tesseract-langpack-eng tesseract-langpack-fra libcurl-devel sentencepiece-devel \
   abseil-cpp-devel libicu-devel libarchive-devel catch-devel

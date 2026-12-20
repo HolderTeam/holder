@@ -4,8 +4,9 @@ from typing import Annotated, Literal
 
 from authoring import Field, Int32, Record
 
-type TokenScheme = Literal["index"]
-"""A named way of splitting and normalising text. index does what Holder's search index does."""
+type TokenScheme = Literal["index", "stems"]
+"""A named way of splitting and normalising text. index does what Holder's search index does;
+stems reduces each word to its stem in the text's language."""
 
 
 class TokenizeRequest(Record):
@@ -30,7 +31,8 @@ class Token(Record):
     """The token as it appears in the input."""
     normalized: str
     """The token as the scheme compares it. index keeps at most the whole characters within the
-    first 32,768 bytes, the most of a term search stores."""
+    first 32,768 bytes, the most of a term search stores. stems gives the word case-folded, then
+    stemmed when the language has a stemmer."""
 
 
 class Tokenization(Record):
@@ -39,7 +41,8 @@ class Tokenization(Record):
     scheme: TokenScheme
     """The scheme that produced the tokens."""
     language: str | None
-    """The language the scheme used, or null when it processed the text without one."""
+    """The language the scheme used, or null when it processed the text without one: stems
+    reports null when no language was given or none of its stemmers knows it."""
     tokens: list[Token]
     """Every token, in input order."""
 

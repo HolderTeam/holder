@@ -11,6 +11,7 @@
 #include <sqlite3.h>
 
 #include <fstream>
+#include <optional>
 #include <regex>
 #include <sstream>
 #include <string>
@@ -111,6 +112,33 @@ TEST_CASE("The index scheme ignores the language and reports none", "[text]") {
   const auto result = tokenize({"Généralement", "fr", TokenizeRequestScheme::Index});
   CHECK_FALSE(result.language.has_value());
   CHECK(normalized(result) == std::vector<std::string>{"generalement"});
+}
+
+TEST_CASE("The stems scheme stems case-folded words in the given language", "[text]") {
+  const auto english = tokenize({"Running RUNS ran", "en-GB", TokenizeRequestScheme::Stems});
+  CHECK(english.scheme == TokenizationScheme::Stems);
+  CHECK(english.language == "en-GB");
+  CHECK(normalized(english) == std::vector<std::string>{"run", "run", "ran"});
+  CHECK(english.tokens[1].text == "RUNS");
+  CHECK(english.tokens[1].start == 8);
+  // Accents stay for the stemmer: French needs them.
+  CHECK(
+      normalized(tokenize({"Généralement continuellement", "fr", TokenizeRequestScheme::Stems})) ==
+      std::vector<std::string>{"général", "continuel"}
+  );
+}
+
+TEST_CASE("The stems scheme only case-folds without a language Snowball knows", "[text]") {
+  // No language, one Snowball lacks, and a Snowball algorithm's name, which isn't a language tag.
+  for (const std::optional<std::string> language :
+       {std::optional<std::string>{},
+        std::optional<std::string>{"xx"},
+        std::optional<std::string>{"porter"}}) {
+    const auto result = tokenize({"Straße RUNNING", language, TokenizeRequestScheme::Stems});
+    CHECK_FALSE(result.language.has_value());
+    CHECK(normalized(result) == std::vector<std::string>{"strasse", "running"});
+  }
+  CHECK_THROWS_AS(tokenize({"\xFF", "en", TokenizeRequestScheme::Stems}), InvalidArgument);
 }
 
 TEST_CASE("Every search table uses the index scheme's tokenizer", "[text]") {

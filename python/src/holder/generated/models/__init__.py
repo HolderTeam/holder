@@ -371,6 +371,7 @@ from .tag_count import TagCount
 from .tag_count_list_response import TagCountListResponse
 from .tag_occurrence import TagOccurrence
 from .token import Token
+from .token_scheme import TokenScheme
 from .tokenization import Tokenization
 from .tokenization_response import TokenizationResponse
 from .tokenize_request import TokenizeRequest
@@ -745,6 +746,7 @@ __all__ = (
     "TagCountListResponse",
     "TagOccurrence",
     "Token",
+    "TokenScheme",
     "Tokenization",
     "TokenizationResponse",
     "TokenizeRequest",
