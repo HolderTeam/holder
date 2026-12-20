@@ -4,6 +4,7 @@
 #include "ai/AiMessageRepo.h"
 #include "ai/AiNudgeRepo.h"
 #include "ai/AiThreadRepo.h"
+#include "api/Contract.h"
 #include "card/CardFrontMatter.h"
 #include "card/CardRepo.h"
 #include "llm/LocalModelRunner.h"
@@ -25,6 +26,7 @@
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 #include <sstream>
+#include <string_view>
 
 namespace holder::ai {
 namespace {
@@ -105,6 +107,15 @@ std::string strip_list_marker(std::string value) {
   return value;
 }
 
+// At most [max_bytes] of [text], cut at a character boundary.
+std::string_view utf8_prefix(std::string_view text, std::size_t max_bytes) {
+  if (text.size() <= max_bytes) return text;
+  auto cut = max_bytes;
+  while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0U) == 0x80U)
+    --cut;
+  return text.substr(0, cut);
+}
+
 std::string clean_title_text(std::string value) {
   value = strip_list_marker(value);
   if (!value.empty() && value.back() == ',') {
@@ -123,7 +134,8 @@ std::string clean_title_text(std::string value) {
     value = trim_copy(value);
   }
   if (value.size() > max_title_bytes) {
-    value = trim_copy(value.substr(0, max_title_bytes));
+    // Cut at a character boundary: half a character can't be stored as JSON.
+    value = trim_copy(std::string(utf8_prefix(value, max_title_bytes)));
   }
   return value;
 }
@@ -267,13 +279,31 @@ std::string first_nonempty_line(const std::string& text) {
   return "";
 }
 
+// The opening of a card, from its first non-space: titles need only its start, and segmenting a
+// long card whole would cost far more.
+std::string opening(std::string_view text) {
+  constexpr std::size_t opening_bytes = 4096;
+  const auto start = text.find_first_not_of(" \t\r\n\v\f");
+  if (start == std::string_view::npos) return {};
+  return std::string(utf8_prefix(text.substr(start), opening_bytes));
+}
+
 std::string first_sentence(const std::string& text) {
-  auto trimmed = trim_copy(text);
-  const auto pos = trimmed.find_first_of(".!?\n");
-  if (pos != std::string::npos) {
-    trimmed = trimmed.substr(0, pos);
+  auto line = opening(text);
+  line = trim_copy(line.substr(0, line.find('\n')));
+  // segment knows "e.g." and "3.5" don't end a sentence; text it refuses keeps the whole line.
+  try {
+    const auto found = holder::contract::segment({line, std::nullopt});
+    if (!found.sentences.empty()) {
+      const auto& first = found.sentences.front();
+      line = line.substr(
+          static_cast<std::size_t>(first.start),
+          static_cast<std::size_t>(first.end - first.start)
+      );
+    }
+  } catch (const std::exception&) {
   }
-  return clean_title_text(trimmed);
+  return clean_title_text(line);
 }
 
 std::string first_words_title(const std::string& text, std::size_t max_words) {
