@@ -41,7 +41,9 @@ class SourceLanguageDetector {
       std::span<const holder::contract::ExtractionPage> pages,
       InconclusiveWindows inconclusive,
       LanguageDetectionEvidence& evidence,
-      int minimum_letters = 120
+      // A window needs this many bytes of letters to be classified: about 120 Latin letters, or
+      // 40 to 60 in other scripts.
+      std::size_t minimum_letter_bytes = 120
   );
 
  private:
@@ -56,6 +58,7 @@ std::string detect_source_language(
     LanguageDetectionEvidence& evidence
 );
 
+// A title needs 24 bytes of letters: about 24 Latin letters, or 8 to 10 Chinese or Japanese.
 std::optional<std::string> detect_title_language(const std::string& title);
 
 } // namespace holder::translation

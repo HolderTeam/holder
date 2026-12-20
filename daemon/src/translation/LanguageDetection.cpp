@@ -9,6 +9,8 @@
 #include <libexttextcat/textcat.h>
 #endif
 
+#include <utf8proc.h>
+
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -38,10 +40,30 @@ std::string_view sample(std::string_view text, std::size_t start) {
   return text.substr(start, end - start);
 }
 
-bool worth_classifying(std::string_view text, int minimum_letters) {
-  return std::ranges::count_if(text, [](unsigned char byte) {
-           return (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') || byte >= 0xc2U;
-         }) >= minimum_letters;
+// The UTF-8 bytes of [text]'s letters (categories L*). libexttextcat scores byte sequences, so a
+// Chinese letter counts about three times a Latin one, much as the classifier weighs them; digits
+// and punctuation count nothing. Measured against other gates on #853.
+std::size_t letter_bytes(std::string_view text) {
+  const auto* bytes = reinterpret_cast<const utf8proc_uint8_t*>(text.data());
+  std::size_t count = 0;
+  std::size_t offset = 0;
+  while (offset < text.size()) {
+    utf8proc_int32_t code = 0;
+    const auto length = utf8proc_iterate(
+        bytes + offset,
+        static_cast<utf8proc_ssize_t>(text.size() - offset),
+        &code
+    );
+    if (length <= 0) {
+      ++offset;
+      continue;
+    }
+    const auto category = utf8proc_category(code);
+    if (category >= UTF8PROC_CATEGORY_LU && category <= UTF8PROC_CATEGORY_LO)
+      count += static_cast<std::size_t>(length);
+    offset += static_cast<std::size_t>(length);
+  }
+  return count;
 }
 
 std::optional<std::string> classify(
@@ -132,7 +154,7 @@ std::string SourceLanguageDetector::detect(
     std::span<const holder::contract::ExtractionPage> pages,
     InconclusiveWindows inconclusive,
     LanguageDetectionEvidence& evidence,
-    int minimum_letters
+    std::size_t minimum_letter_bytes
 ) {
   evidence = {};
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
@@ -149,7 +171,7 @@ std::string SourceLanguageDetector::detect(
       windows[2] = sample(page.text, page.text.size() - sample_bytes);
     }
     for (auto& window : windows)
-      if (!worth_classifying(window, minimum_letters)) window = {};
+      if (letter_bytes(window) < minimum_letter_bytes) window = {};
     if (std::ranges::any_of(windows, [](auto window) {
           return !window.empty();
         }))
@@ -202,7 +224,7 @@ std::string SourceLanguageDetector::detect(
 #else
   (void)pages;
   (void)inconclusive;
-  (void)minimum_letters;
+  (void)minimum_letter_bytes;
   throw SourceLanguageError(
       "Language detection is unavailable on this daemon. Choose a source language."
   );
@@ -214,7 +236,7 @@ std::optional<std::string> detect_title_language(const std::string& title) {
   LanguageDetectionEvidence evidence;
   try {
     return SourceLanguageDetector{}
-        .detect({&sample, 1}, InconclusiveWindows::SkipWithEnglishPreference, evidence, 16);
+        .detect({&sample, 1}, InconclusiveWindows::SkipWithEnglishPreference, evidence, 24);
   } catch (const SourceLanguageError&) {
     return std::nullopt;
   }
