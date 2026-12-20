@@ -222,10 +222,13 @@ std::vector<TextSpan> split_keycaps(std::string_view text, const std::vector<Tex
       return TextSpan{token.start + all[first].start, token.start + all[last].end};
     };
     // Characters [first, last) of the token. Punctuation at a cut joined the keycap's digit to its
-    // neighbour, as "." in "12.3️⃣"; with the keycap gone, each mark is a token of its own.
+    // neighbour, as "." in "12.3️⃣"; with the keycap gone, each mark is a token of its own, and so
+    // is a formatting character such as a soft hyphen, which would otherwise hide one.
     const auto rest = [&](std::size_t first, std::size_t last, bool cut_before, bool cut_after) {
       const auto punctuation = [&](std::size_t i) {
-        return all[i].category >= UTF8PROC_CATEGORY_PD && all[i].category <= UTF8PROC_CATEGORY_PO;
+        return (all[i].category >= UTF8PROC_CATEGORY_PD && all[i].category <= UTF8PROC_CATEGORY_PO
+               ) ||
+               format(all[i]);
       };
       for (; cut_before && first < last && punctuation(first); ++first)
         out.push_back(at(first, first));
