@@ -25,7 +25,8 @@ struct InconclusiveSourceLanguage : SourceLanguageError {
   using SourceLanguageError::SourceLanguageError;
 };
 
-enum class InconclusiveWindows { Reject, Skip, SkipWithEnglishPreference };
+// A window libexttextcat can't classify is skipped; windows that disagree are still refused.
+enum class InconclusiveWindows { Skip, SkipWithEnglishPreference };
 
 struct LanguageDetectionEvidence {
   std::vector<int> examined_pages;

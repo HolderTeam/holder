@@ -234,8 +234,6 @@ std::string SourceLanguageDetector::detect(
       auto guess = classify(classifier_.get(), window, inconclusive);
       if (!guess) {
         ++evidence.inconclusive_windows;
-        if (inconclusive == InconclusiveWindows::Reject)
-          throw InconclusiveSourceLanguage(undetermined);
         continue;
       }
       if (language.empty())
