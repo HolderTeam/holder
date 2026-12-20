@@ -262,7 +262,8 @@ def operation_lines(contract: ContractView, route: HttpRoute, index: int,
                   "        } catch (const std::invalid_argument& error) {",
                   f'            return failure({status}, "{code}", error.what(), "{name}");',
                   "        }"]
-    call = f"holder::contract::{name}(context{''.join(', ' + a for a in arguments)})"
+    context = ["context"] if op.context == "required" else []
+    call = f"holder::contract::{name}({', '.join([*context, *arguments])})"
     # The result is held in a variable, not encoded straight from the call: GCC otherwise counts
     # the temporary's cleanup on its own line once clang-format spreads the call over several,
     # and coverage reports that line as never run.

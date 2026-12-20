@@ -1,0 +1,79 @@
+"""Tokenize text through core's C API and the daemon, which serves it without a context."""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from holder_capi import Core, OperationError
+from holder_http import Http, shared_daemon
+from test_support.contract import extract, load_contract
+
+CONTRACT = Path(__file__).resolve().parents[2]
+IR = extract(CONTRACT, "interface")
+
+
+@pytest.fixture(params=["C", "HTTP"])
+def transport(request, tmp_path):
+    if request.param == "HTTP":
+        binary = os.environ.get("HOLDER_DAEMON")
+        if not binary:
+            pytest.skip("set HOLDER_DAEMON to run HTTP text conformance")
+        yield Http(IR, load_contract(CONTRACT, "interface"), shared_daemon(binary))
+    else:
+        library = os.environ.get("HOLDER_LIBRARY")
+        if not library:
+            pytest.skip("set HOLDER_LIBRARY to run C text conformance")
+        core = Core(IR, library, tmp_path)
+        try:
+            yield core
+        finally:
+            core.close()
+
+
+def test_tokenize_gives_the_search_index_terms_with_utf8_spans(transport):
+    text = "Café Straße, NAÏVE 3.5!"
+    result = transport.call("tokenize", request={"text": text, "language": "fr", "scheme": "index"})
+    assert result["scheme"] == "index"
+    assert result["language"] is None
+    assert [token["normalized"] for token in result["tokens"]] == ["cafe", "straße", "naive", "3", "5"]
+    encoded = text.encode()
+    for token in result["tokens"]:
+        assert encoded[token["start"]:token["end"]].decode() == token["text"]
+
+
+def test_tokenize_rejects_an_empty_language(transport):
+    with pytest.raises(OperationError) as error:
+        transport.call("tokenize", request={"text": "text", "language": "", "scheme": "index"})
+    assert error.value.kind == "InvalidArgument"
+
+
+# The contract currently requires language but lets it be null; #857 is reconsidering how
+# presence and nullability are declared, so these cases check today's contract, not a settled rule.
+def test_tokenize_accepts_an_explicit_null_language(transport):
+    result = transport.call("tokenize", request={"text": "a b", "language": None, "scheme": "index"})
+    assert result["language"] is None
+    assert [token["normalized"] for token in result["tokens"]] == ["a", "b"]
+
+
+def test_tokenize_over_http_requires_language_to_be_given(transport):
+    if not isinstance(transport, Http):
+        pytest.skip("C has no way to leave a field out: NULL is null")
+    with pytest.raises(OperationError) as error:
+        transport.call("tokenize", request={"text": "a b", "scheme": "index"})
+    assert error.value.kind == "InvalidArgument"
+
+
+def test_the_daemon_limits_tokenize_bodies_and_core_does_not(transport):
+    # 100,001 bytes of single-letter tokens would be 50,001 tokens: past the daemon's bound.
+    text = "a " * 50_000 + "a"
+    if isinstance(transport, Http):
+        # A transport limit, not one of tokenize's error kinds: check the daemon's answer directly.
+        body = json.dumps({"text": text, "language": None, "scheme": "index"}).encode()
+        status, payload = transport.daemon.request("POST", "/text/tokenize", body)
+        assert status == 413
+        assert payload["error"]["code"] == "payload_too_large"
+    else:
+        result = transport.call("tokenize", request={"text": text, "language": None, "scheme": "index"})
+        assert len(result["tokens"]) == 50_001

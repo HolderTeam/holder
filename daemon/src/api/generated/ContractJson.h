@@ -2089,6 +2089,8 @@ inline holder::contract::DatabaseRebuildReport codec<
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("backup_path")) {
+    throw std::invalid_argument("backup_path is required");
   }
   return out;
 }
@@ -2213,6 +2215,8 @@ inline holder::contract::Tokenization codec<holder::contract::Tokenization>::dec
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("language")) {
+    throw std::invalid_argument("language is required");
   }
   if (value.contains("tokens") && !value.at("tokens").is_null()) {
     const auto& item = value.at("tokens");
@@ -2313,6 +2317,8 @@ inline holder::contract::ProjectStorageLocation codec<
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("binding_preview")) {
+    throw std::invalid_argument("binding_preview is required");
   }
   if (value.contains("created_at") && !value.at("created_at").is_null()) {
     const auto& item = value.at("created_at");
@@ -2361,6 +2367,8 @@ inline holder::contract::StorageLocationList codec<holder::contract::StorageLoca
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("preferred_location_id")) {
+    throw std::invalid_argument("preferred_location_id is required");
   }
   return out;
 }
@@ -2521,6 +2529,8 @@ inline holder::contract::Card codec<holder::contract::Card>::decode(const json& 
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("parent_card_id")) {
+    throw std::invalid_argument("parent_card_id is required");
   }
   if (value.contains("sort_key") && !value.at("sort_key").is_null()) {
     const auto& item = value.at("sort_key");
@@ -2543,6 +2553,8 @@ inline holder::contract::Card codec<holder::contract::Card>::decode(const json& 
   if (value.contains("deleted_at") && !value.at("deleted_at").is_null()) {
     const auto& item = value.at("deleted_at");
     out.deleted_at = decode_field<long long>(item, "deleted_at");
+  } else if (!value.contains("deleted_at")) {
+    throw std::invalid_argument("deleted_at is required");
   }
   if (value.contains("content") && !value.at("content").is_null()) {
     const auto& item = value.at("content");
@@ -2660,6 +2672,8 @@ inline holder::contract::CardMetadata codec<holder::contract::CardMetadata>::dec
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("parent_card_id")) {
+    throw std::invalid_argument("parent_card_id is required");
   }
   if (value.contains("sort_key") && !value.at("sort_key").is_null()) {
     const auto& item = value.at("sort_key");
@@ -2682,6 +2696,8 @@ inline holder::contract::CardMetadata codec<holder::contract::CardMetadata>::dec
   if (value.contains("deleted_at") && !value.at("deleted_at").is_null()) {
     const auto& item = value.at("deleted_at");
     out.deleted_at = decode_field<long long>(item, "deleted_at");
+  } else if (!value.contains("deleted_at")) {
+    throw std::invalid_argument("deleted_at is required");
   }
   return out;
 }
@@ -2775,6 +2791,8 @@ inline holder::contract::CardSummary codec<holder::contract::CardSummary>::decod
   if (value.contains("deleted_at") && !value.at("deleted_at").is_null()) {
     const auto& item = value.at("deleted_at");
     out.deleted_at = decode_field<long long>(item, "deleted_at");
+  } else if (!value.contains("deleted_at")) {
+    throw std::invalid_argument("deleted_at is required");
   }
   return out;
 }
@@ -2807,18 +2825,26 @@ inline holder::contract::CardNeighbours codec<holder::contract::CardNeighbours>:
   if (value.contains("newer") && !value.at("newer").is_null()) {
     const auto& item = value.at("newer");
     out.newer = codec<holder::contract::CardSummary>::decode(item);
+  } else if (!value.contains("newer")) {
+    throw std::invalid_argument("newer is required");
   }
   if (value.contains("older") && !value.at("older").is_null()) {
     const auto& item = value.at("older");
     out.older = codec<holder::contract::CardSummary>::decode(item);
+  } else if (!value.contains("older")) {
+    throw std::invalid_argument("older is required");
   }
   if (value.contains("next_sibling") && !value.at("next_sibling").is_null()) {
     const auto& item = value.at("next_sibling");
     out.next_sibling = codec<holder::contract::CardSummary>::decode(item);
+  } else if (!value.contains("next_sibling")) {
+    throw std::invalid_argument("next_sibling is required");
   }
   if (value.contains("previous_sibling") && !value.at("previous_sibling").is_null()) {
     const auto& item = value.at("previous_sibling");
     out.previous_sibling = codec<holder::contract::CardSummary>::decode(item);
+  } else if (!value.contains("previous_sibling")) {
+    throw std::invalid_argument("previous_sibling is required");
   }
   return out;
 }
@@ -2865,6 +2891,8 @@ inline holder::contract::CardReferenceCandidate codec<
   if (value.contains("deleted_at") && !value.at("deleted_at").is_null()) {
     const auto& item = value.at("deleted_at");
     out.deleted_at = decode_field<long long>(item, "deleted_at");
+  } else if (!value.contains("deleted_at")) {
+    throw std::invalid_argument("deleted_at is required");
   }
   return out;
 }
@@ -3046,6 +3074,8 @@ inline holder::contract::CardListItem codec<holder::contract::CardListItem>::dec
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("parent_card_id")) {
+    throw std::invalid_argument("parent_card_id is required");
   }
   if (value.contains("sort_key") && !value.at("sort_key").is_null()) {
     const auto& item = value.at("sort_key");
@@ -3068,6 +3098,8 @@ inline holder::contract::CardListItem codec<holder::contract::CardListItem>::dec
   if (value.contains("deleted_at") && !value.at("deleted_at").is_null()) {
     const auto& item = value.at("deleted_at");
     out.deleted_at = decode_field<long long>(item, "deleted_at");
+  } else if (!value.contains("deleted_at")) {
+    throw std::invalid_argument("deleted_at is required");
   }
   if (value.contains("child_count") && !value.at("child_count").is_null()) {
     const auto& item = value.at("child_count");
@@ -3119,6 +3151,8 @@ inline holder::contract::Page<holder::contract::CardListItem> codec<
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
   }
   return out;
 }
@@ -3309,6 +3343,8 @@ inline holder::contract::Link codec<holder::contract::Link>::decode(const json& 
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("label")) {
+    throw std::invalid_argument("label is required");
   }
   if (value.contains("created_at") && !value.at("created_at").is_null()) {
     const auto& item = value.at("created_at");
@@ -3430,6 +3466,8 @@ inline holder::contract::Milestone codec<holder::contract::Milestone>::decode(co
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("kind")) {
+    throw std::invalid_argument("kind is required");
   }
   if (value.contains("description") && !value.at("description").is_null()) {
     const auto& item = value.at("description");
@@ -3439,6 +3477,8 @@ inline holder::contract::Milestone codec<holder::contract::Milestone>::decode(co
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("description")) {
+    throw std::invalid_argument("description is required");
   }
   if (value.contains("created_at") && !value.at("created_at").is_null()) {
     const auto& item = value.at("created_at");
@@ -3528,6 +3568,8 @@ inline holder::contract::CalendarMilestone codec<holder::contract::CalendarMiles
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("kind")) {
+    throw std::invalid_argument("kind is required");
   }
   if (value.contains("description") && !value.at("description").is_null()) {
     const auto& item = value.at("description");
@@ -3537,6 +3579,8 @@ inline holder::contract::CalendarMilestone codec<holder::contract::CalendarMiles
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("description")) {
+    throw std::invalid_argument("description is required");
   }
   if (value.contains("created_at") && !value.at("created_at").is_null()) {
     const auto& item = value.at("created_at");
@@ -4380,6 +4424,8 @@ inline holder::contract::DeferredPdfOcr codec<holder::contract::DeferredPdfOcr>:
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("revision")) {
+    throw std::invalid_argument("revision is required");
   }
   if (value.contains("pages") && !value.at("pages").is_null()) {
     const auto& item = value.at("pages");
@@ -4491,6 +4537,8 @@ inline holder::contract::AutomaticTranslationSource codec<
   if (value.contains("pinned") && !value.at("pinned").is_null()) {
     const auto& item = value.at("pinned");
     out.pinned = codec<holder::contract::PinnedExtraction>::decode(item);
+  } else if (!value.contains("pinned")) {
+    throw std::invalid_argument("pinned is required");
   }
   return out;
 }
@@ -4513,6 +4561,8 @@ inline holder::contract::AutomaticTranslationSave codec<
   if (value.contains("saved") && !value.at("saved").is_null()) {
     const auto& item = value.at("saved");
     out.saved = codec<holder::contract::Translation>::decode(item);
+  } else if (!value.contains("saved")) {
+    throw std::invalid_argument("saved is required");
   }
   return out;
 }
@@ -4573,6 +4623,8 @@ inline holder::contract::AttachmentTranslation codec<
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("source_language")) {
+    throw std::invalid_argument("source_language is required");
   }
   if (value.contains("title") && !value.at("title").is_null()) {
     const auto& item = value.at("title");
@@ -4582,6 +4634,8 @@ inline holder::contract::AttachmentTranslation codec<
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("title")) {
+    throw std::invalid_argument("title is required");
   }
   if (value.contains("processor") && !value.at("processor").is_null()) {
     const auto& item = value.at("processor");
@@ -4603,6 +4657,8 @@ inline holder::contract::AttachmentTranslation codec<
   if (value.contains("source_is_current") && !value.at("source_is_current").is_null()) {
     const auto& item = value.at("source_is_current");
     out.source_is_current = decode_field<bool>(item, "source_is_current");
+  } else if (!value.contains("source_is_current")) {
+    throw std::invalid_argument("source_is_current is required");
   }
   return out;
 }
@@ -4687,6 +4743,8 @@ inline holder::contract::AttachmentSummary codec<holder::contract::AttachmentSum
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("title")) {
+    throw std::invalid_argument("title is required");
   }
   if (value.contains("page_count") && !value.at("page_count").is_null()) {
     const auto& item = value.at("page_count");
@@ -4696,6 +4754,8 @@ inline holder::contract::AttachmentSummary codec<holder::contract::AttachmentSum
         0,
         std::numeric_limits<std::int32_t>::max()
     );
+  } else if (!value.contains("page_count")) {
+    throw std::invalid_argument("page_count is required");
   }
   if (value.contains("extraction_id") && !value.at("extraction_id").is_null()) {
     const auto& item = value.at("extraction_id");
@@ -4705,6 +4765,8 @@ inline holder::contract::AttachmentSummary codec<holder::contract::AttachmentSum
         4,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("extraction_id")) {
+    throw std::invalid_argument("extraction_id is required");
   }
   if (value.contains("translations") && !value.at("translations").is_null()) {
     const auto& item = value.at("translations");
@@ -5060,6 +5122,8 @@ inline holder::contract::Project codec<holder::contract::Project>::decode(const 
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("git_remote_url")) {
+    throw std::invalid_argument("git_remote_url is required");
   }
   if (value.contains("git_provider") && !value.at("git_provider").is_null()) {
     const auto& item = value.at("git_provider");
@@ -5069,6 +5133,8 @@ inline holder::contract::Project codec<holder::contract::Project>::decode(const 
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("git_provider")) {
+    throw std::invalid_argument("git_provider is required");
   }
   if (value.contains("privacy_mode") && !value.at("privacy_mode").is_null()) {
     const auto& item = value.at("privacy_mode");
@@ -5084,6 +5150,8 @@ inline holder::contract::Project codec<holder::contract::Project>::decode(const 
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("project_key_id")) {
+    throw std::invalid_argument("project_key_id is required");
   }
   if (value.contains("created_at") && !value.at("created_at").is_null()) {
     const auto& item = value.at("created_at");
@@ -5116,6 +5184,8 @@ inline holder::contract::HomeProject codec<holder::contract::HomeProject>::decod
   if (value.contains("project") && !value.at("project").is_null()) {
     const auto& item = value.at("project");
     out.project = codec<holder::contract::Project>::decode(item);
+  } else if (!value.contains("project")) {
+    throw std::invalid_argument("project is required");
   }
   return out;
 }
@@ -5195,6 +5265,8 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("git_remote_url")) {
+    throw std::invalid_argument("git_remote_url is required");
   }
   if (value.contains("git_provider") && !value.at("git_provider").is_null()) {
     const auto& item = value.at("git_provider");
@@ -5204,6 +5276,8 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("git_provider")) {
+    throw std::invalid_argument("git_provider is required");
   }
   if (value.contains("privacy_mode") && !value.at("privacy_mode").is_null()) {
     const auto& item = value.at("privacy_mode");
@@ -5219,6 +5293,8 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("project_key_id")) {
+    throw std::invalid_argument("project_key_id is required");
   }
   if (value.contains("created_at") && !value.at("created_at").is_null()) {
     const auto& item = value.at("created_at");
@@ -5352,6 +5428,8 @@ inline holder::contract::ProjectDevice codec<holder::contract::ProjectDevice>::d
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("repository")) {
+    throw std::invalid_argument("repository is required");
   }
   if (value.contains("device_name") && !value.at("device_name").is_null()) {
     const auto& item = value.at("device_name");
@@ -5361,10 +5439,14 @@ inline holder::contract::ProjectDevice codec<holder::contract::ProjectDevice>::d
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("device_name")) {
+    throw std::invalid_argument("device_name is required");
   }
   if (value.contains("host_user_id") && !value.at("host_user_id").is_null()) {
     const auto& item = value.at("host_user_id");
     out.host_user_id = decode_field<long long>(item, "host_user_id");
+  } else if (!value.contains("host_user_id")) {
+    throw std::invalid_argument("host_user_id is required");
   }
   if (value.contains("host_login") && !value.at("host_login").is_null()) {
     const auto& item = value.at("host_login");
@@ -5374,10 +5456,14 @@ inline holder::contract::ProjectDevice codec<holder::contract::ProjectDevice>::d
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("host_login")) {
+    throw std::invalid_argument("host_login is required");
   }
   if (value.contains("request_number") && !value.at("request_number").is_null()) {
     const auto& item = value.at("request_number");
     out.request_number = decode_field<std::int32_t>(item, "request_number");
+  } else if (!value.contains("request_number")) {
+    throw std::invalid_argument("request_number is required");
   }
   if (value.contains("added_at") && !value.at("added_at").is_null()) {
     const auto& item = value.at("added_at");
@@ -5393,6 +5479,8 @@ inline holder::contract::ProjectDevice codec<holder::contract::ProjectDevice>::d
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("added_by")) {
+    throw std::invalid_argument("added_by is required");
   }
   return out;
 }
@@ -5549,6 +5637,8 @@ inline holder::contract::HierarchyRepairMove codec<holder::contract::HierarchyRe
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("parent_card_id")) {
+    throw std::invalid_argument("parent_card_id is required");
   }
   return out;
 }
@@ -5785,6 +5875,8 @@ inline holder::contract::RecoverySnapshotLink codec<holder::contract::RecoverySn
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("label")) {
+    throw std::invalid_argument("label is required");
   }
   return out;
 }
@@ -5821,6 +5913,8 @@ inline holder::contract::RecoverySnapshotMilestone codec<
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("kind")) {
+    throw std::invalid_argument("kind is required");
   }
   if (value.contains("description") && !value.at("description").is_null()) {
     const auto& item = value.at("description");
@@ -5830,6 +5924,8 @@ inline holder::contract::RecoverySnapshotMilestone codec<
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("description")) {
+    throw std::invalid_argument("description is required");
   }
   return out;
 }
@@ -6297,6 +6393,8 @@ inline holder::contract::RecoverySnapshotCard codec<holder::contract::RecoverySn
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("parent_card_id")) {
+    throw std::invalid_argument("parent_card_id is required");
   }
   if (value.contains("sort_key") && !value.at("sort_key").is_null()) {
     const auto& item = value.at("sort_key");
@@ -6384,6 +6482,8 @@ inline holder::contract::RecoverySnapshotPage codec<holder::contract::RecoverySn
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
   }
   return out;
 }
@@ -6533,6 +6633,8 @@ inline holder::contract::RecoveryTokenGlobalImportResult codec<
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("remote_error")) {
+    throw std::invalid_argument("remote_error is required");
   }
   if (value.contains("pull_status") && !value.at("pull_status").is_null()) {
     const auto& item = value.at("pull_status");
@@ -6551,6 +6653,8 @@ inline holder::contract::RecoveryTokenGlobalImportResult codec<
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("pull_error")) {
+    throw std::invalid_argument("pull_error is required");
   }
   return out;
 }
@@ -6863,6 +6967,8 @@ inline holder::contract::ConflictCopy codec<holder::contract::ConflictCopy>::dec
   if (value.contains("original") && !value.at("original").is_null()) {
     const auto& item = value.at("original");
     out.original = codec<holder::contract::CardSummary>::decode(item);
+  } else if (!value.contains("original")) {
+    throw std::invalid_argument("original is required");
   }
   if (value.contains("copy_card") && !value.at("copy_card").is_null()) {
     const auto& item = value.at("copy_card");
@@ -6944,14 +7050,20 @@ inline holder::contract::SyncState codec<holder::contract::SyncState>::decode(co
   if (value.contains("last_commit_at") && !value.at("last_commit_at").is_null()) {
     const auto& item = value.at("last_commit_at");
     out.last_commit_at = decode_field<long long>(item, "last_commit_at");
+  } else if (!value.contains("last_commit_at")) {
+    throw std::invalid_argument("last_commit_at is required");
   }
   if (value.contains("last_push_at") && !value.at("last_push_at").is_null()) {
     const auto& item = value.at("last_push_at");
     out.last_push_at = decode_field<long long>(item, "last_push_at");
+  } else if (!value.contains("last_push_at")) {
+    throw std::invalid_argument("last_push_at is required");
   }
   if (value.contains("last_pull_at") && !value.at("last_pull_at").is_null()) {
     const auto& item = value.at("last_pull_at");
     out.last_pull_at = decode_field<long long>(item, "last_pull_at");
+  } else if (!value.contains("last_pull_at")) {
+    throw std::invalid_argument("last_pull_at is required");
   }
   if (value.contains("uncommitted_changes_count") &&
       !value.at("uncommitted_changes_count").is_null()) {
@@ -6974,6 +7086,8 @@ inline holder::contract::SyncState codec<holder::contract::SyncState>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("last_push_status")) {
+    throw std::invalid_argument("last_push_status is required");
   }
   if (value.contains("last_pull_status") && !value.at("last_pull_status").is_null()) {
     const auto& item = value.at("last_pull_status");
@@ -6983,6 +7097,8 @@ inline holder::contract::SyncState codec<holder::contract::SyncState>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("last_pull_status")) {
+    throw std::invalid_argument("last_pull_status is required");
   }
   if (value.contains("last_sync_error") && !value.at("last_sync_error").is_null()) {
     const auto& item = value.at("last_sync_error");
@@ -6992,10 +7108,14 @@ inline holder::contract::SyncState codec<holder::contract::SyncState>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("last_sync_error")) {
+    throw std::invalid_argument("last_sync_error is required");
   }
   if (value.contains("last_sync_error_at") && !value.at("last_sync_error_at").is_null()) {
     const auto& item = value.at("last_sync_error_at");
     out.last_sync_error_at = decode_field<long long>(item, "last_sync_error_at");
+  } else if (!value.contains("last_sync_error_at")) {
+    throw std::invalid_argument("last_sync_error_at is required");
   }
   if (value.contains("retry_count") && !value.at("retry_count").is_null()) {
     const auto& item = value.at("retry_count");
@@ -7006,6 +7126,8 @@ inline holder::contract::SyncState codec<holder::contract::SyncState>::decode(co
   if (value.contains("next_retry_at") && !value.at("next_retry_at").is_null()) {
     const auto& item = value.at("next_retry_at");
     out.next_retry_at = decode_field<long long>(item, "next_retry_at");
+  } else if (!value.contains("next_retry_at")) {
+    throw std::invalid_argument("next_retry_at is required");
   }
   if (value.contains("pull_retry_count") && !value.at("pull_retry_count").is_null()) {
     const auto& item = value.at("pull_retry_count");
@@ -7016,14 +7138,20 @@ inline holder::contract::SyncState codec<holder::contract::SyncState>::decode(co
   if (value.contains("next_pull_retry_at") && !value.at("next_pull_retry_at").is_null()) {
     const auto& item = value.at("next_pull_retry_at");
     out.next_pull_retry_at = decode_field<long long>(item, "next_pull_retry_at");
+  } else if (!value.contains("next_pull_retry_at")) {
+    throw std::invalid_argument("next_pull_retry_at is required");
   }
   if (value.contains("updated_at") && !value.at("updated_at").is_null()) {
     const auto& item = value.at("updated_at");
     out.updated_at = decode_field<long long>(item, "updated_at");
+  } else if (!value.contains("updated_at")) {
+    throw std::invalid_argument("updated_at is required");
   }
   if (value.contains("last_pull_changes") && !value.at("last_pull_changes").is_null()) {
     const auto& item = value.at("last_pull_changes");
     out.last_pull_changes = codec<holder::contract::LastPullChanges>::decode(item);
+  } else if (!value.contains("last_pull_changes")) {
+    throw std::invalid_argument("last_pull_changes is required");
   }
   if (value.contains("conflict_copies") && !value.at("conflict_copies").is_null()) {
     const auto& item = value.at("conflict_copies");
@@ -7231,6 +7359,8 @@ inline holder::contract::ConflictCopyCleanupReview codec<
   if (value.contains("promotion_parent") && !value.at("promotion_parent").is_null()) {
     const auto& item = value.at("promotion_parent");
     out.promotion_parent = codec<holder::contract::CardSummary>::decode(item);
+  } else if (!value.contains("promotion_parent")) {
+    throw std::invalid_argument("promotion_parent is required");
   }
   if (value.contains("placement_differs") && !value.at("placement_differs").is_null()) {
     const auto& item = value.at("placement_differs");
@@ -7410,6 +7540,8 @@ inline holder::contract::PullPhase codec<holder::contract::PullPhase>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("error_message")) {
+    throw std::invalid_argument("error_message is required");
   }
   return out;
 }
@@ -7467,6 +7599,8 @@ inline holder::contract::PushPhase codec<holder::contract::PushPhase>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("local_head_commit")) {
+    throw std::invalid_argument("local_head_commit is required");
   }
   if (value.contains("error_message") && !value.at("error_message").is_null()) {
     const auto& item = value.at("error_message");
@@ -7476,6 +7610,8 @@ inline holder::contract::PushPhase codec<holder::contract::PushPhase>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("error_message")) {
+    throw std::invalid_argument("error_message is required");
   }
   return out;
 }
@@ -7522,6 +7658,8 @@ inline holder::contract::SyncResult codec<holder::contract::SyncResult>::decode(
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("remote_url")) {
+    throw std::invalid_argument("remote_url is required");
   }
   if (value.contains("pull") && !value.at("pull").is_null()) {
     const auto& item = value.at("pull");
@@ -7577,6 +7715,8 @@ inline holder::contract::DueSyncResult codec<holder::contract::DueSyncResult>::d
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("remote_url")) {
+    throw std::invalid_argument("remote_url is required");
   }
   if (value.contains("pull") && !value.at("pull").is_null()) {
     const auto& item = value.at("pull");
@@ -7640,6 +7780,8 @@ inline holder::contract::RemoteTestResult codec<holder::contract::RemoteTestResu
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("remote_url")) {
+    throw std::invalid_argument("remote_url is required");
   }
   if (value.contains("remote_has_head") && !value.at("remote_has_head").is_null()) {
     const auto& item = value.at("remote_has_head");
@@ -7655,6 +7797,8 @@ inline holder::contract::RemoteTestResult codec<holder::contract::RemoteTestResu
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("error_message")) {
+    throw std::invalid_argument("error_message is required");
   }
   return out;
 }
@@ -7913,6 +8057,8 @@ inline holder::contract::ProjectHistoryPage codec<holder::contract::ProjectHisto
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("head_oid")) {
+    throw std::invalid_argument("head_oid is required");
   }
   if (value.contains("activities") && !value.at("activities").is_null()) {
     const auto& item = value.at("activities");
@@ -7929,6 +8075,8 @@ inline holder::contract::ProjectHistoryPage codec<holder::contract::ProjectHisto
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
   }
   if (value.contains("scan_limited") && !value.at("scan_limited").is_null()) {
     const auto& item = value.at("scan_limited");
@@ -8221,6 +8369,8 @@ inline holder::contract::CardHistoryPage codec<holder::contract::CardHistoryPage
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("head_oid")) {
+    throw std::invalid_argument("head_oid is required");
   }
   if (value.contains("entries") && !value.at("entries").is_null()) {
     const auto& item = value.at("entries");
@@ -8236,6 +8386,8 @@ inline holder::contract::CardHistoryPage codec<holder::contract::CardHistoryPage
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
   }
   if (value.contains("scan_limited") && !value.at("scan_limited").is_null()) {
     const auto& item = value.at("scan_limited");
@@ -8350,10 +8502,14 @@ inline holder::contract::CardHistoryDiffLine codec<holder::contract::CardHistory
   if (value.contains("old_line") && !value.at("old_line").is_null()) {
     const auto& item = value.at("old_line");
     out.old_line = decode_field<long long>(item, "old_line");
+  } else if (!value.contains("old_line")) {
+    throw std::invalid_argument("old_line is required");
   }
   if (value.contains("new_line") && !value.at("new_line").is_null()) {
     const auto& item = value.at("new_line");
     out.new_line = decode_field<long long>(item, "new_line");
+  } else if (!value.contains("new_line")) {
+    throw std::invalid_argument("new_line is required");
   }
   return out;
 }
@@ -8525,6 +8681,8 @@ inline holder::contract::CardHistoryRestoreResult codec<
   if (value.contains("deleted_at") && !value.at("deleted_at").is_null()) {
     const auto& item = value.at("deleted_at");
     out.deleted_at = decode_field<long long>(item, "deleted_at");
+  } else if (!value.contains("deleted_at")) {
+    throw std::invalid_argument("deleted_at is required");
   }
   return out;
 }
@@ -8614,6 +8772,8 @@ inline holder::contract::ResourceHistoryPage codec<holder::contract::ResourceHis
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("head_oid")) {
+    throw std::invalid_argument("head_oid is required");
   }
   if (value.contains("revisions") && !value.at("revisions").is_null()) {
     const auto& item = value.at("revisions");
@@ -8630,6 +8790,8 @@ inline holder::contract::ResourceHistoryPage codec<holder::contract::ResourceHis
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
   }
   if (value.contains("scan_limited") && !value.at("scan_limited").is_null()) {
     const auto& item = value.at("scan_limited");
@@ -8735,6 +8897,8 @@ inline holder::contract::ResourceHistorySnapshot codec<
   if (value.contains("snapshot") && !value.at("snapshot").is_null()) {
     const auto& item = value.at("snapshot");
     out.snapshot = codec<holder::contract::ResourceHistoryMetadata>::decode(item);
+  } else if (!value.contains("snapshot")) {
+    throw std::invalid_argument("snapshot is required");
   }
   return out;
 }
@@ -8843,6 +9007,8 @@ inline holder::contract::TrashItem codec<holder::contract::TrashItem>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("card_id")) {
+    throw std::invalid_argument("card_id is required");
   }
   if (value.contains("message_id") && !value.at("message_id").is_null()) {
     const auto& item = value.at("message_id");
@@ -8852,6 +9018,8 @@ inline holder::contract::TrashItem codec<holder::contract::TrashItem>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("message_id")) {
+    throw std::invalid_argument("message_id is required");
   }
   if (value.contains("thread_id") && !value.at("thread_id").is_null()) {
     const auto& item = value.at("thread_id");
@@ -8861,6 +9029,8 @@ inline holder::contract::TrashItem codec<holder::contract::TrashItem>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("thread_id")) {
+    throw std::invalid_argument("thread_id is required");
   }
   if (value.contains("title") && !value.at("title").is_null()) {
     const auto& item = value.at("title");
@@ -8870,6 +9040,8 @@ inline holder::contract::TrashItem codec<holder::contract::TrashItem>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("title")) {
+    throw std::invalid_argument("title is required");
   }
   if (value.contains("role") && !value.at("role").is_null()) {
     const auto& item = value.at("role");
@@ -8879,6 +9051,8 @@ inline holder::contract::TrashItem codec<holder::contract::TrashItem>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("role")) {
+    throw std::invalid_argument("role is required");
   }
   if (value.contains("deleted_at") && !value.at("deleted_at").is_null()) {
     const auto& item = value.at("deleted_at");
@@ -8889,6 +9063,8 @@ inline holder::contract::TrashItem codec<holder::contract::TrashItem>::decode(co
   if (value.contains("created_at") && !value.at("created_at").is_null()) {
     const auto& item = value.at("created_at");
     out.created_at = decode_field<long long>(item, "created_at");
+  } else if (!value.contains("created_at")) {
+    throw std::invalid_argument("created_at is required");
   }
   if (value.contains("rel_path") && !value.at("rel_path").is_null()) {
     const auto& item = value.at("rel_path");
@@ -8898,6 +9074,8 @@ inline holder::contract::TrashItem codec<holder::contract::TrashItem>::decode(co
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("rel_path")) {
+    throw std::invalid_argument("rel_path is required");
   }
   return out;
 }
@@ -8956,6 +9134,8 @@ inline holder::contract::TrashDeleteResult codec<holder::contract::TrashDeleteRe
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("card_id")) {
+    throw std::invalid_argument("card_id is required");
   }
   if (value.contains("message_id") && !value.at("message_id").is_null()) {
     const auto& item = value.at("message_id");
@@ -8965,6 +9145,8 @@ inline holder::contract::TrashDeleteResult codec<holder::contract::TrashDeleteRe
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("message_id")) {
+    throw std::invalid_argument("message_id is required");
   }
   return out;
 }
@@ -9859,6 +10041,8 @@ inline holder::contract::TokenizeRequest codec<holder::contract::TokenizeRequest
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  } else if (!value.contains("language")) {
+    throw std::invalid_argument("language is required");
   }
   if (value.contains("scheme") && !value.at("scheme").is_null()) {
     const auto& item = value.at("scheme");
@@ -10811,6 +10995,8 @@ inline holder::contract::AutomaticExtraction codec<holder::contract::AutomaticEx
   if (value.contains("ocr") && !value.at("ocr").is_null()) {
     const auto& item = value.at("ocr");
     out.ocr = codec<holder::contract::OcrProvenance>::decode(item);
+  } else if (!value.contains("ocr")) {
+    throw std::invalid_argument("ocr is required");
   }
   if (value.contains("defer_blank_pdf_pages") && !value.at("defer_blank_pdf_pages").is_null()) {
     const auto& item = value.at("defer_blank_pdf_pages");

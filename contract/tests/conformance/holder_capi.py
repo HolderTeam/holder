@@ -92,7 +92,7 @@ class Core:
         """Call an operation; raises OperationError with the error kind's name when it fails."""
         op = next(o for o in self.model.operations if o.name == operation)
         keep: list[Any] = []  # cffi frees what it allocated when the last reference goes
-        c_arguments = [self.context]
+        c_arguments = [self.context] if op.context == "required" else []
         for parameter in op.parameters:
             param = c_param(self.model, op, parameter)
             c_arguments.append(self.argument(op, param, arguments.get(parameter.name, ...), keep))

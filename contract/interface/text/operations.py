@@ -1,13 +1,21 @@
 """Context-free text processing."""
 
+from typing import Annotated
+
+from fastapi import Body
+
 from authoring import Contract
+from authoring.routes import ErrorResponse
 
 from .models import Tokenization, TokenizeRequest
 
 
 def register(contract: Contract) -> None:
-    @contract.runtime_operation(context="none")
-    def tokenize(request: TokenizeRequest) -> Tokenization:
+    @contract.route("POST", "/text/tokenize", context="none", responses={
+        413: {"model": ErrorResponse, "description": "The body exceeds 100,000 bytes, which keeps the response "
+              "to at most 50,000 tokens. Split longer texts, by paragraph or page, and call again."},
+    })
+    def tokenize(request: Annotated[TokenizeRequest, Body()]) -> Tokenization:
         """Split text into tokens with a named scheme.
 
         The caller chooses the language. Null asks for processing without one; core never

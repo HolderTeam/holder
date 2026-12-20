@@ -133,6 +133,10 @@ def record_lines(types: CoreTypes, instance: Instance) -> list[str]:
         if slot.change:
             # Absent keeps the field; null clears it.
             lines += [f"    }} else if ({present}) {{", f"        out.{slot.name}.emplace();", "    }"]
+        elif slot.nullable and not slot.optional:
+            # Required, though it may be null: leaving it out is not the same as null.
+            lines += [f"    }} else if (!{present}) {{",
+                      f'        throw std::invalid_argument("{label} is required");', "    }"]
         elif slot.nullable:
             lines.append("    }")
         elif slot.optional:

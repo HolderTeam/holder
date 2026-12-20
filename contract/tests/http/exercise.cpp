@@ -112,6 +112,11 @@ int main() {
                                                R"( "created_at": -5})");
   send(*context, "POST", "/projects/p1/cards", R"({"title": "Named", "card_id": "mine"})");
   send(*context, "GET", "/projects/p1/cards/c1");
+  // A route without a context: core runs it without the caller's context.
+  send(*context, "POST", "/text/tokenize", R"({"text": "a b", "language": null, "scheme": "index"})");
+  send(*context, "POST", "/text/tokenize", R"({"text": "a b", "language": null, "scheme": "words"})");
+  // language may be null but must be given.
+  send(*context, "POST", "/text/tokenize", R"({"text": "a b", "scheme": "index"})");
   send(*context, "GET", "/projects/p1/cards/c%31");
   send(*context, "GET", "/projects/p1/cards");
   send(*context, "GET", "/projects/p1/cards?parent=roots&include_child_count=true&include_content=1");

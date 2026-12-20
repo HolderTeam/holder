@@ -13,6 +13,12 @@ struct holder_context {
   std::function<void(std::string_view)> invoke;
 };
 
+namespace {
+// Core runs a context-free operation without the caller's context, so its stand-in reports
+// through the context of the request being dispatched.
+holder_context* dispatching = nullptr;
+} // namespace
+
 // These stand-ins take their parameters exactly as Contract.h declares them, by value included,
 // or they would not be the functions the routes call.
 // NOLINTBEGIN(performance-unnecessary-value-param)
@@ -517,6 +523,10 @@ std::vector<SearchPdfMatch> search_pdf_pages(
     std::int32_t
 ) {
   context.invoke("search_pdf_pages");
+  return {};
+}
+Tokenization tokenize(const TokenizeRequest&) {
+  dispatching->invoke("tokenize");
   return {};
 }
 } // namespace holder::contract
@@ -2113,6 +2123,11 @@ TEST_CASE(
       {"search_ai_messages", "GET", "/search/ai?project_id=a&q=a", "", {}},
       {"search_resources", "GET", "/search/resources?project_id=a&q=a", "", {}},
       {"search_pdf_pages", "GET", "/search/pdf-pages?project_id=a&q=a", "", {}},
+      {"tokenize",
+       "POST",
+       "/text/tokenize",
+       "{\"text\":\"a\",\"language\":null,\"scheme\":\"index\"}",
+       {}},
   };
   for (const auto& route : routes) {
     CAPTURE(route.operation);
@@ -2131,6 +2146,7 @@ TEST_CASE(
         called = true;
         error.raise();
       }};
+      dispatching = &context;
       const auto response = contract_http::dispatch(route.method, route.path, route.body, context);
       INFO((response ? response->body.dump() : "unmatched route"));
       REQUIRE(called);
@@ -2149,6 +2165,7 @@ TEST_CASE(
     holder_context context{[&](std::string_view) {
       called = true;
     }};
+    dispatching = &context;
     // Core answering is a success, whatever the route declares.
     const auto answered = contract_http::dispatch(route.method, route.path, route.body, context);
     REQUIRE(answered);
