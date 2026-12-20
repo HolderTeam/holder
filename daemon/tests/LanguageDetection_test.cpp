@@ -75,11 +75,12 @@ TEST_CASE(
       1,
       "Библиотека открывает читальный зал каждое утро и встречает посетителей."
   };
-  // libexttextcat can't choose between Chinese and Japanese for this page.
-  const holder::contract::ExtractionPage chinese{
+  // A catalogue page of abbreviations libexttextcat can't place.
+  const holder::contract::ExtractionPage catalogue{
       2,
-      "图书馆每天早上开放阅览室，欢迎来访的读者。读者可以借书，也可以请工作人员帮助查找资料。"
-      "图书馆还保存报纸和有关地方历史的其他记录。"
+      "ISBN ISSN TIFF JPEG PDF PNG XML HTML CSV ISSN ISBN JPEG TIFF CSV PDF XML PNG HTML HTML XML "
+      "ISBN ISSN PNG JPEG CSV TIFF PDF ISBN PDF TIFF PNG ISSN HTML JPEG CSV XML JPEG CSV ISBN PDF "
+      "HTML ISSN XML TIFF PNG"
   };
   const holder::contract::ExtractionPage german{
       3,
@@ -87,14 +88,14 @@ TEST_CASE(
       "Bücher ausleihen und um Hilfe bei der Suche nach Informationen bitten."
   };
   LanguageDetectionEvidence evidence;
-  const std::vector skipped{russian, chinese};
+  const std::vector skipped{russian, catalogue};
   CHECK(detect_source_language(skipped, InconclusiveWindows::Skip, evidence) == "ru");
   CHECK(evidence.inconclusive_windows == 1);
   // SkipMinority refuses once fewer than half of the windows are conclusive.
   CHECK(detect_source_language(skipped, InconclusiveWindows::SkipMinority, evidence) == "ru");
-  auto chinese_again = chinese;
-  chinese_again.page_number = 3;
-  const std::vector mostly_unread{russian, chinese, chinese_again};
+  auto catalogue_again = catalogue;
+  catalogue_again.page_number = 3;
+  const std::vector mostly_unread{russian, catalogue, catalogue_again};
   CHECK(detect_source_language(mostly_unread, InconclusiveWindows::Skip, evidence) == "ru");
   CHECK_THROWS_AS(
       detect_source_language(mostly_unread, InconclusiveWindows::SkipMinority, evidence),
@@ -104,5 +105,41 @@ TEST_CASE(
   CHECK_THROWS_AS(
       detect_source_language(disagreeing, InconclusiveWindows::Skip, evidence),
       ConflictingSourceLanguage
+  );
+}
+
+TEST_CASE("Chinese, Japanese and Korean are told apart by script", "[translation]") {
+  CHECK(script_language("图书馆每天早上开放阅览室，欢迎来访的读者。") == "zh");
+  CHECK(script_language("圖書館每天早上開放閱覽室，歡迎來訪的讀者。") == "zh-Hant");
+  CHECK(script_language("図書館は毎朝閲覧室を開け、訪れる人を迎えます。") == "ja");
+  CHECK(script_language("도서관은 매일 아침 열람실을 엽니다") == "ko");
+  // A Japanese name in kana doesn't make Chinese text Japanese.
+  CHECK(
+      script_language(
+          "山田（日语：やまだ たろう）是日本的作家，出生于东京，后来在大阪的大学学习文学和历史。"
+      ) == "zh"
+  );
+  // Text mostly in other scripts is left to libexttextcat.
+  CHECK(script_language("The Tokyo office (東京) opens at nine.") == std::nullopt);
+  CHECK(script_language("２０２３・・・") == std::nullopt);
+}
+
+TEST_CASE("Chinese libexttextcat can't place is classified by script", "[translation]") {
+  if (!source_language_detection_enabled()) SKIP("requires local language fingerprints");
+  // libexttextcat answers Chinese, Traditional Chinese or Japanese for both.
+  const holder::contract::ExtractionPage simplified{
+      1,
+      "图书馆每天早上开放阅览室，欢迎来访的读者。读者可以借书，也可以请工作人员帮助查找资料。"
+      "图书馆还保存报纸和有关地方历史的其他记录。"
+  };
+  const holder::contract::ExtractionPage traditional{
+      1,
+      "圖書館每天早上開放閱覽室，歡迎來訪的讀者。讀者可以借書，也可以請工作人員幫助查找資料。"
+      "圖書館還保存報紙和有關地方歷史的其他記錄。"
+  };
+  LanguageDetectionEvidence evidence;
+  CHECK(detect_source_language({&simplified, 1}, InconclusiveWindows::Skip, evidence) == "zh");
+  CHECK(
+      detect_source_language({&traditional, 1}, InconclusiveWindows::Skip, evidence) == "zh-Hant"
   );
 }
