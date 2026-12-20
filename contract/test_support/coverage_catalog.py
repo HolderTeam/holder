@@ -326,6 +326,8 @@ SCENARIOS = (
      "Reject a request that leaves language out", ("HTTP",), ("tokenize",)),
     ("test_text", "test_the_daemon_limits_tokenize_bodies_and_core_does_not[{transport}]",
      "The daemon's body limit bounds tokens; core's C API has none", ("C", "HTTP"), ("tokenize",)),
+    ("test_text", "test_tokenize_words_case_folds_without_stemming[{transport}]",
+     "Case-fold segment's words without stemming, reporting the language given", ("C", "HTTP"), ("tokenize",)),
     ("test_text", "test_tokenize_stems_words_in_the_given_language[{transport}]",
      "Stem case-folded words with Snowball for the language's primary subtag", ("C", "HTTP"), ("tokenize",)),
     ("test_text", "test_tokenize_stems_only_case_folds_without_a_known_language[{transport}]",

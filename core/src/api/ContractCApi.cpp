@@ -328,6 +328,8 @@ holder_tokenization_scheme to_c_enum(contract::TokenizationScheme value) {
   switch (value) {
   case contract::TokenizationScheme::Index:
     return HOLDER_TOKENIZATION_SCHEME_INDEX;
+  case contract::TokenizationScheme::Words:
+    return HOLDER_TOKENIZATION_SCHEME_WORDS;
   case contract::TokenizationScheme::Stems:
     return HOLDER_TOKENIZATION_SCHEME_STEMS;
   }
@@ -3236,6 +3238,9 @@ contract::TokenizeRequest from_c(const holder_tokenize_request& value) {
   switch (value.scheme) {
   case HOLDER_TOKENIZE_REQUEST_SCHEME_INDEX:
     out.scheme = contract::TokenizeRequestScheme::Index;
+    break;
+  case HOLDER_TOKENIZE_REQUEST_SCHEME_WORDS:
+    out.scheme = contract::TokenizeRequestScheme::Words;
     break;
   case HOLDER_TOKENIZE_REQUEST_SCHEME_STEMS:
     out.scheme = contract::TokenizeRequestScheme::Stems;

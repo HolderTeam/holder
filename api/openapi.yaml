@@ -7767,11 +7767,11 @@ paths:
 
         text as Holder''s search index does, so its normalised tokens are the terms search
 
-        matches. It does not depend on language and reports none. stems takes the words segment
+        matches. It does not depend on language and reports none. words takes the words segment
 
-        finds, case-folds them and reduces them with Snowball''s stemmer for the language''s primary
+        finds for the language and case-folds them. stems also reduces them with Snowball''s
 
-        subtag, keeping accents, which the stemmers need.'
+        stemmer for the language''s primary subtag, keeping accents, which the stemmers need.'
       requestBody:
         content:
           application/json:
@@ -13033,9 +13033,9 @@ components:
         normalized: {type: string, title: Normalized, description: 'The token as the scheme compares it.
             index keeps at most the whole characters within the
 
-            first 32,768 bytes, the most of a term search stores. stems gives the word case-folded, then
+            first 32,768 bytes, the most of a term search stores. words gives the word case-folded; stems
 
-            stemmed when the language has a stemmer.'}
+            gives it case-folded, then stemmed when the language has a stemmer.'}
       additionalProperties: false
       type: object
       required: [start, end, text, normalized]
@@ -13043,7 +13043,7 @@ components:
       description: One token of the input text.
     TokenScheme:
       type: string
-      enum: [index, stems]
+      enum: [index, words, stems]
     Tokenization:
       properties:
         scheme: {$ref: '#/components/schemas/TokenScheme', description: The scheme that produced the tokens.}
@@ -13053,9 +13053,11 @@ components:
           - {type: 'null'}
           title: Language
           description: 'The language the scheme used, or null when it processed the text without one:
-            stems
+            words reports
 
-            reports null when no language was given or none of its stemmers knows it.'
+            the language it gave the segmenter, and stems reports null when no language was given or none
+
+            of its stemmers knows it.'
         tokens:
           items: {$ref: '#/components/schemas/Token'}
           type: array

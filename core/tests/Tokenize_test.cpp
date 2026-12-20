@@ -114,6 +114,19 @@ TEST_CASE("The index scheme ignores the language and reports none", "[text]") {
   CHECK(normalized(result) == std::vector<std::string>{"generalement"});
 }
 
+TEST_CASE("The words scheme case-folds segment's words without stemming", "[text]") {
+  const auto result = tokenize({"Straße RUNNING runs, 3.5", "en", TokenizeRequestScheme::Words});
+  CHECK(result.scheme == TokenizationScheme::Words);
+  CHECK(result.language == "en");
+  CHECK(normalized(result) == std::vector<std::string>{"strasse", "running", "runs", "3.5"});
+  CHECK(result.tokens[2].text == "runs");
+  CHECK(result.tokens[2].start == 16);
+  // It reports the language it was given, even one no stemmer knows, and null for none.
+  CHECK(tokenize({"a", "xx", TokenizeRequestScheme::Words}).language == "xx");
+  CHECK_FALSE(tokenize({"a", std::nullopt, TokenizeRequestScheme::Words}).language.has_value());
+  CHECK_THROWS_AS(tokenize({"\xFF", "en", TokenizeRequestScheme::Words}), InvalidArgument);
+}
+
 TEST_CASE("The stems scheme stems case-folded words in the given language", "[text]") {
   const auto english = tokenize({"Running RUNS ran", "en-GB", TokenizeRequestScheme::Stems});
   CHECK(english.scheme == TokenizationScheme::Stems);

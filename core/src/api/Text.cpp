@@ -66,16 +66,21 @@ std::string piece(const std::string& text, const Span& span) {
 }
 
 // Words as segment finds them, case-folded, then stemmed when Snowball knows the language.
-Tokenization stem_tokens(const TokenizeRequest& request) {
+// segment's words, case-folded, and stemmed too when [stem] and the language has a stemmer.
+Tokenization word_tokens(const TokenizeRequest& request, bool stem) {
   const auto& input = request.text;
   const auto words = segment({input, request.language}).words;
   std::vector<std::string> folded;
   folded.reserve(words.size());
   for (const auto& word : words)
     folded.push_back(holder::text::caseless_key(piece(input, word)));
-  auto stems = request.language ? holder::text::snowball_stems(*request.language, folded)
-                                : std::nullopt;
-  Tokenization result{TokenizationScheme::Stems, stems ? request.language : std::nullopt, {}};
+  auto stems = stem && request.language ? holder::text::snowball_stems(*request.language, folded)
+                                        : std::nullopt;
+  Tokenization result{
+      stem ? TokenizationScheme::Stems : TokenizationScheme::Words,
+      stem && !stems ? std::nullopt : request.language,
+      {}
+  };
   for (std::size_t i = 0; i < words.size(); ++i) {
     const auto& word = words[i];
     result.tokens.push_back(
@@ -118,7 +123,8 @@ Tokenization tokenize(const TokenizeRequest& request) {
   const auto& input = request.text;
   if (input.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))
     throw InvalidArgument("Text is too long to tokenize.");
-  if (request.scheme == TokenizeRequestScheme::Stems) return stem_tokens(request);
+  if (request.scheme == TokenizeRequestScheme::Words) return word_tokens(request, false);
+  if (request.scheme == TokenizeRequestScheme::Stems) return word_tokens(request, true);
   // index doesn't depend on language.
   Tokenization result{TokenizationScheme::Index, std::nullopt, {}};
   for (auto& token : holder::text::index_tokens(input)) {
