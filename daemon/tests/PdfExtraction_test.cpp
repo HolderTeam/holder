@@ -880,3 +880,64 @@ TEST_CASE(
     CHECK(result == nullptr);
   }
 }
+
+TEST_CASE("Daemon retries a failed PDF extraction within seconds", "[extraction][resources]") {
+  const auto dir = holder::test::make_temp_dir();
+  holder::test::EnvGuard keystore("HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string());
+  holder::test::EnvGuard cache("XDG_CACHE_HOME", (dir / "cache").string());
+  const auto root = dir / "project";
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "project-1", root.string());
+  holder::git::RealGitOps git;
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore cards(db, &fts);
+  holder::model::Card card;
+  card.card_id = holder::identity::uuid_v4();
+  card.project_id = "project-1";
+  card.title = "PDF fixture";
+  cards.create(card, "");
+  const auto objects = dir / "objects";
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(dir / "secrets");
+  const holder::model::Location
+      location{"location-1234", "project-1", "PDF fixtures", "local_directory", {}, 1, 1};
+  holder::resource::LocationStore(db, nullptr, &git).put(location);
+  holder::resource::LocationBindingStore bindings(*secrets);
+  const auto bind = [&] {
+    bindings.bind(
+        "project-1",
+        location.location_id,
+        {1, "local_directory", {{"root_path", objects.string()}}},
+        "PDF fixtures",
+        1
+    );
+  };
+  bind();
+  holder::resource::LocalDirectoryProvider provider(objects);
+  const auto asset = holder::resource::AssetImportService(
+                         db,
+                         dir / "staging",
+                         holder::identity::uuid_v4,
+                         nullptr,
+                         &git
+  )
+                         .import_file(
+                             {"project-1", card.card_id, location.location_id, make_pdf(dir), 2},
+                             provider
+                         );
+  // Without a binding, the first attempt can't read the PDF.
+  bindings.unbind("project-1", location.location_id);
+
+  using Clock = std::chrono::steady_clock;
+  holder::extraction::PdfExtractionWorker worker(db.path(), *secrets);
+  worker.discover();
+  std::this_thread::sleep_for(std::chrono::seconds(1));
+  CHECK(holder::resource::read_extractions(db, "project-1", asset.asset_id).empty());
+  bind();
+  const auto deadline = Clock::now() + std::chrono::seconds(20);
+  auto saved = holder::resource::read_extractions(db, "project-1", asset.asset_id);
+  while (saved.empty() && Clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    saved = holder::resource::read_extractions(db, "project-1", asset.asset_id);
+  }
+  CHECK(saved.size() == 1);
+}

@@ -360,13 +360,20 @@ def translation_ids(results):
     return [item["resource_id"] for item in results]
 
 
-def eventually(read, accepts, timeout=20):
+def eventually(read, accepts, timeout=20, daemon=None):
+    """read() once accepts() it, within timeout seconds; else fail, with daemon's log if given."""
     deadline = time.monotonic() + timeout
     while True:
         value = read()
         if accepts(value):
             return value
-        assert time.monotonic() < deadline, value
+        if time.monotonic() >= deadline:
+            log = ""
+            if daemon is not None:
+                daemon.log.flush()
+                log = "\n" + "\n".join(
+                    (daemon.directory / "daemon.log").read_text(errors="replace").splitlines()[-30:])
+            raise AssertionError(f"{value!r}{log}")
         time.sleep(0.1)
 
 
@@ -2103,7 +2110,7 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
         )
         assert imported["status"] == "completed", imported
         saved = eventually(lambda: api.call("list_asset_extractions", project_id=project,
-                                            asset_id=imported["asset_id"]), bool)
+                                            asset_id=imported["asset_id"]), bool, daemon=daemon)
         arguments = {
             "project_id": project, "resource_id": imported["resource_id"],
             "asset_id": imported["asset_id"], "extraction_id": saved[0]["extraction_id"],
