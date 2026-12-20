@@ -67,6 +67,10 @@ typedef struct holder_arena holder_arena;
 
 holder_arena* holder_arena_new(void);
 void holder_arena_free(holder_arena* arena);
+/* size zeroed bytes with fundamental alignment (alignof(max_align_t)), that live until
+ * holder_arena_free; NULL when memory runs out. Host callbacks build record results in the
+ * arena core passes them. */
+void* holder_arena_alloc(holder_arena* arena, size_t size);
 
 typedef struct holder_string_list {
   const char* const* items;

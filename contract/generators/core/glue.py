@@ -406,9 +406,28 @@ def generate_glue(types: CoreTypes) -> str:
                     "  out.reserve(values.count);",
                     "  for (std::size_t i = 0; i < values.count; ++i) out.push_back(from_c(values.items[i]));",
                     "  return out;", UNWIND_END if instance.record == "MilestoneDate" else "}", ""]
-    out += ["}  // namespace", "", 'extern "C" {', "",
+    out += ["}  // namespace", ""]
+    if types.host_results:
+        # HostCApi.cpp converts a host's record result with the checks an argument gets.
+        out += ["namespace holder::contract::detail {", ""]
+        for instance, listed in types.host_results:
+            cpp = instance.qualified("contract::")
+            out += ([f"std::vector<{cpp}> host_result(const {instance.c_name}_list& value) {{",
+                     '  return from_c_list(value, "result");', "}", ""] if listed else
+                    [f"{cpp} host_result(const {instance.c_name}& value) {{ return from_c(value); }}", ""])
+        out += ["}  // namespace holder::contract::detail", ""]
+    out += ['extern "C" {', "",
             "holder_arena* holder_arena_new(void) { return new (std::nothrow) holder_arena; }",
-            "void holder_arena_free(holder_arena* arena) { delete arena; }", ""]
+            "void holder_arena_free(holder_arena* arena) { delete arena; }", "",
+            "void* holder_arena_alloc(holder_arena* arena, size_t size) {",
+            "  constexpr std::size_t unit = sizeof(std::max_align_t);",
+            "  if (arena == nullptr || size > std::numeric_limits<std::size_t>::max() - unit) return nullptr;",
+            "  try {",
+            "    return make<std::max_align_t>(arena, size / unit + 1);",
+            "  } catch (const std::bad_alloc&) {",
+            "    return nullptr;",
+            "  }",
+            "}", ""]
     for op in types.operations:
         if not op.host:
             out += glue_operation(types, op)

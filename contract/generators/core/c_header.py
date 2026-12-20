@@ -62,7 +62,11 @@ def host_callback(types: CoreTypes, interface, method) -> str:
         else:
             args.append(f"{ {'string': 'const char*', 'int32': 'int32_t', 'int64': 'int64_t'}[kind] } {param.name}")
     result = types.resolve(method.returns).type
-    if isinstance(result, NullableType):
+    if record := types.host_record_result(method.returns):
+        instance, listed = record
+        # Struct tags, which a parameter's name cannot hide.
+        args += ["struct holder_arena* arena", f"struct {instance.c_name}{'_list' if listed else ''}* out_value"]
+    elif isinstance(result, NullableType):
         if types.resolve(result.value).type.kind == "int64":
             args += ["int64_t* out_value", "int* out_present"]
         else:
@@ -96,12 +100,19 @@ def generate_c_header(types: CoreTypes) -> str:
     for error in sorted(types.errors, key=lambda e: e.code):
         out += comment(error.doc)
         out.append(f"#define HOLDER_ERROR_{snake(error.name).upper()} {types.codes[error.name]}")
-    out += ["", "holder_arena* holder_arena_new(void);", "void holder_arena_free(holder_arena* arena);", "",
+    out += ["", "holder_arena* holder_arena_new(void);", "void holder_arena_free(holder_arena* arena);",
+            "/* size zeroed bytes with fundamental alignment (alignof(max_align_t)), that live until",
+            " * holder_arena_free; NULL when memory runs out. Host callbacks build record results in the",
+            " * arena core passes them. */",
+            "void* holder_arena_alloc(holder_arena* arena, size_t size);", "",
             "typedef struct holder_string_list {", "    const char* const* items;", "    size_t count;",
             "} holder_string_list;", ""]
     if types.host_operations:
         out += ["/* Called once to release callback user data, including on rejected registration. */",
                 "typedef void (*holder_destroy_fn)(void* user_data);", ""]
+        out += [f"struct {instance.c_name}{'_list' if listed else ''};" for instance, listed in types.host_results]
+        if types.host_results:
+            out.append("")
         for op in types.host_operations:
             interface = types.contract.interface(op.host)
             name = f"holder_{snake(interface.name)}_callbacks"
@@ -120,7 +131,11 @@ def generate_c_header(types: CoreTypes) -> str:
                     "/* Each callback returns zero on success; nonzero may set malloc-owned *out_error.",
                     " * String and byte results must be malloc-allocated; core frees them after copying.",
                     " * Null strings mean absence only for nullable results.",
-                    " * A null numeric result sets *out_present=0. */", ""]
+                    *([" * A null numeric result sets *out_present=0.",
+                       " * A record or list result is written into *out_value, which core zeroes first;",
+                       " * its strings and arrays must come from holder_arena_alloc(arena, ...). */"]
+                      if any(types.host_record_result(m.returns) for m in interface.methods) else
+                      [" * A null numeric result sets *out_present=0. */"]), ""]
     for alias, ref in types.maps.items():
         name = map_c_name(alias)
         value_type = "const char*" if types.kind(ref.values) == "string" else "holder_string_list"

@@ -3994,6 +3994,16 @@ extern "C" {
 holder_arena* holder_arena_new(void) { return new (std::nothrow) holder_arena; }
 void holder_arena_free(holder_arena* arena) { delete arena; }
 
+void* holder_arena_alloc(holder_arena* arena, size_t size) {
+  constexpr std::size_t unit = sizeof(std::max_align_t);
+  if (arena == nullptr || size > std::numeric_limits<std::size_t>::max() - unit) return nullptr;
+  try {
+    return make<std::max_align_t>(arena, size / unit + 1);
+  } catch (const std::bad_alloc&) {
+    return nullptr;
+  }
+}
+
 int holder_version(
     holder_arena* arena,
     const holder_core_version** out_core_version,

@@ -234,6 +234,14 @@ int main() {
   holder_error* error = nullptr;
   if (holder_version(arena, &version, &error) != HOLDER_OK || !version || error) ++failures;
   holder_error_destroy(error);
+  // A host building a callback result sees memory running out as NULL, not an exception.
+  allocations_until_failure = 1;
+  fail_next_allocation = true;
+  if (holder_arena_alloc(arena, 64) != nullptr || fail_next_allocation) {
+    std::fprintf(stderr, "holder_arena_alloc did not report a failed allocation\n");
+    ++failures;
+  }
+  fail_next_allocation = false;
   holder_arena_free(arena);
   // libgit2 exposes an allocator seam, so its home-path allocation failure can
   // be exercised without faking git_libgit2_opts or exhausting process memory.

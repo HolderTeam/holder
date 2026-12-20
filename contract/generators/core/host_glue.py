@@ -15,7 +15,16 @@ def generate_host_glue(types: CoreTypes) -> str:
                          "The C callback adapters for host-implemented contract interfaces.", "cpp"),
            '#include "Contract.h"', '#include "holder/holder_api.h"', "", "#include <cstdint>",
            "#include <cstdlib>", "#include <memory>", "#include <new>", "#include <optional>",
-           "#include <stdexcept>", "#include <string>", "#include <vector>", "", "namespace {", ""]
+           "#include <stdexcept>", "#include <string>", "#include <vector>", ""]
+    if types.host_results:
+        # Defined in ContractCApi.cpp, with the conversions an operation's arguments use.
+        out += ["namespace holder::contract::detail {", ""]
+        for instance, listed in types.host_results:
+            cpp = f"holder::contract::{instance.cpp_name}"
+            out.append(f"std::vector<{cpp}> host_result(const {instance.c_name}_list& value);" if listed else
+                       f"{cpp} host_result(const {instance.c_name}& value);")
+        out += ["", "}  // namespace holder::contract::detail", ""]
+    out += ["namespace {", ""]
     for op in types.host_operations:
         interface = types.contract.interface(op.host)
         callbacks = f"holder_{snake(interface.name)}_callbacks"
@@ -26,9 +35,12 @@ def generate_host_glue(types: CoreTypes) -> str:
                 f"  ~{adapter}() override {{ if (destroy_) destroy_(user_data_); }}", ""]
         for method in interface.methods:
             result = types.resolve(method.returns).type
+            record = types.host_record_result(method.returns)
             nullable = isinstance(result, NullableType)
-            value_kind = types.resolve(result.value).type.kind if nullable else result.kind
-            returns = (f"std::optional<{'long long' if value_kind == 'int64' else 'std::string'}>"
+            value_kind = "record" if record else types.resolve(result.value).type.kind if nullable else result.kind
+            returns = (f"std::vector<holder::contract::{record[0].cpp_name}>" if record and record[1] else
+                       f"holder::contract::{record[0].cpp_name}" if record else
+                       f"std::optional<{'long long' if value_kind == 'int64' else 'std::string'}>"
                        if nullable else "std::vector<unsigned char>" if value_kind == "bytes" else
                        "std::string" if value_kind == "string" else "bool" if value_kind == "bool" else "void")
             params = []
@@ -47,49 +59,62 @@ def generate_host_glue(types: CoreTypes) -> str:
                     call_args.append(f"{parameter.name} ? {parameter.name}->c_str() : nullptr" if optional else
                                      f"{parameter.name}.c_str()" if kind == "string" else parameter.name)
             out += [f"  {returns} {method.name}({', '.join(params)}) override {{"]
-            if nullable and value_kind == "int64":
-                out += ["    int64_t value = 0;", "    int present = 0;"]
-                call_args += ["&value", "&present"]
+            if record:
+                # Qualified, so a parameter of the same name cannot hide them.
+                out += ["    std::unique_ptr<::holder_arena, decltype(&::holder_arena_free)> arena_(::holder_arena_new(),",
+                        "                                                                    &::holder_arena_free);",
+                        "    if (!arena_) throw std::bad_alloc();",
+                        f"    ::{record[0].c_name}{'_list' if record[1] else ''} value_{{}};"]
+                call_args += ["arena_.get()", "&value_"]
+            elif nullable and value_kind == "int64":
+                out += ["    int64_t value_ = 0;", "    int present_ = 0;"]
+                call_args += ["&value_", "&present_"]
             elif value_kind == "string":
-                out.append("    char* value = nullptr;")
-                call_args.append("&value")
+                out.append("    char* value_ = nullptr;")
+                call_args.append("&value_")
             elif value_kind == "bytes":
-                out += ["    unsigned char* value = nullptr;", "    size_t value_len = 0;"]
-                call_args += ["&value", "&value_len"]
+                out += ["    unsigned char* value_ = nullptr;", "    size_t value_len_ = 0;"]
+                call_args += ["&value_", "&value_len_"]
             elif value_kind == "bool":
-                out.append("    int value = 0;")
-                call_args.append("&value")
+                out.append("    int value_ = 0;")
+                call_args.append("&value_")
             if interface.error_codes:
-                out.append("    int error_code = 0;")
-                call_args.append("&error_code")
-            out += ["    char* error = nullptr;",
-                    f"    const int status = callbacks_.{method.name}({', '.join([*call_args, '&error'])});",
-                    "    std::unique_ptr<char, decltype(&std::free)> error_owner(error, &std::free);"]
+                out.append("    int error_code_ = 0;")
+                call_args.append("&error_code_")
+            out += ["    char* error_ = nullptr;",
+                    f"    const int status_ = callbacks_.{method.name}({', '.join([*call_args, '&error_'])});",
+                    "    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);"]
             if value_kind == "string":
-                out.append("    std::unique_ptr<char, decltype(&std::free)> value_owner(value, &std::free);")
+                out.append("    std::unique_ptr<char, decltype(&std::free)> value_owner_(value_, &std::free);")
             elif value_kind == "bytes":
-                out.append("    std::unique_ptr<unsigned char, decltype(&std::free)> value_owner(value, &std::free);")
+                out.append("    std::unique_ptr<unsigned char, decltype(&std::free)> value_owner_(value_, &std::free);")
             fallback = f"{snake(interface.name.removesuffix('Provider'))} {method.name} failed"
             if interface.error_codes:
-                out += [f'    if (status != 0) throw holder::contract::{interface.name}Failure(',
-                        f'        error_code >= 0 && error_code < {len(interface.error_codes)} ? error_code : 0,',
-                        f'        error ? error : "{fallback}");']
+                out += [f'    if (status_ != 0) throw holder::contract::{interface.name}Failure(',
+                        f'        error_code_ >= 0 && error_code_ < {len(interface.error_codes)} ? error_code_ : 0,',
+                        f'        error_ ? error_ : "{fallback}");']
             else:
-                out += [f'    if (status != 0) throw std::runtime_error(error ? error : "{fallback}");']
-            if nullable and value_kind == "int64":
-                out += [f'    if (present != 0 && present != 1) throw std::runtime_error("{interface.name}.{method.name}: invalid presence flag");',
-                        "    return present ? std::optional<long long>(value) : std::nullopt;"]
+                out += [f'    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "{fallback}");']
+            if record:
+                out += ["    try {", "      return ::holder::contract::detail::host_result(value_);",
+                        "    } catch (const std::bad_alloc&) {", "      throw;",
+                        "    } catch (const std::exception& bad_result_) {",
+                        f'      throw std::runtime_error(std::string("{interface.name}.{method.name}: ") + bad_result_.what());',
+                        "    }"]
+            elif nullable and value_kind == "int64":
+                out += [f'    if (present_ != 0 && present_ != 1) throw std::runtime_error("{interface.name}.{method.name}: invalid presence flag");',
+                        "    return present_ ? std::optional<long long>(value_) : std::nullopt;"]
             elif nullable:
-                out.append("    return value ? std::optional<std::string>(value) : std::nullopt;")
+                out.append("    return value_ ? std::optional<std::string>(value_) : std::nullopt;")
             elif value_kind == "string":
-                out += [f'    if (!value) throw std::runtime_error("{interface.name}.{method.name}: null string result");',
-                        "    return std::string(value);"]
+                out += [f'    if (!value_) throw std::runtime_error("{interface.name}.{method.name}: null string result");',
+                        "    return std::string(value_);"]
             elif value_kind == "bytes":
-                out += [f'    if (!value && value_len != 0) throw std::runtime_error("{interface.name}.{method.name}: null byte result");',
-                        "    return value_len ? std::vector<unsigned char>(value, value + value_len) : std::vector<unsigned char>{};"]
+                out += [f'    if (!value_ && value_len_ != 0) throw std::runtime_error("{interface.name}.{method.name}: null byte result");',
+                        "    return value_len_ ? std::vector<unsigned char>(value_, value_ + value_len_) : std::vector<unsigned char>{};"]
             elif value_kind == "bool":
-                out += [f'    if (value != 0 && value != 1) throw std::runtime_error("{interface.name}.{method.name}: invalid boolean result");',
-                        "    return value == 1;"]
+                out += [f'    if (value_ != 0 && value_ != 1) throw std::runtime_error("{interface.name}.{method.name}: invalid boolean result");',
+                        "    return value_ == 1;"]
             out += ["  }", ""]
         out += [" private:", f"  {callbacks} callbacks_;", "  void* user_data_;",
                 "  holder_destroy_fn destroy_;", "};", ""]

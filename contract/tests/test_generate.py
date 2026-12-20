@@ -371,3 +371,154 @@ def test_an_operation_with_no_result_takes_no_arena():
     touched = generate(raw)["holder_api.h"]
     assert ("int holder_touch_card(holder_context* context, const char* project_id, const char* card_id, "
             "holder_error** out_error);") in touched
+
+
+# ---- record results from host callbacks -------------------------------------------------------
+
+
+def with_record_results(ir):
+    """The contract's records, with one host interface that returns them in place of the real ones."""
+    ir["interfaces"] = [{
+        "name": "TextSegmenter", "source": "interface/text/hosts.py", "doc": "Splits text.", "error_codes": [],
+        "methods": [
+            # Parameters named as the C++ adapter's own locals once were, which must still compile.
+            {"name": "segment", "summary": "Every token.", "description": None,
+             "parameters": [{"name": "value", "type": {"kind": "string"}}],
+             "returns": {"kind": "list", "items": {"kind": "named", "name": "Token"}}},
+            {"name": "describe", "summary": "A whole result.", "description": None,
+             "parameters": [{"name": "status", "type": {"kind": "string"}}],
+             "returns": {"kind": "named", "name": "Tokenization"}},
+            # Parameters named as the C names the result code uses, which must not hide them.
+            {"name": "shadow", "summary": "Names the generated code uses.", "description": None,
+             "parameters": [{"name": name, "type": {"kind": "string"}} for name in
+                            ("holder_arena", "holder_arena_new", "holder_arena_free", "holder_token_list",
+                             "holder")],
+             "returns": {"kind": "list", "items": {"kind": "named", "name": "Token"}}}]}]
+    ir["operations"] = [op for op in ir["operations"] if not op.get("host")] + [{
+        "name": "register_text_segmenter", "source": "interface/text/operations.py",
+        "summary": "Install the segmenter.", "description": None, "parameters": [], "returns": {"kind": "none"},
+        "errors": [], "daemon_only": False, "context": "none", "host": "TextSegmenter"}]
+    return ir
+
+
+SEGMENTER_HOST = r"""
+#include "holder/holder_api.h"
+
+#include <stdio.h>
+#include <string.h>
+
+void run(const char* text);
+
+static const char* keep(holder_arena* arena, const char* text) {
+    char* out = holder_arena_alloc(arena, strlen(text) + 1);
+    return out ? strcpy(out, text) : NULL;
+}
+
+static int segment(void* user_data, const char* text, holder_arena* arena, struct holder_token_list* out,
+                   char** out_error) {
+    (void)user_data, (void)out_error;
+    holder_token* tokens = holder_arena_alloc(arena, 2 * sizeof(holder_token));
+    tokens[0] = (holder_token){0, 1, keep(arena, "A"), keep(arena, "a")};
+    tokens[1] = (holder_token){2, 3, keep(arena, "B"), strcmp(text, "null") ? keep(arena, "b") : NULL};
+    if (!strcmp(text, "negative")) tokens[1].start = -1;
+    out->items = tokens;
+    out->count = 2;
+    return 0;
+}
+
+static int describe(void* user_data, const char* text, holder_arena* arena, struct holder_tokenization* out,
+                    char** out_error) {
+    (void)user_data, (void)out_error;
+    if (strcmp(text, "unset")) out->scheme = HOLDER_TOKENIZATION_SCHEME_INDEX;
+    holder_token* token = holder_arena_alloc(arena, sizeof(holder_token));
+    *token = (holder_token){0, 1, keep(arena, "A"), keep(arena, "a")};
+    out->tokens.items = token;
+    out->tokens.count = 1;
+    return 0;
+}
+
+static int shadow(void* user_data, const char* holder_arena, const char* holder_arena_new,
+                  const char* holder_arena_free, const char* holder_token_list, const char* holder,
+                  struct holder_arena* arena, struct holder_token_list* out, char** out_error) {
+    (void)holder_arena_new, (void)holder_arena_free, (void)holder_token_list, (void)holder;
+    return segment(user_data, holder_arena, arena, out, out_error);
+}
+
+int main(void) {
+    holder_arena* arena = holder_arena_new();
+    printf("%d %d\n", holder_arena_alloc(NULL, 1) == NULL, holder_arena_alloc(arena, 0) != NULL);
+    printf("%d\n", holder_arena_alloc(arena, (size_t)-1) == NULL);
+    holder_arena_free(arena);
+    holder_text_segmenter_callbacks callbacks = {segment, describe, shadow};
+    holder_error* error = NULL;
+    if (holder_register_text_segmenter(&callbacks, NULL, NULL, &error) != HOLDER_OK) return 1;
+    run("a b");
+    run("null");
+    run("negative");
+    run("unset");
+    return 0;
+}
+"""
+
+SEGMENTER_CORE = r"""
+#include "Contract.h"
+
+#include <cstdio>
+#include <exception>
+#include <memory>
+
+namespace {
+std::shared_ptr<holder::contract::TextSegmenter> segmenter;
+}
+
+void holder::contract::register_text_segmenter(std::shared_ptr<TextSegmenter> provider) { segmenter = provider; }
+
+extern "C" void run(const char* text) {
+  try {
+    for (const auto& token : segmenter->segment(text))
+      std::printf("%d-%d %s %s\n", token.start, token.end, token.text.c_str(), token.normalized.c_str());
+    const auto whole = segmenter->describe(text);
+    std::printf("%s %zu\n", whole.language ? whole.language->c_str() : "null", whole.tokens.size());
+    std::printf("%zu\n", segmenter->shadow(text, "", "", "", "").size());
+  } catch (const std::exception& error) {
+    std::printf("%s\n", error.what());
+  }
+}
+"""
+
+
+@pytest.mark.parametrize("names, refused", [(["arena"], "arena"), (["user_data"], "user_data"),
+                                            (["text_"], "text_"), (["data", "data_len"], "data_len")])
+def test_a_callback_parameter_cannot_take_a_name_the_generated_callback_uses(names, refused):
+    ir = with_record_results(holder_ir())
+    ir["interfaces"][0]["methods"][0]["parameters"] = [
+        {"name": name, "type": {"kind": "bytes" if name == "data" else "string"}} for name in names]
+    with pytest.raises(Unsupported, match=rf"TextSegmenter.segment\({refused}\): a name the generated"):
+        generate(ir)
+
+
+@pytest.mark.skipif(not (shutil.which("gcc") and shutil.which("g++")), reason="needs gcc and g++")
+def test_a_host_returns_records_built_in_core_arena(tmp_path):
+    (tmp_path / "holder").mkdir()
+    for name, text in generate(with_record_results(holder_ir())).items():
+        (tmp_path / ("holder" if name == "holder_api.h" else ".") / name).write_text(text, encoding="utf-8")
+    (tmp_path / "host.c").write_text(SEGMENTER_HOST, encoding="utf-8")
+    (tmp_path / "segmenter.cpp").write_text(SEGMENTER_CORE, encoding="utf-8")
+
+    def run(*command):
+        subprocess.run(command, check=True, cwd=tmp_path, capture_output=True, text=True)
+
+    for source in ("ContractCApi.cpp", "HostCApi.cpp", "segmenter.cpp"):
+        run("g++", "-std=c++20", *STRICT, *SANITIZE, "-I.", "-I", str(TESTS / "c"), "-c", source, "-o", source + ".o")
+    run("g++", "-std=c++20", *STRICT, *SANITIZE, "-I.", "-c", str(TESTS / "c" / "stub_core.cpp"), "-o", "stub.o")
+    run("gcc", "-std=c17", *STRICT, *SANITIZE, "-I.", "-c", "host.c", "-o", "host.o")
+    run("g++", *SANITIZE, "ContractCApi.cpp.o", "HostCApi.cpp.o", "segmenter.cpp.o", "stub.o", "host.o", "-o", "host")
+    result = subprocess.run([str(tmp_path / "host")], capture_output=True, text=True, check=True)
+    assert result.stdout.splitlines() == [
+        "1 1", "1",
+        "0-1 A a", "2-3 B b", "null 1", "2",
+        # A result gets the checks an argument does; a bad one is the host's failure.
+        "TextSegmenter.segment: token.normalized must not be null",
+        "TextSegmenter.segment: token.start must be from 0 to 2147483647",
+        "0-1 A a", "2-3 B b",
+        "TextSegmenter.describe: tokenization.scheme is not a holder_tokenization_scheme value"]

@@ -4,6 +4,7 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
+from test_generate import with_record_results
 
 from compiler.ir import ContractView
 from generators.android.client import JNI_PATH, KOTLIN_DIR, generate_android_client
@@ -74,6 +75,11 @@ def test_android_rejects_unsupported_storage_callback_shape():
     exists["returns"] = {"kind": "int32"}
     with pytest.raises(Unsupported, match="StorageProvider.exists: int32 host callback results"):
         client(ir)
+
+
+def test_android_refuses_record_results_until_it_lowers_them():
+    with pytest.raises(Unsupported, match="Android host adapter does not support TextSegmenter"):
+        client(with_record_results(holder_ir()))
 
 
 def test_a_new_operation_needs_no_generator_change():
