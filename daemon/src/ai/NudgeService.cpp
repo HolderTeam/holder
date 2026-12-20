@@ -16,6 +16,8 @@
 #include <openssl/sha.h>
 
 #include <git2.h>
+#include <unicode/uchar.h>
+#include <unicode/utf8.h>
 
 #include <algorithm>
 #include <atomic>
@@ -307,29 +309,46 @@ std::string first_sentence(const std::string& text) {
   return clean_title_text(line);
 }
 
+// The next character of [text] from [at]: its length, and whether it is Unicode whitespace, such
+// as a non-breaking space or a line separator. An invalid byte is one non-space character.
+std::pair<std::size_t, bool> next_character(std::string_view text, std::size_t at) {
+  auto end = static_cast<int32_t>(at);
+  UChar32 code = 0;
+  U8_NEXT(text.data(), end, static_cast<int32_t>(text.size()), code);
+  return {static_cast<std::size_t>(end) - at, code >= 0 && u_isUWhiteSpace(code)};
+}
+
 std::string first_words_title(const std::string& text, std::size_t max_words) {
-  // The text from the first word segment finds to the last wanted, as written, so "3.5" and
-  // "e.g." keep their stops; whitespace between them, line breaks included, becomes one space.
+  const auto head = opening(text);
   std::vector<holder::contract::Span> words;
   try {
-    words = holder::contract::segment({text, std::nullopt}).words;
+    words = holder::contract::segment({head, std::nullopt}).words;
   } catch (const std::exception&) {
     return "";
   }
   if (words.empty()) return "";
-  const auto& last = words[std::min(words.size(), max_words) - 1];
+  // From the first word segment finds to the last wanted, as written, so "3.5" and "e.g." keep
+  // their stops; the last runs on to the next space, so "C++" and "C#" stay whole.
   const auto start = static_cast<std::size_t>(words.front().start);
+  auto end = static_cast<std::size_t>(words[std::min(words.size(), max_words) - 1].end);
+  while (end < head.size()) {
+    const auto [length, space] = next_character(head, end);
+    if (space) break;
+    end += length;
+  }
+  // Whitespace between the words, line breaks included, becomes one space.
   std::string out;
-  bool space = false;
-  for (const char c :
-       std::string_view(text).substr(start, static_cast<std::size_t>(last.end) - start)) {
-    if (std::isspace(static_cast<unsigned char>(c))) {
-      space = true;
-      continue;
+  bool space_before = false;
+  for (auto at = start; at < end;) {
+    const auto [length, space] = next_character(head, at);
+    if (space) {
+      space_before = true;
+    } else {
+      if (space_before && !out.empty()) out += ' ';
+      space_before = false;
+      out.append(head, at, length);
     }
-    if (space) out += ' ';
-    space = false;
-    out += c;
+    at += length;
   }
   return clean_title_text(out);
 }

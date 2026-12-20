@@ -537,6 +537,50 @@ TEST_CASE("NudgeService cuts long stock titles between characters", "[ai][nudges
   );
 }
 
+TEST_CASE("NudgeService keeps a first-words title as written, on one line", "[ai][nudges]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto repo_dir = dir / "repo";
+  std::filesystem::create_directories(repo_dir / "cards");
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "proj-1", repo_dir.string());
+  insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
+  // The last word keeps what's attached to it; Unicode spaces and line separators close up.
+  const auto [body, title] = GENERATE(table<std::string, std::string>({
+      {"Notes on modern portable C++ projects", "Notes on modern portable C++"},
+      {"Writing services in modern C# today", "Writing services in modern C#"},
+      {"Alpha\xC2\xA0"
+       "beta\xE2\x80\xA8gamma delta epsilon zeta",
+       "Alpha beta gamma delta epsilon"},
+  }));
+  write_text(repo_dir / "cards/card-1.md", body);
+
+  holder::llm::LocalModelRunner runner;
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models.push_back({.name = "fake-title", .digest = "", .size = 1, .modified_at = ""});
+  runner.set_status_override_for_tests(status);
+  runner.set_stream_generate_override_for_tests([](const std::string&,
+                                                   const std::string&,
+                                                   const std::string&,
+                                                   const std::function<void(const std::string&)>&,
+                                                   std::string*) {
+    return false;
+  });
+
+  holder::llm::LocalRunnerClient local_runner_client(&runner);
+  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
+  holder::ai::NudgeService service(db, &runner_registry);
+  const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-as-written"
+  ));
+
+  REQUIRE(decision.nudge.has_value());
+  const auto suggestions = decision.nudge->meta_json["suggestions"];
+  // The é doesn't fit, so it goes whole; the nudge was saved, so the titles serialised.
+  REQUIRE(
+      std::find(suggestions.begin(), suggestions.end(), nlohmann::json(title)) != suggestions.end()
+  );
+}
+
 TEST_CASE("NudgeService uses bare JSON title suggestions from runner", "[ai][nudges]") {
   const auto dir = holder::test::make_temp_dir();
   const auto repo_dir = dir / "repo";
