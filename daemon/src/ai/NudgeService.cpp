@@ -16,6 +16,8 @@
 #include <openssl/sha.h>
 
 #include <git2.h>
+#include <unicode/uchar.h>
+#include <unicode/utf8.h>
 
 #include <algorithm>
 #include <atomic>
@@ -27,6 +29,7 @@
 #include <spdlog/spdlog.h>
 #include <sstream>
 #include <string_view>
+#include <vector>
 
 namespace holder::ai {
 namespace {
@@ -306,19 +309,53 @@ std::string first_sentence(const std::string& text) {
   return clean_title_text(line);
 }
 
+// The next character of [text] from [at]: its length, and whether it is Unicode whitespace, such
+// as a non-breaking space or a line separator. An invalid byte is one non-space character.
+std::pair<std::size_t, bool> next_character(std::string_view text, std::size_t at) {
+  auto end = static_cast<int32_t>(at);
+  UChar32 code = 0;
+  const auto* bytes = reinterpret_cast<const uint8_t*>(text.data());
+  U8_NEXT(bytes, end, static_cast<int32_t>(text.size()), code);
+  return {static_cast<std::size_t>(end) - at, code >= 0 && u_isUWhiteSpace(code)};
+}
+
 std::string first_words_title(const std::string& text, std::size_t max_words) {
-  std::istringstream words(text);
-  std::ostringstream out;
-  std::string word;
-  std::size_t count = 0;
-  while (words >> word && count < max_words) {
-    word = clean_title_text(word);
-    if (word.empty()) continue;
-    if (count > 0) out << ' ';
-    out << word;
-    ++count;
+  const auto head = opening(text);
+  std::vector<holder::contract::Span> words;
+  try {
+    words = holder::contract::segment({head, std::nullopt}).words;
+  } catch (const std::exception&) {
+    return "";
   }
-  return clean_title_text(out.str());
+  if (words.empty()) return "";
+  // From the first word segment finds to the last wanted, as written, so "3.5" and "e.g." keep
+  // their stops. The last runs on to the next space, so "C++" and "C#" stay whole, but no further
+  // than the next word, as in Chinese, which has no spaces.
+  const auto start = static_cast<std::size_t>(words.front().start);
+  const auto count = std::min(words.size(), max_words);
+  auto end = static_cast<std::size_t>(words[count - 1].end);
+  const auto limit = count < words.size() ? static_cast<std::size_t>(words[count].start)
+                                          : head.size();
+  while (end < limit) {
+    const auto [length, space] = next_character(head, end);
+    if (space) break;
+    end += length;
+  }
+  // Whitespace between the words, line breaks included, becomes one space.
+  std::string out;
+  bool space_before = false;
+  for (auto at = start; at < end;) {
+    const auto [length, space] = next_character(head, at);
+    if (space) {
+      space_before = true;
+    } else {
+      if (space_before && !out.empty()) out += ' ';
+      space_before = false;
+      out.append(head, at, length);
+    }
+    at += length;
+  }
+  return clean_title_text(out);
 }
 
 std::vector<std::string> deterministic_title_suggestions(const std::string& body) {

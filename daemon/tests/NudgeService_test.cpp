@@ -17,6 +17,7 @@
 #include "llm/LocalRunnerClient.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
+#include "text/IcuTextSegmenter.h"
 
 #include <git2.h>
 #include <openssl/sha.h>
@@ -492,6 +493,8 @@ TEST_CASE("NudgeService stock titles end the first sentence where segment does",
   // The first line, then its first sentence: not "Version 3" or "Version 3.5 uses e".
   REQUIRE(suggestions[0].get<std::string>().starts_with("Version 3.5 uses e.g. sockets. It is"));
   REQUIRE(suggestions[1] == "Version 3.5 uses e.g. sockets");
+  // The first five words, as written, which match the sentence: not "Version 5 uses e.g sockets".
+  REQUIRE(suggestions[2] == "Version 3.5 uses e.g. sockets Overview");
 }
 
 TEST_CASE("NudgeService cuts long stock titles between characters", "[ai][nudges]") {
@@ -532,6 +535,96 @@ TEST_CASE("NudgeService cuts long stock titles between characters", "[ai][nudges
   // The é doesn't fit, so it goes whole; the nudge was saved, so the titles serialised.
   REQUIRE(
       std::find(suggestions.begin(), suggestions.end(), nlohmann::json(ascii)) != suggestions.end()
+  );
+}
+
+TEST_CASE("NudgeService keeps a first-words title as written, on one line", "[ai][nudges]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto repo_dir = dir / "repo";
+  std::filesystem::create_directories(repo_dir / "cards");
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "proj-1", repo_dir.string());
+  insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
+  // The last word keeps what's attached to it; Unicode spaces and line separators close up.
+  const auto [body, title] = GENERATE(table<std::string, std::string>({
+      {"Notes on modern portable C++ projects", "Notes on modern portable C++"},
+      {"Writing services in modern C# today", "Writing services in modern C#"},
+      {"Alpha\xC2\xA0"
+       "beta\xE2\x80\xA8gamma delta epsilon zeta",
+       "Alpha beta gamma delta epsilon"},
+  }));
+  write_text(repo_dir / "cards/card-1.md", body);
+
+  holder::llm::LocalModelRunner runner;
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models.push_back({.name = "fake-title", .digest = "", .size = 1, .modified_at = ""});
+  runner.set_status_override_for_tests(status);
+  runner.set_stream_generate_override_for_tests([](const std::string&,
+                                                   const std::string&,
+                                                   const std::string&,
+                                                   const std::function<void(const std::string&)>&,
+                                                   std::string*) {
+    return false;
+  });
+
+  holder::llm::LocalRunnerClient local_runner_client(&runner);
+  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
+  holder::ai::NudgeService service(db, &runner_registry);
+  const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-as-written"
+  ));
+
+  REQUIRE(decision.nudge.has_value());
+  const auto suggestions = decision.nudge->meta_json["suggestions"];
+  // The é doesn't fit, so it goes whole; the nudge was saved, so the titles serialised.
+  REQUIRE(
+      std::find(suggestions.begin(), suggestions.end(), nlohmann::json(title)) != suggestions.end()
+  );
+}
+
+TEST_CASE("NudgeService ends a first-words title at the fifth of ICU's words", "[ai][nudges]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto repo_dir = dir / "repo";
+  std::filesystem::create_directories(repo_dir / "cards");
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "proj-1", repo_dir.string());
+  insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
+  // Chinese has no spaces, so only the segmenter's words bound the title. The daemon registers
+  // ICU's at startup; these tests otherwise use core's, so restore that after.
+  holder::contract::register_text_segmenter(holder::text::make_icu_text_segmenter());
+  struct Restore {
+    ~Restore() { holder::contract::register_text_segmenter(nullptr); }
+  } restore;
+  const std::string body = "今天北京天气晴朗我们想去公园散步";
+  const auto words = holder::text::make_icu_text_segmenter()->segment(body, std::nullopt).words;
+  REQUIRE(words.size() > 5);
+  const auto title = body.substr(0, static_cast<std::size_t>(words[4].end));
+  write_text(repo_dir / "cards/card-1.md", body);
+
+  holder::llm::LocalModelRunner runner;
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models.push_back({.name = "fake-title", .digest = "", .size = 1, .modified_at = ""});
+  runner.set_status_override_for_tests(status);
+  runner.set_stream_generate_override_for_tests([](const std::string&,
+                                                   const std::string&,
+                                                   const std::string&,
+                                                   const std::function<void(const std::string&)>&,
+                                                   std::string*) {
+    return false;
+  });
+
+  holder::llm::LocalRunnerClient local_runner_client(&runner);
+  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
+  holder::ai::NudgeService service(db, &runner_registry);
+  const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-unspaced")
+  );
+
+  REQUIRE(decision.nudge.has_value());
+  const auto suggestions = decision.nudge->meta_json["suggestions"];
+  // The é doesn't fit, so it goes whole; the nudge was saved, so the titles serialised.
+  REQUIRE(
+      std::find(suggestions.begin(), suggestions.end(), nlohmann::json(title)) != suggestions.end()
   );
 }
 
