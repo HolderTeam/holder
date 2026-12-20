@@ -69,6 +69,11 @@ std::optional<std::string> language_from_answer(
     InconclusiveWindows inconclusive
 );
 
+// The language [text]'s letters show by script alone, when most are Chinese, Japanese or Korean:
+// Korean when most are Hangul; Japanese when a quarter of the rest are kana; otherwise Chinese,
+// "zh-Hant" when more of its characters are Traditional than Simplified.
+std::optional<std::string> script_language(std::string_view text);
+
 // A title needs 24 bytes of letters: about 24 Latin letters, or 8 to 10 Chinese or Japanese.
 std::optional<std::string> detect_title_language(const std::string& title);
 
