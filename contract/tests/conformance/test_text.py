@@ -79,33 +79,42 @@ def test_the_daemon_limits_tokenize_bodies_and_core_does_not(transport):
         assert len(result["tokens"]) == 50_001
 
 
-# segment is core's alone until the daemon registers ICU's segmenter and serves it (#844).
-@pytest.fixture
-def core(tmp_path):
-    library = os.environ.get("HOLDER_LIBRARY")
-    if not library:
-        pytest.skip("set HOLDER_LIBRARY to run C text conformance")
-    core = Core(IR, library, tmp_path)
-    try:
-        yield core
-    finally:
-        core.close()
-
-
-def test_segment_without_a_host_divides_at_spaces_and_punctuation(core):
+# Over C nothing registers a segmenter, so core divides the text itself; the daemon registers
+# ICU's, which divides Chinese, Japanese and Thai into words too.
+def test_segment_gives_words_and_sentences_by_utf8_spans(transport):
     text = "Café au lait? It's 3.50 today."
-    result = core.call("segment", request={"text": text, "language": None})
+    result = transport.call("segment", request={"text": text, "language": None})
     encoded = text.encode()
 
     def pieces(spans):
         return [encoded[span["start"]:span["end"]].decode() for span in spans]
 
-    assert result["segmenter"] == "utf8proc"
+    if isinstance(transport, Http):
+        assert result["segmenter"].startswith("icu ")
+    else:
+        assert result["segmenter"] == "utf8proc"
     assert pieces(result["words"]) == ["Café", "au", "lait", "It's", "3.50", "today"]
     assert pieces(result["sentences"]) == ["Café au lait?", "It's 3.50 today."]
 
 
-def test_segment_rejects_an_empty_language(core):
+def test_the_daemon_divides_japanese_into_words(transport):
+    if not isinstance(transport, Http):
+        pytest.skip("core's own segmenter keeps a run of Japanese as one word")
+    result = transport.call("segment", request={"text": "今日は晴れです。", "language": "ja"})
+    assert result["segmenter"].startswith("icu ")
+    assert len(result["words"]) > 1
+
+
+def test_segment_rejects_an_empty_language(transport):
     with pytest.raises(OperationError) as error:
-        core.call("segment", request={"text": "a", "language": ""})
+        transport.call("segment", request={"text": "a", "language": ""})
     assert error.value.kind == "InvalidArgument"
+
+
+def test_the_daemon_limits_segment_bodies(transport):
+    if not isinstance(transport, Http):
+        pytest.skip("core's C API has no limit")
+    body = json.dumps({"text": "a " * 50_001, "language": None}).encode()
+    status, payload = transport.daemon.request("POST", "/text/segment", body)
+    assert status == 413
+    assert payload["error"]["code"] == "payload_too_large"

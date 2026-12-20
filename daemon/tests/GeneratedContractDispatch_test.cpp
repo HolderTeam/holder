@@ -529,6 +529,10 @@ Tokenization tokenize(const TokenizeRequest&) {
   dispatching->invoke("tokenize");
   return {};
 }
+Segmentation segment(const SegmentRequest&) {
+  dispatching->invoke("segment");
+  return {};
+}
 } // namespace holder::contract
 // NOLINTEND(performance-unnecessary-value-param)
 
@@ -2128,6 +2132,7 @@ TEST_CASE(
        "/text/tokenize",
        "{\"text\":\"a\",\"language\":null,\"scheme\":\"index\"}",
        {}},
+      {"segment", "POST", "/text/segment", "{\"text\":\"a\",\"language\":null}", {}},
   };
   for (const auto& route : routes) {
     CAPTURE(route.operation);
