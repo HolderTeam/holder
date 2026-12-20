@@ -681,6 +681,8 @@ object HolderNative {
             runCatching { team.holder.android.keyring.AndroidKeyringStore.registerWithNative(context) }
             // Android's C++ library has no time-zone database, so core's calendar asks java.time.
             team.holder.android.time.AndroidTimeZones.register()
+            // Core divides Chinese, Japanese and Thai into words only with ICU's dictionaries.
+            team.holder.android.text.AndroidTextSegmenter.register()
             // WorkManager can open the store in a fresh process before any Activity starts.
             GoogleDriveConnection.registerProvider(context)
             S3Connection.registerProvider(context)
