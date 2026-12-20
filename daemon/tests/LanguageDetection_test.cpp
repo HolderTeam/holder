@@ -39,3 +39,13 @@ TEST_CASE("A page in another script is classified from fewer letters", "[transla
       InconclusiveSourceLanguage
   );
 }
+
+TEST_CASE("Decomposed text is composed before it is classified", "[translation]") {
+  if (!source_language_detection_enabled()) SKIP("requires local language fingerprints");
+  // "도서관은 매일 아침 열람실을 엽니다" in NFD: libexttextcat knows only composed Hangul.
+  const std::string title = "\u1103\u1169\u1109\u1165\u1100\u116A\u11AB\u110B\u1173\u11AB "
+                            "\u1106\u1162\u110B\u1175\u11AF \u110B\u1161\u110E\u1175\u11B7 "
+                            "\u110B\u1167\u11AF\u1105\u1161\u11B7\u1109\u1175\u11AF\u110B"
+                            "\u1173\u11AF \u110B\u1167\u11B8\u1102\u1175\u1103\u1161";
+  CHECK(detect_title_language(title) == "ko");
+}
