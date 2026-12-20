@@ -124,7 +124,11 @@ std::string clean_title_text(std::string value) {
     value = trim_copy(value);
   }
   if (value.size() > max_title_bytes) {
-    value = trim_copy(value.substr(0, max_title_bytes));
+    // Cut at a character boundary: half a character can't be stored as JSON.
+    auto cut = max_title_bytes;
+    while (cut > 0 && (static_cast<unsigned char>(value[cut]) & 0xC0U) == 0x80U)
+      --cut;
+    value = trim_copy(value.substr(0, cut));
   }
   return value;
 }
