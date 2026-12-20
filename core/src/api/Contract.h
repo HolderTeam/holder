@@ -746,9 +746,10 @@ struct Span {
 struct Segmentation {
   std::string segmenter; ///< What divided the text: the host's segmenter, such as ICU's, or core's
                          ///< own fallback.
-  std::vector<Span> tokens; ///< Every run of the text that isn't whitespace: each word, number,
-                            ///< punctuation mark, symbol and emoji, as the segmenter divides them.
-                            ///< Only whitespace lies between them.
+  std::vector<Span>
+      tokens; ///< Every run of the text that isn't whitespace: each word, number, punctuation mark,
+              ///< symbol and emoji, as the segmenter divides them, with each keycap such as 1️⃣ a
+              ///< token of its own. Only whitespace lies between them.
   std::vector<Span> sentences; ///< Each sentence, without the spaces around it.
 };
 

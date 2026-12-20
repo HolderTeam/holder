@@ -26,6 +26,11 @@ struct TextSegments {
 /// Chinese, Japanese or Thai comes back as one word, which needs a dictionary to divide.
 TextSegments fallback_segments(std::string_view text);
 
+/// [tokens] of [text] with each keycap, such as 1️⃣, a token of its own. Word segmentation looks
+/// past a keycap's marks, so ICU and core's own segmenter both give "1️⃣2️⃣" and
+/// "Running1️⃣RUNS" as one token.
+std::vector<TextSpan> split_keycaps(std::string_view text, const std::vector<TextSpan>& tokens);
+
 enum class TokenKind { Word, Number, Punctuation, Symbol, Emoji };
 
 /// What a token is, from its characters: a word has a letter; a number has a digit and no letter;

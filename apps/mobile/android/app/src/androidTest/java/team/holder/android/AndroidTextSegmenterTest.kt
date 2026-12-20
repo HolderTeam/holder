@@ -61,6 +61,16 @@ class AndroidTextSegmenterTest {
     }
 
     @Test
+    fun coreDividesEachKeycapAndroidsIcuJoinsToItsNeighbours() {
+        AndroidTextSegmenter.register()
+        val text = "1️⃣2️⃣ Running1️⃣RUNS \u0600 x"
+        assertEquals(
+            listOf("1️⃣", "2️⃣", "Running", "1️⃣", "RUNS", "\u0600", "x"),
+            pieces(text, Text.segment(SegmentRequest(text, null)).tokens),
+        )
+    }
+
+    @Test
     fun aMalformedLanguageTagGivesTheRootLocaleAsInTheDaemon() {
         AndroidTextSegmenter.register()
         val text = "Mr. Smith left."
