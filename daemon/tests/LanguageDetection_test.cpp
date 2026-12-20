@@ -109,16 +109,29 @@ TEST_CASE(
 }
 
 TEST_CASE("Chinese, Japanese and Korean are told apart by script", "[translation]") {
-  CHECK(script_language("图书馆每天早上开放阅览室，欢迎来访的读者。") == "zh");
-  CHECK(script_language("圖書館每天早上開放閱覽室，歡迎來訪的讀者。") == "zh-Hant");
+  const std::string simplified = "图书馆每天早上开放阅览室，欢迎来访的读者。读者可以借书，也可以请"
+                                 "工作人员帮助查找资料。图书馆还保存报纸和有关地方历史的其他记录。";
+  const std::string traditional =
+      "圖書館每天早上開放閱覽室，歡迎來訪的讀者。讀者可以借書，也可以請"
+      "工作人員幫助查找資料。圖書館還保存報紙和有關地方歷史的其他記錄。";
+  CHECK(script_language(simplified) == "zh");
+  CHECK(script_language(traditional) == "zh-Hant");
   CHECK(script_language("図書館は毎朝閲覧室を開け、訪れる人を迎えます。") == "ja");
   CHECK(script_language("도서관은 매일 아침 열람실을 엽니다") == "ko");
   // A Japanese name in kana doesn't make Chinese text Japanese.
   CHECK(
-      script_language(
-          "山田（日语：やまだ たろう）是日本的作家，出生于东京，后来在大阪的大学学习文学和历史。"
-      ) == "zh"
+      script_language("山田（日语：やまだ たろう）是日本的作家，出生于东京，后来"
+                      "在大阪的大学学习文学和历史。他的作品被翻译成多种语言出版。") == "zh"
   );
+  // Characters both forms share leave the form undecided.
+  CHECK(
+      script_language("每天早上大家在公园里散步，有人跑步，有人打球，也有"
+                      "人唱歌跳舞。老人坐在山下喝茶，看着年青人在湖上拍照。") == either_chinese
+  );
+  // Short Han alone may be Japanese, whose 国 and 会 are Simplified Chinese too.
+  CHECK(script_language("東京都立中央図書館") == std::nullopt);
+  CHECK(script_language("国立国会図書館関西館") == std::nullopt);
+  CHECK(script_language(simplified.substr(0, 36)) == std::nullopt);
   // Text mostly in other scripts is left to libexttextcat.
   CHECK(script_language("The Tokyo office (東京) opens at nine.") == std::nullopt);
   CHECK(script_language("２０２３・・・") == std::nullopt);
@@ -141,5 +154,59 @@ TEST_CASE("Chinese libexttextcat can't place is classified by script", "[transla
   CHECK(detect_source_language({&simplified, 1}, InconclusiveWindows::Skip, evidence) == "zh");
   CHECK(
       detect_source_language({&traditional, 1}, InconclusiveWindows::Skip, evidence) == "zh-Hant"
+  );
+}
+
+TEST_CASE("A Japanese title in kanji alone isn't taken for Chinese", "[translation]") {
+  if (!source_language_detection_enabled()) SKIP("requires local language fingerprints");
+  CHECK(detect_title_language("東京都立中央図書館") == std::nullopt);
+  CHECK(detect_title_language("国立国会図書館関西館") == std::nullopt);
+}
+
+TEST_CASE("A Chinese page of shared characters agrees with either form", "[translation]") {
+  if (!source_language_detection_enabled()) SKIP("requires local language fingerprints");
+  const holder::contract::ExtractionPage traditional{
+      1,
+      "圖書館每天早上開放閱覽室，歡迎來訪的讀者。讀者可以借書，也可以請"
+      "工作人員幫助查找資料。圖書館還保存報紙和有關地方歷史的其他記錄。"
+  };
+  const holder::contract::ExtractionPage shared{
+      2,
+      "每天早上大家在公园里散步，有人跑步，有人打球，也有"
+      "人唱歌跳舞。老人坐在山下喝茶，看着年青人在湖上拍照。"
+  };
+  LanguageDetectionEvidence evidence;
+  const std::vector pages{traditional, shared};
+  CHECK(detect_source_language(pages, InconclusiveWindows::SkipMinority, evidence) == "zh-Hant");
+  // Alone, it is most likely Simplified.
+  CHECK(detect_source_language({&shared, 1}, InconclusiveWindows::Skip, evidence) == "zh");
+}
+
+TEST_CASE("SkipMinority counts pages, not windows", "[translation]") {
+  if (!source_language_detection_enabled()) SKIP("requires local language fingerprints");
+  std::string english;
+  for (int i = 0; i < 4; ++i)
+    english += "The committee met on Tuesday to discuss the proposed budget for the coming year. "
+               "Several members argued that the library should receive more money, because the "
+               "number of visitors has grown steadily since the new building opened. Others wanted "
+               "to spend the surplus on repairing the roads and improving the parks. After a long "
+               "debate, they agreed to publish a report next month and invite residents to comment "
+               "on it. ";
+  const std::string catalogue =
+      "ISBN ISSN TIFF JPEG PDF PNG XML HTML CSV ISSN ISBN JPEG TIFF CSV PDF XML PNG HTML HTML XML "
+      "ISBN ISSN PNG JPEG CSV TIFF PDF ISBN PDF TIFF PNG ISSN HTML JPEG CSV XML JPEG CSV ISBN PDF "
+      "HTML ISSN XML TIFF PNG";
+  // The long English page gives three windows; the catalogue pages one each.
+  const std::vector<holder::contract::ExtractionPage> pages{
+      {1, english},
+      {2, catalogue},
+      {3, catalogue}
+  };
+  LanguageDetectionEvidence evidence;
+  CHECK(detect_source_language(pages, InconclusiveWindows::Skip, evidence) == "en");
+  CHECK(evidence.inconclusive_windows == 2);
+  CHECK_THROWS_AS(
+      detect_source_language(pages, InconclusiveWindows::SkipMinority, evidence),
+      InconclusiveSourceLanguage
   );
 }

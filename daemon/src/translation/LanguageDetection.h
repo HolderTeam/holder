@@ -26,8 +26,8 @@ struct InconclusiveSourceLanguage : SourceLanguageError {
 };
 
 // A window libexttextcat can't classify is skipped; windows that disagree are still refused.
-// SkipMinority also refuses when fewer than half of the windows examined are conclusive, so one
-// readable page doesn't decide for a document libexttextcat can't otherwise read.
+// SkipMinority also refuses when fewer than half of the pages examined have a conclusive window,
+// so one readable page doesn't decide for a document libexttextcat can't otherwise read.
 enum class InconclusiveWindows { Skip, SkipMinority, SkipWithEnglishPreference };
 
 struct LanguageDetectionEvidence {
@@ -69,9 +69,13 @@ std::optional<std::string> language_from_answer(
     InconclusiveWindows inconclusive
 );
 
+// What script_language gives for Chinese with no more Traditional than Simplified characters.
+inline constexpr std::string_view either_chinese = "zh-*";
+
 // The language [text]'s letters show by script alone, when most are Chinese, Japanese or Korean:
-// Korean when most are Hangul; Japanese when a quarter of the rest are kana; otherwise Chinese,
-// "zh-Hant" when more of its characters are Traditional than Simplified.
+// Korean when most are Hangul; Japanese when a quarter of the rest are kana; otherwise Chinese
+// once there are 20 Han characters, as short Han may be Japanese: "zh-Hant" when more of them are
+// Traditional than Simplified, "zh" when fewer, and either_chinese when neither.
 std::optional<std::string> script_language(std::string_view text);
 
 // A title needs 24 bytes of letters: about 24 Latin letters, or 8 to 10 Chinese or Japanese.
