@@ -224,6 +224,7 @@ std::string SourceLanguageDetector::detect(
 
   // Check all windows on up to three representative pages.
   std::string language;
+  std::size_t conclusive = 0;
   const std::array<std::size_t, 3> positions{0, samples.size() / 2, samples.size() - 1};
   std::size_t previous = samples.size();
   for (const auto position : positions) {
@@ -236,6 +237,7 @@ std::string SourceLanguageDetector::detect(
         ++evidence.inconclusive_windows;
         continue;
       }
+      ++conclusive;
       if (language.empty())
         language = std::move(*guess);
       else if (*guess != language)
@@ -245,7 +247,9 @@ std::string SourceLanguageDetector::detect(
     }
     previous = position;
   }
-  if (language.empty()) throw InconclusiveSourceLanguage(undetermined);
+  if (language.empty() || (inconclusive == InconclusiveWindows::SkipMinority &&
+                           conclusive < evidence.inconclusive_windows))
+    throw InconclusiveSourceLanguage(undetermined);
   return language;
 #else
   (void)pages;

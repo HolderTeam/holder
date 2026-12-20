@@ -90,6 +90,16 @@ TEST_CASE(
   const std::vector skipped{russian, chinese};
   CHECK(detect_source_language(skipped, InconclusiveWindows::Skip, evidence) == "ru");
   CHECK(evidence.inconclusive_windows == 1);
+  // SkipMinority refuses once fewer than half of the windows are conclusive.
+  CHECK(detect_source_language(skipped, InconclusiveWindows::SkipMinority, evidence) == "ru");
+  auto chinese_again = chinese;
+  chinese_again.page_number = 3;
+  const std::vector mostly_unread{russian, chinese, chinese_again};
+  CHECK(detect_source_language(mostly_unread, InconclusiveWindows::Skip, evidence) == "ru");
+  CHECK_THROWS_AS(
+      detect_source_language(mostly_unread, InconclusiveWindows::SkipMinority, evidence),
+      InconclusiveSourceLanguage
+  );
   const std::vector disagreeing{russian, german};
   CHECK_THROWS_AS(
       detect_source_language(disagreeing, InconclusiveWindows::Skip, evidence),

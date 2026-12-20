@@ -26,7 +26,9 @@ struct InconclusiveSourceLanguage : SourceLanguageError {
 };
 
 // A window libexttextcat can't classify is skipped; windows that disagree are still refused.
-enum class InconclusiveWindows { Skip, SkipWithEnglishPreference };
+// SkipMinority also refuses when fewer than half of the windows examined are conclusive, so one
+// readable page doesn't decide for a document libexttextcat can't otherwise read.
+enum class InconclusiveWindows { Skip, SkipMinority, SkipWithEnglishPreference };
 
 struct LanguageDetectionEvidence {
   std::vector<int> examined_pages;
