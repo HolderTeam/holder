@@ -22,9 +22,9 @@ def register(contract: Contract) -> None:
         The caller chooses the language. Null asks for processing without one; core never
         substitutes a device setting such as the primary language. index splits and normalises
         text as Holder's search index does, so its normalised tokens are the terms search
-        matches. It does not depend on language and reports none. stems takes the words segment
-        finds, case-folds them and reduces them with Snowball's stemmer for the language's primary
-        subtag, keeping accents, which the stemmers need.
+        matches. It does not depend on language and reports none. words takes the words segment
+        finds for the language and case-folds them. stems also reduces them with Snowball's
+        stemmer for the language's primary subtag, keeping accents, which the stemmers need.
         """
 
     @contract.route("POST", "/text/segment", context="none", responses={

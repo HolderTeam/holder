@@ -8,8 +8,8 @@ GET /projects/p1/cards/c1
   200 get_card {"data":{"card_id":"c1","content":"Intro #draft","created_at":1793000000,"deleted_at":null,"parent_card_id":null,"project_id":"p1","rel_path":"cards/c1.md","removable_tags":[],"sort_key":0.0,"tag_occurrences":[{"byte_end":12,"byte_start":6,"tag":"draft"}],"tags":["draft"],"title":"Thesis","updated_at":1793000000},"ok":true}
 POST /text/tokenize {"text": "a b", "language": null, "scheme": "index"}
   200 tokenize {"data":{"language":null,"scheme":"index","tokens":[]},"ok":true}
-POST /text/tokenize {"text": "a b", "language": null, "scheme": "words"}
-  400 tokenize {"error":{"code":"invalid_argument","message":"scheme must be one of index, stems"},"ok":false}
+POST /text/tokenize {"text": "a b", "language": null, "scheme": "lemmas"}
+  400 tokenize {"error":{"code":"invalid_argument","message":"scheme must be one of index, words, stems"},"ok":false}
 POST /text/tokenize {"text": "a b", "scheme": "index"}
   400 tokenize {"error":{"code":"invalid_argument","message":"language is required"},"ok":false}
 GET /projects/p1/cards/c%31

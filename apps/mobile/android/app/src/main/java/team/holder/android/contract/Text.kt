@@ -4,12 +4,14 @@ package team.holder.android.contract
 /** The scheme that produced the tokens. */
 enum class TokenizationScheme(val value: String) {
     INDEX("index"),
+    WORDS("words"),
     STEMS("stems"),
 }
 
 /** The scheme to split and normalise with. */
 enum class TokenizeRequestScheme(val value: String) {
     INDEX("index"),
+    WORDS("words"),
     STEMS("stems"),
 }
 
@@ -21,7 +23,7 @@ data class Token(
     val end: Int,
     /** The token as it appears in the input. */
     val text: String,
-    /** The token as the scheme compares it. index keeps at most the whole characters within the first 32,768 bytes, the most of a term search stores. stems gives the word case-folded, then stemmed when the language has a stemmer. */
+    /** The token as the scheme compares it. index keeps at most the whole characters within the first 32,768 bytes, the most of a term search stores. words gives the word case-folded; stems gives it case-folded, then stemmed when the language has a stemmer. */
     val normalized: String,
 )
 
@@ -29,7 +31,7 @@ data class Token(
 data class Tokenization(
     /** The scheme that produced the tokens. */
     val scheme: TokenizationScheme,
-    /** The language the scheme used, or null when it processed the text without one: stems reports null when no language was given or none of its stemmers knows it. */
+    /** The language the scheme used, or null when it processed the text without one: words reports the language it gave the segmenter, and stems reports null when no language was given or none of its stemmers knows it. */
     val language: String? = null,
     /** Every token, in input order. */
     val tokens: List<Token>,
@@ -82,9 +84,9 @@ object Text {
      * The caller chooses the language. Null asks for processing without one; core never
      * substitutes a device setting such as the primary language. index splits and normalises
      * text as Holder's search index does, so its normalised tokens are the terms search
-     * matches. It does not depend on language and reports none. stems takes the words segment
-     * finds, case-folds them and reduces them with Snowball's stemmer for the language's primary
-     * subtag, keeping accents, which the stemmers need.
+     * matches. It does not depend on language and reports none. words takes the words segment
+     * finds for the language and case-folds them. stems also reduces them with Snowball's
+     * stemmer for the language's primary subtag, keeping accents, which the stemmers need.
      */
     external fun tokenize(
         request: TokenizeRequest,

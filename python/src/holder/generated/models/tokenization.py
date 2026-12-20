@@ -21,8 +21,10 @@ class Tokenization:
 
     Attributes:
         scheme (TokenScheme):
-        language (None | str): The language the scheme used, or null when it processed the text without one: stems
-            reports null when no language was given or none of its stemmers knows it.
+        language (None | str): The language the scheme used, or null when it processed the text without one: words
+            reports
+            the language it gave the segmenter, and stems reports null when no language was given or none
+            of its stemmers knows it.
         tokens (list[Token]): Every token, in input order.
     """
 

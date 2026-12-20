@@ -79,6 +79,15 @@ def test_the_daemon_limits_tokenize_bodies_and_core_does_not(transport):
         assert len(result["tokens"]) == 50_001
 
 
+def test_tokenize_words_case_folds_without_stemming(transport):
+    result = transport.call("tokenize", request={"text": "Straße RUNNING runs", "language": "en",
+                                                 "scheme": "words"})
+    assert result["scheme"] == "words"
+    assert result["language"] == "en"
+    assert [token["normalized"] for token in result["tokens"]] == ["strasse", "running", "runs"]
+    assert [token["text"] for token in result["tokens"]] == ["Straße", "RUNNING", "runs"]
+
+
 def test_tokenize_stems_words_in_the_given_language(transport):
     result = transport.call("tokenize", request={"text": "Running RUNS ran", "language": "en-GB",
                                                  "scheme": "stems"})
