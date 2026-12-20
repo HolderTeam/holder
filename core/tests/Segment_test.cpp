@@ -70,6 +70,11 @@ TEST_CASE("core's segmenter finds words as Unicode text segmentation does", "[te
       words("cafe\xCC\x81 + \xF0\x9F\x98\x80 \xC3\xA9t\xC3\xA9") ==
       std::vector<std::string>{"cafe\xCC\x81", "\xC3\xA9t\xC3\xA9"}
   );
+  // A combining accent doesn't hide the letter before it from a join.
+  CHECK(
+      words("cafe\xCC\x81's caf\xC3\xA9's") ==
+      std::vector<std::string>{"cafe\xCC\x81's", "caf\xC3\xA9's"}
+  );
   // Without a dictionary, a run of Japanese is one word.
   CHECK(words("今日は晴れ。") == std::vector<std::string>{"今日は晴れ"});
 }
@@ -91,6 +96,7 @@ TEST_CASE("core's segmenter finds sentences as Unicode text segmentation does", 
   CHECK(
       sentences("今日は晴れ。明日は雨。") == std::vector<std::string>{"今日は晴れ。", "明日は雨。"}
   );
+  CHECK(sentences("はい!？次です。") == std::vector<std::string>{"はい!？", "次です。"});
   CHECK(sentences("Title\r\nBody text\n\n") == std::vector<std::string>{"Title", "Body text"});
   CHECK(sentences(" \n ").empty());
 }
@@ -117,6 +123,9 @@ TEST_CASE("a registered segmenter divides the text, with its spans checked", "[t
     register_text_segmenter(std::make_shared<FixedSegmenter>(Segmentation{"bad", bad, {}}));
     CHECK_THROWS_AS(segment({"ab cd", std::nullopt}), std::runtime_error);
   }
+  // The contract requires a name; a C++ host doesn't pass through the C adapter's check.
+  register_text_segmenter(std::make_shared<FixedSegmenter>(Segmentation{"", {}, {}}));
+  CHECK_THROWS_AS(segment({"ab cd", std::nullopt}), std::runtime_error);
   register_text_segmenter(std::make_shared<FixedSegmenter>(Segmentation{"bad", {}, {{0, 1}}}));
   CHECK_THROWS_AS(segment({"\xC3\xA9", std::nullopt}), std::runtime_error);
 

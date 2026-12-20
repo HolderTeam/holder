@@ -93,20 +93,27 @@ std::vector<TextSpan> words(const std::vector<Character>& text) {
       continue;
     }
     const auto start = text[i].start;
-    std::size_t last = i++;
+    // The word's last character, and its last base character: a combining mark extends the word
+    // but belongs to the character before it, so joins look past it, as in "cafe\u0301's".
+    std::size_t last = i;
+    std::size_t base = i++;
     while (i < text.size()) {
       const auto& c = text[i];
-      if (starts_word(c) || mark(c.category)) {
+      if (starts_word(c)) {
+        last = base = i++;
+        continue;
+      }
+      if (mark(c.category)) {
         last = i++;
         continue;
       }
       if (i + 1 >= text.size()) break;
-      const auto before = text[last].category;
+      const auto before = text[base].category;
       const auto after = text[i + 1].category;
       const bool between_letters = letter(before) && letter(after) && joins_letters(c.code);
       const bool between_digits = digit(before) && digit(after) && joins_digits(c.code);
       if (!between_letters && !between_digits) break;
-      last = i + 1;
+      last = base = i + 1;
       i += 2;
     }
     out.push_back({start, text[last].end});
@@ -138,12 +145,15 @@ std::vector<TextSpan> sentences(const std::vector<Character>& text) {
       continue;
     }
     // The stop, any further stops, then closing quotes or brackets, as in `"Really?!" she said`.
+    // Any Chinese or Japanese stop in the run ends the sentence without a space, as in "!？".
+    bool ideographic = ideographic_stop(c.code);
     std::size_t next = i + 1;
     while (next < text.size() && (sentence_stop(text[next].code) || closes(text[next]))) {
+      ideographic = ideographic || ideographic_stop(text[next].code);
       current.end = text[next].end;
       ++next;
     }
-    bool ends = next == text.size() || ideographic_stop(c.code);
+    bool ends = next == text.size() || ideographic;
     if (!ends && space(text[next])) {
       // A full stop before a lower-case word is an abbreviation, as in "e.g. this" (UAX #29 SB8).
       auto word = next;
