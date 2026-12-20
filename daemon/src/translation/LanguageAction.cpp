@@ -63,7 +63,7 @@ std::string resolve_source_language(
           [pages] {
             return pages;
           },
-          InconclusiveWindows::Skip
+          InconclusiveWindows::SkipMinority
       )},
       stop
   );
