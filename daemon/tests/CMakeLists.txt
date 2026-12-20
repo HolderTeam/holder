@@ -85,6 +85,7 @@ add_executable(holder_daemon_tests
   HttpResources_test.cpp
   PdfExtraction_test.cpp
   TranslationPreview_test.cpp
+  LanguageDetection_test.cpp
   GoogleDriveOAuthRoutes_test.cpp
   HttpMcp_test.cpp
   HttpTrash_test.cpp
