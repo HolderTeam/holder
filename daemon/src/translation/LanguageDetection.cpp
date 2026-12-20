@@ -226,6 +226,10 @@ std::optional<std::string> script_language(std::string_view text) {
   if (hangul > han + kana) return "ko";
   // Japanese is mostly kana; Chinese may quote a Japanese name in it.
   if (kana * 4 >= han + kana) return "ja";
+  // Short text in Han alone may be Japanese, such as 国立国会図書館関西館, whose 国 and 会 are
+  // Simplified Chinese too. Longer Japanese is rarely so short of kana.
+  if (han < 20) return std::nullopt;
+  if (traditional == simplified) return std::string(either_chinese);
   return traditional > simplified ? "zh-Hant" : "zh";
 }
 
@@ -303,14 +307,28 @@ std::string SourceLanguageDetector::detect(
       );
   }
 
+  // Whether [guess] agrees with the language so far: Chinese of either form agrees with both,
+  // taking whichever form another window shows.
+  const auto chinese = [](std::string_view code) {
+    return code == "zh" || code == "zh-Hant" || code == either_chinese;
+  };
+  const auto agrees = [&](std::string& language, std::string guess) {
+    if (language.empty() || (language == either_chinese && chinese(guess))) {
+      language = std::move(guess);
+      return true;
+    }
+    return guess == language || (guess == either_chinese && chinese(language));
+  };
+
   // Check all windows on up to three representative pages.
   std::string language;
-  std::size_t conclusive = 0;
+  std::size_t conclusive_pages = 0;
   const std::array<std::size_t, 3> positions{0, samples.size() / 2, samples.size() - 1};
   std::size_t previous = samples.size();
   for (const auto position : positions) {
     if (position == previous) continue;
     evidence.examined_pages.push_back(samples[position].page);
+    bool conclusive = false;
     for (const auto& window : samples[position].windows) {
       if (window.empty()) continue;
       auto guess = classify(classifier_.get(), window, inconclusive);
@@ -318,20 +336,21 @@ std::string SourceLanguageDetector::detect(
         ++evidence.inconclusive_windows;
         continue;
       }
-      ++conclusive;
-      if (language.empty())
-        language = std::move(*guess);
-      else if (*guess != language)
+      conclusive = true;
+      if (!agrees(language, std::move(*guess)))
         throw ConflictingSourceLanguage(
             "Could not determine the source language because samples disagree. Choose it explicitly."
         );
     }
+    if (conclusive) ++conclusive_pages;
     previous = position;
   }
+  // Pages, not windows, count: one long page has three windows.
   if (language.empty() || (inconclusive == InconclusiveWindows::SkipMinority &&
-                           conclusive < evidence.inconclusive_windows))
+                           2 * conclusive_pages < evidence.examined_pages.size()))
     throw InconclusiveSourceLanguage(undetermined);
-  return language;
+  // Chinese whose form nothing showed is most likely Simplified.
+  return language == either_chinese ? "zh" : language;
 #else
   (void)pages;
   (void)inconclusive;
