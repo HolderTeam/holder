@@ -194,4 +194,25 @@ bool valid_text(std::string_view text) {
   return true;
 }
 
+std::size_t letter_count(std::string_view text) {
+  const auto* bytes = reinterpret_cast<const utf8proc_uint8_t*>(text.data());
+  std::size_t count = 0;
+  std::size_t offset = 0;
+  while (offset < text.size()) {
+    utf8proc_int32_t code = 0;
+    const auto length = utf8proc_iterate(
+        bytes + offset,
+        static_cast<utf8proc_ssize_t>(text.size() - offset),
+        &code
+    );
+    if (length <= 0) {
+      ++offset;
+      continue;
+    }
+    if (letter(utf8proc_category(code))) ++count;
+    offset += static_cast<std::size_t>(length);
+  }
+  return count;
+}
+
 } // namespace holder::text

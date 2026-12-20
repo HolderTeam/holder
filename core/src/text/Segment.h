@@ -27,4 +27,9 @@ TextSegments fallback_segments(std::string_view text);
 /// Whether [text] is valid UTF-8 without NUL characters.
 bool valid_text(std::string_view text);
 
+/// How many of [text]'s code points are Unicode letters (categories L*), without normalising it.
+/// Combining marks, other characters and invalid bytes count as none, so é counts one either way;
+/// but decomposed Hangul is letters too, so "한글" counts two composed and six decomposed.
+std::size_t letter_count(std::string_view text);
+
 } // namespace holder::text
