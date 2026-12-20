@@ -27,6 +27,7 @@
 #include <spdlog/spdlog.h>
 #include <sstream>
 #include <string_view>
+#include <vector>
 
 namespace holder::ai {
 namespace {
@@ -307,18 +308,30 @@ std::string first_sentence(const std::string& text) {
 }
 
 std::string first_words_title(const std::string& text, std::size_t max_words) {
-  std::istringstream words(text);
-  std::ostringstream out;
-  std::string word;
-  std::size_t count = 0;
-  while (words >> word && count < max_words) {
-    word = clean_title_text(word);
-    if (word.empty()) continue;
-    if (count > 0) out << ' ';
-    out << word;
-    ++count;
+  // The text from the first word segment finds to the last wanted, as written, so "3.5" and
+  // "e.g." keep their stops; whitespace between them, line breaks included, becomes one space.
+  std::vector<holder::contract::Span> words;
+  try {
+    words = holder::contract::segment({text, std::nullopt}).words;
+  } catch (const std::exception&) {
+    return "";
   }
-  return clean_title_text(out.str());
+  if (words.empty()) return "";
+  const auto& last = words[std::min(words.size(), max_words) - 1];
+  const auto start = static_cast<std::size_t>(words.front().start);
+  std::string out;
+  bool space = false;
+  for (const char c :
+       std::string_view(text).substr(start, static_cast<std::size_t>(last.end) - start)) {
+    if (std::isspace(static_cast<unsigned char>(c))) {
+      space = true;
+      continue;
+    }
+    if (space) out += ' ';
+    space = false;
+    out += c;
+  }
+  return clean_title_text(out);
 }
 
 std::vector<std::string> deterministic_title_suggestions(const std::string& body) {

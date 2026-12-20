@@ -492,6 +492,8 @@ TEST_CASE("NudgeService stock titles end the first sentence where segment does",
   // The first line, then its first sentence: not "Version 3" or "Version 3.5 uses e".
   REQUIRE(suggestions[0].get<std::string>().starts_with("Version 3.5 uses e.g. sockets. It is"));
   REQUIRE(suggestions[1] == "Version 3.5 uses e.g. sockets");
+  // The first five words, as written, which match the sentence: not "Version 5 uses e.g sockets".
+  REQUIRE(suggestions[2] == "Version 3.5 uses e.g. sockets Overview");
 }
 
 TEST_CASE("NudgeService cuts long stock titles between characters", "[ai][nudges]") {
