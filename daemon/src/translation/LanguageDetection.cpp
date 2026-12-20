@@ -40,6 +40,22 @@ std::string_view sample(std::string_view text, std::size_t start) {
   return text.substr(start, end - start);
 }
 
+// [text] composed (NFC), as libexttextcat's fingerprints are: it recognises no decomposed Korean.
+// Text utf8proc can't normalise is returned as it is.
+std::string composed(std::string_view text) {
+  utf8proc_uint8_t* normalized = nullptr;
+  const auto length = utf8proc_map(
+      reinterpret_cast<const utf8proc_uint8_t*>(text.data()),
+      static_cast<utf8proc_ssize_t>(text.size()),
+      &normalized,
+      static_cast<utf8proc_option_t>(UTF8PROC_STABLE | UTF8PROC_COMPOSE)
+  );
+  if (length < 0) return std::string(text);
+  std::string out(reinterpret_cast<const char*>(normalized), static_cast<std::size_t>(length));
+  std::free(normalized);
+  return out;
+}
+
 // The UTF-8 bytes of [text]'s letters (categories L*). libexttextcat scores byte sequences, so a
 // Chinese letter counts about three times a Latin one, much as the classifier weighs them; digits
 // and punctuation count nothing. Measured against other gates on #853.
@@ -160,22 +176,26 @@ std::string SourceLanguageDetector::detect(
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
   struct Sample {
     int page;
-    std::array<std::string_view, 3> windows;
+    std::array<std::string, 3> windows;
   };
   std::vector<Sample> samples;
   for (const auto& page : pages) {
-    std::array<std::string_view, 3> windows{sample(page.text, 0), {}, {}};
+    std::array<std::string_view, 3> cuts{sample(page.text, 0), {}, {}};
     if (page.text.size() > sample_bytes) {
       if (page.text.size() >= 2 * sample_bytes)
-        windows[1] = sample(page.text, (page.text.size() - sample_bytes) / 2);
-      windows[2] = sample(page.text, page.text.size() - sample_bytes);
+        cuts[1] = sample(page.text, (page.text.size() - sample_bytes) / 2);
+      cuts[2] = sample(page.text, page.text.size() - sample_bytes);
     }
-    for (auto& window : windows)
-      if (letter_bytes(window) < minimum_letter_bytes) window = {};
-    if (std::ranges::any_of(windows, [](auto window) {
+    std::array<std::string, 3> windows;
+    for (std::size_t i = 0; i < cuts.size(); ++i)
+      if (!cuts[i].empty()) {
+        windows[i] = composed(cuts[i]);
+        if (letter_bytes(windows[i]) < minimum_letter_bytes) windows[i].clear();
+      }
+    if (std::ranges::any_of(windows, [](const auto& window) {
           return !window.empty();
         }))
-      samples.push_back({page.page_number, windows});
+      samples.push_back({page.page_number, std::move(windows)});
   }
   if (samples.empty()) throw InconclusiveSourceLanguage(undetermined);
 
@@ -201,7 +221,7 @@ std::string SourceLanguageDetector::detect(
   for (const auto position : positions) {
     if (position == previous) continue;
     evidence.examined_pages.push_back(samples[position].page);
-    for (const auto window : samples[position].windows) {
+    for (const auto& window : samples[position].windows) {
       if (window.empty()) continue;
       auto guess = classify(classifier_.get(), window, inconclusive);
       if (!guess) {
