@@ -209,6 +209,12 @@ add_executable(holder_core_tests
   Uuid_test.cpp
 )
 
+# The tests hold UTF-8 text, such as Japanese, in string literals; without this MSVC reads them
+# in the system code page.
+if(MSVC)
+  target_compile_options(holder_core_tests PRIVATE /utf-8)
+endif()
+
 target_link_libraries(holder_core_tests PRIVATE
   Holder::Core
 )
