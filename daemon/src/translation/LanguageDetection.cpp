@@ -85,7 +85,8 @@ std::size_t letter_bytes(std::string_view text) {
 std::optional<std::string> classify(
     void* classifier,
     std::string_view sample_text,
-    InconclusiveWindows inconclusive
+    InconclusiveWindows inconclusive,
+    HanAlone han_alone
 ) {
   // Older libexttextcat builds expect a NUL-terminated input even when given a length.
   const std::string input(sample_text);
@@ -93,7 +94,7 @@ std::optional<std::string> classify(
   if (auto language = language_from_answer(output ? output : "", inconclusive)) return language;
   // libexttextcat rarely recognises Chinese and often not Japanese: its fingerprints of them are
   // too small for scripts of thousands of characters (#878).
-  return script_language(sample_text);
+  return script_language(sample_text, han_alone);
 }
 
 std::filesystem::path fingerprint_directory() {
@@ -187,7 +188,7 @@ bool between(utf8proc_int32_t code, utf8proc_int32_t first, utf8proc_int32_t las
 
 } // namespace
 
-std::optional<std::string> script_language(std::string_view text) {
+std::optional<std::string> script_language(std::string_view text, HanAlone han_alone) {
   std::size_t han = 0, kana = 0, hangul = 0, other = 0, simplified = 0, traditional = 0;
   const auto* bytes = reinterpret_cast<const utf8proc_uint8_t*>(text.data());
   std::size_t offset = 0;
@@ -228,7 +229,7 @@ std::optional<std::string> script_language(std::string_view text) {
   if (kana * 4 >= han + kana) return "ja";
   // Short text in Han alone may be Japanese, such as 国立国会図書館関西館, whose 国 and 会 are
   // Simplified Chinese too. Longer Japanese is rarely so short of kana.
-  if (han < 20) return std::nullopt;
+  if (han_alone == HanAlone::Undecided || han < 20) return std::nullopt;
   if (traditional == simplified) return std::string(either_chinese);
   return traditional > simplified ? "zh-Hant" : "zh";
 }
@@ -263,7 +264,8 @@ std::string SourceLanguageDetector::detect(
     std::span<const holder::contract::ExtractionPage> pages,
     InconclusiveWindows inconclusive,
     LanguageDetectionEvidence& evidence,
-    std::size_t minimum_letter_bytes
+    std::size_t minimum_letter_bytes,
+    HanAlone han_alone
 ) {
   evidence = {};
 #ifdef HOLDER_LANGUAGE_FINGERPRINTS_DIR
@@ -331,7 +333,7 @@ std::string SourceLanguageDetector::detect(
     bool conclusive = false;
     for (const auto& window : samples[position].windows) {
       if (window.empty()) continue;
-      auto guess = classify(classifier_.get(), window, inconclusive);
+      auto guess = classify(classifier_.get(), window, inconclusive, han_alone);
       if (!guess) {
         ++evidence.inconclusive_windows;
         continue;
@@ -355,6 +357,7 @@ std::string SourceLanguageDetector::detect(
   (void)pages;
   (void)inconclusive;
   (void)minimum_letter_bytes;
+  (void)han_alone;
   throw SourceLanguageError(
       "Language detection is unavailable on this daemon. Choose a source language."
   );
@@ -365,8 +368,13 @@ std::optional<std::string> detect_title_language(const std::string& title) {
   const holder::contract::ExtractionPage sample{1, title};
   LanguageDetectionEvidence evidence;
   try {
-    return SourceLanguageDetector{}
-        .detect({&sample, 1}, InconclusiveWindows::SkipWithEnglishPreference, evidence, 24);
+    return SourceLanguageDetector{}.detect(
+        {&sample, 1},
+        InconclusiveWindows::SkipWithEnglishPreference,
+        evidence,
+        24,
+        HanAlone::Undecided
+    );
   } catch (const SourceLanguageError&) {
     return std::nullopt;
   }

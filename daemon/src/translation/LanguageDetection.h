@@ -37,6 +37,11 @@ struct LanguageDetectionEvidence {
 
 bool source_language_detection_enabled();
 
+// What Han without enough kana to be Japanese is taken for. Chinese for a page, as Japanese prose
+// is rarely so short of kana; undecided for a title, which may be a Japanese name in kanji alone,
+// such as 東京都立中央図書館.
+enum class HanAlone { Chinese, Undecided };
+
 // Owns one fingerprint classifier for a scan. Each detect call considers only its own pages.
 class SourceLanguageDetector {
  public:
@@ -47,7 +52,8 @@ class SourceLanguageDetector {
       LanguageDetectionEvidence& evidence,
       // A window needs this many bytes of letters to be classified: about 120 Latin letters, or
       // 40 to 60 in other scripts.
-      std::size_t minimum_letter_bytes = 120
+      std::size_t minimum_letter_bytes = 120,
+      HanAlone han_alone = HanAlone::Chinese
   );
 
  private:
@@ -74,9 +80,13 @@ inline constexpr std::string_view either_chinese = "zh-*";
 
 // The language [text]'s letters show by script alone, when most are Chinese, Japanese or Korean:
 // Korean when most are Hangul; Japanese when a quarter of the rest are kana; otherwise Chinese
-// once there are 20 Han characters, as short Han may be Japanese: "zh-Hant" when more of them are
-// Traditional than Simplified, "zh" when fewer, and either_chinese when neither.
-std::optional<std::string> script_language(std::string_view text);
+// once there are 20 Han characters, as short Han may be Japanese, unless [han_alone] is Undecided:
+// "zh-Hant" when more of them are Traditional than Simplified, "zh" when fewer, and
+// either_chinese when neither.
+std::optional<std::string> script_language(
+    std::string_view text,
+    HanAlone han_alone = HanAlone::Chinese
+);
 
 // A title needs 24 bytes of letters: about 24 Latin letters, or 8 to 10 Chinese or Japanese.
 std::optional<std::string> detect_title_language(const std::string& title);

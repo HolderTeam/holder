@@ -132,6 +132,11 @@ TEST_CASE("Chinese, Japanese and Korean are told apart by script", "[translation
   CHECK(script_language("東京都立中央図書館") == std::nullopt);
   CHECK(script_language("国立国会図書館関西館") == std::nullopt);
   CHECK(script_language(simplified.substr(0, 36)) == std::nullopt);
+  // A title asks for Han alone to stay undecided, however long.
+  CHECK(script_language(simplified, HanAlone::Undecided) == std::nullopt);
+  CHECK(
+      script_language("図書館は毎朝閲覧室を開け、訪れる人を迎えます。", HanAlone::Undecided) == "ja"
+  );
   // Text mostly in other scripts is left to libexttextcat.
   CHECK(script_language("The Tokyo office (東京) opens at nine.") == std::nullopt);
   CHECK(script_language("２０２３・・・") == std::nullopt);
@@ -161,6 +166,7 @@ TEST_CASE("A Japanese title in kanji alone isn't taken for Chinese", "[translati
   if (!source_language_detection_enabled()) SKIP("requires local language fingerprints");
   CHECK(detect_title_language("東京都立中央図書館") == std::nullopt);
   CHECK(detect_title_language("国立国会図書館関西館") == std::nullopt);
+  CHECK(detect_title_language("東京都立中央図書館特別資料室資料閲覧利用案内") == std::nullopt);
 }
 
 TEST_CASE("A Chinese page of shared characters agrees with either form", "[translation]") {
