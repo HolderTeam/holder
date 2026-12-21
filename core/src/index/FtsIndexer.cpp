@@ -171,6 +171,27 @@ FtsIndexer::SearchRow read_card_match(sqlite3_stmt* stmt) {
 FtsIndexer::FtsIndexer(holder::platform::Db& db)
     : db_(db) {}
 
+namespace {
+
+// Marks [card_id]'s search text changed, so a reindex reading files meanwhile keeps it.
+void bump_text_revision(holder::platform::Db& db, const std::string& card_id) {
+  static constexpr const char* SQL =
+      "INSERT INTO card_text_revisions(card_id, revision) VALUES(?, 1) "
+      "ON CONFLICT(card_id) DO UPDATE SET revision = revision + 1;";
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(db.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
+    throw_sqlite(db.handle(), "prepare card text revision failed");
+  }
+  bind_text(stmt, 1, card_id);
+  const int rc = sqlite3_step(stmt);
+  sqlite3_finalize(stmt);
+  if (rc != SQLITE_DONE) {
+    throw_sqlite(db.handle(), "card text revision failed");
+  }
+}
+
+} // namespace
+
 void FtsIndexer::upsert_card(
     const std::string& card_id,
     const std::string& project_id,
@@ -206,6 +227,7 @@ void FtsIndexer::upsert_card(
   if (rc_ins != SQLITE_DONE) {
     throw_sqlite(db_.handle(), "insert cards_fts failed"); // LCOV_EXCL_LINE
   }
+  bump_text_revision(db_, card_id);
 }
 
 void FtsIndexer::delete_card(const std::string& card_id) {
@@ -223,6 +245,7 @@ void FtsIndexer::delete_card(const std::string& card_id) {
   if (rc != SQLITE_DONE) {
     throw_sqlite(db_.handle(), "delete cards_fts failed");
   }
+  bump_text_revision(db_, card_id);
 }
 
 void FtsIndexer::upsert_message(

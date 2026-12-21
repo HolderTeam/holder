@@ -991,12 +991,13 @@ TEST_CASE("Reindexing search keeps card bodies", "[capi][contract][reindex]") {
 
 namespace {
 
-// Reads files as the real file system does, but saves [card_id] the first time it reads one: a
-// save landing while a reindex reads card files.
+// Reads files as the real file system does, but runs [before] and [after] around the first read:
+// saves landing while a reindex reads card files.
 class RacingFs final : public holder::core::Fs {
  public:
-  explicit RacingFs(std::function<void()> save)
-      : save_(std::move(save)) {}
+  explicit RacingFs(std::function<void()> after, std::function<void()> before = nullptr)
+      : save_(std::move(after)),
+        before_(std::move(before)) {}
   bool exists(const std::filesystem::path& path) const override { return real_.exists(path); }
   void create_directories(const std::filesystem::path& path) const override {
     real_.create_directories(path);
@@ -1009,6 +1010,7 @@ class RacingFs final : public holder::core::Fs {
     return real_.last_write_time_seconds(path);
   }
   std::string read_file(const std::filesystem::path& path) const override {
+    if (before_) std::exchange(before_, nullptr)();
     auto content = real_.read_file(path);
     if (save_) std::exchange(save_, nullptr)();
     return content;
@@ -1020,6 +1022,7 @@ class RacingFs final : public holder::core::Fs {
  private:
   holder::core::RealFs real_;
   mutable std::function<void()> save_;
+  mutable std::function<void()> before_;
 };
 
 } // namespace
@@ -1045,6 +1048,38 @@ TEST_CASE("A save during a reindex keeps its fresher search text", "[capi][contr
   });
   holder::index::Reindexer(f.context->db, &fs).run();
   CHECK(f.context->fts.get_body(id) == "after");
+}
+
+TEST_CASE("Saves during a reindex that restore earlier text keep it", "[capi][contract][reindex]") {
+  Fixture f;
+  const std::string id = f.create("Racing", "original")->card_id;
+  const auto save = [&](const char* content) {
+    holder_card_update update{};
+    update.content = content;
+    const holder_card* card = nullptr;
+    REQUIRE(
+        holder_update_card(
+            f.context,
+            f.project_id.c_str(),
+            id.c_str(),
+            &update,
+            f.arena,
+            &card,
+            &f.error
+        ) == HOLDER_OK
+    );
+  };
+  // The reindex reads the middle text, while the row it compares ends as it began.
+  RacingFs fs(
+      [&] {
+        save("original");
+      },
+      [&] {
+        save("intermediate");
+      }
+  );
+  holder::index::Reindexer(f.context->db, &fs).run();
+  CHECK(f.context->fts.get_body(id) == "original");
 }
 
 TEST_CASE("holder_search_cards follows card changes and reindexing", "[capi][contract]") {

@@ -8,13 +8,11 @@
 
 #include <sqlite3.h>
 
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace holder::index {
@@ -41,16 +39,6 @@ StatementPtr prepare_statement(sqlite3* db, const char* sql, const std::string& 
     throw_sqlite(db, what);
   }
   return StatementPtr(stmt);
-}
-
-// A card's indexed row, compared to tell whether a save rewrote it meanwhile.
-std::size_t fingerprint(
-    std::string_view project_id,
-    std::string_view title,
-    std::string_view body
-) {
-  const std::hash<std::string_view> hash;
-  return hash(project_id) ^ (hash(title) * 31) ^ (hash(body) * 961);
 }
 
 std::string column_text(sqlite3_stmt* stmt, int column) {
@@ -81,27 +69,28 @@ std::map<std::string, LiveCard> live_cards(holder::platform::Db& db) {
   }
 }
 
-struct IndexedCard {
-  std::vector<sqlite3_int64> rows; // Normally one.
-  std::size_t fingerprint = 0;
-};
-
-std::map<std::string, IndexedCard> indexed_cards(holder::platform::Db& db) {
-  static constexpr const char* SQL =
-      "SELECT rowid, card_id, project_id, title, body FROM cards_fts;";
+std::map<std::string, std::vector<sqlite3_int64>> indexed_cards(holder::platform::Db& db) {
+  static constexpr const char* SQL = "SELECT rowid, card_id FROM cards_fts;";
   auto stmt = prepare_statement(db.handle(), SQL, "prepare scan cards_fts failed");
-  std::map<std::string, IndexedCard> out;
+  std::map<std::string, std::vector<sqlite3_int64>> out; // Normally one row each.
   while (true) {
     const int rc = sqlite3_step(stmt.get());
     if (rc == SQLITE_DONE) return out;
     if (rc != SQLITE_ROW) throw_sqlite(db.handle(), "scan cards_fts failed");
-    auto& card = out[column_text(stmt.get(), 1)];
-    card.rows.push_back(sqlite3_column_int64(stmt.get(), 0));
-    card.fingerprint = fingerprint(
-        column_text(stmt.get(), 2),
-        column_text(stmt.get(), 3),
-        column_text(stmt.get(), 4)
-    );
+    out[column_text(stmt.get(), 1)].push_back(sqlite3_column_int64(stmt.get(), 0));
+  }
+}
+
+// Each card's text revision, which every save's index update raises: one that moved was saved.
+std::map<std::string, sqlite3_int64> text_revisions(holder::platform::Db& db) {
+  static constexpr const char* SQL = "SELECT card_id, revision FROM card_text_revisions;";
+  auto stmt = prepare_statement(db.handle(), SQL, "prepare card text revisions failed");
+  std::map<std::string, sqlite3_int64> out;
+  while (true) {
+    const int rc = sqlite3_step(stmt.get());
+    if (rc == SQLITE_DONE) return out;
+    if (rc != SQLITE_ROW) throw_sqlite(db.handle(), "card text revisions failed");
+    out[column_text(stmt.get(), 0)] = sqlite3_column_int64(stmt.get(), 1);
   }
 }
 
@@ -173,9 +162,10 @@ void Reindexer::run() {
   holder::index::FtsIndexer fts(db_);
   // Card bodies come from their files, read before the write transaction: saves take their
   // repository lock before the database, so reading files inside it could deadlock with them. A
-  // save that lands meanwhile rewrites its card's row, which is then kept as the fresher.
+  // save that lands meanwhile raises its card's text revision, and its row is kept as the fresher.
   const auto before = live_cards(db_);
   const auto snapshot = indexed_cards(db_);
+  const auto revisions = text_revisions(db_);
   const auto bodies = read_bodies(db_, fs_, before);
 
   // One write transaction for the rest: it waits its turn behind other writers instead of failing
@@ -184,9 +174,10 @@ void Reindexer::run() {
   holder::platform::Tx tx(db_);
   const auto live = live_cards(db_);
   const auto indexed = indexed_cards(db_);
-  for (const auto& [card_id, card] : indexed) {
+  const auto revised = text_revisions(db_);
+  for (const auto& [card_id, rows] : indexed) {
     if (!live.contains(card_id)) {
-      for (const auto row : card.rows)
+      for (const auto row : rows)
         delete_row(db_, row);
     }
   }
@@ -195,9 +186,11 @@ void Reindexer::run() {
     const auto current = indexed.find(card_id);
     const auto earlier = snapshot.find(card_id);
     const auto read = bodies.find(card_id);
+    const auto was = revisions.find(card_id);
+    const auto now = revised.find(card_id);
     const bool rewritten = (current == indexed.end()) != (earlier == snapshot.end()) ||
-                           (current != indexed.end() &&
-                            current->second.fingerprint != earlier->second.fingerprint);
+                           (was == revisions.end()) != (now == revised.end()) ||
+                           (was != revisions.end() && was->second != now->second);
     if (rewritten || before.find(card_id) == before.end()) {
       if (current == indexed.end()) insert_row(db_, card_id, card, "");
       continue;
@@ -209,7 +202,7 @@ void Reindexer::run() {
       continue;
     }
     if (current != indexed.end()) {
-      for (const auto row : current->second.rows)
+      for (const auto row : current->second)
         delete_row(db_, row);
     }
     insert_row(db_, card_id, card, *read->second);

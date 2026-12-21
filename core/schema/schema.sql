@@ -514,13 +514,24 @@ CREATE VIRTUAL TABLE IF NOT EXISTS pdf_pages_fts USING fts5(
 );
 
 -- ----------------------------
+-- Card text revisions (derived; never in project files)
+-- ----------------------------
+-- How many times each card's search text changed: FtsIndexer raises it on every card upsert and
+-- delete, so a reindex can tell a card saved meanwhile. Rows outlive their cards, so a revision
+-- never repeats.
+CREATE TABLE IF NOT EXISTS card_text_revisions (
+  card_id  TEXT PRIMARY KEY,
+  revision INTEGER NOT NULL
+) WITHOUT ROWID;
+
+-- ----------------------------
 -- A tiny schema version table (handy for migrations)
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 16 if empty
+-- Initialize schema version to 17 if empty
 INSERT INTO schema_version(version)
-SELECT 16
+SELECT 17
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);
