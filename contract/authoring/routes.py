@@ -93,7 +93,8 @@ class ProjectAuthority:
 
 @dataclass(frozen=True)
 class McpTool:
-    """Customize how a project-authorized operation is exposed through MCP."""
+    """Customize how a project-authorized operation is exposed through MCP. A context-free operation, which
+    reads nothing of the user's, takes only a description."""
 
     destructive: bool = False
     idempotent: bool = False

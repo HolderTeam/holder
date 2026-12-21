@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string_view>
+#include <tuple>
 
 namespace {
 
@@ -85,7 +86,7 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   CHECK(result(exchange(bound.port, request)).at("supportedVersions").at(0) == version);
   const auto listed = result(exchange(bound.port, mcp_request("tools/list")));
   const auto& tools = listed.at("tools");
-  CHECK(tools.size() == 36);
+  CHECK(tools.size() == 38);
   const auto tool_named = [&](std::string_view name) {
     return std::ranges::find_if(tools, [name](const json& tool) {
       return std::string_view{tool.at("name").get_ref<const std::string&>()} == name;
@@ -125,6 +126,43 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   );
   CHECK(mcp_card.at("structuredContent").at("data") == rest_card.at("data"));
   CHECK(read_card("other", "card-2").at("isError") == true);
+
+  // Text tools read nothing of the user's: they take text, not a project, and answer as HTTP does.
+  const auto tokenize = tool_named("tokenize");
+  REQUIRE(tokenize != tools.end());
+  CHECK(tokenize->at("annotations").at("readOnlyHint") == true);
+  CHECK_FALSE(tokenize->at("inputSchema").at("properties").contains("project_id"));
+  REQUIRE(tool_named("segment") != tools.end());
+  const auto call_text = [&](std::string name, json arguments) {
+    return result(
+        exchange(bound.port, mcp_request("tools/call", {{"name", name}, {"arguments", arguments}}))
+    );
+  };
+  for (const auto& [name, request, path] :
+       {std::tuple{
+            "tokenize",
+            json{{"text", "The cats ran."}, {"language", "en"}, {"scheme", "stems"}},
+            "/text/tokenize"
+        },
+        std::tuple{"segment", json{{"text", "The cats ran."}, {"language", "en"}}, "/text/segment"}
+       }) {
+    INFO(name);
+    const auto rest = holder::test::http_json_request(
+        bound.bind,
+        bound.port,
+        "rest-test-token",
+        http::verb::post,
+        path,
+        request,
+        http::status::ok
+    );
+    CHECK(
+        call_text(name, {{"request", request}}).at("structuredContent").at("data") ==
+        rest.at("data")
+    );
+    CHECK(call_text(name, {{"request", request}, {"project_id", "allowed"}}).at("isError") == true);
+    CHECK(call_text(name, json::object()).at("isError") == true);
+  }
 
   const auto list_extractions = [&](json arguments) {
     return result(exchange(

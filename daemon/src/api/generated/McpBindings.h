@@ -1,5 +1,6 @@
 // Generated from contract/interface (cards, extractions, history, links, milestones, resources,
-// search, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// search, text, trash) by compiler. Do not edit; change the contract, then run make -C contract
+// update.
 //
 // Live MCP tool bindings.
 #pragma once
@@ -1992,6 +1993,22 @@ inline nlohmann::json invoke_tool(
          encode(holder::contract::
                     search_resources(context, std::move(project_id), std::move(q), limit, offset))}
     };
+  }
+  if (name == "segment") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "request") throw std::invalid_argument("unknown tool argument");
+    }
+    if (!arguments.contains("request")) throw std::invalid_argument("request is required");
+    auto request = codec<holder::contract::SegmentRequest>::decode(arguments.at("request"));
+    return json{{"data", encode(holder::contract::segment(request))}};
+  }
+  if (name == "tokenize") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "request") throw std::invalid_argument("unknown tool argument");
+    }
+    if (!arguments.contains("request")) throw std::invalid_argument("request is required");
+    auto request = codec<holder::contract::TokenizeRequest>::decode(arguments.at("request"));
+    return json{{"data", encode(holder::contract::tokenize(request))}};
   }
   if (name == "trash_card") {
     if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");

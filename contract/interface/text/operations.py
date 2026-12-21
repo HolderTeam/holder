@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import Body
 
-from authoring import Contract
+from authoring import Contract, McpTool
 from authoring.routes import ErrorResponse
 
 from .hosts import TextSegmenter
@@ -12,7 +12,10 @@ from .models import Segmentation, SegmentRequest, Tokenization, TokenizeRequest
 
 
 def register(contract: Contract) -> None:
-    @contract.route("POST", "/text/tokenize", context="none", responses={
+    @contract.route("POST", "/text/tokenize", context="none", mcp=McpTool(
+        description_note="Results over 256 KiB are refused, and each token takes about 100 bytes: send a few "
+        "kilobytes of text at a time, such as a paragraph or a page.",
+    ), responses={
         413: {"model": ErrorResponse, "description": "The body exceeds 100,000 bytes, which keeps the response "
               "to at most 100,000 tokens and 100,000 sentences. Split longer texts, by paragraph or page, and call again."},
     })
@@ -29,7 +32,10 @@ def register(contract: Contract) -> None:
         they used. Results carry a version, so stored ones can tell when they are stale.
         """
 
-    @contract.route("POST", "/text/segment", context="none", responses={
+    @contract.route("POST", "/text/segment", context="none", mcp=McpTool(
+        description_note="Results over 256 KiB are refused, and each token takes about 100 bytes: send a few "
+        "kilobytes of text at a time, such as a paragraph or a page.",
+    ), responses={
         413: {"model": ErrorResponse, "description": "The body exceeds 100,000 bytes, which keeps the response "
               "to at most 100,000 tokens and 100,000 sentences. Split longer texts, by paragraph or page, and call again."},
     })

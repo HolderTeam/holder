@@ -411,3 +411,54 @@ def test_binary_response_can_override_schema_without_an_explicit_media_type(tmp_
     ''')
     response = document(result)["paths"]["/bytes"]["get"]["responses"]["200"]
     assert response["content"]["application/octet-stream"] == {"schema": {}}
+
+
+def test_mcp_context_free_tools_take_no_project():
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    tokenize = next(tool for tool in json.loads(generate_mcp_tools(result))["tools"] if tool["name"] == "tokenize")
+    assert tokenize["inputSchema"]["required"] == ["request"]
+    assert "project_id" not in tokenize["inputSchema"]["properties"]
+    assert tokenize["annotations"]["readOnlyHint"] is True
+    binding = generate_mcp_bindings(result).split('if (name == "tokenize")')[1].split("if (name ==")[0]
+    assert "authorize_project" not in binding
+
+
+@pytest.mark.parametrize("update", [{"idempotent": True}, {"page_limit": 10}, {"fixed": {"scheme": "index"}}])
+@pytest.mark.parametrize("generate", [generate_mcp_tools, generate_mcp_bindings])
+def test_mcp_context_free_tools_take_only_a_description(generate, update):
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("tokenize")
+    changed = operation.model_copy(update={"mcp": operation.mcp.model_copy(update=update)})
+    result = result.model_copy(update={
+        "operations": [changed if candidate.name == operation.name else candidate for candidate in result.operations],
+    })
+    with pytest.raises(Unsupported, match="MCP options require project authority or a context-free"):
+        generate(result)
+
+
+def test_mcp_context_free_tools_may_take_no_arguments(tmp_path):
+    result = compile_example(tmp_path, '''
+        from authoring import McpTool
+
+        @contract.route("GET", "/notice", context="none", mcp=McpTool())
+        def notice() -> Notice:
+            """Give a notice."""
+    ''')
+    tool = json.loads(generate_mcp_tools(result))["tools"][0]
+    assert tool["inputSchema"]["properties"] == {}
+    binding = generate_mcp_bindings(result).split('if (name == "notice")')[1]
+    assert "if ()" not in binding
+    assert 'if (!arguments.empty()) throw std::invalid_argument("unknown tool argument");' in binding
+
+
+@pytest.mark.parametrize("generate", [generate_mcp_tools, generate_mcp_bindings])
+def test_mcp_context_free_tools_cannot_take_a_project(tmp_path, generate):
+    result = compile_example(tmp_path, '''
+        from authoring import McpTool
+
+        @contract.route("GET", "/notice", context="none", mcp=McpTool())
+        def notice(project_id: Annotated[str, Query()]) -> Notice:
+            """Give a notice."""
+    ''')
+    with pytest.raises(Unsupported, match="a context-free MCP tool cannot take a project_id"):
+        generate(result)
