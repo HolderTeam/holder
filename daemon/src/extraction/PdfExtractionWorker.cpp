@@ -404,8 +404,9 @@ void PdfExtractionWorker::run(
       if (discover) discover_after = Clock::now() + retry_delay;
       for (const auto& id : resources)
         retry_after.try_emplace(id, Clock::now() + retry_delay);
+      // Requeue each asset on its own, so its siblings keep their own retry times.
       for (const auto& [resource_id, asset_id] : assets_due)
-        retry_after.try_emplace(resource_id, Clock::now() + retry_delay);
+        asset_retries.try_emplace(asset_id, AssetRetry{Clock::now() + retry_delay, resource_id});
     }
   }
 }
