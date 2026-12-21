@@ -592,10 +592,6 @@ pre code {
   color: var(--accent);
 }
 
-.site-nav a[aria-current="page"] {
-  color: var(--accent);
-}
-
 .foundations-hero {
   padding: clamp(1.5rem, 5vw, 3.5rem);
 }
